@@ -15,6 +15,7 @@ import {
   RemoveBackgroundQueuedResponse,
   TaggingProgress,
 } from '@/lib/types';
+import { applyItemEdits, type ItemEdits } from '@/lib/tag-edits';
 import { chunkArray } from '@/lib/utils';
 import { enqueueFiles } from '@/lib/upload-queue';
 import { startDrain } from '@/lib/upload-manager';
@@ -189,7 +190,8 @@ export function useUpdateItem() {
   const { data: session } = useSession();
 
   return useMutation({
-    mutationFn: async ({ id, data }: { id: string; data: Partial<Item> }) => {
+    meta: { toastsOwnErrors: true },
+    mutationFn: async ({ id, data }: { id: string; data: ItemEdits }) => {
       applySessionToken(session);
       return api.patch<Item>(`/items/${id}`, data);
     },
@@ -204,12 +206,12 @@ export function useUpdateItem() {
         if (!old) return old;
         return {
           ...old,
-          items: old.items.map((item) => (item.id === id ? { ...item, ...data } : item)),
+          items: old.items.map((item) => (item.id === id ? applyItemEdits(item, data) : item)),
         };
       });
 
       if (previousItemData) {
-        queryClient.setQueryData<Item>(queryKeys.item(id), { ...previousItemData, ...data });
+        queryClient.setQueryData<Item>(queryKeys.item(id), applyItemEdits(previousItemData, data));
       }
 
       return { previousListData, previousItemData };
