@@ -20,6 +20,7 @@ from app.api.pairings import router as pairings_router
 from app.api.preferences import router as preferences_router
 from app.api.selfie import router as selfie_router
 from app.api.trips import router as trips_router
+from app.api.split import router as split_router
 from app.api.users import router as users_router
 from app.api.weather import router as weather_router
 
@@ -33,6 +34,7 @@ api_router.include_router(auth_router)
 api_router.include_router(users_router)
 api_router.include_router(items_router)
 api_router.include_router(considering_router)
+api_router.include_router(split_router)
 api_router.include_router(images_router)
 api_router.include_router(inspiration_router)
 api_router.include_router(preferences_router)
