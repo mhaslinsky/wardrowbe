@@ -10,6 +10,7 @@ from app.services import photo_redraw_service as photos
 from app.services.image_service import ImageService
 from app.workers.background_removal import remove_item_background_job
 from app.workers.rotation import rotate_item_image_job
+from tests.image_job_helpers import IMAGE_JOB_ID
 from tests.test_compressed_cutouts import paths_of, persisted_cutout, snapshot
 
 
@@ -20,6 +21,7 @@ async def test_failed_worker_preserves_committed_photos(db_session, test_user, w
     item_id, paths, metadata = item.id, paths_of(item), dict(item.photo_redraw)
     item.status = ItemStatus.processing
     item.processing_kind = "rotate" if worker == "rotation" else worker
+    item.ai_job_id = IMAGE_JOB_ID
     await db_session.commit()
     before = snapshot(service, test_user)
     operation = "rotate_image" if worker == "rotation" else "remove_background"
@@ -46,7 +48,7 @@ async def test_failed_worker_preserves_committed_photos(db_session, test_user, w
         patch.object(db_session, "commit", fail_edit_commit if failure == "commit" else commit),
         patch.object(ImageService, operation, edit),
     ):
-        result = await job({}, str(item_id), argument)
+        result = await job({"job_id": IMAGE_JOB_ID}, str(item_id), argument)
     assert result["status"] == "error", result
     await db_session.refresh(item)
     assert paths_of(item) == paths
