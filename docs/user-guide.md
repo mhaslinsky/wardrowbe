@@ -63,6 +63,17 @@ Choose **Robe** for loungewear. Robes stay out of outfit suggestions, pairings, 
 
 Sources: [upload form](../frontend/components/add-item-dialog.tsx), [accepted image types](../frontend/lib/image-types.ts), [wardrobe page](../frontend/app/dashboard/wardrobe/page.tsx), [item dialog](../frontend/components/item-detail-dialog.tsx), [outfit preview dialog](../frontend/components/outfit-preview-dialog.tsx), [English wardrobe labels](../frontend/messages/en/wardrobe.json), [redraw controls](../frontend/components/photo-redraw-controls.tsx), [redraw service](../backend/app/services/photo_redraw_service.py).
 
+### Export your wardrobe
+
+1. Open **Wardrobe** and choose **Export**. If you selected items, choose **Export** in the selection toolbar.
+2. Choose **Everything shown** to export the current filtered view, or choose the selected items.
+3. Pick **AI assistant skill (SKILL.md)**, **Markdown catalog**, **Plain text**, or **JSON data**.
+4. Choose **Download** to save the file or **Copy** to copy its contents.
+
+Exports include owned clothes only. The skill, Markdown, and JSON include item notes, sizes, indoor-only status, and quantities. Plain text gives a short entry per item.
+
+For the skill and JSON formats, clear **Include my style preferences and sizes** to leave out your profile. Open a catalogue in a text editor, or add `SKILL.md` to an assistant that supports skills.
+
 ## Get outfit ideas
 
 ### Suggest an outfit

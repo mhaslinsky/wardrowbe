@@ -1,4 +1,5 @@
 {
+  "EXPORT_TOO_LARGE": "Du kannst höchstens {limit} Stücke auf einmal exportieren.",
   "default": "Etwas ist schiefgelaufen. Bitte versuche es erneut.",
   "invite": {
     "alreadyInFamily": "Du bist bereits in einer Familie.",

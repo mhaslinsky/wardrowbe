@@ -1,4 +1,5 @@
 {
+  "EXPORT_TOO_LARGE": "Puoi esportare fino a {limit} capi alla volta.",
   "default": "Qualcosa è andato storto. Riprova.",
   "invite": {
     "alreadyInFamily": "Sei già in una famiglia.",

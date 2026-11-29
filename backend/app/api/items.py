@@ -8,7 +8,18 @@ from uuid import UUID
 
 from arq import create_pool
 from arq.jobs import Job
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Response,
+    UploadFile,
+    status,
+)
+from fastapi.responses import JSONResponse
 from sqlalchemy import case, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -51,6 +62,7 @@ from app.schemas.item import (
     BulkUploadResponse,
     BulkUploadResult,
     ItemCreate,
+    ItemExportRequest,
     ItemFilter,
     ItemImageResponse,
     ItemListResponse,
@@ -66,6 +78,7 @@ from app.schemas.item import (
     WashHistoryResponse,
 )
 from app.services import photo_redraw_service as photos
+from app.services.export_service import ExportService, ExportTooLargeError
 from app.services.image_service import ImageService
 from app.services.item_service import ImageJobClaim, ItemService, TagVocabularyError
 from app.utils.auth import get_current_user
@@ -1039,6 +1052,41 @@ async def bulk_rotate_items(
         errors=errors,
         next_cursor=next_cursor,
         has_more=has_more,
+    )
+
+
+@router.post("/export")
+async def export_items(
+    request: ItemExportRequest,
+    db: DbSession,
+    current_user: Annotated[User, Depends(get_current_user)],
+) -> Response:
+    await rate_limit_by_user(current_user.id, "export", max_requests=20, window_seconds=60)
+    try:
+        exported = await ExportService(db).export(
+            current_user,
+            request.format,
+            item_ids=request.item_ids,
+            filters=request.filters,
+            excluded_ids=request.excluded_ids,
+            include_profile=request.include_profile,
+        )
+    except ExportTooLargeError as error:
+        return JSONResponse(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            content={
+                "detail": str(error),
+                "error_code": "EXPORT_TOO_LARGE",
+                "params": {"limit": error.limit},
+            },
+        )
+    return Response(
+        content=exported.content,
+        media_type=exported.media_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{exported.filename}"',
+            "Cache-Control": "no-store",
+        },
     )
 
 

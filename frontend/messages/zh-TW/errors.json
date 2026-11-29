@@ -1,4 +1,5 @@
 {
+  "EXPORT_TOO_LARGE": "一次最多可以匯出 {limit} 件單品。",
   "default": "發生錯誤，請重試。",
   "invite": {
     "alreadyInFamily": "你已經在一個家庭中了。",
