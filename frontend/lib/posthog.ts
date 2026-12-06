@@ -69,6 +69,11 @@ export function stopPostHogReplay() {
   replay = null;
   try {
     recording?.stopSessionRecording();
+    if (recording?.sessionRecording) {
+      // Drain pending compression so the second stop detaches the session listener before rotation.
+      recording.sessionRecording.flushBeforeIdentityReset();
+      recording.stopSessionRecording();
+    }
   } catch {
     console.error('PostHog failed to stop session replay.');
   }
