@@ -4,6 +4,7 @@ export interface PostHogRuntimeConfig {
   key?: string;
   host?: string;
   unmaskedHosts?: string;
+  noRecordingUserIds?: string;
 }
 
 export const measurementSelector = '[data-posthog-measurements]';
@@ -40,7 +41,7 @@ export async function initializePostHog(config: PostHogRuntimeConfig, hostname: 
       disable_surveys: true,
       disable_product_tours: true,
       disable_conversations: true,
-      disable_session_recording: false,
+      disable_session_recording: true,
       session_recording: {
         maskAllInputs: true,
         ...recordingOptions(hostname, config.unmaskedHosts),
@@ -53,5 +54,6 @@ export async function initializePostHog(config: PostHogRuntimeConfig, hostname: 
 }
 
 export function resetPostHog() {
+  client?.stopSessionRecording();
   client?.reset();
 }

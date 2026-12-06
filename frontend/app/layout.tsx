@@ -54,6 +54,7 @@ export default async function RootLayout({
             key: process.env.POSTHOG_KEY,
             host: process.env.POSTHOG_HOST,
             unmaskedHosts: process.env.POSTHOG_UNMASKED_HOSTS,
+            noRecordingUserIds: process.env.POSTHOG_NO_RECORDING_USER_IDS,
           }}>{children}</Providers>
         </NextIntlClientProvider>
       </body>
