@@ -1,3 +1,5 @@
+import type { JWT } from 'next-auth/jwt';
+
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 
 // Only HTTP's own optional whitespace, trimmed after decoding, matches the backend: a broader trim
@@ -58,4 +60,12 @@ export function publicOrigin(headers: Headers): string | null {
   const host = headers.get('host')?.toLowerCase();
   if (!host || !hosts.includes(host)) throw new Error('Unknown host');
   return `https://${host}`;
+}
+
+// A proxy account switch can leave the previous user's NextAuth cookie on the request.
+export function sessionBelongsToRequest(token: JWT, headers: Pick<Headers, 'get'>): boolean {
+  const proxied = proxySecretMatches(headers.get('x-forward-auth-secret'));
+  if (!token.proxyUser) return !proxied;
+  const rawRemoteUser = headers.get('remote-user');
+  return proxied && rawRemoteUser !== null && token.proxyUser === decodeProxyHeader(rawRemoteUser);
 }

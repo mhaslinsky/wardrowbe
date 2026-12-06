@@ -190,6 +190,7 @@ services:
       POSTHOG_KEY: ${POSTHOG_KEY:-}
       POSTHOG_HOST: ${POSTHOG_HOST:-}
       POSTHOG_UNMASKED_HOSTS: ${POSTHOG_UNMASKED_HOSTS:-}
+      POSTHOG_NO_RECORDING_USER_IDS: ${POSTHOG_NO_RECORDING_USER_IDS:-}
       PUBLIC_HOSTS: ${PUBLIC_HOSTS:-}
       NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:?Set NEXTAUTH_SECRET in .env}
       # NEXT_PUBLIC_API_URL is the pre-1.6 name, still honored so existing .env files keep working.

@@ -11,7 +11,15 @@ import { PostHogProvider } from '@/components/posthog-provider';
 import type { PostHogRuntimeConfig } from '@/lib/posthog';
 import { createQueryClient } from '@/lib/query-client';
 
-export function Providers({ children, posthog }: { children: React.ReactNode; posthog: PostHogRuntimeConfig }) {
+export function Providers({
+  children,
+  posthog,
+  replayAllowed,
+}: {
+  children: React.ReactNode;
+  posthog: PostHogRuntimeConfig;
+  replayAllowed: boolean;
+}) {
   const [queryClient] = useState(createQueryClient);
 
   return (
@@ -19,7 +27,7 @@ export function Providers({ children, posthog }: { children: React.ReactNode; po
       <AuthProvider>
         <QueryClientProvider client={queryClient}>
           <ProfileLocaleSync />
-          {posthog.key && <PostHogProvider config={posthog} />}
+          {posthog.key && <PostHogProvider config={posthog} replayAllowed={replayAllowed} />}
           <ThemeProvider
             attribute="class"
             defaultTheme="system"

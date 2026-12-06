@@ -23,6 +23,7 @@ export function recordingOptions(hostname: string, unmaskedHosts = '') {
 }
 
 let client: PostHog | undefined;
+let replay: PostHog | null | undefined;
 
 export async function initializePostHog(config: PostHogRuntimeConfig, hostname: string) {
   if (!config.key) return;
@@ -40,7 +41,7 @@ export async function initializePostHog(config: PostHogRuntimeConfig, hostname: 
       disable_surveys: true,
       disable_product_tours: true,
       disable_conversations: true,
-      disable_session_recording: false,
+      disable_session_recording: true,
       session_recording: {
         maskAllInputs: true,
         ...recordingOptions(hostname, config.unmaskedHosts),
@@ -52,6 +53,28 @@ export async function initializePostHog(config: PostHogRuntimeConfig, hostname: 
   return client;
 }
 
+export function startPostHogReplay(posthog: PostHog) {
+  if (replay !== undefined) return;
+  replay = posthog;
+  try {
+    posthog.startSessionRecording();
+  } catch {
+    stopPostHogReplay();
+    console.error('PostHog failed to start session replay.');
+  }
+}
+
+export function stopPostHogReplay() {
+  const recording = replay;
+  replay = null;
+  try {
+    recording?.stopSessionRecording();
+  } catch {
+    console.error('PostHog failed to stop session replay.');
+  }
+}
+
 export function resetPostHog() {
+  stopPostHogReplay();
   client?.reset();
 }
