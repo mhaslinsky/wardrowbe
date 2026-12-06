@@ -25,5 +25,6 @@ it('unmasked hosts embed photos; other hosts block images and mask measurements'
   expect(init).toHaveBeenCalledWith('test-key', expect.objectContaining({
     autocapture: false, capture_dead_clicks: false, rageclick: false, capture_heatmaps: false,
     capture_performance: false, capture_pageview: true, capture_exceptions: true,
+    disable_session_recording: true,
   }));
 });

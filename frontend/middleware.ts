@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { getToken, type JWT } from 'next-auth/jwt';
-import { decodeProxyHeader, proxySecretMatches, publicOrigin } from '@/lib/proxy-headers';
+import { publicOrigin, sessionBelongsToRequest } from '@/lib/proxy-headers';
 import { safeCallbackUrl } from '@/lib/callback-url';
 import { clearSessionCookies, sessionCookie } from '@/lib/session-cookies';
 
@@ -19,19 +19,6 @@ function nextAuthAction(pathname: string): string | null {
   } catch {
     return segment;
   }
-}
-
-// A forward-auth session is kept only on a request that came through the proxy for its own user,
-// so a request past the proxy cannot read it back with a forged Remote-User. Behind the proxy the
-// login page offers forward-auth alone, so an OIDC or dev session there was left by whoever used
-// the browser before, and its token still works wherever the backend is reached without the
-// secret. Without this deployment's secret the request may come from a proxy in front of an OIDC
-// deployment, which must keep its sessions.
-function belongsToRequest(token: JWT, request: NextRequest): boolean {
-  const proxied = proxySecretMatches(request.headers.get('x-forward-auth-secret'));
-  if (!token.proxyUser) return !proxied;
-  const rawRemoteUser = request.headers.get('remote-user');
-  return proxied && rawRemoteUser !== null && token.proxyUser === decodeProxyHeader(rawRemoteUser);
 }
 
 async function sessionToken(request: NextRequest): Promise<JWT | null> {
@@ -84,7 +71,7 @@ export async function middleware(request: NextRequest) {
   if (action !== null && action !== 'session') return next();
 
   const token = await sessionToken(request);
-  if (!token || belongsToRequest(token, request)) return next();
+  if (!token || sessionBelongsToRequest(token, request.headers)) return next();
   if (!token.proxyUser) {
     // The login page offers OIDC or dev sign-in when the backend has no forward-auth secret, so a
     // frontend that has one would end each of those sessions with nothing on screen to say why.

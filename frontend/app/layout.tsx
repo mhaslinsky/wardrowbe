@@ -4,6 +4,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import { getLocale, getMessages } from 'next-intl/server';
 import './globals.css';
 import { Providers } from './providers';
+import { isPostHogReplayAllowed } from '@/lib/posthog-replay.server';
 import { LOCALE_METADATA, type SupportedLocale } from '@/lib/i18n/locales';
 
 export const dynamic = 'force-dynamic';
@@ -42,6 +43,7 @@ export default async function RootLayout({
 }) {
   const locale = await getLocale();
   const messages = await getMessages();
+  const replayAllowed = await isPostHogReplayAllowed();
 
   return (
     <html lang={locale} dir={LOCALE_METADATA[locale as SupportedLocale]?.dir ?? 'ltr'} suppressHydrationWarning>
@@ -50,7 +52,7 @@ export default async function RootLayout({
       </head>
       <body className={`${inter.variable} font-sans`}>
         <NextIntlClientProvider messages={messages} locale={locale}>
-          <Providers posthog={{
+          <Providers replayAllowed={replayAllowed} posthog={{
             key: process.env.POSTHOG_KEY,
             host: process.env.POSTHOG_HOST,
             unmaskedHosts: process.env.POSTHOG_UNMASKED_HOSTS,

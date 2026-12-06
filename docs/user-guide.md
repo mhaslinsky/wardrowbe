@@ -383,4 +383,4 @@ The replay recorder loads with the app's analytics code instead of a separate re
 
 On allowed hosts, replay embeds photos as WebP images so the player can display them without signing in to the photo server.
 
-Your server operator can enable PostHog for session replay and client error reporting. Input values stay masked on every host. Unless the operator explicitly allows your host, replay also blocks images and masks the body measurements and fit profile sections. Users are identified by their Wardrowbe ID. Signing out resets that identity.
+Your server operator can enable PostHog for session replay and client error reporting. Input values stay masked on every host. Unless the operator explicitly allows your host, replay also blocks images and masks the body measurements and fit profile sections. Users are identified by their Wardrowbe ID. Signing out resets that identity. Accounts listed by the server operator are never recorded. Replay starts only on a fresh page load and stops for the rest of that page when the session refreshes, the account changes, or you sign out.
