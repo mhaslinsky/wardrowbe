@@ -11,6 +11,7 @@ const CALENDAR_OUTFITS = ['calendarOutfits'] as const;
 const PENDING_OUTFITS = ['pendingOutfits'] as const;
 const FAMILY_OUTFITS = ['familyOutfits'] as const;
 const ANALYTICS = ['analytics'] as const;
+const AUTH_USER = ['auth-user'] as const;
 const LEARNING = ['learning'] as const;
 const PAIRINGS = ['pairings'] as const;
 const ITEM = ['item'] as const;
@@ -28,7 +29,9 @@ export const queryKeys = {
   },
   inspiration: ['inspiration'] as const,
   authConfig: ['auth-config'] as const,
-  authUser: ['auth-user'] as const,
+  authUser: AUTH_USER,
+  authUserForSession: (sessionId: string | undefined, backendUserId: string | undefined) =>
+    [...AUTH_USER, sessionId, backendUserId] as const,
   userProfile: ['user-profile'] as const,
   previewPhoto: ['preview-photo'] as const,
   outfitPreviews: ['outfit-preview'] as const,

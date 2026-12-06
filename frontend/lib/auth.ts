@@ -334,6 +334,7 @@ export const authOptions: NextAuthOptions = {
           id: token.sub,
         },
         accessToken: token.accessToken,
+        backendUserId: token.backendUserId,
         isNewUser: token.isNewUser,
         onboardingCompleted: token.onboardingCompleted,
         syncError: token.syncError,

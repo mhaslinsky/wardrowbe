@@ -10,6 +10,18 @@ export interface PostHogRuntimeConfig {
 export const measurementSelector = '[data-posthog-measurements]';
 export const imageSelector = 'img, picture, canvas, video';
 
+const userIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isWardrowbeUserId(value: unknown): value is string {
+  return typeof value === 'string' && userIdPattern.test(value);
+}
+
+export function parseNoRecordingUserIds(value?: string): ReadonlySet<string> | null {
+  const list = value?.trim();
+  const ids = list ? list.split(',').map((id) => id.trim().toLowerCase()) : [];
+  return ids.every(isWardrowbeUserId) ? new Set(ids) : null;
+}
+
 export function recordingOptions(hostname: string, unmaskedHosts = '') {
   const unmasked = unmaskedHosts.split(',').some((host) =>
     host.trim().toLowerCase() === hostname.toLowerCase(),

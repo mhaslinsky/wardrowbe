@@ -17,14 +17,19 @@ export function useAuth() {
 
   const hasToken = !!session?.accessToken;
   const syncError = session?.syncError;
+  const canFetchProfile = status === 'authenticated' && hasToken;
+  const sessionId = canFetchProfile ? session?.user?.id : undefined;
+  const backendUserId = canFetchProfile ? session?.backendUserId : undefined;
 
   const userQuery = useQuery({
-    queryKey: queryKeys.authUser,
+    queryKey: queryKeys.authUserForSession(sessionId, backendUserId),
     queryFn: () => api.get<UserProfile>('/users/me'),
-    // Only fetch when session is loaded AND we have an access token
-    enabled: status === 'authenticated' && hasToken,
+    enabled: canFetchProfile,
     retry: false,
-    staleTime: SLOW_STALE_TIME,
+    // A returning session needs a fresh profile before it can enable replay.
+    staleTime: 0,
+    refetchOnMount: (query) => query.isStaleByTime(SLOW_STALE_TIME),
+    refetchOnReconnect: (query) => query.isStaleByTime(SLOW_STALE_TIME),
     refetchOnWindowFocus: false,
   });
 
@@ -51,11 +56,16 @@ export function useAuth() {
   }, [userQuery.error, status, hasToken, syncError]);
 
   const isAuthenticated = userQuery.isSuccess && !!userQuery.data;
- 
+  const userId = userQuery.data?.id;
+  const profileMatchesSession = !backendUserId || backendUserId === userId;
+  const resolvedUserId = sessionId && userQuery.isSuccess && userQuery.fetchStatus === 'idle' && profileMatchesSession
+    ? userId : undefined;
+
   const isLoading = status === 'loading' || (status === 'authenticated' && userQuery.isPending);
 
   return {
     user: userQuery.data,
+    resolvedUserId,
     isAuthenticated,
     isLoading,
     error: userQuery.error,

@@ -17,6 +17,7 @@ declare module 'next-auth' {
       image?: string | null;
     };
     accessToken?: string;
+    backendUserId?: string;
     isNewUser?: boolean;
     onboardingCompleted?: boolean;
     syncError?: string;
