@@ -2,11 +2,12 @@
 
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { signIn, getProviders, getSession, useSession } from 'next-auth/react';
-import { useSearchParams, useRouter } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { API_BASE_PATH } from '@/lib/api';
 import { safeCallbackUrl } from '@/lib/callback-url';
+import { stopReplayForAuthTransition } from '@/lib/posthog';
 import {
   FORWARD_AUTH_ACCOUNT_CONFLICT,
   FORWARD_AUTH_SERVER_ERROR,
@@ -19,7 +20,10 @@ function OIDCLoginButton({ getCallbackUrl }: { getCallbackUrl: () => string }) {
 
   return (
     <button
-      onClick={() => signIn('oidc', { callbackUrl: getCallbackUrl() })}
+      onClick={() => {
+        stopReplayForAuthTransition();
+        void signIn('oidc', { callbackUrl: getCallbackUrl() });
+      }}
       className="flex w-full items-center justify-center gap-3 rounded-md bg-primary px-4 py-3 text-primary-foreground hover:bg-primary/90 transition-colors"
     >
       <svg className="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
@@ -36,9 +40,10 @@ function DevLogin({ getCallbackUrl }: { getCallbackUrl: () => string }) {
   const [isLoading, setIsLoading] = useState(false);
   const t = useTranslations('auth');
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
     setIsLoading(true);
+    stopReplayForAuthTransition();
     await signIn('dev-credentials', {
       email,
       name,
@@ -121,6 +126,7 @@ function useForwardSignIn(auto: boolean) {
   const attempted = useRef(false);
 
   const signInThroughProxy = useCallback(async () => {
+    stopReplayForAuthTransition();
     setState('signingIn');
     // redirect: false keeps a failure on this page; a redirect would go through
     // pages.error ('/login?error=...') and lose the reason.
@@ -201,7 +207,6 @@ function BackendError({ message }: { message: string }) {
 
 function LoginContent() {
   const searchParams = useSearchParams();
-  const router = useRouter();
   const { data: session, status } = useSession();
   const error = searchParams.get('error');
   const syncErrorParam = searchParams.get('syncError');
@@ -209,18 +214,20 @@ function LoginContent() {
   const callbackParam = searchParams.get('callbackUrl');
   // Resolved on use rather than during render, because the page is server-rendered too and
   // the same-origin check needs window.location.
-  const getCallbackUrl = useCallback(
-    () => safeCallbackUrl(callbackParam, window.location.origin),
-    [callbackParam]
-  );
+  const getCallbackUrl = useCallback(() => {
+    const origin = window.location.origin;
+    const target = safeCallbackUrl(callbackParam, origin);
+    const pathname = decodeURIComponent(new URL(target, origin).pathname).replace(/\/+$/, '');
+    return pathname === '/login' ? '/dashboard' : target;
+  }, [callbackParam]);
   const [backendError, setBackendError] = useState<string | null>(null);
   const t = useTranslations('auth');
 
   useEffect(() => {
     if (status === 'authenticated' && session?.accessToken) {
-      router.push(getCallbackUrl());
+      window.location.assign(getCallbackUrl());
     }
-  }, [status, session?.accessToken, getCallbackUrl, router]);
+  }, [status, session?.accessToken, getCallbackUrl]);
 
   // Check backend auth configuration on mount
   useEffect(() => {

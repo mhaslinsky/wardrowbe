@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSession, signOut } from 'next-auth/react';
 import { api, ApiError } from '@/lib/api';
+import { resetPostHog } from '@/lib/posthog';
 import { applySessionToken } from '@/lib/hooks/use-session-token';
 import type { UserProfile } from './use-user';
 import { queryKeys } from '@/lib/hooks/query-keys';
@@ -26,7 +27,7 @@ export function useAuth() {
     queryFn: () => api.get<UserProfile>('/users/me'),
     enabled: canFetchProfile,
     retry: false,
-    // A returning session needs a fresh profile before it can enable replay.
+    // A returning session can reuse a recently fetched profile for the same account.
     staleTime: 0,
     refetchOnMount: (query) => query.isStaleByTime(SLOW_STALE_TIME),
     refetchOnReconnect: (query) => query.isStaleByTime(SLOW_STALE_TIME),
@@ -36,23 +37,18 @@ export function useAuth() {
   useEffect(() => {
     if (signingOut.current) return;
 
-    if (userQuery.error instanceof ApiError && userQuery.error.status === 401) {
-      signingOut.current = true;
-      signOut({ redirect: false }).then(() => {
-        signingOut.current = false;
-      });
-      return;
-    }
+    const profileUnauthorized = userQuery.error instanceof ApiError && userQuery.error.status === 401;
+    const missingSessionToken = status === 'authenticated' && !hasToken;
+    if (!profileUnauthorized && !missingSessionToken) return;
 
-    if (status === 'authenticated' && !hasToken) {
-      signingOut.current = true;
-      const callbackUrl = syncError
-        ? `/login?syncError=${encodeURIComponent(syncError)}`
-        : '/login';
-      signOut({ callbackUrl }).then(() => {
-        signingOut.current = false;
-      });
-    }
+    signingOut.current = true;
+    resetPostHog();
+    const callbackUrl = missingSessionToken && syncError
+      ? `/login?syncError=${encodeURIComponent(syncError)}`
+      : '/login';
+    signOut({ callbackUrl }).finally(() => {
+      signingOut.current = false;
+    });
   }, [userQuery.error, status, hasToken, syncError]);
 
   const isAuthenticated = userQuery.isSuccess && !!userQuery.data;

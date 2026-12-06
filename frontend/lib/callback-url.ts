@@ -8,8 +8,7 @@ function decodedPath(pathname: string): string | null {
   }
 }
 
-// The returned value is handed to router.push and signIn, so it must stay a path on this
-// origin: a pathname that starts with // (or decodes to //, /\) reads as another host there.
+// A path that starts with two slashes (including decoded backslashes) can navigate to another host.
 export function safeCallbackUrl(value: string | null, origin: string): string {
   if (!value) return FALLBACK;
   let url: URL;

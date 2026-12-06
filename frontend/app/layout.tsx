@@ -4,6 +4,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import { getLocale, getMessages } from 'next-intl/server';
 import './globals.css';
 import { Providers } from './providers';
+import { parseNoRecordingUserIds } from '@/lib/posthog';
 import { LOCALE_METADATA, type SupportedLocale } from '@/lib/i18n/locales';
 
 export const dynamic = 'force-dynamic';
@@ -54,7 +55,7 @@ export default async function RootLayout({
             key: process.env.POSTHOG_KEY,
             host: process.env.POSTHOG_HOST,
             unmaskedHosts: process.env.POSTHOG_UNMASKED_HOSTS,
-            noRecordingUserIds: process.env.POSTHOG_NO_RECORDING_USER_IDS,
+            noRecordingUserIds: parseNoRecordingUserIds(process.env.POSTHOG_NO_RECORDING_USER_IDS),
           }}>{children}</Providers>
         </NextIntlClientProvider>
       </body>

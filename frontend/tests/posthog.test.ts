@@ -2,9 +2,9 @@ import { act, render, waitFor } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PostHogProvider } from '@/components/posthog-provider';
-import { initializePostHog, recordingOptions } from '@/lib/posthog';
+import { initializePostHog, recordingOptions, type PostHogRuntimeConfig } from '@/lib/posthog';
 import { createQueryClient } from '@/lib/query-client';
+import { queryKeys } from '@/lib/hooks/query-keys';
 import { sessionMock } from './setup';
 
 const posthog = vi.hoisted(() => ({
@@ -60,6 +60,7 @@ it('unmasked hosts embed photos; other hosts block images and mask measurements'
 
 describe('PostHogProvider replay', () => {
   beforeEach(() => {
+    vi.resetModules();
     vi.clearAllMocks();
     fetchProfile.mockReset();
     sessionMock.data = null;
@@ -70,78 +71,56 @@ describe('PostHogProvider replay', () => {
     vi.restoreAllMocks();
   });
 
-  function renderProvider(noRecordingUserIds?: string) {
+  async function renderProvider(noRecordingUserIds?: PostHogRuntimeConfig['noRecordingUserIds']) {
+    const { PostHogProvider } = await import('@/components/posthog-provider');
     const config = { key: 'test-key', noRecordingUserIds };
     const client = createQueryClient();
     const provider = () => createElement(QueryClientProvider, { client },
       createElement(PostHogProvider, { config }));
     const view = render(provider(), { reactStrictMode: true });
-    return () => view.rerender(provider());
+    return { rerender: () => view.rerender(provider()), client };
   }
 
   it('stops replay for a listed account', async () => {
     signIn(excludedAccount);
-    renderProvider(` ${otherAccountId}, ${excludedAccount.id.toUpperCase()} `);
+    await renderProvider([otherAccountId, excludedAccount.id]);
 
     await waitFor(() => expect(posthog.identify).toHaveBeenCalledWith(excludedAccount.id));
-    expect(posthog.stopSessionRecording).toHaveBeenCalledOnce();
     expect(posthog.startSessionRecording).not.toHaveBeenCalled();
   });
 
   it.each([
-    { account: 'an unlisted account', noRecordingUserIds: `${excludedAccount.id}, ${otherAccountId}` },
-    { account: 'an account when the list is empty', noRecordingUserIds: '' },
+    { account: 'an unlisted account', noRecordingUserIds: [excludedAccount.id, otherAccountId] },
+    { account: 'an account when the list is empty', noRecordingUserIds: [] },
     { account: 'an account when the list is unset', noRecordingUserIds: undefined },
   ])('starts replay once after identifying $account', async ({ noRecordingUserIds }) => {
     signIn(eligibleAccount);
-    renderProvider(noRecordingUserIds);
+    await renderProvider(noRecordingUserIds);
 
     await waitFor(() => expect(posthog.identify).toHaveBeenCalledWith(eligibleAccount.id));
     expect(posthog.startSessionRecording).toHaveBeenCalledOnce();
     expect(posthog.startSessionRecording).toHaveBeenCalledAfter(posthog.identify);
   });
 
-  it.each([
-    { direction: 'to an excluded account', previous: eligibleAccount, next: excludedAccount, startsBefore: 1 },
-    { direction: 'to an eligible account', previous: excludedAccount, next: eligibleAccount, startsBefore: 0 },
-    {
-      direction: 'to a different backend account with the same sign-in ID',
-      previous: eligibleAccount,
-      next: { ...excludedAccount, subject: eligibleAccount.subject },
-      startsBefore: 1,
-    },
-  ])('updates replay when switching $direction', async ({
-    previous, next, startsBefore,
-  }) => {
-    signIn(previous);
-    const rerender = renderProvider(excludedAccount.id);
-    await waitFor(() => expect(posthog.identify).toHaveBeenCalledWith(previous.id));
-    expect(posthog.startSessionRecording).toHaveBeenCalledTimes(startsBefore);
-    posthog.stopSessionRecording.mockClear();
+  it('stops replay when the backend account changes under the same sign-in ID', async () => {
+    signIn(eligibleAccount);
+    const { rerender } = await renderProvider();
+    await waitFor(() => expect(posthog.startSessionRecording).toHaveBeenCalledOnce());
 
-    const nextProfile = Promise.withResolvers<Response>();
-    selectSession(next);
-    fetchProfile.mockReturnValueOnce(nextProfile.promise);
+    signIn({ ...excludedAccount, subject: eligibleAccount.subject });
     rerender();
 
-    if (startsBefore) {
-      expect(posthog.stopSessionRecording, 'replay must stop before the next profile resolves')
-        .toHaveBeenCalledOnce();
-    }
-    expect(fetchProfile, 'the new session must fetch its own profile').toHaveBeenCalledTimes(2);
-    expect(posthog.identify).not.toHaveBeenCalledWith(next.id);
-    expect(posthog.startSessionRecording).toHaveBeenCalledTimes(startsBefore);
-
-    await act(async () => nextProfile.resolve(Response.json({ id: next.id })));
-    await waitFor(() => expect(posthog.identify).toHaveBeenCalledWith(next.id));
+    expect(posthog.stopSessionRecording).toHaveBeenCalledOnce();
+    await waitFor(() => expect(posthog.identify).toHaveBeenCalledWith(excludedAccount.id));
     expect(posthog.startSessionRecording).toHaveBeenCalledOnce();
   });
 
-  it('stops replay when the session becomes unknown and waits for a fresh profile on return', async () => {
+  it('keeps replay off after the session becomes unknown', async () => {
     signIn(eligibleAccount);
-    const rerender = renderProvider();
+    const { rerender } = await renderProvider();
     await waitFor(() => expect(posthog.startSessionRecording).toHaveBeenCalledOnce());
     posthog.stopSessionRecording.mockClear();
+    posthog.identify.mockClear();
 
     sessionMock.data = null;
     sessionMock.status = 'loading';
@@ -159,35 +138,56 @@ describe('PostHogProvider replay', () => {
     expect(posthog.startSessionRecording).toHaveBeenCalledOnce();
 
     await act(async () => currentProfile.resolve(Response.json({ id: eligibleAccount.id })));
-    await waitFor(() => expect(posthog.startSessionRecording).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(posthog.identify).toHaveBeenCalledWith(eligibleAccount.id));
+    expect(posthog.startSessionRecording).toHaveBeenCalledOnce();
   });
 
-  it.each([
-    { format: 'a JSON array containing the active account', value: JSON.stringify([eligibleAccount.id]) },
-    { format: 'a list with an invalid id', value: `${excludedAccount.id}, not-a-user-id` },
-    { format: 'a list with an empty entry', value: `${excludedAccount.id}, ` },
-  ])('disables replay and warns once for $format', async ({ value }) => {
+  it('keeps replay off after the profile becomes unresolved during a refetch', async () => {
+    signIn(eligibleAccount);
+    const { client } = await renderProvider();
+    await waitFor(() => expect(posthog.startSessionRecording).toHaveBeenCalledOnce());
+
+    const response = Promise.withResolvers<Response>();
+    fetchProfile.mockReturnValueOnce(response.promise);
+    const key = queryKeys.authUserForSession(eligibleAccount.subject, eligibleAccount.id);
+    const refetch = client.refetchQueries({ queryKey: key });
+    await waitFor(() => expect(posthog.stopSessionRecording).toHaveBeenCalledOnce());
+
+    await act(async () => {
+      response.resolve(Response.json({ id: eligibleAccount.id }));
+      await refetch;
+    });
+    await waitFor(() => expect(posthog.identify).toHaveBeenCalledTimes(2));
+    expect(posthog.startSessionRecording).toHaveBeenCalledOnce();
+  });
+
+  it('disables replay and warns once when the server flags an invalid exclusion list', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     signIn(eligibleAccount);
-    const rerender = renderProvider(value);
+    const { rerender } = await renderProvider(null);
     await waitFor(() => expect(posthog.identify).toHaveBeenCalledWith(eligibleAccount.id));
     rerender();
 
-    expect(posthog.startSessionRecording, 'a malformed exclusion list must block replay')
-      .not.toHaveBeenCalled();
+    expect(posthog.startSessionRecording).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalledExactlyOnceWith(
       'Invalid POSTHOG_NO_RECORDING_USER_IDS. Session replay is disabled.',
     );
   });
 
-  it('does not start while signed out and stops replay before resetting at sign-out', async () => {
-    const rerender = renderProvider();
+  it('keeps replay off when an initially signed-out page gains a session', async () => {
+    const { rerender } = await renderProvider();
     await waitFor(() => expect(posthog.reset).toHaveBeenCalledOnce());
-    expect(posthog.startSessionRecording).not.toHaveBeenCalled();
 
     signIn(eligibleAccount);
     rerender();
     await waitFor(() => expect(posthog.identify).toHaveBeenCalledWith(eligibleAccount.id));
+    expect(posthog.startSessionRecording).not.toHaveBeenCalled();
+  });
+
+  it('stops replay before resetting at sign-out', async () => {
+    signIn(eligibleAccount);
+    const { rerender } = await renderProvider();
+    await waitFor(() => expect(posthog.startSessionRecording).toHaveBeenCalledOnce());
 
     posthog.stopSessionRecording.mockClear();
     posthog.reset.mockClear();

@@ -1,27 +1,35 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { PostHog } from 'posthog-js';
 import { useAuth } from '@/lib/hooks/use-auth';
 import {
-  initializePostHog, isWardrowbeUserId, parseNoRecordingUserIds, type PostHogRuntimeConfig,
+  authTransitionStorageKey, initializePostHog, isWardrowbeUserId, observePostHogSession, startPostHogReplay,
+  stopActivePostHogReplay, stopPostHogReplay, type PostHogRuntimeConfig,
 } from '@/lib/posthog';
+
+function stopReplayOnSessionUpdate(event: StorageEvent) {
+  if (event.newValue && (event.key === 'nextauth.message' || event.key === authTransitionStorageKey)) {
+    stopPostHogReplay();
+  }
+}
 
 export function PostHogProvider({ config }: { config: PostHogRuntimeConfig }) {
   const [client, setClient] = useState<PostHog>();
-  const { resolvedUserId, session, sessionStatus: status } = useAuth();
-  const sessionId = session?.user?.id;
-  const backendUserId = session?.backendUserId;
+  const { resolvedUserId, session, sessionStatus: status, user } = useAuth();
+  const subject = session?.user?.id;
+  const userId = session?.backendUserId;
+  const profileMatchesSession = !user || user.id === userId;
+  const hasToken = !!session?.accessToken;
   const { noRecordingUserIds } = config;
-  const excludedUserIds = useMemo(() => parseNoRecordingUserIds(noRecordingUserIds), [noRecordingUserIds]);
   const warnedInvalidList = useRef(false);
 
   useEffect(() => {
-    if (excludedUserIds === null && !warnedInvalidList.current) {
+    if (noRecordingUserIds === null && !warnedInvalidList.current) {
       warnedInvalidList.current = true;
       console.warn('Invalid POSTHOG_NO_RECORDING_USER_IDS. Session replay is disabled.');
     }
-  }, [excludedUserIds]);
+  }, [noRecordingUserIds]);
 
   useEffect(() => {
     let active = true;
@@ -32,22 +40,35 @@ export function PostHogProvider({ config }: { config: PostHogRuntimeConfig }) {
   }, [config]);
 
   useLayoutEffect(() => {
+    // NextAuth 4 keeps the old session authenticated until its cross-tab fetch settles.
+    window.addEventListener('storage', stopReplayOnSessionUpdate, true);
+    window.addEventListener('pagehide', stopPostHogReplay);
+    return () => {
+      window.removeEventListener('storage', stopReplayOnSessionUpdate, true);
+      window.removeEventListener('pagehide', stopPostHogReplay);
+    };
+  }, []);
+
+  // Cleanup runs before the rest of the page commits content for a changed session.
+  useLayoutEffect(() => stopActivePostHogReplay, [status, subject, userId, hasToken, resolvedUserId]);
+
+  useLayoutEffect(() => {
+    const account = subject && hasToken && profileMatchesSession && isWardrowbeUserId(userId)
+      ? { subject, userId } : null;
+    observePostHogSession(status, account, noRecordingUserIds);
+  }, [status, subject, userId, hasToken, profileMatchesSession, noRecordingUserIds]);
+
+  useLayoutEffect(() => {
     if (!client) return;
     if (status === 'unauthenticated') {
       client.reset();
       return;
     }
-    if (!isWardrowbeUserId(resolvedUserId)) return;
+    if (status !== 'authenticated' || !isWardrowbeUserId(resolvedUserId)) return;
 
     client.identify(resolvedUserId);
-    if (excludedUserIds === null || excludedUserIds.has(resolvedUserId.toLowerCase())) {
-      client.stopSessionRecording();
-      return;
-    }
-
-    client.startSessionRecording();
-    return () => client.stopSessionRecording();
-  }, [client, excludedUserIds, status, sessionId, backendUserId, resolvedUserId]);
+    startPostHogReplay(resolvedUserId);
+  }, [client, status, subject, userId, resolvedUserId]);
 
   return null;
 }

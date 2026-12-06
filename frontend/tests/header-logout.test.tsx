@@ -56,9 +56,16 @@ describe('header logout', () => {
     const client = renderHeader()
     await waitFor(() => expect(client.getQueryData(queryKeys.authConfig)).toBeDefined())
 
-    fireEvent.click(screen.getByRole('button', { name: 'signOut' }))
+    const store = vi.spyOn(Storage.prototype, 'setItem')
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'signOut' }))
 
-    await waitFor(() => expect(assign).toHaveBeenCalledWith('/auth/logout'))
+      await waitFor(() => expect(assign).toHaveBeenCalledWith('/auth/logout'))
+      expect(store).toHaveBeenCalledWith('wardrowbe.auth-transition', expect.any(String))
+      expect(store).toHaveBeenCalledBefore(assign)
+    } finally {
+      store.mockRestore()
+    }
     expect(signOut).not.toHaveBeenCalled()
   })
 

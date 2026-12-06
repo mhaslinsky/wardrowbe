@@ -4,22 +4,24 @@ export interface PostHogRuntimeConfig {
   key?: string;
   host?: string;
   unmaskedHosts?: string;
-  noRecordingUserIds?: string;
+  noRecordingUserIds?: readonly string[] | null;
 }
 
 export const measurementSelector = '[data-posthog-measurements]';
 export const imageSelector = 'img, picture, canvas, video';
 
+export const authTransitionStorageKey = 'wardrowbe.auth-transition';
+
 const userIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function isWardrowbeUserId(value: unknown): value is string {
-  return typeof value === 'string' && userIdPattern.test(value);
+  return typeof value === 'string' && value.length === 36 && userIdPattern.test(value);
 }
 
-export function parseNoRecordingUserIds(value?: string): ReadonlySet<string> | null {
+export function parseNoRecordingUserIds(value?: string): readonly string[] | null {
   const list = value?.trim();
   const ids = list ? list.split(',').map((id) => id.trim().toLowerCase()) : [];
-  return ids.every(isWardrowbeUserId) ? new Set(ids) : null;
+  return ids.every(isWardrowbeUserId) ? Array.from(new Set(ids)) : null;
 }
 
 export function recordingOptions(hostname: string, unmaskedHosts = '') {
@@ -36,6 +38,59 @@ export function recordingOptions(hostname: string, unmaskedHosts = '') {
 }
 
 let client: PostHog | undefined;
+
+interface ReplayAccount {
+  subject: string;
+  userId: string;
+}
+
+type PageReplay =
+  | { status: 'waiting' }
+  | { status: 'off' }
+  | { status: 'eligible' | 'recording'; account: ReplayAccount };
+
+let pageReplay: PageReplay = { status: 'waiting' };
+
+export function observePostHogSession(
+  status: 'loading' | 'authenticated' | 'unauthenticated',
+  account: ReplayAccount | null,
+  excludedUserIds: PostHogRuntimeConfig['noRecordingUserIds'],
+) {
+  if (pageReplay.status === 'off') return;
+  if (excludedUserIds === null) {
+    stopPostHogReplay();
+    return;
+  }
+  if (status === 'loading' && pageReplay.status === 'waiting') return;
+
+  if (status !== 'authenticated' || !account ||
+      excludedUserIds?.includes(account.userId.toLowerCase())) {
+    stopPostHogReplay();
+    return;
+  }
+
+  if (pageReplay.status === 'waiting') {
+    pageReplay = { status: 'eligible', account };
+  } else if (pageReplay.account.subject !== account.subject || pageReplay.account.userId !== account.userId) {
+    stopPostHogReplay();
+  }
+}
+
+export function startPostHogReplay(userId: string) {
+  if (!client || pageReplay.status !== 'eligible' || pageReplay.account.userId !== userId) return;
+  pageReplay = { ...pageReplay, status: 'recording' };
+  client.startSessionRecording();
+}
+
+export function stopActivePostHogReplay() {
+  if (pageReplay.status === 'recording') stopPostHogReplay();
+}
+
+export function stopPostHogReplay() {
+  const wasRecording = pageReplay.status === 'recording';
+  pageReplay = { status: 'off' };
+  if (wasRecording) client?.stopSessionRecording();
+}
 
 export async function initializePostHog(config: PostHogRuntimeConfig, hostname: string) {
   if (!config.key) return;
@@ -65,7 +120,17 @@ export async function initializePostHog(config: PostHogRuntimeConfig, hostname: 
   return client;
 }
 
+export function stopReplayForAuthTransition() {
+  stopPostHogReplay();
+  // Proxy logout must stop replay in other tabs without triggering a session fetch.
+  try {
+    window.localStorage.setItem(authTransitionStorageKey, String(Math.random()));
+  } catch {
+    console.warn('Could not notify other tabs about the auth change.');
+  }
+}
+
 export function resetPostHog() {
-  client?.stopSessionRecording();
+  stopReplayForAuthTransition();
   client?.reset();
 }

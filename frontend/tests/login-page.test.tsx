@@ -1,7 +1,7 @@
 import React from 'react'
 import { render, screen, waitFor, fireEvent } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import LoginPage from '@/app/login/page'
 import {
   FORWARD_AUTH_ACCOUNT_CONFLICT,
@@ -9,14 +9,8 @@ import {
   FORWARD_AUTH_USERNAME_CONFLICT,
 } from '@/lib/auth-errors'
 
-const nav = vi.hoisted(() => {
-  const push = vi.fn()
-  return {
-    params: new URLSearchParams(),
-    push,
-    router: { push, replace: vi.fn(), prefetch: vi.fn(), back: vi.fn() },
-  }
-})
+const nav = vi.hoisted(() => ({ params: new URLSearchParams() }))
+const assign = vi.fn()
 
 const auth = vi.hoisted(() => ({
   signIn: vi.fn(),
@@ -27,7 +21,6 @@ const auth = vi.hoisted(() => ({
 }))
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => nav.router,
   usePathname: () => '/login',
   useSearchParams: () => nav.params,
 }))
@@ -61,7 +54,26 @@ function renderLogin() {
   return { ...view, rerender: () => view.rerender(tree()) }
 }
 
+beforeEach(() => {
+  vi.stubGlobal('location', { ...window.location, assign })
+})
+
+afterEach(() => vi.unstubAllGlobals())
+
 describe('login page in forward-auth mode', () => {
+
+  it('loads a new document after forward-auth sign-in', async () => {
+    const view = renderLogin()
+    await waitFor(() => expect(auth.getSession).toHaveBeenCalled())
+
+    auth.status = 'authenticated'
+    auth.session = { accessToken: 'fixture' }
+    view.rerender()
+
+    expect(assign, 'successful forward-auth sign-in stayed in the current document')
+      .toHaveBeenCalledWith('/dashboard')
+  })
+
   beforeEach(() => {
     vi.clearAllMocks()
     nav.params = new URLSearchParams()
@@ -194,6 +206,7 @@ describe('login page without forward-auth', () => {
     ['/\\evil.example', '/dashboard'],
     ['https://evil.example/dashboard', '/dashboard'],
     ['/dashboard/outfits?page=2', '/dashboard/outfits?page=2'],
+    ['/login?callbackUrl=/login', '/dashboard'],
   ])('sends a signed-in user from callbackUrl %s to %s', async (callbackUrl, expected) => {
     auth.getProviders.mockResolvedValue({})
     auth.status = 'authenticated'
@@ -202,8 +215,7 @@ describe('login page without forward-auth', () => {
 
     renderLogin()
 
-    await waitFor(() => expect(nav.push).toHaveBeenCalledWith(expected))
-    expect(nav.push).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(assign).toHaveBeenCalledExactlyOnceWith(expected))
   })
 
   it('hands sign-in only a same-origin callbackUrl', async () => {
