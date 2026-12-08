@@ -64,6 +64,7 @@ const PHOTO_CHANGE = [
   ['pairings'],
   ['learning'],
   ['analytics'],
+  ['wear-history'],
 ]
 const OUTFIT_LISTS = [
   ['outfits'],
