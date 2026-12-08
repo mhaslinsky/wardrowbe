@@ -125,7 +125,7 @@ class TestDirectRequestsRefuseArchivedItems:
             response = await client.post(f"/api/v1/items/{item_id}/analyze", headers=auth_headers)
 
         assert response.status_code == 409
-        assert response.json()["error_code"] == "ITEM_ARCHIVED"
+        assert response.json()["detail"] == "Item is archived"
         redis.enqueue_job.assert_not_called()
         assert (await _get_item(db_session, item_id)).status == ItemStatus.archived
 
@@ -141,7 +141,7 @@ class TestDirectRequestsRefuseArchivedItems:
         )
 
         assert response.status_code == 409
-        assert response.json()["error_code"] == "ITEM_ARCHIVED"
+        assert response.json()["detail"] == "Item is archived"
 
     @pytest.mark.asyncio
     async def test_rotate_is_refused_and_the_photo_kept(
@@ -155,7 +155,7 @@ class TestDirectRequestsRefuseArchivedItems:
         response = await client.post(f"/api/v1/items/{item_id}/rotate", headers=auth_headers)
 
         assert response.status_code == 409
-        assert response.json()["error_code"] == "ITEM_ARCHIVED"
+        assert response.json()["detail"] == "Item is archived"
         assert photo.read_bytes() == before
 
     @pytest.mark.asyncio
@@ -172,7 +172,7 @@ class TestDirectRequestsRefuseArchivedItems:
         )
 
         assert response.status_code == 409
-        assert response.json()["error_code"] == "ITEM_ARCHIVED"
+        assert response.json()["detail"] == "Item is archived"
         assert (await _get_item(db_session, item_id)).original_image_path is not None
 
 

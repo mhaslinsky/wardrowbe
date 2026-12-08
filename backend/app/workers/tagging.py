@@ -14,6 +14,7 @@ from app.models.preference import UserPreference
 from app.models.user import User
 from app.services.ai_service import AIService, ClothingTags, repeats_identically
 from app.services.ai_telemetry_service import CallContext
+from app.services.item_service import status_unless_archived
 from app.utils.locale import DEFAULT_LOCALE
 from app.utils.washing import clear_unneeded_wash_state
 from app.workers.db import get_db_session
@@ -143,7 +144,7 @@ async def mark_item_tagging_skipped(ctx: dict, item_id: str) -> None:
         result = await db.execute(select(ClothingItem).where(ClothingItem.id == UUID(item_id)))
         item = result.scalar_one_or_none()
         if item and item.status == ItemStatus.processing:
-            item.status = ItemStatus.ready
+            item.status = ItemStatus.archived if item.is_archived else ItemStatus.ready
             item.tagging_status = TaggingStatus.pending
             await db.commit()
     finally:
@@ -163,7 +164,7 @@ async def update_item_status_to_error(ctx: dict, item_id: str, error_msg: str) -
                     ClothingItem.id == UUID(item_id), ClothingItem.status == ItemStatus.processing
                 )
                 .values(
-                    status=ItemStatus.error,
+                    status=status_unless_archived(ItemStatus.error),
                     ai_raw_response={"error": error_msg},
                     ai_failed_at=datetime.now(UTC),
                 )
