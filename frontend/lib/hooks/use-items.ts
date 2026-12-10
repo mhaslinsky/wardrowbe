@@ -109,12 +109,27 @@ export function useItemPages(filters: ItemFilter, pageCount: number, pageSize = 
   });
 }
 
+export function usePhotoJobRefresh(items: Item[] | undefined) {
+  const queryClient = useQueryClient();
+  const runningPhotoJobs = useRef(new Set<string>());
+
+  useEffect(() => {
+    if (!items) return;
+    const finished = items.some(
+      (item) => item.status !== 'processing' && runningPhotoJobs.current.has(item.id)
+    );
+    runningPhotoJobs.current = new Set(
+      items.filter((item) => item.status === 'processing' && item.processing_kind).map((item) => item.id)
+    );
+    if (finished) invalidateItemPhotoViews(queryClient);
+  }, [items, queryClient]);
+}
+
 export function useTaggingProgress() {
   const { status } = useSession();
   useSetTokenIfAvailable();
 
-  const queryClient = useQueryClient();
-  const query = useQuery({
+  return useQuery({
     queryKey: queryKeys.taggingProgress,
     queryFn: () => api.get<TaggingProgress>('/items/tagging-progress'),
     enabled: status !== 'loading',
@@ -124,18 +139,6 @@ export function useTaggingProgress() {
     },
     refetchIntervalInBackground: true,
   });
-
-  // Queued photo jobs (background removal, rotate) finish after their request settled, and
-  // each one deletes the files it replaced, so cached signed URLs go stale when the queue drains.
-  const processing = query.data ? query.data.processing > 0 : undefined;
-  const wasProcessing = useRef(false);
-  useEffect(() => {
-    if (processing === undefined) return;
-    if (wasProcessing.current && !processing) invalidateItemPhotoViews(queryClient);
-    wasProcessing.current = processing;
-  }, [processing, queryClient]);
-
-  return query;
 }
 
 export function useItem(itemId: string) {
@@ -284,7 +287,6 @@ export function useRemoveBackground() {
       );
       queryClient.setQueryData<Item>(queryKeys.item(id), (old) => old && markQueued(old));
       queryClient.invalidateQueries({ queryKey: queryKeys.items.all });
-      queryClient.invalidateQueries({ queryKey: queryKeys.taggingProgress });
     },
   });
 }
@@ -965,7 +967,6 @@ export function useBulkCancelAnalysis() {
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.items.all });
-      queryClient.invalidateQueries({ queryKey: queryKeys.taggingProgress });
     },
   });
 }
@@ -1025,7 +1026,6 @@ export function useBulkRotateItems() {
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.items.all });
-      queryClient.invalidateQueries({ queryKey: queryKeys.taggingProgress });
     },
   });
 }
@@ -1107,7 +1107,6 @@ export function useBulkRemoveBackgroundItems() {
     onSettled: () => {
       // Refetch to ensure consistency
       queryClient.invalidateQueries({ queryKey: queryKeys.items.all });
-      queryClient.invalidateQueries({ queryKey: queryKeys.taggingProgress });
     },
   });
 }
