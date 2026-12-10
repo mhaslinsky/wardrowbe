@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { redrawPhotos, type RedrawSelection } from '@/lib/photo-redraw';
 import { useQueries, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSession } from 'next-auth/react';
@@ -23,6 +23,7 @@ import { queryKeys } from '@/lib/hooks/query-keys';
 import {
   invalidateItemCaches,
   invalidateItemWearCaches,
+  invalidateItemPhotoViews,
   invalidatePrimaryImageQueries,
 } from '@/lib/hooks/cache-invalidation';
 import { processingPollInterval } from '@/lib/hooks/query-timing';
@@ -112,7 +113,8 @@ export function useTaggingProgress() {
   const { status } = useSession();
   useSetTokenIfAvailable();
 
-  return useQuery({
+  const queryClient = useQueryClient();
+  const query = useQuery({
     queryKey: queryKeys.taggingProgress,
     queryFn: () => api.get<TaggingProgress>('/items/tagging-progress'),
     enabled: status !== 'loading',
@@ -122,6 +124,18 @@ export function useTaggingProgress() {
     },
     refetchIntervalInBackground: true,
   });
+
+  // Queued photo jobs (background removal, rotate) finish after their request settled, and
+  // each one deletes the files it replaced, so cached signed URLs go stale when the queue drains.
+  const processing = query.data ? query.data.processing > 0 : undefined;
+  const wasProcessing = useRef(false);
+  useEffect(() => {
+    if (processing === undefined) return;
+    if (wasProcessing.current && !processing) invalidateItemPhotoViews(queryClient);
+    wasProcessing.current = processing;
+  }, [processing, queryClient]);
+
+  return query;
 }
 
 export function useItem(itemId: string) {
@@ -270,6 +284,7 @@ export function useRemoveBackground() {
       );
       queryClient.setQueryData<Item>(queryKeys.item(id), (old) => old && markQueued(old));
       queryClient.invalidateQueries({ queryKey: queryKeys.items.all });
+      queryClient.invalidateQueries({ queryKey: queryKeys.taggingProgress });
     },
   });
 }
@@ -1010,6 +1025,7 @@ export function useBulkRotateItems() {
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.items.all });
+      queryClient.invalidateQueries({ queryKey: queryKeys.taggingProgress });
     },
   });
 }
@@ -1091,6 +1107,7 @@ export function useBulkRemoveBackgroundItems() {
     onSettled: () => {
       // Refetch to ensure consistency
       queryClient.invalidateQueries({ queryKey: queryKeys.items.all });
+      queryClient.invalidateQueries({ queryKey: queryKeys.taggingProgress });
     },
   });
 }

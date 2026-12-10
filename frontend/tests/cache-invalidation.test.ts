@@ -113,7 +113,7 @@ describe('mutation cache invalidation', () => {
     [
       'useRemoveBackground',
       () => invalidatedKeys(useRemoveBackground, { id: 'i1' }),
-      [['items']],
+      [['items'], ['tagging-progress']],
     ],
     ['useRestoreOriginal', () => invalidatedKeys(useRestoreOriginal, 'i1'), PHOTO_CHANGE],
     [
