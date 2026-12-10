@@ -1836,6 +1836,7 @@ async def retag_item(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Item not found",
         )
+    _refuse_archived(item)
 
     item = await item_service.mark_pending(item)
     return ItemResponse.model_validate(item)
