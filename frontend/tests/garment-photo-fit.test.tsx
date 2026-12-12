@@ -113,6 +113,7 @@ describe('whole garment photos', () => {
     const photo = screen.getAllByRole('img', { name: 'Whole garment' })[0]
     expect(photo).toHaveClass('object-contain')
     expect(photo).not.toHaveClass('object-cover')
+    expect(photo).not.toHaveClass('group-hover:scale-105')
     expect(photo.getAttribute('src')).toMatch(new RegExp(`^${src.replace('?', '\\?')}`))
   })
   it.each(views.filter((view) => view.src === '/medium'))('uses a thumbnail in $name when medium is missing', ({ render: view }) => {

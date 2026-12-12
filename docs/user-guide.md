@@ -27,6 +27,8 @@ Failed uploads appear separately in the upload indicator. It offers **Retry** an
 
 Bulk upload also offers a checkbox to skip AI analysis. Those items start with placeholder details that you can edit yourself.
 
+Photo previews in **First Item**, **Single Item**, and **Bulk Upload** show the whole photo, including tall pieces such as coats and pants.
+
 ### Find and correct an item
 
 Search by name, filter by clothing type or favorites, and change the sort order to find recently added or less-worn pieces. **Clear filters** clears the clothing type, **Needs wash**, and favorites filters. It leaves search text and sort order unchanged. With only a search active, this button may not appear; clear the search field yourself.
