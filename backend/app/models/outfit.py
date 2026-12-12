@@ -13,9 +13,11 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    and_,
     event,
     func,
     inspect,
+    or_,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -248,3 +250,16 @@ def _update_comment_timestamp(_mapper, _connection, feedback: UserFeedback) -> N
         feedback.comment_updated_at = (
             datetime.now(UTC) if feedback.comment and feedback.comment.strip() else None
         )
+
+
+# A pairing is an internally-generated row, or an externally-authored one carrying the
+# server-set "pairing" occasion (external rows with any other occasion are suggestions).
+# Keyed on occasion rather than source_item_id because that column is ON DELETE SET NULL:
+# hard-deleting the source item must not silently reclassify the row as a suggestion.
+# "pairing" is absent from the occasion vocabulary, so an authoring client cannot forge it.
+PAIRING_OCCASION = "pairing"
+
+PAIRING_SOURCE_CLAUSE = or_(
+    Outfit.source == OutfitSource.pairing,
+    and_(Outfit.source == OutfitSource.external, Outfit.occasion == PAIRING_OCCASION),
+)
