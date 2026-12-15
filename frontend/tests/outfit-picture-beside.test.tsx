@@ -39,12 +39,15 @@ describe('outfit picture beside the pieces', () => {
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
   });
 
-  it('stacks card pieces two across beside the picture', () => {
-    const { container } = render(<OutfitCard outfit={outfit(5, picture)} />);
+  it.each([[1, 1], [2, 2], [5, 2], [6, 2], [8, 3], [9, 3]])('keeps %i card pieces as square tiles at the top, %i across, beside the picture', (count, columns) => {
+    const { container } = render(<OutfitCard outfit={outfit(count, picture)} />);
     const layout = container.querySelector('[data-layout="picture-beside"]')!;
     const grid = layout.querySelector<HTMLElement>('.grid')!;
-    expect(grid.style.gridTemplateColumns).toBe('repeat(2, minmax(0, 1fr))');
-    expect(grid.style.gridTemplateRows).toBe('repeat(3, minmax(0, 1fr))');
+    expect(grid.style.gridTemplateColumns).toBe(`repeat(${columns}, minmax(0, 1fr))`);
+    expect(grid.style.gridTemplateRows).toBe('');
+    expect(grid).toHaveClass('content-start');
+    expect(grid.children).toHaveLength(Math.min(count, 8));
+    for (const tile of Array.from(grid.children)) expect(tile).toHaveClass('aspect-square');
     expect(layout.lastElementChild).toContainElement(screen.getByAltText('Look'));
     expect(grid).not.toContainElement(screen.getByAltText('Look'));
   });
@@ -54,6 +57,8 @@ describe('outfit picture beside the pieces', () => {
     expect(container.querySelector('[data-layout="picture-beside"]')).toBeNull();
     const grid = container.querySelector<HTMLElement>('.grid')!;
     expect(grid.style.gridTemplateColumns).toBe('repeat(4, minmax(0, 1fr))');
+    expect(grid.style.gridTemplateRows).toBe('repeat(2, minmax(0, 1fr))');
+    expect(grid.children[0]).not.toHaveClass('aspect-square');
     expect(screen.queryByAltText('Look')).not.toBeInTheDocument();
   });
 

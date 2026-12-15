@@ -111,9 +111,12 @@ export function OutfitCard({ outfit, onClick, selectMode, selected, onSelect, hi
   const dirtyCount = outfit.items.filter(item => item.needs_wash).length;
   const overflow = outfit.items.length - visibleItems.length;
   const cellCount = Math.max(Math.min(outfit.items.length, 8), 1);
-  // Beside a picture the pieces get half the width, so they stack two across instead of four.
-  const gridColumns = Math.min(cellCount, outfit.card_image_url ? 2 : 4);
+  const besidePicture = Boolean(outfit.card_image_url);
+  // Beside a picture the tiles stay square and top-aligned; past six pieces, four rows of two
+  // would overflow the 5:4 area, so they go three across.
+  const gridColumns = Math.min(cellCount, besidePicture ? (cellCount > 6 ? 3 : 2) : 4);
   const gridRows = Math.ceil(cellCount / gridColumns);
+  const tileClass = cn('relative rounded overflow-hidden bg-background', besidePicture && 'aspect-square');
 
   const handleCheckboxClick = (event: React.MouseEvent) => {
     event.stopPropagation();
@@ -147,11 +150,11 @@ export function OutfitCard({ outfit, onClick, selectMode, selected, onSelect, hi
                 />
               </div>
             )}
-            <div className="absolute inset-0 grid gap-0.5 p-2" style={{ gridTemplateColumns: `repeat(${gridColumns}, minmax(0, 1fr))`, gridTemplateRows: gridRows > 1 ? `repeat(${gridRows}, minmax(0, 1fr))` : 'minmax(0, 1fr)' }}>
+            <div className={cn('absolute inset-0 grid gap-0.5 p-2', besidePicture && 'content-start')} style={{ gridTemplateColumns: `repeat(${gridColumns}, minmax(0, 1fr))`, gridTemplateRows: besidePicture ? undefined : gridRows > 1 ? `repeat(${gridRows}, minmax(0, 1fr))` : 'minmax(0, 1fr)' }}>
               {visibleItems.map((item, idx) => (
                 <div
                   key={`${item.id}-${idx}`}
-                  className="relative rounded overflow-hidden bg-background"
+                  className={tileClass}
                 >
                   {garmentImageUrl(item, 'card') ? (
                     <Image
@@ -178,7 +181,7 @@ export function OutfitCard({ outfit, onClick, selectMode, selected, onSelect, hi
                 </div>
               ))}
               {overflow > 0 && (
-                <div className="relative rounded overflow-hidden bg-background flex items-center justify-center">
+                <div className={cn(tileClass, 'flex items-center justify-center')}>
                   <span className="text-sm font-medium text-muted-foreground">
                     +{overflow}
                   </span>
