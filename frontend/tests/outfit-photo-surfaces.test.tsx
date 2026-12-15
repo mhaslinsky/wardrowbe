@@ -37,9 +37,13 @@ it('history keeps its selected picture and pieces with reachable preview control
 });
 
 it('detail shows the selected picture and pieces with a collapsed preview', () => {
-  render(<OutfitDetailPage />);
+  const { container } = render(<OutfitDetailPage />);
   expect(screen.getByAltText('Look')).toHaveAttribute('src', '/photos/users/me/preview-photo/files/11111111-1111-4111-8111-111111111111/previews/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb_medium.jpg');
   expect(screen.getByText('Blue shirt')).toBeVisible();
+  const layout = container.querySelector('[data-layout="picture-beside"]')!;
+  expect(layout.children[0]).toContainElement(screen.getByText('Blue shirt'));
+  expect(layout.children[1]).toContainElement(screen.getByAltText('Look'));
+  expect(layout).not.toContainElement(screen.getByRole('button', { name: 'show' }));
   expect(screen.queryByRole('img', { name: 'see' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'show' }));
   expect(screen.getByRole('button', { name: 'comment' })).toBeVisible();
@@ -48,7 +52,8 @@ it('detail shows the selected picture and pieces with a collapsed preview', () =
 it('detail keeps photo controls inline when no card picture is selected', () => {
   fixture.card_image_url = null;
   try {
-    render(<OutfitDetailPage />);
+    const { container } = render(<OutfitDetailPage />);
+    expect(container.querySelector('[data-layout="picture-beside"]')).toBeNull();
     expect(screen.getByText('Photo controls')).toBeVisible();
     expect(screen.getByText('Photo controls').closest('details')).toBeNull();
   } finally {
