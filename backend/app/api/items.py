@@ -87,7 +87,7 @@ from app.utils.rate_limit import rate_limit_by_user
 from app.utils.timezone import get_user_today
 from app.utils.uploads import UploadTooLargeError, read_upload_within_limit
 from app.utils.washing import never_washed
-from app.workers.queues import IMAGE_QUEUE, TAGGING_QUEUE, queue_for_kind
+from app.workers.queues import IMAGE_PROCESSING_KINDS, IMAGE_QUEUE, TAGGING_QUEUE, queue_for_kind
 from app.workers.settings import get_redis_settings
 
 logger = logging.getLogger(__name__)
@@ -1873,6 +1873,15 @@ async def cancel_item_analysis(
     return ItemResponse.model_validate(item)
 
 
+def _refuse_during_image_job(item: ClothingItem) -> None:
+    """The caller holds the row lock, so a job cannot start between this check and the edit."""
+    if item.status == ItemStatus.processing and item.processing_kind in IMAGE_PROCESSING_KINDS:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Item has a background job in progress",
+        )
+
+
 @router.post("/{item_id}/rotate", response_model=ItemResponse)
 async def rotate_item_image(
     item_id: UUID,
@@ -1900,6 +1909,7 @@ async def rotate_item_image(
         )
 
     item = await photos.lock_photo(db, item)
+    _refuse_during_image_job(item)
     try:
         image_service = ImageService()
         async with photos.edit_photo(db, item, fresh_copy=True):
@@ -2013,6 +2023,7 @@ async def restore_item_original(
         )
 
     item = await photos.lock_photo(db, item)
+    _refuse_during_image_job(item)
     try:
         image_service = ImageService()
         async with photos.edit_photo(db, item):
