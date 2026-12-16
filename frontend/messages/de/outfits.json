@@ -80,7 +80,9 @@
     "wearToday": "Heute tragen",
     "wearTodayError": "Konnte nicht als heute getragen markiert werden",
     "wornCount": "{count, plural, one {# Mal getragen} other {# Mal getragen}}",
-    "addNote": "Notiz hinzufügen"
+    "addNote": "Notiz hinzufügen",
+    "rateWear": "Outfit vom {date} bewerten",
+    "updateWearRating": "Bewertung für {date} ändern"
   },
   "details": {
     "addedItems": "{count, plural, one {# Stück} other {# Stücke}} von der KI hinzugefügt",

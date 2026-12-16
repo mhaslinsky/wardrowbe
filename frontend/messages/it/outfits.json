@@ -80,7 +80,9 @@
     "wearToday": "Indossa oggi",
     "wearTodayError": "Impossibile segnare come indossato oggi",
     "wornCount": "Indossato {count, plural, one {# volta} other {# volte}}",
-    "addNote": "Aggiungi nota"
+    "addNote": "Aggiungi nota",
+    "rateWear": "Vota il look del {date}",
+    "updateWearRating": "Aggiorna il voto del {date}"
   },
   "details": {
     "addedItems": "{count, plural, one {# capo aggiunto dall’IA} other {# capi aggiunti dall’IA}}",

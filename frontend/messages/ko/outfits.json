@@ -80,7 +80,9 @@
     "wearToday": "오늘 입기",
     "wearTodayError": "오늘 입기 기록 실패",
     "wornCount": "{count, plural, other {#회 착용}}",
-    "addNote": "메모 추가"
+    "addNote": "메모 추가",
+    "rateWear": "{date} 착장 평가",
+    "updateWearRating": "{date} 평점 수정"
   },
   "details": {
     "addedItems": "AI가 {count, plural, other {아이템 #개}}를 추가했어요",
