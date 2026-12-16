@@ -43,6 +43,8 @@ If you own several identical copies of a piece, such as three pairs of the same 
 
 Turn on **Indoor only** in **Edit item** for pieces you only wear at home, such as sweatpants or loungewear. Wherever Wardrowbe picks clothes for you, it uses them only for the **Lounge** occasion: outfit suggestions, scheduled outfits, trip plans, **What would I wear it with?** and inspiration matches. Two exceptions: a piece you pick under **Build around a specific piece (optional)** is always used, and Pairings ignore the setting. On the web, an occasion picker shows **Lounge** only when it's already your saved default, **Trips** never offers it, and Inspiration always plans for a casual occasion.
 
+The item dialog's **Used in** section lists the outfits and pairings that include the item, with their dates (or **Lookbook** for saved looks). Select one to open it, and use **Load More** when a list is long.
+
 The item dialog also lets you rotate or replace photos, remove a background, choose a primary image, retry AI analysis, toggle a favorite, and delete an item. Deletion asks for confirmation and cannot be undone.
 
 Use Rotate left or Rotate right to turn a photo 90 degrees. The photo updates without a page refresh in the item and outfit dialogs.
