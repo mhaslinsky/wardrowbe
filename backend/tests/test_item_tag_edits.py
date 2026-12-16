@@ -610,3 +610,51 @@ class TestOffListStyleAlreadyOnTheItem:
     def test_the_check_accepts_values_the_item_already_has(self):
         cleaned = normalize_tag_edits({"season": ["Monsoon", "summer"]}, {"season": ["monsoon"]})
         assert cleaned == {"season": ["monsoon", "summer"]}
+
+
+class TestForkFieldsWithTagEdits:
+    @pytest.mark.asyncio
+    async def test_notes_indoor_only_and_quantity_save_alongside_a_tag_edit(
+        self, client: AsyncClient, test_user, auth_headers, db_session: AsyncSession
+    ):
+        item = await _make_item(db_session, test_user, tags={"pattern": "solid"}, pattern="solid")
+
+        response = await _patch(
+            client,
+            auth_headers,
+            item.id,
+            {
+                "notes": "Runs small; size up",
+                "indoor_only": True,
+                "quantity": 2,
+                "tags": {"pattern": "striped"},
+            },
+        )
+
+        assert response.status_code == 200
+        refreshed = await _reload(db_session, item.id)
+        assert refreshed.notes == "Runs small; size up"
+        assert refreshed.indoor_only is True
+        assert refreshed.quantity == 2
+        assert refreshed.pattern == "striped"
+        assert refreshed.tags["user_edited_keys"] == ["pattern"]
+
+    @pytest.mark.asyncio
+    async def test_material_detail_is_user_owned_and_kept_through_a_tag_edit(
+        self, client: AsyncClient, test_user, auth_headers, db_session: AsyncSession
+    ):
+        item = await _make_item(
+            db_session, test_user, tags={"material_detail": "98% cotton, 2% elastane"}
+        )
+
+        response = await _patch(
+            client,
+            auth_headers,
+            item.id,
+            {"tags": {"material_detail": "100% cotton", "fit": "slim"}},
+        )
+
+        assert response.status_code == 200
+        tags = (await _reload(db_session, item.id)).tags
+        assert tags["material_detail"] == "100% cotton"
+        assert tags["user_edited_keys"] == ["fit"]
