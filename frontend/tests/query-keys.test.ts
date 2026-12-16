@@ -63,6 +63,11 @@ describe('queryKeys equal the literal keys they replaced', () => {
       ['pairings', 'list', 20, { sourceType: 'ai' }],
     ],
     [
+      'pairings.list (no source)',
+      queryKeys.pairings.list(20, { sourceType: undefined }),
+      ['pairings', 'list', 20, { sourceType: undefined }],
+    ],
+    [
       'pairings.list (by item)',
       queryKeys.pairings.list(20, { itemId: 'i1' }),
       ['pairings', 'list', 20, { itemId: 'i1' }],
