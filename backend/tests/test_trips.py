@@ -49,7 +49,7 @@ def item(kind, wears=0, interval=None, type_setting=None):
     ],
 )
 def test_reuse_limits(kind, wears, interval, type_setting, expected):
-    assert reuse_limit(item(kind, wears, interval, type_setting)) == expected
+    assert reuse_limit(item(kind, wears, interval, type_setting), laundry_modes=None) == expected
 
 
 def test_packing_has_one_entry_per_item_and_days_worn():

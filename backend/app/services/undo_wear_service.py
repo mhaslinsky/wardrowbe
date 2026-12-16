@@ -10,7 +10,7 @@ from app.models.outfit import Outfit, OutfitStatus
 from app.models.preference import UserPreference
 from app.models.user import User
 from app.services.wear_service import WearService
-from app.utils.washing import manual_laundry_mode, never_washed, replay_copy_wears
+from app.utils.washing import never_washed, rebuild_wash_state
 
 
 def undo_conflict(code: str, message: str, **details: object) -> HTTPException:
@@ -106,17 +106,14 @@ class UndoWearService:
             if item.last_worn_at == undone_date:
                 item.last_worn_at = max((history.worn_at for history in remaining), default=None)
             if item.id not in confirmed and not never_washed(item):
-                manual_laundry = manual_laundry_mode(item, laundry_modes)
-                if not manual_laundry:
-                    item.manually_needs_wash = item.manually_needs_wash or any(
-                        wash.manually_needed_wash for wash in later_washes[item.id]
-                    )
-                for wash in later_washes[item.id]:
+                deleted_washes = later_washes[item.id]
+                restored_mark = any(bool(wash.manually_needed_wash) for wash in deleted_washes)
+                for wash in deleted_washes:
                     await self.db.delete(wash)
                 kept = [
                     wash
                     for wash in washes
-                    if wash.item_id == item.id and wash not in later_washes[item.id]
+                    if wash.item_id == item.id and wash not in deleted_washes
                 ]
                 latest = kept[0] if kept else None
                 item.last_washed_at = latest.washed_at if latest else None
@@ -129,10 +126,7 @@ class UndoWearService:
                         and history.worn_at >= latest.washed_at
                     )
                 )
-                if manual_laundry:
-                    item.wears_since_wash = wears_left
-                else:
-                    replay_copy_wears(item, wears_left)
+                rebuild_wash_state(item, wears_left, laundry_modes, restored_mark)
         for history in target_rows:
             await self.db.delete(history)
         outfit.status = OutfitStatus.skipped

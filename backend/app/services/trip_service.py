@@ -35,7 +35,7 @@ from app.utils.timezone import get_user_today
 from app.utils.washing import manual_laundry_mode, wash_interval
 
 
-def reuse_limit(item, laundry_modes: object = None) -> float:
+def reuse_limit(item, laundry_modes: object) -> float:
     kind = (item.type or "").lower()
     role = ITEM_ROLE.get(kind)
     single_wear = role == "full_body" or (role == "base_top" and kind not in NEEDS_BASE_TOP_TYPES)
