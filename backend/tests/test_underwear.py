@@ -53,7 +53,8 @@ def test_tagging_prompt_keeps_athletic_underwear_out_of_tights():
     assert "Classify as underwear only garments made as undergarments:" in prompt
     assert "This rule takes precedence over the length rules below." in prompt
     assert (
-        "Pantyhose and sheer, opaque or thermal tights stay tights; leggings stay pants" in prompt
+        "Pantyhose and sheer, opaque or thermal tights stay tights; leggings stay leggings"
+        in prompt
     )
 
 
