@@ -2,6 +2,7 @@
 
 import { OutfitPhoto } from '@/components/outfit-photo';
 import { OutfitPreview } from '@/components/outfit-preview';
+import { OutfitPictureBeside } from '@/components/outfit-picture-beside';
 
 import { useState } from 'react';
 import Link from 'next/link';
@@ -108,7 +109,7 @@ export default function OutfitDetailPage() {
 
   const title = getTitle(outfit);
   const itemGrid = (
-    <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3">
+    <div className={outfit.card_image_url ? 'grid grid-cols-2 gap-3' : 'grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3'}>
       {outfit.items.map((item) => (
         <Link
           key={item.id}
@@ -205,11 +206,9 @@ export default function OutfitDetailPage() {
           <h2 className="text-sm font-semibold text-muted-foreground mb-3 uppercase tracking-wide">
             {t('detail.items', { count: outfit.items.length })}
           </h2>
-          {outfit.card_image_url && <div className="mb-4 rounded-lg bg-muted">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={outfit.card_image_url} alt={getTitle(outfit)} className="max-h-96 w-full object-contain" />
-          </div>}
-          <OutfitPreview key={outfit.id} outfitId={outfit.id} detail hasRealPhoto={Boolean(outfit.selfie_photo)} cardImageUrl={outfit.card_image_url} cardImageIsPreview={outfit.card_image_choice === 'preview'}>{itemGrid}</OutfitPreview>
+          <OutfitPreview key={outfit.id} outfitId={outfit.id} detail hasRealPhoto={Boolean(outfit.selfie_photo)} cardImageUrl={outfit.card_image_url} cardImageIsPreview={outfit.card_image_choice === 'preview'}>
+            <OutfitPictureBeside src={outfit.card_image_url} alt={title} pictureClassName="min-h-64">{itemGrid}</OutfitPictureBeside>
+          </OutfitPreview>
           {outfit.card_image_url ? <details className="mt-4">
             <summary className="cursor-pointer text-sm">{t('photo.title')}</summary>
             <OutfitPhoto outfit={outfit} />

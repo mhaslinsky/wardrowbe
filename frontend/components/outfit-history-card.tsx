@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dialog';
 import { toast } from 'sonner';
 import { OutfitPreview } from '@/components/outfit-preview';
+import { OutfitPictureBeside } from '@/components/outfit-picture-beside';
 import { OutfitStatusIcon } from '@/components/outfit-status';
 import { useRejectOutfit, type Outfit, type WoreInsteadItem } from '@/lib/hooks/use-outfits';
 import { useOccasionLabel, useTypeLabel } from '@/lib/hooks/use-translated-constants';
@@ -62,38 +63,37 @@ export function OutfitHistoryCard({ outfit, onFeedback, onPreview }: OutfitHisto
           </div>
         </div>
 
-        {outfit.card_image_url && <div className="relative aspect-[5/4] mb-2 bg-muted rounded-lg">
-          <Image unoptimized src={outfit.card_image_url} alt={t('outfitPicture')} fill className="object-contain" sizes="(max-width: 640px) 100vw, 33vw" />
-        </div>}
-        <button
-          type="button"
-          onClick={onPreview}
-          className="flex flex-wrap gap-2 text-left w-full group"
-        >
-          {outfit.items.map((item) => (
-            <div
-              key={item.id}
-              className="w-16 h-16 shrink-0 rounded-lg bg-muted overflow-hidden relative border shadow-sm group-hover:shadow-md transition-shadow"
-            >
-              {garmentImageUrl(item, 'small') ? (
-                <Image
-                  src={garmentImageUrl(item, 'small')!}
-                  alt={item.name || typeLabel(item.type)}
-                  fill
-                  className="object-contain"
-                  sizes="64px"
-                />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center text-xs text-muted-foreground">
-                  {typeLabel(item.type)}
-                </div>
-              )}
-              {item.needs_wash && <Badge className="absolute bottom-0 left-0 text-[10px]">{wash('inTheWash')}</Badge>}
-            </div>
-          ))}
-        </button>
+        <OutfitPictureBeside src={outfit.card_image_url} alt={t('outfitPicture')} pictureClassName="min-h-40">
+          <button
+            type="button"
+            onClick={onPreview}
+            className="flex flex-wrap gap-2 text-left w-full group"
+          >
+            {outfit.items.map((item) => (
+              <div
+                key={item.id}
+                className="w-16 h-16 shrink-0 rounded-lg bg-muted overflow-hidden relative border shadow-sm group-hover:shadow-md transition-shadow"
+              >
+                {garmentImageUrl(item, 'small') ? (
+                  <Image
+                    src={garmentImageUrl(item, 'small')!}
+                    alt={item.name || typeLabel(item.type)}
+                    fill
+                    className="object-contain"
+                    sizes="64px"
+                  />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center text-xs text-muted-foreground">
+                    {typeLabel(item.type)}
+                  </div>
+                )}
+                {item.needs_wash && <Badge className="absolute bottom-0 left-0 text-[10px]">{wash('inTheWash')}</Badge>}
+              </div>
+            ))}
+          </button>
+        </OutfitPictureBeside>
 
-        {outfit.card_image_url && <OutfitPreview outfitId={outfit.id} cardImageUrl={outfit.card_image_url} cardImageIsPreview={outfit.card_image_choice === 'preview'} />}
+        {outfit.card_image_url && <div className="mt-2"><OutfitPreview outfitId={outfit.id} cardImageUrl={outfit.card_image_url} cardImageIsPreview={outfit.card_image_choice === 'preview'} /></div>}
 
         {/* Inline feedback display */}
         {outfit.feedback && (outfit.feedback.rating || outfit.feedback.comment) && (

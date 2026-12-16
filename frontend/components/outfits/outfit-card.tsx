@@ -110,6 +110,15 @@ export function OutfitCard({ outfit, onClick, selectMode, selected, onSelect, hi
   const visibleItems = outfit.items.slice(0, outfit.items.length > 8 ? 7 : 8);
   const dirtyCount = outfit.items.filter(item => item.needs_wash).length;
   const overflow = outfit.items.length - visibleItems.length;
+  const cellCount = Math.max(Math.min(outfit.items.length, 8), 1);
+  const besidePicture = Boolean(outfit.card_image_url);
+  // Beside a picture the tiles stay square and top-aligned; past six pieces, four rows of two
+  // would overflow the 5:4 area, so they go three across.
+  const gridColumns = Math.min(cellCount, besidePicture ? (cellCount > 6 ? 3 : 2) : 4);
+  const gridRows = Math.ceil(cellCount / gridColumns);
+  const tileClass = cn('relative rounded overflow-hidden bg-background', besidePicture && 'aspect-square');
+  // Three-across tiles on a narrow card are too small for the word, so the badge becomes a dot.
+  const compactWashMark = besidePicture && gridColumns > 2;
 
   const handleCheckboxClick = (event: React.MouseEvent) => {
     event.stopPropagation();
@@ -129,60 +138,67 @@ export function OutfitCard({ outfit, onClick, selectMode, selected, onSelect, hi
       onClick={handleCardClick}
     >
       <CardContent className="p-0">
-        {outfit.card_image_url && <div className="relative aspect-[5/4] bg-muted">
-          <Image unoptimized src={outfit.card_image_url} alt={getTitle(outfit)} fill className="object-contain" sizes="(max-width: 640px) 100vw, 33vw" />
-        </div>}
-        <div className={cn('relative bg-muted', outfit.card_image_url ? 'h-24' : 'aspect-[5/4]')}>
-          {selectMode && (
-            <div
-              className="absolute top-2 left-2 z-10"
-              onClick={handleCheckboxClick}
-            >
-              <Checkbox
-                checked={!!selected}
-                onCheckedChange={(checked) => onSelect?.(outfit.id, checked === true)}
-                className="bg-background/80 backdrop-blur-sm"
-              />
-            </div>
-          )}
-          <div className="absolute inset-0 grid gap-0.5 p-2" style={{ gridTemplateColumns: `repeat(${Math.min(outfit.items.length || 1, 4)}, minmax(0, 1fr))`, gridTemplateRows: outfit.items.length > 4 ? 'repeat(2, minmax(0, 1fr))' : 'minmax(0, 1fr)' }}>
-            {visibleItems.map((item, idx) => (
+        <div data-layout={outfit.card_image_url ? 'picture-beside' : undefined} className="relative flex aspect-[5/4] bg-muted">
+          <div className="relative min-w-0 flex-1">
+            {selectMode && (
               <div
-                key={`${item.id}-${idx}`}
-                className="relative rounded overflow-hidden bg-background"
+                className="absolute top-2 left-2 z-10"
+                onClick={handleCheckboxClick}
               >
-                {garmentImageUrl(item, 'card') ? (
-                  <Image
-                    src={garmentImageUrl(item, 'card')!}
-                    alt={item.name || typeLabel(item.type)}
-                    fill
-                    className="object-contain"
-                    sizes="(max-width: 640px) 25vw, 15vw"
-                    loading="lazy"
-                  />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center">
-                    <span className="text-[10px] text-muted-foreground">
-                      {typeLabel(item.type)}
-                    </span>
-                  </div>
-                )}
-                {!hideWashWarnings && item.needs_wash && (
-                  <Badge className="absolute bottom-1 left-1 whitespace-nowrap px-1 text-[10px]">
-                    <span className="[@container(min-width:480px)]:hidden">{t('wash')}</span>
-                    <span className="hidden [@container(min-width:480px)]:inline">{t('inTheWash')}</span>
-                  </Badge>
-                )}
-              </div>
-            ))}
-            {overflow > 0 && (
-              <div className="relative rounded overflow-hidden bg-background flex items-center justify-center">
-                <span className="text-sm font-medium text-muted-foreground">
-                  +{overflow}
-                </span>
+                <Checkbox
+                  checked={!!selected}
+                  onCheckedChange={(checked) => onSelect?.(outfit.id, checked === true)}
+                  className="bg-background/80 backdrop-blur-sm"
+                />
               </div>
             )}
+            <div className={cn('absolute inset-0 grid gap-0.5 p-2', besidePicture && 'content-start')} style={{ gridTemplateColumns: `repeat(${gridColumns}, minmax(0, 1fr))`, gridTemplateRows: besidePicture ? undefined : gridRows > 1 ? `repeat(${gridRows}, minmax(0, 1fr))` : 'minmax(0, 1fr)' }}>
+              {visibleItems.map((item, idx) => (
+                <div
+                  key={`${item.id}-${idx}`}
+                  className={tileClass}
+                >
+                  {garmentImageUrl(item, 'card') ? (
+                    <Image
+                      src={garmentImageUrl(item, 'card')!}
+                      alt={item.name || typeLabel(item.type)}
+                      fill
+                      className="object-contain"
+                      sizes="(max-width: 640px) 25vw, 15vw"
+                      loading="lazy"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center">
+                      <span className="text-[10px] text-muted-foreground">
+                        {typeLabel(item.type)}
+                      </span>
+                    </div>
+                  )}
+                  {!hideWashWarnings && item.needs_wash && compactWashMark && (
+                    <span role="img" aria-label={t('wash')} title={t('wash')} data-wash-mark="dot" className="absolute bottom-1 left-1 size-2 rounded-full bg-primary ring-1 ring-background" />
+                  )}
+                  {!hideWashWarnings && item.needs_wash && !compactWashMark && (
+                    <Badge className="absolute bottom-1 left-1 whitespace-nowrap px-1 text-[10px]">
+                      <span className="[@container(min-width:480px)]:hidden">{t('wash')}</span>
+                      <span className="hidden [@container(min-width:480px)]:inline">{t('inTheWash')}</span>
+                    </Badge>
+                  )}
+                </div>
+              ))}
+              {overflow > 0 && (
+                <div className={cn(tileClass, 'flex items-center justify-center')}>
+                  <span className="text-sm font-medium text-muted-foreground">
+                    +{overflow}
+                  </span>
+                </div>
+              )}
+            </div>
           </div>
+          {outfit.card_image_url && <div className="w-1/2 shrink-0 py-2 pr-2">
+            <div className="relative h-full overflow-hidden rounded bg-background">
+              <Image unoptimized src={outfit.card_image_url} alt={getTitle(outfit)} fill className="object-contain" sizes="(max-width: 640px) 50vw, 17vw" />
+            </div>
+          </div>}
         </div>
         <div className="p-3 space-y-1">
           {badge && (
