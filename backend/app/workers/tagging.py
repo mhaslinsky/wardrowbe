@@ -14,6 +14,7 @@ from app.models.preference import UserPreference
 from app.models.user import User
 from app.services.ai_service import AIService, ClothingTags, repeats_identically
 from app.services.ai_telemetry_service import CallContext
+from app.services.item_service import status_unless_archived
 from app.utils.locale import DEFAULT_LOCALE
 from app.utils.washing import clear_unneeded_wash_state
 from app.workers.db import get_db_session
@@ -143,7 +144,7 @@ async def mark_item_tagging_skipped(ctx: dict, item_id: str) -> None:
         result = await db.execute(select(ClothingItem).where(ClothingItem.id == UUID(item_id)))
         item = result.scalar_one_or_none()
         if item and item.status == ItemStatus.processing:
-            item.status = ItemStatus.ready
+            item.status = ItemStatus.archived if item.is_archived else ItemStatus.ready
             item.tagging_status = TaggingStatus.pending
             await db.commit()
     finally:
@@ -163,7 +164,7 @@ async def update_item_status_to_error(ctx: dict, item_id: str, error_msg: str) -
                     ClothingItem.id == UUID(item_id), ClothingItem.status == ItemStatus.processing
                 )
                 .values(
-                    status=ItemStatus.error,
+                    status=status_unless_archived(ItemStatus.error),
                     ai_raw_response={"error": error_msg},
                     ai_failed_at=datetime.now(UTC),
                 )
@@ -194,15 +195,8 @@ async def tag_item_image(ctx: dict, item_id: str, image_path: str) -> dict[str, 
         await mark_item_tagging_skipped(ctx, item_id)
         return {"status": "skipped", "reason": "vision disabled", "item_id": item_id}
 
+    path = Path(image_path)
     try:
-        # Verify image exists
-        path = Path(image_path)
-        if not path.exists():
-            error_msg = f"Image not found: {image_path}"
-            logger.error(error_msg)
-            await update_item_status_to_error(ctx, item_id, error_msg)
-            return {"status": "error", "error": "Image not found"}
-
         # Get user's AI endpoints from preferences, and mark this attempt as started
         ai_endpoints = None
         locale = DEFAULT_LOCALE
@@ -213,6 +207,21 @@ async def tag_item_image(ctx: dict, item_id: str, image_path: str) -> dict[str, 
             item = result.scalar_one_or_none()
             if item is None:
                 raise ItemVanishedError(f"Item {item_id} not visible to worker")
+            if item.is_archived:
+                logger.info(f"Skipping AI tagging for archived item {item_id}")
+                return {"status": "skipped", "reason": "archived", "item_id": item_id}
+
+            # The queued path predates any photo change since queueing, and a rotate keeps
+            # the old file for cached URLs, so its existence proves nothing.
+            if item.image_path:
+                current = Path(get_settings().storage_path) / item.image_path
+                if current.exists():
+                    path = current
+            if not path.exists():
+                error_msg = f"Image not found: {path}"
+                logger.error(error_msg)
+                await update_item_status_to_error(ctx, item_id, error_msg)
+                return {"status": "error", "error": "Image not found"}
 
             locale_result = await db.execute(select(User.locale).where(User.id == item.user_id))
             locale = locale_result.scalar_one_or_none() or DEFAULT_LOCALE
@@ -346,6 +355,8 @@ async def tag_item_image(ctx: dict, item_id: str, image_path: str) -> dict[str, 
                     ):
                         setattr(item, field, value)
 
+            if item.is_archived:
+                item.status = ItemStatus.archived
             clear_unneeded_wash_state(item)
 
             # The guards above may have kept a user's column value while the

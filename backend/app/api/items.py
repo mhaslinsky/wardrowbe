@@ -87,7 +87,7 @@ from app.utils.rate_limit import rate_limit_by_user
 from app.utils.timezone import get_user_today
 from app.utils.uploads import UploadTooLargeError, read_upload_within_limit
 from app.utils.washing import never_washed
-from app.workers.queues import IMAGE_QUEUE, TAGGING_QUEUE, queue_for_kind
+from app.workers.queues import IMAGE_PROCESSING_KINDS, IMAGE_QUEUE, TAGGING_QUEUE, queue_for_kind
 from app.workers.settings import get_redis_settings
 
 logger = logging.getLogger(__name__)
@@ -148,6 +148,11 @@ async def _resolve_bulk_item_ids(
     next_cursor = item_ids[-1] if has_more and item_ids else None
     logger.info(f"Bulk {action} select_all: {len(item_ids)} items, has_more={has_more}")
     return item_ids, next_cursor, has_more
+
+
+def _refuse_archived(item: ClothingItem) -> None:
+    if item.is_archived:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Item is archived")
 
 
 async def _read_image_or_413(image: UploadFile) -> bytes:
@@ -703,6 +708,9 @@ async def bulk_analyze_items(
             continue
         items_to_process.append(item)
 
+    archived_count = sum(1 for item in items_to_process if item.is_archived)
+    items_to_process = [item for item in items_to_process if not item.is_archived]
+
     if not settings.effective_ai_vision_enabled:
         for item in items_to_process:
             item.status = ItemStatus.ready
@@ -713,6 +721,7 @@ async def bulk_analyze_items(
         return BulkAnalyzeResponse(
             queued=0,
             failed=failed,
+            skipped=archived_count,
             errors=errors,
             next_cursor=next_cursor,
             has_more=has_more,
@@ -741,7 +750,7 @@ async def bulk_analyze_items(
         for item in items_to_process
         if item.id not in already_processing_ids and item.status != ItemStatus.error
     ]
-    skipped = len(already_processing_ids)
+    skipped = len(already_processing_ids) + archived_count
 
     # Batched atomic claim - one round trip, not one UPDATE per item - for every
     # error-status candidate at once. Unclaimed candidates still genuinely in
@@ -865,7 +874,11 @@ async def bulk_cancel_analysis(
 
     # Only items still `processing` have anything in flight to abort; anything
     # else (ready, error) is reported as skipped rather than an error.
-    processing_items = [item for item in items_to_process if item.status == ItemStatus.processing]
+    processing_items = [
+        item
+        for item in items_to_process
+        if item.status == ItemStatus.processing and not item.is_archived
+    ]
     skipped = len(items_to_process) - len(processing_items)
 
     if not processing_items:
@@ -911,7 +924,11 @@ async def bulk_cancel_analysis(
     processing_ids = [item.id for item in processing_items]
     result = await db.execute(
         update(ClothingItem)
-        .where(ClothingItem.id.in_(processing_ids), ClothingItem.status == ItemStatus.processing)
+        .where(
+            ClothingItem.id.in_(processing_ids),
+            ClothingItem.status == ItemStatus.processing,
+            ClothingItem.is_archived.is_(False),
+        )
         .values(
             status=ItemStatus.ready,
             ai_job_id=None,
@@ -1713,6 +1730,7 @@ async def trigger_ai_analysis(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Item not found",
         )
+    _refuse_archived(item)
 
     if not settings.effective_ai_vision_enabled:
         await item_service.mark_pending(item, set_ready=True)
@@ -1818,6 +1836,7 @@ async def retag_item(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Item not found",
         )
+    _refuse_archived(item)
 
     item = await item_service.mark_pending(item)
     return ItemResponse.model_validate(item)
@@ -1837,6 +1856,7 @@ async def cancel_item_analysis(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Item not found",
         )
+    _refuse_archived(item)
 
     if item.status != ItemStatus.processing:
         return ItemResponse.model_validate(item)
@@ -1858,7 +1878,11 @@ async def cancel_item_analysis(
 
     await db.execute(
         update(ClothingItem)
-        .where(ClothingItem.id == item.id, ClothingItem.status == ItemStatus.processing)
+        .where(
+            ClothingItem.id == item.id,
+            ClothingItem.status == ItemStatus.processing,
+            ClothingItem.is_archived.is_(False),
+        )
         .values(status=ItemStatus.ready, ai_job_id=None, ai_started_at=None, processing_kind=None)
     )
     await db.commit()
@@ -1871,6 +1895,15 @@ async def cancel_item_analysis(
         attribute_names=["status", "ai_job_id", "ai_started_at", "processing_kind", "updated_at"],
     )
     return ItemResponse.model_validate(item)
+
+
+def _refuse_during_image_job(item: ClothingItem) -> None:
+    """The caller holds the row lock, so a job cannot start between this check and the edit."""
+    if item.status == ItemStatus.processing and item.processing_kind in IMAGE_PROCESSING_KINDS:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Item has a background job in progress",
+        )
 
 
 @router.post("/{item_id}/rotate", response_model=ItemResponse)
@@ -1892,6 +1925,7 @@ async def rotate_item_image(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Item not found",
         )
+    _refuse_archived(item)
 
     if not item.image_path:
         raise HTTPException(
@@ -1900,6 +1934,7 @@ async def rotate_item_image(
         )
 
     item = await photos.lock_photo(db, item)
+    _refuse_during_image_job(item)
     try:
         image_service = ImageService()
         async with photos.edit_photo(db, item, fresh_copy=True):
@@ -1950,8 +1985,7 @@ async def remove_item_background(
             detail="Item has no image",
         )
 
-    if item.is_archived:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Item is archived")
+    _refuse_archived(item)
 
     claim = await item_service.claim_for_image_job(
         item.id, current_user.id, ProcessingKind.background_removal
@@ -2005,6 +2039,7 @@ async def restore_item_original(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Item not found",
         )
+    _refuse_archived(item)
 
     if not item.original_image_path:
         raise HTTPException(
@@ -2013,6 +2048,7 @@ async def restore_item_original(
         )
 
     item = await photos.lock_photo(db, item)
+    _refuse_during_image_job(item)
     try:
         image_service = ImageService()
         async with photos.edit_photo(db, item):
@@ -2086,7 +2122,15 @@ async def replace_item_image(
             detail=str(e),
         ) from None
 
-    item = await photos.lock_photo(db, item)
+    try:
+        item = await photos.lock_photo(db, item)
+        _refuse_archived(item)
+        _refuse_during_image_job(item)
+    except HTTPException:
+        image_service.delete_images(
+            {field: image_paths.get(field) for field in photos.PHOTO_FIELDS}
+        )
+        raise
     old_paths = {
         "image_path": item.image_path,
         "medium_path": item.medium_path,

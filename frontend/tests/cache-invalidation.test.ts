@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import React from 'react'
 import {
   useAddItemImage,
+  useBulkCancelAnalysis,
   useDeleteItemImage,
   useLogWash,
   useLogWear,
@@ -53,12 +54,18 @@ async function invalidatedKeys<V>(
 }
 
 const ITEM_ONLY = [['items'], ['item', 'i1']]
-const PRIMARY_IMAGE_CHANGE = [
+const PHOTO_CHANGE = [
   ['items'],
   ['item', 'i1'],
   ['outfits'],
+  ['outfit'],
   ['calendarOutfits'],
+  ['pendingOutfits'],
+  ['familyOutfits'],
   ['pairings'],
+  ['learning'],
+  ['analytics'],
+  ['wear-history'],
 ]
 const OUTFIT_LISTS = [
   ['outfits'],
@@ -97,7 +104,7 @@ describe('mutation cache invalidation', () => {
     [
       'useSetPrimaryImage',
       () => invalidatedKeys(useSetPrimaryImage, { itemId: 'i1', imageId: 'm1' }),
-      PRIMARY_IMAGE_CHANGE,
+      PHOTO_CHANGE,
     ],
     [
       'useLogWash',
@@ -109,16 +116,16 @@ describe('mutation cache invalidation', () => {
       () => invalidatedKeys(useRemoveBackground, { id: 'i1' }),
       [['items']],
     ],
-    ['useRestoreOriginal', () => invalidatedKeys(useRestoreOriginal, 'i1'), PRIMARY_IMAGE_CHANGE],
+    ['useRestoreOriginal', () => invalidatedKeys(useRestoreOriginal, 'i1'), PHOTO_CHANGE],
     [
       'useReplaceItemImage',
       () => invalidatedKeys(useReplaceItemImage, { itemId: 'i1', file }),
-      PRIMARY_IMAGE_CHANGE,
+      PHOTO_CHANGE,
     ],
     [
       'useRotateImage',
       () => invalidatedKeys(useRotateImage, { id: 'i1', direction: 'cw' as const }),
-      PRIMARY_IMAGE_CHANGE,
+      PHOTO_CHANGE,
     ],
     ['useAcceptOutfit', () => invalidatedKeys(useAcceptOutfit, 'o1'), OUTFIT_AND_LISTS],
     ['useRejectOutfit', () => invalidatedKeys(useRejectOutfit, 'o1'), OUTFIT_AND_LISTS],
@@ -171,6 +178,11 @@ describe('mutation cache invalidation', () => {
       [['outfit', 'o1'], ['outfits'], ['pairings']],
     ],
     ['useDeleteOutfit', () => invalidatedKeys(useDeleteOutfit, 'o1'), OUTFIT_LISTS],
+    [
+      'useBulkCancelAnalysis',
+      () => invalidatedKeys(useBulkCancelAnalysis, { item_ids: ['i1'] }),
+      [['items'], ['tagging-progress']],
+    ],
     [
       'useBulkDeleteOutfits',
       () => invalidatedKeys(useBulkDeleteOutfits, { outfit_ids: ['o1'] }),
