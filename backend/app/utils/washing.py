@@ -32,6 +32,10 @@ def wash_interval(item) -> int:
     return DEFAULT_WASH_INTERVALS.get((item.type or "").lower(), 3)
 
 
+def manual_laundry_mode(item, laundry_modes: object) -> bool:
+    return isinstance(laundry_modes, dict) and laundry_modes.get(item.type) == "manual"
+
+
 def replay_copy_wears(item, wears: int) -> None:
     """Rebuild wash state from a wear count since the last wash, the way record_wears counts it."""
     interval = wash_interval(item)

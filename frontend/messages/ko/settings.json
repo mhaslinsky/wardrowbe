@@ -11,7 +11,7 @@
     "countWears": "착용 횟수 세기",
     "markManually": "직접 표시",
     "title": "세탁",
-    "description": "세탁 전 착용 횟수",
+    "description": "세탁 모드 및 착용 횟수",
     "never": "안 함",
     "reset": "초기화",
     "empty": "옷을 추가하여 세탁 주기를 설정하세요.",

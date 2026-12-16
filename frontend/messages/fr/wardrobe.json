@@ -332,6 +332,7 @@
       "usualOccasion": "Occasion habituelle",
       "washHistory": "Historique de lavage ({count})",
       "washIntervalHint": "Nombre de portés avant que cet article ait besoin d'être lavé. Laissez vide pour la valeur par défaut.",
+      "manualWashHint": "Marquage manuel pour ce type.",
       "washStatus": "Statut de lavage",
       "wearHistory": "Historique des portés",
       "wears": "ports",

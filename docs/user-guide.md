@@ -184,7 +184,7 @@ In **Count wears** mode, an item with a **Quantity** above 1 counts wears one co
 In **Settings > Washing**, choose a mode for each clothing type you own. Each change saves automatically for your wardrobe.
 
 - **Count wears** is the default. Choose 1 to 30 wears before washing, or **Never**. Select **Reset** to restore the built-in interval. If you switch back to this mode, the interval applies on the next wear.
-- **I'll mark it** keeps counting wears and leaves the item's wash status unchanged. Use **Put in the wash** when the item needs washing.
+- **I'll mark it** keeps counting wears. Logging or undoing a wear preserves the item's wash status and clean-copy count. **Edit item** disables the wash interval for these types. Trip planning can use clean pieces past their wear interval, with the usual single-wear limits for items like shirts and dresses. Use **Put in the wash** when the item needs washing.
 
 1. For a type set to **Count wears**, open an item and edit **Wash Interval** to override its type interval. To clear an override and use the type interval, leave the field blank and save. The **Default** placeholder shows the type interval.
 2. Use **Put in the wash** if it needs washing earlier. This puts every copy of the item in the wash. It is offered only while no copy is in the wash.

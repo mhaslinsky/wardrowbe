@@ -332,6 +332,7 @@
       "usualOccasion": "Occasione abituale",
       "washHistory": "Cronologia lavaggi ({count})",
       "washIntervalHint": "Numero di utilizzi prima che questo capo necessiti di lavaggio. Lascia vuoto per il valore predefinito.",
+      "manualWashHint": "Segna a mano quando lavare questo tipo.",
       "washStatus": "Stato lavaggio",
       "wearHistory": "Cronologia utilizzi",
       "wears": "utilizzi",

@@ -7,9 +7,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.item import ClothingItem, ItemHistory, WashHistory
 from app.models.learning import OutfitPerformance
 from app.models.outfit import Outfit, OutfitStatus
+from app.models.preference import UserPreference
 from app.models.user import User
 from app.services.wear_service import WearService
-from app.utils.washing import never_washed, replay_copy_wears
+from app.utils.washing import manual_laundry_mode, never_washed, replay_copy_wears
 
 
 def undo_conflict(code: str, message: str, **details: object) -> HTTPException:
@@ -92,6 +93,9 @@ class UndoWearService:
         confirmed = set(washed_item_ids or [])
         if not confirmed.issubset(washed_ids):
             raise HTTPException(422, detail="Item has no wash since this wear")
+        laundry_modes = await self.db.scalar(
+            select(UserPreference.laundry_modes).where(UserPreference.user_id == user.id)
+        )
         for item in items:
             remaining = [
                 history
@@ -102,9 +106,11 @@ class UndoWearService:
             if item.last_worn_at == undone_date:
                 item.last_worn_at = max((history.worn_at for history in remaining), default=None)
             if item.id not in confirmed and not never_washed(item):
-                item.manually_needs_wash = item.manually_needs_wash or any(
-                    wash.manually_needed_wash for wash in later_washes[item.id]
-                )
+                manual_laundry = manual_laundry_mode(item, laundry_modes)
+                if not manual_laundry:
+                    item.manually_needs_wash = item.manually_needs_wash or any(
+                        wash.manually_needed_wash for wash in later_washes[item.id]
+                    )
                 for wash in later_washes[item.id]:
                     await self.db.delete(wash)
                 kept = [
@@ -123,7 +129,10 @@ class UndoWearService:
                         and history.worn_at >= latest.washed_at
                     )
                 )
-                replay_copy_wears(item, wears_left)
+                if manual_laundry:
+                    item.wears_since_wash = wears_left
+                else:
+                    replay_copy_wears(item, wears_left)
         for history in target_rows:
             await self.db.delete(history)
         outfit.status = OutfitStatus.skipped

@@ -11,7 +11,7 @@
     "countWears": "着用回数を数える",
     "markManually": "自分で指定する",
     "title": "洗濯",
-    "description": "洗濯までの着用回数",
+    "description": "洗濯モードと着用回数",
     "never": "なし",
     "reset": "リセット",
     "empty": "服を追加して洗濯の間隔を設定してください。",

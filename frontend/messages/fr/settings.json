@@ -11,7 +11,7 @@
     "countWears": "Compter les ports",
     "markManually": "Marquer moi-même",
     "title": "Lavage",
-    "description": "Ports avant lavage",
+    "description": "Modes de lavage et intervalles",
     "never": "Jamais",
     "reset": "Réinitialiser",
     "empty": "Ajoutez des vêtements pour définir les intervalles de lavage.",

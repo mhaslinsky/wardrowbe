@@ -332,6 +332,7 @@
       "usualOccasion": "주요 상황",
       "washHistory": "세탁 기록 ({count})",
       "washIntervalHint": "세탁이 필요한 착용 횟수예요. 비워두면 기본값이 적용돼요.",
+      "manualWashHint": "이 유형은 세탁을 직접 표시합니다.",
       "washStatus": "세탁 상태",
       "wearHistory": "착용 기록",
       "wears": "착용 횟수",

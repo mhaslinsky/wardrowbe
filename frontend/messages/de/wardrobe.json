@@ -332,6 +332,7 @@
       "usualOccasion": "Üblicher Anlass",
       "washHistory": "Waschverlauf ({count})",
       "washIntervalHint": "Anzahl der Tragezyklen bis zur nächsten Wäsche. Leer lassen für Standard.",
+      "manualWashHint": "Wäsche für diesen Typ selbst markieren.",
       "washStatus": "Waschstatus",
       "wearHistory": "Trageverlauf",
       "wears": "Tragezyklen",

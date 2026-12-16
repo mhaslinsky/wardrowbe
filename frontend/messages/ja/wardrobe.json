@@ -332,6 +332,7 @@
       "usualOccasion": "よく着るシーン",
       "washHistory": "洗濯履歴（{count}）",
       "washIntervalHint": "洗濯が必要になるまでの着用回数。空欄でデフォルト値。",
+      "manualWashHint": "この種類は洗濯を手動で指定します。",
       "washStatus": "洗濯ステータス",
       "wearHistory": "着用履歴",
       "wears": "着用回数",
