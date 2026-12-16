@@ -937,7 +937,8 @@ async def _queue_image_jobs(
 ) -> _ImageJobOutcome:
     outcome = _ImageJobOutcome()
     claims: list[tuple[UUID, ImageJobClaim]] = []
-    for item_id in item_ids:
+    # One lock order for every bulk call, so two overlapping ones cannot deadlock.
+    for item_id in sorted(item_ids):
         claim = await item_service.claim_for_image_job(item_id, user_id, kind)
         if claim is None:
             outcome.refused += 1
