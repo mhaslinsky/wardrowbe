@@ -687,8 +687,8 @@ def test_layer_cap_keeps_outerwear_and_removes_an_unpinned_mid_layer():
     assert repair_top_layers([sweater, vest, jacket], [tee], types, {}) == [sweater, jacket, tee]
 
 
-# The nine types added from upstream take upstream's slots: overalls and leggings are bottoms,
-# and a bodysuit, camisole or sweatshirt is the outfit's one base top.
+# Overalls and leggings fill the bottom slot, and a bodysuit, camisole or sweatshirt is the
+# outfit's one base top.
 
 
 def test_overalls_pair_with_a_tee():
