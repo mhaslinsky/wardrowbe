@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import SettingsPage from '@/app/dashboard/settings/page';
 import type { UserProfile } from '@/lib/hooks/use-user';
 import type { Preferences } from '@/lib/types';
+import { secretSelector } from '@/lib/posthog';
 
 const state = vi.hoisted(() => ({
   preferences: {} as Partial<Preferences>,
@@ -54,6 +55,18 @@ afterEach(async () => {
 function selectFor(text: string) {
   return screen.getByText(text).parentElement!.querySelector('select')!;
 }
+
+it('marks the AI endpoint URL as a secret', () => {
+  state.preferences.ai_endpoints = [{
+    name: 'My endpoint',
+    url: 'https://user:password@example.test/v1',
+    vision_model: 'moondream',
+    text_model: 'phi3:mini',
+    enabled: true,
+  }];
+  render(<SettingsPage />);
+  expect(screen.getByDisplayValue('https://user:password@example.test/v1').matches(secretSelector)).toBe(true);
+});
 
 it('autosaves both active hours and restores them on reload', async () => {
   state.preferences = { ...state.preferences, active_start_hour: null, active_end_hour: null, default_active_start_hour: 10, default_active_end_hour: 18 };

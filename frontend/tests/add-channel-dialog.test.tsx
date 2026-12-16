@@ -90,7 +90,11 @@ describe("AddChannelDialog keeps credentials out of session replay", () => {
   it("marks the ntfy access token as a secret", () => {
     openDialog();
     expect(document.getElementById("token")!.matches(secretSelector)).toBe(true);
-    expect(document.getElementById("server")!.matches(secretSelector)).toBe(false);
+  });
+
+  it("marks the ntfy server URL as a secret", () => {
+    openDialog();
+    expect(document.getElementById("server")!.matches(secretSelector)).toBe(true);
   });
 
   it("marks the ntfy topic as a secret", () => {

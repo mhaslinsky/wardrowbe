@@ -155,6 +155,7 @@ export function AddChannelDialog({
                   <Label>{t('channels.fields.serverUrl')}</Label>
                   <Input
                     id="server"
+                    data-posthog-secret
                     value={config.server || 'https://ntfy.sh'}
                     onChange={(e) => setConfig({ ...config, server: e.target.value })}
                     placeholder="https://ntfy.sh"

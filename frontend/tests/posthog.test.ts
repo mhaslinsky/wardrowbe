@@ -16,7 +16,7 @@ it('without a key PostHog does not initialize', async () => {
 });
 
 it('unmasked hosts embed photos and record typed text; other hosts block images and mask measurements and inputs', async () => {
-  const unmasked = { maskAllInputs: false, blockSelector: '[data-posthog-secret]', inlineImages: true, dataURLOptions: { type: 'image/webp', quality: 0.6 } };
+  const unmasked = { maskAllInputs: false, blockSelector: '[data-posthog-secret]', recordBody: false, recordHeaders: false, inlineImages: true, dataURLOptions: { type: 'image/webp', quality: 0.6 } };
   document.body.innerHTML = '<img><input data-posthog-secret value="wbt_secret"><input value="Mike">';
   const unmaskedBlocked = Array.from(document.querySelectorAll(recordingOptions('any.example', '*').blockSelector!));
   expect(unmaskedBlocked.map((node) => node.getAttribute('value'))).toEqual(['wbt_secret']);
@@ -30,6 +30,8 @@ it('unmasked hosts embed photos and record typed text; other hosts block images 
   ]) {
     const options = recordingOptions(host, hosts);
     expect(options.maskAllInputs).toBe(true);
+    expect(options.recordBody).toBe(false);
+    expect(options.recordHeaders).toBe(false);
     expect(options).not.toHaveProperty('inlineImages');
     expect(options).not.toHaveProperty('dataURLOptions');
     document.body.innerHTML = '<img><picture></picture><canvas></canvas><video></video><input data-posthog-secret><section data-posthog-measurements><span>178 cm</span><input value="178"></section>';
@@ -43,6 +45,6 @@ it('unmasked hosts embed photos and record typed text; other hosts block images 
     autocapture: false, capture_dead_clicks: false, rageclick: false, capture_heatmaps: false,
     capture_performance: false, capture_pageview: true, capture_exceptions: true,
     disable_session_recording: true,
-    session_recording: expect.objectContaining({ maskAllInputs: true }),
+    session_recording: expect.objectContaining({ maskAllInputs: true, blockSelector: expect.any(String), recordBody: false }),
   }));
 });

@@ -8,7 +8,7 @@ export interface PostHogRuntimeConfig {
 
 export const measurementSelector = '[data-posthog-measurements]';
 export const imageSelector = 'img, picture, canvas, video';
-// Credentials (API tokens, webhook URLs with a secret in them) are never recorded, on any host.
+// Replay blocks tokens, sensitive URLs, notification topics, and family invite codes on every host.
 export const secretSelector = '[data-posthog-secret]';
 
 /** `*` unmasks every host; `*.example.com` unmasks its subdomains but not example.com itself. */
@@ -28,11 +28,15 @@ export function recordingOptions(hostname: string, unmaskedHosts = '') {
   return isUnmaskedHost(hostname, unmaskedHosts) ? {
     maskAllInputs: false,
     blockSelector: secretSelector,
+    recordBody: false,
+    recordHeaders: false,
     inlineImages: true,
     dataURLOptions: { type: 'image/webp', quality: 0.6 },
   } : {
     maskAllInputs: true,
     blockSelector: `${imageSelector}, ${secretSelector}`,
+    recordBody: false,
+    recordHeaders: false,
     maskTextSelector: `${measurementSelector}, ${measurementSelector} *`,
   };
 }
