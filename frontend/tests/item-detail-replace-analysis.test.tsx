@@ -10,6 +10,7 @@ import { api } from '@/lib/api'
 import { queryKeys } from '@/lib/hooks/query-keys'
 import type { Item } from '@/lib/types'
 import { toast } from 'sonner'
+import { emptyApiGet } from './api-mocks'
 
 vi.unmock('next-intl')
 vi.mock('@/lib/api', () => ({
@@ -61,7 +62,7 @@ const replaceButton = () => screen.getByTitle(itemDetail.titles.reanalyzeAndRepl
 describe('re-analyse and replace', () => {
   beforeEach(() => {
     vi.mocked(api.get).mockReset()
-    vi.mocked(api.get).mockResolvedValue([])
+    vi.mocked(api.get).mockImplementation(emptyApiGet)
     vi.mocked(api.post).mockReset()
     vi.mocked(api.post).mockResolvedValue({ status: 'queued', job_id: 'j1' })
     vi.mocked(toast.info).mockClear()
