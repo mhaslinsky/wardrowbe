@@ -9,14 +9,24 @@ export interface PostHogRuntimeConfig {
 export const measurementSelector = '[data-posthog-measurements]';
 export const imageSelector = 'img, picture, canvas, video';
 
+/** `*` unmasks every host; `*.example.com` unmasks its subdomains but not example.com itself. */
+export function isUnmaskedHost(hostname: string, unmaskedHosts = '') {
+  const host = hostname.toLowerCase();
+  return unmaskedHosts.split(',').some((entry) => {
+    const pattern = entry.trim().toLowerCase();
+    if (pattern === '*') return true;
+    if (pattern.startsWith('*.')) return host.endsWith(pattern.slice(1)) && host.length > pattern.length - 1;
+    return pattern !== '' && pattern === host;
+  });
+}
+
 export function recordingOptions(hostname: string, unmaskedHosts = '') {
-  const unmasked = unmaskedHosts.split(',').some((host) =>
-    host.trim().toLowerCase() === hostname.toLowerCase(),
-  );
-  return unmasked ? {
+  return isUnmaskedHost(hostname, unmaskedHosts) ? {
+    maskAllInputs: false,
     inlineImages: true,
     dataURLOptions: { type: 'image/webp', quality: 0.6 },
   } : {
+    maskAllInputs: true,
     blockSelector: imageSelector,
     maskTextSelector: `${measurementSelector}, ${measurementSelector} *`,
   };
@@ -42,10 +52,7 @@ export async function initializePostHog(config: PostHogRuntimeConfig, hostname: 
       disable_product_tours: true,
       disable_conversations: true,
       disable_session_recording: true,
-      session_recording: {
-        maskAllInputs: true,
-        ...recordingOptions(hostname, config.unmaskedHosts),
-      },
+      session_recording: recordingOptions(hostname, config.unmaskedHosts),
     };
     posthog.init(config.key, options);
     client = posthog;
