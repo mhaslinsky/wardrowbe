@@ -1,4 +1,5 @@
 {
+  "EXPORT_TOO_LARGE": "Vous pouvez exporter jusqu'à {limit} articles à la fois.",
   "default": "Un problème est survenu. Veuillez réessayer.",
   "invite": {
     "alreadyInFamily": "Vous êtes déjà dans une famille.",

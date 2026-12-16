@@ -1,4 +1,5 @@
 {
+  "EXPORT_TOO_LARGE": "一次最多可以导出 {limit} 件单品。",
   "default": "出了点问题，请重试。",
   "invite": {
     "alreadyInFamily": "您已在一个家庭中。",
