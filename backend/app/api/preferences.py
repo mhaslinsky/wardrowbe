@@ -16,6 +16,7 @@ from app.schemas.preference import (
     PreferenceUpdate,
     PreviewPreferenceReset,
     StyleProfile,
+    stored_laundry_modes,
     stored_wash_intervals,
 )
 from app.services.fit_profile_service import FitProfileService
@@ -50,6 +51,7 @@ def _build_preference_response(preferences, preview_preferences) -> PreferenceRe
         active_start_hour=preferences.active_start_hour,
         active_end_hour=preferences.active_end_hour,
         wash_intervals=stored_wash_intervals(preferences.wash_intervals),
+        laundry_modes=stored_laundry_modes(preferences.laundry_modes),
         color_season=stored_color_season(preferences.style_profile),
         preview_preferences=preview_preferences,
         standing_rules=preferences.standing_rules if preferences.standing_rules is not None else [],

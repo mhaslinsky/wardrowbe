@@ -65,6 +65,26 @@ WashIntervals = Annotated[
 ]
 
 
+LaundryMode = Literal["count", "manual"]
+
+
+def stored_laundry_modes(values: object) -> dict[str, LaundryMode]:
+    if not isinstance(values, dict):
+        return {}
+    return {
+        kind: mode for kind, mode in values.items() if kind in TYPES and mode in ("count", "manual")
+    }
+
+
+def validate_laundry_modes(values: dict[str, LaundryMode]) -> dict[str, LaundryMode]:
+    if any(kind not in TYPES for kind in values):
+        raise ValueError("Unknown clothing type")
+    return values
+
+
+LaundryModes = Annotated[dict[str, LaundryMode], AfterValidator(validate_laundry_modes)]
+
+
 class PreviewPreferences(BaseModel):
     lines: Annotated[
         list[Annotated[str, Field(strict=True, max_length=120)]],
@@ -139,6 +159,7 @@ class ActiveHours(BaseModel):
 class PreferenceBase(ActiveHours):
     options_per_day: int | None = Field(default=None, ge=1, le=5, strict=True)
     wash_intervals: WashIntervals = Field(default_factory=dict)
+    laundry_modes: LaundryModes = Field(default_factory=dict)
     color_season: ColorSeason | None = None
     standing_rules: StandingRules = Field(default_factory=list)
 
@@ -216,6 +237,7 @@ class PreferenceCreate(PreferenceBase):
 class PreferenceUpdate(ActiveHours):
     options_per_day: int | None = Field(default=None, ge=1, le=5, strict=True)
     wash_intervals: WashIntervals = Field(default_factory=dict)
+    laundry_modes: LaundryModes = Field(default_factory=dict)
     color_season: ColorSeason | None = None
     preview_preferences: PreviewPreferences | None = None
 

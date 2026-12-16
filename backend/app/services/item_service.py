@@ -18,6 +18,7 @@ from app.models.item import (
     TaggingStatus,
     WashHistory,
 )
+from app.models.preference import UserPreference
 from app.schemas.item import USER_TAG_KEYS, ItemCreate, ItemFilter, ItemUpdate
 from app.utils.tag_validation import normalize_tag_edits
 from app.utils.washing import clear_unneeded_wash_state, never_washed, wash_interval
@@ -727,8 +728,16 @@ class ItemService:
             # Updated in SQL so that concurrent wears both count, and last_worn_at only moves
             # forward when an older wear is logged late. A copy that reaches its wash interval
             # goes in the wash; the next clean copy starts at zero wears.
-            copy_dirtied = (ClothingItem.wears_since_wash + 1 >= effective_interval) & (
-                effective_interval != 999
+            laundry_mode = (
+                select(UserPreference.laundry_modes[item.type].astext)
+                .where(UserPreference.user_id == user_id)
+                .scalar_subquery()
+            )
+            manual_laundry = laundry_mode.is_not_distinct_from("manual")
+            copy_dirtied = (
+                not_(manual_laundry)
+                & (ClothingItem.wears_since_wash + 1 >= effective_interval)
+                & (effective_interval != 999)
             )
             next_copy_clean = ClothingItem.clean_count - 1 > 0
             await self.db.execute(
@@ -752,6 +761,7 @@ class ItemService:
                         else_=ClothingItem.clean_count,
                     ),
                     needs_wash=case(
+                        (manual_laundry, ClothingItem.needs_wash),
                         (never_washed(item), ClothingItem.needs_wash),
                         (ClothingItem.last_washed_at > worn_at, ClothingItem.needs_wash),
                         else_=or_(
