@@ -24,8 +24,7 @@ const garment = (left: number, top: number, type = 'shirt') => ({
   height: 0.3,
 })
 
-const coded = (status: number, error_code: string, message = 'Raw server text') =>
-  new ApiError(message, status, { detail: { message, error_code } })
+const served = (status: number, detail: string) => new ApiError('Raw server text', status, { detail })
 
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -180,10 +179,10 @@ describe('SplitPhotoDialog', () => {
   })
 
   it.each([
-    { name: 'an archived source', error: coded(409, 'SOURCE_ARCHIVED'), text: 'errors.sourceArchived' },
-    { name: 'a source with a job running', error: coded(409, 'SOURCE_BUSY'), text: 'errors.sourceBusy' },
-    { name: 'a missing photo', error: coded(404, 'IMAGE_NOT_FOUND'), text: 'errors.imageNotFound' },
-    { name: 'an uncoded 404', error: new ApiError('Item not found', 404, { detail: 'Item not found' }), text: 'createFailed' },
+    { name: 'an archived source', error: served(409, 'Item is archived'), text: 'errors.sourceArchived' },
+    { name: 'a source with a job running', error: served(409, 'Item has a background job in progress'), text: 'errors.sourceBusy' },
+    { name: 'a missing photo', error: served(404, 'Image not found'), text: 'errors.imageNotFound' },
+    { name: 'an unknown item', error: new ApiError('Item not found', 404, { detail: 'Item not found' }), text: 'createFailed' },
     { name: 'no connection', error: new NetworkError(), text: 'createFailed' },
     { name: 'an unexpected error', error: new Error('boom'), text: 'createFailed' },
     { name: 'a signed-out session', error: new ApiError('Not authenticated', 401, {}), text: null },
@@ -210,9 +209,9 @@ describe('SplitPhotoDialog', () => {
   })
 
   it.each([
-    { name: 'vision switched off', error: coded(503, 'AI_VISION_DISABLED'), text: 'errors.visionDisabled', retry: false },
-    { name: 'an unreachable AI', error: coded(502, 'AI_UNREACHABLE'), text: 'errors.aiUnreachable', retry: true },
-    { name: 'a missing photo', error: coded(404, 'IMAGE_NOT_FOUND'), text: 'errors.imageNotFound', retry: true },
+    { name: 'vision switched off', error: served(503, 'AI vision is disabled'), text: 'errors.visionDisabled', retry: false },
+    { name: 'an unreachable AI', error: served(502, 'The AI service could not be reached'), text: 'errors.aiUnreachable', retry: true },
+    { name: 'a missing photo', error: served(404, 'Image not found'), text: 'errors.imageNotFound', retry: true },
     { name: 'the rate limit', error: new ApiError('Too many requests', 429, { detail: 'Too many requests' }), text: 'errors.rateLimited', retry: true },
     { name: 'an uncoded server error', error: new ApiError('Internal Server Error', 500, {}), text: 'detectFailed', retry: true },
   ])('shows a detection failure inline, without a toast ($name)', async ({ error, text, retry }) => {
