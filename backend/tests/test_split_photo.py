@@ -34,7 +34,7 @@ def _reply(*garments: dict) -> str:
     return json.dumps({"garments": list(garments)})
 
 
-def _g(left, top, right, bottom, type_="shirt", colors=("blue",)) -> dict:
+def _garment_box(left, top, right, bottom, type_="shirt", colors=("blue",)) -> dict:
     return {
         "type": type_,
         "colors": list(colors),
@@ -42,7 +42,7 @@ def _g(left, top, right, bottom, type_="shirt", colors=("blue",)) -> dict:
     }
 
 
-ANSWER = _reply(_g(10, 20, 40, 80), _g(55, 20, 90, 80))
+ANSWER = _reply(_garment_box(10, 20, 40, 80), _garment_box(55, 20, 90, 80))
 ANSWER_BOXES = [(0.1, 0.2, 0.4, 0.8), (0.55, 0.2, 0.9, 0.8)]
 HALF = (0.0, 0.0, 0.5, 0.5)
 EMPTY = '{"garments": []}'
@@ -51,7 +51,7 @@ EXAMPLE = json.dumps(DETECTION_EXAMPLE)
 
 class TestParseDetection:
     def test_reads_percent_boxes_into_fractions(self):
-        [shirt] = parse_detection(_reply(_g(10, 20, 60, 80)))
+        [shirt] = parse_detection(_reply(_garment_box(10, 20, 60, 80)))
 
         assert shirt.type == "shirt"
         assert shirt.colors == ["blue"]
@@ -59,12 +59,12 @@ class TestParseDetection:
         assert (shirt.width, shirt.height) == pytest.approx((0.5, 0.6))
 
     def test_reads_fraction_boxes_when_every_value_is_at_most_one(self):
-        [shirt] = parse_detection(_reply(_g(0.1, 0.2, 0.6, 0.8)))
+        [shirt] = parse_detection(_reply(_garment_box(0.1, 0.2, 0.6, 0.8)))
 
         assert (shirt.left, shirt.width) == pytest.approx((0.1, 0.5))
 
     def test_a_fraction_box_that_overflows_an_edge_is_clamped_not_dropped(self):
-        [shirt] = parse_detection(_reply(_g(0.6, 0.1, 1.03, 0.9)))
+        [shirt] = parse_detection(_reply(_garment_box(0.6, 0.1, 1.03, 0.9)))
 
         assert (shirt.left, shirt.top) == pytest.approx((0.6, 0.1))
         assert (shirt.width, shirt.height) == pytest.approx((0.4, 0.8))
@@ -80,25 +80,33 @@ class TestParseDetection:
     @pytest.mark.parametrize(
         ("reply", "expected"),
         [
-            (json.dumps([_g(0, 0, 50, 50)]), [HALF]),
-            ("Here you go:\n```json\n" + _reply(_g(0, 0, 50, 50)) + "\n```", [HALF]),
+            (json.dumps([_garment_box(0, 0, 50, 50)]), [HALF]),
+            ("Here you go:\n```json\n" + _reply(_garment_box(0, 0, 50, 50)) + "\n```", [HALF]),
             ("Box format [l,t,r,b]; {shirt} found. " + ANSWER, ANSWER_BOXES),
             (f"With no clothing I would return {EMPTY}. Answer: {ANSWER}", ANSWER_BOXES),
             (f"```json\n{EMPTY}\n```\n```json\n{ANSWER}\n```", ANSWER_BOXES),
             (f"The example was {EXAMPLE}. Mine: {ANSWER}", ANSWER_BOXES),
-            (f"Like {EXAMPLE} but as a list: {json.dumps([_g(0, 0, 50, 50)])}", [HALF]),
-            (_reply(_g(100, 200, 600, 800)), [(0.1, 0.2, 0.6, 0.8)]),
+            (f"Like {EXAMPLE} but as a list: {json.dumps([_garment_box(0, 0, 50, 50)])}", [HALF]),
+            (_reply(_garment_box(100, 200, 600, 800)), [(0.1, 0.2, 0.6, 0.8)]),
             (
                 json.dumps({"garments": [{"type": "shirt", "box_2d": [200, 100, 800, 600]}]}),
                 [(0.1, 0.2, 0.6, 0.8)],
             ),
             (
-                _reply(_g(41, 39, 330, 95), _g(340, 41, 670, 94), _g(681, 42, 972, 95)),
+                _reply(
+                    _garment_box(41, 39, 330, 95),
+                    _garment_box(340, 41, 670, 94),
+                    _garment_box(681, 42, 972, 95),
+                ),
                 [(0.041, 0.39, 0.33, 0.95), (0.34, 0.41, 0.67, 0.94), (0.681, 0.42, 0.972, 0.95)],
             ),
             (
                 "```json\n"
-                + _reply(_g(5, 30, 30, 90), _g(35, 40, 65, 88), _g(70, 45, 95, 88))
+                + _reply(
+                    _garment_box(5, 30, 30, 90),
+                    _garment_box(35, 40, 65, 88),
+                    _garment_box(70, 45, 95, 88),
+                )
                 + "\n```",
                 [(0.05, 0.3, 0.3, 0.9), (0.35, 0.4, 0.65, 0.88), (0.7, 0.45, 0.95, 0.88)],
             ),
@@ -125,54 +133,59 @@ class TestParseDetection:
     )
     def test_reads_the_answer_out_of_the_reply(self, reply, expected):
         edges = [
-            (g.left, g.top, g.left + g.width, g.top + g.height) for g in parse_detection(reply)
+            (found.left, found.top, found.left + found.width, found.top + found.height)
+            for found in parse_detection(reply)
         ]
 
-        assert edges == [pytest.approx(e) for e in expected]
+        assert edges == [pytest.approx(edge) for edge in expected]
 
     def test_the_prompt_shows_the_example_the_parser_ignores(self):
         assert json.dumps(DETECTION_EXAMPLE) in DETECTION_PROMPT
         assert "<<" not in DETECTION_PROMPT
 
     def test_clamps_boxes_into_the_photo(self):
-        [shirt] = parse_detection(_reply(_g(-10, -5, 130, 120)))
+        [shirt] = parse_detection(_reply(_garment_box(-10, -5, 130, 120)))
 
         assert (shirt.left, shirt.top, shirt.width, shirt.height) == (0.0, 0.0, 1.0, 1.0)
 
     def test_swaps_inverted_corners(self):
-        [shirt] = parse_detection(_reply(_g(60, 80, 10, 20)))
+        [shirt] = parse_detection(_reply(_garment_box(60, 80, 10, 20)))
 
         assert (shirt.left, shirt.top) == pytest.approx((0.1, 0.2))
         assert (shirt.width, shirt.height) == pytest.approx((0.5, 0.6))
 
     @pytest.mark.parametrize("box", [(10, 10, 12, 50), (10, 10, 50, 12), (30, 30, 30, 60)])
     def test_drops_specks_and_flat_boxes(self, box):
-        assert parse_detection(_reply(_g(*box))) == []
+        assert parse_detection(_reply(_garment_box(*box))) == []
 
     def test_drops_a_box_that_is_the_same_garment_again(self):
-        reply = _reply(_g(10, 10, 60, 90), _g(11, 11, 61, 91), _g(65, 10, 95, 90))
+        reply = _reply(
+            _garment_box(10, 10, 60, 90), _garment_box(11, 11, 61, 91), _garment_box(65, 10, 95, 90)
+        )
 
         assert len(parse_detection(reply)) == 2
 
     def test_keeps_garments_that_only_touch(self):
-        reply = _reply(_g(0, 0, 50, 100), _g(50, 0, 100, 100))
+        reply = _reply(_garment_box(0, 0, 50, 100), _garment_box(50, 0, 100, 100))
 
         assert len(parse_detection(reply)) == 2
 
     def test_caps_the_list(self):
-        reply = _reply(*[_g(i * 10, 0, i * 10 + 9, 50) for i in range(10)])
+        reply = _reply(*[_garment_box(index * 10, 0, index * 10 + 9, 50) for index in range(10)])
 
         assert len(parse_detection(reply)) == MAX_GARMENTS
 
     def test_an_unknown_type_is_kept_as_unknown(self):
-        [g] = parse_detection(_reply(_g(0, 0, 50, 50, type_="culottes")))
+        [found] = parse_detection(_reply(_garment_box(0, 0, 50, 50, type_="culottes")))
 
-        assert g.type == "unknown"
+        assert found.type == "unknown"
 
     def test_colours_are_normalised_and_deduplicated(self):
-        [g] = parse_detection(_reply(_g(0, 0, 50, 50, colors=("Blue", "blue", 3, "nonsense"))))
+        [found] = parse_detection(
+            _reply(_garment_box(0, 0, 50, 50, colors=("Blue", "blue", 3, "nonsense")))
+        )
 
-        assert g.colors == ["blue"]
+        assert found.colors == ["blue"]
 
     @pytest.mark.parametrize(
         "reply",
@@ -279,7 +292,7 @@ class TestDetectGarmentsEndpoint:
 
         assert response.status_code == 200
         garments = response.json()["garments"]
-        assert [g["type"] for g in garments] == ["shirt", "jeans"]
+        assert [garment["type"] for garment in garments] == ["shirt", "jeans"]
         assert garments[0] == {
             "type": "shirt",
             "colors": ["blue"],
@@ -469,7 +482,7 @@ class TestSplitEndpoint:
         assert len(body["item_ids"]) == 2
 
         items = await _all_items(db_session, test_user)
-        by_id = {str(i.id): i for i in items}
+        by_id = {str(item.id): item for item in items}
         refreshed = by_id[str(source.id)]
         assert refreshed.is_archived and refreshed.archive_reason == "split"
         assert refreshed.status == ItemStatus.archived
@@ -524,7 +537,9 @@ class TestSplitEndpoint:
             )
 
         [new_id] = response.json()["item_ids"]
-        new = next(i for i in await _all_items(db_session, test_user) if str(i.id) == new_id)
+        new = next(
+            item for item in await _all_items(db_session, test_user) if str(item.id) == new_id
+        )
         with Image.open(ImageService().storage_path / new.image_path) as crop:
             # half of a 400x600 photo, plus the 2% padding on the sides that are not at an edge
             assert 200 <= crop.width <= 212
@@ -546,8 +561,8 @@ class TestSplitEndpoint:
 
         assert response.status_code == 201
         ids = set(response.json()["item_ids"])
-        new = [i for i in await _all_items(db_session, test_user) if str(i.id) in ids]
-        assert len(new) == 2 and all(i.status == ItemStatus.ready for i in new)
+        new = [item for item in await _all_items(db_session, test_user) if str(item.id) in ids]
+        assert len(new) == 2 and all(item.status == ItemStatus.ready for item in new)
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
@@ -572,7 +587,9 @@ class TestSplitEndpoint:
         redis = _redis()
         job = redis.enqueue_job.return_value
         redis.enqueue_job.side_effect = [error or job for error in enqueue_errors] or None
-        boxes = [{"left": 0.3 * i, "top": 0.1, "width": 0.25, "height": 0.5} for i in range(3)]
+        boxes = [
+            {"left": 0.3 * index, "top": 0.1, "width": 0.25, "height": 0.5} for index in range(3)
+        ]
 
         with (
             patch("app.api.split.settings", _vision(True)),
@@ -589,9 +606,9 @@ class TestSplitEndpoint:
         assert response.status_code == 201
         ids = response.json()["item_ids"]
         assert redis.enqueue_job.await_count == len(enqueue_errors)
-        by_id = {str(i.id): i for i in await _all_items(db_session, test_user)}
-        assert [by_id[i].ai_job_id for i in ids] == expected_jobs
-        assert all(by_id[i].status == ItemStatus.processing for i in ids)
+        by_id = {str(item.id): item for item in await _all_items(db_session, test_user)}
+        assert [by_id[item_id].ai_job_id for item_id in ids] == expected_jobs
+        assert all(by_id[item_id].status == ItemStatus.processing for item_id in ids)
 
     @pytest.mark.asyncio
     async def test_a_failure_part_way_creates_nothing_and_removes_the_files(
@@ -600,7 +617,7 @@ class TestSplitEndpoint:
         source = await _make_item(db_session, test_user)
         source_id, user_id = source.id, test_user.id
         service = ImageService()
-        before = sorted(p.name for p in (service.storage_path / str(user_id)).iterdir())
+        before = sorted(path.name for path in (service.storage_path / str(user_id)).iterdir())
         real = ImageService.process_and_store
         calls = {"n": 0}
 
@@ -620,9 +637,9 @@ class TestSplitEndpoint:
                 )
 
         items = await _all_items(db_session, user_id)
-        assert [i.id for i in items] == [source_id]
+        assert [item.id for item in items] == [source_id]
         assert not items[0].is_archived
-        after = sorted(p.name for p in (service.storage_path / str(user_id)).iterdir())
+        after = sorted(path.name for path in (service.storage_path / str(user_id)).iterdir())
         assert after == before
 
     @pytest.mark.asyncio
@@ -720,11 +737,11 @@ class TestSplitEndpoint:
                 )
             )
 
-        assert sorted(r.status_code for r in responses) == [201, 409]
-        [refused] = [r for r in responses if r.status_code == 409]
+        assert sorted(response.status_code for response in responses) == [201, 409]
+        [refused] = [response for response in responses if response.status_code == 409]
         assert refused.json()["detail"] == "Item is archived"
         items = await _all_items(db_session, test_user)
-        assert len([i for i in items if not i.is_archived]) == len(BOXES)
+        assert len([item for item in items if not item.is_archived]) == len(BOXES)
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
@@ -792,7 +809,7 @@ class TestArchivedWhileAnalysing:
             result = await tagging.tag_item_image({}, str(item_id), __file__)
 
         assert result["status"] == "skipped"
-        [done] = [i for i in await _all_items(db_session, test_user) if i.id == item_id]
+        [done] = [item for item in await _all_items(db_session, test_user) if item.id == item_id]
         assert done.status == ItemStatus.archived
         assert done.primary_color != "blue"
 

@@ -28,8 +28,8 @@ const served = (status: number, detail: string) => new ApiError('Raw server text
 
 function deferred<T>() {
   let resolve!: (value: T) => void
-  const promise = new Promise<T>((r) => {
-    resolve = r
+  const promise = new Promise<T>((settle) => {
+    resolve = settle
   })
   return { promise, resolve }
 }
@@ -74,7 +74,7 @@ describe('SplitPhotoDialog', () => {
     const add = screen.getByRole('button', { name: 'addBox' })
     if (drawn > 0) {
       expect(add).toBeEnabled()
-      for (let i = 0; i < drawn; i++) fireEvent.click(add)
+      for (let added = 0; added < drawn; added++) fireEvent.click(add)
       expect(screen.getByTestId(`split-box-${drawn}`)).toBeInTheDocument()
     }
 
@@ -120,7 +120,7 @@ describe('SplitPhotoDialog', () => {
     expect(screen.getByRole('button', { name: 'create' })).toBeDisabled()
 
     const add = screen.getByRole('button', { name: 'addBox' })
-    for (let i = 0; i < MAX_BOXES; i++) fireEvent.click(add)
+    for (let added = 0; added < MAX_BOXES; added++) fireEvent.click(add)
 
     expect(screen.getByTestId(`split-box-${MAX_BOXES}`)).toBeInTheDocument()
     expect(add).toBeDisabled()

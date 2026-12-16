@@ -82,10 +82,10 @@ describe('newBox', () => {
 
     expect(first).toEqual({ left: 0.3, top: 0.3, width: 0.4, height: 0.4 })
     expect(second.left).toBeGreaterThan(first.left)
-    for (let n = 0; n < 12; n++) {
-      const b = newBox(n)
-      expect(b.left + b.width).toBeLessThanOrEqual(1 + 1e-9)
-      expect(b.top + b.height).toBeLessThanOrEqual(1 + 1e-9)
+    for (let count = 0; count < 12; count++) {
+      const box = newBox(count)
+      expect(box.left + box.width).toBeLessThanOrEqual(1 + 1e-9)
+      expect(box.top + box.height).toBeLessThanOrEqual(1 + 1e-9)
     }
   })
 })

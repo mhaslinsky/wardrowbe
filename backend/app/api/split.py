@@ -91,11 +91,11 @@ async def detect_garments(
     item = await _owned_item(ItemService(db), item_id, current_user)
     try:
         require_internal_ai("vision")
-    except AIDisabledError as e:
+    except AIDisabledError as error:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="AI vision is disabled",
-        ) from e
+        ) from error
     await rate_limit_by_user(current_user.id, "detect-garments", max_requests=10, window_seconds=60)
 
     image_path = ImageService().get_image_path(item.image_path)
@@ -112,24 +112,24 @@ async def detect_garments(
             endpoints=ai_endpoints,
             telemetry=CallContext(current_user.id, "garment_detection", "item", item_id),
         ).detect_garments(image_path)
-    except Exception as e:
-        logger.error(f"Garment detection failed for item {item_id}: {e}")
+    except Exception as error:
+        logger.error(f"Garment detection failed for item {item_id}: {error}")
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="The AI service could not be reached",
-        ) from e
+        ) from error
 
     return DetectGarmentsResponse(
         garments=[
             DetectedGarmentResponse(
-                type=g.type,
-                colors=g.colors,
-                left=g.left,
-                top=g.top,
-                width=g.width,
-                height=g.height,
+                type=garment.type,
+                colors=garment.colors,
+                left=garment.left,
+                top=garment.top,
+                width=garment.width,
+                height=garment.height,
             )
-            for g in garments
+            for garment in garments
         ]
     )
 
@@ -185,8 +185,10 @@ async def split_item(
                 paths = await image_service.process_and_store(
                     user_id=current_user.id, image_data=crop, original_filename="split.jpg"
                 )
-            except ValueError as e:
-                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
+            except ValueError as error:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)
+                ) from error
             stored.append(paths)
             created.append(
                 await item_service.create(
@@ -204,7 +206,7 @@ async def split_item(
         raise
 
     await _start_tagging(db, item_service, image_service, created)
-    return SplitResponse(source_id=source.id, item_ids=[i.id for i in created])
+    return SplitResponse(source_id=source.id, item_ids=[item.id for item in created])
 
 
 async def _start_tagging(
@@ -222,8 +224,8 @@ async def _start_tagging(
 
     try:
         redis = await create_pool(get_redis_settings())
-    except Exception as e:
-        logger.error(f"Failed to connect to Redis to tag split items: {e}")
+    except Exception as error:
+        logger.error(f"Failed to connect to Redis to tag split items: {error}")
         return
     try:
         for item in items:
@@ -236,7 +238,7 @@ async def _start_tagging(
                 )
                 item.ai_job_id = job.job_id
                 await db.commit()
-            except Exception as e:
-                logger.error(f"Failed to queue tagging for split item {item.id}: {e}")
+            except Exception as error:
+                logger.error(f"Failed to queue tagging for split item {item.id}: {error}")
     finally:
         await redis.aclose()

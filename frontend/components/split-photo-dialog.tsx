@@ -77,12 +77,12 @@ export function SplitPhotoDialog({ itemId, imageUrl, open, onClose, onDone }: Sp
     const { garments } = detect.data;
     setBoxes((all) => [
       ...all,
-      ...garments.slice(0, MAX_BOXES - all.length).map((g) => ({
+      ...garments.slice(0, MAX_BOXES - all.length).map((garment) => ({
         key: nextKey.current++,
-        left: g.left,
-        top: g.top,
-        width: g.width,
-        height: g.height,
+        left: garment.left,
+        top: garment.top,
+        width: garment.width,
+        height: garment.height,
       })),
     ]);
   }, [detect.data, detect.dataUpdatedAt]);
@@ -110,7 +110,7 @@ export function SplitPhotoDialog({ itemId, imageUrl, open, onClose, onDone }: Sp
       active.mode === 'move'
         ? moveBox(active.start, dx, dy)
         : resizeBox(active.start, active.mode, dx, dy);
-    setBoxes((all) => all.map((b) => (b.key === active.key ? { ...b, ...next } : b)));
+    setBoxes((all) => all.map((drawn) => (drawn.key === active.key ? { ...drawn, ...next } : drawn)));
   };
 
   const end = () => {
@@ -193,7 +193,7 @@ export function SplitPhotoDialog({ itemId, imageUrl, open, onClose, onDone }: Sp
                   height: `${box.height * 100}%`,
                   touchAction: 'none',
                 }}
-                onPointerDown={(e) => begin(e, box, 'move')}
+                onPointerDown={(event) => begin(event, box, 'move')}
                 onPointerMove={update}
                 onPointerUp={end}
                 onPointerCancel={end}
@@ -208,7 +208,7 @@ export function SplitPhotoDialog({ itemId, imageUrl, open, onClose, onDone }: Sp
                     data-handle={handle}
                     className={`absolute h-4 w-4 rounded-full border-2 border-primary bg-background ${className}`}
                     style={{ touchAction: 'none' }}
-                    onPointerDown={(e) => begin(e, box, handle)}
+                    onPointerDown={(event) => begin(event, box, handle)}
                     onPointerMove={update}
                     onPointerUp={end}
                     onPointerCancel={end}
@@ -250,7 +250,7 @@ export function SplitPhotoDialog({ itemId, imageUrl, open, onClose, onDone }: Sp
                   size="icon"
                   className="h-7 w-7"
                   aria-label={t('removeBox', { number: index + 1 })}
-                  onClick={() => setBoxes((all) => all.filter((b) => b.key !== box.key))}
+                  onClick={() => setBoxes((all) => all.filter((drawn) => drawn.key !== box.key))}
                 >
                   <X className="h-4 w-4" />
                 </Button>

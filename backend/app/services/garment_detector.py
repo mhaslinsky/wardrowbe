@@ -73,7 +73,7 @@ def _json_values(text: str) -> list[object]:
 def _garment_entries(value: object) -> list | None:
     if isinstance(value, dict) and isinstance(value.get("garments"), list):
         return value["garments"]
-    if isinstance(value, list) and value and all(isinstance(v, dict) for v in value):
+    if isinstance(value, list) and value and all(isinstance(entry, dict) for entry in value):
         return value
     return None
 
@@ -102,7 +102,7 @@ def _number(value: object) -> float | None:
 
 
 def _edges(values: list[float | None]) -> tuple[float, float, float, float] | None:
-    if any(v is None for v in values):
+    if any(value is None for value in values):
         return None
     return values[0], values[1], values[2], values[3]  # type: ignore[return-value]
 
@@ -110,9 +110,9 @@ def _edges(values: list[float | None]) -> tuple[float, float, float, float] | No
 def _box_edges(raw: object) -> tuple[float, float, float, float] | None:
     """(left, top, right, bottom) from either a {left, top, right, bottom} object or a list."""
     if isinstance(raw, dict):
-        return _edges([_number(raw.get(k)) for k in ("left", "top", "right", "bottom")])
+        return _edges([_number(raw.get(edge)) for edge in ("left", "top", "right", "bottom")])
     if isinstance(raw, list) and len(raw) == 4:
-        return _edges([_number(v) for v in raw])
+        return _edges([_number(value) for value in raw])
     return None
 
 
@@ -120,10 +120,10 @@ def _box_2d_fractions(raw: object) -> tuple[float, float, float, float] | None:
     """Fraction edges from a Gemma/Gemini `box_2d`: [ymin, xmin, ymax, xmax] on a 0-1000 scale."""
     if not isinstance(raw, list) or len(raw) != 4:
         return None
-    edges = _edges([_number(v) for v in raw])
+    edges = _edges([_number(value) for value in raw])
     if edges is None:
         return None
-    ymin, xmin, ymax, xmax = (v / BOX_2D_SCALE for v in edges)
+    ymin, xmin, ymax, xmax = (edge / BOX_2D_SCALE for edge in edges)
     return xmin, ymin, xmax, ymax
 
 
@@ -172,7 +172,11 @@ def parse_detection(response_text: str) -> list[DetectedGarment]:
         colors = (
             list(
                 dict.fromkeys(
-                    c for c in (normalize_color(v) for v in raw_colors if isinstance(v, str)) if c
+                    color
+                    for color in (
+                        normalize_color(raw) for raw in raw_colors if isinstance(raw, str)
+                    )
+                    if color
                 )
             )
             if isinstance(raw_colors, list)
@@ -183,14 +187,14 @@ def parse_detection(response_text: str) -> list[DetectedGarment]:
     # Each axis gets its own scale, since a model has answered 0-1000 x with percentage y in one
     # box. A fraction box can overflow an edge a little (right: 1.03), hence a fraction limit of 2.
     scaled = [edges for _, _, edges, is_fraction in parsed if not is_fraction]
-    x_scale = _axis_scale([v for left, _, right, _ in scaled for v in (left, right)])
-    y_scale = _axis_scale([v for _, top, _, bottom in scaled for v in (top, bottom)])
+    x_scale = _axis_scale([edge for left, _, right, _ in scaled for edge in (left, right)])
+    y_scale = _axis_scale([edge for _, top, _, bottom in scaled for edge in (top, bottom)])
 
     garments: list[DetectedGarment] = []
     for garment_type, colors, (left, top, right, bottom), is_fraction in parsed:
-        x, y = (1.0, 1.0) if is_fraction else (x_scale, y_scale)
-        left, right = sorted((left / x, right / x))
-        top, bottom = sorted((top / y, bottom / y))
+        x_unit, y_unit = (1.0, 1.0) if is_fraction else (x_scale, y_scale)
+        left, right = sorted((left / x_unit, right / x_unit))
+        top, bottom = sorted((top / y_unit, bottom / y_unit))
         left, right = max(left, 0.0), min(right, 1.0)
         top, bottom = max(top, 0.0), min(bottom, 1.0)
         width, height = right - left, bottom - top
