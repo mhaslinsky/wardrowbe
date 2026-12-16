@@ -1,7 +1,9 @@
 """Re-analyse and replace: the AI overwrites its own earlier tags, never a person's edits."""
 
 from datetime import UTC, datetime, timedelta
+from io import BytesIO
 from unittest.mock import AsyncMock, MagicMock, patch
+from uuid import UUID
 
 import pytest
 from httpx import AsyncClient
@@ -45,7 +47,7 @@ NEW_ANSWER = {
 
 async def _make_item(db_session: AsyncSession, test_user, image_path, **overrides) -> ClothingItem:
     columns = {**EARLIER_GUESS}
-    tags = {k: v for k, v in EARLIER_GUESS.items() if k not in ("type", "subtype")}
+    tags = {key: value for key, value in EARLIER_GUESS.items() if key not in ("type", "subtype")}
     tags.update(overrides.pop("tags", {}))
     status = overrides.pop("status", ItemStatus.ready)
     columns.update(overrides)
@@ -285,6 +287,27 @@ class TestReplaceInTheWorker:
         assert item.tags["primary_color"] == "navy"
 
     @pytest.mark.asyncio
+    async def test_a_chosen_primary_colour_moves_to_the_front_of_the_new_list(
+        self, db_session, test_user, stub_ai, item_image
+    ):
+        item = await _make_item(
+            db_session,
+            test_user,
+            item_image,
+            primary_color="navy",
+            colors=["navy"],
+            tags={"primary_color": "navy", "user_edited_keys": ["primary_color"]},
+        )
+        stub_ai()
+        _StubAI.returns = _StubAI.returns.model_copy(update={"colors": ["blue", "navy", "white"]})
+
+        await _analyse(db_session, item, item_image, replace=True)
+
+        assert item.primary_color == "navy"
+        assert item.colors == ["navy", "blue", "white"]
+        assert item.tags["colors"] == ["navy", "blue", "white"]
+
+    @pytest.mark.asyncio
     async def test_a_chosen_primary_colour_is_listed_even_when_the_list_is_empty(
         self, db_session, test_user, stub_ai, item_image
     ):
@@ -412,12 +435,19 @@ class TestReplaceInTheWorker:
     async def test_the_description_and_confidence_always_refresh(
         self, db_session, test_user, stub_ai, item_image, replace
     ):
-        item = await _make_item(db_session, test_user, item_image)
+        item = await _make_item(
+            db_session,
+            test_user,
+            item_image,
+            ai_description="An old description.",
+            ai_confidence=0.2,
+        )
         stub_ai()
 
         await _analyse(db_session, item, item_image, replace=replace)
 
         assert item.ai_description == "A fresh description."
+        assert float(item.ai_confidence) == pytest.approx(0.9)
         assert item.status == ItemStatus.ready
 
     @pytest.mark.asyncio
@@ -534,3 +564,48 @@ class TestAnalyzeEndpoint:
         redis.enqueue_job.assert_not_called()
         await db_session.refresh(item)
         assert item.status == ItemStatus.archived
+
+
+class TestChoicesMadeAtUpload:
+    async def _upload(self, client, auth_headers, db_session, **fields) -> ClothingItem:
+        image = BytesIO()
+        Image.new("RGB", (64, 64), "black").save(image, format="JPEG")
+        response = await client.post(
+            "/api/v1/items",
+            files={"image": ("item.jpg", image.getvalue(), "image/jpeg")},
+            data={**fields, "skip_ai": "true"},
+            headers=auth_headers,
+        )
+        assert response.status_code == 201, response.text
+        return await db_session.get(ClothingItem, UUID(response.json()["id"]))
+
+    @pytest.mark.asyncio
+    async def test_a_type_and_colour_chosen_at_upload_survive_replace(
+        self, client: AsyncClient, auth_headers, db_session, stub_ai, item_image
+    ):
+        item = await self._upload(
+            client, auth_headers, db_session, type="sweater", primary_color="navy"
+        )
+        stub_ai()
+
+        await _analyse(db_session, item, item_image, replace=True)
+
+        assert item.type == "sweater"
+        assert item.subtype is None, "the AI's subtype belongs to a shirt"
+        assert item.primary_color == "navy"
+        assert item.colors == ["navy", "blue", "white"]
+        assert item.pattern == "striped", "fields not chosen are still replaced"
+
+    @pytest.mark.asyncio
+    async def test_an_upload_without_choices_takes_the_ais_values(
+        self, client: AsyncClient, auth_headers, db_session, stub_ai, item_image
+    ):
+        item = await self._upload(client, auth_headers, db_session)
+        assert "user_edited_keys" not in (item.tags or {})
+        stub_ai()
+
+        await _analyse(db_session, item, item_image, replace=False)
+
+        assert (item.type, item.subtype) == ("shirt", "oxford")
+        assert item.primary_color == "blue"
+        assert item.colors == ["blue", "white"]

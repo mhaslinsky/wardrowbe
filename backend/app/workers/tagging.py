@@ -183,12 +183,8 @@ _UNSET_LABEL = (None, "", "unknown")
 def _ai_may_set(
     field: str, current: Any, value: Any, *, replace: bool, kept: frozenset[str]
 ) -> bool:
-    """Whether the AI's `value` goes into `field`, given what the item holds now.
-
-    Normally the AI only fills what is empty (an unknown type or colour counts as empty).
-    On "re-analyse and replace" it overwrites its own earlier answers, but never a field
-    in `kept` (the keys a person set or cleared by hand, which it never refills either)
-    and never with an empty or unknown answer.
+    """Whether the AI's `value` goes into `field`: fill-only normally (unknown counts as empty);
+    on replace it overwrites, but never a `kept` key and never with an empty or unknown answer.
     """
     if field in kept:
         return False
@@ -327,13 +323,9 @@ async def tag_item_image(
                 ):
                     setattr(item, field, value)
                 elif field == "tags":
-                    # Merge, do not replace. The JSONB also carries user-owned
-                    # keys the model never emits (size, care_instructions,
-                    # source_url). Same rule as the column guards below: the
-                    # AI fills a key that is empty and never overwrites one
-                    # that is set, so a manual `fit` survives re-analysis.
-                    # Empty AI values are skipped, so a null cannot erase a
-                    # real value.
+                    # Merge key by key: the JSONB also carries user-owned keys the model never
+                    # emits (size, care_instructions, source_url). _ai_may_set decides each key,
+                    # and an empty AI value is skipped so a null cannot erase a real one.
                     merged = dict(item.tags or {})
                     # logprobs_confidence scores this run like ai_confidence does,
                     # so an earlier run's score must not survive the fill below.
@@ -388,15 +380,16 @@ async def tag_item_image(
                 ):
                     setattr(item, field, value)
 
-            # The primary colour must stay in the list when the AI replaced the rest of it,
+            # The primary colour leads the list when the AI replaced the rest of it,
             # including when the list ends up empty.
             if (
                 replace
                 and "colors" not in kept
                 and item.primary_color not in _UNSET_LABEL
-                and item.primary_color not in (item.colors or [])
+                and (item.colors or [None])[0] != item.primary_color
             ):
-                item.colors = [item.primary_color, *(item.colors or [])]
+                others = [colour for colour in item.colors or [] if colour != item.primary_color]
+                item.colors = [item.primary_color, *others]
 
             if item.is_archived:
                 item.status = ItemStatus.archived
