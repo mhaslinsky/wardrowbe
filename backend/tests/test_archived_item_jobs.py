@@ -6,12 +6,13 @@ import pytest
 from arq.jobs import JobStatus
 from httpx import AsyncClient
 from PIL import Image
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.models.item import ClothingItem, ItemStatus, ProcessingKind
 from app.models.user import User
+from app.services.ai_service import ClothingTags
 from app.services.image_service import ImageService
 from app.workers import tagging
 from app.workers import worker as worker_module
@@ -323,6 +324,59 @@ class TestWorkerPathsKeepArchivedItemsArchived:
         ):
             await tagging.update_item_status_to_error({}, str(item_id), {"error": "boom"})
 
+        assert (await _get_item(db_session, item_id)).status == ItemStatus.archived
+
+    @pytest.mark.asyncio
+    async def test_queued_analysis_of_an_archived_item_never_calls_the_provider(
+        self, db_session: AsyncSession, test_user
+    ):
+        item = await _archived(db_session, test_user)
+        item_id = item.id
+        queued_path = str(ImageService().get_image_path(item.image_path))
+        provider = MagicMock()
+
+        with (
+            patch("app.workers.tagging.AIService", provider),
+            patch("app.workers.tagging.get_db_session", return_value=db_session),
+            patch.object(db_session, "close", new_callable=AsyncMock),
+        ):
+            result = await tagging.tag_item_image({"job_try": 1}, str(item_id), queued_path)
+
+        assert result["status"] == "skipped", result
+        provider.assert_not_called()
+        archived = await _get_item(db_session, item_id)
+        assert archived.status == ItemStatus.archived
+        assert archived.ai_started_at is None
+
+    @pytest.mark.asyncio
+    async def test_an_item_archived_during_analysis_stays_archived(
+        self, db_session: AsyncSession, test_user
+    ):
+        item = await _make_item(db_session, test_user, status=ItemStatus.processing)
+        item_id = item.id
+        queued_path = str(ImageService().get_image_path(item.image_path))
+
+        class ArchivingAI:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            async def analyze_image(self, path, locale="en"):
+                await db_session.execute(
+                    update(ClothingItem)
+                    .where(ClothingItem.id == item_id)
+                    .values(is_archived=True, status=ItemStatus.archived)
+                )
+                await db_session.commit()
+                return ClothingTags(type="shirt", primary_color="blue", colors=["blue"])
+
+        with (
+            patch("app.workers.tagging.AIService", ArchivingAI),
+            patch("app.workers.tagging.get_db_session", return_value=db_session),
+            patch.object(db_session, "close", new_callable=AsyncMock),
+        ):
+            result = await tagging.tag_item_image({"job_try": 1}, str(item_id), queued_path)
+
+        assert result["status"] == "success", result
         assert (await _get_item(db_session, item_id)).status == ItemStatus.archived
 
     @pytest.mark.asyncio

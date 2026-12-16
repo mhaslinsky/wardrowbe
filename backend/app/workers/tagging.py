@@ -207,6 +207,9 @@ async def tag_item_image(ctx: dict, item_id: str, image_path: str) -> dict[str, 
             item = result.scalar_one_or_none()
             if item is None:
                 raise ItemVanishedError(f"Item {item_id} not visible to worker")
+            if item.is_archived:
+                logger.info(f"Skipping AI tagging for archived item {item_id}")
+                return {"status": "skipped", "reason": "archived", "item_id": item_id}
 
             # The queued path predates any photo change since queueing, and a rotate keeps
             # the old file for cached URLs, so its existence proves nothing.
@@ -352,6 +355,8 @@ async def tag_item_image(ctx: dict, item_id: str, image_path: str) -> dict[str, 
                     ):
                         setattr(item, field, value)
 
+            if item.is_archived:
+                item.status = ItemStatus.archived
             clear_unneeded_wash_state(item)
 
             # The guards above may have kept a user's column value while the
