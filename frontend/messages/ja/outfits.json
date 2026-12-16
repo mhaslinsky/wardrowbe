@@ -80,7 +80,9 @@
     "wearToday": "今日着る",
     "wearTodayError": "着用の記録に失敗しました",
     "wornCount": "{count, plural, one {# 回着用} other {# 回着用}}",
-    "addNote": "メモを追加"
+    "addNote": "メモを追加",
+    "rateWear": "{date}のコーデを評価",
+    "updateWearRating": "{date}の評価を更新"
   },
   "details": {
     "addedItems": "AIが{count, plural, one {# 件のアイテム} other {# 件のアイテム}}を追加しました",

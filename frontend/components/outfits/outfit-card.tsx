@@ -15,6 +15,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
+import { RateOutfitAction } from '@/components/outfits/rate-outfit-action';
 import { cn, formatRelativeDate } from '@/lib/utils';
 import type { Outfit } from '@/lib/hooks/use-outfits';
 import { useOutfitTitle } from '@/lib/hooks/use-outfit-title';
@@ -242,11 +243,13 @@ export function OutfitCard({ outfit, onClick, selectMode, selected, onSelect, hi
     </Card>
   );
 
-  if (selectMode || onClick) return content;
-  if (outfit.hidden_member_ids?.length) return content;
-  return (
-    <Link href={`/dashboard/outfits/${outfit.id}`} className="block">
-      {content}
-    </Link>
-  );
+  const linkedContent = selectMode || onClick || outfit.hidden_member_ids?.length
+    ? content
+    : <Link href={`/dashboard/outfits/${outfit.id}`} className="block">{content}</Link>;
+  if (selectMode || !outfit.feedback?.worn_at) return linkedContent;
+
+  return <div className="space-y-2">
+    {linkedContent}
+    <RateOutfitAction key={outfit.id} outfit={outfit} />
+  </div>;
 }

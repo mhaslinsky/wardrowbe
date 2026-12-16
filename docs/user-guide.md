@@ -112,7 +112,9 @@ On the dashboard and Suggest page, **Your day** groups suggestions, saved outfit
 
 Choose **I wore this** to log the selected outfit, or **Swap a piece** to replace a garment before logging. The picker loads all clean, ready wardrobe items and lists matching replacements alphabetically after the current piece. Wait for **Loading...** to finish before logging. If loading fails, an error appears and logging stays disabled. You can record today or a past day, but not a future wear. If that day is already logged, review the existing outfit rather than repeatedly submitting it. **Undo** and **Replace** let you correct a logged day; check **Washed since?** when the correction asks about intervening laundry.
 
-On a suggestion, **I wore this** logs the wear for the selected day in one step. There is no separate acceptance or yes/no feedback step. To rate a worn outfit, open **History**, select its day, and choose **Rate** (or **Update** for an existing rating). Set **Overall Rating**, add optional notes, and choose **Submit**. The outfit detail page's **Add note** opens a notes-only dialog, even for worn outfits.
+On a suggestion, **I wore this** logs the wear for the selected day in one step. To rate a logged wear, choose **Rate** on its outfit page or on its card in **Outfits**, the daily view, or **History**. Choose **Update** to change an existing rating. Set **Overall Rating**, add optional notes, and choose **Submit**. For unworn outfits, choose **Add note** on the outfit page.
+
+On a lookbook outfit page, **Rate wear on [date]** opens the most recent wear. If you already rated it, choose **Update rating for [date]**. To rate a different wear, open it from the list of wears on the lookbook page.
 
 **History** provides a calendar of past recommendations with occasion and status filters. The rating dialog changes feedback, not which garments or date were logged. Use the daily view to correct a wear.
 

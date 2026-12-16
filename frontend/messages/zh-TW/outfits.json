@@ -80,7 +80,9 @@
     "wearToday": "今天穿",
     "wearTodayError": "記錄今天穿著失敗",
     "wornCount": "已穿過 {count, plural, one {# 次} other {# 次}}",
-    "addNote": "新增備註"
+    "addNote": "新增備註",
+    "rateWear": "為 {date} 的穿搭評分",
+    "updateWearRating": "更新 {date} 的評分"
   },
   "details": {
     "addedItems": "已從 AI 新增 {count, plural, one {# 件單品} other {# 件單品}}",

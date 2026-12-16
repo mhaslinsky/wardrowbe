@@ -80,7 +80,9 @@
     "wearToday": "Porter aujourd'hui",
     "wearTodayError": "Échec du marquage comme portée aujourd’hui",
     "wornCount": "Portée {count, plural, one {# fois} other {# fois}}",
-    "addNote": "Ajouter une note"
+    "addNote": "Ajouter une note",
+    "rateWear": "Noter la tenue du {date}",
+    "updateWearRating": "Modifier la note du {date}"
   },
   "details": {
     "addedItems": "{count, plural, one {# article ajouté} other {# articles ajoutés}} par l’IA",

@@ -30,6 +30,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { FeedbackDialog } from '@/components/feedback-dialog';
+import { RateOutfitAction } from '@/components/outfits/rate-outfit-action';
 import { SourceBadge } from '@/components/shared/source-badge';
 import { LineageCard } from '@/components/shared/lineage-card';
 import { CloneToLookbookDialog } from '@/components/shared/clone-to-lookbook-dialog';
@@ -69,10 +70,11 @@ export default function OutfitDetailPage() {
   const isWorn = !!outfit?.feedback?.worn_at;
 
   const { data: wearInstancesData } = useOutfits(
-    isTemplate && outfitId ? { cloned_from_outfit_id: outfitId } : {},
+    isTemplate && outfitId ? { cloned_from_outfit_id: outfitId, worn: true } : {},
     1,
     10
   );
+  const latestWear = isTemplate ? wearInstancesData?.outfits[0] : undefined;
 
   if (isLoading || !outfit) {
     return (
@@ -232,9 +234,12 @@ export default function OutfitDetailPage() {
         </DialogContent>
       </Dialog>
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" onClick={() => setFeedbackOpen(true)}>
-          {t('detail.addNote')}
-        </Button>
+        {isWorn ? <RateOutfitAction key={outfit.id} outfit={outfit} /> : (
+          <Button variant="outline" onClick={() => setFeedbackOpen(true)}>
+            {t('detail.addNote')}
+          </Button>
+        )}
+        {latestWear && <RateOutfitAction key={latestWear.id} outfit={latestWear} showWearDate />}
         {isTemplate && (
           <Button onClick={() => { setWearDate(getUserToday()); setWearOpen(true); }} disabled={!!outfit.unowned_item_ids?.length || wearTodayMutation.isPending}>
             {wearTodayMutation.isPending ? (
@@ -320,7 +325,7 @@ export default function OutfitDetailPage() {
         </Alert>
       )}
 
-      {feedbackOpen && <FeedbackDialog outfit={outfit} open={feedbackOpen} noteOnly onClose={() => setFeedbackOpen(false)} />}
+      {!isWorn && feedbackOpen && <FeedbackDialog outfit={outfit} open noteOnly onClose={() => setFeedbackOpen(false)} />}
 
       {!isTemplate && (
         <CloneToLookbookDialog
