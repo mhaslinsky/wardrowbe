@@ -67,6 +67,14 @@ Choose **Robe** for loungewear. Robes stay out of outfit suggestions, pairings, 
 
 Sources: [upload form](../frontend/components/add-item-dialog.tsx), [accepted image types](../frontend/lib/image-types.ts), [wardrobe page](../frontend/app/dashboard/wardrobe/page.tsx), [item dialog](../frontend/components/item-detail-dialog.tsx), [outfit preview dialog](../frontend/components/outfit-preview-dialog.tsx), [English wardrobe labels](../frontend/messages/en/wardrobe.json), [redraw controls](../frontend/components/photo-redraw-controls.tsx), [redraw service](../backend/app/services/photo_redraw_service.py).
 
+### Split a photo of several garments
+
+If one photo shows several garments, open the item and choose **Split photo**: the scissors button in the button row beside the item's name, just after the replace-photo button (on a phone, scroll the row sideways). The AI looks for each garment and draws a numbered box around it. Drag a box to move it, drag a corner to resize it, use **Add a box** for a garment it missed, or remove a box you don't want. Then choose **Create 1 item** or **Create N items** (matching your box count) to make a new wardrobe item from each box. Each new item gets its own photo and is tagged like a normal upload. The original item is archived: its photo is kept but hidden from your wardrobe, not deleted. **Cancel** closes the dialog without changing anything.
+
+You can draw up to 8 boxes, capped at the server's bulk upload limit. When AI analysis is off, no boxes are drawn automatically, but you can still add them by hand. Archived items have no **Split photo** button, and the button is disabled while background removal or rotation is running. Items you're only considering can't be split. Finding garments uses one AI call, and each new item is analyzed like any other upload.
+
+Sources: [split dialog](../frontend/components/split-photo-dialog.tsx), [split endpoints](../backend/app/api/split.py), [item dialog](../frontend/components/item-detail-dialog.tsx), [English wardrobe labels](../frontend/messages/en/wardrobe.json).
+
 ### Export your wardrobe
 
 1. Open **Wardrobe** and choose **Export**. If you selected items, choose **Export** in the selection toolbar.

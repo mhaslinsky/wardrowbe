@@ -232,6 +232,9 @@ async def tag_item_image(
                 raise ItemVanishedError(f"Item {item_id} not visible to worker")
             if item.is_archived:
                 logger.info(f"Skipping AI tagging for archived item {item_id}")
+                if item.status == ItemStatus.processing:
+                    item.status = ItemStatus.archived
+                    await db.commit()
                 return {"status": "skipped", "reason": "archived", "item_id": item_id}
 
             # The queued path predates any photo change since queueing, and a rotate keeps
