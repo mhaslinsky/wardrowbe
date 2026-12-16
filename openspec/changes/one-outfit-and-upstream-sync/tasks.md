@@ -7,7 +7,7 @@ Each port cherry-picks the upstream merge commit onto `deploy/home`, resolves co
 - [ ] 1.1 Port upstream #367: background removal runs once on the image worker
 - [ ] 1.2 Port upstream #381 and the Dec 8 to 10 photo-job and archived-item fixes
 - [ ] 1.3 Port upstream #302: split a photo of several garments into separate items
-  Runs after 1.1 and 1.2; all three touch the image worker.
+  Runs after 1.2 (and so 1.1); all three touch the image worker.
 - [ ] 1.4 Port upstream #300: edit an item's AI tags and its second and third colours
 - [ ] 1.5 Port upstream #301: re-analyse an item and replace the AI's earlier tags
 - [ ] 1.6 Port upstream #394: show the whole item photo instead of cropping tall garments
@@ -16,79 +16,100 @@ Each port cherry-picks the upstream merge commit onto `deploy/home`, resolves co
 - [x] 1.9 Rule keep, adapt or skip on the overlapping upstream changes: new clothing types, "don't suggest in outfits", layering (spike, no PR)
   Ruled Dec 16 by Mike: take the new clothing types (task 1.10), skip "don't suggest in outfits" and the layering changes. Done: ruling recorded here and on the ticket.
 - [ ] 1.10 Port upstream's new clothing types: leggings, camisole, bodysuit, sweatshirt, heels, flats, overalls, poncho, watch
-  Sources: upstream bc1fe5e, with follow-ups fe41116, 36e181c, 30e9993, 5388267 and 617137f, and upstream #342. Roles: leggings legwear; camisole and sweatshirt base_top; bodysuit and overalls full_body; poncho outer_layer; heels and flats footwear; watch accessory. Runs after 1.4, 1.5 and 1.8, which touch the same vocabulary and locale files.
+  Sources: upstream bc1fe5e, with follow-ups fe41116, 36e181c, 30e9993, 5388267 and 617137f, and upstream #342. Adapts upstream's roles to the fork vocabulary: leggings legwear; camisole and sweatshirt base_top; bodysuit and overalls full_body; poncho outer_layer; heels and flats footwear; watch accessory. Runs after 1.4, 1.5 and 1.8, which touch the same vocabulary and locale files.
 
 ## 2. Ship on today's model
 
+Tasks 2.1 and 2.2 update docs/user-guide.md and all 8 locale files under frontend/messages in the same PR.
+
 - [ ] 2.1 Rate a worn outfit from its own page and card, not only from History
 - [ ] 2.2 Laundry mode per clothing type: count wears, or mark dirty by hand
-  Spec: wear-log, "Laundry mode per clothing type". The Fresh or Needs wash prompt is task 4.11.
+  Spec: wear-log, "Laundry mode per clothing type". The Fresh or Needs wash prompt is task 4.15.
 - [ ] 2.3 Deploy sections 1 and 2 to CT107 and confirm them live (ops, no PR)
-  Done: CT107 runs a `deploy/home` commit that contains every section 1 and 2 PR, the app, worker and image worker are healthy, and Mike has checked one new upstream feature, the Rate button and laundry mode on the live site. This deploy starts the freeze: CT107 is not redeployed from the first section 3 merge until 4.7.
+  Done: CT107 runs a `deploy/home` commit that contains every section 1 and 2 PR, the app, worker and image worker are healthy, and Mike has checked one new upstream feature, the Rate button and laundry mode on the live site. This deploy starts the freeze: CT107 is not redeployed from the first section 3 merge until 4.10.
 
 ## 3. One outfit record: build (the hard fork)
 
-Rewrite PRs merge to `deploy/home`; CT107 is not redeployed from the first section 3 merge until task 4.7. Every user-facing task updates docs/user-guide.md and all 8 locale files under frontend/messages in the same PR.
+Rewrite PRs merge to `deploy/home`; CT107 is not redeployed from the first section 3 merge until task 4.10. Every user-facing task updates docs/user-guide.md and all 8 locale files under frontend/messages in the same PR.
 
 - [ ] 3.1 Record the learning baseline: distinct outfits rated, and the share of suggestion slates worn as suggested (ops, no PR)
-  Measured over the freeze window, when CT107 runs sections 1 and 2 including the Rate button. Done: both numbers and the window's dates recorded on the ticket before 4.7 starts.
-- [ ] 3.2 Add the new tables and columns in one additive Alembic revision: wears, suggestions (with sent, viewed and proposed pieces), photos, the old-to-new ID map, the wear link on item history, outfit rating, rated time, never-suggest, saved and identity key, and per-type identity settings (no data moved)
-  No other section 3 task adds an Alembic revision; the identity constraint is 4.4.
+  Measured over at least 14 days on the sections 1 and 2 deploy; if the freeze window is shorter, the window extends back before 2.3 and the ticket says so. Done: both numbers and the window's dates recorded on the ticket before 4.10 starts.
+- [ ] 3.2 Add the new tables and columns in one additive Alembic revision (no data moved)
+  Contents (design Decision 1): outfit_wears, outfit_suggestions, outfit_photos, outfit_id_map, outfit_migration_runs (rerun marker and conflict report), item_history.outfit_wear_id, the new outfit columns including a nullable identity_key, and per-type identity settings. No other section 3 task adds an Alembic revision. Done includes recording the revision ID on the ticket for the cutover.
 - [ ] 3.3 Identity resolution for a set of pieces, and the per-type "counts toward the outfit" setting in Settings with role defaults and the new clothing types
-- [ ] 3.4 Log, replace and undo wears on the new tables: exact items, the per-user day guard with its server-side retry key, skipping the day's other suggestions, and undo that keeps the rating and photos and still confirms washes
-  Covers wear_service.py and undo_wear_service.py. Undo returns the linked suggestion and the day's skipped suggestions to suggested, keeps the rating, and keeps photos on the outfit.
-- [ ] 3.5 Suggestion generation resolves each proposal to an outfit, writes a dated suggestion record with the full status set and live rule, applies the rating bands and never-suggest filter, and expires old suggestions nightly
-  Status mapping and the live rule follow design Decision 5. Expiry: reads treat an unanswered past suggestion as expired; a nightly worker job writes the status.
-- [ ] 3.6 Move Home Assistant's wore-today, today and item thumbnail routes onto wears and suggestions with their responses unchanged
-  Covers backend/app/api/ha.py: POST wore-today keeps 200 with already_logged true on a logged day; GET today and the item thumbnail route show the outfit worn today, else the newest live suggestion.
-- [ ] 3.7 "Not today" and "Never" dismiss actions, and swapping a piece on a suggestion before wearing it
-- [ ] 3.8 Outfit API read model with wears, photos, notes, rating, suggested dates and similar outfits; rate, change or clear a rating with or without a wear
-- [ ] 3.9 Freeze counting pieces after a wear or rating, with save as new
-- [ ] 3.10 Outfit photos attach to wears or the outfit, and the selfie photo route in users.py authorizes on outfit photos
-- [ ] 3.11 Item deletion: archive-only for items in a worn or rated outfit; hard delete re-keys or removes only unworn, unrated outfits
-  Replaces the cascade from items to outfit pieces (outfit.py:173-175) with the rule in outfit-record, "Deleting an item never rewrites worn or rated outfits".
-- [ ] 3.12 Learning reads ratings once per outfit, wears as a weaker positive and suggestion dismissals as weak signals, including the nightly learning job in workers/notifications.py
-- [ ] 3.13 Move pairings and studio onto the outfit API
-- [ ] 3.14 Move inspiration and external outfits, including the external suggestion endpoint, onto the outfit and suggestion APIs
-- [ ] 3.15 Move selfie confirm and considering previews (considering.py) onto the outfit and wear APIs
-- [ ] 3.16 Move notifications and the family feed onto the outfit and suggestion APIs
-- [ ] 3.17 Analytics and the AI call query service read ratings, wears and suggestion statuses from the new tables
-- [ ] 3.18 An item's wear history and its list of outfits (items.py and the 1.7 route) read wears and outfits
-- [ ] 3.19 Trips plan days as suggestions on outfits, and deleting a trip never deletes a worn, rated or saved outfit
+  Every outfit written from here on gets an identity key; an outfit with no pieces is keyed by its own ID.
+- [ ] 3.4 Suggestion records: resolve each proposal to an outfit and write a dated suggestion with origin, proposed pieces, the status set, the viewed transition and the day view and Home Assistant open rules
+  Owns the viewed transition: the day view, suggest page and Home Assistant today reads mark a suggestion viewed. The day view rule is the selected date (today or tomorrow); Home Assistant's is origin scheduled, local today, suggested or viewed.
+- [ ] 3.5 Rating bands and the never-suggest filter in suggestion generation, and the nightly expiry job
+  Covers recommendation_service.py's eligibility. Expiry: reads treat an unanswered past suggestion as expired; a nightly worker job writes the status.
+- [ ] 3.6 Log and replace wears on the new tables: exact items, the per-user day guard with its server-side retry key, and skipping the day's other suggestions
+  Covers wear_service.py. A different outfit on a logged day: 409 DAY_LOGGED in the app; Home Assistant's answer is 3.8's.
+- [ ] 3.7 Undo a wear on the new tables: keep the rating and photos, restore suggestions, and still confirm washes
+  Covers undo_wear_service.py: WASH_SINCE_WEAR confirmation stays; undo returns the linked suggestion and the day's skipped suggestions to suggested and keeps photos on the outfit.
+- [ ] 3.8 Move Home Assistant's wore-today, today and item thumbnail routes onto wears and suggestions with their responses unchanged
+  Covers backend/app/api/ha.py: POST wore-today keeps 200 with already_logged true on a logged day; GET today and the item thumbnail route show the outfit worn today, else the newest suggestion live for Home Assistant.
+- [ ] 3.9 "Not today" and "Never" dismiss actions, and swapping a piece on a suggestion before wearing it
+- [ ] 3.10 Outfit API read model with pieces, wears, photos, notes, rating, suggested dates and similar outfits
+- [ ] 3.11 Rate, change or clear an outfit's rating with or without a wear, and clear never-suggest on 4 or 5 stars
+- [ ] 3.12 Freeze counting pieces after a wear or rating with save as new; save replaces accept; outfit delete rules
+  Owns saved_at at runtime (save on a suggestion, studio and hand-made outfits) and the outfit delete endpoint (outfits.py:976): refused with a wear; otherwise removes suggestions and photos and deletes their files in code.
+- [ ] 3.13 Outfit photos attach to wears or the outfit; the users.py selfie route and preview_compare_service read outfit photos
+  Covers the selfie photo route in users.py and preview_compare_service.py, which read Outfit.selfie_paths today.
+- [ ] 3.14 Item deletion: archive-only for items in any wear or any worn or rated outfit; hard delete re-keys or folds only unworn, unrated outfits
+  Enforced in the item delete code path; the outfit_items.item_id and item_history.item_id cascades stay. Fold rule and never-merge rule: design Decisions 4 and 10.
+- [ ] 3.15 Learning reads ratings once per outfit and wears as a weaker positive
+- [ ] 3.16 Learning reads suggestion dismissals as weak signals and never-suggest as a rejection, including the hourly learning job in workers/notifications.py
+- [ ] 3.17 Move pairings and studio onto the outfit API
+  Follows 3.12, not the dismiss task: studio edits check accepted or rejected status (studio_service.py:312) to decide whether pieces may change, which becomes the freeze rule.
+- [ ] 3.18 Move inspiration and external outfits, including the external suggestion endpoint and inspiration delete, onto the outfit and suggestion APIs, with explicit image paths
+  Stores each inspiration image path explicitly instead of deriving it from the outfit ID.
+- [ ] 3.19 Move selfie confirm and considering previews (considering.py) onto the outfit and wear APIs
+  Selfie confirm and considering previews call studio create_from_scratch, so this follows 3.17.
+- [ ] 3.20 Move notifications and the family feed onto the outfit and suggestion APIs, with notification retry and undo by suggestion and wear IDs
+- [ ] 3.21 Analytics and the AI call query service read ratings, wears and suggestion statuses from the new tables
+- [ ] 3.22 An item's wear history and its list of outfits (items.py and the 1.7 route) read wears and outfits
+- [ ] 3.23 Trips plan days as suggestions on outfits, and deleting a trip never deletes a worn, rated or saved outfit
   Covers trip_service.py, including TripService.delete, which today deletes every unworn outfit on the trip.
-- [ ] 3.20 Outfit page shows pieces, wears, photos, notes, rating, suggested dates and similar outfits, with Rate on the page
-- [ ] 3.21 Rate control on every outfit card
-- [ ] 3.22 Outfits list defaults to worn, rated or saved outfits, with a "To rate" filter
-- [ ] 3.23 Day view uses "Not today", "Never", "I wore this" and swap on the new APIs
-- [ ] 3.24 History reads wears and rates outfits on the new APIs
-- [ ] 3.25 Suggest page uses "Not today", "Never" and "I wore this" on the new APIs
-- [ ] 3.26 Changing which types count regroups the user's outfits from their wear records and reports merges and splits
-  Follows design Decision 10: the split keeps the outfit's own data on the original; merges use the migration's rules.
+- [ ] 3.24 Outfit page shows pieces, wears, photos, notes, rating, suggested dates and similar outfits, with Rate on the page
+- [ ] 3.25 Rate control on every outfit card
+- [ ] 3.26 Outfits list defaults to worn, rated or saved outfits, with a "To rate" filter
+- [ ] 3.27 Day view shows the selected date's open suggestions and uses "Not today", "Never", "I wore this" and swap on the new APIs
+- [ ] 3.28 History reads wears, undoes them and rates outfits on the new APIs
+- [ ] 3.29 Suggest page uses "Not today", "Never", save and "I wore this" on the new APIs
 
 ## 4. Migration and cutover
 
-Task 4.7 is an ops task Mike runs. Tasks 4.10 and 4.11 merge after it.
+The migration is one script run in one transaction; tasks 4.1 to 4.5 are its steps, in order (design Decision 9). Task 4.10 is an ops task Mike runs. Tasks 4.13 to 4.15 merge after it.
 
-- [ ] 4.1 Migration script: merge engine, status mapping, field moves and same-day wear collapse in one transaction with SQL Core deletes, plus the dry run
-  Follows design Decision 8. Never deletes an Outfit through the ORM (preview.py:122-125 would delete its selfie files). Undated inspiration and external outfits get no suggestion row.
-- [ ] 4.2 Migration checks: laundry and per-wear invariants, file existence, rollback on failure, and the rerun marker
-  Invariants: item_history row count; per item wear_count, wears_since_wash, clean_count, manually_needs_wash, needs_wash and last_worn_at; each old worn outfit's item rows on its wear; every old outfit ID mapped; no foreign outfit reference lost; every selfie and photo file on disk.
-- [ ] 4.3 Migration ID map: re-point notifications, selfie confirms, preview feedback, item history, outfit performances and trip days, and redirect old outfit IDs
-- [ ] 4.4 Unique (user, identity key) constraint as its own Alembic revision, applied at cutover after the migration
-  Kept out of 3.2 so the constraint is applied only after duplicates are merged.
-- [ ] 4.5 Move the agent-config `wardrowbe` skill's suggest helper to the new suggestion API (agent-config repository; approve but do not merge before cutover)
-  The PR is reviewed and approved during section 3 but stays unmerged; 4.7 merges it, because the old API stays live until then.
-- [ ] 4.6 Rehearse the cutover on a restored CT107 dump (ops, no PR)
-  Restore the latest nightly dump to a scratch database, apply the schema revision, run the dry run, then the real migration, its checks and the constraint, and boot the new app against it. A failure becomes a fix in 4.1 to 4.4 and the rehearsal repeats. Done: one clean run on a dump no older than 2 days, with the conflict report reviewed by Mike.
-- [ ] 4.7 Cutover on CT107 (ops, no PR)
-  Mike runs it. Order: apply the 3.2 schema revision; stop the app, worker, image worker and Home Assistant calls; take a fresh pg_dump; run the migration; review its report; apply the 4.4 constraint; deploy; merge 4.5; resume. Recovery before resume: restore the dump and restart the last deployed commit. After resume: fix forward with the ID map; restore the dump only after exporting wears, ratings and suggestions written since resume. Done: CT107 on the new code with writes resumed, checks passing and the helper merged.
-- [ ] 4.8 Soak: 7 days on the new model before legacy removal (ops, no PR)
+- [ ] 4.1 Migration step 1: group outfits by identity, pick survivors, write the ID map and explicit inspiration image paths, inside one transaction with the dry run
+  Design Decision 9, step 1. Item-less outfits are their own group.
+- [ ] 4.2 Migration step 2: move fields (suggestions and status mapping, wears and same-day collapse, ratings, display fields, notes, photos, family ratings, never and saved)
+  Design Decision 9, step 2 and the field rules.
+- [ ] 4.3 Migration step 3: re-point notifications, selfie confirms, preview feedback, previews, item history, outfit performances and trip days, and redirect old outfit IDs
+  Design Decision 9, step 3. outfit_performances keeps the newest row per survivor (outfit_id is its primary key); preview_feedback and outfit_previews keep the newest row per unique key.
+- [ ] 4.4 Migration step 4: reference check, laundry, per-wear and file invariants, rollback on failure, and the finished-run marker
+  Design Decision 9, step 4. Writes the outfit_migration_runs row with the conflict report.
+- [ ] 4.5 Migration step 5: delete merged outfit rows with SQL Core after the reference check, then re-run the invariants before commit
+  Design Decision 9, step 5. Never deletes an Outfit through the ORM (preview.py:122-125 would delete its selfie files).
+- [ ] 4.6 Alembic revision that makes the identity key NOT NULL and adds the unique (user, identity key) index, applied at cutover
+  Fails on any NULL or duplicate key, so it runs only after 4.5's commit.
+- [ ] 4.7 Changing which types count regroups the user's outfits from their wear records and reports merges and splits
+  Design Decision 10: the split keeps the outfit's own data on the original; merges use current fields and the never-merge rule.
+- [ ] 4.8 Move the agent-config `wardrowbe` skill's suggest helper to the new suggestion API (agent-config repository; approve, do not merge)
+  The lane stops at an approved PR and does not merge it, whatever its size; 4.10 merges it because the old API stays live until then.
+- [ ] 4.9 Rehearse the cutover on a restored CT107 dump (ops, no PR)
+  Same steps as 4.10 on a scratch database restored from the latest nightly dump: alembic upgrade to the 3.2 revision ID, dry run, real migration, report, alembic upgrade head (4.6), boot the new app and smoke the day view, a wear and Home Assistant today. A failure becomes a fix in 4.1 to 4.6 and the rehearsal repeats. Done: one clean run on a dump no older than 2 days, with the conflict report reviewed by Mike.
+- [ ] 4.10 Cutover on CT107 (ops, no PR)
+  Mike runs it. Requires 4.8 approved and unmerged. Order: stop the app, worker, image worker and Home Assistant calls; alembic upgrade to the 3.2 revision ID (not head); take a fresh pg_dump; run the migration; review its report; alembic upgrade head (4.6); deploy; merge 4.8; resume. Recovery before resume: restore the dump and restart the last deployed commit. After resume: fix forward with the ID map; restore the dump only after exporting wears, ratings and suggestions written since resume. Done: CT107 on the new code with writes resumed, checks passing and 4.8 merged.
+- [ ] 4.11 Soak: 7 days on the new model before legacy removal (ops, no PR)
   Done: 7 days after resume with no restore and no open migration defect, confirmed by Mike on the ticket.
-- [ ] 4.9 Compare learning against the baseline one month after cutover (ops, no PR)
+- [ ] 4.12 Compare learning against the baseline one month after cutover (ops, no PR)
   Done: the 3.1 numbers measured again over the month after cutover and both sets recorded on the ticket.
-- [ ] 4.10 Remove the old copy paths: lookbook cloning, worn copies, per-outfit feedback rows and the legacy outfit columns
-  Starts only after the 4.8 soak.
-- [ ] 4.11 After logging a wear, ask Fresh or Needs wash for each piece on a hand-marked clothing type
+- [ ] 4.13 Remove the old outfit code paths: lookbook cloning, worn copies, per-outfit feedback rows and old status handling
+  Starts only after the 4.11 soak. Code only; the schema drop is 4.14.
+- [ ] 4.14 Drop the legacy schema: user_feedback and the old outfit columns, in one Alembic revision
+- [ ] 4.15 After logging a wear, ask Fresh or Needs wash for each piece on a hand-marked clothing type
+  Updates docs/user-guide.md and all 8 locale files under frontend/messages in the same PR.
 
 ## Keel
 
@@ -98,54 +119,61 @@ Task 4.7 is an ops task Mike runs. Tasks 4.10 and 4.11 merge after it.
   "tasks": [
     {"task": "1.1", "ticket": "PER-1065", "noPr": null, "dependsOn": [], "complexity": "standard", "gate": "mutation"},
     {"task": "1.2", "ticket": "PER-1068", "noPr": null, "dependsOn": ["1.1"], "complexity": "standard", "gate": "mutation"},
-    {"task": "1.3", "ticket": "PER-1060", "noPr": null, "dependsOn": ["1.1", "1.2"], "complexity": "standard", "gate": "mutation"},
+    {"task": "1.3", "ticket": "PER-1060", "noPr": null, "dependsOn": ["1.2"], "complexity": "standard", "gate": "mutation"},
     {"task": "1.4", "ticket": "PER-1061", "noPr": null, "dependsOn": [], "complexity": "standard", "gate": "mutation"},
     {"task": "1.5", "ticket": "PER-1067", "noPr": null, "dependsOn": ["1.4"], "complexity": "standard", "gate": "mutation"},
     {"task": "1.6", "ticket": "PER-1062", "noPr": null, "dependsOn": [], "complexity": "standard", "gate": "mutation"},
     {"task": "1.7", "ticket": "PER-1063", "noPr": null, "dependsOn": [], "complexity": "standard", "gate": "mutation"},
     {"task": "1.8", "ticket": "PER-1064", "noPr": null, "dependsOn": [], "complexity": "standard", "gate": "mutation"},
     {"task": "1.9", "ticket": "PER-1066", "noPr": "SPIKE", "dependsOn": [], "complexity": "judgment", "gate": "none"},
-    {"task": "1.10", "ticket": "PER-1088", "noPr": null, "dependsOn": ["1.9", "1.4", "1.5", "1.8"], "complexity": "standard", "gate": "mutation"},
+    {"task": "1.10", "ticket": "PER-1088", "noPr": null, "dependsOn": ["1.9", "1.5", "1.8"], "complexity": "standard", "gate": "mutation"},
     {"task": "2.1", "ticket": "PER-1058", "noPr": null, "dependsOn": [], "complexity": "standard", "gate": "mutation"},
     {"task": "2.2", "ticket": "PER-1056", "noPr": null, "dependsOn": [], "complexity": "standard", "gate": "mutation"},
-    {"task": "2.3", "ticket": null, "noPr": "OPS", "dependsOn": ["1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.10", "2.1", "2.2"], "complexity": "standard", "gate": "none"},
+    {"task": "2.3", "ticket": null, "noPr": "OPS", "dependsOn": ["1.3", "1.6", "1.7", "1.10", "2.1", "2.2"], "complexity": "standard", "gate": "none"},
     {"task": "3.1", "ticket": "PER-1069", "noPr": "OPS", "dependsOn": ["2.3"], "complexity": "standard", "gate": "none"},
-    {"task": "3.2", "ticket": "PER-1070", "noPr": null, "dependsOn": ["2.2", "2.3"], "complexity": "judgment", "gate": "mutation"},
+    {"task": "3.2", "ticket": "PER-1070", "noPr": null, "dependsOn": ["2.3"], "complexity": "judgment", "gate": "mutation"},
     {"task": "3.3", "ticket": "PER-1071", "noPr": null, "dependsOn": ["3.2"], "complexity": "standard", "gate": "mutation"},
-    {"task": "3.4", "ticket": "PER-1072", "noPr": null, "dependsOn": ["3.2"], "complexity": "judgment", "gate": "mutation"},
-    {"task": "3.5", "ticket": "PER-1073", "noPr": null, "dependsOn": ["3.3"], "complexity": "standard", "gate": "mutation"},
-    {"task": "3.6", "ticket": null, "noPr": null, "dependsOn": ["3.4", "3.5"], "complexity": "standard", "gate": "mutation"},
-    {"task": "3.7", "ticket": "PER-1076", "noPr": null, "dependsOn": ["3.4", "3.5"], "complexity": "standard", "gate": "mutation"},
-    {"task": "3.8", "ticket": "PER-1074", "noPr": null, "dependsOn": ["3.3", "3.4"], "complexity": "standard", "gate": "mutation"},
-    {"task": "3.9", "ticket": null, "noPr": null, "dependsOn": ["3.8"], "complexity": "standard", "gate": "mutation"},
-    {"task": "3.10", "ticket": null, "noPr": null, "dependsOn": ["3.4", "3.8"], "complexity": "standard", "gate": "mutation"},
-    {"task": "3.11", "ticket": null, "noPr": null, "dependsOn": ["3.8"], "complexity": "standard", "gate": "mutation"},
-    {"task": "3.12", "ticket": "PER-1077", "noPr": null, "dependsOn": ["3.5", "3.7", "3.8"], "complexity": "judgment", "gate": "mutation"},
-    {"task": "3.13", "ticket": "PER-1078", "noPr": null, "dependsOn": ["3.5", "3.8"], "complexity": "standard", "gate": "mutation"},
-    {"task": "3.14", "ticket": null, "noPr": null, "dependsOn": ["3.5", "3.7", "3.8"], "complexity": "standard", "gate": "mutation"},
-    {"task": "3.15", "ticket": "PER-1079", "noPr": null, "dependsOn": ["3.4", "3.8", "3.10"], "complexity": "standard", "gate": "mutation"},
-    {"task": "3.16", "ticket": null, "noPr": null, "dependsOn": ["3.5", "3.8"], "complexity": "standard", "gate": "mutation"},
-    {"task": "3.17", "ticket": null, "noPr": null, "dependsOn": ["3.5", "3.8"], "complexity": "standard", "gate": "mutation"},
-    {"task": "3.18", "ticket": null, "noPr": null, "dependsOn": ["3.4", "3.8"], "complexity": "standard", "gate": "mutation"},
-    {"task": "3.19", "ticket": null, "noPr": null, "dependsOn": ["3.4", "3.5", "3.8"], "complexity": "standard", "gate": "mutation"},
-    {"task": "3.20", "ticket": "PER-1080", "noPr": null, "dependsOn": ["3.8", "3.10"], "complexity": "standard", "gate": "mutation"},
-    {"task": "3.21", "ticket": null, "noPr": null, "dependsOn": ["3.8"], "complexity": "standard", "gate": "mutation"},
-    {"task": "3.22", "ticket": "PER-1081", "noPr": null, "dependsOn": ["3.8"], "complexity": "standard", "gate": "mutation"},
-    {"task": "3.23", "ticket": "PER-1083", "noPr": null, "dependsOn": ["3.7", "3.8"], "complexity": "standard", "gate": "mutation"},
-    {"task": "3.24", "ticket": null, "noPr": null, "dependsOn": ["3.7", "3.8"], "complexity": "standard", "gate": "mutation"},
-    {"task": "3.25", "ticket": null, "noPr": null, "dependsOn": ["3.7", "3.8"], "complexity": "standard", "gate": "mutation"},
-    {"task": "3.26", "ticket": "PER-1075", "noPr": null, "dependsOn": ["3.3", "3.4", "3.8", "3.10"], "complexity": "judgment", "gate": "mutation"},
-    {"task": "4.1", "ticket": "PER-1082", "noPr": null, "dependsOn": ["3.5", "3.8", "3.10", "3.14"], "complexity": "judgment", "gate": "mutation"},
+    {"task": "3.4", "ticket": "PER-1073", "noPr": null, "dependsOn": ["3.3"], "complexity": "standard", "gate": "mutation"},
+    {"task": "3.5", "ticket": null, "noPr": null, "dependsOn": ["3.4"], "complexity": "standard", "gate": "mutation"},
+    {"task": "3.6", "ticket": "PER-1072", "noPr": null, "dependsOn": ["3.4"], "complexity": "judgment", "gate": "mutation"},
+    {"task": "3.7", "ticket": null, "noPr": null, "dependsOn": ["3.6"], "complexity": "judgment", "gate": "mutation"},
+    {"task": "3.8", "ticket": null, "noPr": null, "dependsOn": ["3.6"], "complexity": "standard", "gate": "mutation"},
+    {"task": "3.9", "ticket": "PER-1076", "noPr": null, "dependsOn": ["3.6"], "complexity": "standard", "gate": "mutation"},
+    {"task": "3.10", "ticket": "PER-1074", "noPr": null, "dependsOn": ["3.6"], "complexity": "standard", "gate": "mutation"},
+    {"task": "3.11", "ticket": null, "noPr": null, "dependsOn": ["3.10"], "complexity": "standard", "gate": "mutation"},
+    {"task": "3.12", "ticket": null, "noPr": null, "dependsOn": ["3.10"], "complexity": "standard", "gate": "mutation"},
+    {"task": "3.13", "ticket": null, "noPr": null, "dependsOn": ["3.10"], "complexity": "standard", "gate": "mutation"},
+    {"task": "3.14", "ticket": null, "noPr": null, "dependsOn": ["3.13"], "complexity": "standard", "gate": "mutation"},
+    {"task": "3.15", "ticket": "PER-1077", "noPr": null, "dependsOn": ["3.11"], "complexity": "judgment", "gate": "mutation"},
+    {"task": "3.16", "ticket": null, "noPr": null, "dependsOn": ["3.9", "3.15"], "complexity": "standard", "gate": "mutation"},
+    {"task": "3.17", "ticket": "PER-1078", "noPr": null, "dependsOn": ["3.12"], "complexity": "standard", "gate": "mutation"},
+    {"task": "3.18", "ticket": null, "noPr": null, "dependsOn": ["3.10"], "complexity": "standard", "gate": "mutation"},
+    {"task": "3.19", "ticket": "PER-1079", "noPr": null, "dependsOn": ["3.13", "3.17"], "complexity": "standard", "gate": "mutation"},
+    {"task": "3.20", "ticket": null, "noPr": null, "dependsOn": ["3.7", "3.10"], "complexity": "standard", "gate": "mutation"},
+    {"task": "3.21", "ticket": null, "noPr": null, "dependsOn": ["3.10"], "complexity": "standard", "gate": "mutation"},
+    {"task": "3.22", "ticket": null, "noPr": null, "dependsOn": ["3.10"], "complexity": "standard", "gate": "mutation"},
+    {"task": "3.23", "ticket": null, "noPr": null, "dependsOn": ["3.10"], "complexity": "standard", "gate": "mutation"},
+    {"task": "3.24", "ticket": "PER-1080", "noPr": null, "dependsOn": ["3.11", "3.13"], "complexity": "standard", "gate": "mutation"},
+    {"task": "3.25", "ticket": null, "noPr": null, "dependsOn": ["3.11"], "complexity": "standard", "gate": "mutation"},
+    {"task": "3.26", "ticket": "PER-1081", "noPr": null, "dependsOn": ["3.10"], "complexity": "standard", "gate": "mutation"},
+    {"task": "3.27", "ticket": "PER-1083", "noPr": null, "dependsOn": ["3.9", "3.10"], "complexity": "standard", "gate": "mutation"},
+    {"task": "3.28", "ticket": null, "noPr": null, "dependsOn": ["3.7", "3.11"], "complexity": "standard", "gate": "mutation"},
+    {"task": "3.29", "ticket": null, "noPr": null, "dependsOn": ["3.9", "3.10"], "complexity": "standard", "gate": "mutation"},
+    {"task": "4.1", "ticket": "PER-1082", "noPr": null, "dependsOn": ["3.13", "3.18"], "complexity": "judgment", "gate": "mutation"},
     {"task": "4.2", "ticket": null, "noPr": null, "dependsOn": ["4.1"], "complexity": "judgment", "gate": "mutation"},
-    {"task": "4.3", "ticket": null, "noPr": null, "dependsOn": ["4.1"], "complexity": "standard", "gate": "mutation"},
-    {"task": "4.4", "ticket": null, "noPr": null, "dependsOn": ["4.1"], "complexity": "mechanical", "gate": "mutation"},
-    {"task": "4.5", "ticket": "PER-1084", "noPr": null, "dependsOn": ["3.14"], "complexity": "standard", "gate": "mutation"},
-    {"task": "4.6", "ticket": "PER-1085", "noPr": "OPS", "dependsOn": ["3.2", "3.3", "3.4", "3.5", "3.6", "3.7", "3.8", "3.9", "3.10", "3.11", "3.12", "3.13", "3.14", "3.15", "3.16", "3.17", "3.18", "3.19", "3.20", "3.21", "3.22", "3.23", "3.24", "3.25", "3.26", "4.1", "4.2", "4.3", "4.4"], "complexity": "judgment", "gate": "none"},
-    {"task": "4.7", "ticket": null, "noPr": "OPS", "dependsOn": ["3.1", "4.5", "4.6"], "complexity": "judgment", "gate": "none"},
-    {"task": "4.8", "ticket": null, "noPr": "OPS", "dependsOn": ["4.7"], "complexity": "standard", "gate": "none"},
-    {"task": "4.9", "ticket": null, "noPr": "OPS", "dependsOn": ["3.1", "4.7"], "complexity": "standard", "gate": "none"},
-    {"task": "4.10", "ticket": "PER-1086", "noPr": null, "dependsOn": ["4.8"], "complexity": "judgment", "gate": "mutation"},
-    {"task": "4.11", "ticket": "PER-1057", "noPr": null, "dependsOn": ["4.7"], "complexity": "standard", "gate": "mutation"}
+    {"task": "4.3", "ticket": null, "noPr": null, "dependsOn": ["4.2", "3.23"], "complexity": "standard", "gate": "mutation"},
+    {"task": "4.4", "ticket": null, "noPr": null, "dependsOn": ["4.3"], "complexity": "judgment", "gate": "mutation"},
+    {"task": "4.5", "ticket": null, "noPr": null, "dependsOn": ["4.4"], "complexity": "standard", "gate": "mutation"},
+    {"task": "4.6", "ticket": null, "noPr": null, "dependsOn": ["4.5"], "complexity": "mechanical", "gate": "mutation"},
+    {"task": "4.7", "ticket": "PER-1075", "noPr": null, "dependsOn": ["3.12", "3.13", "4.2"], "complexity": "judgment", "gate": "mutation"},
+    {"task": "4.8", "ticket": "PER-1084", "noPr": null, "dependsOn": ["3.18"], "complexity": "standard", "gate": "mutation"},
+    {"task": "4.9", "ticket": null, "noPr": "OPS", "dependsOn": ["3.2", "3.3", "3.4", "3.5", "3.6", "3.7", "3.8", "3.9", "3.10", "3.11", "3.12", "3.13", "3.14", "3.15", "3.16", "3.17", "3.18", "3.19", "3.20", "3.21", "3.22", "3.23", "3.24", "3.25", "3.26", "3.27", "3.28", "3.29", "4.1", "4.2", "4.3", "4.4", "4.5", "4.6", "4.7"], "complexity": "judgment", "gate": "none"},
+    {"task": "4.10", "ticket": "PER-1085", "noPr": "OPS", "dependsOn": ["3.1", "4.9"], "complexity": "judgment", "gate": "none"},
+    {"task": "4.11", "ticket": null, "noPr": "OPS", "dependsOn": ["4.10"], "complexity": "standard", "gate": "none"},
+    {"task": "4.12", "ticket": null, "noPr": "OPS", "dependsOn": ["4.10"], "complexity": "standard", "gate": "none"},
+    {"task": "4.13", "ticket": "PER-1086", "noPr": null, "dependsOn": ["4.11"], "complexity": "judgment", "gate": "mutation"},
+    {"task": "4.14", "ticket": null, "noPr": null, "dependsOn": ["4.13"], "complexity": "judgment", "gate": "mutation"},
+    {"task": "4.15", "ticket": "PER-1057", "noPr": null, "dependsOn": ["4.10"], "complexity": "standard", "gate": "mutation"}
   ]
 }
 ```

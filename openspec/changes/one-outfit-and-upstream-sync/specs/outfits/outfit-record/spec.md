@@ -36,7 +36,7 @@ Each outfit SHALL have at most one star rating from 1 to 5, which the user MAY s
 
 #### Scenario: Clearing a rating
 
-- **GIVEN** an outfit rated 2
+- **GIVEN** an outfit rated 2 and not marked never-suggest
 - **WHEN** the user clears the rating
 - **THEN** the outfit is unrated
 - **AND** it can be suggested again
@@ -98,18 +98,34 @@ The outfit page SHALL list outfits whose identity pieces differ from it by exact
 
 ### Requirement: Deleting an item never rewrites worn or rated outfits
 
-An item that belongs to any worn or rated outfit SHALL only be archivable, and those outfits SHALL keep it. Deleting any other item SHALL remove it from the unworn, unrated outfits holding it and re-resolve their identity; an outfit that now matches an existing outfit SHALL fold into it with its suggestions, notes and never-suggest mark, and an outfit left with no pieces SHALL be deleted with its suggestions.
+An item that appears in any wear's item records, or in any worn or rated outfit, SHALL only be archivable. Deleting any other item SHALL remove it from the unworn, unrated outfits holding it and re-resolve their identity. An outfit that then matches an existing one SHALL fold into it, moving its suggestions, notes, photos, previews and family ratings, with the never-suggest mark following the never-merge rule. An outfit left with no pieces SHALL be deleted with its suggestions.
 
-#### Scenario: Deleting a worn shirt
+#### Scenario: Deleting socks worn as a swap
 
-- **GIVEN** a shirt in an outfit with a wear
-- **WHEN** the user tries to delete the shirt
-- **THEN** the shirt can only be archived
-- **AND** the outfit still lists the shirt
+- **GIVEN** socks that were worn once as a ride-along swap and belong to no outfit
+- **WHEN** the user tries to delete the socks
+- **THEN** the socks can only be archived
+- **AND** the wear still lists them
 
 #### Scenario: Deleting a piece of an unworn suggestion
 
-- **GIVEN** a hat that appears only in unworn, unrated suggested outfits
+- **GIVEN** a hat that appears only in unworn, unrated suggested outfits and in no wear
 - **WHEN** the user deletes the hat
 - **THEN** the hat is gone from those outfits
 - **AND** their suggestions still exist
+
+#### Scenario: A fold never bans a worn outfit
+
+- **GIVEN** an unworn outfit marked never-suggest that, after a deleted piece, matches an outfit rated 5
+- **WHEN** the fold runs
+- **THEN** the rated outfit is not marked never-suggest
+
+### Requirement: Saving and deleting outfits
+
+Saving a suggested outfit SHALL mark it saved without changing the suggestion. Deleting an outfit that has a wear SHALL be refused. Deleting any other outfit SHALL remove it with its suggestions and photos, including their files.
+
+#### Scenario: Deleting a worn outfit
+
+- **GIVEN** an outfit with a wear
+- **WHEN** the user deletes it
+- **THEN** the delete is refused and the outfit is unchanged

@@ -6,7 +6,7 @@ Decides when two sets of clothing pieces are the same outfit, using per-user set
 
 ### Requirement: Identity comes from counting pieces
 
-Two sets of pieces belonging to one user SHALL be the same outfit when their pieces of counting clothing types are the same items, regardless of order. Pieces of other types ride along and SHALL NOT affect identity, even when the counting pieces alone do not make a complete outfit. Only a set with no counting pieces at all SHALL use every piece as its identity.
+Two sets of pieces belonging to one user SHALL be the same outfit when their pieces of counting clothing types are the same items, regardless of order. Pieces of other types ride along and SHALL NOT affect identity, even when the counting pieces alone do not make a complete outfit. A set whose pieces include no counting piece SHALL use every piece as its identity. An outfit with no pieces at all SHALL be identified by its own record and SHALL never merge with another.
 
 #### Scenario: Different socks, same outfit
 
@@ -31,6 +31,12 @@ Two sets of pieces belonging to one user SHALL be the same outfit when their pie
 - **GIVEN** a set made only of a belt and a watch
 - **WHEN** its identity is resolved
 - **THEN** both pieces decide which outfit it is
+
+#### Scenario: Two inspiration imports with no matched items
+
+- **GIVEN** two inspiration outfits, neither with any matched item
+- **WHEN** their identity is resolved
+- **THEN** they stay two separate outfits
 
 ### Requirement: Users choose which clothing types count
 
@@ -97,9 +103,19 @@ When regrouping splits an outfit, the outfit whose identity matches its own stor
 - **THEN** the brown-belt outfit keeps the rating of 5
 - **AND** the black-belt wear and its photo move to an unrated outfit
 
-### Requirement: A merge follows the migration's merge rules
+### Requirement: A merge keeps the newest rating and honors Never only while it still applies
 
-When regrouping merges outfits, the system SHALL apply the migration's merge rules for rating, notes, never-suggest, photos and suggestions, and SHALL collapse two wears on the same local day into one wear that keeps every item record, reporting the collapse.
+When regrouping merges outfits, the system SHALL keep the rating with the newest rating time, join notes with their dates, take display fields from the most recently updated member, and move photos, suggestions, previews and family ratings to the merged outfit. Never-merge rule: the never-suggest mark SHALL be kept if any member had it, unless the merged rating is 4 or 5 or a member was worn after the mark was set.
+
+#### Scenario: Never on one member, a later wear on another
+
+- **GIVEN** one outfit marked never-suggest on Mar 1 and another worn on Mar 5, which merge when belts stop counting
+- **WHEN** the regroup runs
+- **THEN** the merged outfit is not marked never-suggest
+
+### Requirement: Same-day wears collapse when outfits merge
+
+When regrouping merges outfits that each have a wear on the same local day, the system SHALL collapse them into one wear that keeps every item record, joins their notes and keeps the newest comfort and style values, and SHALL report the collapse.
 
 #### Scenario: Two same-day wears merge
 

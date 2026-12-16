@@ -6,12 +6,12 @@ Tracks each AI suggestion as a dated record linking an outfit to a day, with tha
 
 ### Requirement: A suggestion is a dated link to an outfit
 
-Each AI suggestion SHALL be recorded with its outfit, the date it was for, the exact pieces proposed, that day's weather, occasion and reasoning, the AI call that produced it, when it was sent and viewed, and one status: suggested, viewed, worn, not today, skipped, swapped or expired. Suggestions SHALL NOT be deleted automatically.
+Each suggestion SHALL be recorded with its outfit, the date it was for, its origin (scheduled, on demand, pairing, external, inspiration or manual), the exact pieces proposed, that day's weather, occasion and reasoning, the AI call that produced it, when it was sent and viewed, and one status: suggested, viewed, worn, not today, skipped, swapped or expired. Suggestions SHALL NOT be deleted automatically.
 
 #### Scenario: Viewing a suggestion
 
 - **GIVEN** a suggestion for today with status suggested
-- **WHEN** the user opens it
+- **WHEN** the day view shows it to the user
 - **THEN** its status is viewed and its viewed time is recorded
 
 #### Scenario: Proposed socks are kept
@@ -21,13 +21,29 @@ Each AI suggestion SHALL be recorded with its outfit, the date it was for, the e
 - **THEN** the suggestion lists the proposed socks
 - **AND** the outfit's default socks are unchanged
 
-### Requirement: Live suggestions are today's unanswered ones
+### Requirement: The day view shows open suggestions for its selected date
 
-A suggestion SHALL be live when its status is suggested or viewed and its date is the user's local today. Home Assistant and the day view SHALL offer only live suggestions.
+The day view SHALL show the suggestions whose date is its selected date, today or tomorrow as now, and whose status is suggested or viewed.
+
+#### Scenario: Looking at tomorrow
+
+- **GIVEN** a suggestion for tomorrow created by the evening-before notification
+- **WHEN** the user steps the day view to tomorrow
+- **THEN** that suggestion is shown
+
+### Requirement: Home Assistant offers only today's scheduled suggestions
+
+A suggestion SHALL be live for Home Assistant when its origin is scheduled, its date is the user's local today, and its status is suggested or viewed. Home Assistant SHALL offer only live suggestions.
 
 #### Scenario: Yesterday's suggestion is not live
 
-- **GIVEN** a suggestion for yesterday with status viewed
+- **GIVEN** a scheduled suggestion for yesterday with status viewed
+- **WHEN** Home Assistant asks for today's outfit
+- **THEN** that suggestion is not offered
+
+#### Scenario: An on-demand suggestion is not live
+
+- **GIVEN** an on-demand suggestion for today with status suggested
 - **WHEN** Home Assistant asks for today's outfit
 - **THEN** that suggestion is not offered
 
@@ -54,17 +70,17 @@ Dismissing a suggestion with "Not today" SHALL set only that suggestion's status
 
 ### Requirement: Wearing another outfit skips the day's other suggestions
 
-When a wear is logged for a day, that day's other live suggestions SHALL become skipped. If that wear is undone, the day's skipped suggestions SHALL return to suggested.
+When a wear is logged for a day, that day's other suggested or viewed suggestions SHALL become skipped. If that wear is undone, the day's skipped suggestions SHALL return to suggested.
 
 #### Scenario: Wearing the second option
 
-- **GIVEN** two live suggestions for today
+- **GIVEN** two open suggestions for today
 - **WHEN** the user logs a wear of the second one
 - **THEN** the first suggestion's status is skipped
 
 ### Requirement: "Never" bans the outfit until the user takes it back
 
-Dismissing with "Never" SHALL mark the outfit as never-suggest and set that suggestion's status to not today. Only the "Never" action SHALL set the mark. Wearing the outfit or rating it 4 or 5 stars SHALL clear it.
+Only the "Never" action SHALL mark an outfit never-suggest, and it SHALL set that suggestion's status to not today. Wearing the outfit or rating it 4 or 5 stars SHALL clear the mark.
 
 #### Scenario: Never, then worn anyway
 
@@ -82,7 +98,7 @@ Dismissing with "Never" SHALL mark the outfit as never-suggest and set that sugg
 
 The system SHALL suggest only outfits that are not marked never-suggest and are unrated or rated 4 or 5. An outfit rated 3 SHALL be suggested only when no eligible outfit fits the day. An outfit rated 1 or 2 SHALL NOT be suggested. This check SHALL run on the resolved outfit, so a generated set that differs only in ride-along pieces from a banned outfit is not suggested.
 
-#### Scenario: A rejected outfit with new socks
+#### Scenario: A banned outfit with new socks
 
 - **GIVEN** an outfit marked never-suggest
 - **WHEN** the AI proposes the same counting pieces with different socks
@@ -96,7 +112,7 @@ The system SHALL suggest only outfits that are not marked never-suggest and are 
 
 #### Scenario: Raising a low rating restores eligibility
 
-- **GIVEN** an outfit rated 2
+- **GIVEN** an outfit rated 2 and not marked never-suggest
 - **WHEN** the user changes the rating to 3
 - **THEN** the outfit may be suggested as a fallback
 

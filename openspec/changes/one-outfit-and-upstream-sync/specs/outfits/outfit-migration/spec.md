@@ -6,7 +6,7 @@ Moves every user's existing outfits, wears, photos, notes, ratings and AI record
 
 ### Requirement: Existing outfits merge by identity without losing records
 
-The migration SHALL group each user's existing outfits by identity and keep one outfit per group, moving every wear, photo, note, rating, family rating, preview, outfit performance row and AI call record from the others onto it or onto the matching wear or suggestion. It SHALL remove merged outfit rows with direct SQL deletes, never through cascades or the ORM, so no selfie or photo file is deleted.
+The migration SHALL group each user's existing outfits by identity, keep the oldest outfit per group, and move every wear, photo, note, rating, family rating, preview and AI call record from the others onto it or onto the matching wear or suggestion. Outfits with no pieces SHALL stay separate. Before any merge, each inspiration image path SHALL be stored explicitly on its record.
 
 #### Scenario: Lookbook template and its worn copy
 
@@ -15,9 +15,25 @@ The migration SHALL group each user's existing outfits by identity and keep one 
 - **THEN** one outfit remains with the Nov 24 wear and the photo
 - **AND** the photo file is still on disk
 
+#### Scenario: Two inspiration imports with no items
+
+- **GIVEN** two inspiration outfits with no matched items
+- **WHEN** the migration runs
+- **THEN** both outfits remain, each with its own image
+
+### Requirement: The migration moves data before it deletes anything
+
+The migration SHALL run in this order: group and map, move fields, re-point every reference to merged outfits, check that no row still points at a merged outfit, then delete merged outfit rows with direct SQL statements, never through the ORM. No foreign key cascade or file cleanup SHALL fire on a row that still holds data.
+
+#### Scenario: A notification on a merged copy
+
+- **GIVEN** a notification linked to an outfit that merges into another
+- **WHEN** the migration deletes the merged outfit row
+- **THEN** the notification already points at the survivor
+
 ### Requirement: Every old record lands on the row it describes
 
-The migration SHALL turn each dated suggestion into a suggestion record and each worn copy into a wear. Comfort and style ratings, modification notes and wore-instead items SHALL move to their wear, and a comment on an unworn rejected outfit to its suggestion. Undated inspiration and external outfits SHALL become outfits with no suggestion, keeping their source payload on the outfit.
+Each dated suggestion SHALL become a suggestion record with its origin taken from the old source, and each worn copy a wear. Comfort and style ratings, modification notes and wore-instead items SHALL move to their wear; a comment or wore-instead list on an unworn row SHALL move to its suggestion. Undated inspiration and external outfits SHALL become outfits with no suggestion, keeping their source payload.
 
 #### Scenario: An undated inspiration outfit
 
@@ -28,7 +44,7 @@ The migration SHALL turn each dated suggestion into a suggestion record and each
 
 ### Requirement: Old statuses map onto the new suggestion statuses
 
-The migration SHALL map pending and sent to suggested, viewed to viewed, rejected to not today, skipped to skipped and expired to expired. Accepted SHALL map to worn when worn, else to viewed if dated today or later and expired if earlier, and SHALL mark the outfit saved. Any unworn suggestion dated before the run SHALL become expired.
+The migration SHALL map pending and sent to suggested, viewed to viewed, rejected to not today, skipped to skipped and expired to expired. Accepted SHALL map to worn when worn, else to viewed, and SHALL mark the outfit saved. Then each row still suggested or viewed and dated before its user's local date at the run SHALL become expired.
 
 #### Scenario: An old accepted suggestion never worn
 
@@ -37,9 +53,15 @@ The migration SHALL map pending and sent to suggested, viewed to viewed, rejecte
 - **THEN** its suggestion status is expired
 - **AND** its outfit is saved
 
+#### Scenario: An old rejection keeps its status
+
+- **GIVEN** a suggestion for Nov 2 that was rejected
+- **WHEN** the migration runs in December
+- **THEN** its suggestion status is not today
+
 ### Requirement: Merge conflicts resolve by fixed rules and are reported
 
-When merged outfits disagree, the migration SHALL keep the non-null rating whose feedback row was created last, breaking ties by the newest outfit; join notes with their dates; keep the newest preview and newest family rating per person; and set never-suggest only when a row was rejected, none was worn and the kept rating is not 4 or 5. It SHALL list every conflict, including each rating choice, for the user.
+When merged outfits disagree, the migration SHALL keep the non-null rating whose feedback row was created last, breaking ties by the newest outfit; take each display field from the newest user-made row with a value, else the newest AI row; join notes with their dates; keep the newest preview and newest family rating per person; and set never-suggest only when a row was rejected and none was worn. It SHALL report every conflict.
 
 #### Scenario: Two ratings in one group
 
@@ -47,6 +69,12 @@ When merged outfits disagree, the migration SHALL keep the non-null rating whose
 - **WHEN** the migration runs
 - **THEN** the merged outfit is rated 5
 - **AND** the conflict appears in the report
+
+#### Scenario: A hand-set name beats the AI name
+
+- **GIVEN** a group with an AI suggestion named "Casual Friday" and a newer lookbook copy named "Office blues"
+- **WHEN** the migration runs
+- **THEN** the merged outfit is named "Office blues"
 
 #### Scenario: A rejected outfit later worn
 
@@ -56,7 +84,7 @@ When merged outfits disagree, the migration SHALL keep the non-null rating whose
 
 ### Requirement: Same-day wears in a group collapse to one
 
-When two outfits in one group were worn on the same local day, the migration SHALL make one wear for that day and link every item record of both to it, deleting no item record, and SHALL report the collapse. Wears of different outfits on one day SHALL be kept and reported.
+When two outfits in one group were worn on the same local day, the migration SHALL make one wear for that day, link every item record of both to it without deleting any, join their notes, keep the newest comfort and style values, and report the collapse. Wears of different outfits on one day SHALL be kept and reported.
 
 #### Scenario: Template and copy both marked worn on Nov 24
 
@@ -67,7 +95,7 @@ When two outfits in one group were worn on the same local day, the migration SHA
 
 ### Requirement: References to merged outfits follow the survivor
 
-The migration SHALL re-point every reference to a merged outfit at its survivor, including notifications, selfie confirms, preview feedback, item history, outfit performance rows and the outfit IDs stored in trip days, and SHALL record which new outfit each old outfit ID became. Links that carry an old outfit ID SHALL open the new outfit.
+The migration SHALL re-point notifications, selfie confirms, preview feedback, previews, item history and the outfit IDs in trip days to the survivor, keeping the newest row where a unique key would collide. It SHALL keep the newest outfit performance row per survivor and drop the rest for the learner to recompute. It SHALL record each old ID's new outfit, and old-ID links SHALL open the new outfit.
 
 #### Scenario: Opening an old notification link
 
@@ -82,7 +110,7 @@ The migration SHALL re-point every reference to a merged outfit at its survivor,
 
 ### Requirement: Laundry counts and files are unchanged by the migration
 
-After the migration, the number of item wear records and, for every item, its wear count, wears since wash, clean count, hand-marked dirty flag, wash state and last worn date SHALL equal their values before it; each old worn outfit's item records SHALL sit on the wear it became; and every selfie and photo file SHALL still exist. If any check fails, the migration SHALL roll back and name the rows.
+After the migration, the number of item wear records and, for every item, its wear count, wears since wash, clean count, hand-marked dirty flag, wash state and last worn date SHALL equal their values before it; each old worn outfit's item records SHALL sit on the wear it became; and every selfie, photo and inspiration file SHALL still exist. If any check fails, the migration SHALL roll back and name the rows.
 
 #### Scenario: A mismatch stops the migration
 
@@ -91,7 +119,7 @@ After the migration, the number of item wear records and, for every item, its we
 
 ### Requirement: The migration runs once in one transaction
 
-The migration SHALL run in a single database transaction and SHALL leave a marker when it finishes, so a rerun changes nothing. Its dry run SHALL execute the real migration inside a transaction that is rolled back, printing the merge groups, conflicts and checks.
+The migration SHALL run in a single database transaction and SHALL record a finished-run marker with its conflict report in the database, so a rerun changes nothing. Its dry run SHALL execute the real migration inside a transaction that is rolled back, printing the merge groups, conflicts and checks.
 
 #### Scenario: Dry run on a restored copy
 
@@ -107,7 +135,7 @@ The migration SHALL run in a single database transaction and SHALL leave a marke
 
 ### Requirement: Identity is unique once the merge is done
 
-After the migration commits and its checks pass, and before writes resume, the database SHALL enforce one outfit per user per identity key.
+After the migration commits and its checks pass, and before writes resume, every outfit SHALL have an identity key and the database SHALL enforce one outfit per user per identity key.
 
 #### Scenario: A duplicate after cutover
 

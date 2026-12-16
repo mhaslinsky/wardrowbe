@@ -17,7 +17,7 @@ Each wear SHALL record its outfit, the local date, and every item worn that day,
 
 ### Requirement: One wear per user per day, written once
 
-The system SHALL record at most one wear per user per local day, as today. The server SHALL derive the retry key from the user and the local date, so a repeat of the same outfit and items on a logged day returns the existing wear without counting laundry again. A wear of a different outfit on a logged day SHALL be refused with the day-logged error.
+The system SHALL record at most one wear per user per local day, as today. The server SHALL derive the retry key from the user and the local date, so a repeat of the same outfit and items on a logged day returns the existing wear without counting laundry again. In the app, a wear of a different outfit on a logged day SHALL be refused with the day-logged error; Home Assistant answers as its own requirement states.
 
 #### Scenario: Double tap on Wore it
 
@@ -71,11 +71,11 @@ A photo of the user wearing an outfit SHALL attach to a specific wear when one i
 
 ### Requirement: Home Assistant keeps its behavior
 
-Home Assistant's "Wore it" SHALL log a wear of the user's newest live suggestion for today and return the same response fields as before. When a wear is already logged today, it SHALL answer HTTP 200 with already_logged true and the logged outfit's ID. Its today and item thumbnail routes SHALL show the outfit worn today, else the newest live suggestion.
+Home Assistant's "Wore it" SHALL log a wear of the newest suggestion that is live for Home Assistant and return the same response fields as before. When a wear is already logged today, it SHALL answer HTTP 200 with already_logged true and the logged outfit's ID. Its today and item thumbnail routes SHALL show the outfit worn today, else that newest live suggestion.
 
 #### Scenario: Wore it with a suggestion for today
 
-- **GIVEN** a live suggestion for today
+- **GIVEN** a scheduled suggestion for today with status suggested
 - **WHEN** Home Assistant calls "Wore it"
 - **THEN** a wear of that suggestion's outfit is logged for today
 - **AND** the suggestion's status becomes worn
