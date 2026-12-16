@@ -33,7 +33,7 @@ The migration SHALL run in this order: group and map, move fields, re-point ever
 
 ### Requirement: Every old record lands on the row it describes
 
-Each dated suggestion SHALL become a suggestion record with its origin taken from the old source, and each worn copy a wear. Comfort and style ratings, modification notes and wore-instead items SHALL move to their wear; a comment or wore-instead list on an unworn row SHALL move to its suggestion. Undated inspiration and external outfits SHALL become outfits with no suggestion, keeping their source payload.
+Each dated suggestion SHALL become a suggestion record with its origin taken from the old source, and each worn copy a wear. Comfort and style ratings, modification notes and wore-instead items SHALL move to their wear; a comment or wore-instead list on an unworn row SHALL move to its suggestion. Undated inspiration and external outfits SHALL become outfits with no suggestion.
 
 #### Scenario: An undated inspiration outfit
 
@@ -41,6 +41,17 @@ Each dated suggestion SHALL become a suggestion record with its origin taken fro
 - **WHEN** the migration runs
 - **THEN** it is an outfit with its payload and image kept
 - **AND** it has no suggestion record
+
+### Requirement: Inspiration imports stay findable after a merge
+
+Before any merge, the migration SHALL give each inspiration import its own record under its original ID, holding its payload and image path, so the inspiration list and image routes still find it after its outfit merges.
+
+#### Scenario: An inspiration outfit merges into a worn outfit
+
+- **GIVEN** an inspiration import whose pieces match an outfit the user already wore
+- **WHEN** the migration merges them
+- **THEN** the inspiration list still shows the import
+- **AND** its image still loads by its original ID
 
 ### Requirement: Old statuses map onto the new suggestion statuses
 
@@ -61,7 +72,7 @@ The migration SHALL map pending and sent to suggested, viewed to viewed, rejecte
 
 ### Requirement: Merge conflicts resolve by fixed rules and are reported
 
-When merged outfits disagree, the migration SHALL keep the non-null rating whose feedback row was created last, breaking ties by the newest outfit; take each display field from the newest user-made row with a value, else the newest AI row; join notes with their dates; keep the newest preview and newest family rating per person; and set never-suggest only when a row was rejected and none was worn. It SHALL report every conflict.
+When merged outfits disagree, the migration SHALL keep the non-null rating whose feedback row was created last, breaking ties by the newest outfit; take each display field from the newest user-made row with a value, else the newest AI row, treating an automatic card image as unset; join notes with their dates; keep the newest preview and newest family rating per person; and set never-suggest only when a row was rejected and none was worn. It SHALL report every conflict.
 
 #### Scenario: Two ratings in one group
 
@@ -84,7 +95,7 @@ When merged outfits disagree, the migration SHALL keep the non-null rating whose
 
 ### Requirement: Same-day wears in a group collapse to one
 
-When two outfits in one group were worn on the same local day, the migration SHALL make one wear for that day, link every item record of both to it without deleting any, join their notes, keep the newest comfort and style values, and report the collapse. Wears of different outfits on one day SHALL be kept and reported.
+When two outfits in one group were worn on the same local day, the migration SHALL make one wear for that day, link every item record of both to it without deleting any, join their notes and modification notes, combine their wore-instead lists, keep the newest comfort and style values, and report the collapse. Wears of different outfits on one day SHALL be kept and reported.
 
 #### Scenario: Template and copy both marked worn on Nov 24
 

@@ -98,7 +98,7 @@ The outfit page SHALL list outfits whose identity pieces differ from it by exact
 
 ### Requirement: Deleting an item never rewrites worn or rated outfits
 
-An item that appears in any wear's item records, or in any worn or rated outfit, SHALL only be archivable. Deleting any other item SHALL remove it from the unworn, unrated outfits holding it and re-resolve their identity. An outfit that then matches an existing one SHALL fold into it, moving its suggestions, notes, photos, previews and family ratings, with the never-suggest mark following the never-merge rule. An outfit left with no pieces SHALL be deleted with its suggestions.
+An item that appears in any wear's item records, or in any worn or rated outfit, SHALL only be archivable. Deleting any other item SHALL remove it from the unworn, unrated outfits holding it and re-resolve their identity. An outfit left with no pieces SHALL be deleted with its suggestions.
 
 #### Scenario: Deleting socks worn as a swap
 
@@ -114,11 +114,21 @@ An item that appears in any wear's item records, or in any worn or rated outfit,
 - **THEN** the hat is gone from those outfits
 - **AND** their suggestions still exist
 
+### Requirement: An outfit that matches another after an item delete folds into it
+
+When an item delete leaves an outfit matching an existing one, the outfit SHALL fold into it, moving its suggestions, notes, photos, previews and family ratings. Its never-suggest mark SHALL carry over only when the receiving outfit has no wear and no 4 or 5 rating.
+
 #### Scenario: A fold never bans a worn outfit
 
 - **GIVEN** an unworn outfit marked never-suggest that, after a deleted piece, matches an outfit rated 5
 - **WHEN** the fold runs
 - **THEN** the rated outfit is not marked never-suggest
+
+#### Scenario: A fold never bans an unrated worn outfit
+
+- **GIVEN** an unworn outfit marked never-suggest that, after a deleted piece, matches an unrated outfit with one wear
+- **WHEN** the fold runs
+- **THEN** the worn outfit is not marked never-suggest
 
 ### Requirement: Saving and deleting outfits
 
