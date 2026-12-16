@@ -2122,8 +2122,9 @@ async def replace_item_image(
             detail=str(e),
         ) from None
 
-    item = await photos.lock_photo(db, item)
     try:
+        item = await photos.lock_photo(db, item)
+        _refuse_archived(item)
         _refuse_during_image_job(item)
     except HTTPException:
         image_service.delete_images(

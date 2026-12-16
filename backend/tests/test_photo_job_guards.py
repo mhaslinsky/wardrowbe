@@ -1,6 +1,7 @@
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from fastapi import HTTPException
 from httpx import AsyncClient
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -110,3 +111,23 @@ async def test_queued_tagging_analyses_the_photo_rotated_since_queueing(
 
     assert result["status"] == "success", result
     assert analysed == [str(ImageService().get_image_path(rotated))]
+
+
+async def test_photo_replace_of_an_item_deleted_meanwhile_keeps_no_upload(
+    client: AsyncClient, auth_headers, db_session: AsyncSession, test_user: User
+):
+    item = await _make_item(db_session, test_user)
+    files_before = _stored_files()
+
+    async def vanished(*args, **kwargs):
+        raise HTTPException(404, "Item not found")
+
+    with patch("app.api.items.photos.lock_photo", vanished):
+        response = await client.put(
+            f"/api/v1/items/{item.id}/image",
+            files={"image": ("new.jpg", _jpeg_bytes(), "image/jpeg")},
+            headers=auth_headers,
+        )
+
+    assert response.status_code == 404, response.text
+    assert _stored_files() == files_before

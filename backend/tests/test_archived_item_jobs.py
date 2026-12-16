@@ -173,6 +173,26 @@ class TestDirectRequestsRefuseArchivedItems:
         assert photo.read_bytes() == before
 
     @pytest.mark.asyncio
+    async def test_photo_replace_is_refused_and_no_upload_is_kept(
+        self, client: AsyncClient, test_user, auth_headers, db_session: AsyncSession
+    ):
+        item = await _archived(db_session, test_user)
+        item_id, image_path = item.id, item.image_path
+        root = ImageService().storage_path
+        files_before = {path for path in root.rglob("*") if path.is_file()}
+
+        response = await client.put(
+            f"/api/v1/items/{item_id}/image",
+            files={"image": ("new.jpg", _jpeg_bytes(), "image/jpeg")},
+            headers=auth_headers,
+        )
+
+        assert response.status_code == 409, response.text
+        assert response.json()["detail"] == "Item is archived"
+        assert (await _get_item(db_session, item_id)).image_path == image_path
+        assert {path for path in root.rglob("*") if path.is_file()} == files_before
+
+    @pytest.mark.asyncio
     async def test_restore_original_is_refused(
         self, client: AsyncClient, test_user, auth_headers, db_session: AsyncSession
     ):
