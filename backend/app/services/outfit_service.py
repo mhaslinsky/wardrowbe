@@ -3,13 +3,14 @@ from datetime import UTC, date, datetime
 from uuid import UUID
 
 from fastapi import HTTPException, status
-from sqlalchemy import Select, and_, func, or_, select
+from sqlalchemy import ColumnElement, Select, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models.considering import owned_outfit
 from app.models.item import ClothingItem
 from app.models.outfit import (
+    PAIRING_SOURCE_CLAUSE,
     FamilyOutfitRating,
     Outfit,
     OutfitItem,
@@ -41,6 +42,17 @@ class OutfitListFilters:
     search: str | None = None
     occasions: list[str] | None = None
     cloned_from_outfit_id: UUID | None = None
+    item_id: UUID | None = None
+    is_pairing: bool | None = None
+
+
+def outfits_using_item(item_id: UUID) -> ColumnElement[bool]:
+    """Match outfits and pairings that include the item.
+
+    The outfits list and the pairings list both filter through this one clause, so a change
+    to how outfit items are stored only has to replace this function.
+    """
+    return Outfit.items.any(OutfitItem.item_id == item_id)
 
 
 def _escape_like(term: str) -> str:
@@ -212,6 +224,7 @@ class OutfitService:
             or filters.date_from is not None
             or filters.date_to is not None
             or filters.has_source_item is True
+            or filters.is_pairing is True
         ):
             clauses.append(owned_outfit())
 
@@ -294,6 +307,14 @@ class OutfitService:
 
         if filters.cloned_from_outfit_id is not None:
             clauses.append(Outfit.cloned_from_outfit_id == filters.cloned_from_outfit_id)
+
+        if filters.item_id is not None:
+            clauses.append(outfits_using_item(filters.item_id))
+
+        if filters.is_pairing is True:
+            clauses.append(PAIRING_SOURCE_CLAUSE)
+        elif filters.is_pairing is False:
+            clauses.append(~PAIRING_SOURCE_CLAUSE)
 
         return clauses
 

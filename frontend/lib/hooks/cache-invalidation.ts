@@ -21,12 +21,13 @@ export function invalidateEveryItemWearCache(queryClient: QueryClient) {
   queryClient.invalidateQueries({ queryKey: queryKeys.wearHistory.all });
 }
 
-// Outfit and calendar payloads embed each item's primary image, so they go
+// Outfit, calendar and pairing payloads embed each item's primary image, so they go
 // stale whenever that image changes, not only the item caches.
 export function invalidatePrimaryImageQueries(queryClient: QueryClient, itemId: string) {
   invalidateItemCaches(queryClient, itemId);
   queryClient.invalidateQueries({ queryKey: queryKeys.outfits.all });
   queryClient.invalidateQueries({ queryKey: queryKeys.calendarOutfits.all });
+  queryClient.invalidateQueries({ queryKey: queryKeys.pairings.all });
 }
 
 export function invalidateOutfitCaches(queryClient: QueryClient, outfitId?: string) {
@@ -37,4 +38,5 @@ export function invalidateOutfitCaches(queryClient: QueryClient, outfitId?: stri
   queryClient.invalidateQueries({ queryKey: queryKeys.calendarOutfits.all });
   queryClient.invalidateQueries({ queryKey: queryKeys.pendingOutfits.all });
   queryClient.invalidateQueries({ queryKey: queryKeys.analytics.all });
+  queryClient.invalidateQueries({ queryKey: queryKeys.pairings.all });
 }
