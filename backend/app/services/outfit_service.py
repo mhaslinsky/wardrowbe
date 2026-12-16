@@ -224,6 +224,7 @@ class OutfitService:
             or filters.date_from is not None
             or filters.date_to is not None
             or filters.has_source_item is True
+            or filters.is_pairing is True
         ):
             clauses.append(owned_outfit())
 
