@@ -42,6 +42,7 @@ async def _fail(db: AsyncSession, item_id: UUID, job_id: str) -> None:
     # The kind stays on a failure so the grid labels and retries it as this image
     # job, and ai_raw_response/ai_failed_at stay untouched: writing ai_failed_at
     # would start a bogus AI retry cooldown.
+    await db.rollback()
     item = await lock_photo(db, item_id, missing_ok=True)
     if item is not None and item.ai_job_id == job_id:
         item.status = ItemStatus.archived if item.is_archived else ItemStatus.error

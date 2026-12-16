@@ -4,10 +4,12 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from PIL import Image
+from sqlalchemy import text
 
 from app.models.item import ItemStatus
 from app.services import photo_redraw_service as photos
 from app.services.image_service import ImageService
+from app.workers import image_job
 from app.workers.background_removal import remove_item_background_job
 from app.workers.rotation import rotate_item_image_job
 from tests.image_job_helpers import IMAGE_JOB_ID
@@ -56,6 +58,37 @@ async def test_failed_worker_preserves_committed_photos(db_session, test_user, w
     assert item.status == ItemStatus.error and item.ai_started_at is None
     assert item.processing_kind == ("rotate" if worker == "rotation" else worker)
     assert snapshot(service, test_user) == before
+
+
+async def test_worker_marks_item_failed_after_a_database_error_aborts_the_transaction(
+    db_session, test_user
+):
+    _, item = await persisted_cutout(db_session, test_user)
+    item.status = ItemStatus.processing
+    item.processing_kind = "background_removal"
+    item.ai_job_id = IMAGE_JOB_ID
+    await db_session.commit()
+    lock_photo = image_job.lock_photo
+    attempts = 0
+
+    async def lock_after_aborting_once(db, *args, **kwargs):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            await db.execute(text("SELECT 1 / 0"))
+        return await lock_photo(db, *args, **kwargs)
+
+    with (
+        patch("app.workers.background_removal.get_db_session", return_value=db_session),
+        patch.object(db_session, "close", new_callable=AsyncMock),
+        patch.object(image_job, "lock_photo", lock_after_aborting_once),
+    ):
+        result = await remove_item_background_job({"job_id": IMAGE_JOB_ID}, str(item.id), "#ffffff")
+    assert attempts == 2
+    assert result["status"] == "error", result
+    await db_session.refresh(item)
+    assert item.status == ItemStatus.error
+    assert item.ai_job_id is None and item.ai_started_at is None
 
 
 async def test_restore_commit_failure_preserves_backup(db_session, test_user, client, auth_headers):
