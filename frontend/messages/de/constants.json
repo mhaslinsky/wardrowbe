@@ -211,7 +211,10 @@
     "flat-front": "Ohne Bundfalten",
     "tailored": "Maßgeschneidert",
     "cuffed": "Mit Bündchen",
-    "open-hem": "Offener Saum"
+    "open-hem": "Offener Saum",
+    "waistcoat": "Anzugweste",
+    "sweater-vest": "Pullunder",
+    "puffer": "Puffer"
   },
   "timezones": {
     "America/Chicago": "Central Time (USA)",

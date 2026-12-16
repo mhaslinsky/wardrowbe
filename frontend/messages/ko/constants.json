@@ -211,7 +211,10 @@
     "flat-front": "노턱",
     "tailored": "테일러드",
     "cuffed": "밴딩 밑단",
-    "open-hem": "오픈 밑단"
+    "open-hem": "오픈 밑단",
+    "waistcoat": "정장 조끼",
+    "sweater-vest": "니트 조끼",
+    "puffer": "패딩"
   },
   "timezones": {
     "America/Chicago": "미국 중부 시간",

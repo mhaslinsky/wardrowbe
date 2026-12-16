@@ -6,24 +6,7 @@ TYPE (required, pick one):
 <<TYPES>>
 
 SUBTYPE (optional): A more specific name within the type. Examples:
-- overshirt → utility, shirt-jacket, shacket, chore-jacket
-- shirt → henley, button-down, oxford, flannel, hawaiian, camp-collar
-- pants → cargo, wide-leg, culottes
-- chinos → slim, straight, pleated
-- trousers → slacks, pleated, flat-front, tailored
-- joggers → cargo, athletic, cuffed
-- sweatpants → cuffed, open-hem, athletic
-- dress → sundress, slip-dress, maxi, midi, wrap, shirt-dress, a-line
-- jacket → denim-jacket, bomber, parka, windbreaker, trucker, anorak
-- shoes → loafers, oxfords, mules, platforms
-- sneakers → low-top, high-top, chunky, slip-on
-- boots → ankle, chelsea, combat, knee-high, rain
-- skirt → mini, midi, maxi, pleated, wrap, pencil
-- sweater → pullover, crewneck, turtleneck, v-neck
-- socks → ankle, crew, knee-high, no-show, dress, athletic
-- tights → sheer, opaque, patterned, thermal
-- underwear → boxer-briefs, briefs, boxers, trunks, compression, long-underwear
-- tie → necktie, bow-tie, bolo
+<<SUBTYPES>>
 Classify shirt jackets, utility overshirts and shackets as overshirt, not shirt or jacket.
 Classify slacks and dress pants as trousers, cotton twill casual pants as chinos, tapered athletic pants with cuffed ankles as joggers, and loose fleece or jersey lounge pants as sweatpants. Use pants for other long bottoms, such as cargo pants.
 Classify underwear, including athletic and compression underwear, as underwear, never tights.

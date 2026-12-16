@@ -211,7 +211,10 @@
     "flat-front": "ノータック",
     "tailored": "テーラード",
     "cuffed": "裾リブ",
-    "open-hem": "裾ストレート"
+    "open-hem": "裾ストレート",
+    "waistcoat": "スーツベスト",
+    "sweater-vest": "ニットベスト",
+    "puffer": "パファー"
   },
   "timezones": {
     "America/Chicago": "中部標準時（米国）",

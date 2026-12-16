@@ -211,7 +211,10 @@
     "flat-front": "平前",
     "tailored": "剪裁合身",
     "cuffed": "束口",
-    "open-hem": "开口裤脚"
+    "open-hem": "开口裤脚",
+    "waistcoat": "西装马甲",
+    "sweater-vest": "毛衣马甲",
+    "puffer": "面包服"
   },
   "timezones": {
     "America/Chicago": "美国中部时间",

@@ -211,7 +211,10 @@
     "flat-front": "Flat-front",
     "tailored": "Tailored",
     "cuffed": "Cuffed",
-    "open-hem": "Open hem"
+    "open-hem": "Open hem",
+    "waistcoat": "Waistcoat",
+    "sweater-vest": "Sweater vest",
+    "puffer": "Puffer"
   },
   "timezones": {
     "America/Chicago": "Central Time (US)",

@@ -62,6 +62,30 @@ export const ITEM_ROLE: Record<string, string> = {
   watch: 'accessory',
 };
 
+// Suggestions rather than a closed set: subtype is free text, and the model may answer outside it.
+export const CLOTHING_SUBTYPES: Record<string, readonly string[]> = {
+  shirt: ['henley', 'button-down', 'oxford', 'flannel', 'hawaiian', 'camp-collar'],
+  pants: ['cargo', 'wide-leg', 'culottes'],
+  chinos: ['slim', 'straight', 'pleated'],
+  trousers: ['slacks', 'pleated', 'flat-front', 'tailored'],
+  joggers: ['cargo', 'athletic', 'cuffed'],
+  sweatpants: ['cuffed', 'open-hem', 'athletic'],
+  dress: ['sundress', 'slip-dress', 'maxi', 'midi', 'wrap', 'shirt-dress', 'a-line'],
+  skirt: ['mini', 'midi', 'maxi', 'pleated', 'wrap', 'pencil'],
+  jacket: ['denim-jacket', 'bomber', 'parka', 'windbreaker', 'trucker', 'anorak', 'puffer'],
+  coat: ['puffer'],
+  sweater: ['pullover', 'crewneck', 'turtleneck', 'v-neck'],
+  vest: ['waistcoat', 'sweater-vest', 'puffer'],
+  overshirt: ['utility', 'shirt-jacket', 'shacket', 'chore-jacket'],
+  shoes: ['loafers', 'oxfords', 'mules', 'platforms'],
+  sneakers: ['low-top', 'high-top', 'chunky', 'slip-on'],
+  boots: ['ankle', 'chelsea', 'combat', 'knee-high', 'rain'],
+  socks: ['ankle', 'crew', 'knee-high', 'no-show', 'dress', 'athletic'],
+  tights: ['sheer', 'opaque', 'patterned', 'thermal'],
+  underwear: ['boxer-briefs', 'briefs', 'boxers', 'trunks', 'compression', 'long-underwear'],
+  tie: ['necktie', 'bow-tie', 'bolo'],
+};
+
 export const CLOTHING_COLORS = [
   { value: 'black', hex: '#1a1a1a' },
   { value: 'white', hex: '#FAFAFA' },

@@ -211,7 +211,10 @@
     "flat-front": "Senza pinces",
     "tailored": "Sartoriale",
     "cuffed": "Con polsino",
-    "open-hem": "Orlo aperto"
+    "open-hem": "Orlo aperto",
+    "waistcoat": "Panciotto",
+    "sweater-vest": "Gilet in maglia",
+    "puffer": "Piumino"
   },
   "timezones": {
     "America/Chicago": "Ora centrale (USA)",
