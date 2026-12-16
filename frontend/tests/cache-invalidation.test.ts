@@ -53,7 +53,13 @@ async function invalidatedKeys<V>(
 }
 
 const ITEM_ONLY = [['items'], ['item', 'i1']]
-const ITEM_AND_OUTFITS = [['items'], ['item', 'i1'], ['outfits'], ['calendarOutfits']]
+const PRIMARY_IMAGE_CHANGE = [
+  ['items'],
+  ['item', 'i1'],
+  ['outfits'],
+  ['calendarOutfits'],
+  ['pairings'],
+]
 const OUTFIT_LISTS = [
   ['outfits'],
   ['calendarOutfits'],
@@ -91,7 +97,7 @@ describe('mutation cache invalidation', () => {
     [
       'useSetPrimaryImage',
       () => invalidatedKeys(useSetPrimaryImage, { itemId: 'i1', imageId: 'm1' }),
-      ITEM_AND_OUTFITS,
+      PRIMARY_IMAGE_CHANGE,
     ],
     [
       'useLogWash',
@@ -103,16 +109,16 @@ describe('mutation cache invalidation', () => {
       () => invalidatedKeys(useRemoveBackground, { id: 'i1' }),
       [['items']],
     ],
-    ['useRestoreOriginal', () => invalidatedKeys(useRestoreOriginal, 'i1'), ITEM_AND_OUTFITS],
+    ['useRestoreOriginal', () => invalidatedKeys(useRestoreOriginal, 'i1'), PRIMARY_IMAGE_CHANGE],
     [
       'useReplaceItemImage',
       () => invalidatedKeys(useReplaceItemImage, { itemId: 'i1', file }),
-      ITEM_AND_OUTFITS,
+      PRIMARY_IMAGE_CHANGE,
     ],
     [
       'useRotateImage',
       () => invalidatedKeys(useRotateImage, { id: 'i1', direction: 'cw' as const }),
-      ITEM_AND_OUTFITS,
+      PRIMARY_IMAGE_CHANGE,
     ],
     ['useAcceptOutfit', () => invalidatedKeys(useAcceptOutfit, 'o1'), OUTFIT_AND_LISTS],
     ['useRejectOutfit', () => invalidatedKeys(useRejectOutfit, 'o1'), OUTFIT_AND_LISTS],
