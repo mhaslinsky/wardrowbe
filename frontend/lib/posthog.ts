@@ -8,6 +8,8 @@ export interface PostHogRuntimeConfig {
 
 export const measurementSelector = '[data-posthog-measurements]';
 export const imageSelector = 'img, picture, canvas, video';
+// Credentials (API tokens, webhook URLs with a secret in them) are never recorded, on any host.
+export const secretSelector = '[data-posthog-secret]';
 
 /** `*` unmasks every host; `*.example.com` unmasks its subdomains but not example.com itself. */
 export function isUnmaskedHost(hostname: string, unmaskedHosts = '') {
@@ -23,11 +25,12 @@ export function isUnmaskedHost(hostname: string, unmaskedHosts = '') {
 export function recordingOptions(hostname: string, unmaskedHosts = '') {
   return isUnmaskedHost(hostname, unmaskedHosts) ? {
     maskAllInputs: false,
+    blockSelector: secretSelector,
     inlineImages: true,
     dataURLOptions: { type: 'image/webp', quality: 0.6 },
   } : {
     maskAllInputs: true,
-    blockSelector: imageSelector,
+    blockSelector: `${imageSelector}, ${secretSelector}`,
     maskTextSelector: `${measurementSelector}, ${measurementSelector} *`,
   };
 }

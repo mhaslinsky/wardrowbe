@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AddChannelDialog } from "@/components/notifications/add-channel-dialog";
+import { secretSelector } from "@/lib/posthog";
 
 const defaults = vi.hoisted(() => ({
   data: undefined as { server: string; has_token: boolean } | undefined,
@@ -82,5 +83,21 @@ describe("AddChannelDialog ntfy defaults", () => {
     expect(
       screen.queryByText("channels.helpers.accessTokenServerDefault"),
     ).toBeNull();
+  });
+});
+
+describe("AddChannelDialog keeps credentials out of session replay", () => {
+  it("marks the ntfy access token as a secret", () => {
+    openDialog();
+    expect(document.getElementById("token")!.matches(secretSelector)).toBe(true);
+    expect(document.getElementById("server")!.matches(secretSelector)).toBe(false);
+  });
+
+  it("marks the Mattermost webhook URL as a secret", async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    openDialog();
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
+    fireEvent.click(await screen.findByRole("option", { name: "channels.types.mattermost" }));
+    expect(document.getElementById("webhook")!.matches(secretSelector)).toBe(true);
   });
 });

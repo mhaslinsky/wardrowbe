@@ -73,7 +73,7 @@ export function AccessTokenSettings() {
       </form>
       {secret && <div className="space-y-2 rounded border p-3">
         <p>{translate('warning')}</p>
-        <Input readOnly aria-label={translate('token')} value={secret.token} autoComplete="off" />
+        <Input readOnly aria-label={translate('token')} value={secret.token} autoComplete="off" data-posthog-secret />
         <Button variant="outline" onClick={async () => {
           try { await navigator.clipboard.writeText(secret.token); setCopied(true); setCopyFailed(false); }
           catch { setCopyFailed(true); }

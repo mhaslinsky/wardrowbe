@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { AccessTokenSettings } from '@/components/access-token-settings';
+import { secretSelector } from '@/lib/posthog';
 
 const state = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), delete: vi.fn(), copy: vi.fn(), dateTime: vi.fn(), email: 'test@example.com' as string | null | undefined }));
 vi.mock('@/lib/api', async (original) => ({ ...await original<typeof import('@/lib/api')>(), api: state }));
@@ -26,6 +27,7 @@ it('creates, copies and hides the secret, then revokes', async () => {
   state.get.mockResolvedValue([token]);
   fireEvent.click(screen.getByRole('button', { name: 'create' }));
   expect(await screen.findByLabelText('token')).toHaveValue('wbt_test-secret');
+  expect(screen.getByLabelText('token').matches(secretSelector)).toBe(true);
   fireEvent.click(screen.getByRole('button', { name: 'copy' }));
   await waitFor(() => expect(state.copy).toHaveBeenCalledWith('wbt_test-secret'));
   fireEvent.click(screen.getByRole('button', { name: 'dismiss' }));

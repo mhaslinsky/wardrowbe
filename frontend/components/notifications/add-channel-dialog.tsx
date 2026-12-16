@@ -178,6 +178,7 @@ export function AddChannelDialog({
                   <Input
                     id="token"
                     type="password"
+                    data-posthog-secret
                     value={config.token || ''}
                     onChange={(e) => setConfig({ ...config, token: e.target.value })}
                     placeholder={t('channels.placeholders.accessToken')}
@@ -196,6 +197,7 @@ export function AddChannelDialog({
                 <Label htmlFor="webhook">{t('channels.fields.webhookUrl')}</Label>
                 <Input
                   id="webhook"
+                  data-posthog-secret
                   value={config.webhook_url || ''}
                   onChange={(e) => setConfig({ ...config, webhook_url: e.target.value })}
                   placeholder="https://mattermost.example.com/hooks/xxx"
