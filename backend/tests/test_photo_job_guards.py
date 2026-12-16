@@ -1,11 +1,15 @@
+from unittest.mock import AsyncMock, patch
+
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.item import ClothingItem
+from app.models.item import ClothingItem, ItemStatus
 from app.models.user import User
+from app.services.ai_service import ClothingTags
 from app.services.image_service import ImageService
+from app.workers.tagging import tag_item_image
 from tests.image_job_helpers import queue_for_worker
 from tests.test_image_undo_replace import _jpeg_bytes, _make_item, _remove_background
 
@@ -72,3 +76,37 @@ async def test_photo_replace_is_refused_while_an_image_job_runs(
     assert response.json()["detail"] == "Item has a background job in progress"
     assert await _paths(db_session, item.id) == before
     assert _stored_files() == files_before
+
+
+async def test_queued_tagging_analyses_the_photo_rotated_since_queueing(
+    client: AsyncClient, auth_headers, db_session: AsyncSession, test_user: User
+):
+    item = await _make_item(db_session, test_user)
+    queued_path = str(ImageService().get_image_path(item.image_path))
+    response = await client.post(f"/api/v1/items/{item.id}/rotate", headers=auth_headers)
+    assert response.status_code == 200, response.text
+    rotated = (await _paths(db_session, item.id))["image_path"]
+    assert ImageService().get_image_path(rotated) != queued_path
+    await db_session.execute(
+        update(ClothingItem).where(ClothingItem.id == item.id).values(status=ItemStatus.processing)
+    )
+    await db_session.commit()
+    analysed: list[str] = []
+
+    class StubAI:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def analyze_image(self, path, locale="en"):
+            analysed.append(str(path))
+            return ClothingTags(type="shirt", primary_color="blue", colors=["blue"])
+
+    with (
+        patch("app.workers.tagging.AIService", StubAI),
+        patch("app.workers.tagging.get_db_session", return_value=db_session),
+        patch.object(db_session, "close", new_callable=AsyncMock),
+    ):
+        result = await tag_item_image({"job_try": 1}, str(item.id), queued_path)
+
+    assert result["status"] == "success", result
+    assert analysed == [str(ImageService().get_image_path(rotated))]
