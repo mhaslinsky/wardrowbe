@@ -465,7 +465,7 @@ class TestUserEditedKeys:
 
 
 class TestColoursStayInStep:
-    """A colour change sent outside `tags` reaches the tags JSON and the colour list (#294)."""
+    """A colour change sent outside `tags` reaches the tags JSON and the colour list."""
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(

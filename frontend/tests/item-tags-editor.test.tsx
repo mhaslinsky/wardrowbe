@@ -95,7 +95,7 @@ describe('ItemTagsEditor', () => {
   it('offers every pattern, and None first', () => {
     renderEditor()
     fireEvent.keyDown(screen.getByLabelText('Pattern'), { key: 'Enter' })
-    const options = screen.getAllByRole('option').map((o) => o.textContent)
+    const options = screen.getAllByRole('option').map((option) => option.textContent)
     expect(options).toEqual(['None', ...PATTERN_VALUES.map((value) => messages.constants.patterns[value])])
   })
 
@@ -128,7 +128,7 @@ describe('ItemTagsEditor', () => {
   it('does not offer the primary colour as a secondary colour', () => {
     renderEditor()
     fireEvent.keyDown(screen.getByLabelText('Secondary color'), { key: 'Enter' })
-    const options = screen.getAllByRole('option').map((o) => o.textContent)
+    const options = screen.getAllByRole('option').map((option) => option.textContent)
     expect(options).not.toContain('Navy')
     expect(options).toContain('White')
   })
@@ -148,7 +148,7 @@ describe('ItemTagsEditor', () => {
   it('does not offer the secondary colour again as the tertiary one', () => {
     renderEditor({ ...tags, colors: ['navy', 'red'] })
     fireEvent.keyDown(screen.getByLabelText('Tertiary color'), { key: 'Enter' })
-    const options = screen.getAllByRole('option').map((o) => o.textContent)
+    const options = screen.getAllByRole('option').map((option) => option.textContent)
     expect(options).not.toContain('Red')
     expect(options).not.toContain('Navy')
   })

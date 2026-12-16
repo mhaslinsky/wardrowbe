@@ -49,24 +49,24 @@ export function draftFromTags(tags: ItemTags, primary = primaryColorOf(tags)): T
     fit: tags.fit ?? null,
     style: [...(tags.style ?? [])],
     season: [...(tags.season ?? [])],
-    extraColors: (tags.colors ?? []).filter((c) => c !== primary),
+    extraColors: (tags.colors ?? []).filter((color) => color !== primary),
   };
 }
 
-function sameList(a: readonly string[], b: readonly string[]): boolean {
-  return a.length === b.length && a.every((value, i) => value === b[i]);
+function sameList(first: readonly string[], second: readonly string[]): boolean {
+  return first.length === second.length && first.every((value, index) => value === second[index]);
 }
 
 // Style and season chips toggle in place, so switching one off and on again reorders the list
 // without changing it; only colours carry meaning in their order.
-function sameSet(a: readonly string[], b: readonly string[]): boolean {
-  const inB = new Set(b);
-  return new Set(a).size === inB.size && a.every((value) => inB.has(value));
+function sameSet(first: readonly string[], second: readonly string[]): boolean {
+  const inSecond = new Set(second);
+  return new Set(first).size === inSecond.size && first.every((value) => inSecond.has(value));
 }
 
 // The colours of an item, primary first, each colour once.
 export function colorsFrom(primary: string | undefined, extraColors: readonly string[]): string[] {
-  return Array.from(new Set([primary, ...extraColors].filter((c): c is string => !!c)));
+  return Array.from(new Set([primary, ...extraColors].filter((color): color is string => !!color)));
 }
 
 // Only what actually differs from the item, so saving without touching a tag sends no tags at all.

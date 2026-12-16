@@ -61,7 +61,7 @@ def normalize_tag_edits(
         if values is None:
             continue
         kept: list[str] = []
-        already = {_clean(v) for v in (existing.get(key) or [])}
+        already = {_clean(stored) for stored in (existing.get(key) or [])}
         for raw in values:
             value = _clean(raw)
             if value not in allowed and value not in already:

@@ -1378,11 +1378,11 @@ async def update_item(
 
     try:
         item = await item_service.update(item, item_data)
-    except TagVocabularyError as e:
+    except TagVocabularyError as error:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail={"message": str(e), "error_code": "INVALID_TAG_VALUE"},
-        ) from e
+            detail={"message": str(error), "error_code": "INVALID_TAG_VALUE"},
+        ) from error
     return ItemResponse.model_validate(item)
 
 

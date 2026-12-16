@@ -106,7 +106,7 @@ function ChipGroup({ label, values, selected, labelFor, onChange }: ChipGroupPro
               size="sm"
               variant={on ? 'default' : 'outline'}
               aria-pressed={on}
-              onClick={() => onChange(on ? selected.filter((s) => s !== value) : [...selected, value])}
+              onClick={() => onChange(on ? selected.filter((chosen) => chosen !== value) : [...selected, value])}
             >
               {labelFor(value)}
             </Button>
@@ -142,7 +142,7 @@ export function ItemTagsEditor({ draft, onChange, primaryColor }: ItemTagsEditor
     clothingColors
       .filter((color) => !taken.includes(color.value))
       .map((color) => ({ value: color.value, label: color.name, hex: color.hex }));
-  const colorName = (value: string) => clothingColors.find((c) => c.value === value)?.name ?? value;
+  const colorName = (value: string) => clothingColors.find((color) => color.value === value)?.name ?? value;
 
   // Picking "None" for the secondary colour moves the tertiary colour up, so there is never a gap.
   const setExtraColor = (index: number, value: string | null) => {

@@ -343,11 +343,11 @@ def _preference_score(
     score = 1.0
     # Every colour on the item counts, not just the primary: a navy jumper with white
     # stripes should react to "avoid white" and to "love navy" alike.
-    colors = {c.lower() for c in [item.primary_color, *(item.colors or [])] if c}
+    colors = {colour.lower() for colour in [item.primary_color, *(item.colors or [])] if colour}
 
     if preferences:
-        fav_colors = {c.lower() for c in (preferences.color_favorites or [])}
-        avoid_colors = {c.lower() for c in (preferences.color_avoid or [])}
+        fav_colors = {colour.lower() for colour in (preferences.color_favorites or [])}
+        avoid_colors = {colour.lower() for colour in (preferences.color_avoid or [])}
 
         if colors & fav_colors:
             score += 0.1
@@ -357,8 +357,8 @@ def _preference_score(
         score += _season_color_delta(item, preferences)
 
     if learned:
-        learned_favs = {c.lower() for c in learned.get("learned_favorite_colors", [])}
-        learned_avoids = {c.lower() for c in learned.get("learned_avoid_colors", [])}
+        learned_favs = {colour.lower() for colour in learned.get("learned_favorite_colors", [])}
+        learned_avoids = {colour.lower() for colour in learned.get("learned_avoid_colors", [])}
 
         if colors & learned_favs:
             score += 0.05

@@ -48,11 +48,9 @@ class TagVocabularyError(ValueError):
 
 
 def _keep_colours_in_step(update_data: dict, incoming: dict, current: dict, existing: dict) -> None:
-    """Make a colour change sent at either level reach both, and the colour list.
+    """Make a colour change sent at either level reach the columns, the tags JSON and `colors`.
 
-    The item keeps its colours twice (the primary_color and colors columns, and the same keys in
-    the tags JSON), and suggestions read `colors`. A client that sends only a new primary colour
-    would otherwise leave the list, and the JSON, describing the old one.
+    Suggestions read `colors`, so a new primary alone must not leave the list describing the old one.
     """
     if "colors" in update_data and "colors" not in incoming:
         incoming["colors"] = update_data["colors"]
@@ -76,7 +74,11 @@ def _keep_colours_in_step(update_data: dict, incoming: dict, current: dict, exis
         and "colors" not in incoming
     ):
         # The new primary goes first and replaces the old one; the other colours stay.
-        rest = [c for c in (current["colors"] or []) if c not in (old_primary, new_primary)]
+        rest = [
+            colour
+            for colour in (current["colors"] or [])
+            if colour not in (old_primary, new_primary)
+        ]
         update_data["colors"] = [new_primary, *rest]
         incoming["colors"] = update_data["colors"]
     elif "colors" in incoming and "colors" not in update_data:
@@ -86,8 +88,7 @@ def _keep_colours_in_step(update_data: dict, incoming: dict, current: dict, exis
 def _handed_back_to_the_ai(update_data: dict, incoming: dict, edited: list[str]) -> set[str]:
     """Keys the person gave up on, which analysis may fill again.
 
-    "unknown" is how the form says "don't know" for the type (which cannot be empty) and the
-    primary colour; a subtype dropped because the type changed was the old type's.
+    "unknown" means "don't know" for the type and primary; a subtype dropped by a type change goes too.
     """
     keys = set()
     if update_data.get("type") == "unknown":
@@ -355,8 +356,8 @@ class ItemService:
             _keep_colours_in_step(update_data, incoming, current, existing)
             try:
                 incoming.update(normalize_tag_edits(incoming, existing))
-            except ValueError as e:
-                raise TagVocabularyError(str(e)) from e
+            except ValueError as error:
+                raise TagVocabularyError(str(error)) from error
 
             # What the AI produced and the person changed, so "re-analyse and replace" can keep
             # it. Only real changes count: a client may resend fields it did not change.
