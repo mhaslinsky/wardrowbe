@@ -352,3 +352,31 @@ describe('editing an item with the tag editor', () => {
     expect(toast.error).toHaveBeenCalledWith(labels.actions.saveError)
   })
 })
+
+describe('fork-only fields with the tag editor', () => {
+  beforeEach(() => {
+    vi.mocked(api.get).mockReset()
+    vi.mocked(api.get).mockResolvedValue([])
+    vi.mocked(api.patch).mockReset()
+    vi.mocked(api.patch).mockResolvedValue(item)
+  })
+
+  it('saves Notes and indoor-only alongside a tag edit', async () => {
+    renderDialog({ notes: '', indoor_only: false, quantity: 1 } as Partial<Item>)
+    startEditing()
+    fireEvent.change(screen.getByPlaceholderText(labels.placeholders.additionalNotes), {
+      target: { value: 'Runs small; size up' },
+    })
+    fireEvent.click(screen.getByRole('switch', { name: labels.indoorOnly }))
+    fireEvent.keyDown(screen.getByLabelText(labels.tagsEditor.pattern), { key: 'Enter' })
+    fireEvent.click(screen.getByRole('option', { name: 'Plaid' }))
+
+    const { body } = await save()
+
+    expect(body).toEqual({
+      notes: 'Runs small; size up',
+      indoor_only: true,
+      tags: { pattern: 'plaid' },
+    })
+  })
+})
