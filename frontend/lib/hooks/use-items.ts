@@ -967,6 +967,7 @@ export function useBulkCancelAnalysis() {
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.items.all });
+      queryClient.invalidateQueries({ queryKey: queryKeys.taggingProgress });
     },
   });
 }

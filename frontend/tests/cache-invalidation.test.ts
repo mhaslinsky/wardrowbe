@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import React from 'react'
 import {
   useAddItemImage,
+  useBulkCancelAnalysis,
   useDeleteItemImage,
   useLogWash,
   useLogWear,
@@ -177,6 +178,11 @@ describe('mutation cache invalidation', () => {
       [['outfit', 'o1'], ['outfits'], ['pairings']],
     ],
     ['useDeleteOutfit', () => invalidatedKeys(useDeleteOutfit, 'o1'), OUTFIT_LISTS],
+    [
+      'useBulkCancelAnalysis',
+      () => invalidatedKeys(useBulkCancelAnalysis, { item_ids: ['i1'] }),
+      [['items'], ['tagging-progress']],
+    ],
     [
       'useBulkDeleteOutfits',
       () => invalidatedKeys(useBulkDeleteOutfits, { outfit_ids: ['o1'] }),
