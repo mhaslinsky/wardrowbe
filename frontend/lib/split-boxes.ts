@@ -8,7 +8,7 @@ export interface Box {
 
 export type Handle = 'nw' | 'ne' | 'sw' | 'se';
 
-/** Smallest side a box may have, as a share of the photo. Matches what the server accepts. */
+/** Smallest side a box may have, as a share of the photo. Stricter than the server's 0.02. */
 export const MIN_BOX_SIDE = 0.05;
 export const MAX_BOXES = 8;
 

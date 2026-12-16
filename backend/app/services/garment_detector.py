@@ -134,13 +134,18 @@ def _axis_scale(values: list[float]) -> float:
     return 100.0 if largest <= PERCENT_LIMIT else 1000.0
 
 
-def _iou(a: DetectedGarment, b: DetectedGarment) -> float:
-    inter_w = min(a.left + a.width, b.left + b.width) - max(a.left, b.left)
-    inter_h = min(a.top + a.height, b.top + b.height) - max(a.top, b.top)
-    if inter_w <= 0 or inter_h <= 0:
+def _overlap_ratio(first: DetectedGarment, second: DetectedGarment) -> float:
+    """Shared area over combined area (intersection over union) of two boxes."""
+    shared_width = min(first.left + first.width, second.left + second.width) - max(
+        first.left, second.left
+    )
+    shared_height = min(first.top + first.height, second.top + second.height) - max(
+        first.top, second.top
+    )
+    if shared_width <= 0 or shared_height <= 0:
         return 0.0
-    inter = inter_w * inter_h
-    return inter / (a.width * a.height + b.width * b.height - inter)
+    shared = shared_width * shared_height
+    return shared / (first.width * first.height + second.width * second.height - shared)
 
 
 def parse_detection(response_text: str) -> list[DetectedGarment]:
@@ -201,7 +206,7 @@ def parse_detection(response_text: str) -> list[DetectedGarment]:
         if width < MIN_BOX_SIDE or height < MIN_BOX_SIDE:
             continue
         candidate = DetectedGarment(garment_type, colors, left, top, width, height)
-        if any(_iou(candidate, kept) > DUPLICATE_IOU for kept in garments):
+        if any(_overlap_ratio(candidate, kept) > DUPLICATE_IOU for kept in garments):
             continue
         garments.append(candidate)
         if len(garments) == MAX_GARMENTS:
