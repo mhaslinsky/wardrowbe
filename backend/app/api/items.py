@@ -67,7 +67,7 @@ from app.schemas.item import (
 )
 from app.services import photo_redraw_service as photos
 from app.services.image_service import ImageService
-from app.services.item_service import ImageJobClaim, ItemService
+from app.services.item_service import ImageJobClaim, ItemService, TagVocabularyError
 from app.utils.auth import get_current_user
 from app.utils.photo_urls import optional_image_url
 from app.utils.rate_limit import rate_limit_by_user
@@ -1376,7 +1376,13 @@ async def update_item(
         item.tagged_by = TaggedBy.manual
         item.tagged_at = datetime.now(UTC)
 
-    item = await item_service.update(item, item_data)
+    try:
+        item = await item_service.update(item, item_data)
+    except TagVocabularyError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={"message": str(error), "error_code": "INVALID_TAG_VALUE"},
+        ) from error
     return ItemResponse.model_validate(item)
 
 

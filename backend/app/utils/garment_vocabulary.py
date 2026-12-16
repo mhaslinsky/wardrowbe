@@ -51,6 +51,10 @@ DEFAULT_FORMALITY: dict[str, str] = {
     for entry in _DATA["types"]
     if entry.get("default_formality")
 }
+PATTERNS: tuple[str, ...] = tuple(_DATA["patterns"])
+STYLES: tuple[str, ...] = tuple(_DATA["styles"])
+SEASONS: tuple[str, ...] = tuple(_DATA["seasons"])
+FITS: tuple[str, ...] = tuple(_DATA["fits"])
 OCCASIONS: tuple[str, ...] = tuple(entry["value"] for entry in _DATA["occasions"])
 OCCASION_FORMALITY: dict[str, tuple[str, ...]] = {
     entry["value"]: tuple(entry["formality"]) for entry in _DATA["occasions"]
@@ -136,6 +140,10 @@ def render_tagging_prompt(template: str) -> str:
         .replace("<<MATERIALS>>", ", ".join(MATERIALS))
         .replace("<<FORMALITY>>", ", ".join(FORMALITY))
         .replace("<<COLORS>>", ", ".join(COLORS))
+        .replace("<<PATTERNS>>", ", ".join(PATTERNS))
+        .replace("<<STYLES>>", ", ".join(STYLES))
+        .replace("<<SEASONS>>", ", ".join(SEASONS))
+        .replace("<<FITS>>", ", ".join(FITS))
     )
 
 
