@@ -19,6 +19,7 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.f
 
 beforeEach(() => {
   vi.mocked(api.get).mockImplementation(emptyApiGet)
+  vi.mocked(api.patch).mockReset().mockResolvedValue(baseItem)
 })
 
 function messages(locale: string, namespace: string) {
@@ -78,16 +79,11 @@ function rename(value: string) {
   fireEvent.change(screen.getByPlaceholderText('Item name'), { target: { value } })
 }
 
-beforeEach(() => {
-  vi.mocked(api.get).mockReset().mockResolvedValue([])
-  vi.mocked(api.patch).mockReset().mockResolvedValue(baseItem)
-})
-
 describe('wash interval editing', () => {
   it('hides manual-mode wash progress and disables the override without clearing it', async () => {
     vi.mocked(api.get).mockImplementation(async (path) => (
-      path === '/users/me/preferences' ? { laundry_modes: { shirt: 'manual' } } : []
-    ) as never)
+      path === '/users/me/preferences' ? { laundry_modes: { shirt: 'manual' } } : emptyApiGet(path)
+    ))
     renderDialog({ ...baseItem, wash_interval: 2, wears_since_wash: 4 })
     await waitFor(() => expect(screen.queryByRole('progressbar')).not.toBeInTheDocument())
     expect(screen.queryByText('Wears since wash: 4/2')).not.toBeInTheDocument()
