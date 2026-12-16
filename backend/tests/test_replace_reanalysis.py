@@ -514,3 +514,23 @@ class TestAnalyzeEndpoint:
         )
 
         assert response.status_code == 422
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("query", ["", "?replace=true"], ids=["plain", "replace"])
+    async def test_an_archived_item_is_refused_and_nothing_is_queued(
+        self, client: AsyncClient, test_user, auth_headers, db_session, item_image, query
+    ):
+        item = await _make_item(
+            db_session, test_user, item_image, status=ItemStatus.archived, is_archived=True
+        )
+        redis = _queue()
+
+        with patch("app.api.items.create_pool", new_callable=AsyncMock, return_value=redis):
+            response = await client.post(
+                f"/api/v1/items/{item.id}/analyze{query}", headers=auth_headers
+            )
+
+        assert response.status_code == 409
+        redis.enqueue_job.assert_not_called()
+        await db_session.refresh(item)
+        assert item.status == ItemStatus.archived
