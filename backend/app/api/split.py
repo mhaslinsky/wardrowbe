@@ -70,15 +70,29 @@ class SplitResponse(BaseModel):
     item_ids: list[UUID]
 
 
-async def _owned_item(item_service: ItemService, item_id: UUID, user: User) -> ClothingItem:
-    item = await item_service.get_by_id(item_id, user.id)
-    if item is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
-    return item
-
-
 def _image_not_found() -> HTTPException:
     return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Image not found")
+
+
+async def _splittable_source(
+    db: DbSession, item_id: UUID, user: User, *, lock: bool
+) -> ClothingItem:
+    """Load an owned item whose photo can be split, or refuse it.
+
+    With `lock`, the row stays locked until the caller commits, so a second split of the
+    same photo waits and then sees it archived, and no image job can rewrite it mid-crop.
+    """
+    source = await ItemService(db).get_by_id(item_id, user.id)
+    owned = await db.scalar(select(owned_item(ClothingItem.id)).where(ClothingItem.id == item_id))
+    if source is None or not owned:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
+    if lock:
+        source = await photos.lock_photo(db, source)
+    _refuse_archived(source)
+    _refuse_during_image_job(source)
+    if not source.image_path or not ImageService().get_image_path(source.image_path).is_file():
+        raise _image_not_found()
+    return source
 
 
 @router.post("/{item_id}/detect-garments", response_model=DetectGarmentsResponse)
@@ -88,7 +102,7 @@ async def detect_garments(
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> DetectGarmentsResponse:
     """Find the garments in an item's photo and where they are. Writes nothing."""
-    item = await _owned_item(ItemService(db), item_id, current_user)
+    item = await _splittable_source(db, item_id, current_user, lock=False)
     try:
         require_internal_ai("vision")
     except AIDisabledError as error:
@@ -99,8 +113,6 @@ async def detect_garments(
     await rate_limit_by_user(current_user.id, "detect-garments", max_requests=10, window_seconds=60)
 
     image_path = ImageService().get_image_path(item.image_path)
-    if not image_path.exists():
-        raise _image_not_found()
 
     ai_endpoints = (
         await db.execute(
@@ -154,20 +166,10 @@ async def split_item(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Maximum {upload_cap} images per bulk upload",
         )
+    await rate_limit_by_user(current_user.id, "split", max_requests=5, window_seconds=60)
+    source = await _splittable_source(db, item_id, current_user, lock=True)
     item_service = ItemService(db)
-    source = await item_service.get_by_id(item_id, current_user.id)
-    owned = await db.scalar(select(owned_item(ClothingItem.id)).where(ClothingItem.id == item_id))
-    if source is None or not owned:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
-    # Held until the split commits, so a second split of the same photo waits here and then
-    # sees it archived, and a rotate or background-removal job cannot rewrite it mid-crop.
-    source = await photos.lock_photo(db, source)
-    _refuse_archived(source)
-    _refuse_during_image_job(source)
-
     image_service = ImageService()
-    if not image_service.get_image_path(source.image_path).exists():
-        raise _image_not_found()
 
     stored: list[dict[str, str]] = []
     created: list[ClothingItem] = []

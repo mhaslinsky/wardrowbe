@@ -7,9 +7,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid4
 
 import pytest
+from fastapi import HTTPException
 from httpx import AsyncClient
 from PIL import Image
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
@@ -904,3 +905,130 @@ class TestSplitInTheFork:
 
         assert response.status_code == 404
         assert len(await _all_items(db_session, test_user)) == 1
+
+
+async def _other_users_item(db_session: AsyncSession) -> ClothingItem:
+    other = User(
+        id=uuid4(),
+        external_id=f"other-{uuid4()}",
+        email=f"other-{uuid4()}@example.com",
+        display_name="Other",
+        timezone="UTC",
+        is_active=True,
+        onboarding_completed=False,
+    )
+    db_session.add(other)
+    await db_session.commit()
+    return await _make_item(db_session, other)
+
+
+class TestSourceChecksShared:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("state", "purchase", "expected_status", "detail"),
+        [
+            (
+                {"is_archived": True, "status": ItemStatus.archived},
+                None,
+                409,
+                "Item is archived",
+            ),
+            (
+                {"status": ItemStatus.processing, "processing_kind": "rotate"},
+                None,
+                409,
+                "Item has a background job in progress",
+            ),
+            (
+                {"status": ItemStatus.processing, "processing_kind": "background_removal"},
+                None,
+                409,
+                "Item has a background job in progress",
+            ),
+            ({}, "considering", 404, "Item not found"),
+            ({}, "passed", 404, "Item not found"),
+        ],
+        ids=["archived", "rotating", "removing-background", "considering", "passed"],
+    )
+    async def test_detection_refuses_the_same_sources_as_a_split_without_an_ai_call(
+        self,
+        client: AsyncClient,
+        db_session: AsyncSession,
+        test_user,
+        auth_headers,
+        state,
+        purchase,
+        expected_status,
+        detail,
+    ):
+        source = await _make_item(db_session, test_user, **state)
+        if purchase:
+            db_session.add(ItemPurchase(item_id=source.id, state=purchase))
+            await db_session.commit()
+
+        with _detects([]) as detect:
+            response = await client.post(
+                f"/api/v1/items/{source.id}/detect-garments", headers=auth_headers
+            )
+
+        assert response.status_code == expected_status
+        assert response.json()["detail"] == detail
+        detect.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("action", ["detect-garments", "split"])
+    async def test_an_empty_image_path_is_404(
+        self, client: AsyncClient, db_session: AsyncSession, test_user, auth_headers, action
+    ):
+        source = await _make_item(db_session, test_user)
+        await db_session.execute(
+            update(ClothingItem).where(ClothingItem.id == source.id).values(image_path="")
+        )
+        await db_session.commit()
+        body = {"boxes": BOXES} if action == "split" else None
+
+        with patch("app.api.split.settings", _vision(False)), _detects([]) as detect:
+            response = await client.post(
+                f"/api/v1/items/{source.id}/{action}", json=body, headers=auth_headers
+            )
+
+        assert response.status_code == 404
+        assert response.json()["detail"] == "Image not found"
+        detect.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_another_users_item_cannot_be_split(
+        self, client: AsyncClient, db_session: AsyncSession, test_user, auth_headers
+    ):
+        user_id = test_user.id
+        item = await _other_users_item(db_session)
+        item_id, owner_id = item.id, item.user_id
+
+        response = await client.post(
+            f"/api/v1/items/{item_id}/split", json={"boxes": BOXES}, headers=auth_headers
+        )
+
+        assert response.status_code == 404
+        [untouched] = await _all_items(db_session, owner_id)
+        assert not untouched.is_archived
+        assert len(await _all_items(db_session, user_id)) == 0
+
+    @pytest.mark.asyncio
+    async def test_a_split_is_rate_limited_before_anything_is_written(
+        self, client: AsyncClient, db_session: AsyncSession, test_user, auth_headers
+    ):
+        source = await _make_item(db_session, test_user)
+        user_id = test_user.id
+        limit = AsyncMock(side_effect=HTTPException(429, "Too many requests"))
+
+        with (
+            patch("app.api.split.settings", _vision(False)),
+            patch("app.api.split.rate_limit_by_user", limit),
+        ):
+            response = await client.post(
+                f"/api/v1/items/{source.id}/split", json={"boxes": BOXES}, headers=auth_headers
+            )
+
+        assert response.status_code == 429
+        limit.assert_awaited_once_with(user_id, "split", max_requests=5, window_seconds=60)
+        assert len(await _all_items(db_session, user_id)) == 1
