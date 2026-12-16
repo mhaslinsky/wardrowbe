@@ -160,6 +160,7 @@ function NoFamilyView() {
                   <Label htmlFor="invite-code">{t('inviteCode')}</Label>
                   <Input
                     id="invite-code"
+                    data-posthog-secret
                     placeholder={t('inviteCodeExample')}
                     value={inviteCode}
                     onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
@@ -375,7 +376,7 @@ function FamilyView() {
         </CardHeader>
         <CardContent>
           <div className="flex items-center gap-4">
-            <code className="flex-1 rounded-md bg-muted px-4 py-3 font-mono text-lg tracking-wider">
+            <code data-posthog-secret className="flex-1 rounded-md bg-muted px-4 py-3 font-mono text-lg tracking-wider">
               {family.invite_code}
             </code>
             <Button variant="outline" size="icon" onClick={copyInviteCode}>

@@ -93,11 +93,22 @@ describe("AddChannelDialog keeps credentials out of session replay", () => {
     expect(document.getElementById("server")!.matches(secretSelector)).toBe(false);
   });
 
-  it("marks the Mattermost webhook URL as a secret", async () => {
-    Element.prototype.scrollIntoView = vi.fn();
+  it("marks the ntfy topic as a secret", () => {
     openDialog();
-    fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
-    fireEvent.click(await screen.findByRole("option", { name: "channels.types.mattermost" }));
-    expect(document.getElementById("webhook")!.matches(secretSelector)).toBe(true);
+    expect(document.getElementById("topic")!.matches(secretSelector)).toBe(true);
+  });
+
+  it("marks the Mattermost webhook URL as a secret", async () => {
+    const original = Object.getOwnPropertyDescriptor(Element.prototype, "scrollIntoView");
+    Object.defineProperty(Element.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
+    try {
+      openDialog();
+      fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
+      fireEvent.click(await screen.findByRole("option", { name: "channels.types.mattermost" }));
+      expect(document.getElementById("webhook")!.matches(secretSelector)).toBe(true);
+    } finally {
+      if (original) Object.defineProperty(Element.prototype, "scrollIntoView", original);
+      else Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    }
   });
 });

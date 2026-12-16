@@ -244,6 +244,7 @@ function FamilyStep({ onNext, onSkip }: { onNext: () => void; onSkip: () => void
                   <Label htmlFor="invite-code">{t('family.inviteCode')}</Label>
                   <Input
                     id="invite-code"
+                    data-posthog-secret
                     placeholder={t('family.inviteCodePlaceholder')}
                     value={inviteCode}
                     onChange={(e) => setInviteCode(e.target.value.toUpperCase())}

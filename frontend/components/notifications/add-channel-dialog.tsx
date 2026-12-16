@@ -164,6 +164,7 @@ export function AddChannelDialog({
                   <Label htmlFor="topic">{t('channels.fields.topic')}</Label>
                   <Input
                     id="topic"
+                    data-posthog-secret
                     value={config.topic || ''}
                     onChange={(e) => setConfig({ ...config, topic: e.target.value })}
                     placeholder={EXAMPLE_NTFY_TOPIC}

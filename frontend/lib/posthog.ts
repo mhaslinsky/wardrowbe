@@ -17,7 +17,9 @@ export function isUnmaskedHost(hostname: string, unmaskedHosts = '') {
   return unmaskedHosts.split(',').some((entry) => {
     const pattern = entry.trim().toLowerCase();
     if (pattern === '*') return true;
-    if (pattern.startsWith('*.')) return host.endsWith(pattern.slice(1)) && host.length > pattern.length - 1;
+    if (pattern.startsWith('*.')) {
+      return pattern.length > 2 && host.endsWith(pattern.slice(1)) && host.length > pattern.length - 1;
+    }
     return pattern !== '' && pattern === host;
   });
 }

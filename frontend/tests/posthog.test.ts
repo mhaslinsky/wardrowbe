@@ -1,8 +1,14 @@
 import { expect, it, vi } from 'vitest';
-import { initializePostHog, recordingOptions } from '@/lib/posthog';
+import { initializePostHog, isUnmaskedHost, recordingOptions } from '@/lib/posthog';
 
 const { init } = vi.hoisted(() => ({ init: vi.fn() }));
 vi.mock('posthog-js', () => ({ default: { init } }));
+
+it('ignores a bare wildcard suffix even on a hostname with a trailing dot', () => {
+  for (const host of ['example.com.', 'example.com', '*.', '.', '']) {
+    expect(isUnmaskedHost(host, ' *. ')).toBe(false);
+  }
+});
 
 it('without a key PostHog does not initialize', async () => {
   expect(await initializePostHog({}, 'masked.example')).toBeUndefined();
