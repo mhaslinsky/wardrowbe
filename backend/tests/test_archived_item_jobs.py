@@ -342,7 +342,7 @@ class TestWorkerPathsKeepArchivedItemsArchived:
             patch("app.workers.tagging.get_db_session", return_value=db_session),
             patch.object(db_session, "close", new_callable=AsyncMock),
         ):
-            await tagging.update_item_status_to_error({}, str(item_id), {"error": "boom"})
+            await tagging.update_item_status_to_error({}, str(item_id), "boom")
 
         assert (await _get_item(db_session, item_id)).status == ItemStatus.archived
 

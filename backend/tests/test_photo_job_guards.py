@@ -87,7 +87,7 @@ async def test_queued_tagging_analyses_the_photo_rotated_since_queueing(
     response = await client.post(f"/api/v1/items/{item.id}/rotate", headers=auth_headers)
     assert response.status_code == 200, response.text
     rotated = (await _paths(db_session, item.id))["image_path"]
-    assert ImageService().get_image_path(rotated) != queued_path
+    assert str(ImageService().get_image_path(rotated)) != queued_path
     await db_session.execute(
         update(ClothingItem).where(ClothingItem.id == item.id).values(status=ItemStatus.processing)
     )
