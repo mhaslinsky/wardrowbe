@@ -31,7 +31,7 @@ export function ChannelCard({
 }) {
   const t = useTranslations('notifications');
   const details: Record<NotificationChannel, ReactNode> = {
-    ntfy: setting.config.topic,
+    ntfy: <span data-posthog-secret>{setting.config.topic}</span>,
     mattermost: t('channels.webhookConfigured'),
     email: setting.config.address,
     expo_push: t('channels.mobileAppRegistered'),

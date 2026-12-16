@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { ChannelCard } from '@/components/notifications/channel-card'
 import type { NotificationSettings } from '@/lib/hooks/use-notifications'
 import { SUPPORTED_LOCALES } from '@/lib/i18n/locales'
+import { secretSelector } from '@/lib/posthog'
 
 // tests/setup.ts stubs next-intl globally; this test checks the real catalog labels.
 vi.unmock('next-intl')
@@ -48,6 +49,11 @@ const rejectedEmailSetting: NotificationSettings = {
 }
 
 describe('ChannelCard', () => {
+  it('marks the saved ntfy topic as a secret', () => {
+    renderCard('en', { ...expoSetting, id: 'ntfy-1', channel: 'ntfy', config: { topic: 'private-topic' } })
+    expect(screen.getByText('private-topic').matches(secretSelector)).toBe(true)
+  })
+
   it('renders a channel registered by the mobile app', () => {
     renderCard('en', expoSetting)
     expect(screen.getByText('Mobile App Push')).toBeInTheDocument()

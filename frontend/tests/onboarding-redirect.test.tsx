@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import OnboardingPage from '@/app/onboarding/page'
+import { secretSelector } from '@/lib/posthog'
 
 const auth = vi.hoisted(() => ({
   current: { user: null as unknown, isAuthenticated: false, isLoading: false, session: null },
@@ -42,6 +43,18 @@ beforeEach(() => {
 
 afterEach(() => {
   consoleError.mockRestore()
+})
+
+it('marks the onboarding family invite input as a secret', () => {
+  auth.current = { ...auth.current, user: null, isAuthenticated: true }
+  render(
+    <RouterHarness onNavigate={vi.fn()}>
+      <OnboardingPage />
+    </RouterHarness>,
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'welcome.getStarted' }))
+  fireEvent.click(screen.getByRole('heading', { name: 'family.joinFamily' }))
+  expect(screen.getByLabelText('family.inviteCode').matches(secretSelector)).toBe(true)
 })
 
 describe('onboarding redirects', () => {

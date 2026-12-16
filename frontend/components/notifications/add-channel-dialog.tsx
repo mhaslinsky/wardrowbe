@@ -155,6 +155,7 @@ export function AddChannelDialog({
                   <Label>{t('channels.fields.serverUrl')}</Label>
                   <Input
                     id="server"
+                    data-posthog-secret
                     value={config.server || 'https://ntfy.sh'}
                     onChange={(e) => setConfig({ ...config, server: e.target.value })}
                     placeholder="https://ntfy.sh"
@@ -164,6 +165,7 @@ export function AddChannelDialog({
                   <Label htmlFor="topic">{t('channels.fields.topic')}</Label>
                   <Input
                     id="topic"
+                    data-posthog-secret
                     value={config.topic || ''}
                     onChange={(e) => setConfig({ ...config, topic: e.target.value })}
                     placeholder={EXAMPLE_NTFY_TOPIC}
@@ -178,6 +180,7 @@ export function AddChannelDialog({
                   <Input
                     id="token"
                     type="password"
+                    data-posthog-secret
                     value={config.token || ''}
                     onChange={(e) => setConfig({ ...config, token: e.target.value })}
                     placeholder={t('channels.placeholders.accessToken')}
@@ -196,6 +199,7 @@ export function AddChannelDialog({
                 <Label htmlFor="webhook">{t('channels.fields.webhookUrl')}</Label>
                 <Input
                   id="webhook"
+                  data-posthog-secret
                   value={config.webhook_url || ''}
                   onChange={(e) => setConfig({ ...config, webhook_url: e.target.value })}
                   placeholder="https://mattermost.example.com/hooks/xxx"

@@ -1361,6 +1361,7 @@ export default function SettingsPage() {
                         <Label className="text-xs">{t('aiEndpoints.fields.url')}</Label>
                         <Input
                           value={endpoint.url}
+                          data-posthog-secret
                           onBlur={() => saveStagedField('ai_endpoints')}
                           onChange={(event) => {
                             const updated = [...(formData.ai_endpoints || [])];
