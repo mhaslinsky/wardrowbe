@@ -367,12 +367,13 @@ async def tag_item_image(
                     continue
                 elif (
                     field == "colors"
+                    and not replace
                     and "colors" not in kept
                     and "primary_color" in kept
                     and item.colors == [item.primary_color]
                 ):
                     # Setting only the primary by hand leaves just that colour; the AI's other
-                    # colours still become the secondary and tertiary.
+                    # colours still become the secondary and tertiary. Replace has its own rule below.
                     ai_primary = ai_fields.get("primary_color")
                     extras = [
                         colour
