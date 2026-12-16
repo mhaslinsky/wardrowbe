@@ -3,6 +3,7 @@
 import { useTranslations } from 'next-intl';
 import { useItemTypes } from '@/lib/hooks/use-items';
 import { useTypeLabel } from '@/lib/hooks/use-translated-constants';
+import type { LaundryMode } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
@@ -10,10 +11,12 @@ import { Label } from '@/components/ui/label';
 interface WashingSettingsProps {
   values: Record<string, number>;
   defaults: Record<string, number>;
+  modes: Record<string, LaundryMode>;
   onChange: (values: Record<string, number>) => void;
+  onModeChange: (modes: Record<string, LaundryMode>) => void;
 }
 
-export function WashingSettings({ values, defaults, onChange }: WashingSettingsProps) {
+export function WashingSettings({ values, defaults, modes, onChange, onModeChange }: WashingSettingsProps) {
   const translate = useTranslations('settings');
   const typeLabel = useTypeLabel();
   const { data: types, isLoading, isError } = useItemTypes();
@@ -34,9 +37,19 @@ export function WashingSettings({ values, defaults, onChange }: WashingSettingsP
               <div key={type} className="flex flex-wrap items-center gap-3">
                 <Label htmlFor={`wash-${type}`} className="min-w-24">{typeLabel(type)}</Label>
                 <select
+                  aria-label={translate('washing.laundryMode', { type: typeLabel(type) })}
+                  className="h-10 rounded-md border bg-background px-3 text-sm"
+                  value={modes[type] ?? 'count'}
+                  onChange={(event) => onModeChange({ ...modes, [type]: event.target.value === 'manual' ? 'manual' : 'count' })}
+                >
+                  <option value="count">{translate('washing.countWears')}</option>
+                  <option value="manual">{translate('washing.markManually')}</option>
+                </select>
+                <select
                   id={`wash-${type}`}
                   className="h-10 rounded-md border bg-background px-3 text-sm"
                   value={values[type] ?? defaults[type]}
+                  disabled={modes[type] === 'manual'}
                   onChange={(event) => onChange({ ...values, [type]: Number(event.target.value) })}
                 >
                   {Array.from({ length: 30 }, (_, index) => index + 1).map((count) => (
@@ -48,7 +61,7 @@ export function WashingSettings({ values, defaults, onChange }: WashingSettingsP
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={values[type] === undefined}
+                  disabled={modes[type] === 'manual' || values[type] === undefined}
                   onClick={() => {
                     const next = { ...values };
                     delete next[type];

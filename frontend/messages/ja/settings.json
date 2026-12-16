@@ -7,6 +7,9 @@
     "invalid": "終了は開始の2時間後以降にしてください"
   },
   "washing": {
+    "laundryMode": "{type}の洗濯モード",
+    "countWears": "着用回数を数える",
+    "markManually": "自分で指定する",
     "title": "洗濯",
     "description": "洗濯までの着用回数",
     "never": "なし",

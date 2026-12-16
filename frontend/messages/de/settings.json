@@ -7,6 +7,9 @@
     "invalid": "Das Ende muss mindestens zwei Stunden nach dem Beginn liegen"
   },
   "washing": {
+    "laundryMode": "Wäschemodus für {type}",
+    "countWears": "Tragevorgänge zählen",
+    "markManually": "Selbst markieren",
     "title": "Waschen",
     "description": "Tragen vor dem Waschen",
     "never": "Nie",

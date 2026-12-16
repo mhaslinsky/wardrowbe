@@ -172,12 +172,15 @@ export interface AIEndpoint {
   enabled: boolean;
 }
 
+export type LaundryMode = 'count' | 'manual';
+
 export interface Preferences {
   active_start_hour?: number | null;
   active_end_hour?: number | null;
   default_active_start_hour?: number;
   default_active_end_hour?: number;
   wash_intervals?: Record<string, number>;
+  laundry_modes?: Record<string, LaundryMode>;
   wash_interval_defaults?: Record<string, number>;
   color_season?: 'deep-winter' | 'cool-winter' | 'clear-winter'
     | 'deep-autumn' | 'warm-autumn' | 'soft-autumn'

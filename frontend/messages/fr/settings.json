@@ -7,6 +7,9 @@
     "invalid": "La fin doit être au moins deux heures après le début"
   },
   "washing": {
+    "laundryMode": "Mode de lavage pour {type}",
+    "countWears": "Compter les ports",
+    "markManually": "Marquer moi-même",
     "title": "Lavage",
     "description": "Ports avant lavage",
     "never": "Jamais",
