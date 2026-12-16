@@ -8,17 +8,19 @@ from app.models.item import ItemStatus
 from app.services import photo_redraw_service as photos
 from app.services.image_service import ImageService
 from app.workers.rotation import rotate_item_image_job
+from tests.image_job_helpers import queue_for_worker
 from tests.test_bulk_rotate_and_remove_background import _make_item
 from tests.test_compressed_cutouts import paths_of, persisted_cutout, snapshot
 
 
 async def rotate(client, headers, db, item_id, worker, direction="cw"):
     if worker:
+        ctx = await queue_for_worker(db, item_id, "rotate")
         with (
             patch("app.workers.rotation.get_db_session", return_value=db),
             patch.object(db, "close", new_callable=AsyncMock),
         ):
-            result = await rotate_item_image_job({}, str(item_id), direction)
+            result = await rotate_item_image_job(ctx, str(item_id), direction)
         return result["status"] == "success"
     response = await client.post(
         f"/api/v1/items/{item_id}/rotate?direction={direction}", headers=headers

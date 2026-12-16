@@ -13,6 +13,7 @@ from app.services import photo_redraw_service as photos
 from app.services.image_service import VARIANTS, ImageService
 from app.workers.background_removal import remove_item_background_job
 from app.workers.rotation import rotate_item_image_job
+from tests.image_job_helpers import queue_for_worker, remove_background_on_worker
 from tests.test_image_undo_replace import BLUE, _mock_provider
 
 
@@ -185,16 +186,28 @@ async def test_edits_preserve_formats_and_update_content(
     before = service.get_image_path(item.medium_path).read_bytes()
     with patch("app.services.background_removal.get_provider", return_value=_mock_provider()):
         if operation.endswith("_worker"):
-            module, job, argument = (
-                ("rotation", rotate_item_image_job, "cw")
+            module, kind, job, argument = (
+                ("rotation", "rotate", rotate_item_image_job, "cw")
                 if operation == "rotate_worker"
-                else ("background_removal", remove_item_background_job, "#ffffff")
+                else (
+                    "background_removal",
+                    "background_removal",
+                    remove_item_background_job,
+                    "#ffffff",
+                )
             )
+            ctx = await queue_for_worker(db_session, item_id, kind)
             with (
                 patch(f"app.workers.{module}.get_db_session", return_value=db_session),
                 patch.object(db_session, "close", new_callable=AsyncMock),
             ):
-                result = await job({}, str(item_id), argument)
+                result = await job(ctx, str(item_id), argument)
+            assert result["status"] == "success", result
+        elif operation == "remove-background":
+            response, result = await remove_background_on_worker(
+                client, auth_headers, db_session, item_id
+            )
+            assert response.status_code == 200, response.text
             assert result["status"] == "success", result
         else:
             response = await client.post(
@@ -237,11 +250,12 @@ async def test_failed_rotate_keeps_every_committed_path(
 
     with patch.object(ImageService, "rotate_image", fail_after_write):
         if worker:
+            ctx = await queue_for_worker(db_session, item_id, "rotate")
             with (
                 patch("app.workers.rotation.get_db_session", return_value=db_session),
                 patch.object(db_session, "close", new_callable=AsyncMock),
             ):
-                result = await rotate_item_image_job({}, str(item_id), "cw")
+                result = await rotate_item_image_job(ctx, str(item_id), "cw")
             assert result["status"] == "error"
         else:
             response = await client.post(f"/api/v1/items/{item_id}/rotate", headers=auth_headers)

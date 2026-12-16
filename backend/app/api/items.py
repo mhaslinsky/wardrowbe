@@ -1,6 +1,7 @@
 import asyncio
 import logging
 from collections.abc import Sequence
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Annotated, Any
 from uuid import UUID
@@ -58,6 +59,7 @@ from app.schemas.item import (
     LogWashRequest,
     LogWearRequest,
     PhotoRedrawRequest,
+    RemoveBackgroundQueuedResponse,
     RemoveBackgroundRequest,
     ReorderImagesRequest,
     TaggingProgressResponse,
@@ -65,7 +67,7 @@ from app.schemas.item import (
 )
 from app.services import photo_redraw_service as photos
 from app.services.image_service import ImageService
-from app.services.item_service import ItemService
+from app.services.item_service import ImageJobClaim, ItemService
 from app.utils.auth import get_current_user
 from app.utils.photo_urls import optional_image_url
 from app.utils.rate_limit import rate_limit_by_user
@@ -915,6 +917,75 @@ async def bulk_cancel_analysis(
     )
 
 
+@dataclass
+class _ImageJobOutcome:
+    queued: int = 0
+    failed: int = 0
+    refused: int = 0
+    errors: list[str] = field(default_factory=list)
+
+
+async def _queue_image_jobs(
+    db: AsyncSession,
+    item_service: ItemService,
+    user_id: UUID,
+    item_ids: list[UUID],
+    kind: ProcessingKind,
+    job_name: str,
+    job_args: tuple,
+    label: str,
+) -> _ImageJobOutcome:
+    outcome = _ImageJobOutcome()
+    claims: list[tuple[UUID, ImageJobClaim]] = []
+    # One lock order for every bulk call, so two overlapping ones cannot deadlock.
+    for item_id in sorted(item_ids):
+        claim = await item_service.claim_for_image_job(item_id, user_id, kind)
+        if claim is None:
+            outcome.refused += 1
+        else:
+            claims.append((item_id, claim))
+    await db.commit()
+    if not claims:
+        return outcome
+
+    redis = None
+    try:
+        redis = await create_pool(get_redis_settings())
+    except Exception as error:
+        logger.error(f"Failed to connect to Redis for bulk {job_name}: {error}")
+        for item_id, claim in claims:
+            await item_service.release_image_job_claim(item_id, claim)
+        await db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to connect to job queue",
+        ) from None
+
+    try:
+        for item_id, claim in claims:
+            try:
+                job = await redis.enqueue_job(
+                    job_name,
+                    str(item_id),
+                    *job_args,
+                    _job_id=claim.job_id,
+                    _queue_name=IMAGE_QUEUE,
+                    final_status=claim.final_status.value,
+                )
+                if job is None:
+                    raise RuntimeError("enqueue_job returned None")
+                outcome.queued += 1
+            except Exception as error:
+                logger.error(f"Failed to queue {job_name} for {item_id}: {error}")
+                outcome.errors.append(f"Failed to queue {label} for item {item_id}")
+                await item_service.release_image_job_claim(item_id, claim)
+                outcome.failed += 1
+        await db.commit()
+    finally:
+        await redis.aclose()
+    return outcome
+
+
 @router.post("/bulk/rotate", response_model=BulkRotateResponse)
 async def bulk_rotate_items(
     request: BulkRotateRequest,
@@ -922,7 +993,6 @@ async def bulk_rotate_items(
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> BulkRotateResponse:
     item_service = ItemService(db)
-    queued = 0
     failed = 0
     errors: list[str] = []
 
@@ -948,59 +1018,24 @@ async def bulk_rotate_items(
     # rotating it now would interleave two _save_all_sizes passes over the same
     # three files, so skip rather than queue.
     already_processing = [item for item in items_to_process if item.status == ItemStatus.processing]
-    skipped = len(already_processing)
     to_queue = [item for item in items_to_process if item not in already_processing]
 
-    for item in to_queue:
-        item.status = ItemStatus.processing
-        item.processing_kind = ProcessingKind.rotate
-        # Clear any stale ai_started_at from a prior tagging run, otherwise the
-        # frontend reads it as this job's elapsed time and shows a wildly wrong
-        # duration for what is a sub-second rotation.
-        item.ai_started_at = None
-    await db.commit()
-
-    redis = None
-    try:
-        redis = await create_pool(get_redis_settings())
-    except Exception as e:
-        logger.error(f"Failed to connect to Redis for bulk rotate: {e}")
-        for item in to_queue:
-            item.status = ItemStatus.error
-            item.processing_kind = None
-        await db.commit()
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to connect to job queue",
-        ) from None
-
-    try:
-        for item in to_queue:
-            try:
-                job = await redis.enqueue_job(
-                    "rotate_item_image_job",
-                    str(item.id),
-                    request.direction,
-                    _queue_name=IMAGE_QUEUE,
-                )
-                if job is None:
-                    raise RuntimeError("enqueue_job returned None")
-                item.ai_job_id = job.job_id
-                queued += 1
-            except Exception as e:
-                logger.error(f"Failed to queue rotation for {item.id}: {e}")
-                errors.append(f"Failed to queue rotation for item {item.id}")
-                item.status = ItemStatus.error
-                item.processing_kind = None
-                failed += 1
-        await db.commit()
-    finally:
-        await redis.aclose()
+    outcome = await _queue_image_jobs(
+        db,
+        item_service,
+        current_user.id,
+        [item.id for item in to_queue],
+        ProcessingKind.rotate,
+        "rotate_item_image_job",
+        (request.direction,),
+        "rotation",
+    )
+    errors.extend(outcome.errors)
 
     return BulkRotateResponse(
-        queued=queued,
-        failed=failed,
-        skipped=skipped,
+        queued=outcome.queued,
+        failed=failed + outcome.failed,
+        skipped=len(already_processing) + outcome.refused,
         errors=errors,
         next_cursor=next_cursor,
         has_more=has_more,
@@ -1014,7 +1049,6 @@ async def bulk_remove_background_items(
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> BulkRemoveBackgroundResponse:
     item_service = ItemService(db)
-    queued = 0
     failed = 0
     errors: list[str] = []
 
@@ -1037,13 +1071,11 @@ async def bulk_remove_background_items(
 
     # Items already processing with a live job are skipped, not re-queued - a
     # second job racing the first would stomp each other's original-backup
-    # write. An item stuck `processing` with no job (a previously-failed
-    # enqueue) is not considered "already processing" and gets a fresh job,
-    # mirroring bulk_analyze_items's skip check.
+    # write. An image job stuck `processing` with no job id (a previously-failed
+    # enqueue) gets a fresh job; the claim refuses a stuck tagging row.
     already_processing = [
         item for item in items_to_process if item.status == ItemStatus.processing and item.ai_job_id
     ]
-    skipped = len(already_processing)
     # original_image_path set means a previous run already flattened this
     # item's background - re-running the provider would stomp the existing
     # backup with a background-removed image of a background-removed image.
@@ -1059,58 +1091,22 @@ async def bulk_remove_background_items(
         if item not in already_processing and item not in already_done
     ]
 
-    for item in to_queue:
-        item.status = ItemStatus.processing
-        item.processing_kind = ProcessingKind.background_removal
-        # Clear any stale ai_started_at left over from a prior tagging run -
-        # otherwise the frontend reads it as this job's elapsed "analyzing"
-        # time, showing a wildly wrong duration for what is actually a
-        # few-second background-removal job.
-        item.ai_started_at = None
-    await db.commit()
-
-    redis = None
-    try:
-        redis = await create_pool(get_redis_settings())
-    except Exception as e:
-        logger.error(f"Failed to connect to Redis for bulk remove-background: {e}")
-        for item in to_queue:
-            item.status = ItemStatus.error
-            item.processing_kind = None
-        await db.commit()
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to connect to job queue",
-        ) from None
-
-    try:
-        for item in to_queue:
-            try:
-                job = await redis.enqueue_job(
-                    "remove_item_background_job",
-                    str(item.id),
-                    request.bg_color,
-                    _queue_name=IMAGE_QUEUE,
-                )
-                if job is None:
-                    raise RuntimeError("enqueue_job returned None")
-                item.ai_job_id = job.job_id
-                queued += 1
-            except Exception as e:
-                logger.error(f"Failed to queue background removal for {item.id}: {e}")
-                errors.append(f"Failed to queue background removal for item {item.id}")
-                item.status = ItemStatus.error
-                item.processing_kind = None
-                failed += 1
-        await db.commit()
-    finally:
-        if redis:
-            await redis.aclose()
+    outcome = await _queue_image_jobs(
+        db,
+        item_service,
+        current_user.id,
+        [item.id for item in to_queue],
+        ProcessingKind.background_removal,
+        "remove_item_background_job",
+        (request.bg_color,),
+        "background removal",
+    )
+    errors.extend(outcome.errors)
 
     return BulkRemoveBackgroundResponse(
-        queued=queued,
-        failed=failed,
-        skipped=skipped,
+        queued=outcome.queued,
+        failed=failed + outcome.failed,
+        skipped=len(already_processing) + outcome.refused,
         already_done=already_done_count,
         errors=errors,
         next_cursor=next_cursor,
@@ -1878,13 +1874,13 @@ async def rotate_item_image(
         ) from None
 
 
-@router.post("/{item_id}/remove-background", response_model=ItemResponse)
+@router.post("/{item_id}/remove-background", response_model=RemoveBackgroundQueuedResponse)
 async def remove_item_background(
     item_id: UUID,
     request: RemoveBackgroundRequest,
     db: DbSession,
     current_user: Annotated[User, Depends(get_current_user)],
-) -> ItemResponse:
+) -> RemoveBackgroundQueuedResponse:
     item_service = ItemService(db)
     item = await item_service.get_by_id(item_id, current_user.id)
 
@@ -1900,68 +1896,45 @@ async def remove_item_background(
             detail="Item has no image",
         )
 
-    if item.status == ItemStatus.processing and item.ai_job_id:
-        # A queued or running job (tagging or another background-removal run)
-        # owns image_path/medium_path/thumbnail_path - racing it here would
-        # stomp whichever write lands last.
+    if item.is_archived:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Item is archived")
+
+    claim = await item_service.claim_for_image_job(
+        item.id, current_user.id, ProcessingKind.background_removal
+    )
+    if claim is None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Item has a background job in progress",
         )
+    await db.commit()
 
-    recovering_from_error = (
-        item.status == ItemStatus.error
-        and item.processing_kind == ProcessingKind.background_removal
-    )
-
-    hex_color = request.bg_color.lstrip("#")
-    bg_color = tuple(int(hex_color[i : i + 2], 16) for i in (0, 2, 4))
-
-    item = await photos.lock_photo(db, item)
+    redis = None
     try:
-        image_service = ImageService()
-        async with photos.edit_photo(db, item):
-            result = await asyncio.to_thread(
-                image_service.remove_background,
-                item.image_path,
-                bg_color,
-                {field: getattr(item, field) for field in photos.PHOTO_FIELDS},
-            )
-            item.original_image_path = result["original_backup_path"]
-            photos.retain_backup(item)
-            if recovering_from_error:
-                item.status = ItemStatus.ready
-                item.processing_kind = None
-                item.ai_started_at = None
-        await db.refresh(
-            item,
-            attribute_names=[
-                "original_image_path",
-                "status",
-                "processing_kind",
-                "ai_started_at",
-                "updated_at",
-            ],
+        redis = await create_pool(get_redis_settings())
+        job = await redis.enqueue_job(
+            "remove_item_background_job",
+            str(item.id),
+            request.bg_color,
+            _job_id=claim.job_id,
+            _queue_name=IMAGE_QUEUE,
+            final_status=claim.final_status.value,
         )
-        return ItemResponse.model_validate(item)
-    except ImportError:
-        raise HTTPException(
-            status_code=status.HTTP_501_NOT_IMPLEMENTED,
-            detail="Background removal provider not available. "
-            "For rembg: pip install rembg[cpu]. "
-            "For HTTP provider: set BG_REMOVAL_PROVIDER=http and BG_REMOVAL_URL.",
-        ) from None
-    except ValueError as e:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(e),
-        ) from None
-    except Exception as e:
-        logger.error(f"Failed to remove background: {e}")
+        if job is None:
+            raise RuntimeError("enqueue_job returned None")
+    except Exception as error:
+        logger.error(f"Failed to queue background removal for {item.id}: {error}")
+        await item_service.release_image_job_claim(item.id, claim)
+        await db.commit()
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to remove background",
+            detail="Failed to queue background removal",
         ) from None
+    finally:
+        if redis:
+            await redis.aclose()
+
+    return RemoveBackgroundQueuedResponse(job_id=claim.job_id)
 
 
 @router.post("/{item_id}/restore-original", response_model=ItemResponse)

@@ -6,7 +6,15 @@ import { useQueries, useQuery, useMutation, useQueryClient } from '@tanstack/rea
 import { useSession } from 'next-auth/react';
 import { api, API_BASE_PATH, getAccessToken, ApiError, NetworkError } from '@/lib/api';
 import { useSetTokenIfAvailable, applySessionToken } from '@/lib/hooks/use-session-token';
-import { Item, ItemListResponse, ItemFilter, WashHistoryEntry, ItemImage, TaggingProgress } from '@/lib/types';
+import {
+  Item,
+  ItemListResponse,
+  ItemFilter,
+  WashHistoryEntry,
+  ItemImage,
+  RemoveBackgroundQueuedResponse,
+  TaggingProgress,
+} from '@/lib/types';
 import { chunkArray } from '@/lib/utils';
 import { enqueueFiles } from '@/lib/upload-queue';
 import { startDrain } from '@/lib/upload-manager';
@@ -122,8 +130,12 @@ export function useItem(itemId: string) {
   return useQuery({
     queryKey: queryKeys.item(itemId),
     queryFn: () => api.get<Item>(`/items/${itemId}`),
-    refetchInterval: (query) => processingPollInterval(query.state.data?.photo_redraw?.status === 'generating'),
     enabled: !!itemId && status !== 'loading',
+    refetchInterval: (query) =>
+      processingPollInterval(
+        query.state.data?.status === 'processing' ||
+          query.state.data?.photo_redraw?.status === 'generating'
+      ),
   });
 }
 
@@ -241,10 +253,21 @@ export function useRemoveBackground() {
   return useMutation({
     mutationFn: async ({ id, bg_color }: { id: string; bg_color?: string }) => {
       applySessionToken(session);
-      return api.post<Item>(`/items/${id}/remove-background`, { bg_color: bg_color ?? '#FFFFFF' });
+      return api.post<RemoveBackgroundQueuedResponse>(`/items/${id}/remove-background`, {
+        bg_color: bg_color ?? '#FFFFFF',
+      });
     },
-    onSuccess: (_, variables) => {
-      invalidatePrimaryImageQueries(queryClient, variables.id);
+    // The photo only changes when the image worker finishes; the caller refreshes image queries then.
+    onSuccess: (_, { id }) => {
+      const markQueued = (item: Item): Item =>
+        item.id === id
+          ? { ...item, status: 'processing', processing_kind: 'background_removal' }
+          : item;
+      queryClient.setQueriesData({ queryKey: queryKeys.items.all }, (old: ItemListResponse | undefined) =>
+        old?.items ? { ...old, items: old.items.map(markQueued) } : old
+      );
+      queryClient.setQueryData<Item>(queryKeys.item(id), (old) => old && markQueued(old));
+      queryClient.invalidateQueries({ queryKey: queryKeys.items.all });
     },
   });
 }

@@ -9,11 +9,13 @@ import httpx
 import pytest
 import pytest_asyncio
 from PIL import Image
+from sqlalchemy.ext.asyncio import async_object_session
 
 from app.config import get_settings
 from app.services.image_service import ImageService
 from app.utils.garment_vocabulary import types_for_role
 from app.utils.prompts import load_prompt
+from tests.image_job_helpers import remove_background_on_worker
 from tests.test_image_undo_replace import GREEN, RED, _jpeg_bytes, _make_item, _mock_provider
 
 
@@ -48,10 +50,13 @@ async def image_action(client, headers, item, action):
         assert response.json()["deleted"] == 1
         return response
     with patch("app.services.background_removal.get_provider", return_value=_mock_provider()):
-        if action == "restore-original":
-            assert (
-                await client.post(prefix + "/remove-background", json={}, headers=headers)
-            ).status_code == 200
+        if action in ("remove-background", "restore-original"):
+            response, result = await remove_background_on_worker(
+                client, headers, async_object_session(item), item.id
+            )
+            assert result is not None and result["status"] == "success", response.text
+            if action == "remove-background":
+                return response
         response = await client.post(prefix + "/" + action, json={}, headers=headers)
         return response
 
@@ -705,8 +710,8 @@ async def test_retry_generates_from_saved_original(photo_item, db_session):
     "operation,error_kind,expected",
     [
         ("rotate", "runtime", 500),
-        ("remove-background", "runtime", 500),
-        ("remove-background", "import", 501),
+        ("remove-background", "runtime", "job error"),
+        ("remove-background", "import", "job error"),
         ("restore-original", "runtime", 500),
     ],
 )
@@ -762,10 +767,16 @@ async def test_failed_photo_edits_remove_uncommitted_copies(
             if operation != "remove-background"
             else nullcontext(),
         ):
-            response = await client.post(
-                f"/api/v1/items/{item_id}/{operation}", json={}, headers=auth_headers
-            )
-        assert response.status_code == expected, response.text
+            if operation == "remove-background":
+                response, result = await remove_background_on_worker(
+                    client, auth_headers, db_session, item_id
+                )
+                assert result is not None and result["status"] == "error", response.text
+            else:
+                response = await client.post(
+                    f"/api/v1/items/{item_id}/{operation}", json={}, headers=auth_headers
+                )
+                assert response.status_code == expected, response.text
         current = await client.get(f"/api/v1/items/{item_id}", headers=auth_headers)
         owned = set(current.json()["photo_redraw"]["files"])
         assert {

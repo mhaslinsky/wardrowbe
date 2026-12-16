@@ -43,7 +43,7 @@ Use Rotate left or Rotate right to turn a photo 90 degrees. The photo updates wi
 
 ### Clean up a clothing photo
 
-**Remove background** cuts out the garment. **Undo background removal** restores the original. Background removal needs the server's local image model or a configured HTTP provider.
+**Remove background** cuts out the garment. It runs in the background: the photo shows **Removing background...** and updates when the cutout is ready, and you cannot start it again while the item is processing. **Undo background removal** restores the original. Background removal needs the server's local image model or a configured HTTP provider.
 
 **Redraw photo** generates a new garment image and selects it automatically on success. Compare the versions in the photo gallery and check the colors and garment details. Tap **Redrawn** to switch back to the original; **Use redrawn** then selects the saved redraw again. **Use original** appears after other photo edits when the original is available. If a redraw fails, check the item before using **Retry redraw**.
 
