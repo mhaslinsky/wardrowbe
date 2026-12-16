@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.item import ClothingItem, ItemStatus
 from app.schemas.item import ItemUpdate
 from app.services.item_service import ItemService
-from app.utils.washing import replay_copy_wears
+from app.utils.washing import rebuild_wash_state
 from tests.test_ha_actions import LAUNDRY_DONE, TOKEN, _ha_settings
 
 
@@ -201,7 +201,7 @@ def test_undo_replays_wears_copy_by_copy(wears, expected):
         wears_since_wash=None,
         needs_wash=None,
     )
-    replay_copy_wears(item, wears)
+    rebuild_wash_state(item, wears, laundry_modes=None, restored_mark=False)
     assert (item.clean_count, item.wears_since_wash, item.needs_wash) == expected
 
 
@@ -374,5 +374,5 @@ def test_undo_replay_keeps_an_item_put_in_the_wash():
         wears_since_wash=None,
         needs_wash=None,
     )
-    replay_copy_wears(item, 0)
+    rebuild_wash_state(item, 0, laundry_modes=None, restored_mark=False)
     assert (item.clean_count, item.needs_wash) == (0, True)

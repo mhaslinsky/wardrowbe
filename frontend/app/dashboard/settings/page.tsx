@@ -1086,7 +1086,9 @@ export default function SettingsPage() {
           <WashingSettings
             values={formData.wash_intervals ?? {}}
             defaults={preferences.wash_interval_defaults}
+            modes={formData.laundry_modes ?? {}}
             onChange={(values) => updateField('wash_intervals', values)}
+            onModeChange={(modes) => updateField('laundry_modes', modes)}
           />
         )}
 

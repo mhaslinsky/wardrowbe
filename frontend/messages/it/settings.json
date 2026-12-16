@@ -7,8 +7,11 @@
     "invalid": "La fine deve essere almeno due ore dopo l’inizio"
   },
   "washing": {
+    "laundryMode": "Modalità di lavaggio per {type}",
+    "countWears": "Conta gli utilizzi",
+    "markManually": "Lo segno io",
     "title": "Lavaggio",
-    "description": "Utilizzi prima del lavaggio",
+    "description": "Modalità e intervalli di lavaggio",
     "never": "Mai",
     "reset": "Ripristina",
     "empty": "Aggiungi vestiti per impostare gli intervalli di lavaggio.",

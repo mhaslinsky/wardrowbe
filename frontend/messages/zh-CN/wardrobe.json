@@ -332,6 +332,7 @@
       "usualOccasion": "常穿场合",
       "washHistory": "清洗记录（{count}次）",
       "washIntervalHint": "穿多少次后需要清洗。留空使用默认值。",
+      "manualWashHint": "此类型由你手动标记。",
       "washStatus": "清洗状态",
       "wearHistory": "穿着记录",
       "wears": "次穿着",

@@ -49,7 +49,7 @@ def item(kind, wears=0, interval=None, type_setting=None):
     ],
 )
 def test_reuse_limits(kind, wears, interval, type_setting, expected):
-    assert reuse_limit(item(kind, wears, interval, type_setting)) == expected
+    assert reuse_limit(item(kind, wears, interval, type_setting), laundry_modes=None) == expected
 
 
 def test_packing_has_one_entry_per_item_and_days_worn():
@@ -432,8 +432,9 @@ async def test_trip_rate_limit(client, auth_headers, test_user):
     plan.assert_not_called()
 
 
-async def real_plan(client, db_session, user, headers, kinds, days):
+async def real_plan(client, db_session, user, headers, kinds, days, *, home_wears=None):
     from app.models.item import ClothingItem, ItemStatus
+    from app.services.item_service import ItemService
 
     wardrobe = [
         ClothingItem(
@@ -442,11 +443,16 @@ async def real_plan(client, db_session, user, headers, kinds, days):
             name=f"trip-{kind}",
             image_path="trip-test",
             status=ItemStatus.ready,
-            wash_interval=2 if kind in {"hoodie", "sweater"} else None,
+            wash_interval=2 if kind in {"hoodie", "sweater", "pants"} else None,
         )
         for kind in kinds
     ]
     db_session.add_all(wardrobe)
+    await db_session.commit()
+    for garment in wardrobe:
+        item_id = garment.id
+        for _ in range((home_wears or {}).get(garment.type, 0)):
+            await ItemService(db_session).record_wears(user.id, [item_id], date(2026, 10, 28))
     await db_session.commit()
     prompts = []
 
@@ -456,7 +462,7 @@ async def real_plan(client, db_session, user, headers, kinds, days):
             int(line[1 : line.index("]")])
             for line in prompt.splitlines()
             if line.startswith("[")
-            and any(f'"trip-{kind}"' in line for kind in ("hoodie", "sweater", "jeans"))
+            and any(f'"trip-{kind}"' in line for kind in ("hoodie", "sweater", "jeans", "pants"))
         ]
         return SimpleNamespace(
             content=json.dumps({"items": numbers}), model="fixture", endpoint="fixture"
@@ -477,6 +483,29 @@ async def real_plan(client, db_session, user, headers, kinds, days):
             "/api/v1/trips", headers=headers, json=request(days).model_dump(mode="json")
         )
     return response, prompts
+
+
+async def test_manual_mode_pants_are_planned_past_the_interval(
+    client, db_session, test_user, auth_headers
+):
+    saved = await client.patch(
+        "/api/v1/users/me/preferences",
+        headers=auth_headers,
+        json={"laundry_modes": {"pants": "manual"}},
+    )
+    assert saved.status_code == 200, saved.text
+    response, prompts = await real_plan(
+        client,
+        db_session,
+        test_user,
+        auth_headers,
+        ["t-shirt", "hoodie", "pants"],
+        1,
+        home_wears={"pants": 4},
+    )
+    assert response.status_code == 201, response.text
+    assert '"trip-pants"' in prompts[0]
+    assert "trip-pants" in response.text
 
 
 @pytest.mark.parametrize("layer", ["hoodie", "sweater"])

@@ -43,6 +43,7 @@ class UserPreference(Base):
     options_per_day: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     wash_intervals: Mapped[dict[str, int] | None] = mapped_column(JSONB, nullable=True)
+    laundry_modes: Mapped[dict[str, str] | None] = mapped_column(JSONB, nullable=True)
     active_start_hour: Mapped[int | None] = mapped_column(Integer, nullable=True)
     active_end_hour: Mapped[int | None] = mapped_column(Integer, nullable=True)
 

@@ -32,14 +32,14 @@ from app.utils.garment_vocabulary import (
     NEEDS_BASE_TOP_TYPES,
 )
 from app.utils.timezone import get_user_today
-from app.utils.washing import wash_interval
+from app.utils.washing import manual_laundry_mode, wash_interval
 
 
-def reuse_limit(item) -> float:
+def reuse_limit(item, laundry_modes: object) -> float:
     kind = (item.type or "").lower()
     role = ITEM_ROLE.get(kind)
     single_wear = role == "full_body" or (role == "base_top" and kind not in NEEDS_BASE_TOP_TYPES)
-    interval = wash_interval(item)
+    interval = 999 if manual_laundry_mode(item, laundry_modes) else wash_interval(item)
     if interval == 999:
         return 1 if single_wear else float("inf")
     remaining = max(
@@ -295,6 +295,7 @@ class TripService:
             for offset in range((request.end_date - request.start_date).days + 1)
         ]
         preferences = await PreferenceService(self.db).get_preferences(user.id)
+        laundry_modes = preferences.laundry_modes if preferences else None
         weather = await TripWeather().for_dates(
             request.destination, dates, active_hours=wearing_hours(preferences, fallback=(10, 18))
         )
@@ -320,7 +321,7 @@ class TripService:
                     excluded = [
                         item.id
                         for item in wardrobe
-                        if item.needs_wash or uses[item.id] >= reuse_limit(item)
+                        if item.needs_wash or uses[item.id] >= reuse_limit(item, laundry_modes)
                     ]
                     generated = await service.generate_recommendations(
                         user=user,
@@ -339,7 +340,8 @@ class TripService:
                     if not BODY_SLOTS <= covered_body_slots(list(types), types):
                         raise ValueError("Not enough clothes for a complete trip")
                     if any(
-                        entry.item_id in excluded or uses[entry.item_id] >= reuse_limit(entry.item)
+                        entry.item_id in excluded
+                        or uses[entry.item_id] >= reuse_limit(entry.item, laundry_modes)
                         for entry in outfit.items
                     ):
                         raise ValueError("Outfit exceeds trip reuse limits")

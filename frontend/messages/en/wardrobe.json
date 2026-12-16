@@ -332,6 +332,7 @@
       "usualOccasion": "Usual occasion",
       "washHistory": "Wash history ({count})",
       "washIntervalHint": "Number of wears before this item needs washing. Leave blank for default.",
+      "manualWashHint": "This type uses manual washing.",
       "washStatus": "Wash Status",
       "wearHistory": "Wear History",
       "wears": "wears",

@@ -7,8 +7,11 @@
     "invalid": "End must be at least two hours after start"
   },
   "washing": {
+    "laundryMode": "Laundry mode for {type}",
+    "countWears": "Count wears",
+    "markManually": "I'll mark it",
     "title": "Washing",
-    "description": "Wears before washing",
+    "description": "Laundry modes and wear intervals",
     "never": "Never",
     "reset": "Reset",
     "empty": "Add clothes to set washing intervals.",

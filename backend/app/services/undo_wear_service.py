@@ -7,9 +7,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.item import ClothingItem, ItemHistory, WashHistory
 from app.models.learning import OutfitPerformance
 from app.models.outfit import Outfit, OutfitStatus
+from app.models.preference import UserPreference
 from app.models.user import User
 from app.services.wear_service import WearService
-from app.utils.washing import never_washed, replay_copy_wears
+from app.utils.washing import never_washed, rebuild_wash_state
 
 
 def undo_conflict(code: str, message: str, **details: object) -> HTTPException:
@@ -92,6 +93,9 @@ class UndoWearService:
         confirmed = set(washed_item_ids or [])
         if not confirmed.issubset(washed_ids):
             raise HTTPException(422, detail="Item has no wash since this wear")
+        laundry_modes = await self.db.scalar(
+            select(UserPreference.laundry_modes).where(UserPreference.user_id == user.id)
+        )
         for item in items:
             remaining = [
                 history
@@ -102,15 +106,14 @@ class UndoWearService:
             if item.last_worn_at == undone_date:
                 item.last_worn_at = max((history.worn_at for history in remaining), default=None)
             if item.id not in confirmed and not never_washed(item):
-                item.manually_needs_wash = item.manually_needs_wash or any(
-                    wash.manually_needed_wash for wash in later_washes[item.id]
-                )
-                for wash in later_washes[item.id]:
+                deleted_washes = later_washes[item.id]
+                restored_mark = any(bool(wash.manually_needed_wash) for wash in deleted_washes)
+                for wash in deleted_washes:
                     await self.db.delete(wash)
                 kept = [
                     wash
                     for wash in washes
-                    if wash.item_id == item.id and wash not in later_washes[item.id]
+                    if wash.item_id == item.id and wash not in deleted_washes
                 ]
                 latest = kept[0] if kept else None
                 item.last_washed_at = latest.washed_at if latest else None
@@ -123,7 +126,7 @@ class UndoWearService:
                         and history.worn_at >= latest.washed_at
                     )
                 )
-                replay_copy_wears(item, wears_left)
+                rebuild_wash_state(item, wears_left, laundry_modes, restored_mark)
         for history in target_rows:
             await self.db.delete(history)
         outfit.status = OutfitStatus.skipped

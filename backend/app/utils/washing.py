@@ -32,7 +32,32 @@ def wash_interval(item) -> int:
     return DEFAULT_WASH_INTERVALS.get((item.type or "").lower(), 3)
 
 
-def replay_copy_wears(item, wears: int) -> None:
+def manual_laundry_mode(item, laundry_modes: object) -> bool:
+    return isinstance(laundry_modes, dict) and laundry_modes.get(item.type) == "manual"
+
+
+def rebuild_wash_state(item, wears_left: int, laundry_modes: object, restored_mark: bool) -> None:
+    """Rebuild wash state after undo using the item's current laundry mode.
+
+    If no wash happened, restore any Put in the wash mark that a deleted wash cleared.
+    A deleted wash's flag cannot recover dirt from counted wears that the wash cleared.
+    After switching back to Count wears, undo replays the remaining wears under count rules.
+    """
+    if never_washed(item):
+        return
+    if manual_laundry_mode(item, laundry_modes):
+        item.wears_since_wash = wears_left
+        # An existing mark can coexist with clean copies added after the mark.
+        if restored_mark and not item.manually_needs_wash:
+            item.manually_needs_wash = True
+            item.needs_wash = True
+            item.clean_count = 0
+        return
+    item.manually_needs_wash = item.manually_needs_wash or restored_mark
+    _replay_copy_wears(item, wears_left)
+
+
+def _replay_copy_wears(item, wears: int) -> None:
     """Rebuild wash state from a wear count since the last wash, the way record_wears counts it."""
     interval = wash_interval(item)
     clean_count, wears_since_wash = item.quantity, 0

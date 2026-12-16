@@ -15,6 +15,7 @@ DEFAULT_PREFERENCES_RESPONSE = {
     "default_active_start_hour": 0,
     "default_active_end_hour": 21,
     "wash_intervals": {},
+    "laundry_modes": {},
     "wash_interval_defaults": DEFAULT_WASH_INTERVALS,
     "color_season": None,
     "standing_rules": [],

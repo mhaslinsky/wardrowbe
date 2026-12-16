@@ -19,6 +19,7 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.f
 
 beforeEach(() => {
   vi.mocked(api.get).mockImplementation(emptyApiGet)
+  vi.mocked(api.patch).mockReset().mockResolvedValue(baseItem)
 })
 
 function messages(locale: string, namespace: string) {
@@ -78,11 +79,22 @@ function rename(value: string) {
   fireEvent.change(screen.getByPlaceholderText('Item name'), { target: { value } })
 }
 
-beforeEach(() => {
-  vi.mocked(api.patch).mockReset().mockResolvedValue(baseItem)
-})
-
 describe('wash interval editing', () => {
+  it('hides manual-mode wash progress and disables the override without clearing it', async () => {
+    vi.mocked(api.get).mockImplementation(async (path) => (
+      path === '/users/me/preferences' ? { laundry_modes: { shirt: 'manual' } } : emptyApiGet(path)
+    ))
+    renderDialog({ ...baseItem, wash_interval: 2, wears_since_wash: 4 })
+    await waitFor(() => expect(screen.queryByRole('progressbar')).not.toBeInTheDocument())
+    expect(screen.queryByText('Wears since wash: 4/2')).not.toBeInTheDocument()
+    const input = startEditing()
+    expect(input).toBeDisabled()
+    expect(input).toHaveAccessibleDescription("This type uses manual washing.")
+    expect(input).toHaveValue(2)
+    rename('Renamed')
+    expect(await save()).not.toHaveProperty('wash_interval')
+  })
+
   it('clears an override and restores the default placeholder after reload', async () => {
     const { input } = await openEditor({ ...baseItem, wash_interval: 8, effective_wash_interval: 8 })
     fireEvent.change(input, { target: { value: '' } })

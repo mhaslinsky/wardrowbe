@@ -273,6 +273,9 @@ export function ItemDetailDialog({ item, open, onOpenChange }: ItemDetailDialogP
   const normalizedEditType = editForm.type.trim().toLowerCase();
   const isGlasses = normalizedItemType === 'glasses';
   const editIsGlasses = normalizedEditType === 'glasses';
+  const manualLaundry = preferences?.laundry_modes?.[item.type] === 'manual';
+  const editManualLaundry = preferences?.laundry_modes?.[editForm.type] === 'manual';
+  const manualWashHint = t('view.manualWashHint');
   const defaultWashInterval = preferences?.wash_intervals?.[editForm.type]
     ?? preferences?.wash_interval_defaults?.[editForm.type]
     ?? item.effective_wash_interval;
@@ -293,7 +296,9 @@ export function ItemDetailDialog({ item, open, onOpenChange }: ItemDetailDialogP
     }
     if (editForm.notes !== before.notes) data.notes = editForm.notes || undefined;
     if (editForm.favorite !== before.favorite) data.favorite = editForm.favorite;
-    if (editForm.wash_interval !== before.wash_interval) data.wash_interval = editForm.wash_interval;
+    if (!editManualLaundry && editForm.wash_interval !== before.wash_interval) {
+      data.wash_interval = editForm.wash_interval;
+    }
     const alwaysInPreview = editIsGlasses && editForm.always_in_preview;
     const alwaysInPreviewBefore = (base.type ?? '').trim().toLowerCase() === 'glasses' && before.always_in_preview;
     if (alwaysInPreview !== alwaysInPreviewBefore) data.always_in_preview = alwaysInPreview;
@@ -961,13 +966,15 @@ export function ItemDetailDialog({ item, open, onOpenChange }: ItemDetailDialogP
                       }}
                     />
                   </div>
-                  <div className="space-y-2">
+                  <div className="space-y-2" title={editManualLaundry ? manualWashHint : undefined}>
                     <Label htmlFor="item-wash-interval">{t('washInterval')} ({t('view.wears')})</Label>
                     <Input
                       id="item-wash-interval"
                       type="number"
                       min={1}
                       max={100}
+                      disabled={editManualLaundry}
+                      aria-describedby="item-wash-interval-hint"
                       value={editForm.wash_interval ?? ''}
                       onChange={(event) => setEditForm({
                         ...editForm,
@@ -978,8 +985,8 @@ export function ItemDetailDialog({ item, open, onOpenChange }: ItemDetailDialogP
                         count: defaultWashInterval === 999 ? t('view.never') : defaultWashInterval,
                       })}
                     />
-                    <p className="text-xs text-muted-foreground">
-                      {t('view.washIntervalHint')}
+                    <p id="item-wash-interval-hint" className={editManualLaundry ? 'sr-only' : 'text-xs text-muted-foreground'}>
+                      {editManualLaundry ? manualWashHint : t('view.washIntervalHint')}
                     </p>
                   </div></>}
                   <div className="flex items-center justify-between">
@@ -1006,11 +1013,11 @@ export function ItemDetailDialog({ item, open, onOpenChange }: ItemDetailDialogP
                     <Button
                       className="flex-1"
                       onClick={handleSave}
-                      disabled={updateItem.isPending || editForm.wash_interval_bad_input || (
+                      disabled={updateItem.isPending || (!editManualLaundry && (editForm.wash_interval_bad_input || (
                         editForm.wash_interval !== null &&
                         editForm.wash_interval !== item.wash_interval &&
                         (!Number.isInteger(editForm.wash_interval) || editForm.wash_interval < 1 || editForm.wash_interval > 100)
-                      )}
+                      )))}
                     >
                       {updateItem.isPending ? (
                         <Loader2 className="h-4 w-4 animate-spin mr-2" />
@@ -1107,7 +1114,7 @@ export function ItemDetailDialog({ item, open, onOpenChange }: ItemDetailDialogP
                     </div>
                     <div className="space-y-1.5">
                       <div className="flex justify-between text-xs text-muted-foreground">
-                        <span>{t('view.wearsSinceWash', { current: item.wears_since_wash, max: item.effective_wash_interval })}</span>
+                        {!manualLaundry && <span>{t('view.wearsSinceWash', { current: item.wears_since_wash, max: item.effective_wash_interval })}</span>}
                         {item.quantity > 1 && (
                           <span>{tw('cleanCount', { clean: item.clean_count, total: item.quantity })}</span>
                         )}
@@ -1115,10 +1122,12 @@ export function ItemDetailDialog({ item, open, onOpenChange }: ItemDetailDialogP
                           <span className="text-amber-500 font-medium">{t('view.needsWashing')}</span>
                         )}
                       </div>
-                      <Progress
-                        value={Math.min((item.wears_since_wash / item.effective_wash_interval) * 100, 100)}
-                        className={`h-2 ${item.needs_wash ? '[&>div]:bg-amber-500' : ''}`}
-                      />
+                      {!manualLaundry && (
+                        <Progress
+                          value={Math.min((item.wears_since_wash / item.effective_wash_interval) * 100, 100)}
+                          className={`h-2 ${item.needs_wash ? '[&>div]:bg-amber-500' : ''}`}
+                        />
+                      )}
                       {item.last_washed_at && (
                         <p className="text-xs text-muted-foreground">
                           {t('view.lastWashed', { date: formatDate(item.last_washed_at, locale) })}

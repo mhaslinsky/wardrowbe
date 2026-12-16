@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { WashingSettings } from '@/components/washing-settings';
 
@@ -10,37 +10,59 @@ vi.mock('@/lib/hooks/use-translated-constants', () => ({
   useTypeLabel: () => (type: string) => type === 'socks' ? 'Socks' : 'Shirt',
 }));
 const change = vi.fn();
+const changeMode = vi.fn();
 const defaults = { socks: 1, shirt: 3 };
+const modeProps = { modes: {}, onModeChange: changeMode };
 
 beforeEach(() => {
   change.mockClear();
+  changeMode.mockClear();
   state.types = [{ type: 'socks', count: 2 }];
 });
 
 it('shows only owned types and their current setting', () => {
-  render(<WashingSettings values={{ socks: 2 }} defaults={defaults} onChange={change} />);
+  render(<WashingSettings {...modeProps} values={{ socks: 2 }} defaults={defaults} onChange={change} />);
   expect(screen.getByRole('combobox', { name: 'Socks' })).toHaveValue('2');
   expect(screen.queryByRole('combobox', { name: 'Shirt' })).not.toBeInTheDocument();
 });
 
 it('offers 1 to 30 wears and Never', () => {
-  render(<WashingSettings values={{}} defaults={defaults} onChange={change} />);
+  render(<WashingSettings {...modeProps} values={{}} defaults={defaults} onChange={change} />);
   const select = screen.getByRole('combobox', { name: 'Socks' });
   expect(select).toHaveValue('1');
-  expect(screen.getAllByRole('option')).toHaveLength(31);
+  expect(within(select).getAllByRole('option')).toHaveLength(31);
   fireEvent.change(select, { target: { value: '999' } });
   expect(change).toHaveBeenCalledWith({ socks: 999 });
 });
 
 it('resets a type without removing another type setting', () => {
-  render(<WashingSettings values={{ socks: 2, shirt: 5 }} defaults={defaults} onChange={change} />);
+  render(<WashingSettings {...modeProps} values={{ socks: 2, shirt: 5 }} defaults={defaults} onChange={change} />);
   fireEvent.click(screen.getByRole('button', { name: 'washing.reset' }));
   expect(change).toHaveBeenCalledWith({ shirt: 5 });
 });
 
+it('defaults to Count wears and preserves other types when changing a mode', () => {
+  render(<WashingSettings {...modeProps} modes={{ shirt: 'manual' }} values={{}} defaults={defaults} onChange={change} />);
+  const mode = screen.getByRole('combobox', { name: 'washing.laundryMode' });
+  expect(mode).toHaveValue('count');
+  fireEvent.change(mode, { target: { value: 'manual' } });
+  expect(changeMode).toHaveBeenCalledWith({ socks: 'manual', shirt: 'manual' });
+  expect(change).not.toHaveBeenCalled();
+});
+
+it('disables interval controls for manual types and allows switching back', () => {
+  render(<WashingSettings {...modeProps} modes={{ socks: 'manual' }} values={{ socks: 2 }} defaults={defaults} onChange={change} />);
+  const mode = screen.getByRole('combobox', { name: 'washing.laundryMode' });
+  expect(mode).toHaveValue('manual');
+  expect(screen.getByRole('combobox', { name: 'Socks' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'washing.reset' })).toBeDisabled();
+  fireEvent.change(mode, { target: { value: 'count' } });
+  expect(changeMode).toHaveBeenCalledWith({ socks: 'count' });
+});
+
 it.each([{ types: [] }, { types: [{ type: 'unknown', count: 1 }] }])('shows an empty state without supported owned types: %j', ({ types }) => {
   state.types = types;
-  render(<WashingSettings values={{}} defaults={defaults} onChange={change} />);
+  render(<WashingSettings {...modeProps} values={{}} defaults={defaults} onChange={change} />);
   expect(screen.getByText('washing.empty')).toBeInTheDocument();
   expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
 });
