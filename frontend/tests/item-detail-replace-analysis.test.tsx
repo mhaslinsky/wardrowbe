@@ -65,6 +65,7 @@ describe('re-analyse and replace', () => {
     vi.mocked(api.post).mockReset()
     vi.mocked(api.post).mockResolvedValue({ status: 'queued', job_id: 'j1' })
     vi.mocked(toast.info).mockClear()
+    vi.mocked(toast.error).mockClear()
   })
 
   it('asks before replacing and explains what is kept', () => {
@@ -118,6 +119,34 @@ describe('re-analyse and replace', () => {
     fireEvent.click(screen.getByRole('button', { name: itemDetail.replaceAnalysis.confirm }))
 
     await waitFor(() => expect(toast.info).toHaveBeenCalledWith(itemDetail.replaceAnalysis.alreadyQueued))
+  })
+
+  it.each([
+    ['plain', () => fireEvent.click(screen.getByTitle(itemDetail.titles.reanalyzeWithAI))],
+    [
+      'replace',
+      () => {
+        fireEvent.click(replaceButton())
+        fireEvent.click(screen.getByRole('button', { name: itemDetail.replaceAnalysis.confirm }))
+      },
+    ],
+  ])('tells the user when AI analysis is turned off (%s)', async (_mode, reanalyse) => {
+    vi.mocked(api.post).mockResolvedValue({ status: 'deferred', reason: 'vision disabled' })
+    renderDialog()
+    reanalyse()
+
+    await waitFor(() => expect(toast.info).toHaveBeenCalledWith(itemDetail.actions.reanalyzeOff))
+  })
+
+  it('shows an error when the server refuses, for example an item archived in another tab', async () => {
+    vi.mocked(api.post).mockRejectedValue(new Error('Item is archived'))
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {})
+    renderDialog()
+    fireEvent.click(replaceButton())
+    fireEvent.click(screen.getByRole('button', { name: itemDetail.replaceAnalysis.confirm }))
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(itemDetail.actions.reanalyzeError))
+    quiet.mockRestore()
   })
 
   it('is disabled while the item is being analysed', () => {

@@ -240,6 +240,8 @@
       "markWashed": "洗濯済みにする",
       "originalRestoreError": "元の画像の復元に失敗しました",
       "originalRestored": "元の画像を復元しました",
+      "reanalyzeError": "アイテムの再分析に失敗しました",
+      "reanalyzeOff": "AI分析はオフになっています",
       "saveError": "アイテムの保存に失敗しました",
       "washError": "洗濯済みマークに失敗しました",
       "logWear": "着用を記録",
@@ -261,7 +263,7 @@
     "primaryColor": "メインカラー",
     "quantity": "数量",
     "replaceAnalysis": {
-      "alreadyQueued": "このアイテムはすでに分析中のため、何も置き換えられませんでした。完了後にもう一度お試しください。",
+      "alreadyQueued": "すでに分析中です",
       "confirm": "再分析して置き換える",
       "description": "AIが写真をもう一度分析し、以前の推測を置き換えます。自分で編集したタグは保持されます。古いバージョンで行った編集の一部は記録されていないため、置き換えられる場合があります。",
       "title": "AIタグを再分析して置き換えますか？"
