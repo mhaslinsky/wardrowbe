@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import get_settings
 from app.database import get_db
 from app.main import app
+from app.models.considering import ItemPurchase
 from app.models.item import ClothingItem, ItemStatus
 from app.models.preference import UserPreference
 from app.models.user import User
@@ -794,3 +795,95 @@ class TestArchivedWhileAnalysing:
         [done] = [i for i in await _all_items(db_session, test_user) if i.id == item_id]
         assert done.status == ItemStatus.archived
         assert done.primary_color != "blue"
+
+
+def _stored_files(user_id) -> set[str]:
+    folder = ImageService().storage_path / str(user_id)
+    return {path.name for path in folder.iterdir()} if folder.exists() else set()
+
+
+class TestSplitInTheFork:
+    @pytest.mark.asyncio
+    async def test_two_garments_become_two_items_with_their_own_files_and_the_source_files_stay(
+        self, client: AsyncClient, db_session: AsyncSession, test_user, auth_headers
+    ):
+        source = await _make_item(db_session, test_user)
+        source_files = [source.image_path, source.medium_path, source.thumbnail_path]
+
+        with patch("app.api.split.settings", _vision(False)):
+            response = await client.post(
+                f"/api/v1/items/{source.id}/split", json={"boxes": BOXES}, headers=auth_headers
+            )
+
+        assert response.status_code == 201, response.text
+        by_id = {str(item.id): item for item in await _all_items(db_session, test_user)}
+        new_items = [by_id[item_id] for item_id in response.json()["item_ids"]]
+        assert len(new_items) == 2
+        new_files = [
+            path
+            for item in new_items
+            for path in (item.image_path, item.medium_path, item.thumbnail_path)
+        ]
+        assert len(set(new_files)) == 6
+        assert not set(new_files) & set(source_files)
+        service = ImageService()
+        assert all((service.storage_path / path).exists() for path in new_files + source_files)
+        assert by_id[str(source.id)].image_path == source_files[0]
+
+    @pytest.mark.asyncio
+    async def test_detecting_one_garment_leaves_the_item_unchanged(
+        self, client: AsyncClient, db_session: AsyncSession, test_user, auth_headers
+    ):
+        item = await _make_item(db_session, test_user)
+        user_id, item_id, image_path = test_user.id, item.id, item.image_path
+        files_before = _stored_files(user_id)
+
+        with _detects([DetectedGarment("shirt", ["blue"], 0.1, 0.1, 0.8, 0.8)]):
+            response = await client.post(
+                f"/api/v1/items/{item_id}/detect-garments", headers=auth_headers
+            )
+
+        assert response.status_code == 200
+        assert len(response.json()["garments"]) == 1
+        [unchanged] = await _all_items(db_session, user_id)
+        assert unchanged.status == ItemStatus.ready and not unchanged.is_archived
+        assert unchanged.image_path == image_path
+        assert _stored_files(user_id) == files_before
+
+    @pytest.mark.asyncio
+    async def test_a_split_obeys_the_bulk_upload_cap(
+        self, client: AsyncClient, db_session: AsyncSession, test_user, auth_headers
+    ):
+        source = await _make_item(db_session, test_user)
+        user_id = test_user.id
+        files_before = _stored_files(user_id)
+
+        with (
+            patch("app.api.split.settings", _vision(False)),
+            patch("app.api.split.get_settings", return_value=MagicMock(max_bulk_upload_count=1)),
+        ):
+            response = await client.post(
+                f"/api/v1/items/{source.id}/split", json={"boxes": BOXES}, headers=auth_headers
+            )
+
+        assert response.status_code == 400
+        assert response.json()["detail"] == "Maximum 1 images per bulk upload"
+        assert len(await _all_items(db_session, user_id)) == 1
+        assert _stored_files(user_id) == files_before
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("state", ["considering", "passed"])
+    async def test_an_item_that_is_not_owned_cannot_be_split(
+        self, client: AsyncClient, db_session: AsyncSession, test_user, auth_headers, state
+    ):
+        source = await _make_item(db_session, test_user)
+        db_session.add(ItemPurchase(item_id=source.id, state=state))
+        await db_session.commit()
+
+        with patch("app.api.split.settings", _vision(False)):
+            response = await client.post(
+                f"/api/v1/items/{source.id}/split", json={"boxes": BOXES}, headers=auth_headers
+            )
+
+        assert response.status_code == 404
+        assert len(await _all_items(db_session, test_user)) == 1

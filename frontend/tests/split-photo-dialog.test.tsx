@@ -158,6 +158,19 @@ describe('SplitPhotoDialog', () => {
     expect(parseFloat(box.style.height)).toBeCloseTo(40)
   })
 
+  it('creates nothing when the split is cancelled', async () => {
+    vi.mocked(api.post).mockResolvedValueOnce({ garments: [garment(0.1, 0.1), garment(0.5, 0.5, 'jeans')] })
+    const { onClose, onDone } = renderDialog()
+    await screen.findByTestId('split-box-2')
+
+    fireEvent.click(screen.getByRole('button', { name: 'cancel' }))
+
+    expect(onClose).toHaveBeenCalled()
+    expect(onDone).not.toHaveBeenCalled()
+    expect(api.post).toHaveBeenCalledTimes(1)
+    expect(api.post).toHaveBeenCalledWith('/items/item-1/detect-garments')
+  })
+
   it('creates the items from the boxes as they are now, then closes', async () => {
     vi.mocked(api.post)
       .mockResolvedValueOnce({ garments: [garment(0.1, 0.1), garment(0.5, 0.5)] })
