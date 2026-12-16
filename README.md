@@ -419,7 +419,7 @@ BG_REMOVAL_URL=http://withoutbg:5000
 BG_REMOVAL_API_KEY=          # optional
 ```
 
-If neither is configured, the remove-background button returns a 501 with setup instructions.
+If the provider is not configured, the background removal job fails and the item shows an error.
 
 </details>
 
