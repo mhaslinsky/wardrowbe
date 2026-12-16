@@ -61,7 +61,9 @@ You can select several wardrobe items for bulk actions, including redraw. The co
 
 Choose **Glasses** as the item type to clear its wash status and keep it out of outfit suggestions and laundry. For glasses you own, turn on **Always wear in previews** in the item editor to include them in every outfit preview.
 
-Long bottoms have their own types: **Chinos**, **Trousers** (slacks and dress pants), **Joggers**, **Sweatpants**, and **Jeans**. Use **Pants** for anything else, such as cargo pants or leggings. An outfit gets only one bottom. When an item has no formality set, suggestions treat trousers as dressier than chinos and joggers and sweatpants as very casual. New uploads are tagged with these types; change older items with **Edit item**.
+Long bottoms have their own types: **Chinos**, **Trousers** (slacks and dress pants), **Joggers**, **Sweatpants**, and **Jeans**. Use **Pants** for anything else, such as cargo pants. **Leggings** and **Overalls** are bottoms too, and overalls go over a top. An outfit gets only one bottom. When an item has no formality set, suggestions treat trousers as dressier than chinos and joggers and sweatpants as very casual. New uploads are tagged with these types; change older items with **Edit item**.
+
+**Camisole**, **Bodysuit**, and **Sweatshirt** are tops, and an outfit gets only one of them or another top. **Heels** and **Flats** are footwear, **Poncho** is an outer layer for rain, and **Watch** is an accessory. Items you already own keep their type: a watch band saved as **Accessories** stays that way until you change it in **Edit item**.
 
 Choose **Robe** for loungewear. Robes stay out of outfit suggestions, pairings, and buying-check outfit ideas. You can add them to a manual outfit and its preview. The default wash interval is three wears, adjustable in **Settings**.
 
