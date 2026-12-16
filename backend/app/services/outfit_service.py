@@ -385,7 +385,11 @@ class OutfitService:
                 selectinload(Outfit.feedback),
                 selectinload(Outfit.family_ratings).selectinload(FamilyOutfitRating.user),
             )
-            .order_by(Outfit.created_at.desc(), Outfit.id.asc())
+        )
+        if filters.cloned_from_outfit_id is not None and filters.worn is True:
+            query = query.join(Outfit.feedback).order_by(UserFeedback.worn_at.desc())
+        query = (
+            query.order_by(Outfit.created_at.desc(), Outfit.id.asc())
             .offset((page - 1) * page_size)
             .limit(page_size)
         )

@@ -27,6 +27,7 @@ async def seed(db_session, user_id, entries):
         parent = values.pop("parent", None)
         items = values.pop("items", [0, 1])
         worn = values.pop("worn", False)
+        worn_at = values.pop("worn_at", date(2026, 10, 20))
         outfit = Outfit(
             id=uuid4(),
             user_id=user_id,
@@ -44,9 +45,7 @@ async def seed(db_session, user_id, entries):
         db_session.add(outfit)
         await db_session.flush()
         if worn:
-            db_session.add(
-                UserFeedback(outfit_id=outfit.id, worn_at=date(2026, 10, 20), actually_worn=True)
-            )
+            db_session.add(UserFeedback(outfit_id=outfit.id, worn_at=worn_at, actually_worn=True))
         db_session.add_all(
             [
                 OutfitItem(outfit_id=outfit.id, item_id=garments[item_index].id, position=position)
@@ -61,6 +60,30 @@ async def listed(client, auth_headers, **params):
     response = await client.get("/api/v1/outfits", headers=auth_headers, params=params)
     assert response.status_code == 200, response.text
     return response.json()
+
+
+async def test_worn_template_copies_are_paginated_by_wear_date(
+    client, db_session, test_user, auth_headers
+):
+    ids = await seed(
+        db_session,
+        test_user.id,
+        [
+            ("template", {"scheduled_for": None}),
+            ("latest", {"parent": "template", "worn": True, "worn_at": date(2026, 10, 22)}),
+            ("backdated", {"parent": "template", "worn": True, "worn_at": date(2026, 10, 19)}),
+            ("unworn", {"parent": "template"}),
+        ],
+    )
+    filters = {"cloned_from_outfit_id": ids["template"], "worn": True, "page_size": 1}
+    first = await listed(client, auth_headers, **filters)
+    second = await listed(client, auth_headers, page=2, **filters)
+
+    assert first["total"] == 2
+    assert first["has_more"]
+    assert first["outfits"][0]["id"] == ids["latest"]
+    assert second["outfits"][0]["id"] == ids["backdated"]
+    assert not second["has_more"]
 
 
 async def assert_partition(client, auth_headers, grouped, **filters):
