@@ -33,7 +33,7 @@ Search by name, filter by clothing type or favorites, and change the sort order 
 
 Open an item, choose **Edit item**, correct its details, then save. Add useful fit information to **Notes**, such as “roomy through the waist” or “sleeves run short.” Correcting an incorrect type or color improves future suggestions and previews.
 
-Under **AI tags** in **Edit item**, you can fix the pattern, material, formality, fit, styles, and seasons the AI picked. You can also add or change a **Secondary color** and **Tertiary color** after the primary color. Changing the primary color keeps the other colors in order behind it. Your changes stay if the item is analyzed again. If a tag value isn't on the list, saving shows an error. Pick the value again and save.
+Under **AI tags** in **Edit item**, you can fix the pattern, material, formality, fit, styles, and seasons the AI picked. You can also add or change a **Secondary color** and **Tertiary color** after the primary color. Changing the primary color keeps the other colors in order behind it. Your changes stay if the item is analyzed again. Changing the type clears a subtype that belongs to another type. A tag value from before the current list is kept when you save, but a new value not on the list shows an error. Pick the value again and save.
 
 For previews to read a garment size, put it on a separate line in Notes as `Size: M` (using the actual size).
 
