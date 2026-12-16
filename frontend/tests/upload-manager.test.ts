@@ -247,11 +247,14 @@ describe('startDrain', () => {
     await manager.startDrain()
 
     const rewrites = put.mock.calls
-      .map((call, i) => ({ record: call[0] as { status?: string }, order: put.mock.invocationCallOrder[i] }))
+      .map((call, callIndex) => ({
+        record: call[0] as { status?: string },
+        order: put.mock.invocationCallOrder[callIndex],
+      }))
       .filter(({ record }) => record.status === 'uploading')
     expect(rewrites).toHaveLength(2)
     const queuedReads = read.mock.invocationCallOrder.filter(
-      (order) => order < Math.min(...rewrites.map((r) => r.order))
+      (order) => order < Math.min(...rewrites.map((rewrite) => rewrite.order))
     )
     expect(queuedReads).toHaveLength(2)
     expect(sent).toEqual({ 'a.jpg': 'abcd', 'b.jpg': 'efgh' })
