@@ -12,7 +12,9 @@ Each port cherry-picks the upstream merge commit onto `deploy/home`, resolves co
 - [ ] 1.6 Port upstream #394: show the whole item photo instead of cropping tall garments
 - [ ] 1.7 Port upstream #384: list the outfits and pairings that use an item
 - [ ] 1.8 Port upstream #346: export the wardrobe as an AI assistant skill or a catalogue
-- [ ] 1.9 Rule keep, adapt or skip on the overlapping upstream changes: new clothing types, "don't suggest in outfits", layering (spike, no PR)
+- [x] 1.9 Rule keep, adapt or skip on the overlapping upstream changes: new clothing types, "don't suggest in outfits", layering (spike, no PR)
+  Ruled Dec 16 by Mike: take the new clothing types (task 1.10), skip "don't suggest in outfits" and the layering changes.
+- [ ] 1.10 Port upstream's new clothing types: leggings, camisole, bodysuit, sweatshirt, heels, flats, overalls, poncho, watch
 
 ## 2. Ship on today's model
 
@@ -58,10 +60,11 @@ Rewrite PRs merge to `deploy/home`; CT107 is not redeployed until task 3.17.
     { "task": "1.7", "ticket": "PER-1063", "noPr": null, "dependsOn": [], "complexity": "standard", "gate": "mutation" },
     { "task": "1.8", "ticket": "PER-1064", "noPr": null, "dependsOn": [], "complexity": "standard", "gate": "mutation" },
     { "task": "1.9", "ticket": "PER-1066", "noPr": "SPIKE", "dependsOn": [], "complexity": "judgment", "gate": "none" },
+    { "task": "1.10", "ticket": "PER-1088", "noPr": null, "dependsOn": ["1.9"], "complexity": "standard", "gate": "mutation" },
     { "task": "2.1", "ticket": "PER-1058", "noPr": null, "dependsOn": [], "complexity": "standard", "gate": "mutation" },
     { "task": "2.2", "ticket": "PER-1056", "noPr": null, "dependsOn": [], "complexity": "standard", "gate": "mutation" },
     { "task": "3.1", "ticket": "PER-1069", "noPr": "OPS", "dependsOn": [], "complexity": "standard", "gate": "none" },
-    { "task": "3.2", "ticket": "PER-1070", "noPr": null, "dependsOn": ["1.2", "1.3", "1.5", "1.6", "1.7", "1.8", "1.9", "2.1"], "complexity": "judgment", "gate": "mutation" },
+    { "task": "3.2", "ticket": "PER-1070", "noPr": null, "dependsOn": ["1.2", "1.3", "1.5", "1.6", "1.7", "1.8", "1.10", "2.1"], "complexity": "judgment", "gate": "mutation" },
     { "task": "3.3", "ticket": "PER-1071", "noPr": null, "dependsOn": ["3.2", "2.2"], "complexity": "standard", "gate": "mutation" },
     { "task": "3.4", "ticket": "PER-1072", "noPr": null, "dependsOn": ["3.2"], "complexity": "judgment", "gate": "mutation" },
     { "task": "3.5", "ticket": "PER-1073", "noPr": null, "dependsOn": ["3.3"], "complexity": "standard", "gate": "mutation" },
