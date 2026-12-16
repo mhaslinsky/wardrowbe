@@ -37,7 +37,7 @@ Open an item, choose **Edit item**, correct its details, then save. Add useful f
 
 Under **AI tags** in **Edit item**, you can fix the pattern, material, formality, fit, styles, and seasons the AI picked. You can also add or change a **Secondary color** and **Tertiary color** after the primary color. Changing the primary color keeps the other colors in order behind it. Your changes stay if the item is analyzed again. Changing the type clears a subtype that belongs to another type. A tag value from before the current list is kept when you save, but a new value not on the list shows an error. Pick the value again and save.
 
-**Re-analyze with AI** in the item dialog only fills empty tags. To let the AI redo its earlier guesses (for example, after a better photo), choose **Re-analyze and replace AI tags** and confirm with **Re-analyze and replace**. Tags you edited yourself are kept; edits made before Wardrowbe recorded them can be replaced. Archived items can't be analyzed again.
+**Re-analyze with AI** in the item dialog only fills empty tags. To let the AI redo its earlier guesses (for example, after adding a better photo), choose **Re-analyze and replace AI tags** and confirm with **Re-analyze and replace**. Tags you edited yourself are kept, as are the type and primary color you picked when adding the item. Edits and picks made before Wardrowbe began recording them can still be replaced. If AI analysis is disabled, a message says **AI analysis is turned off** and nothing changes. Archived items can't be analyzed again.
 
 For previews to read a garment size, put it on a separate line in Notes as `Size: M` (using the actual size).
 
