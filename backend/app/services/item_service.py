@@ -39,6 +39,7 @@ class ImageJobClaim:
     prior_kind: str | None
     final_status: ItemStatus
 
+
 # Values the AI fills in that can also be changed on the item itself rather than inside tags.
 _EDITABLE_ITEM_FIELDS = ("type", "subtype", "primary_color", "colors")
 
