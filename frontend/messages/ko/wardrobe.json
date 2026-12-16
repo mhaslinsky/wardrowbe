@@ -240,6 +240,8 @@
       "markWashed": "세탁 완료 표시",
       "originalRestoreError": "원본 이미지 복원 실패",
       "originalRestored": "원본 이미지가 복원되었어요",
+      "reanalyzeError": "아이템 재분석 실패",
+      "reanalyzeOff": "AI 분석이 꺼져 있어요",
       "saveError": "아이템 저장 실패",
       "washError": "세탁 완료 표시 실패",
       "logWear": "착용 기록",
@@ -260,6 +262,12 @@
     },
     "primaryColor": "메인 색상",
     "quantity": "수량",
+    "replaceAnalysis": {
+      "alreadyQueued": "이미 분석 중이에요",
+      "confirm": "다시 분석하고 바꾸기",
+      "description": "AI가 사진을 다시 살펴보고 이전 추측을 바꿔요. 직접 수정한 태그는 그대로 유지돼요. 이전 버전에서 수정한 내용 중 일부는 기록되지 않아서 바뀔 수 있어요.",
+      "title": "AI 태그를 다시 분석해서 바꿀까요?"
+    },
     "subtype": "세부 유형",
     "tagsEditor": {
       "fit": "핏",
@@ -279,6 +287,7 @@
       "analysisInProgress": "분석 진행 중...",
       "deleteImage": "이미지 삭제",
       "findMatchingOutfits": "어울리는 코디 찾기",
+      "reanalyzeAndReplace": "AI 태그 다시 분석하고 바꾸기",
       "reanalyzeWithAI": "AI로 재분석",
       "removeBackground": "배경 제거",
       "replaceImage": "이미지 교체",

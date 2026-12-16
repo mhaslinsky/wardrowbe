@@ -278,6 +278,16 @@ class ItemService:
         tags = {}
         if item_data.tags:
             tags = item_data.tags.model_dump(exclude_none=True)
+        # What the person picked at upload is theirs, so Re-analyze and replace keeps it.
+        chosen = [
+            field
+            for field in ("type", "subtype", "primary_color")
+            if getattr(item_data, field) not in (None, "", "unknown")
+        ]
+        if chosen:
+            tags["user_edited_keys"] = list(
+                dict.fromkeys([*tags.get("user_edited_keys", []), *chosen])
+            )
 
         # Create item
         item = ClothingItem(

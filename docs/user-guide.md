@@ -37,6 +37,8 @@ Open an item, choose **Edit item**, correct its details, then save. Add useful f
 
 Under **AI tags** in **Edit item**, you can fix the pattern, material, formality, fit, styles, and seasons the AI picked. You can also add or change a **Secondary color** and **Tertiary color** after the primary color. Changing the primary color keeps the other colors in order behind it. Your changes stay if the item is analyzed again. Changing the type clears a subtype that belongs to another type. A tag value from before the current list is kept when you save, but a new value not on the list shows an error. Pick the value again and save.
 
+**Re-analyze with AI** in the item dialog only fills empty tags. To let the AI redo its earlier guesses (for example, after adding a better photo), choose **Re-analyze and replace AI tags** and confirm with **Re-analyze and replace**. Tags you edited yourself are kept, as are the type and primary color you picked when adding the item. Edits and picks made before Wardrowbe began recording them can still be replaced. If AI analysis is disabled, a message says **AI analysis is turned off** and nothing changes. Archived items can't be analyzed again.
+
 For previews to read a garment size, put it on a separate line in Notes as `Size: M` (using the actual size).
 
 If you own several identical copies of a piece, such as three pairs of the same socks, set **Quantity** (1 to 99) in **Edit item** and keep one wardrobe item for all of them. The wardrobe card and the item dialog then show how many copies are clean (for example, **2 of 3 clean**). Raising the quantity adds clean copies, and lowering it never leaves more clean copies than you own. Glasses have no quantity. See [laundry](#keep-laundry-up-to-date) for how copies are counted.
