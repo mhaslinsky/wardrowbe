@@ -117,6 +117,8 @@ export function OutfitCard({ outfit, onClick, selectMode, selected, onSelect, hi
   const gridColumns = Math.min(cellCount, besidePicture ? (cellCount > 6 ? 3 : 2) : 4);
   const gridRows = Math.ceil(cellCount / gridColumns);
   const tileClass = cn('relative rounded overflow-hidden bg-background', besidePicture && 'aspect-square');
+  // Three-across tiles on a narrow card are too small for the word, so the badge becomes a dot.
+  const compactWashMark = besidePicture && gridColumns > 2;
 
   const handleCheckboxClick = (event: React.MouseEvent) => {
     event.stopPropagation();
@@ -172,7 +174,10 @@ export function OutfitCard({ outfit, onClick, selectMode, selected, onSelect, hi
                       </span>
                     </div>
                   )}
-                  {!hideWashWarnings && item.needs_wash && (
+                  {!hideWashWarnings && item.needs_wash && compactWashMark && (
+                    <span role="img" aria-label={t('wash')} title={t('wash')} data-wash-mark="dot" className="absolute bottom-1 left-1 size-2 rounded-full bg-primary ring-1 ring-background" />
+                  )}
+                  {!hideWashWarnings && item.needs_wash && !compactWashMark && (
                     <Badge className="absolute bottom-1 left-1 whitespace-nowrap px-1 text-[10px]">
                       <span className="[@container(min-width:480px)]:hidden">{t('wash')}</span>
                       <span className="hidden [@container(min-width:480px)]:inline">{t('inTheWash')}</span>

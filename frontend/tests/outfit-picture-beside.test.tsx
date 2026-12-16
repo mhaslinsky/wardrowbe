@@ -39,7 +39,7 @@ describe('outfit picture beside the pieces', () => {
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
   });
 
-  it.each([[1, 1], [2, 2], [5, 2], [6, 2], [8, 3], [9, 3]])('keeps %i card pieces as square tiles at the top, %i across, beside the picture', (count, columns) => {
+  it.each([[1, 1], [2, 2], [5, 2], [6, 2], [7, 3], [8, 3], [9, 3]])('keeps %i card pieces as square tiles at the top, %i across, beside the picture', (count, columns) => {
     const { container } = render(<OutfitCard outfit={outfit(count, picture)} />);
     const layout = container.querySelector('[data-layout="picture-beside"]')!;
     const grid = layout.querySelector<HTMLElement>('.grid')!;
@@ -50,6 +50,31 @@ describe('outfit picture beside the pieces', () => {
     for (const tile of Array.from(grid.children)) expect(tile).toHaveClass('aspect-square');
     expect(layout.lastElementChild).toContainElement(screen.getByAltText('Look'));
     expect(grid).not.toContainElement(screen.getByAltText('Look'));
+  });
+
+  it.each([[6, 'badge'], [7, 'dot']])('marks a piece in the wash on a %i-piece card beside a picture with a %s', (count, mark) => {
+    const dirty = outfit(count, picture);
+    dirty.items[0] = { ...dirty.items[0], needs_wash: true } as Outfit['items'][number];
+    const { container } = render(<OutfitCard outfit={dirty} />);
+    const tile = container.querySelector('.grid')!.children[0];
+    const dot = tile.querySelector('[data-wash-mark="dot"]');
+    if (mark === 'dot') {
+      expect(dot).toHaveAttribute('aria-label', 'wash');
+      expect(tile).not.toHaveTextContent('wash');
+    } else {
+      expect(dot).toBeNull();
+      expect(tile).toHaveTextContent('wash');
+    }
+    expect(screen.getByText('piecesInWash')).toBeInTheDocument();
+  });
+
+  it('shows the word badge on a 7-piece card with no picture', () => {
+    const dirty = outfit(7, null);
+    dirty.items[0] = { ...dirty.items[0], needs_wash: true } as Outfit['items'][number];
+    const { container } = render(<OutfitCard outfit={dirty} />);
+    const tile = container.querySelector('.grid')!.children[0];
+    expect(tile.querySelector('[data-wash-mark="dot"]')).toBeNull();
+    expect(tile).toHaveTextContent('wash');
   });
 
   it('keeps card pieces four across with no picture', () => {
