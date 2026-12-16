@@ -212,7 +212,7 @@ export function ItemDetailDialog({ item, open, onOpenChange }: ItemDetailDialogP
     if (!removal.running) return;
     removalStartedFor.current = null;
     invalidatePrimaryImageQueries(queryClient, itemId);
-    setImageKey((k) => k + 1);
+    setImageKey((key) => key + 1);
     if (itemStatus === 'error' && itemKind === 'background_removal') {
       toast.error(t('actions.backgroundRemoveError'));
     }

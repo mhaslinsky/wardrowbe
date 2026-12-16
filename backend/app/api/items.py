@@ -951,8 +951,8 @@ async def _queue_image_jobs(
     redis = None
     try:
         redis = await create_pool(get_redis_settings())
-    except Exception as e:
-        logger.error(f"Failed to connect to Redis for bulk {job_name}: {e}")
+    except Exception as error:
+        logger.error(f"Failed to connect to Redis for bulk {job_name}: {error}")
         for item_id, claim in claims:
             await item_service.release_image_job_claim(item_id, claim)
         await db.commit()
@@ -975,8 +975,8 @@ async def _queue_image_jobs(
                 if job is None:
                     raise RuntimeError("enqueue_job returned None")
                 outcome.queued += 1
-            except Exception as e:
-                logger.error(f"Failed to queue {job_name} for {item_id}: {e}")
+            except Exception as error:
+                logger.error(f"Failed to queue {job_name} for {item_id}: {error}")
                 outcome.errors.append(f"Failed to queue {label} for item {item_id}")
                 await item_service.release_image_job_claim(item_id, claim)
                 outcome.failed += 1
@@ -1922,8 +1922,8 @@ async def remove_item_background(
         )
         if job is None:
             raise RuntimeError("enqueue_job returned None")
-    except Exception as e:
-        logger.error(f"Failed to queue background removal for {item.id}: {e}")
+    except Exception as error:
+        logger.error(f"Failed to queue background removal for {item.id}: {error}")
         await item_service.release_image_job_claim(item.id, claim)
         await db.commit()
         raise HTTPException(

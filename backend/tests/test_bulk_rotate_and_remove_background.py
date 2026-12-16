@@ -553,7 +553,7 @@ BULK_ACTIONS = [
 def _bulk_redis(enqueue_result=True) -> AsyncMock:
     redis = AsyncMock()
     if enqueue_result:
-        redis.enqueue_job.side_effect = lambda *a, **kw: MagicMock(job_id=kw["_job_id"])
+        redis.enqueue_job.side_effect = lambda *args, **kwargs: MagicMock(job_id=kwargs["_job_id"])
     else:
         redis.enqueue_job.return_value = None
     return redis

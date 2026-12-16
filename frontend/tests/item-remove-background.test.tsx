@@ -122,7 +122,9 @@ describe('useItem', () => {
     client.setQueryData<Item>(queryKeys.item('i1'), { ...item, status })
     renderHook(() => useItem('i1'), { wrapper: wrapperFor(client) })
     const query = client.getQueryCache().find({ queryKey: queryKeys.item('i1') })!
-    const options = query.options as { refetchInterval?: (q: typeof query) => number | false }
+    const options = query.options as {
+      refetchInterval?: (current: typeof query) => number | false
+    }
     return options.refetchInterval?.(query)
   }
 

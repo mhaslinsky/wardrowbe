@@ -98,10 +98,10 @@ async def run_image_job(
                     item.processing_kind = None
                     item.ai_started_at = None
                     item.ai_job_id = None
-        except Exception as e:
-            logger.error(f"{label} failed for item {item_id}: {e}")
+        except Exception as error:
+            logger.error(f"{label} failed for item {item_id}: {error}")
             await _fail(db, item_uuid, job_id)
-            return {"status": "error", "error": str(e)}
+            return {"status": "error", "error": str(error)}
         return {"status": "success", "item_id": item_id}
     finally:
         await db.close()
