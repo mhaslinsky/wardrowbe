@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ApiError } from '@/lib/api';
+import { useFeatures } from '@/lib/hooks/use-features';
 import { useGarmentDetection, useSplitItem } from '@/lib/hooks/use-split';
 import {
   MAX_BOXES,
@@ -47,10 +48,13 @@ const DETAIL_CODES: Record<string, string> = {
   'The AI service could not be reached': 'AI_UNREACHABLE',
 };
 
+const TOO_MANY_BOXES = /^Maximum \d+ images per bulk upload$/;
+
 function errorCode(error: unknown): string | undefined {
   if (!(error instanceof ApiError)) return undefined;
   const detail = (error.data as { detail?: unknown } | undefined)?.detail;
-  return typeof detail === 'string' ? DETAIL_CODES[detail] : undefined;
+  if (typeof detail !== 'string') return undefined;
+  return TOO_MANY_BOXES.test(detail) ? 'TOO_MANY_BOXES' : DETAIL_CODES[detail];
 }
 
 const HANDLES: { handle: Handle; className: string }[] = [
@@ -65,6 +69,9 @@ export function SplitPhotoDialog({ itemId, imageUrl, open, onClose, onDone }: Sp
   const tc = useTranslations('common');
   const detect = useGarmentDetection(itemId, open);
   const split = useSplitItem();
+  const { data: features } = useFeatures();
+  // Each box becomes an upload, so the server's bulk-upload limit caps the boxes too.
+  const maxBoxes = Math.min(MAX_BOXES, features?.max_bulk_upload_count ?? MAX_BOXES);
   const [boxes, setBoxes] = useState<NumberedBox[]>([]);
   const nextKey = useRef(1);
   const frame = useRef<HTMLDivElement>(null);
@@ -77,7 +84,7 @@ export function SplitPhotoDialog({ itemId, imageUrl, open, onClose, onDone }: Sp
     const { garments } = detect.data;
     setBoxes((all) => [
       ...all,
-      ...garments.slice(0, MAX_BOXES - all.length).map((garment) => ({
+      ...garments.slice(0, Math.max(maxBoxes - all.length, 0)).map((garment) => ({
         key: nextKey.current++,
         left: garment.left,
         top: garment.top,
@@ -85,7 +92,7 @@ export function SplitPhotoDialog({ itemId, imageUrl, open, onClose, onDone }: Sp
         height: garment.height,
       })),
     ]);
-  }, [detect.data, detect.dataUpdatedAt]);
+  }, [detect.data, detect.dataUpdatedAt, maxBoxes]);
 
   const begin = (event: React.PointerEvent, box: NumberedBox, mode: Drag['mode']) => {
     event.preventDefault();
@@ -137,6 +144,8 @@ export function SplitPhotoDialog({ itemId, imageUrl, open, onClose, onDone }: Sp
         return t('errors.sourceBusy');
       case 'IMAGE_NOT_FOUND':
         return t('errors.imageNotFound');
+      case 'TOO_MANY_BOXES':
+        return t('errors.tooManyBoxes', { count: maxBoxes });
       default:
         return t('createFailed');
     }
@@ -149,6 +158,10 @@ export function SplitPhotoDialog({ itemId, imageUrl, open, onClose, onDone }: Sp
         return t('errors.visionDisabled');
       case 'AI_UNREACHABLE':
         return t('errors.aiUnreachable');
+      case 'SOURCE_ARCHIVED':
+        return t('errors.sourceArchived');
+      case 'SOURCE_BUSY':
+        return t('errors.sourceBusy');
       case 'IMAGE_NOT_FOUND':
         return t('errors.imageNotFound');
       default:
@@ -158,7 +171,8 @@ export function SplitPhotoDialog({ itemId, imageUrl, open, onClose, onDone }: Sp
 
   const detecting = detect.isFetching;
   const detectFailed = detect.isError && !detecting;
-  const visionDisabled = errorCode(detect.error) === 'AI_VISION_DISABLED';
+  const detectCode = errorCode(detect.error);
+  const retryable = detectCode !== 'AI_VISION_DISABLED' && detectCode !== 'SOURCE_ARCHIVED';
   const noneFound =
     detect.isSuccess && !detecting && boxes.length === 0 && detect.data.garments.length === 0;
 
@@ -228,7 +242,7 @@ export function SplitPhotoDialog({ itemId, imageUrl, open, onClose, onDone }: Sp
         {detectFailed && (
           <div className="flex items-center justify-between gap-2 text-sm text-destructive">
             <span>{detectErrorMessage(detect.error)}</span>
-            {!visionDisabled && (
+            {retryable && (
               <Button variant="outline" size="sm" onClick={() => detect.refetch()}>
                 {t('retry')}
               </Button>
@@ -263,7 +277,7 @@ export function SplitPhotoDialog({ itemId, imageUrl, open, onClose, onDone }: Sp
           <Button
             variant="outline"
             size="sm"
-            disabled={boxes.length >= MAX_BOXES}
+            disabled={boxes.length >= maxBoxes}
             onClick={() => setBoxes((all) => [...all, { key: nextKey.current++, ...newBox(all.length) }])}
           >
             <Plus className="mr-1 h-4 w-4" />

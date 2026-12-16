@@ -49,6 +49,7 @@ function renderDialog(props: Partial<React.ComponentProps<typeof SplitPhotoDialo
 }
 
 beforeEach(() => {
+  vi.mocked(api.get).mockReset()
   vi.mocked(api.post).mockReset()
   toast.success.mockReset()
   toast.error.mockReset()
@@ -158,6 +159,18 @@ describe('SplitPhotoDialog', () => {
     expect(parseFloat(box.style.height)).toBeCloseTo(40)
   })
 
+  it('allows no more boxes than the server accepts in one upload', async () => {
+    vi.mocked(api.get).mockResolvedValue({ background_removal: true, max_upload_size_mb: 20, max_bulk_upload_count: 2 })
+    vi.mocked(api.post).mockResolvedValueOnce({
+      garments: [garment(0.1, 0.1), garment(0.5, 0.1, 'jeans'), garment(0.1, 0.5, 'shoes')],
+    })
+    renderDialog()
+
+    expect(await screen.findByTestId('split-box-2')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'addBox' })).toBeDisabled())
+    expect(screen.queryByTestId('split-box-3')).not.toBeInTheDocument()
+  })
+
   it('creates nothing when the split is cancelled', async () => {
     vi.mocked(api.post).mockResolvedValueOnce({ garments: [garment(0.1, 0.1), garment(0.5, 0.5, 'jeans')] })
     const { onClose, onDone } = renderDialog()
@@ -195,6 +208,7 @@ describe('SplitPhotoDialog', () => {
     { name: 'an archived source', error: served(409, 'Item is archived'), text: 'errors.sourceArchived' },
     { name: 'a source with a job running', error: served(409, 'Item has a background job in progress'), text: 'errors.sourceBusy' },
     { name: 'a missing photo', error: served(404, 'Image not found'), text: 'errors.imageNotFound' },
+    { name: 'too many boxes for the upload limit', error: served(400, 'Maximum 2 images per bulk upload'), text: 'errors.tooManyBoxes' },
     { name: 'an unknown item', error: new ApiError('Item not found', 404, { detail: 'Item not found' }), text: 'createFailed' },
     { name: 'no connection', error: new NetworkError(), text: 'createFailed' },
     { name: 'an unexpected error', error: new Error('boom'), text: 'createFailed' },
@@ -225,6 +239,8 @@ describe('SplitPhotoDialog', () => {
     { name: 'vision switched off', error: served(503, 'AI vision is disabled'), text: 'errors.visionDisabled', retry: false },
     { name: 'an unreachable AI', error: served(502, 'The AI service could not be reached'), text: 'errors.aiUnreachable', retry: true },
     { name: 'a missing photo', error: served(404, 'Image not found'), text: 'errors.imageNotFound', retry: true },
+    { name: 'an archived item', error: served(409, 'Item is archived'), text: 'errors.sourceArchived', retry: false },
+    { name: 'an item with a job running', error: served(409, 'Item has a background job in progress'), text: 'errors.sourceBusy', retry: true },
     { name: 'the rate limit', error: new ApiError('Too many requests', 429, { detail: 'Too many requests' }), text: 'errors.rateLimited', retry: true },
     { name: 'an uncoded server error', error: new ApiError('Internal Server Error', 500, {}), text: 'detectFailed', retry: true },
   ])('shows a detection failure inline, without a toast ($name)', async ({ error, text, retry }) => {

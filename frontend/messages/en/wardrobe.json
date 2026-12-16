@@ -374,6 +374,7 @@
       "rateLimited": "Too many tries in a short time. Wait a minute, then try again.",
       "sourceArchived": "This item is already archived, so its photo cannot be split again.",
       "sourceBusy": "This photo is still being rotated or having its background removed. Try again when that finishes.",
+      "tooManyBoxes": "You can make at most {count} items from one photo. Remove a box and try again.",
       "visionDisabled": "Automatic garment detection is turned off. Add a box for each garment."
     },
     "hint": "Drag a box to move it, or drag a corner to resize it.",

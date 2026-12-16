@@ -374,6 +374,7 @@
       "rateLimited": "Troppi tentativi in poco tempo. Attendi un minuto, poi riprova.",
       "sourceArchived": "Questo articolo è già archiviato, quindi la sua foto non può essere divisa di nuovo.",
       "sourceBusy": "Questa foto è ancora in fase di rotazione o di rimozione dello sfondo. Riprova al termine dell'operazione.",
+      "tooManyBoxes": "Da una foto puoi creare al massimo {count} articoli. Rimuovi un riquadro e riprova.",
       "visionDisabled": "Il rilevamento automatico dei capi è disattivato. Aggiungi un riquadro per ogni capo."
     },
     "hint": "Trascina un riquadro per spostarlo, o un angolo per ridimensionarlo.",

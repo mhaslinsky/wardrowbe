@@ -260,6 +260,7 @@ export function ItemDetailDialog({ item, open, onOpenChange }: ItemDetailDialogP
       setEditBase(item);
       setIsEditing(false);
       setActiveImageIndex(0);
+      setShowSplit(false);
     }
   }, [item?.id]);
 
@@ -616,11 +617,15 @@ export function ItemDetailDialog({ item, open, onOpenChange }: ItemDetailDialogP
                     <ImagePlus className="h-5 w-5" />
                   )}
                 </Button>
-                {item.image_url && (
+                {item.image_url && !item.is_archived && (
                   <Button
                     variant="ghost"
                     size="icon"
                     onClick={() => setShowSplit(true)}
+                    disabled={
+                      item.status === 'processing' &&
+                      (item.processing_kind === 'rotate' || item.processing_kind === 'background_removal')
+                    }
                     title={t('titles.splitPhoto')}
                   >
                     <Scissors className="h-5 w-5" />
@@ -1349,6 +1354,7 @@ export function ItemDetailDialog({ item, open, onOpenChange }: ItemDetailDialogP
 
       {showSplit && item.image_url && (
         <SplitPhotoDialog
+          key={item.id}
           itemId={item.id}
           imageUrl={item.medium_url ?? item.image_url}
           open

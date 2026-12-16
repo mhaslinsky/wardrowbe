@@ -374,6 +374,7 @@
       "rateLimited": "Trop d'essais en peu de temps. Attendez une minute, puis réessayez.",
       "sourceArchived": "Cet article est déjà archivé, sa photo ne peut donc plus être divisée.",
       "sourceBusy": "Cette photo est encore en cours de rotation ou de suppression de l'arrière-plan. Réessayez une fois l'opération terminée.",
+      "tooManyBoxes": "Vous pouvez créer au plus {count} articles à partir d'une photo. Supprimez un cadre et réessayez.",
       "visionDisabled": "La détection automatique des vêtements est désactivée. Ajoutez un cadre pour chaque vêtement."
     },
     "hint": "Faites glisser un cadre pour le déplacer, ou un coin pour le redimensionner.",
