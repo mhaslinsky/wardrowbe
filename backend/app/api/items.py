@@ -2123,6 +2123,13 @@ async def replace_item_image(
         ) from None
 
     item = await photos.lock_photo(db, item)
+    try:
+        _refuse_during_image_job(item)
+    except HTTPException:
+        image_service.delete_images(
+            {field: image_paths.get(field) for field in photos.PHOTO_FIELDS}
+        )
+        raise
     old_paths = {
         "image_path": item.image_path,
         "medium_path": item.medium_path,
