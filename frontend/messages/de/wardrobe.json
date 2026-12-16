@@ -185,9 +185,9 @@
     "byBrand": "von {brand}",
     "kind": "{subtype} ({type})",
     "labels": {
-      "indoorOnly": "indoor only",
-      "quantity": "quantity: {value}",
-      "size": "size: {value}",
+      "indoorOnly": "Nur drinnen",
+      "quantity": "Anzahl: {value}",
+      "size": "Gr??e: {value}",
       "color": "Farbe: {value}",
       "description": "Beschreibung: {value}",
       "details": "Details: {value}",

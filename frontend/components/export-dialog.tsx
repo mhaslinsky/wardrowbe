@@ -165,7 +165,12 @@ export function ExportDialog({
   const handleCopy = async () => {
     setBusy('copy');
     try {
-      await navigator.clipboard.writeText(await fetchExport());
+      if (typeof ClipboardItem === 'function' && typeof navigator.clipboard.write === 'function') {
+        const content = fetchExport().then((text) => new Blob([text], { type: 'text/plain' }));
+        await navigator.clipboard.write([new ClipboardItem({ 'text/plain': content })]);
+      } else {
+        await navigator.clipboard.writeText(await fetchExport());
+      }
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
       toast.success(t('copied'));

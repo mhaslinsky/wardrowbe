@@ -106,7 +106,7 @@ function itemDetails(
   list: (values: string[]) => string
 ): string[] {
   const { t } = labels;
-  const others = item.colors.filter((c) => c !== item.primary_color).map(labels.color);
+  const others = item.colors.filter((color) => color !== item.primary_color).map(labels.color);
   let color = others.length ? list(others) : '';
   if (item.primary_color) {
     const primary = labels.color(item.primary_color);

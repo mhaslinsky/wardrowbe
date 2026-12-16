@@ -330,6 +330,10 @@ class BulkSelectionRequest(BaseModel):
             raise ValueError("Cannot use both item_ids and select_all")
 
 
+class ItemExportFilters(ItemFilter):
+    model_config = ConfigDict(extra="forbid")
+
+
 class ItemExportRequest(BaseModel):
     """Which items to export, chosen the way the wardrobe page selects them.
 
@@ -344,7 +348,7 @@ class ItemExportRequest(BaseModel):
     # The export cap is enforced by the service, so an oversized list gets the coded
     # EXPORT_TOO_LARGE error rather than a bare validation error.
     item_ids: list[UUID] | None = Field(default=None, min_length=1)
-    filters: ItemFilter | None = None
+    filters: ItemExportFilters | None = None
     excluded_ids: list[UUID] | None = None
 
     @model_validator(mode="after")

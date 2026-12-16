@@ -3,7 +3,7 @@ import { resolve } from 'node:path'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import { toast } from 'sonner'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ExportDialog } from '@/components/export-dialog'
 import { ApiError, api } from '@/lib/api'
 import type { BulkOperationParams } from '@/lib/hooks/use-items'
@@ -63,6 +63,8 @@ const jsonExport = {
 }
 
 describe('ExportDialog', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
   beforeEach(() => {
     vi.clearAllMocks()
     postForText.mockResolvedValue('---\nname: wardrobe-stylist\n---\n')
@@ -81,6 +83,27 @@ describe('ExportDialog', () => {
       include_profile: true,
       filters: { type: 'shirt' },
     })
+  })
+
+  it('starts the clipboard write in the click handler while the export is pending', async () => {
+    let finishExport: (content: string) => void = () => {}
+    postForText.mockReturnValueOnce(new Promise((resolve) => { finishExport = resolve }))
+    class TestClipboardItem {
+      constructor(public data: Record<string, Promise<Blob>>) {}
+    }
+    vi.stubGlobal('ClipboardItem', TestClipboardItem)
+    const write = vi.fn(async ([entry]: TestClipboardItem[]) => {
+      expect(await readBlob(await entry.data['text/plain'])).toBe('Linen shirt')
+    })
+    Object.assign(navigator.clipboard, { write })
+    renderDialog()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
+
+    expect(write).toHaveBeenCalledTimes(1)
+    expect(navigator.clipboard.writeText).not.toHaveBeenCalled()
+    finishExport('Linen shirt')
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Copied to clipboard'))
   })
 
   it('sends the explicit selection, and everything shown once the user switches', async () => {

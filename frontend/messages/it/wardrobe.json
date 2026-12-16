@@ -185,9 +185,9 @@
     "byBrand": "di {brand}",
     "kind": "{subtype} ({type})",
     "labels": {
-      "indoorOnly": "indoor only",
-      "quantity": "quantity: {value}",
-      "size": "size: {value}",
+      "indoorOnly": "Solo al chiuso",
+      "quantity": "quantit?: {value}",
+      "size": "taglia: {value}",
       "color": "colore: {value}",
       "description": "Descrizione: {value}",
       "details": "Dettagli: {value}",

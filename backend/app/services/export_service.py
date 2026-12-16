@@ -78,7 +78,9 @@ def _grouped(items: list[ClothingItem]) -> list[tuple[str, list[ClothingItem]]]:
     return [
         (
             section,
-            sorted(groups[section], key=lambda i: (i.type, i.subtype or "", i.name or "")),
+            sorted(
+                groups[section], key=lambda item: (item.type, item.subtype or "", item.name or "")
+            ),
         )
         for section in _SECTION_ORDER
         if groups.get(section)
@@ -101,27 +103,26 @@ def _item_title(item: ClothingItem) -> str:
 
 def _item_details(item: ClothingItem) -> list[str]:
     details = []
-    colors = [c for c in (item.colors or []) if c != item.primary_color]
-    if item.primary_color:
-        accent = f" (with {', '.join(colors)})" if colors else ""
-        details.append(f"color: {item.primary_color}{accent}")
+    colors = _clip(", ".join(color for color in (item.colors or []) if color != item.primary_color))
+    if primary_color := _clip(item.primary_color):
+        accent = f" (with {colors})" if colors else ""
+        details.append(f"color: {primary_color}{accent}")
     elif colors:
-        details.append(f"color: {', '.join(colors)}")
-    if item.material:
-        details.append(f"material: {item.material}")
+        details.append(f"color: {colors}")
+    if material := _clip(item.material):
+        details.append(f"material: {material}")
     if item.pattern and item.pattern != "solid":
         details.append(f"pattern: {item.pattern}")
-    if item.formality:
-        details.append(f"formality: {item.formality}")
-    if item.style:
-        details.append(f"style: {', '.join(item.style)}")
-    if item.season:
-        details.append(f"season: {', '.join(item.season)}")
-    fit = _text_tag(item, "fit")
-    if fit:
-        details.append(f"fit: {_clip(fit)}")
-    if size := _text_tag(item, "size"):
-        details.append(f"size: {_clip(size)}")
+    if formality := _clip(item.formality):
+        details.append(f"formality: {formality}")
+    if styles := _clip(", ".join(item.style or [])):
+        details.append(f"style: {styles}")
+    if seasons := _clip(", ".join(item.season or [])):
+        details.append(f"season: {seasons}")
+    if fit := _clip(_text_tag(item, "fit")):
+        details.append(f"fit: {fit}")
+    if size := _clip(_text_tag(item, "size")):
+        details.append(f"size: {size}")
     if item.indoor_only:
         details.append("indoor only")
     if item.quantity > 1:
@@ -136,13 +137,13 @@ def _clip(text: str | None) -> str:
 
 def _item_entry(item: ClothingItem, number: int) -> str:
     lines = [f"- **[{number}] {_clip(_item_title(item))}**"]
-    if item.ai_description:
-        lines.append(f"  - Description: {_clip(item.ai_description)}")
+    if description := _clip(item.ai_description):
+        lines.append(f"  - Description: {description}")
     details = _item_details(item)
     if details:
         lines.append(f"  - Details: {' | '.join(details)}")
-    if item.notes:
-        lines.append(f"  - Notes: {_clip(item.notes)}")
+    if notes := _clip(item.notes):
+        lines.append(f"  - Notes: {notes}")
     return "\n".join(lines)
 
 
@@ -187,8 +188,8 @@ def _profile_lines(user: User, preference: UserPreference | None) -> list[str]:
     measurements = _measurements(user)
     if measurements:
         sizes = ", ".join(
-            f"{k.replace('_', ' ')}: {_clip(str(v))}{_MEASUREMENT_UNITS[k]}"
-            for k, v in measurements.items()
+            f"{key.replace('_', ' ')}: {_clip(str(value))}{_MEASUREMENT_UNITS[key]}"
+            for key, value in measurements.items()
         )
         lines.append(f"- Sizes and measurements: {sizes}")
     return lines
@@ -296,6 +297,8 @@ class ExportService:
         filters: ItemFilter | None,
         excluded_ids: list[UUID] | None,
     ) -> list[ClothingItem]:
+        if filters and filters.is_archived:
+            return []
         if item_ids is None:
             item_ids = await ItemService(self.db).get_ids_by_filter(
                 user_id=user_id,
@@ -309,7 +312,10 @@ class ExportService:
             return []
         result = await self.db.execute(
             select(ClothingItem).where(
-                ClothingItem.user_id == user_id, ClothingItem.id.in_(item_ids), owned_item()
+                ClothingItem.user_id == user_id,
+                ClothingItem.id.in_(item_ids),
+                ClothingItem.is_archived.is_(False),
+                owned_item(),
             )
         )
         return list(result.scalars().all())

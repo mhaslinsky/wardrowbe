@@ -87,6 +87,9 @@ const shirt = item({
   formality: 'casual',
   season: ['summer', 'spring'],
   fit: 'slim',
+  size: 'M',
+  indoor_only: true,
+  quantity: 2,
   description: 'Crisp oxford.',
   notes: 'Line one\n\n## Not a heading',
 })
@@ -113,7 +116,7 @@ describe('renderCatalogue', () => {
         '## Oberteile (1)',
         '- **[1] Oxford (Hemd) - von Uniqlo**',
         '  - Beschreibung: Crisp oxford.',
-        '  - Details: Farbe: Marineblau (mit Weiß und Rot) | Material: Baumwolle | Muster: Gestreift | Formalität: Leger | Stil: Freizeit und Minimalistisch | Saison: Sommer und Frühling | Passform: Slim',
+        '  - Details: Farbe: Marineblau (mit Weiß und Rot) | Material: Baumwolle | Muster: Gestreift | Formalität: Leger | Stil: Freizeit und Minimalistisch | Saison: Sommer und Frühling | Passform: Slim | Gr??e: M | Nur drinnen | Anzahl: 2',
         '  - Notizen: Line one ## Not a heading',
         '',
         '## Unterteile (1)',

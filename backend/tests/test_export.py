@@ -162,6 +162,52 @@ async def test_never_exports_another_users_items(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("scope", ["ids", "archived_filter", "unknown_filter"])
+async def test_export_rejects_or_excludes_archived_inventory(
+    client: AsyncClient, test_user: User, auth_headers, db_session: AsyncSession, scope: str
+):
+    active, archived = await _add(
+        db_session,
+        _item(test_user, "shirt", name="Active shirt"),
+        _item(test_user, "shirt", name="Archived shirt", is_archived=True),
+    )
+    selection = {
+        "ids": {"item_ids": [str(active.id), str(archived.id)]},
+        "archived_filter": {"filters": {"is_archived": True}},
+        "unknown_filter": {"filters": {"is_archvied": True}},
+    }[scope]
+    response = await client.post(URL, json={"format": "json", **selection}, headers=auth_headers)
+    if scope == "unknown_filter":
+        assert response.status_code == 422
+    else:
+        assert response.status_code == 200
+        expected = ["Active shirt"] if scope == "ids" else []
+        assert [item["name"] for item in response.json()["items"]] == expected
+
+
+@pytest.mark.asyncio
+async def test_skill_flattens_material_and_omits_blank_fields(
+    client: AsyncClient, test_user: User, auth_headers, db_session: AsyncSession
+):
+    await _add(
+        db_session,
+        _item(
+            test_user,
+            "shirt",
+            material="linen\n## blend",
+            ai_description=" \n ",
+            notes=" \t ",
+            tags={"fit": " ", "size": " "},
+        ),
+    )
+    response = await client.post(URL, json={"format": "skill"}, headers=auth_headers)
+    assert response.status_code == 200
+    assert "  - Details: material: linen ## blend\n" in response.text
+    for label in ("  - Description:", "  - Notes:", "fit:", "size:"):
+        assert label not in response.text
+
+
+@pytest.mark.asyncio
 async def test_follows_filters_and_exclusions_like_select_all(
     client: AsyncClient, test_user: User, auth_headers, db_session: AsyncSession
 ):

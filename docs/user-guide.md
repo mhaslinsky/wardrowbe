@@ -66,13 +66,15 @@ Sources: [upload form](../frontend/components/add-item-dialog.tsx), [accepted im
 ### Export your wardrobe
 
 1. Open **Wardrobe** and choose **Export**. If you selected items, choose **Export** in the selection toolbar.
-2. Choose **Everything shown** to export the current filtered view, or choose the selected items.
+2. If you selected items, choose the selection or **Everything shown**. With no selection, the export uses the current filtered view.
 3. Pick **AI assistant skill (SKILL.md)**, **Markdown catalog**, **Plain text**, or **JSON data**.
 4. Choose **Download** to save the file or **Copy** to copy its contents.
 
-Exports include owned clothes only. The skill, Markdown, and JSON include item notes, sizes, indoor-only status, and quantities. Plain text gives a short entry per item.
+Exports include active, owned clothes. The skill, Markdown, and JSON include item notes, sizes, indoor-only status, and quantities. Plain text gives a short entry per item.
 
-For the skill and JSON formats, clear **Include my style preferences and sizes** to leave out your profile. Open a catalogue in a text editor, or add `SKILL.md` to an assistant that supports skills.
+**JSON data** contains the export date and item count. Each item has a catalog section, name, type, subtype, brand, colors, pattern, material, styles, formality, seasons, fit, size, indoor-only status, quantity, description, notes, favorite status, wear count, and last-worn date.
+
+For the skill and JSON formats, clear **Include my style preferences and sizes** to leave out your profile. Open a catalog in a text editor, or add `SKILL.md` to an assistant that supports skills.
 
 ## Get outfit ideas
 
