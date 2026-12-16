@@ -271,7 +271,7 @@ describe('editing an item with the tag editor', () => {
   })
 
   it('keeps the type the AI could not place as the subtype when a type is picked', async () => {
-    renderDialog({ type: 'unknown', subtype: null, ai_unrecognized_type: 'culottes' } as Partial<Item>)
+    renderDialog({ type: 'unknown', subtype: null, ai_unrecognized_type: 'skort' } as Partial<Item>)
     startEditing()
     fireEvent.keyDown(screen.getAllByRole('combobox')[0], { key: 'Enter' })
     fireEvent.click(screen.getByRole('option', { name: 'Shorts' }))
@@ -279,7 +279,7 @@ describe('editing an item with the tag editor', () => {
     const { body } = await save()
 
     expect(body.type).toBe('shorts')
-    expect(body.subtype).toBe('culottes')
+    expect(body.subtype).toBe('skort')
   })
 
   it('drops a subtype that belongs to the old type when the type changes', async () => {
