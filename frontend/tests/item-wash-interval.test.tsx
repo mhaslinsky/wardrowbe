@@ -43,21 +43,34 @@ const baseItem = {
   favorite: false, wear_count: 0, wears_since_wash: 0, effective_wash_interval: 2,
 } as unknown as Item
 
-async function openEditor(item: Item) {
-  render(<ItemDetailDialog item={item} open onOpenChange={() => {}} />, {
+function renderDialog(item: Item) {
+  return render(<ItemDetailDialog item={item} open onOpenChange={() => {}} />, {
     wrapper: wrapperFor('en'),
   })
+}
+
+function startEditing() {
   fireEvent.click(screen.getByRole('button', { name: 'Edit item' }))
   return screen.getByRole('spinbutton', { name: /Wash Interval/ })
 }
 
-async function saveInterval(expected: number | null) {
+async function openEditor(item: Item) {
+  const view = renderDialog(item)
+  return { input: startEditing(), rerender: view.rerender }
+}
+
+// The save sends only changed fields, so this returns the PATCH body for the caller to check.
+async function save(): Promise<Record<string, unknown>> {
   fireEvent.click(screen.getByRole('button', { name: 'Save' }))
   await waitFor(() => expect(api.patch).toHaveBeenCalled())
   const body = JSON.parse(JSON.stringify(vi.mocked(api.patch).mock.calls.at(-1)?.[1]))
-  expect(body.wash_interval).toBe(expected)
   await waitFor(() => expect(screen.getByRole('button', { name: 'Edit item' })).toBeInTheDocument())
   vi.mocked(api.patch).mockClear()
+  return body
+}
+
+function rename(value: string) {
+  fireEvent.change(screen.getByPlaceholderText('Item name'), { target: { value } })
 }
 
 beforeEach(() => {
@@ -66,65 +79,69 @@ beforeEach(() => {
 
 describe('wash interval editing', () => {
   it('clears an override and restores the default placeholder after reload', async () => {
-    const input = await openEditor({ ...baseItem, wash_interval: 8, effective_wash_interval: 8 })
+    const { input } = await openEditor({ ...baseItem, wash_interval: 8, effective_wash_interval: 8 })
     fireEvent.change(input, { target: { value: '' } })
-    await saveInterval(null)
+    expect((await save()).wash_interval).toBeNull()
     cleanup()
-    const reloaded = await openEditor(baseItem)
+    const { input: reloaded } = await openEditor(baseItem)
     expect(reloaded).toHaveValue(null)
     expect(reloaded).toHaveAttribute('placeholder', 'Default: 2')
-    await saveInterval(null)
   })
 
   it('sets, clears, and sets an interval again', async () => {
-    let input = await openEditor(baseItem)
+    const { input, rerender } = await openEditor(baseItem)
+    const show = (item: Item) => rerender(<ItemDetailDialog item={item} open onOpenChange={() => {}} />)
     fireEvent.change(input, { target: { value: '7' } })
-    await saveInterval(7)
-    fireEvent.click(screen.getByRole('button', { name: 'Edit item' }))
-    input = screen.getByRole('spinbutton', { name: /Wash Interval/ })
-    fireEvent.change(input, { target: { value: '' } })
-    await saveInterval(null)
-    fireEvent.click(screen.getByRole('button', { name: 'Edit item' }))
-    fireEvent.change(screen.getByRole('spinbutton', { name: /Wash Interval/ }), { target: { value: '5' } })
-    await saveInterval(5)
+    expect((await save()).wash_interval).toBe(7)
+    show({ ...baseItem, wash_interval: 7, effective_wash_interval: 7 })
+    fireEvent.change(startEditing(), { target: { value: '' } })
+    expect((await save()).wash_interval).toBeNull()
+    show(baseItem)
+    fireEvent.change(startEditing(), { target: { value: '5' } })
+    expect((await save()).wash_interval).toBe(5)
   })
 
   it('saves an untouched default as no override', async () => {
     await openEditor(baseItem)
-    await saveInterval(null)
+    rename('Renamed')
+    const body = await save()
+    expect(body.name).toBe('Renamed')
+    expect(body.wash_interval ?? null).toBeNull()
   })
 
   it.each(['1.5', '0', '101'])('rejects malformed interval %s before sending an update', async (value) => {
-    const input = await openEditor(baseItem)
+    const { input } = await openEditor(baseItem)
     fireEvent.change(input, { target: { value } })
-    const save = screen.getByRole('button', { name: 'Save' })
-    expect(save).toBeDisabled()
-    fireEvent.click(save)
+    const saveButton = screen.getByRole('button', { name: 'Save' })
+    expect(saveButton).toBeDisabled()
+    fireEvent.click(saveButton)
     expect(api.patch).not.toHaveBeenCalled()
   })
 
   it.each(['-', '1e'])('blocks browser-reported incomplete input %s until corrected', async () => {
-    const input = await openEditor({ ...baseItem, wash_interval: 8 })
+    const { input } = await openEditor({ ...baseItem, wash_interval: 8 })
     let badInput = true
     Object.defineProperty(input, 'validity', {
       configurable: true,
       get: () => ({ badInput }),
     })
     fireEvent.change(input, { target: { value: '' } })
-    const save = screen.getByRole('button', { name: 'Save' })
-    expect(save).toBeDisabled()
-    fireEvent.click(save)
+    const saveButton = screen.getByRole('button', { name: 'Save' })
+    expect(saveButton).toBeDisabled()
+    fireEvent.click(saveButton)
     expect(api.patch).not.toHaveBeenCalled()
     badInput = false
     fireEvent.change(input, { target: { value: '4' } })
-    expect(save).toBeEnabled()
-    await saveInterval(4)
+    expect(saveButton).toBeEnabled()
+    expect((await save()).wash_interval).toBe(4)
   })
 
   it('allows other edits with an unchanged unlimited interval', async () => {
     await openEditor({ ...baseItem, wash_interval: 999, effective_wash_interval: 999 })
+    rename('Renamed')
     expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
-    await saveInterval(999)
+    const body = await save()
+    expect(body.name).toBe('Renamed')
+    expect(body.wash_interval ?? 999).toBe(999)
   })
-
 })
