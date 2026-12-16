@@ -60,7 +60,7 @@ Each user SHALL be able to set, per clothing type in Settings, whether that type
 
 ### Requirement: The new upstream clothing types have identity defaults
 
-The clothing types ported from upstream SHALL have these roles: leggings legwear; camisole and sweatshirt base_top; bodysuit and overalls full_body; poncho outer_layer; heels and flats footwear; watch accessory. All of them SHALL count toward identity by default except watch, which SHALL ride along.
+The clothing types ported from upstream SHALL have these roles: leggings and overalls bottom; camisole, bodysuit and sweatshirt base_top; poncho outer_layer; heels and flats footwear; watch accessory. All of them SHALL count toward identity by default except watch, which SHALL ride along.
 
 #### Scenario: Swapping a watch
 
