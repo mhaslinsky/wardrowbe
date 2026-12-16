@@ -431,6 +431,28 @@ class TestReplaceInTheWorker:
             assert item.tags[key] == getattr(item, key), key
 
     @pytest.mark.asyncio
+    async def test_a_replace_queued_for_an_item_archived_before_it_runs_calls_no_provider(
+        self, db_session, test_user, item_image, monkeypatch
+    ):
+        item = await _make_item(
+            db_session, test_user, item_image, status=ItemStatus.archived, is_archived=True
+        )
+        provider = MagicMock()
+        monkeypatch.setattr(tagging, "AIService", provider)
+
+        with (
+            patch("app.workers.tagging.get_db_session", return_value=db_session),
+            patch.object(db_session, "close", new_callable=AsyncMock),
+        ):
+            result = await tagging.tag_item_image({}, str(item.id), str(item_image), replace=True)
+        await db_session.refresh(item)
+
+        assert result["status"] == "skipped", result
+        provider.assert_not_called()
+        assert item.status == ItemStatus.archived
+        assert (item.type, item.pattern) == ("t-shirt", "solid")
+
+    @pytest.mark.asyncio
     @pytest.mark.parametrize("replace", [False, True])
     async def test_the_description_and_confidence_always_refresh(
         self, db_session, test_user, stub_ai, item_image, replace

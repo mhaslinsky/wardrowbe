@@ -1737,9 +1737,6 @@ async def trigger_ai_analysis(
         )
     _refuse_archived(item)
 
-    if item.is_archived:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Item is archived")
-
     if not settings.effective_ai_vision_enabled:
         await item_service.mark_pending(item, set_ready=True)
         await db.commit()
