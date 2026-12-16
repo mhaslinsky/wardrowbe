@@ -257,7 +257,7 @@
       "brandName": "Brand name",
       "itemName": "Item name",
       "selectColor": "Select color",
-      "subtype": "e.g. leggings, chelsea",
+      "subtype": "e.g. cargo, chelsea",
       "washIntervalDefault": "Default: {count}"
     },
     "primaryColor": "Primary Color",

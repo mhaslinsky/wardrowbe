@@ -52,7 +52,8 @@ import { ItemPicker } from '@/components/shared/item-picker';
 import { OccasionChips } from '@/components/shared/occasion-chips';
 import { RejectNoteDialog } from '@/components/reject-note-dialog';
 import { useOccasionLabel, useWeatherConditionLabel, useTypeLabel } from '@/lib/hooks/use-translated-constants';
-import { useItem } from '@/lib/hooks/use-items';
+import { useItem, useItemTypes } from '@/lib/hooks/use-items';
+import { CLOTHING_TYPE_VALUES, ITEM_ROLE } from '@/lib/generated/garment-vocabulary';
 import { api } from '@/lib/api';
 import { applySessionToken } from '@/lib/hooks/use-session-token';
 import { ClothingTypeValue, CurrentWeather, Item, Outfit, SuggestRequest } from '@/lib/types';
@@ -595,6 +596,17 @@ const BASE_ITEM_FILTER_TYPES = [
   'sneakers', 'jacket', 'dress',
 ] as const satisfies readonly ClothingTypeValue[];
 
+// The curated chips, then a chip for every other type the person owns (flats, leggings), so no
+// owned piece is reachable only through All. Underwear is left out because the picker hides it.
+function baseItemFilterTypes(owned: readonly string[]): string[] {
+  const curated = new Set<string>(BASE_ITEM_FILTER_TYPES);
+  const ownedTypes = new Set(owned);
+  const extras = CLOTHING_TYPE_VALUES.filter(
+    (value) => ownedTypes.has(value) && !curated.has(value) && ITEM_ROLE[value] !== 'underwear',
+  );
+  return [...BASE_ITEM_FILTER_TYPES, ...extras];
+}
+
 function SuggestContent() {
   const typeLabel = useTypeLabel();
   const t = useTranslations('suggest');
@@ -614,6 +626,8 @@ function SuggestContent() {
   const [selectedItem, setSelectedItem] = useState<Item | null>(null);
   const [isItemPickerOpen, setIsItemPickerOpen] = useState(false);
   const [filterType, setFilterType] = useState<string | undefined>(undefined);
+  const { data: ownedTypeCounts } = useItemTypes();
+  const filterTypes = baseItemFilterTypes((ownedTypeCounts ?? []).map((entry) => entry.type));
   const { date, today, setDate, ready } = useDaySelection();
   const generation = useGenerateDayOptions();
   const isGenerating = generation.isPending;
@@ -970,7 +984,7 @@ function SuggestContent() {
           <div className="flex gap-1.5 overflow-x-auto py-1 scrollbar-none">
             {[
               { label: t('baseItem.all'), value: undefined },
-              ...BASE_ITEM_FILTER_TYPES.map((value) => ({ label: tTypes(value), value })),
+              ...filterTypes.map((value) => ({ label: tTypes(value), value })),
             ].map((cat) => (
               <Button
                 key={cat.value ?? 'all'}

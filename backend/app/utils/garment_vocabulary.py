@@ -36,6 +36,10 @@ THIN_BASE_SUBTYPES = {
     for entry in _DATA["types"]
     if entry["role"] == "base_top" and entry.get("thin_base_subtypes")
 }
+# Suggestions rather than a closed set: subtype is free text, and the model may answer outside it.
+SUBTYPES: dict[str, tuple[str, ...]] = {
+    entry["value"]: tuple(entry["subtypes"]) for entry in _DATA["types"] if "subtypes" in entry
+}
 DEFAULT_WASH_INTERVALS: dict[str, int] = {
     entry["value"]: entry["wash_interval"] for entry in _DATA["types"]
 }
@@ -137,6 +141,10 @@ def types_for_role(role: str) -> list[str]:
 def render_tagging_prompt(template: str) -> str:
     return (
         template.replace("<<TYPES>>", ", ".join(TYPES))
+        .replace(
+            "<<SUBTYPES>>",
+            "\n".join(f"- {type_} → {', '.join(subtypes)}" for type_, subtypes in SUBTYPES.items()),
+        )
         .replace("<<MATERIALS>>", ", ".join(MATERIALS))
         .replace("<<FORMALITY>>", ", ".join(FORMALITY))
         .replace("<<COLORS>>", ", ".join(COLORS))

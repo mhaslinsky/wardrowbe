@@ -17,9 +17,11 @@ from app.services.ai_service import (
     VALID_TYPES,
 )
 from app.services.item_scorer import (
+    COLD_EXPOSED_TYPES,
     FORMALITY_ORDER,
     HEAVY_LAYER_MATERIALS,
     HEAVY_LAYER_TYPES,
+    HOT_PENALTY_TYPES,
     OCCASION_FORMALITY,
     RAIN_LAYER_TYPES,
     WARM_LAYER_TYPES,
@@ -37,6 +39,7 @@ from app.utils.garment_vocabulary import (
     ROLES,
     SEASONS,
     STYLES,
+    SUBTYPES,
     TYPES,
     canonical_color,
     canonical_colors,
@@ -74,6 +77,7 @@ def test_prompt_template_tokens_are_all_rendered():
     template = load_prompt("clothing_analysis")
     for token in (
         "<<TYPES>>",
+        "<<SUBTYPES>>",
         "<<MATERIALS>>",
         "<<FORMALITY>>",
         "<<COLORS>>",
@@ -84,6 +88,37 @@ def test_prompt_template_tokens_are_all_rendered():
     ):
         assert token in template
     assert "<<" not in render_tagging_prompt(template)
+
+
+def test_prompt_suggests_exactly_the_vocabulary_subtypes():
+    match = re.search(r"^SUBTYPE \([^)]*\):[^\n]*\n((?:- .+\n)+)", TAGGING_PROMPT, re.MULTILINE)
+    assert match, "SUBTYPE examples not found in clothing_analysis prompt"
+    rendered = {}
+    for line in match.group(1).splitlines():
+        type_, subtypes = line.removeprefix("- ").split(" → ")
+        rendered[type_] = tuple(subtype.strip() for subtype in subtypes.split(","))
+    assert rendered == SUBTYPES
+    assert list(rendered) == [type_ for type_ in TYPES if type_ in SUBTYPES]
+
+
+def test_subtypes_belong_to_real_types():
+    assert set(SUBTYPES) <= set(TYPES)
+    for type_, subtypes in SUBTYPES.items():
+        assert subtypes, type_
+        assert len(set(subtypes)) == len(subtypes), type_
+        assert all(subtype == subtype.strip().lower() for subtype in subtypes), type_
+
+
+# A subtype example that names a type steers the tagger to file that garment under the wrong
+# type. Dress socks are the one homonym.
+def test_no_subtype_names_a_type():
+    clashes = [
+        f"{type_} → {subtype}"
+        for type_, subtypes in SUBTYPES.items()
+        for subtype in subtypes
+        if subtype in TYPES
+    ]
+    assert clashes == ["socks → dress"]
 
 
 @pytest.mark.parametrize(
@@ -108,6 +143,25 @@ def test_type_lists_agree():
     assert prompt_types == VALID_TYPES
     assert prompt_types == set(ITEM_ROLE)
     assert prompt_types == set(DEFAULT_WASH_INTERVALS)
+
+
+@pytest.mark.parametrize(
+    ("item_type", "role"),
+    [
+        ("leggings", "bottom"),
+        ("camisole", "base_top"),
+        ("bodysuit", "base_top"),
+        ("sweatshirt", "base_top"),
+        ("heels", "footwear"),
+        ("flats", "footwear"),
+        ("overalls", "bottom"),
+        ("poncho", "outer_layer"),
+        ("watch", "accessory"),
+    ],
+)
+def test_type_has_its_outfit_role(item_type, role):
+    assert ITEM_ROLE.get(item_type) == role
+    assert item_type in VALID_TYPES
 
 
 def test_types_for_role_is_derived_from_the_vocabulary():
@@ -154,7 +208,13 @@ def test_scorer_formality_scale_is_the_validated_vocabulary():
 
 
 def test_scorer_layer_types_are_real_types():
-    scorer_types = RAIN_LAYER_TYPES | WARM_LAYER_TYPES | HEAVY_LAYER_TYPES
+    scorer_types = (
+        RAIN_LAYER_TYPES
+        | WARM_LAYER_TYPES
+        | HEAVY_LAYER_TYPES
+        | COLD_EXPOSED_TYPES
+        | HOT_PENALTY_TYPES
+    )
     assert scorer_types <= VALID_TYPES
 
 

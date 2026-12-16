@@ -220,10 +220,27 @@ describe('subtypeAfterTypeChange', () => {
     expect(subtypeAfterTypeChange('dress', 'button-down')).toBe('')
   })
 
+  it('drops a subtype that names a type', () => {
+    expect(subtypeAfterTypeChange('leggings', 'leggings')).toBe('')
+    expect(subtypeAfterTypeChange('sneakers', 'heels')).toBe('')
+    expect(subtypeAfterTypeChange('shoes', 'Flats')).toBe('')
+  })
+
   it('keeps a word that is a subtype of both the old and the new type', () => {
     expect(subtypeAfterTypeChange('socks', 'ankle')).toBe('ankle')
     expect(subtypeAfterTypeChange('boots', 'ankle')).toBe('ankle')
     expect(subtypeAfterTypeChange('socks', 'dress')).toBe('dress')
+  })
+
+  it('keeps puffer across the outerwear types that offer it', () => {
+    expect(subtypeAfterTypeChange('jacket', 'puffer')).toBe('puffer')
+    expect(subtypeAfterTypeChange('coat', 'puffer')).toBe('puffer')
+    expect(subtypeAfterTypeChange('vest', 'puffer')).toBe('puffer')
+  })
+
+  it('drops a vest subtype when the vest becomes a coat', () => {
+    expect(subtypeAfterTypeChange('coat', 'waistcoat')).toBe('')
+    expect(subtypeAfterTypeChange('cardigan', 'Sweater vest')).toBe('')
   })
 
   it('keeps free text the app has no list for', () => {
