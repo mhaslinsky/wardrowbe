@@ -6,7 +6,7 @@ import { OutfitHistoryCard } from '@/components/outfit-history-card'
 import { api } from '@/lib/api'
 import type { Outfit } from '@/lib/types'
 
-const state = vi.hoisted(() => ({ profileReady: true, worn: false }))
+const state = vi.hoisted(() => ({ profileReady: true, worn: false, pickerFilter: undefined as string | undefined }))
 vi.mock('@/lib/api', async (original) => ({
   ...await original<typeof import('@/lib/api')>(),
   api: { get: vi.fn(), post: vi.fn() },
@@ -17,7 +17,9 @@ vi.mock('@/lib/hooks/use-user', () => ({
 }))
 vi.mock('@/lib/hooks/use-weather', () => ({ useWeather: () => ({ data: undefined }) }))
 vi.mock('@/lib/hooks/use-preferences', () => ({ usePreferences: () => ({ data: { default_occasion: 'casual' } }) }))
-vi.mock('@/components/shared/item-picker', () => ({ ItemPicker: () => null }))
+vi.mock('@/components/shared/item-picker', () => ({
+  ItemPicker: ({ filterType }: { filterType?: string }) => { state.pickerFilter = filterType; return null },
+}))
 vi.mock('@/components/shared/occasion-chips', () => ({ OccasionChips: () => null }))
 vi.mock('next/image', () => ({ default: () => null }))
 const outfit = { id: 'suggestion', name: 'Look', occasion: 'casual', status: 'pending', source: 'on_demand', scheduled_for: '2026-10-24', items: [{ id: 'shirt', type: 'shirt', name: 'Shirt' }], feedback: null } as unknown as Outfit
@@ -41,6 +43,7 @@ beforeEach(() => {
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   vi.clearAllMocks(); state.profileReady = true; state.worn = false
   vi.mocked(api.get).mockImplementation(async (path) => {
+    if (path === '/items/types') return [{ type: 'flats', count: 1 }, { type: 'shirt', count: 2 }, { type: 'underwear', count: 3 }]
     if (path === '/outfits/suggestion') return { ...outfit, feedback: state.worn ? { worn_at: '2026-10-24' } : null }
     return { outfits: [], items: [], total: 0, has_more: false }
   })
@@ -179,4 +182,17 @@ it('offers each bottom type as a base item filter', async () => {
   for (const bottom of ['pants', 'jeans', 'chinos', 'trousers', 'joggers', 'sweatpants']) {
     expect(within(dialog).getByRole('button', { name: bottom })).toBeVisible()
   }
+})
+
+it('gives an owned type outside the curated chips its own filter', async () => {
+  render(<SuggestPage />, { wrapper })
+  await act(async () => { fireEvent.click(screen.getByText('baseItem.chooseItem')) })
+  const dialog = screen.getByRole('dialog')
+  const flats = await within(dialog).findByRole('button', { name: 'flats' })
+  expect(within(dialog).getAllByRole('button', { name: 'shirt' })).toHaveLength(1)
+  expect(within(dialog).queryByRole('button', { name: 'underwear' })).toBeNull()
+  expect(within(dialog).queryByRole('button', { name: 'heels' })).toBeNull()
+
+  await act(async () => { fireEvent.click(flats) })
+  expect(state.pickerFilter).toBe('flats')
 })
