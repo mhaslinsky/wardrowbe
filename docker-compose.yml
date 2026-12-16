@@ -36,6 +36,7 @@ x-backend-env: &backend-env
   BG_REMOVAL_PROVIDER: ${BG_REMOVAL_PROVIDER:-rembg}
   BG_REMOVAL_MODEL: ${BG_REMOVAL_MODEL:-u2net}
   BG_REMOVAL_URL: ${BG_REMOVAL_URL:-}
+  BG_REMOVAL_API_KEY: ${BG_REMOVAL_API_KEY:-}
   NTFY_SERVER: ${NTFY_SERVER:-}
   NTFY_TOKEN: ${NTFY_TOKEN:-}
   SMTP_HOST: ${SMTP_HOST:-}
@@ -174,7 +175,6 @@ services:
     environment:
       <<: *backend-env
       IMAGE_WORKER_CONCURRENCY: ${IMAGE_WORKER_CONCURRENCY:-1}
-      BG_REMOVAL_API_KEY: ${BG_REMOVAL_API_KEY:-}
     volumes:
       - wardrobe_data:/data/wardrobe
       - rembg_models:/opt/rembg/models
