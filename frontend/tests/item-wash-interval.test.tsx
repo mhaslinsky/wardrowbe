@@ -106,7 +106,7 @@ describe('wash interval editing', () => {
     rename('Renamed')
     const body = await save()
     expect(body.name).toBe('Renamed')
-    expect(body.wash_interval ?? null).toBeNull()
+    expect(body).not.toHaveProperty('wash_interval')
   })
 
   it.each(['1.5', '0', '101'])('rejects malformed interval %s before sending an update', async (value) => {
@@ -142,6 +142,6 @@ describe('wash interval editing', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
     const body = await save()
     expect(body.name).toBe('Renamed')
-    expect(body.wash_interval ?? 999).toBe(999)
+    expect(body).not.toHaveProperty('wash_interval')
   })
 })
