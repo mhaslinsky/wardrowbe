@@ -27,7 +27,7 @@ const vocabulary = JSON.parse(readFileSync(VOCABULARY_PATH, 'utf8')) as {
 };
 
 const MESSAGES_PATH = resolve(__dirname, '..', 'messages');
-const constantLabels = (locale: string, group: 'occasions' | 'colors'): Record<string, string> =>
+const constantLabels = (locale: string, group: 'occasions' | 'colors' | 'types'): Record<string, string> =>
   JSON.parse(readFileSync(resolve(MESSAGES_PATH, locale, 'constants.json'), 'utf8'))[group] ?? {};
 
 const sorted = (values: Iterable<string>) => Array.from(values).sort();
@@ -43,22 +43,26 @@ describe('garment vocabulary', () => {
     expect(COLOR_ALIASES).toEqual(vocabulary.color_aliases);
     expect([...ROLE_VALUES]).toEqual(vocabulary.roles);
     expect(CLOTHING_SUBTYPES).toEqual(
-      Object.fromEntries(vocabulary.types.filter((t) => t.subtypes).map((t) => [t.value, t.subtypes])),
+      Object.fromEntries(vocabulary.types.filter((type) => type.subtypes).map((type) => [type.value, type.subtypes])),
     );
   });
 
-  it('never offers a type as an example in the subtype field', () => {
-    const types = new Set<string>(CLOTHING_TYPES.map((t) => t.value));
+  it.each(SUPPORTED_LOCALES)('never offers a type as an example in the %s subtype field', (locale) => {
+    const typeNames = new Set<string>([
+      ...CLOTHING_TYPES.map((type) => type.value),
+      ...Object.values(constantLabels(locale, 'types')).map((label) => label.toLowerCase()),
+    ]);
     const placeholder: string = JSON.parse(
-      readFileSync(resolve(MESSAGES_PATH, 'en', 'wardrobe.json'), 'utf8'),
+      readFileSync(resolve(MESSAGES_PATH, locale, 'wardrobe.json'), 'utf8'),
     ).itemDetail.placeholders.subtype;
+    // Drops the leading "e.g." in whatever form the locale writes it ("z. B.", "例：", "예:").
     const examples = placeholder
-      .replace(/^e\.g\.\s*/, '')
-      .split(',')
+      .replace(/^(e\.g\.|z\. B\.|ex\.|es\.|[^:：]*[:：])\s*/, '')
+      .split(/[,、，]/)
       .map((word) => word.trim().toLowerCase());
 
     expect(examples.length).toBeGreaterThan(1);
-    expect(examples.filter((word) => types.has(word))).toEqual([]);
+    expect(examples.filter((word) => typeNames.has(word))).toEqual([]);
   });
 
   it('gives every stored colour a six-digit hex swatch', () => {
