@@ -6,12 +6,13 @@ import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ItemDetailDialog } from '@/components/item-detail-dialog';
 import { api } from '@/lib/api';
+import { emptyApiGet } from './api-mocks';
 import { CLOTHING_TYPES, type Item } from '@/lib/types';
 import { SUPPORTED_LOCALES } from '@/lib/i18n/locales';
 
 vi.unmock('next-intl');
 vi.mock('@/lib/api', () => ({
-  api: { get: vi.fn().mockResolvedValue([]), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
+  api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
   setAccessToken: vi.fn(),
 }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
@@ -38,7 +39,10 @@ function openItem(item: Item) {
   );
 }
 
-beforeEach(() => { vi.mocked(api.patch).mockReset().mockResolvedValue(baseItem); });
+beforeEach(() => {
+  vi.mocked(api.get).mockImplementation(emptyApiGet);
+  vi.mocked(api.patch).mockReset().mockResolvedValue(baseItem);
+});
 afterEach(cleanup);
 
 it('offers glasses in the shared type picker and every locale', () => {
