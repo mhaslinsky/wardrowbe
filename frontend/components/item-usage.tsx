@@ -97,7 +97,10 @@ function UsageList({ label, entries, hasMore, loadingMore, onLoadMore }: UsageLi
 export function ItemUsage({ itemId }: { itemId: string }) {
   const t = useTranslations('wardrobe.itemDetail.usage');
   const getTitle = useOutfitTitle();
-  const outfits = useInfiniteOutfits({ item_id: itemId, is_pairing: false }, PAGE_SIZE);
+  const outfits = useInfiniteOutfits(
+    { item_id: itemId, is_pairing: false, owned_only: true },
+    PAGE_SIZE,
+  );
   const pairings = usePairings(PAGE_SIZE, { itemId });
 
   const outfitPages = outfits.data?.pages ?? [];

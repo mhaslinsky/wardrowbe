@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.item import ClothingItem, ItemStatus
 from app.models.outfit import PAIRING_OCCASION, Outfit, OutfitItem, OutfitSource, OutfitStatus
 from app.models.user import User
+from tests.test_considering_r1 import purchase
 
 
 def _item(user_id, item_type: str) -> ClothingItem:
@@ -39,7 +40,9 @@ async def _seed(db_session: AsyncSession, user_id) -> tuple[dict[str, ClothingIt
     items = {name: _item(user_id, name) for name in ("shirt", "jeans", "sneakers", "skirt")}
     db_session.add_all(items.values())
     await db_session.flush()
-    shirt, jeans, sneakers, skirt = (items[k] for k in ("shirt", "jeans", "sneakers", "skirt"))
+    shirt, jeans, sneakers, skirt = (
+        items[name] for name in ("shirt", "jeans", "sneakers", "skirt")
+    )
     outfits = {
         "dated": _outfit(user_id, [shirt, jeans, sneakers]),
         "lookbook": _outfit(user_id, [shirt, skirt, sneakers], scheduled_for=None, name="Look"),
@@ -138,7 +141,7 @@ async def test_pairings_list_filtered_by_item_includes_pairings_it_is_a_partner_
 
     assert response.status_code == 200
     body = response.json()
-    assert {keys_by_id[p["id"]] for p in body["pairings"]} == {
+    assert {keys_by_id[pairing["id"]] for pairing in body["pairings"]} == {
         "pairing-from-shirt",
         "pairing-with-shirt",
     }
@@ -200,3 +203,45 @@ async def test_item_filter_requires_sign_in(client: AsyncClient, path):
     response = await client.get(path, params={"item_id": str(uuid4())})
 
     assert response.status_code == 401
+
+
+async def test_item_usage_lists_leave_out_outfits_with_a_considering_item(
+    client: AsyncClient, db_session: AsyncSession, test_user, auth_headers
+):
+    shirt = _item(test_user.id, "shirt")
+    jeans = _item(test_user.id, "jeans")
+    db_session.add_all([shirt, jeans])
+    await db_session.flush()
+    considering, _ = await purchase(db_session, test_user)
+    owned_outfit = _outfit(test_user.id, [shirt, jeans])
+    shelf_outfit = _outfit(test_user.id, [shirt, considering])
+    owned_pairing = _outfit(
+        test_user.id,
+        [shirt, jeans],
+        occasion=PAIRING_OCCASION,
+        source=OutfitSource.pairing,
+        source_item_id=shirt.id,
+    )
+    shelf_pairing = _outfit(
+        test_user.id,
+        [shirt, considering],
+        occasion=PAIRING_OCCASION,
+        source=OutfitSource.pairing,
+        source_item_id=shirt.id,
+    )
+    db_session.add_all([owned_outfit, shelf_outfit, owned_pairing, shelf_pairing])
+    await db_session.commit()
+
+    outfits = await client.get(
+        "/api/v1/outfits",
+        params={"item_id": str(shirt.id), "is_pairing": "false", "owned_only": "true"},
+        headers=auth_headers,
+    )
+    pairings = await client.get(
+        "/api/v1/pairings", params={"item_id": str(shirt.id)}, headers=auth_headers
+    )
+
+    assert [outfit["id"] for outfit in outfits.json()["outfits"]] == [str(owned_outfit.id)]
+    assert outfits.json()["total"] == 1
+    assert [pairing["id"] for pairing in pairings.json()["pairings"]] == [str(owned_pairing.id)]
+    assert pairings.json()["total"] == 1

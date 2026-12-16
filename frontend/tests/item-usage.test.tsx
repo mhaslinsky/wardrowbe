@@ -44,7 +44,7 @@ function outfit(id: string, name: string | null, scheduled_for: string | null) {
   }
 }
 
-function page<T>(key: string, entries: T[], pageNumber: number, total: number) {
+function page<Entry>(key: string, entries: Entry[], pageNumber: number, total: number) {
   return {
     [key]: entries,
     total,
@@ -100,7 +100,7 @@ describe('ItemUsage', () => {
     vi.mocked(api.get).mockReset()
   })
 
-  it('asks for outfits without pairings and for pairings, both filtered by the item', async () => {
+  it('asks only for owned outfits without pairings, and for pairings, both filtered by the item', async () => {
     mockApi({
       outfits: () => page('outfits', [], 1, 0),
       pairings: () => page('pairings', [], 1, 0),
@@ -112,6 +112,7 @@ describe('ItemUsage', () => {
     expect(callsTo('/outfits')[0]).toMatchObject({
       item_id: 'i1',
       is_pairing: 'false',
+      owned_only: 'true',
     })
     expect(callsTo('/pairings')[0]).toMatchObject({ item_id: 'i1' })
   })
@@ -152,7 +153,9 @@ describe('ItemUsage', () => {
   })
 
   it('loads the next page of outfits on request', async () => {
-    const first = Array.from({ length: 5 }, (_, i) => outfit(`o${i}`, `Look ${i}`, '2026-12-01'))
+    const first = Array.from({ length: 5 }, (_, index) =>
+      outfit(`o${index}`, `Look ${index}`, '2026-12-01'),
+    )
     mockApi({
       outfits: (params) =>
         params.page === '2'
