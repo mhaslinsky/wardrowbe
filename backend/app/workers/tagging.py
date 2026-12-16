@@ -321,6 +321,20 @@ async def tag_item_image(ctx: dict, item_id: str, image_path: str) -> dict[str, 
                 elif field == "primary_color":
                     if not item.primary_color or item.primary_color == "unknown":
                         setattr(item, field, value)
+                elif (
+                    field == "colors"
+                    and "primary_color" in kept
+                    and item.colors == [item.primary_color]
+                ):
+                    # Setting only the primary by hand leaves just that colour; the AI's other
+                    # colours still become the secondary and tertiary.
+                    ai_primary = ai_fields.get("primary_color")
+                    extras = [
+                        colour
+                        for colour in value or []
+                        if colour not in (item.primary_color, ai_primary)
+                    ]
+                    item.colors = [item.primary_color, *extras]
                 else:
                     # For other fields (colors, pattern, material, style, etc.), only set if not already set
                     current_value = getattr(item, field, None)

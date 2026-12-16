@@ -403,3 +403,24 @@ class TestTagsMergeOnAnalysis:
         await db_session.refresh(item)
         assert item.type == "blouse"
         assert item.subtype == subtype
+
+    @pytest.mark.asyncio
+    async def test_reanalysis_adds_extra_colours_when_only_the_primary_was_set_by_hand(
+        self, db_session, test_user, stub_ai, item_image
+    ):
+        # The first analysis found no colours; the person then set only the primary.
+        item = await _make_item(db_session, test_user, image_path=str(item_image))
+        await ItemService(db_session).update(item, ItemUpdate(primary_color="navy"))
+        await db_session.commit()
+        stub_ai(_ai_tags(primary_color="black", colors=["black", "white", "red"]))
+
+        with (
+            patch("app.workers.tagging.get_db_session", return_value=db_session),
+            patch.object(db_session, "close", new_callable=AsyncMock),
+        ):
+            await tagging.tag_item_image({}, str(item.id), str(item_image))
+
+        await db_session.refresh(item)
+        assert item.primary_color == "navy"
+        assert item.colors == ["navy", "white", "red"]
+        assert item.tags["colors"] == ["navy", "white", "red"]
