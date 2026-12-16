@@ -34,6 +34,13 @@ Each outfit SHALL have at most one star rating from 1 to 5, which the user MAY s
 - **WHEN** a user changes an outfit's rating from 2 to 5
 - **THEN** the outfit has a single rating of 5
 
+#### Scenario: Clearing a rating
+
+- **GIVEN** an outfit rated 2
+- **WHEN** the user clears the rating
+- **THEN** the outfit is unrated
+- **AND** it can be suggested again
+
 ### Requirement: Rate from wherever an outfit shows
 
 The system SHALL offer the rating control on the outfit page, on outfit cards in the Outfits list and day view, and in History, for every outfit.
@@ -55,7 +62,7 @@ The outfit page SHALL show the outfit's pieces, every wear date, every photo, no
 
 ### Requirement: Counting pieces freeze after a wear or rating
 
-Once an outfit has a wear or a rating, the system SHALL NOT change which identity pieces it holds. Changing one SHALL resolve to a different outfit (finding or creating it), leaving the original outfit and its history unchanged. Name, notes, photos and ride-along pieces SHALL stay editable.
+Once an outfit has a wear or a rating, the system SHALL NOT change which identity pieces it holds, except by regrouping after an identity settings change. Changing one SHALL resolve to a different outfit (finding or creating it), leaving the original outfit and its history unchanged. Name, notes, photos and ride-along pieces SHALL stay editable.
 
 #### Scenario: Swapping the shoes on a worn outfit
 
@@ -70,7 +77,7 @@ Once an outfit has a wear or a rating, the system SHALL NOT change which identit
 
 ### Requirement: Outfits list shows worn, rated and saved outfits by default
 
-The Outfits list SHALL by default show outfits that were worn, rated or saved by the user, and SHALL offer a "To rate" filter listing unrated outfits that were only suggested.
+The Outfits list SHALL by default show outfits that were worn, rated or saved, and SHALL offer a "To rate" filter listing unrated outfits that were only suggested. An outfit SHALL count as saved when the user created it by hand, saved it from a suggestion, studio or inspiration, or accepted it as a suggestion before the migration.
 
 #### Scenario: An unanswered suggestion stays out of the default list
 
@@ -88,3 +95,21 @@ The outfit page SHALL list outfits whose identity pieces differ from it by exact
 - **GIVEN** two outfits with the same top and bottom and different shoes
 - **WHEN** the user opens either outfit page
 - **THEN** the other outfit is listed as similar
+
+### Requirement: Deleting an item never rewrites worn or rated outfits
+
+An item that belongs to any worn or rated outfit SHALL only be archivable, and those outfits SHALL keep it. Deleting any other item SHALL remove it from the unworn, unrated outfits holding it and re-resolve their identity; an outfit that now matches an existing outfit SHALL fold into it with its suggestions, notes and never-suggest mark, and an outfit left with no pieces SHALL be deleted with its suggestions.
+
+#### Scenario: Deleting a worn shirt
+
+- **GIVEN** a shirt in an outfit with a wear
+- **WHEN** the user tries to delete the shirt
+- **THEN** the shirt can only be archived
+- **AND** the outfit still lists the shirt
+
+#### Scenario: Deleting a piece of an unworn suggestion
+
+- **GIVEN** a hat that appears only in unworn, unrated suggested outfits
+- **WHEN** the user deletes the hat
+- **THEN** the hat is gone from those outfits
+- **AND** their suggestions still exist

@@ -6,7 +6,7 @@ Decides when two sets of clothing pieces are the same outfit, using per-user set
 
 ### Requirement: Identity comes from counting pieces
 
-Two sets of pieces belonging to one user SHALL be the same outfit when their pieces of counting clothing types are the same items, regardless of order. Pieces of other types ride along and SHALL NOT affect identity.
+Two sets of pieces belonging to one user SHALL be the same outfit when their pieces of counting clothing types are the same items, regardless of order. Pieces of other types ride along and SHALL NOT affect identity, even when the counting pieces alone do not make a complete outfit. Only a set with no counting pieces at all SHALL use every piece as its identity.
 
 #### Scenario: Different socks, same outfit
 
@@ -20,33 +20,57 @@ Two sets of pieces belonging to one user SHALL be the same outfit when their pie
 - **WHEN** an outfit with the same shirt and pants but different shoes is saved
 - **THEN** it resolves to a different outfit
 
+#### Scenario: Sock swap on an outfit with no top
+
+- **GIVEN** an outfit made of jeans, grey socks and boots, with no top
+- **WHEN** the same jeans and boots are saved with black socks
+- **THEN** it resolves to the same outfit
+
+#### Scenario: Only ride-along pieces
+
+- **GIVEN** a set made only of a belt and a watch
+- **WHEN** its identity is resolved
+- **THEN** both pieces decide which outfit it is
+
 ### Requirement: Users choose which clothing types count
 
-Each user SHALL be able to set, per clothing type in Settings, whether that type counts toward outfit identity. The defaults SHALL be: tops, layers, bottoms, full-body pieces and shoes count; socks, belts, watch bands, underwear and accessories do not. A clothing type with no setting SHALL count.
+Each user SHALL be able to set, per clothing type in Settings, whether that type counts toward outfit identity. Without a user setting, a type SHALL follow its vocabulary role: full_body, base_top, mid_layer, suit, outer_layer, bottom, legwear and footwear count; socks, neckwear, accessory and underwear ride along. A type with no known role SHALL count.
 
 #### Scenario: Making belts count
 
 - **WHEN** a user turns on "counts toward the outfit" for belts
 - **THEN** two outfits that differ only by belt are different outfits from then on
 
-#### Scenario: A new clothing type with no setting
+#### Scenario: A tie rides along by default
 
-- **WHEN** a clothing type is added that has no identity setting
+- **GIVEN** a user who never changed the setting for ties
+- **WHEN** two outfits differ only by tie
+- **THEN** they are the same outfit
+
+#### Scenario: A new clothing type with no role
+
+- **WHEN** a clothing type is added that has no identity setting and no known role
 - **THEN** pieces of that type count toward identity
 
-### Requirement: Identity falls back to all pieces when the counting set is incomplete
+### Requirement: The new upstream clothing types have identity defaults
 
-When an outfit's counting pieces include neither a top and a bottom nor a full-body piece, identity SHALL use every piece in the outfit.
+The clothing types ported from upstream SHALL have these roles: leggings legwear; camisole and sweatshirt base_top; bodysuit and overalls full_body; poncho outer_layer; heels and flats footwear; watch accessory. All of them SHALL count toward identity by default except watch, which SHALL ride along.
 
-#### Scenario: Shoes-and-pants only outfit
+#### Scenario: Swapping a watch
 
-- **GIVEN** an outfit made of jeans, socks and boots, with no top
-- **WHEN** its identity is resolved
-- **THEN** all three pieces, socks included, decide which outfit it is
+- **GIVEN** a user with default identity settings
+- **WHEN** the same dress and heels are saved with a different watch
+- **THEN** it resolves to the existing outfit
+
+#### Scenario: Swapping flats for heels
+
+- **GIVEN** a user with default identity settings
+- **WHEN** the same dress is saved with flats instead of heels
+- **THEN** it resolves to a different outfit
 
 ### Requirement: Changing a setting regroups from wear records
 
-When a user changes which types count, the system SHALL regroup that user's outfits using each wear's recorded items, merging or splitting outfits so every wear stays attached to an outfit matching what was worn, and SHALL report the outfits it merged or split.
+When a user changes which types count, the system SHALL recompute every outfit's identity, using each wear's recorded items for worn outfits and the stored pieces for unworn ones, and SHALL merge or split outfits so each wear sits on the outfit matching what was worn. This is the only change allowed to move wears off a worn or rated outfit. The system SHALL report every merge and split.
 
 #### Scenario: Turning a type on splits an outfit
 
@@ -54,3 +78,32 @@ When a user changes which types count, the system SHALL regroup that user's outf
 - **WHEN** the user makes belts count
 - **THEN** the wears end up on two outfits, one per belt
 - **AND** the user sees which outfit was split
+
+#### Scenario: Unworn outfit re-keys from its pieces
+
+- **GIVEN** an unworn saved outfit with a belt
+- **WHEN** the user makes belts count
+- **THEN** the outfit's identity includes the belt
+- **AND** no wear moves
+
+### Requirement: A split keeps the outfit's own data on the original
+
+When regrouping splits an outfit, the outfit whose identity matches its own stored pieces SHALL keep the rating, notes, never-suggest mark, suggestions and photos not tied to a wear. Wears and their photos SHALL move to the outfit matching their items, found or created unrated.
+
+#### Scenario: Rating stays with the original
+
+- **GIVEN** an outfit rated 5 whose stored pieces include the brown belt, with one wear using a black belt
+- **WHEN** the user makes belts count
+- **THEN** the brown-belt outfit keeps the rating of 5
+- **AND** the black-belt wear and its photo move to an unrated outfit
+
+### Requirement: A merge follows the migration's merge rules
+
+When regrouping merges outfits, the system SHALL apply the migration's merge rules for rating, notes, never-suggest, photos and suggestions, and SHALL collapse two wears on the same local day into one wear that keeps every item record, reporting the collapse.
+
+#### Scenario: Two same-day wears merge
+
+- **GIVEN** two outfits, each with a wear on Mar 3, that become one outfit when belts stop counting
+- **WHEN** the regroup runs
+- **THEN** the merged outfit has one wear on Mar 3 holding both wears' item records
+- **AND** the report lists the collapsed wear

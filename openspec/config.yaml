@@ -9,5 +9,7 @@ context: |
 rules:
   tasks:
     - Every task must be completable in ONE pull request. Where the built-in guidance says "small enough to complete in one session", THIS RULE SUPERSEDES IT; a session can produce several PRs, so session-sizing is too coarse. If one PR cannot take a task from Todo to Done, split it into separate tasks.
-    - Number tasks so each maps to exactly one Linear ticket (authority AGENTS.md "One ticket = one PR").
+    - Number tasks so each maps to exactly one Linear ticket (authority: the one-ticket-one-PR rule in Mike's global agent rules).
     - Aim for under about 800 hand-written changed lines per task; split at a clean seam when a task would pass that.
+    - Upstream ports are exempt from the 800-line count for the code they cherry-pick. Cherry-picked upstream lines count as reviewed upstream code, not hand-written lines; only conflict resolution and fork adaptation count. Each port is still one PR with its own review panel.
+    - Every no-PR task (OPS or SPIKE) states its Done condition in tasks.md.
