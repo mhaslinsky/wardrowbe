@@ -47,6 +47,20 @@ describe('garment vocabulary', () => {
     );
   });
 
+  it('never offers a type as an example in the subtype field', () => {
+    const types = new Set<string>(CLOTHING_TYPES.map((t) => t.value));
+    const placeholder: string = JSON.parse(
+      readFileSync(resolve(MESSAGES_PATH, 'en', 'wardrobe.json'), 'utf8'),
+    ).itemDetail.placeholders.subtype;
+    const examples = placeholder
+      .replace(/^e\.g\.\s*/, '')
+      .split(',')
+      .map((word) => word.trim().toLowerCase());
+
+    expect(examples.length).toBeGreaterThan(1);
+    expect(examples.filter((word) => types.has(word))).toEqual([]);
+  });
+
   it('gives every stored colour a six-digit hex swatch', () => {
     expect(CLOTHING_COLORS.filter((c) => !/^#[0-9A-Fa-f]{6}$/.test(c.hex))).toEqual([]);
   });
