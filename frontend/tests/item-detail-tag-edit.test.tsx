@@ -270,6 +270,22 @@ describe('editing an item with the tag editor', () => {
     expect(body).toEqual({ name: 'My oxford' })
   })
 
+  it('keeps the subtype when the type is changed and then changed back', async () => {
+    renderDialog()
+    startEditing()
+    fireEvent.keyDown(screen.getAllByRole('combobox')[0], { key: 'Enter' })
+    fireEvent.click(screen.getByRole('option', { name: 'Blouse' }))
+    fireEvent.keyDown(screen.getAllByRole('combobox')[0], { key: 'Enter' })
+    fireEvent.click(screen.getByRole('option', { name: 'Shirt' }))
+    fireEvent.change(screen.getByPlaceholderText(labels.placeholders.itemName), {
+      target: { value: 'My oxford' },
+    })
+
+    const { body } = await save()
+
+    expect(body).toEqual({ name: 'My oxford' })
+  })
+
   it('keeps the type the AI could not place as the subtype when a type is picked', async () => {
     renderDialog({ type: 'unknown', subtype: null, ai_unrecognized_type: 'skort' } as Partial<Item>)
     startEditing()

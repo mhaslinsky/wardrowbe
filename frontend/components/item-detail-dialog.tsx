@@ -818,9 +818,13 @@ export function ItemDetailDialog({ item, open, onOpenChange }: ItemDetailDialogP
                     )}
                     <Select
                       value={normalizedEditType}
-                      onValueChange={(v) =>
-                        setEditForm({ ...editForm, type: v, subtype: subtypeAfterTypeChange(v, editForm.subtype) })
-                      }
+                      onValueChange={(newType) => {
+                        const start = editBase ?? item;
+                        const subtype = subtypeAfterTypeChange(newType, editForm.subtype);
+                        // Going back to the starting type brings back the subtype a detour cleared.
+                        const restored = !subtype && newType === start.type ? start.subtype || '' : subtype;
+                        setEditForm({ ...editForm, type: newType, subtype: restored });
+                      }}
                     >
                       <SelectTrigger>
                         <SelectValue />
