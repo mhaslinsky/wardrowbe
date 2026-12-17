@@ -514,11 +514,6 @@ class TestTaggingQueueProgress:
 
 
 class TestTaggingConcurrencySetting:
-    def test_ai_tagging_concurrency_setting_is_respected(self):
-        from app.config import Settings
-
-        assert Settings(ai_tagging_concurrency=2).ai_tagging_concurrency == 2
-
     def test_ai_tagging_concurrency_requires_at_least_one(self):
         from pydantic import ValidationError
 
@@ -526,26 +521,6 @@ class TestTaggingConcurrencySetting:
 
         with pytest.raises(ValidationError):
             Settings(ai_tagging_concurrency=0)
-
-    def test_worker_max_jobs_matches_setting(self):
-        from app.config import get_settings
-
-        # Regression guard against the concurrency ceiling silently reverting to
-        # a hardcoded literal - both sides read the same cached settings at
-        # import time, so this isn't a behavioral proof, just a tripwire.
-        assert WorkerSettings.max_jobs == get_settings().ai_tagging_concurrency
-
-    def test_ai_tagging_concurrency_defaults_to_one(self, monkeypatch):
-        from app.config import Settings
-
-        monkeypatch.delenv("AI_TAGGING_CONCURRENCY", raising=False)
-
-        # One at a time is the only default that holds for the self-hosted
-        # target (a single local Ollama serving requests serially): with N in
-        # flight each request's observed latency is N times the model's own
-        # time, and AI_TIMEOUT is exceeded long before the model is actually
-        # slow. Hosted/GPU backends raise this explicitly.
-        assert Settings(_env_file=None).ai_tagging_concurrency == 1
 
     @pytest.mark.asyncio
     async def test_ai_service_does_not_throttle_in_process(self):

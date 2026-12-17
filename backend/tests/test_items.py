@@ -1199,7 +1199,8 @@ class TestAnalysisIdempotency:
 
 
 class TestRetryCooldownClaims:
-    """Tests for the atomic retry-cooldown claim methods (issue #153)."""
+    """Race safety of the retry-cooldown claim, which one shared test session cannot show
+    through the endpoints (issue #153)."""
 
     async def _create_item(
         self,
@@ -1225,152 +1226,6 @@ class TestRetryCooldownClaims:
         return item
 
     @pytest.mark.asyncio
-    async def test_claim_blocked_within_cooldown(self, db_session: AsyncSession, test_user):
-        item = await self._create_item(db_session, test_user, ai_failed_at=datetime.now(UTC))
-
-        item_id = item.id
-        service = ItemService(db_session)
-        job_id, retry_after = await service.claim_error_item_for_retry(
-            item_id, cooldown_seconds=120
-        )
-
-        assert job_id is None
-        assert retry_after is not None and retry_after > 0
-
-        db_session.expire_all()
-        result = await db_session.execute(select(ClothingItem).where(ClothingItem.id == item_id))
-        assert result.scalar_one().status == ItemStatus.error
-
-    @pytest.mark.asyncio
-    async def test_claim_succeeds_past_cooldown(self, db_session: AsyncSession, test_user):
-        item = await self._create_item(
-            db_session, test_user, ai_failed_at=datetime.now(UTC) - timedelta(seconds=200)
-        )
-        item_id = item.id
-
-        service = ItemService(db_session)
-        job_id, retry_after = await service.claim_error_item_for_retry(
-            item_id, cooldown_seconds=120
-        )
-
-        assert job_id is not None
-        assert retry_after is None
-
-        db_session.expire_all()
-        result = await db_session.execute(select(ClothingItem).where(ClothingItem.id == item_id))
-        claimed = result.scalar_one()
-        assert claimed.status == ItemStatus.processing
-        assert claimed.ai_job_id == job_id
-        assert claimed.ai_started_at is None
-
-    @pytest.mark.asyncio
-    async def test_claim_resets_processing_kind_to_none(self, db_session: AsyncSession, test_user):
-        # A background-removal failure keeps processing_kind so the grid can
-        # label it - retrying it as AI tagging must reset the kind back to
-        # NULL, the invariant every tagging entry point relies on.
-        item = await self._create_item(
-            db_session,
-            test_user,
-            ai_failed_at=datetime.now(UTC) - timedelta(seconds=200),
-            processing_kind="background_removal",
-        )
-        item_id = item.id
-
-        service = ItemService(db_session)
-        job_id, _ = await service.claim_error_item_for_retry(item_id, cooldown_seconds=120)
-        assert job_id is not None
-
-        db_session.expire_all()
-        result = await db_session.execute(select(ClothingItem).where(ClothingItem.id == item_id))
-        assert result.scalar_one().processing_kind is None
-
-    @pytest.mark.asyncio
-    async def test_batched_claim_resets_processing_kind_to_none(
-        self, db_session: AsyncSession, test_user
-    ):
-        item = await self._create_item(
-            db_session,
-            test_user,
-            ai_failed_at=datetime.now(UTC) - timedelta(seconds=200),
-            processing_kind="background_removal",
-        )
-        item_id = item.id
-
-        service = ItemService(db_session)
-        claimed, _ = await service.claim_error_items_for_retry([item_id], cooldown_seconds=120)
-        assert item_id in claimed
-
-        db_session.expire_all()
-        result = await db_session.execute(select(ClothingItem).where(ClothingItem.id == item_id))
-        assert result.scalar_one().processing_kind is None
-
-    @pytest.mark.asyncio
-    async def test_claim_succeeds_when_never_failed(self, db_session: AsyncSession, test_user):
-        item = await self._create_item(db_session, test_user, ai_failed_at=None)
-
-        service = ItemService(db_session)
-        job_id, retry_after = await service.claim_error_item_for_retry(
-            item.id, cooldown_seconds=120
-        )
-
-        assert job_id is not None
-        assert retry_after is None
-
-    @pytest.mark.asyncio
-    async def test_claim_returns_none_for_non_error_status(
-        self, db_session: AsyncSession, test_user
-    ):
-        item = await self._create_item(db_session, test_user, status=ItemStatus.ready)
-
-        service = ItemService(db_session)
-        job_id, retry_after = await service.claim_error_item_for_retry(
-            item.id, cooldown_seconds=120
-        )
-
-        # Not "error" at all - not a cooldown, caller must not report one.
-        assert job_id is None
-        assert retry_after is None
-
-    @pytest.mark.asyncio
-    async def test_claim_loser_of_race_gets_no_cooldown(self, db_session: AsyncSession, test_user):
-        # Simulates losing a concurrent claim: by the time this call runs, some
-        # other request already flipped the row to processing. Must not be
-        # mislabeled as "cooldown" with a nonsensical retry_after_seconds.
-        item = await self._create_item(
-            db_session, test_user, status=ItemStatus.processing, ai_job_id="winner-job"
-        )
-
-        service = ItemService(db_session)
-        job_id, retry_after = await service.claim_error_item_for_retry(
-            item.id, cooldown_seconds=120
-        )
-
-        assert job_id is None
-        assert retry_after is None
-
-    @pytest.mark.asyncio
-    async def test_release_failed_claim_restores_error_without_touching_ai_failed_at(
-        self, db_session: AsyncSession, test_user
-    ):
-        original_failure = datetime.now(UTC) - timedelta(seconds=200)
-        item = await self._create_item(db_session, test_user, ai_failed_at=original_failure)
-        item_id = item.id
-
-        service = ItemService(db_session)
-        job_id, _ = await service.claim_error_item_for_retry(item_id, cooldown_seconds=120)
-        assert job_id is not None
-
-        await service.release_failed_claim(item_id, job_id)
-
-        db_session.expire_all()
-        result = await db_session.execute(select(ClothingItem).where(ClothingItem.id == item_id))
-        released = result.scalar_one()
-        assert released.status == ItemStatus.error
-        # Untouched: this was an infra failure (enqueue), not a fresh AI failure -
-        # the prior cooldown had already elapsed, so it must stay elapsed.
-        assert released.ai_failed_at == original_failure
-
-    @pytest.mark.asyncio
     async def test_release_failed_claim_is_noop_for_mismatched_job_id(
         self, db_session: AsyncSession, test_user
     ):
@@ -1389,36 +1244,6 @@ class TestRetryCooldownClaims:
         assert result.scalar_one().status == ItemStatus.processing
 
     @pytest.mark.asyncio
-    async def test_batched_claim_empty_input_returns_empty(
-        self, db_session: AsyncSession, test_user
-    ):
-        service = ItemService(db_session)
-        claimed, cooling_down = await service.claim_error_items_for_retry([], cooldown_seconds=120)
-
-        assert claimed == {}
-        assert cooling_down == {}
-
-    @pytest.mark.asyncio
-    async def test_batched_claim_mixed_ids(self, db_session: AsyncSession, test_user):
-        eligible = await self._create_item(
-            db_session, test_user, ai_failed_at=datetime.now(UTC) - timedelta(seconds=200)
-        )
-        cooling_down = await self._create_item(
-            db_session, test_user, ai_failed_at=datetime.now(UTC)
-        )
-        not_error = await self._create_item(db_session, test_user, status=ItemStatus.ready)
-
-        service = ItemService(db_session)
-        claimed, cooling = await service.claim_error_items_for_retry(
-            [eligible.id, cooling_down.id, not_error.id], cooldown_seconds=120
-        )
-
-        assert set(claimed.keys()) == {eligible.id}
-        assert set(cooling.keys()) == {cooling_down.id}
-        assert not_error.id not in claimed
-        assert not_error.id not in cooling
-
-    @pytest.mark.asyncio
     async def test_concurrent_claims_only_one_wins(
         self, db_session: AsyncSession, async_engine, test_user
     ):
@@ -1435,16 +1260,19 @@ class TestRetryCooldownClaims:
             async_engine, class_=AsyncSession, expire_on_commit=False
         )
 
-        async def _attempt() -> str | None:
+        async def _attempt() -> tuple[str | None, int | None]:
             async with session_maker() as session:
                 service = ItemService(session)
-                job_id, _ = await service.claim_error_item_for_retry(item_id, cooldown_seconds=120)
+                claim = await service.claim_error_item_for_retry(item_id, cooldown_seconds=120)
                 await session.commit()
-                return job_id
+                return claim
 
         results = await asyncio.gather(_attempt(), _attempt())
-        winners = [job_id for job_id in results if job_id is not None]
+        winners = [claim for claim in results if claim[0] is not None]
         assert len(winners) == 1
+        losers = [claim for claim in results if claim[0] is None]
+        # The loser saw a row already in processing, which is not a cooldown.
+        assert losers == [(None, None)]
 
 
 class TestRetryCooldownEndpoint:
@@ -1480,15 +1308,20 @@ class TestRetryCooldownEndpoint:
         item = await self._create_item(
             db_session, test_user, status=ItemStatus.error, ai_failed_at=datetime.now(UTC)
         )
+        item_id = item.id
 
         with patch("app.api.items.create_pool", new_callable=AsyncMock) as mock_create_pool:
-            response = await client.post(f"/api/v1/items/{item.id}/analyze", headers=auth_headers)
+            response = await client.post(f"/api/v1/items/{item_id}/analyze", headers=auth_headers)
 
         assert response.status_code == 200
         body = response.json()
         assert body["status"] == "cooldown"
         assert body["retry_after_seconds"] > 0
         mock_create_pool.assert_not_called()
+
+        db_session.expire_all()
+        result = await db_session.execute(select(ClothingItem).where(ClothingItem.id == item_id))
+        assert result.scalar_one().status == ItemStatus.error
 
     @pytest.mark.asyncio
     async def test_retry_succeeds_past_cooldown(
@@ -1518,20 +1351,23 @@ class TestRetryCooldownEndpoint:
 
         db_session.expire_all()
         result = await db_session.execute(select(ClothingItem).where(ClothingItem.id == item_id))
-        assert result.scalar_one().status == ItemStatus.processing
+        claimed = result.scalar_one()
+        assert claimed.status == ItemStatus.processing
+        assert claimed.ai_job_id == body["job_id"]
+        assert claimed.ai_started_at is None
 
     @pytest.mark.asyncio
     async def test_retry_past_cooldown_resets_leftover_processing_kind(
         self, client: AsyncClient, auth_headers, db_session: AsyncSession, test_user
     ):
-        # An item that failed background removal keeps processing_kind so the
-        # grid can label it - retrying it as AI tagging through this endpoint
-        # must reset the kind back to NULL.
+        # A failed image job leaves the item in error with processing_kind set and
+        # ai_failed_at NULL (image_job._fail). Retrying it as AI tagging must queue
+        # it with no cooldown and reset the kind back to NULL.
         item = await self._create_item(
             db_session,
             test_user,
             status=ItemStatus.error,
-            ai_failed_at=datetime.now(UTC) - timedelta(seconds=200),
+            ai_failed_at=None,
             processing_kind="background_removal",
         )
         item_id = item.id
@@ -1545,6 +1381,7 @@ class TestRetryCooldownEndpoint:
 
         assert response.status_code == 200
         assert response.json()["status"] == "queued"
+        mock_redis.enqueue_job.assert_called_once()
 
         db_session.expire_all()
         result = await db_session.execute(select(ClothingItem).where(ClothingItem.id == item_id))
@@ -1635,11 +1472,9 @@ class TestRetryCooldownEndpoint:
     async def test_post_claim_enqueue_failure_rolls_back_without_new_cooldown(
         self, client: AsyncClient, auth_headers, db_session: AsyncSession, test_user
     ):
+        failed_at = datetime.now(UTC) - timedelta(seconds=200)
         item = await self._create_item(
-            db_session,
-            test_user,
-            status=ItemStatus.error,
-            ai_failed_at=datetime.now(UTC) - timedelta(seconds=200),
+            db_session, test_user, status=ItemStatus.error, ai_failed_at=failed_at
         )
         item_id = item.id
 
@@ -1657,7 +1492,7 @@ class TestRetryCooldownEndpoint:
         rolled_back = result.scalar_one()
         assert rolled_back.status == ItemStatus.error
         # Infra failure, not an AI failure - must not start a fresh cooldown.
-        assert rolled_back.ai_failed_at < datetime.now(UTC) - timedelta(seconds=100)
+        assert rolled_back.ai_failed_at == failed_at
 
 
 class TestBulkRetryCooldown:
@@ -1670,6 +1505,7 @@ class TestBulkRetryCooldown:
         status: ItemStatus,
         ai_job_id: str | None = None,
         ai_failed_at: datetime | None = None,
+        processing_kind: str | None = None,
     ) -> ClothingItem:
         item = ClothingItem(
             user_id=test_user.id,
@@ -1678,6 +1514,7 @@ class TestBulkRetryCooldown:
             status=status,
             ai_job_id=ai_job_id,
             ai_failed_at=ai_failed_at,
+            processing_kind=processing_kind,
         )
         db_session.add(item)
         await db_session.commit()
@@ -1699,7 +1536,12 @@ class TestBulkRetryCooldown:
             test_user,
             status=ItemStatus.error,
             ai_failed_at=datetime.now(UTC) - timedelta(seconds=200),
+            processing_kind="background_removal",
         )
+        never_failed = await self._create_item(
+            db_session, test_user, status=ItemStatus.error, ai_failed_at=None
+        )
+        eligible_id = eligible.id
 
         with patch("app.api.items.create_pool", new_callable=AsyncMock) as mock_create_pool:
             mock_redis = AsyncMock()
@@ -1714,20 +1556,26 @@ class TestBulkRetryCooldown:
                         str(already_processing.id),
                         str(cooling_down.id),
                         str(eligible.id),
+                        str(never_failed.id),
                     ]
                 },
             )
 
         assert response.status_code == 200
         body = response.json()
-        assert body["queued"] == 1
+        assert body["queued"] == 2
         assert body["skipped"] == 1
         assert body["cooldown"] == 1
         assert body["retry_after_seconds"] > 0
         assert body["failed"] == 0
-        mock_redis.enqueue_job.assert_called_once()
-        _, kwargs = mock_redis.enqueue_job.call_args
-        assert kwargs["_job_id"] is not None
+        assert mock_redis.enqueue_job.call_count == 2
+        assert all(call.kwargs["_job_id"] for call in mock_redis.enqueue_job.call_args_list)
+
+        db_session.expire_all()
+        result = await db_session.execute(
+            select(ClothingItem).where(ClothingItem.id == eligible_id)
+        )
+        assert result.scalar_one().processing_kind is None
 
     @pytest.mark.asyncio
     async def test_bulk_empty_error_candidate_batch(
@@ -1756,11 +1604,9 @@ class TestBulkRetryCooldown:
     async def test_bulk_redis_failure_releases_claim_without_new_cooldown(
         self, client: AsyncClient, auth_headers, db_session: AsyncSession, test_user
     ):
+        failed_at = datetime.now(UTC) - timedelta(seconds=200)
         eligible = await self._create_item(
-            db_session,
-            test_user,
-            status=ItemStatus.error,
-            ai_failed_at=datetime.now(UTC) - timedelta(seconds=200),
+            db_session, test_user, status=ItemStatus.error, ai_failed_at=failed_at
         )
         eligible_id = eligible.id
 
@@ -1780,7 +1626,7 @@ class TestBulkRetryCooldown:
         )
         released = result.scalar_one()
         assert released.status == ItemStatus.error
-        assert released.ai_failed_at < datetime.now(UTC) - timedelta(seconds=100)
+        assert released.ai_failed_at == failed_at
 
 
 class TestItemColorNormalisation:

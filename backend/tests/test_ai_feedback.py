@@ -269,7 +269,17 @@ async def test_purchase_feedback_uses_reacted_to_call(db_session, test_user, fea
 )
 @pytest.mark.windows_skip
 async def test_buy_check_purchase_links_are_independent_and_owner_only(
-    db_session, test_user, client, auth_headers, tmp_path, state, feature, resource
+    db_session,
+    test_user,
+    client,
+    auth_headers,
+    tmp_path,
+    monkeypatch,
+    session_maker,
+    async_engine,
+    state,
+    feature,
+    resource,
 ):
     from app.models.considering import ItemPurchase
     from app.services.ai_call_query_service import AICallQueryService
@@ -341,8 +351,7 @@ async def test_buy_check_purchase_links_are_independent_and_owner_only(
             assert not (await query.get(call.user_id, call.id)).feedback, name
 
     path = tmp_path / "buy-checks.jsonl"
-    result = export(path)
-    assert result.returncode == 0, result.stderr
+    await export_in_process(path, monkeypatch, session_maker, async_engine)
     rows = {row["id"]: row for row in map(json.loads, path.read_text().splitlines())}
     assert rows[str(checks["latest"].id)]["feedback"] == feedback
     assert rows[str(prior.id)]["feedback"][0]["data"]["state"] == state
@@ -412,6 +421,14 @@ async def test_copied_outfit_preserves_only_call_link(
     assert result.ai_raw_response == expected
 
 
+async def export_in_process(path, monkeypatch, session_maker, async_engine):
+    from app.cli import export_ai_calls
+
+    monkeypatch.setattr(export_ai_calls, "async_session_maker", session_maker)
+    monkeypatch.setattr(export_ai_calls, "engine", async_engine)
+    return await export_ai_calls.export_calls(path)
+
+
 def export(path, **environment):
     return subprocess.run(
         [sys.executable, "-m", "app.cli.export_ai_calls", "--output", str(path)],
@@ -463,7 +480,9 @@ async def test_cancelled_export_removes_partial_file(
 
 
 @pytest.mark.windows_skip
-async def test_export_all_users_permissions_and_exclusive_create(db_session, test_user, tmp_path):
+async def test_export_all_users_permissions_and_exclusive_create(
+    db_session, test_user, tmp_path, monkeypatch, session_maker, async_engine
+):
     from app.models.considering import ItemPurchase
     from tests.test_image_undo_replace import _make_item
 
@@ -516,10 +535,9 @@ async def test_export_all_users_permissions_and_exclusive_create(db_session, tes
         await add_call(db_session, other)
     expected = await db_session.scalar(select(func.count()).select_from(AICall))
     path = tmp_path / "calls.jsonl"
-    result = export(path)
-    assert result.returncode == 0, result.stderr
+    count = await export_in_process(path, monkeypatch, session_maker, async_engine)
     rows = [json.loads(line) for line in path.read_text().splitlines()]
-    assert json.loads(result.stdout)["count"] == expected == len(rows)
+    assert count == expected == len(rows)
     assert {str(own.id), str(foreign.id)} <= {row["id"] for row in rows}
     assert all(row["schema_version"] == 1 for row in rows)
     by_id = {row["id"]: row for row in rows}
@@ -537,11 +555,16 @@ async def test_export_all_users_permissions_and_exclusive_create(db_session, tes
     assert datetime.fromisoformat(preview_data["purchase"]["updated_at"]) == decision_time
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
     before = path.read_bytes()
-    again = export(path)
-    assert again.returncode != 0 and "export failed" in again.stderr.lower()
+    with pytest.raises(FileExistsError):
+        await export_in_process(path, monkeypatch, session_maker, async_engine)
     assert path.read_bytes() == before
+    missing = tmp_path / "missing" / "calls.jsonl"
+    with pytest.raises(FileNotFoundError):
+        await export_in_process(missing, monkeypatch, session_maker, async_engine)
+    assert not missing.parent.exists()
 
 
+# The one test that runs the real CLI; the others call export_calls in process.
 @pytest.mark.windows_skip
 async def test_export_zero_and_query_failure(db_session, tmp_path):
     await db_session.execute(delete(AICall))
@@ -554,5 +577,3 @@ async def test_export_zero_and_query_failure(db_session, tmp_path):
     result = export(failed, DATABASE_URL="postgresql+asyncpg://invalid:invalid@127.0.0.1:1/missing")
     assert result.returncode != 0 and "export failed" in result.stderr.lower()
     assert not failed.exists()
-    result = export(tmp_path / "missing" / "calls.jsonl")
-    assert result.returncode != 0 and "export failed" in result.stderr.lower()
