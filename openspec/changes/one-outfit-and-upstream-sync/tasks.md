@@ -42,7 +42,7 @@ Rewrite PRs merge to `deploy/home`; CT107 is not redeployed from the first secti
   Owns the viewed transition: the day view and suggest page reads mark a suggestion viewed; Home Assistant's today read marks the suggestion it returns once 3.8 moves it onto suggestions. The day view rule is the selected date (today or tomorrow); Home Assistant's is origin scheduled, local today, suggested or viewed.
 - [ ] 3.5 Rating bands and the never-suggest filter in suggestion generation, and the nightly expiry job
   Covers recommendation_service.py's eligibility. Expiry: reads treat an unanswered past suggestion as expired; a nightly worker job writes the status. It starts after 3.9 and 3.11, the first writers of never_at and outfits.rating; before them both columns are always empty and the filter would read nothing.
-- [ ] 3.6 Log and replace wears on the new tables: exact items, the per-user day guard with its server-side retry key, and skipping the day's other suggestions
+- [x] 3.6 Log and replace wears on the new tables: exact items, the per-user day guard with its server-side retry key, and skipping the day's other suggestions (PR #176, merge badfbbf)
   Covers wear_service.py. A different outfit on a logged day: 409 DAY_LOGGED in the app; Home Assistant's answer is 3.8's. Owns clearing never_at when a wear is logged.
 - [ ] 3.7 Undo a wear on the new tables: keep the rating and photos, restore suggestions, and still confirm washes
   Covers undo_wear_service.py: WASH_SINCE_WEAR confirmation stays; undo returns the linked suggestion and the day's skipped suggestions to suggested and keeps photos on the outfit.
