@@ -678,7 +678,15 @@ async def test_retry_never_records_wears(db_session, test_user, posted):
 
 
 @pytest.mark.parametrize(
-    "first,second", [("studio", "wore"), ("feedback", "ha"), ("wear-today", "wore-instead")]
+    "first,second",
+    [
+        ("studio", "wore"),
+        ("feedback", "ha"),
+        ("wear-today", "wore-instead"),
+        ("wore", "studio"),
+        ("wore", "feedback"),
+        ("wore", "wear-today"),
+    ],
 )
 async def test_overlapping_writer_pairs(
     writer_client, writer_cases, session_maker, db_session, test_user, first, second
@@ -723,6 +731,10 @@ async def test_overlapping_writer_pairs(
             assert rival.json()["already_logged"] is True
         else:
             assert rival.json()["detail"]["error_code"] == "DAY_LOGGED"
+        if second == "studio":
+            assert set(
+                await db_session.scalars(select(Outfit.id).where(Outfit.user_id == test_user.id))
+            ) == {outfit.id for outfit in writer_cases[2].values()}
         assert all("pg_advisory_xact_lock" in record["sql"][0] for record in records)
         assert (
             await db_session.scalar(
@@ -880,13 +892,23 @@ async def test_wash_boundary(
 
 
 @pytest.mark.asyncio
-async def test_api_duplicate_and_dated_lists(client, db_session, test_user, auth_headers):
-    from tests.test_outfit_wear_history import _items
-
-    item_ids = await _items(db_session, test_user.id)
+@pytest.mark.parametrize(
+    "filters,rejected_date",
+    [
+        ({"date_from": "2026-10-01", "date_to": "2026-10-01"}, "2999-01-01"),
+        ({"status": "accepted"}, "not-a-date"),
+    ],
+    ids=["date-range-and-future-date", "accepted-status-and-malformed-date"],
+)
+async def test_api_duplicate_and_dated_lists(
+    client, db_session, test_user, auth_headers, filters, rejected_date
+):
+    item_id, other_item_id, _unused = await _items(db_session, test_user.id)
+    pending = await source(db_session, test_user, [UUID(other_item_id)], day=date(2026, 10, 2))
+    await db_session.commit()
     created = await client.post(
         "/api/v1/outfits/studio",
-        json={"items": item_ids, "occasion": "casual"},
+        json={"items": [item_id], "occasion": "casual"},
         headers=auth_headers,
     )
     assert created.status_code == 201
@@ -904,19 +926,24 @@ async def test_api_duplicate_and_dated_lists(client, db_session, test_user, auth
     assert second.json()["already_logged"] is True
     assert first.json()["id"] == second.json()["id"]
     assert first.json()["feedback"]["worn_at"] == "2026-10-01"
-    for filters in [
-        {"date_from": "2026-10-01", "date_to": "2026-10-01"},
-        {"status_filter": "accepted"},
-    ]:
-        listed = await client.get("/api/v1/outfits", params=filters, headers=auth_headers)
-        assert listed.status_code == 200
-        assert first.json()["id"] in {outfit["id"] for outfit in listed.json()["outfits"]}
-    for payload, expected in [
-        ({"scheduled_for": "2999-01-01"}, 422),
-        ({"scheduled_for": "not-a-date"}, 422),
-    ]:
-        rejected = await client.post(endpoint, json=payload, headers=auth_headers)
-        assert rejected.status_code == expected
+    assert (
+        await db_session.scalars(
+            select(ItemHistory.worn_at).where(ItemHistory.item_id == UUID(item_id))
+        )
+    ).all() == [date(2026, 10, 1)]
+    item = await db_session.get(ClothingItem, UUID(item_id), populate_existing=True)
+    assert item.wear_count == 1
+
+    listed = await client.get("/api/v1/outfits", params=filters, headers=auth_headers)
+    assert listed.status_code == 200
+    listed_ids = {outfit["id"] for outfit in listed.json()["outfits"]}
+    assert first.json()["id"] in listed_ids
+    assert str(pending.id) not in listed_ids
+
+    rejected = await client.post(
+        endpoint, json={"scheduled_for": rejected_date}, headers=auth_headers
+    )
+    assert rejected.status_code == 422
     with patch("app.services.studio_service.get_user_today", return_value=date(2026, 10, 23)):
         defaulted = await client.post(endpoint, json={}, headers=auth_headers)
     assert defaulted.status_code == 200
