@@ -7,6 +7,8 @@
     "invalid": "종료는 시작보다 최소 2시간 이후여야 합니다"
   },
   "washing": {
+    "countsTowardOutfit": "코디 판별에 포함",
+    "countsTowardOutfitForType": "코디 판별에 포함: {type}",
     "laundryMode": "{type} 세탁 모드",
     "countWears": "착용 횟수 세기",
     "markManually": "직접 표시",

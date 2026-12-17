@@ -7,6 +7,8 @@
     "invalid": "结束时间须比开始时间晚至少两小时"
   },
   "washing": {
+    "countsTowardOutfit": "计入穿搭",
+    "countsTowardOutfitForType": "计入穿搭：{type}",
     "laundryMode": "{type}的洗涤模式",
     "countWears": "计算穿着次数",
     "markManually": "我来标记",

@@ -183,6 +183,8 @@ In **Count wears** mode, an item with a **Quantity** above 1 counts wears one co
 
 In **Settings > Washing**, choose a mode for each clothing type you own. Each change saves automatically for your wardrobe.
 
+Use **Counts toward the outfit** to save which clothing types should distinguish one outfit from another. By default, socks, neckwear, accessories and underwear ride along. The other clothing types count. This setting takes effect when outfit matching is introduced.
+
 - **Count wears** is the default. Choose 1 to 30 wears before washing, or **Never**. Select **Reset** to restore the built-in interval. If you switch back to this mode, the interval applies on the next wear or undo.
 - **I'll mark it** keeps counting wears. Logging a wear preserves the item's wash status and clean-copy count. **Edit item** disables the wash interval for these types. Trip planning can use clean pieces past their wear interval, with the usual single-wear limits for items like shirts and dresses. Use **Put in the wash** when the item needs washing.
 
@@ -317,7 +319,7 @@ In **Settings**, choices and color picks save immediately, sliders save when rel
 - **Style Profile**, **Favorite Colors**, and **Colors to Avoid**: describe the styles and colors you want.
 - **Temperature & Comfort**: choose temperature units, sensitivity, layering, and your hot and cold thresholds.
 - **Active hours**: choose **Start** and **End** in local time. The end must be at least two hours after the start. Changes save automatically. Outfit suggestions use the hourly weather within these hours (including the end hour) for scheduled outfits, a chosen date, and inspiration. Today uses only the remaining hours; the weather card shows the current reading. Trips use your hours when set; otherwise, they default to 10 AM to 6 PM. If the hourly forecast is unavailable, future dates use the whole-day forecast. **Reset** restores the server defaults.
-- **Washing** lets you set the laundry mode and wear interval by clothing type. See [laundry](#keep-laundry-up-to-date).
+- **Washing** lets you set the laundry mode, wear interval and **Counts toward the outfit** switch by clothing type. See [laundry](#keep-laundry-up-to-date).
 - **Recommendation Settings**: choose a default occasion, outfit options per day, variety, repeat avoidance, and whether to prefer underused items. Turn on **Suggest underwear** to let daily outfit suggestions include at most one underwear piece; it is off by default.
 - **Standing rules**: add one instruction per line, up to 20 rules of 300 characters each.
 - **Body Measurements**: choose metric or imperial units, enter the measurements you know and usual clothing sizes. Unit changes wait for pending saves.

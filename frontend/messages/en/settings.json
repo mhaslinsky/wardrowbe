@@ -7,6 +7,8 @@
     "invalid": "End must be at least two hours after start"
   },
   "washing": {
+    "countsTowardOutfit": "Counts toward the outfit",
+    "countsTowardOutfitForType": "Counts toward the outfit: {type}",
     "laundryMode": "Laundry mode for {type}",
     "countWears": "Count wears",
     "markManually": "I'll mark it",

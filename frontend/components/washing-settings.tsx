@@ -3,20 +3,28 @@
 import { useTranslations } from 'next-intl';
 import { useItemTypes } from '@/lib/hooks/use-items';
 import { useTypeLabel } from '@/lib/hooks/use-translated-constants';
+import { ITEM_ROLE } from '@/lib/generated/garment-vocabulary';
 import type { LaundryMode } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
+
+const rideAlongRoles = new Set(['socks', 'neckwear', 'accessory', 'underwear']);
 
 interface WashingSettingsProps {
   values: Record<string, number>;
   defaults: Record<string, number>;
   modes: Record<string, LaundryMode>;
+  identityTypes: Record<string, boolean>;
   onChange: (values: Record<string, number>) => void;
   onModeChange: (modes: Record<string, LaundryMode>) => void;
+  onIdentityTypeChange: (identityTypes: Record<string, boolean>) => void;
 }
 
-export function WashingSettings({ values, defaults, modes, onChange, onModeChange }: WashingSettingsProps) {
+export function WashingSettings({
+  values, defaults, modes, identityTypes, onChange, onModeChange, onIdentityTypeChange,
+}: WashingSettingsProps) {
   const translate = useTranslations('settings');
   const typeLabel = useTypeLabel();
   const { data: types, isLoading, isError } = useItemTypes();
@@ -70,6 +78,15 @@ export function WashingSettings({ values, defaults, modes, onChange, onModeChang
                 >
                   {translate('washing.reset')}
                 </Button>
+                <div className="flex w-full items-center gap-2">
+                  <Switch
+                    id={`outfit-identity-${type}`}
+                    aria-label={translate('washing.countsTowardOutfitForType', { type: typeLabel(type) })}
+                    checked={identityTypes[type] ?? !rideAlongRoles.has(ITEM_ROLE[type])}
+                    onCheckedChange={(counts) => onIdentityTypeChange({ ...identityTypes, [type]: counts })}
+                  />
+                  <Label htmlFor={`outfit-identity-${type}`}>{translate('washing.countsTowardOutfit')}</Label>
+                </div>
               </div>
             ))}
           </div>

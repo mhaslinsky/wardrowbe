@@ -181,6 +181,7 @@ export interface Preferences {
   default_active_end_hour?: number;
   wash_intervals?: Record<string, number>;
   laundry_modes?: Record<string, LaundryMode>;
+  outfit_identity_types?: Record<string, boolean>;
   wash_interval_defaults?: Record<string, number>;
   color_season?: 'deep-winter' | 'cool-winter' | 'clear-winter'
     | 'deep-autumn' | 'warm-autumn' | 'soft-autumn'
