@@ -1,7 +1,7 @@
 from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import select
@@ -41,7 +41,10 @@ async def test_day_read_marks_only_selected_open_suggestions(
             suggested_for=day,
             origin=origin,
             status=status,
-            proposed_items=[{"item_id": str(uuid4()), "position": 0, "layer_type": None}],
+            proposed_items=[
+                {"item_id": str(UUID(int=2)), "position": 0, "layer_type": "base"},
+                {"item_id": str(UUID(int=1)), "position": 1, "layer_type": None},
+            ],
         )
 
     today_row = suggestion(today, "on_demand")
