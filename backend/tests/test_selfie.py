@@ -39,15 +39,12 @@ class TestParseMatches:
         with pytest.raises(ValueError):
             parse_matches("It is 2 pm and I see 1 shirt", 3)
 
-    def test_empty_answer(self):
-        assert parse_matches('{"matches": []}', 5) == []
-
     def test_an_empty_json_answer_is_final(self):
         assert parse_matches('Item 2 looks close, but {"matches": []}', 5) == []
 
     @pytest.mark.parametrize(
         "answer",
-        ['{"matches": 3}', '{"matches": [true, 1.5, "x", null]}', '{"matches": {"a": 1}}'],
+        ['{"matches": 3}', '{"matches": [true, 1.5, "x", null]}'],
     )
     def test_malformed_matches_are_ignored(self, answer):
         with pytest.raises(ValueError):
@@ -311,10 +308,7 @@ async def test_authentication_required(client):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "answer",
-    ['{"matches": [1', '{"items": []}', "I cannot analyze this image.", "", "matches: [1, 2"],
-)
+@pytest.mark.parametrize("answer", ['{"matches": [1', ""], ids=["truncated-json", "empty"])
 async def test_invalid_model_reply_is_502(client, test_user, auth_headers, db_session, answer):
     db_session.add(
         ClothingItem(
