@@ -14,7 +14,7 @@ from app.api.pagination import PaginationParams
 from app.config import get_settings
 from app.database import DbSession
 from app.models.considering import ItemPurchase
-from app.models.item import ClothingItem
+from app.models.item import ClothingItem, ItemHistory
 from app.models.outfit import (
     FamilyOutfitRating,
     Outfit,
@@ -23,6 +23,7 @@ from app.models.outfit import (
     TimeOfDay,
     UserFeedback,
 )
+from app.models.outfit_record import OutfitWear
 from app.models.user import User
 from app.schemas.outfit import (
     MAX_AUTHORING_TEXT_LENGTH,
@@ -47,7 +48,7 @@ from app.services.studio_service import (
     StudioService,
 )
 from app.services.suggestion_cache import clear_suggestions
-from app.services.suggestion_service import SuggestionService
+from app.services.suggestion_service import OutfitHasWearsError, SuggestionService
 from app.services.undo_wear_service import UndoWearService, undo_conflict
 from app.services.wear_service import AlreadyThis, WearService, require_wear, wear_http
 from app.services.weather_service import WeatherData
@@ -863,7 +864,7 @@ async def bulk_delete_outfits(
             await SuggestionService(db).delete_outfit(outfit)
             deleted_outfits.append(outfit)
             deleted += 1
-        except DBAPIError:
+        except (DBAPIError, OutfitHasWearsError):
             raise
         except Exception as e:
             logger.error(f"Failed to delete outfit {outfit_id}: {e}")
@@ -1038,6 +1039,7 @@ async def submit_feedback(
     if request.accepted is not None:
         await OutfitService(db).require_owned(outfit.id, current_user.id)
     posted_outfit_id = outfit.id
+    wear_id = None
     if request.worn or request.actually_worn is True or request.wore_instead_items:
         target_date = WearService.date_for(current_user, outfit)
         wear_result = await WearService(db).log_worn(
@@ -1048,6 +1050,7 @@ async def submit_feedback(
             caller="feedback",
         )
         wear = require_wear(wear_result)
+        wear_id = wear_result.wear_id
         if request.actually_worn is False and request.wore_instead_items and wear.id != outfit.id:
             if outfit.feedback is None:
                 outfit.feedback = UserFeedback(outfit_id=outfit.id)
@@ -1058,10 +1061,16 @@ async def submit_feedback(
             ]
         outfit = wear
 
-    if any(
-        value is not None
-        for value in (request.rating, request.comfort_rating, request.style_rating)
-    ) and (outfit.feedback is None or outfit.feedback.worn_at is None):
+    is_worn = wear_id is not None or (
+        outfit.feedback is not None and outfit.feedback.worn_at is not None
+    )
+    if (
+        any(
+            value is not None
+            for value in (request.rating, request.comfort_rating, request.style_rating)
+        )
+        and not is_worn
+    ):
         raise undo_conflict("NOT_WORN", "Outfit is not worn")
 
     if outfit.feedback:
@@ -1071,7 +1080,7 @@ async def submit_feedback(
         outfit.feedback = feedback
         db.add(feedback)
 
-    if request.accepted is not None and not feedback.worn_at:
+    if request.accepted is not None and not is_worn:
         feedback.accepted = request.accepted
         outfit.status = OutfitStatus.accepted if request.accepted else OutfitStatus.rejected
         outfit.responded_at = datetime.now(UTC)
@@ -1091,8 +1100,34 @@ async def submit_feedback(
         feedback.worn_with_modifications = request.worn_with_modifications
     if request.modification_notes is not None:
         feedback.modification_notes = request.modification_notes
-    if request.actually_worn is not None and not feedback.worn_at:
+    if request.actually_worn is not None and not is_worn:
         feedback.actually_worn = request.actually_worn
+    wear_fields = {
+        field: value
+        for field in (
+            "comfort_rating",
+            "style_rating",
+            "worn_with_modifications",
+            "modification_notes",
+        )
+        if (value := getattr(request, field)) is not None
+    }
+    if wear_fields:
+        if wear_id is None and is_worn:
+            wear_id = await db.scalar(
+                select(ItemHistory.outfit_wear_id)
+                .where(
+                    ItemHistory.outfit_id == outfit.id,
+                    ItemHistory.worn_at == feedback.worn_at,
+                    ItemHistory.outfit_wear_id.is_not(None),
+                )
+                .distinct()
+            )
+        if wear_id is not None:
+            wear_record = await db.get(OutfitWear, wear_id)
+            for field, value in wear_fields.items():
+                setattr(wear_record, field, value)
+            wear_record.updated_at = datetime.now(UTC)
     await db.commit()
     await db.refresh(feedback)
 

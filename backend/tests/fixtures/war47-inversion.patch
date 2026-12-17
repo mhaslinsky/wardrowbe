@@ -1,0 +1,32 @@
+diff --git a/backend/app/services/wear_service.py b/backend/app/services/wear_service.py
+index eb85568d..36d36ef0 100644
+--- a/backend/app/services/wear_service.py
++++ b/backend/app/services/wear_service.py
+@@ -367,6 +367,13 @@ class WearService:
+         suggestions = SuggestionService(self.db)
+         worn_key = await suggestions.identity_key_for_items(user.id, effective_ids, source.id)
+         keyed = await suggestions.find_keyed_outfit(user.id, worn_key)
++        if keyed is None:
++            source_key = await suggestions.identity_key_for_items(
++                user.id, list(source_ids), source.id
++            )
++            if source.identity_key != source_key and source_key == worn_key:
++                source.identity_key = worn_key
++                keyed = source
+         result = await self._logged_day(user.id, worn_on, keyed, effective_ids)
+         if result is not None:
+             return result
+@@ -435,12 +442,7 @@ class WearService:
+                 str(item_id) for item_id in effective_ids if item_id not in source_ids
+             ]
+         if keyed is None:
+-            source_key = await suggestions.identity_key_for_items(
+-                user.id, list(source_ids), source.id
+-            )
+-            if source.identity_key != source_key and source_key == worn_key:
+-                keyed = source
+-            elif wear.identity_key is None:
++            if wear.identity_key is None:
+                 keyed = wear
+             else:
+                 raise RuntimeError("No outfit can store the worn items' identity")

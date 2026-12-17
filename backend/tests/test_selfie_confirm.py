@@ -147,6 +147,8 @@ async def test_corrected_wear_replay_midnight_and_learning(
     changed = await confirm_client.post(URL, json={**body, "item_ids": ids[:1]})
     assert changed.status_code == 409
     assert changed.json()["detail"]["error_code"] == "REQUEST_REUSED"
+    undo = await confirm_client.post(f"/api/v1/outfits/{outfit['id']}/undo-wear", json={})
+    assert undo.status_code == 200, undo.text
     await db_session.execute(delete(Outfit).where(Outfit.id == UUID(outfit["id"])))
     await db_session.commit()
     with patch("app.services.selfie_confirm_service.get_user_today", return_value=tomorrow):
@@ -156,7 +158,7 @@ async def test_corrected_wear_replay_midnight_and_learning(
         "error_code": "CONFIRM_RESULT_DELETED",
         "worn_on": outfit["scheduled_for"],
     }
-    assert await counts(db_session, test_user.id) == (0, 1, 2)
+    assert await counts(db_session, test_user.id) == (0, 1, 0)
 
 
 @pytest.mark.parametrize(
@@ -199,7 +201,7 @@ async def test_structure_before_replay_and_day_logged_rollback(
         assert (
             await confirm_client.post(URL, json={**body, "item_ids": invalid})
         ).status_code == 422
-    conflict = await confirm_client.post(URL, json=payload(ids))
+    conflict = await confirm_client.post(URL, json=payload(ids[:2]))
     assert conflict.status_code == 409, conflict.text
     assert conflict.json()["detail"]["error_code"] == "DAY_LOGGED"
     assert len(conflict.json()["detail"]["existing_ids"]) == 1
@@ -374,6 +376,8 @@ async def test_delete_between_replay_lookup_and_load(confirm_client, db_session,
     first = await confirm_client.post(URL, json=body)
     assert first.status_code == 200, first.text
     outfit = first.json()
+    undo = await confirm_client.post(f"/api/v1/outfits/{outfit['id']}/undo-wear", json={})
+    assert undo.status_code == 200, undo.text
     lookup, deleted = asyncio.Event(), asyncio.Event()
     scalar = AsyncSession.scalar
 
@@ -396,9 +400,9 @@ async def test_delete_between_replay_lookup_and_load(confirm_client, db_session,
         "error_code": "CONFIRM_RESULT_DELETED",
         "worn_on": outfit["scheduled_for"],
     }
-    assert await counts(db_session, test_user.id) == (0, 1, 3)
+    assert await counts(db_session, test_user.id) == (0, 1, 0)
     assert list(
         await db_session.scalars(
             select(ClothingItem.wear_count).where(ClothingItem.user_id == test_user.id)
         )
-    ) == [1, 1, 1]
+    ) == [0, 0, 0]

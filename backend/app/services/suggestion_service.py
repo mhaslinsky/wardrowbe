@@ -2,13 +2,15 @@ from datetime import UTC, date, datetime
 from typing import Literal
 from uuid import UUID, uuid4
 
-from sqlalchemy import delete, select, update
+from fastapi import HTTPException
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import set_committed_value
 
-from app.models.item import ClothingItem
+from app.models.item import ClothingItem, ItemHistory
 from app.models.outfit import Outfit, OutfitItem
-from app.models.outfit_record import OutfitSuggestion, ProposedItem
+from app.models.outfit_record import OutfitSuggestion, OutfitWear, ProposedItem
+from app.models.preference import UserPreference
 from app.models.user import User
 from app.schemas.preference import stored_outfit_identity_types
 from app.services.ai_call_query_service import linked_call_id
@@ -18,22 +20,43 @@ SuggestionOrigin = Literal["scheduled", "on_demand", "pairing", "external", "ins
 OPEN_STATUSES = ("suggested", "viewed")
 
 
+class OutfitHasWearsError(HTTPException):
+    def __init__(self) -> None:
+        super().__init__(
+            409, detail={"error_code": "OUTFIT_HAS_WEARS", "message": "Undo wears before deleting"}
+        )
+
+
 class SuggestionService:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
 
     async def identity_key(self, user: User, items: list[ProposedItem], outfit_id: UUID) -> str:
         item_ids = [UUID(item["item_id"]) for item in items]
+        return await self.identity_key_for_items(user.id, item_ids, outfit_id)
+
+    async def identity_key_for_items(
+        self, user_id: UUID, item_ids: list[UUID], outfit_id: UUID
+    ) -> str:
         stored_items = await self.db.scalars(
             select(ClothingItem).where(
-                ClothingItem.user_id == user.id, ClothingItem.id.in_(item_ids)
+                ClothingItem.user_id == user_id, ClothingItem.id.in_(item_ids)
             )
         )
-        preferences = user.preferences
-        type_settings = stored_outfit_identity_types(
-            preferences.outfit_identity_types if preferences is not None else None
+        identity_types = await self.db.scalar(
+            select(UserPreference.outfit_identity_types).where(UserPreference.user_id == user_id)
         )
-        return outfit_identity_key(stored_items, type_settings, outfit_id)
+        return outfit_identity_key(
+            stored_items, stored_outfit_identity_types(identity_types), outfit_id
+        )
+
+    async def find_keyed_outfit(self, user_id: UUID, identity_key: str) -> Outfit | None:
+        return await self.db.scalar(
+            select(Outfit)
+            .where(Outfit.user_id == user_id, Outfit.identity_key == identity_key)
+            .order_by(Outfit.created_at, Outfit.id)
+            .limit(1)
+        )
 
     async def record(
         self,
@@ -55,12 +78,8 @@ class SuggestionService:
         if identity_key is None:
             identity_key = await self.identity_key(user, items, outfit_id)
 
-        matching_outfit_id = await self.db.scalar(
-            select(Outfit.id)
-            .where(Outfit.user_id == user.id, Outfit.identity_key == identity_key)
-            .order_by(Outfit.created_at, Outfit.id)
-            .limit(1)
-        )
+        matching_outfit = await self.find_keyed_outfit(user.id, identity_key)
+        matching_outfit_id = matching_outfit.id if matching_outfit is not None else None
         if matching_outfit_id is None:
             if adopt_outfit is not None:
                 adopt_outfit.id = outfit_id
@@ -159,6 +178,21 @@ class SuggestionService:
                 set_committed_value(loaded, "updated_at", updated_at)
 
     async def delete_outfit(self, outfit: Outfit) -> None:
+        await self.db.scalar(select(Outfit.id).where(Outfit.id == outfit.id).with_for_update())
+        if await self.db.scalar(
+            select(
+                or_(
+                    select(OutfitWear.id).where(OutfitWear.outfit_id == outfit.id).exists(),
+                    select(ItemHistory.id)
+                    .where(
+                        ItemHistory.outfit_id == outfit.id,
+                        ItemHistory.outfit_wear_id.is_not(None),
+                    )
+                    .exists(),
+                )
+            )
+        ):
+            raise OutfitHasWearsError()
         await self.db.execute(
             delete(OutfitSuggestion).where(OutfitSuggestion.outfit_id == outfit.id)
         )

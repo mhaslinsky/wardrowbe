@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.item import ClothingItem, ItemHistory, WashHistory
 from app.models.learning import OutfitPerformance
 from app.models.outfit import Outfit, OutfitStatus
+from app.models.outfit_record import OutfitWear
 from app.models.preference import UserPreference
 from app.models.user import User
 from app.services.wear_service import WearService
@@ -127,8 +128,19 @@ class UndoWearService:
                     )
                 )
                 rebuild_wash_state(item, wears_left, laundry_modes, restored_mark)
+        wear_ids = {history.outfit_wear_id for history in target_rows if history.outfit_wear_id}
         for history in target_rows:
             await self.db.delete(history)
+        if wear_ids:
+            await self.db.flush()
+            await self.db.execute(
+                delete(OutfitWear).where(
+                    OutfitWear.id.in_(wear_ids),
+                    ~select(ItemHistory.id)
+                    .where(ItemHistory.outfit_wear_id == OutfitWear.id)
+                    .exists(),
+                )
+            )
         outfit.status = OutfitStatus.skipped
         for field in (
             "accepted",

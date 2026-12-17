@@ -1,5 +1,5 @@
 import hashlib
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -64,6 +64,7 @@ class SelfieConfirmService:
         if set(available) != set(item_ids):
             raise ItemOwnershipError("Items are unavailable")
         worn_on = get_user_today(user)
+        new_outfit_id = uuid4()
         outfit = await StudioService(self.db).create_from_scratch(
             user=user,
             item_ids=item_ids,
@@ -72,6 +73,7 @@ class SelfieConfirmService:
             scheduled_for=worn_on,
             mark_worn=True,
             source_item_id=None,
+            outfit_id=new_outfit_id,
         )
         self.db.add(
             SelfieConfirm(
@@ -83,4 +85,4 @@ class SelfieConfirmService:
             )
         )
         await self.db.flush()
-        return await load_full_outfit(self.db, outfit.id), True
+        return await load_full_outfit(self.db, outfit.id), outfit.id == new_outfit_id
