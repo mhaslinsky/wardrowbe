@@ -726,11 +726,12 @@ async def test_overlapping_writer_pairs(
                 release.set()
                 owner, rival = await asyncio.gather(*tasks)
         assert owner.status_code == (201 if first == "studio" else 200), owner.text
-        assert rival.status_code == (200 if second == "ha" else 409), rival.text
-        if second == "ha":
+        assert rival.status_code == (201 if second == "studio" else 200), rival.text
+        if second in ("ha", "wore"):
             assert rival.json()["already_logged"] is True
-        else:
-            assert rival.json()["detail"]["error_code"] == "DAY_LOGGED"
+        rival_key = "outfit_id" if second in ("ha", "feedback") else "id"
+        owner_key = "outfit_id" if first in ("ha", "feedback") else "id"
+        assert rival.json()[rival_key] == owner.json()[owner_key]
         if second == "studio":
             assert set(
                 await db_session.scalars(select(Outfit.id).where(Outfit.user_id == test_user.id))
