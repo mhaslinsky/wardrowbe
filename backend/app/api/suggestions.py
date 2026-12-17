@@ -1,15 +1,30 @@
+import logging
 from datetime import date as Date
 from datetime import timedelta
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response
+from sqlalchemy import select
 
 from app.database import DbSession
+from app.models.outfit_record import OutfitWear
 from app.models.user import User
-from app.schemas.suggestion import SuggestionRead
+from app.schemas.suggestion import (
+    DismissRequest,
+    SuggestionRead,
+    SuggestionWearRequest,
+    SuggestionWearResponse,
+)
+from app.services.learning_service import LearningService
+from app.services.suggestion_cache import clear_suggestions
 from app.services.suggestion_service import SuggestionService
+from app.services.wear_service import AlreadyThis, WearService, require_wear, wear_http
 from app.utils.auth import get_current_user
+from app.utils.rate_limit import rate_limit_by_user
 from app.utils.timezone import get_user_today
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/suggestions", tags=["Suggestions"])
 
@@ -34,3 +49,86 @@ async def list_suggestions(
     await service.mark_viewed(user.id, [suggestion.id for suggestion in suggestions])
     await db.commit()
     return [SuggestionRead.model_validate(suggestion) for suggestion in suggestions]
+
+
+async def _dismiss(
+    db: DbSession, user: User, suggestion_id: UUID, request: DismissRequest | None, *, never: bool
+) -> SuggestionRead:
+    suggestion = await SuggestionService(db).dismiss(
+        user, suggestion_id, never=never, comment=request.comment if request else None
+    )
+    occasion = suggestion.occasion
+    read = SuggestionRead.model_validate(suggestion)
+    await db.commit()
+    await clear_suggestions(user.id, occasion)
+    return read
+
+
+@router.post("/{suggestion_id}/not-today", response_model=SuggestionRead)
+async def not_today(
+    suggestion_id: UUID,
+    db: DbSession,
+    user: Annotated[User, Depends(get_current_user)],
+    request: DismissRequest | None = None,
+) -> SuggestionRead:
+    return await _dismiss(db, user, suggestion_id, request, never=False)
+
+
+@router.post("/{suggestion_id}/never", response_model=SuggestionRead)
+async def never(
+    suggestion_id: UUID,
+    db: DbSession,
+    user: Annotated[User, Depends(get_current_user)],
+    request: DismissRequest | None = None,
+) -> SuggestionRead:
+    return await _dismiss(db, user, suggestion_id, request, never=True)
+
+
+@router.post("/{suggestion_id}/wear", response_model=SuggestionWearResponse)
+@wear_http()
+async def wear_suggestion(
+    suggestion_id: UUID,
+    db: DbSession,
+    user: Annotated[User, Depends(get_current_user)],
+    request: SuggestionWearRequest | None = None,
+) -> SuggestionWearResponse:
+    wears = WearService(db)
+    await wears.begin(user)
+    await rate_limit_by_user(str(user.id), "wore", max_requests=10, window_seconds=60)
+    suggestion = await SuggestionService(db).owned(user.id, suggestion_id)
+    worn_on = suggestion.suggested_for
+    item_ids = (
+        request.item_ids
+        if request is not None and request.item_ids is not None
+        else [
+            UUID(item["item_id"])
+            for item in sorted(suggestion.proposed_items, key=lambda item: item["position"])
+        ]
+    )
+    source = await wears._load(user.id, suggestion.outfit_id)
+    result = await wears.log_worn(
+        user, source, worn_on, item_ids, caller="suggestion", source_suggestion_id=suggestion.id
+    )
+    outfit = require_wear(result)
+    wear_outfit_id = (
+        await db.scalar(select(OutfitWear.outfit_id).where(OutfitWear.id == result.wear_id))
+        if result.wear_id
+        else outfit.id
+    )
+    response = SuggestionWearResponse(
+        outfit_id=wear_outfit_id,
+        wear_id=result.wear_id,
+        worn_on=worn_on,
+        already_logged=isinstance(result, AlreadyThis),
+        suggestion=SuggestionRead.model_validate(suggestion),
+    )
+    occasion = outfit.occasion
+    legacy_id = outfit.id
+    await db.commit()
+    if not response.already_logged:
+        try:
+            await LearningService(db).process_feedback(legacy_id, user.id)
+        except Exception:
+            logger.exception("learning process_feedback failed for outfit %s", legacy_id)
+    await clear_suggestions(user.id, occasion)
+    return response

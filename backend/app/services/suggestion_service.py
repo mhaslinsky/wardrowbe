@@ -5,19 +5,40 @@ from uuid import UUID, uuid4
 from fastapi import HTTPException
 from sqlalchemy import delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.attributes import set_committed_value
 
 from app.models.item import ClothingItem, ItemHistory
-from app.models.outfit import Outfit, OutfitItem
+from app.models.outfit import Outfit, OutfitItem, UserFeedback
 from app.models.outfit_record import OutfitSuggestion, OutfitWear, ProposedItem
 from app.models.preference import UserPreference
 from app.models.user import User
 from app.schemas.preference import stored_outfit_identity_types
 from app.services.ai_call_query_service import linked_call_id
 from app.services.outfit_identity import outfit_identity_key
+from app.utils.timezone import get_user_today
 
 SuggestionOrigin = Literal["scheduled", "on_demand", "pairing", "external", "inspiration", "manual"]
 OPEN_STATUSES = ("suggested", "viewed")
+
+
+def proposed_ids(suggestion: OutfitSuggestion) -> set[str]:
+    return {item["item_id"] for item in suggestion.proposed_items}
+
+
+class SuggestionNotFoundError(HTTPException):
+    def __init__(self) -> None:
+        super().__init__(
+            404, detail={"error_code": "SUGGESTION_NOT_FOUND", "message": "Suggestion not found"}
+        )
+
+
+class SuggestionClosedError(HTTPException):
+    def __init__(self) -> None:
+        super().__init__(
+            409,
+            detail={"error_code": "SUGGESTION_CLOSED", "message": "Suggestion is already answered"},
+        )
 
 
 class OutfitHasWearsError(HTTPException):
@@ -197,3 +218,81 @@ class SuggestionService:
             delete(OutfitSuggestion).where(OutfitSuggestion.outfit_id == outfit.id)
         )
         await self.db.delete(outfit)
+
+    async def owned(self, user_id: UUID, suggestion_id: UUID) -> OutfitSuggestion:
+        suggestion = await self.db.scalar(
+            select(OutfitSuggestion)
+            .where(OutfitSuggestion.id == suggestion_id, OutfitSuggestion.user_id == user_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        if suggestion is None:
+            raise SuggestionNotFoundError()
+        return suggestion
+
+    async def dismiss(
+        self, user: User, suggestion_id: UUID, *, never: bool, comment: str | None
+    ) -> OutfitSuggestion:
+        """Answer "Not today", or "Never" which also bans the outfit; the caller commits."""
+        suggestion = await self.owned(user.id, suggestion_id)
+        expired = suggestion.suggested_for < get_user_today(user)
+        if suggestion.status not in OPEN_STATUSES or expired:
+            raise SuggestionClosedError()
+        now = datetime.now(UTC)
+        note = (comment or "").strip()
+        self.mark_not_today([suggestion], note, now)
+        if not never and not note:
+            return suggestion
+        outfit = await self.db.scalar(
+            select(Outfit)
+            .where(Outfit.id == suggestion.outfit_id)
+            .options(selectinload(Outfit.feedback))
+            .with_for_update(of=Outfit)
+            .execution_options(populate_existing=True)
+        )
+        if never:
+            outfit.never_at = now
+        if note:
+            # The AI reads outfit notes from feedback, so a dismiss note must land there too.
+            if outfit.feedback is None:
+                outfit.feedback = UserFeedback(outfit_id=outfit.id)
+                self.db.add(outfit.feedback)
+            outfit.feedback.accepted = False
+            outfit.feedback.comment = note
+        return suggestion
+
+    @staticmethod
+    def mark_not_today(suggestions: list[OutfitSuggestion], note: str, now: datetime) -> None:
+        for suggestion in suggestions:
+            suggestion.status = "not_today"
+            suggestion.responded_at = now
+            suggestion.updated_at = now
+            if note:
+                suggestion.dismiss_comment = note
+
+    async def open_for_legacy_outfit(self, user_id: UUID, outfit: Outfit) -> list[OutfitSuggestion]:
+        """Open suggestions a dated legacy outfit row stands for: its own, or the same pieces."""
+        if outfit.scheduled_for is None:
+            return []
+        rows = await self.db.scalars(
+            select(OutfitSuggestion)
+            .where(
+                OutfitSuggestion.user_id == user_id,
+                OutfitSuggestion.suggested_for == outfit.scheduled_for,
+                OutfitSuggestion.status.in_(OPEN_STATUSES),
+            )
+            .order_by(OutfitSuggestion.created_at, OutfitSuggestion.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        pieces = {
+            str(item_id)
+            for item_id in await self.db.scalars(
+                select(OutfitItem.item_id).where(OutfitItem.outfit_id == outfit.id)
+            )
+        }
+        return [
+            suggestion
+            for suggestion in rows
+            if suggestion.outfit_id == outfit.id or (pieces and proposed_ids(suggestion) == pieces)
+        ]
