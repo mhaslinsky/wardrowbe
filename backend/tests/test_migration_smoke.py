@@ -14,8 +14,8 @@ async def test_migration_round_trip_at_head(async_engine):
     async with async_engine.connect() as connection:
         assert (await connection.execute(version)).scalar_one() == head.revision
 
-    alembic("downgrade", "-1")
     try:
+        alembic("downgrade", "-1")
         async with async_engine.connect() as connection:
             assert (await connection.execute(version)).scalar_one() == head.down_revision
     finally:
