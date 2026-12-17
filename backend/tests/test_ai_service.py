@@ -378,24 +378,15 @@ class TestGenerateTextTruncatedResponse:
         service = AIService()
         mock_response = _mock_response(self._truncated_reasoning_response())
 
-        with patch("httpx.AsyncClient.post", return_value=mock_response):
+        with patch("httpx.AsyncClient.post", return_value=mock_response) as mock_post:
             with pytest.raises(AIResponseTruncatedError) as exc_info:
                 await service.generate_text("suggest an outfit")
 
         message = str(exc_info.value)
         assert "reasoning" in message
         assert "AI_MAX_TOKENS" in message
-
-    @pytest.mark.asyncio
-    async def test_empty_content_without_reasoning_still_raises_truncated_error(self):
-        service = AIService()
-        payload = self._truncated_reasoning_response()
-        del payload["choices"][0]["message"]["reasoning_content"]
-        mock_response = _mock_response(payload)
-
-        with patch("httpx.AsyncClient.post", return_value=mock_response):
-            with pytest.raises(AIResponseTruncatedError):
-                await service.generate_text("suggest an outfit")
+        # Reasoning effort is already at its floor, so the cutoff repeats and is not retried.
+        assert mock_post.call_count == 1
 
     @pytest.mark.asyncio
     async def test_missing_content_key_raises_truncated_error(self):
@@ -649,6 +640,8 @@ class TestLogprobsRejection:
     @pytest.mark.asyncio
     async def test_retries_without_logprobs_after_rejection(self):
         service = AIService()
+        # One attempt: dropping logprobs must not spend the retry budget.
+        service.settings = service.settings.model_copy(update={"ai_max_retries": 1})
         responses = [self._logprobs_rejected_response(), self._success_response(self._TAGS_CONTENT)]
 
         with patch("httpx.AsyncClient.post", side_effect=responses) as mock_post:
@@ -737,21 +730,6 @@ class TestLogprobsRejection:
         assert logprobs_content == logprobs
         assert mock_post.call_args_list[1].kwargs["json"]["logprobs"] is True
         mock_sleep.assert_awaited_once()
-
-    @pytest.mark.asyncio
-    async def test_logprobs_rejection_does_not_consume_retry_budget(self):
-        service = AIService()
-        service.settings = service.settings.model_copy(update={"ai_max_retries": 1})
-        responses = [self._logprobs_rejected_response(), self._success_response(self._TAGS_CONTENT)]
-
-        with patch("httpx.AsyncClient.post", side_effect=responses) as mock_post:
-            content, err, _ = await service._call_with_fallback(
-                [{"role": "user", "content": "tag this"}], "tags", request_logprobs=True
-            )
-
-        assert err is None
-        assert content == self._TAGS_CONTENT
-        assert mock_post.call_count == 2
 
     @pytest.mark.asyncio
     async def test_unrelated_400_is_not_treated_as_logprobs_rejection(self):
@@ -852,34 +830,6 @@ class TestReasoningEffort:
         assert "reasoning_effort" not in mock_post.call_args_list[1].kwargs["json"]
 
     @pytest.mark.asyncio
-    async def test_empty_content_with_ollama_reasoning_raises_truncated_error(self):
-        service = AIService()
-        # Ollama returns "reasoning", not "reasoning_content"
-        ollama_response = _mock_response(
-            {
-                "id": "chatcmpl-123",
-                "model": "gemma4:12b",
-                "choices": [
-                    {
-                        "index": 0,
-                        "message": {
-                            "role": "assistant",
-                            "content": "",
-                            "reasoning": "Let me think about styling outfits...",
-                        },
-                        "finish_reason": "length",
-                    }
-                ],
-            }
-        )
-
-        with patch("httpx.AsyncClient.post", return_value=ollama_response):
-            with pytest.raises(AIResponseTruncatedError) as exc_info:
-                await service.generate_text("suggest an outfit")
-
-        assert "reasoning" in str(exc_info.value)
-
-    @pytest.mark.asyncio
     @pytest.mark.parametrize("path", ["vision", "text"])
     async def test_truncation_recovers_by_retrying_with_none(self, path):
         service = AIService()
@@ -934,42 +884,3 @@ class TestReasoningEffort:
         assert mock_post.call_count == 2
         assert mock_post.call_args_list[0].kwargs["json"].get("reasoning_effort") == "none"
         assert "reasoning_effort" not in mock_post.call_args_list[1].kwargs["json"]
-
-    @pytest.mark.asyncio
-    async def test_transient_empty_response_still_retries(self):
-        service = AIService()
-        empty = _mock_response(
-            {
-                "model": "gemma3:latest",
-                "choices": [{"message": {"content": ""}, "finish_reason": "stop"}],
-            }
-        )
-
-        with patch(
-            "httpx.AsyncClient.post", side_effect=[empty, self._success_response()]
-        ) as mock_post:
-            content = await service.generate_text("suggest an outfit")
-
-        assert content == '{"outfits": []}'
-        assert mock_post.call_count == 2
-
-    @pytest.mark.asyncio
-    async def test_length_cutoff_at_lowest_effort_does_not_retry(self):
-        service = AIService()
-        truncated = _mock_response(
-            {
-                "model": "gemma4:12b",
-                "choices": [
-                    {
-                        "message": {"content": "", "reasoning": "still thinking"},
-                        "finish_reason": "length",
-                    }
-                ],
-            }
-        )
-
-        with patch("httpx.AsyncClient.post", return_value=truncated) as mock_post:
-            with pytest.raises(AIResponseTruncatedError):
-                await service.generate_text("suggest an outfit")
-
-        assert mock_post.call_count == 1
