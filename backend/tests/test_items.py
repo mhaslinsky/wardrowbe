@@ -1260,16 +1260,19 @@ class TestRetryCooldownClaims:
             async_engine, class_=AsyncSession, expire_on_commit=False
         )
 
-        async def _attempt() -> str | None:
+        async def _attempt() -> tuple[str | None, int | None]:
             async with session_maker() as session:
                 service = ItemService(session)
-                job_id, _ = await service.claim_error_item_for_retry(item_id, cooldown_seconds=120)
+                claim = await service.claim_error_item_for_retry(item_id, cooldown_seconds=120)
                 await session.commit()
-                return job_id
+                return claim
 
         results = await asyncio.gather(_attempt(), _attempt())
-        winners = [job_id for job_id in results if job_id is not None]
+        winners = [claim for claim in results if claim[0] is not None]
         assert len(winners) == 1
+        losers = [claim for claim in results if claim[0] is None]
+        # The loser saw a row already in processing, which is not a cooldown.
+        assert losers == [(None, None)]
 
 
 class TestRetryCooldownEndpoint:
@@ -1305,15 +1308,20 @@ class TestRetryCooldownEndpoint:
         item = await self._create_item(
             db_session, test_user, status=ItemStatus.error, ai_failed_at=datetime.now(UTC)
         )
+        item_id = item.id
 
         with patch("app.api.items.create_pool", new_callable=AsyncMock) as mock_create_pool:
-            response = await client.post(f"/api/v1/items/{item.id}/analyze", headers=auth_headers)
+            response = await client.post(f"/api/v1/items/{item_id}/analyze", headers=auth_headers)
 
         assert response.status_code == 200
         body = response.json()
         assert body["status"] == "cooldown"
         assert body["retry_after_seconds"] > 0
         mock_create_pool.assert_not_called()
+
+        db_session.expire_all()
+        result = await db_session.execute(select(ClothingItem).where(ClothingItem.id == item_id))
+        assert result.scalar_one().status == ItemStatus.error
 
     @pytest.mark.asyncio
     async def test_retry_succeeds_past_cooldown(
@@ -1352,14 +1360,14 @@ class TestRetryCooldownEndpoint:
     async def test_retry_past_cooldown_resets_leftover_processing_kind(
         self, client: AsyncClient, auth_headers, db_session: AsyncSession, test_user
     ):
-        # An item that failed background removal keeps processing_kind so the
-        # grid can label it - retrying it as AI tagging through this endpoint
-        # must reset the kind back to NULL.
+        # A failed image job leaves the item in error with processing_kind set and
+        # ai_failed_at NULL (image_job._fail). Retrying it as AI tagging must queue
+        # it with no cooldown and reset the kind back to NULL.
         item = await self._create_item(
             db_session,
             test_user,
             status=ItemStatus.error,
-            ai_failed_at=datetime.now(UTC) - timedelta(seconds=200),
+            ai_failed_at=None,
             processing_kind="background_removal",
         )
         item_id = item.id
@@ -1373,6 +1381,7 @@ class TestRetryCooldownEndpoint:
 
         assert response.status_code == 200
         assert response.json()["status"] == "queued"
+        mock_redis.enqueue_job.assert_called_once()
 
         db_session.expire_all()
         result = await db_session.execute(select(ClothingItem).where(ClothingItem.id == item_id))
@@ -1463,11 +1472,9 @@ class TestRetryCooldownEndpoint:
     async def test_post_claim_enqueue_failure_rolls_back_without_new_cooldown(
         self, client: AsyncClient, auth_headers, db_session: AsyncSession, test_user
     ):
+        failed_at = datetime.now(UTC) - timedelta(seconds=200)
         item = await self._create_item(
-            db_session,
-            test_user,
-            status=ItemStatus.error,
-            ai_failed_at=datetime.now(UTC) - timedelta(seconds=200),
+            db_session, test_user, status=ItemStatus.error, ai_failed_at=failed_at
         )
         item_id = item.id
 
@@ -1485,7 +1492,7 @@ class TestRetryCooldownEndpoint:
         rolled_back = result.scalar_one()
         assert rolled_back.status == ItemStatus.error
         # Infra failure, not an AI failure - must not start a fresh cooldown.
-        assert rolled_back.ai_failed_at < datetime.now(UTC) - timedelta(seconds=100)
+        assert rolled_back.ai_failed_at == failed_at
 
 
 class TestBulkRetryCooldown:
@@ -1597,11 +1604,9 @@ class TestBulkRetryCooldown:
     async def test_bulk_redis_failure_releases_claim_without_new_cooldown(
         self, client: AsyncClient, auth_headers, db_session: AsyncSession, test_user
     ):
+        failed_at = datetime.now(UTC) - timedelta(seconds=200)
         eligible = await self._create_item(
-            db_session,
-            test_user,
-            status=ItemStatus.error,
-            ai_failed_at=datetime.now(UTC) - timedelta(seconds=200),
+            db_session, test_user, status=ItemStatus.error, ai_failed_at=failed_at
         )
         eligible_id = eligible.id
 
@@ -1621,7 +1626,7 @@ class TestBulkRetryCooldown:
         )
         released = result.scalar_one()
         assert released.status == ItemStatus.error
-        assert released.ai_failed_at < datetime.now(UTC) - timedelta(seconds=100)
+        assert released.ai_failed_at == failed_at
 
 
 class TestItemColorNormalisation:
