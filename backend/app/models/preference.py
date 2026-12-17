@@ -38,12 +38,17 @@ class UserPreference(Base):
             "AND active_end_hour >= active_start_hour + 2)",
             name="ck_user_preferences_active_hours",
         ),
+        CheckConstraint(
+            "outfit_identity_types IS NULL OR jsonb_typeof(outfit_identity_types) = 'object'",
+            name="ck_user_preferences_outfit_identity_types",
+        ),
     )
 
     options_per_day: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     wash_intervals: Mapped[dict[str, int] | None] = mapped_column(JSONB, nullable=True)
     laundry_modes: Mapped[dict[str, str] | None] = mapped_column(JSONB, nullable=True)
+    outfit_identity_types: Mapped[dict[str, bool] | None] = mapped_column(JSONB(none_as_null=True))
     active_start_hour: Mapped[int | None] = mapped_column(Integer, nullable=True)
     active_end_hour: Mapped[int | None] = mapped_column(Integer, nullable=True)
 

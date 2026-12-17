@@ -11,6 +11,7 @@ from sqlalchemy import (
     Enum,
     ForeignKey,
     Integer,
+    SmallInteger,
     String,
     Text,
     and_,
@@ -26,6 +27,7 @@ from app.database import Base
 
 if TYPE_CHECKING:
     from app.models.item import ClothingItem
+    from app.models.outfit_record import OutfitPhoto, OutfitSuggestion, OutfitWear
     from app.models.user import User
 
 
@@ -71,9 +73,17 @@ class Outfit(Base):
             "card_image_choice IN ('automatic', 'photo', 'preview')",
             name="ck_outfit_card_image_choice",
         ),
+        CheckConstraint("rating BETWEEN 1 AND 5", name="ck_outfits_rating"),
     )
 
     selfie_paths: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
+    rating: Mapped[int | None] = mapped_column(SmallInteger)
+    rated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    never_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    saved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    identity_key: Mapped[str | None] = mapped_column(Text)
+    image_path: Mapped[str | None] = mapped_column(Text)
+    source_payload: Mapped[dict | None] = mapped_column(JSONB)
     card_image_choice: Mapped[str] = mapped_column(
         Text, default="automatic", server_default="automatic"
     )
@@ -142,6 +152,13 @@ class Outfit(Base):
 
     # Relationships
     user: Mapped["User"] = relationship("User", back_populates="outfits")
+    wears: Mapped[list["OutfitWear"]] = relationship(back_populates="outfit", passive_deletes="all")
+    suggestions: Mapped[list["OutfitSuggestion"]] = relationship(
+        back_populates="outfit", passive_deletes="all"
+    )
+    photos: Mapped[list["OutfitPhoto"]] = relationship(
+        back_populates="outfit", passive_deletes="all"
+    )
     items: Mapped[list["OutfitItem"]] = relationship(
         "OutfitItem", back_populates="outfit", cascade="all, delete-orphan"
     )

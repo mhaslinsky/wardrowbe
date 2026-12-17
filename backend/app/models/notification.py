@@ -58,6 +58,13 @@ class Notification(Base):
     outfit_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("outfits.id", ondelete="SET NULL")
     )
+    suggestion_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey(
+            "outfit_suggestions.id", name="fk_notifications_suggestion_id", ondelete="SET NULL"
+        ),
+        index=True,
+    )
     channel: Mapped[str] = mapped_column(String(20), nullable=False)
     status: Mapped[NotificationStatus] = mapped_column(
         Enum(NotificationStatus, name="notification_status"), default=NotificationStatus.pending

@@ -1,0 +1,30 @@
+From: WAR-49 test fixture
+Subject: Run the delete tests with an immediate outfit wear foreign key
+
+Run in Git Bash from backend/ with the WAR-49 scratch database:
+
+export PATH="$PWD/.venv/Scripts:$PATH" PYTHONUTF8=1 PYTHONPATH=.venv/Lib/site-packages REDIS_URL=redis://0.0.0.0:6379/0 TEST_DATABASE_URL=postgresql+asyncpg://test:test@127.0.0.1:55432/wardrobe_test_war49
+export DATABASE_URL="$TEST_DATABASE_URL"
+
+Red run (exit 1, including test_user_delete_commits[loaded_orm]):
+.venv/Scripts/python.exe -m alembic downgrade ac1056000001
+git -C .. apply backend/tests/fixtures/war49-inversion.patch
+.venv/Scripts/python.exe -m pytest -q --tb=short -p no:cacheprovider --deselect tests/test_ai_feedback.py::test_cancelled_export_removes_partial_file tests/test_migration_one_outfit_schema.py::test_user_delete_commits tests/test_migration_one_outfit_schema.py::test_worn_outfit_delete_is_refused_at_commit
+
+Green run (exit 0):
+.venv/Scripts/python.exe -m alembic downgrade ac1056000001
+git -C .. apply -R backend/tests/fixtures/war49-inversion.patch
+.venv/Scripts/python.exe -m pytest -q --tb=short -p no:cacheprovider --deselect tests/test_ai_feedback.py::test_cancelled_export_removes_partial_file tests/test_migration_one_outfit_schema.py::test_user_delete_commits tests/test_migration_one_outfit_schema.py::test_worn_outfit_delete_is_refused_at_commit
+
+diff --git a/backend/migrations/versions/ac1070000001_one_outfit_schema.py b/backend/migrations/versions/ac1070000001_one_outfit_schema.py
+--- a/backend/migrations/versions/ac1070000001_one_outfit_schema.py
++++ b/backend/migrations/versions/ac1070000001_one_outfit_schema.py
+@@ -103,7 +103,5 @@
+                 "outfits.id",
+                 name="fk_outfit_wears_outfit_id",
+                 ondelete="NO ACTION",
+-                deferrable=True,
+-                initially="DEFERRED",
+             ),
+             nullable=False,
+         ),

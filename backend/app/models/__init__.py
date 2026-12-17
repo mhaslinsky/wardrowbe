@@ -13,6 +13,14 @@ from app.models.learning import (
 )
 from app.models.notification import Notification, NotificationSettings
 from app.models.outfit import FamilyOutfitRating, Outfit, OutfitItem, UserFeedback
+from app.models.outfit_record import (
+    InspirationImport,
+    OutfitIdMap,
+    OutfitMigrationRun,
+    OutfitPhoto,
+    OutfitSuggestion,
+    OutfitWear,
+)
 from app.models.preference import UserPreference
 from app.models.preview import OutfitPreview, PreviewPhoto
 from app.models.schedule import Schedule
@@ -47,6 +55,12 @@ __all__ = [
     "FamilyOutfitRating",
     "Outfit",
     "OutfitItem",
+    "InspirationImport",
+    "OutfitIdMap",
+    "OutfitMigrationRun",
+    "OutfitPhoto",
+    "OutfitSuggestion",
+    "OutfitWear",
     "UserFeedback",
     "Notification",
 ]
