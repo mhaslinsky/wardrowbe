@@ -220,6 +220,17 @@ class ItemHistory(Base):
     )
 
     worn_at: Mapped[date] = mapped_column(Date, nullable=False)
+    outfit_wear_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey(
+            "outfit_wears.id",
+            name="fk_item_history_outfit_wear_id",
+            ondelete="NO ACTION",
+            deferrable=True,
+            initially="DEFERRED",
+        ),
+        index=True,
+    )
     occasion: Mapped[str | None] = mapped_column(String(50))
     notes: Mapped[str | None] = mapped_column(Text)
 

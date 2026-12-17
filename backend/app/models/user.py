@@ -80,7 +80,7 @@ class User(Base):
         "ClothingItem", back_populates="user", cascade="all, delete-orphan"
     )
     outfits: Mapped[list["Outfit"]] = relationship(
-        "Outfit", back_populates="user", cascade="all, delete-orphan"
+        "Outfit", back_populates="user", cascade="all, delete-orphan", passive_deletes=True
     )
     learning_profile: Mapped[Optional["UserLearningProfile"]] = relationship(
         "UserLearningProfile", back_populates="user", uselist=False, cascade="all, delete-orphan"
