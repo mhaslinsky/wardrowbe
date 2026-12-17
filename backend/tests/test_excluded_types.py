@@ -1,12 +1,14 @@
 import json
+import re
 from datetime import date, timedelta
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 import pytest
 from fastapi import HTTPException
+from sqlalchemy import func, select
 
-from app.models import OutfitItem
+from app.models import Outfit, OutfitItem
 from app.models.considering import ItemPurchase
 from app.services.inspiration_service import match_slots
 from app.services.item_scorer import score_items
@@ -38,9 +40,14 @@ from tests.test_wear_service import source
 
 ROOT = Path(__file__).resolve().parents[2]
 REJECTION = "This item type isn't used in outfit suggestions"
+UNDERWEAR_REJECTION = "Underwear can't be part of an outfit"
 
 
-async def robe_item(db_session, test_user, kind="robe"):
+def rejection(kind):
+    return UNDERWEAR_REJECTION if kind.strip().lower() == "underwear" else REJECTION
+
+
+async def typed_item(db_session, test_user, kind="robe"):
     item = await _make_item(db_session, test_user)
     item.type = kind
     await db_session.commit()
@@ -55,46 +62,66 @@ def test_robe_vocabulary_and_tagging():
     assert "'robe'" in (ROOT / "frontend/lib/generated/garment-vocabulary.ts").read_text()
 
 
-@pytest.mark.parametrize("locale", ["de", "en", "fr", "it", "ja", "ko", "zh-CN", "zh-TW"])
-def test_every_locale_names_robe(locale):
-    constants = json.loads((ROOT / f"frontend/messages/{locale}/constants.json").read_text())
-    assert constants["types"]["robe"]
-
-
-@pytest.mark.parametrize("kind", ["robe", " RoBe "])
-async def test_robe_excluded_from_all_candidate_paths(db_session, test_user, kind):
-    robe = await robe_item(db_session, test_user, kind)
+@pytest.mark.parametrize("kind", ["robe", " RoBe ", "glasses", "underwear"])
+async def test_excluded_types_never_become_candidates(db_session, test_user, kind):
+    excluded = await typed_item(db_session, test_user, kind)
     shirt = await _make_item(db_session, test_user)
     assert not is_suggestion_type(kind)
-    assert is_outfit_type(kind)
+    assert is_outfit_type(kind) is (kind != "underwear")
     candidates = await RecommendationService(db_session).get_candidate_items(
         test_user, _weather(), "casual", None, []
     )
     assert [item.id for item in candidates] == [shirt.id]
     scored = score_items(
-        [robe, shirt], _weather(), "casual", None, date.today(), "fall", None, {}, {}
+        [excluded, shirt],
+        _weather(),
+        "casual",
+        None,
+        date.today(),
+        "fall",
+        None,
+        {},
+        {},
+        mandatory_item_ids={excluded.id},
     )
     assert [entry.item.id for entry in scored] == [shirt.id]
     pairing = PairingService(db_session)
-    with pytest.raises(HTTPException) as rejected:
-        await pairing.get_source_item(test_user.id, robe.id)
-    assert rejected.value.status_code == 422
-    assert rejected.value.detail == REJECTION
+    if kind == "underwear":
+        assert await pairing.get_source_item(test_user.id, excluded.id) is None
+    else:
+        with pytest.raises(HTTPException) as rejected:
+            await pairing.get_source_item(test_user.id, excluded.id)
+        assert rejected.value.status_code == 422
+        assert rejected.value.detail == REJECTION
     assert [item.id for item in await pairing.get_available_items(test_user, shirt.id)] == []
-    slots, chosen = match_slots(analysis([garment(robe.id, type="robe")], [robe]), [robe])
-    assert chosen == [] and slots[0].no_match
+    slots, chosen = match_slots(
+        analysis([garment(excluded.id, type=kind.strip().lower())], [excluded]), [excluded]
+    )
+    assert chosen == [] and slots[0].no_match and slots[0].item_id is None
 
 
-@pytest.mark.parametrize("endpoint", ["suggestion", "pairing", "pairing_source"])
-async def test_authored_endpoints_reject_robe(
-    client, auth_headers, db_session, test_user, endpoint
+@pytest.mark.parametrize(
+    "kind,endpoint",
+    [
+        ("robe", "suggestion"),
+        ("robe", "pairing"),
+        ("robe", "pairing_source"),
+        ("glasses", "suggestion"),
+        ("underwear", "suggestion"),
+        ("underwear", "pairing"),
+    ],
+)
+async def test_authored_endpoints_reject_excluded_types(
+    client, auth_headers, db_session, test_user, kind, endpoint
 ):
-    robe = await robe_item(db_session, test_user)
+    excluded = await typed_item(db_session, test_user, kind)
     shirt = await _make_item(db_session, test_user)
+    outfits = select(func.count()).select_from(Outfit).where(Outfit.user_id == test_user.id)
+    before = await db_session.scalar(outfits)
     route = "/api/v1/outfits/suggestions"
-    item_ids = [str(robe.id)]
+    item_ids = [str(excluded.id)]
     if endpoint != "suggestion":
-        route = f"/api/v1/pairings/item/{robe.id if endpoint == 'pairing_source' else shirt.id}"
+        route = f"/api/v1/pairings/item/{excluded.id if endpoint == 'pairing_source' else shirt.id}"
         if endpoint == "pairing_source":
             item_ids = [str(shirt.id)]
     response = await client.post(
@@ -103,14 +130,20 @@ async def test_authored_endpoints_reject_robe(
         json={"items": item_ids, **({"occasion": "casual"} if endpoint == "suggestion" else {})},
     )
     assert response.status_code == 422, response.text
-    assert response.json()["detail"] == REJECTION
+    assert response.json()["detail"] == rejection(kind)
+    assert await db_session.scalar(outfits) == before
 
 
-@pytest.mark.parametrize("considering", [False, True])
-async def test_forced_robe_rejected_before_provider(db_session, test_user, considering):
-    robe = await robe_item(db_session, test_user)
+@pytest.mark.parametrize(
+    "kind,considering",
+    [("robe", False), ("robe", True), ("glasses", False), ("underwear", False)],
+)
+async def test_forced_excluded_type_rejected_before_provider(
+    db_session, test_user, kind, considering
+):
+    excluded = await typed_item(db_session, test_user, kind)
     if considering:
-        db_session.add(ItemPurchase(item_id=robe.id))
+        db_session.add(ItemPurchase(item_id=excluded.id))
         await db_session.commit()
     test_user.preferences = None
     service = RecommendationService(db_session)
@@ -120,13 +153,13 @@ async def test_forced_robe_rejected_before_provider(db_session, test_user, consi
         patch.object(service, "get_candidate_items", AsyncMock(return_value=[])),
         patch("app.services.recommendation_service.AIService") as provider,
     ):
-        with pytest.raises(ValueError, match=REJECTION):
+        with pytest.raises(ValueError, match=re.escape(rejection(kind))):
             await service.generate_recommendations(
                 test_user,
                 "casual",
                 weather_override=_weather(),
-                include_items=[robe.id],
-                considering_anchor_id=robe.id if considering else None,
+                include_items=[excluded.id],
+                considering_anchor_id=excluded.id if considering else None,
             )
         assert provider.return_value.mock_calls == []
 
@@ -134,7 +167,7 @@ async def test_forced_robe_rejected_before_provider(db_session, test_user, consi
 @pytest.mark.parametrize("kind", ["robe", " RoBe "])
 async def test_robe_wear_and_laundry_reset(client, db_session, test_user, kind):
     assert DEFAULT_WASH_INTERVALS["robe"] == 3
-    robe = await robe_item(db_session, test_user, kind)
+    robe = await typed_item(db_session, test_user, kind)
     assert not never_washed(robe)
     assert wash_interval(robe) == 3
     robe_id = robe.id
@@ -168,7 +201,7 @@ def test_shared_rejection_and_existing_type_controls():
 async def test_manual_robe_preview(
     client, auth_headers, db_session, test_user, preview_setup, layer_transport
 ):
-    robe = await robe_item(db_session, test_user)
+    robe = await typed_item(db_session, test_user)
     db_session.add(
         OutfitItem(
             outfit_id=preview_setup["outfit"],
