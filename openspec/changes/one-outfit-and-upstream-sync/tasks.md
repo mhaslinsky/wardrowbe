@@ -34,7 +34,7 @@ Rewrite PRs merge to `deploy/home`; CT107 is not redeployed from the first secti
 
 - [x] 3.1 Record the learning baseline: distinct outfits rated, and the share of suggestion slates worn as suggested (ops, no PR) (WAR-50 done in Linear, no PR)
   Measured over at least 14 days of production data, which may include dates before 2.3. Done: both numbers and the window's dates recorded on the ticket before 4.11 starts.
-- [ ] 3.2 Add the new tables and columns in one additive Alembic revision (no data moved)
+- [x] 3.2 Add the new tables and columns in one additive Alembic revision (no data moved) (PR #157, merge c1b881c; revision ac1070000001)
   Contents (design Decision 1): outfit_wears, outfit_suggestions, outfit_photos, outfit_id_map, outfit_migration_runs (rerun marker and conflict report), inspiration_imports, notifications.suggestion_id (nullable), item_history.outfit_wear_id, the new outfit columns including a nullable identity_key, and per-type identity settings. No other section 3 task adds an Alembic revision. Done includes recording the revision ID on the ticket for the cutover.
 - [ ] 3.3 Identity resolution for a set of pieces, and the per-type "counts toward the outfit" setting in Settings with role defaults and the new clothing types
   Every outfit written from here on gets an identity key; an outfit with no pieces is keyed by its own ID.
