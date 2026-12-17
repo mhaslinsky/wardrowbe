@@ -250,6 +250,7 @@ def test_layered_snapshot_keeps_existing_cache_key(monkeypatch):
     ("pieces", "layers"),
     [
         ([("jacket", "outer"), ("overshirt", "mid"), ("t-shirt", "base")], ["overshirt", "jacket"]),
+        ([("shirt", "mid"), ("t-shirt", "base")], ["shirt"]),
         ([("sweater", "outer"), ("dress", "base")], ["sweater"]),
         ([("t-shirt", "base")], []),
         ([("hoodie", "mid"), ("jacket", "outer")], []),
@@ -1305,7 +1306,12 @@ async def test_person_missing_inputs_keep_image_order(
     assert all(record["fit"] is None for record in garments)
 
 
-@pytest.mark.parametrize("edit", ["fit", "measurements", "reset", "front_pixels"])
+DRAWN_SIZE_EDITS = {"inseam": 81, "pants_size": "36", "shoe_size": "11"}
+
+
+@pytest.mark.parametrize(
+    "edit", ["fit", "measurements", "reset", "front_pixels", *DRAWN_SIZE_EDITS]
+)
 async def test_person_edits_make_preview_stale(
     edit, client, auth_headers, preview_setup, provider, db_session, monkeypatch
 ):
@@ -1322,12 +1328,20 @@ async def test_person_edits_make_preview_stale(
         Image.new("RGB", (1800, 2400), "blue").save(
             ImageService().get_image_path(photo.paths["front"]["image_path"])
         )
+    elif edit in DRAWN_SIZE_EDITS:
+        user.body_measurements = {"height": 180, edit: DRAWN_SIZE_EDITS[edit]}
     else:
         user.body_measurements = {} if edit == "reset" else {"height": 181}
     await db_session.commit()
     assert (await client.get(preview_setup["url"], headers=auth_headers)).json()["stale"] is True
     assert (await client.post(preview_setup["url"], headers=auth_headers)).json()["stale"] is False
     assert provider.await_count == 2
+    if edit in DRAWN_SIZE_EDITS:
+        prompt = provider.call_args.args[1]
+        drawn = json.loads(
+            prompt.split("<body_measurements>\n")[1].split("\n</body_measurements>")[0]
+        )
+        assert drawn[edit] == DRAWN_SIZE_EDITS[edit]
 
 
 @pytest.mark.parametrize("failure", ["empty", "opaque", "malformed", "exception"])
@@ -2258,6 +2272,7 @@ def test_preview_tuck_precedence(note, style, setting, expected):
     [
         ("Tuck the shirt", True),
         ("Use a French tuck", True),
+        ("Wear the polo tucked in", True),
         ("Do not roll sleeves; tuck the shirt", True),
         ("Tuck in the shirt but leave the jacket untucked", True),
         ("Tuck; never tuck", True),
@@ -2425,6 +2440,7 @@ async def test_preview_preferences_change_during_draw(
     "note,style,setting,tucked",
     [
         ("Tuck it in", "Never tuck", "untucked", True),
+        ("Tuck it in", None, "outfit", True),
         (None, "Tuck the shirt; never tuck it", "outfit", True),
         ("Don't tuck", "Tuck the shirt", "outfit", False),
         (None, None, "untucked", False),
