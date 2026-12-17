@@ -321,7 +321,9 @@ async def test_wear_undo_and_laundry_preserve_glasses_wash_state(
     )
 
 
-@pytest.mark.parametrize("tryon_result,enabled", [("success", False), ("fallback", True)])
+@pytest.mark.parametrize(
+    "tryon_result,enabled", [("success", False), ("success", True), ("fallback", True)]
+)
 async def test_layer_and_cleanup_requests_keep_glasses(
     client,
     auth_headers,

@@ -308,7 +308,8 @@ async def test_authentication_required(client):
 
 
 @pytest.mark.asyncio
-async def test_invalid_model_reply_is_502(client, test_user, auth_headers, db_session):
+@pytest.mark.parametrize("answer", ['{"matches": [1', ""], ids=["truncated-json", "empty"])
+async def test_invalid_model_reply_is_502(client, test_user, auth_headers, db_session, answer):
     db_session.add(
         ClothingItem(
             user_id=test_user.id, type="shirt", image_path="shirt.jpg", status=ItemStatus.ready
@@ -318,7 +319,7 @@ async def test_invalid_model_reply_is_502(client, test_user, auth_headers, db_se
     with (
         patch(
             "app.services.ai_service.AIService._call_with_fallback",
-            AsyncMock(return_value=('{"matches": [1', None, None)),
+            AsyncMock(return_value=(answer, None, None)),
         ),
         patch("app.services.ai_service.AIService._preprocess_image", return_value="aGk="),
     ):

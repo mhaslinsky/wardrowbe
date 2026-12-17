@@ -87,6 +87,7 @@ class TestParseDetection:
             (f"```json\n{EMPTY}\n```\n```json\n{ANSWER}\n```", ANSWER_BOXES),
             (f"The example was {EXAMPLE}. Mine: {ANSWER}", ANSWER_BOXES),
             (f"Like {EXAMPLE} but as a list: {json.dumps([_garment_box(0, 0, 50, 50)])}", [HALF]),
+            (_reply(_garment_box(100, 200, 600, 800)), [(0.1, 0.2, 0.6, 0.8)]),
             (
                 json.dumps({"garments": [{"type": "shirt", "box_2d": [200, 100, 800, 600]}]}),
                 [(0.1, 0.2, 0.6, 0.8)],
@@ -120,6 +121,7 @@ class TestParseDetection:
             "empty-example-echoed-fenced",
             "shirt-example-echoed",
             "shirt-example-then-bare-list",
+            "per-mille",
             "box-2d",
             "per-mille-x-percent-y",
             "fenced-percent-three-garments",

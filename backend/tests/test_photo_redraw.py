@@ -1296,20 +1296,22 @@ def test_per205_assessment_reason_contract(reason):
             Assessment.model_validate(data, strict=True)
 
 
-def test_provider_response_requires_a_nonempty_list_of_parts():
+@pytest.mark.parametrize(
+    "candidates",
+    [
+        pytest.param([], id="no-candidates"),
+        pytest.param([{}], id="missing-content"),
+        pytest.param([{"content": {}}], id="missing-parts"),
+        pytest.param([{"content": {"parts": []}}], id="empty-parts"),
+        pytest.param([{"content": {"parts": None}}], id="null-parts"),
+        pytest.param([{"content": {"parts": [None]}}], id="null-part"),
+    ],
+)
+def test_provider_response_requires_a_nonempty_list_of_parts(candidates):
     from app.services.photo_redraw_service import PhotoRedrawProviderError, response_parts
 
-    invalid_candidates = (
-        [],
-        [{}],
-        [{"content": {}}],
-        [{"content": {"parts": []}}],
-        [{"content": {"parts": None}}],
-        [{"content": {"parts": [None]}}],
-    )
-    for candidates in invalid_candidates:
-        with pytest.raises(PhotoRedrawProviderError, match="no usable parts"):
-            response_parts({"candidates": candidates})
+    with pytest.raises(PhotoRedrawProviderError, match="no usable parts"):
+        response_parts({"candidates": candidates})
 
 
 @pytest.mark.asyncio
