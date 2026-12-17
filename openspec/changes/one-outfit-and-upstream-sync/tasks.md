@@ -4,35 +4,35 @@
 
 Each port cherry-picks the upstream merge commit onto `deploy/home`, resolves conflicts toward the fork, keeps the 8 locale files in step and updates the user guide. Cherry-picked upstream lines count as reviewed upstream code, not hand-written lines, for the 800-line split (see config.yaml).
 
-- [ ] 1.1 Port upstream #367: background removal runs once on the image worker
-- [ ] 1.2 Port upstream #381 and the Dec 8 to 10 photo-job and archived-item fixes
-- [ ] 1.3 Port upstream #302: split a photo of several garments into separate items
+- [x] 1.1 Port upstream #367: background removal runs once on the image worker (PR #146, merge 8441cf5)
+- [x] 1.2 Port upstream #381 and the Dec 8 to 10 photo-job and archived-item fixes (PR #150, merge 34aa5a6)
+- [x] 1.3 Port upstream #302: split a photo of several garments into separate items (PR #151, merge 6531192)
   Runs after 1.2 (and so 1.1); all three touch the image worker.
-- [ ] 1.4 Port upstream #300: edit an item's AI tags and its second and third colours
-- [ ] 1.5 Port upstream #301: re-analyse an item and replace the AI's earlier tags
-- [ ] 1.6 Port upstream #394: show the whole item photo instead of cropping tall garments
-- [ ] 1.7 Port upstream #384: list the outfits and pairings that use an item
-- [ ] 1.8 Port upstream #346: export the wardrobe as an AI assistant skill or a catalogue
+- [x] 1.4 Port upstream #300: edit an item's AI tags and its second and third colours (PR #147, merge f23beb2)
+- [x] 1.5 Port upstream #301: re-analyse an item and replace the AI's earlier tags (PR #149, merge c600f24)
+- [x] 1.6 Port upstream #394: show the whole item photo instead of cropping tall garments (PR #148, merge 1cfe832)
+- [x] 1.7 Port upstream #384: list the outfits and pairings that use an item (PR #145, merge ca56946)
+- [x] 1.8 Port upstream #346: export the wardrobe as an AI assistant skill or a catalogue (PR #144, merge d41bfb9)
 - [x] 1.9 Rule keep, adapt or skip on the overlapping upstream changes: new clothing types, "don't suggest in outfits", layering (spike, no PR)
   Ruled Dec 16 by Mike: take the new clothing types (task 1.10), skip "don't suggest in outfits" and the layering changes. Done: ruling recorded here and on the ticket.
-- [ ] 1.10 Port upstream's new clothing types: leggings, camisole, bodysuit, sweatshirt, heels, flats, overalls, poncho, watch
+- [x] 1.10 Port upstream's new clothing types: leggings, camisole, bodysuit, sweatshirt, heels, flats, overalls, poncho, watch (PR #152, merge 7c754b6)
   Sources: upstream bc1fe5e, with follow-ups fe41116, 36e181c, 30e9993, 5388267 and 617137f, and upstream #342. Adapts upstream's roles to the fork vocabulary: leggings and overalls bottom; camisole, bodysuit and sweatshirt base_top; poncho outer_layer; heels and flats footwear; watch accessory. Runs after 1.4, 1.5 and 1.8, which touch the same vocabulary and locale files.
 
 ## 2. Ship on today's model
 
 Tasks 2.1 and 2.2 update docs/user-guide.md and all 8 locale files under frontend/messages in the same PR.
 
-- [ ] 2.1 Rate a worn outfit from its own page and card, not only from History
-- [ ] 2.2 Laundry mode per clothing type: count wears, or mark dirty by hand
+- [x] 2.1 Rate a worn outfit from its own page and card, not only from History (PR #142, merge e345d08)
+- [x] 2.2 Laundry mode per clothing type: count wears, or mark dirty by hand (PR #143, merge 2eb80e0)
   Spec: wear-log, "Laundry mode per clothing type". The Fresh or Needs wash prompt is task 4.16.
-- [ ] 2.3 Deploy sections 1 and 2 to CT107 and confirm them live (ops, no PR)
+- [x] 2.3 Deploy sections 1 and 2 to CT107 and confirm them live (ops, no PR) (WAR-31 done in Linear, no PR)
   Done: CT107 runs a `deploy/home` commit that contains every section 1 and 2 PR, the app, worker and image worker are healthy, and Mike has checked one new upstream feature, the Rate button and laundry mode on the live site. This deploy starts the freeze: CT107 is not redeployed from the first section 3 merge until 4.11.
 
 ## 3. One outfit record: build (the hard fork)
 
 Rewrite PRs merge to `deploy/home`; CT107 is not redeployed from the first section 3 merge until task 4.11. Every user-facing task updates docs/user-guide.md and all 8 locale files under frontend/messages in the same PR. Until 4.15 drops it, every task that creates outfits keeps writing outfits.occasion from the suggestion or request that created the outfit.
 
-- [ ] 3.1 Record the learning baseline: distinct outfits rated, and the share of suggestion slates worn as suggested (ops, no PR)
+- [x] 3.1 Record the learning baseline: distinct outfits rated, and the share of suggestion slates worn as suggested (ops, no PR) (WAR-50 done in Linear, no PR)
   Measured over at least 14 days of production data, which may include dates before 2.3. Done: both numbers and the window's dates recorded on the ticket before 4.11 starts.
 - [ ] 3.2 Add the new tables and columns in one additive Alembic revision (no data moved)
   Contents (design Decision 1): outfit_wears, outfit_suggestions, outfit_photos, outfit_id_map, outfit_migration_runs (rerun marker and conflict report), inspiration_imports, notifications.suggestion_id (nullable), item_history.outfit_wear_id, the new outfit columns including a nullable identity_key, and per-type identity settings. No other section 3 task adds an Alembic revision. Done includes recording the revision ID on the ticket for the cutover.
