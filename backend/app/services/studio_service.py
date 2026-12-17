@@ -113,6 +113,8 @@ class StudioService:
         formality: str | None = None,
         palette: list[str] | None = None,
         notes: str | None = None,
+        *,
+        outfit_id: UUID | None = None,
     ) -> Outfit:
         if mark_worn:
             await WearService(self.db).begin(user, scheduled_for)
@@ -133,6 +135,7 @@ class StudioService:
         ordered = self._order_items_canonically(items)
 
         outfit = Outfit(
+            id=outfit_id,
             user_id=user.id,
             occasion=occasion,
             scheduled_for=scheduled_for,

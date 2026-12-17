@@ -3,11 +3,11 @@ from typing import Literal
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import set_committed_value
 
-from app.models.item import ClothingItem
+from app.models.item import ClothingItem, ItemHistory
 from app.models.outfit import Outfit, OutfitItem
 from app.models.outfit_record import OutfitSuggestion, OutfitWear, ProposedItem
 from app.models.preference import UserPreference
@@ -180,7 +180,17 @@ class SuggestionService:
     async def delete_outfit(self, outfit: Outfit) -> None:
         await self.db.scalar(select(Outfit.id).where(Outfit.id == outfit.id).with_for_update())
         if await self.db.scalar(
-            select(OutfitWear.id).where(OutfitWear.outfit_id == outfit.id).limit(1)
+            select(
+                or_(
+                    select(OutfitWear.id).where(OutfitWear.outfit_id == outfit.id).exists(),
+                    select(ItemHistory.id)
+                    .where(
+                        ItemHistory.outfit_id == outfit.id,
+                        ItemHistory.outfit_wear_id.is_not(None),
+                    )
+                    .exists(),
+                )
+            )
         ):
             raise OutfitHasWearsError()
         await self.db.execute(

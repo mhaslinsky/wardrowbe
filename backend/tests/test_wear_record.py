@@ -1,18 +1,24 @@
+import json
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import event, select
 
 from app import database
 from app.main import app
 from app.models.item import ClothingItem, ItemHistory
 from app.models.outfit import Outfit, UserFeedback
 from app.models.outfit_record import OutfitSuggestion, OutfitWear
+from app.models.preference import UserPreference
 from app.models.trip import Trip
 from app.models.user import User
 from app.services.item_service import ItemService
+from app.services.suggestion_service import SuggestionService
 from app.utils.timezone import get_user_today
+from tests.test_image_undo_replace import RED, _jpeg_bytes
+from tests.test_outfit_photos import photo
 from tests.test_outfit_wear_history import _items
 from tests.test_wear_service import source
 
@@ -137,7 +143,9 @@ async def test_swap_records_exact_items_and_links_the_worn_key(
             (await db_session.get(ClothingItem, item_id)).type = "socks"
     original = await source(db_session, test_user, items[:2], day=today)
     original.identity_key = str(items[0]) if riding else ",".join(sorted(map(str, items[:2])))
-    original_suggestion = suggestion(original, today, items[:2], status="viewed")
+    original_suggestion = suggestion(
+        original, today, items[:2], status="skipped" if riding else "viewed"
+    )
     future = suggestion(original, today + timedelta(days=1), items[:2])
     db_session.add_all([original_suggestion, future])
     other_user = User(email=f"{uuid4()}@example.com", display_name="Other user")
@@ -388,3 +396,141 @@ async def test_item_wear_still_writes_unlinked_history(client, db_session, test_
         get_user_today(test_user),
     )
     assert dict(laundry)[UUID(item_id)] == 1
+
+
+async def test_stale_suggestion_key_is_restamped_before_wear(
+    client, db_session, test_user, auth_headers
+):
+    items = [UUID(value) for value in await _items(db_session, test_user.id)]
+    sock = await db_session.get(ClothingItem, items[1])
+    sock.type = "socks"
+    today = get_user_today(test_user)
+    outfit = await source(db_session, test_user, items[:2], day=today)
+    proposed = suggestion(outfit, today, items[:2]).proposed_items
+    await SuggestionService(db_session).record(
+        test_user, proposed, "on_demand", today, None, "casual", None, None, adopt_outfit=outfit
+    )
+    assert outfit.identity_key == str(items[0])
+    db_session.add(UserPreference(user_id=test_user.id, outfit_identity_types={"socks": True}))
+    await db_session.commit()
+
+    logged = await post_wear(client, auth_headers, outfit, today)
+    assert logged.status_code == 200, logged.text
+    assert logged.json()["id"] == str(outfit.id)
+    await db_session.refresh(outfit)
+    assert outfit.identity_key == ",".join(sorted(map(str, items[:2])))
+    _, (wear,), _, _, _ = await wear_state(db_session, test_user.id)
+    assert wear.outfit_id == outfit.id
+    retry = await post_wear(client, auth_headers, outfit, today)
+    assert retry.status_code == 200 and retry.json()["already_logged"] is True
+    assert retry.json()["id"] == str(outfit.id)
+
+
+async def test_linked_lookbook_worn_copy_cannot_be_deleted(
+    client, db_session, test_user, auth_headers
+):
+    items = [UUID(value) for value in await _items(db_session, test_user.id)]
+    today = get_user_today(test_user)
+    outfit = await source(db_session, test_user, items[:2], kind="manual")
+    await db_session.commit()
+
+    logged = await post_wear(client, auth_headers, outfit, today)
+    assert logged.status_code == 200, logged.text
+    worn_id = logged.json()["id"]
+    assert worn_id != str(outfit.id)
+    _, (wear,), links, _, _ = await wear_state(db_session, test_user.id)
+    assert wear.outfit_id == outfit.id
+    assert {link.outfit_id for link in links} == {UUID(worn_id)}
+    deleted = await client.delete(f"/api/v1/outfits/{worn_id}", headers=auth_headers)
+    assert deleted.status_code == 409, deleted.text
+    assert deleted.json()["detail"]["error_code"] == "OUTFIT_HAS_WEARS"
+    undone = await client.post(
+        f"/api/v1/outfits/{worn_id}/undo-wear", headers=auth_headers, json={}
+    )
+    assert undone.status_code == 200, undone.text
+    assert (await wear_state(db_session, test_user.id))[1:3] == [[], []]
+
+
+async def test_new_selfie_photo_confirm_preserves_photo_on_existing_wear(
+    client, db_session, test_user, auth_headers, storage_root
+):
+    items = await _items(db_session, test_user.id)
+    url = "/api/v1/selfie/confirm-photo"
+    data = {"request_id": str(uuid4()), "item_ids": json.dumps(items)}
+    first = await client.post(url, headers=auth_headers, data=data, files=photo())
+    assert first.status_code == 200, first.text
+    outfit_id = UUID(first.json()["id"])
+    outfit = await db_session.get(Outfit, outfit_id)
+    saved_paths = dict(outfit.selfie_paths)
+    saved_files = {path: (Path(storage_root) / path).read_bytes() for path in saved_paths.values()}
+
+    queued_paths = []
+
+    def capture_cleanup(session):
+        queued_paths.append(list(session.info.get("preview_cleanup", {})))
+
+    event.listen(db_session.sync_session, "before_commit", capture_cleanup)
+    try:
+        replaced = await client.post(
+            url,
+            headers=auth_headers,
+            data={**data, "request_id": str(uuid4())},
+            files=photo(_jpeg_bytes(RED)),
+        )
+    finally:
+        event.remove(db_session.sync_session, "before_commit", capture_cleanup)
+    assert replaced.status_code == 200, replaced.text
+    assert replaced.json()["id"] == str(outfit_id)
+    await db_session.refresh(outfit)
+    assert outfit.selfie_paths == saved_paths
+    assert {path: (Path(storage_root) / path).read_bytes() for path in saved_files} == saved_files
+    assert queued_paths and not any(queued_paths)
+
+
+async def test_open_suggestion_wins_over_older_skipped_suggestion(
+    client, db_session, test_user, auth_headers
+):
+    items = [UUID(value) for value in await _items(db_session, test_user.id)]
+    today = get_user_today(test_user)
+    outfit = await source(db_session, test_user, items[:2], day=today)
+    older = suggestion(
+        outfit,
+        today,
+        items[:2],
+        status="skipped",
+        created_at=datetime.now(UTC) - timedelta(minutes=1),
+    )
+    opened = suggestion(outfit, today, items[:2], status="viewed")
+    db_session.add_all([older, opened])
+    await db_session.commit()
+
+    logged = await post_wear(client, auth_headers, outfit, today)
+    assert logged.status_code == 200, logged.text
+    _, (wear,), _, rows, _ = await wear_state(db_session, test_user.id)
+    assert wear.suggestion_id == opened.id
+    assert {row.id: row.status for row in rows} == {older.id: "skipped", opened.id: "worn"}
+
+
+async def test_ride_along_retry_compares_history_instead_of_keyed_pieces(
+    client, db_session, test_user, auth_headers
+):
+    items = [UUID(value) for value in await _items(db_session, test_user.id)]
+    for item_id in items[1:]:
+        (await db_session.get(ClothingItem, item_id)).type = "socks"
+    today = get_user_today(test_user)
+    outfit = await source(db_session, test_user, items[:2], day=today)
+    await db_session.commit()
+
+    first = await post_wear(client, auth_headers, outfit, today, items[::2])
+    assert first.status_code == 200, first.text
+    before = await wear_state(db_session, test_user.id)
+    assert before[1][0].outfit_id == outfit.id
+    assert {row.item_id for row in before[2]} == set(items[::2])
+    retry = await post_wear(client, auth_headers, outfit, today, items[::2])
+    assert retry.status_code == 200, retry.text
+    assert retry.json()["already_logged"] is True
+    assert retry.json()["id"] == first.json()["id"]
+    conflict = await post_wear(client, auth_headers, outfit, today)
+    assert conflict.status_code == 409, conflict.text
+    assert conflict.json()["detail"]["error_code"] == "DAY_LOGGED"
+    assert await wear_state(db_session, test_user.id) == before

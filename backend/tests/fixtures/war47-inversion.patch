@@ -10,7 +10,7 @@ index eb85568d..36d36ef0 100644
 +            source_key = await suggestions.identity_key_for_items(
 +                user.id, list(source_ids), source.id
 +            )
-+            if source.identity_key is None and source_key == worn_key:
++            if source.identity_key != source_key and source_key == worn_key:
 +                source.identity_key = worn_key
 +                keyed = source
          result = await self._logged_day(user.id, worn_on, keyed, effective_ids)
@@ -23,7 +23,7 @@ index eb85568d..36d36ef0 100644
 -            source_key = await suggestions.identity_key_for_items(
 -                user.id, list(source_ids), source.id
 -            )
--            if source.identity_key is None and source_key == worn_key:
+-            if source.identity_key != source_key and source_key == worn_key:
 -                keyed = source
 -            elif wear.identity_key is None:
 +            if wear.identity_key is None:

@@ -325,6 +325,9 @@ class WearService:
             )
         )
         candidates = [suggestion for suggestion in suggestions if suggestion.outfit_id == keyed_id]
+        candidates = [
+            suggestion for suggestion in candidates if suggestion.status in OPEN_STATUSES
+        ] or candidates
         requested = {str(item_id) for item_id in item_ids}
         chosen = next(
             (
@@ -442,7 +445,7 @@ class WearService:
             source_key = await suggestions.identity_key_for_items(
                 user.id, list(source_ids), source.id
             )
-            if source.identity_key is None and source_key == worn_key:
+            if source.identity_key != source_key and source_key == worn_key:
                 keyed = source
             elif wear.identity_key is None:
                 keyed = wear

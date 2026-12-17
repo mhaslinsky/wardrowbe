@@ -157,7 +157,7 @@ On a lookbook outfit page, **Rate wear on [date]** opens the most recent wear. I
 2. Review the wardrobe pieces the AI recognized. Remove an incorrect match, use **Swap** to replace it, or **Add item** to include a missing piece.
 3. Choose **Log outfit** only after the selection is right. This saves the photo with the outfit and logs the wear. **View outfit** opens the logged result and its saved photo.
 
-The selfie matches existing wardrobe items. If nothing matches, add or correct your wardrobe photos first. If you confirm the same pieces already logged today, Wardrowbe returns the existing wear. To confirm different pieces, undo today's wear first.
+The selfie matches existing wardrobe items. If nothing matches, add or correct your wardrobe photos first. If you confirm the same pieces already logged today, Wardrowbe returns the existing wear and keeps its photo. To confirm different pieces, undo today's wear first.
 
 For just one piece, open it in Wardrobe and choose **Log wear**. Its item dialog shows wear history and total wears.
 
