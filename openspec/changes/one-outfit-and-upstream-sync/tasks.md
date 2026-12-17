@@ -36,10 +36,10 @@ Rewrite PRs merge to `deploy/home`; CT107 is not redeployed from the first secti
   Measured over at least 14 days of production data, which may include dates before 2.3. Done: both numbers and the window's dates recorded on the ticket before 4.11 starts.
 - [x] 3.2 Add the new tables and columns in one additive Alembic revision (no data moved) (PR #157, merge c1b881c; revision ac1070000001)
   Contents (design Decision 1): outfit_wears, outfit_suggestions, outfit_photos, outfit_id_map, outfit_migration_runs (rerun marker and conflict report), inspiration_imports, notifications.suggestion_id (nullable), item_history.outfit_wear_id, the new outfit columns including a nullable identity_key, and per-type identity settings. No other section 3 task adds an Alembic revision. Done includes recording the revision ID on the ticket for the cutover.
-- [ ] 3.3 Identity resolution for a set of pieces, and the per-type "counts toward the outfit" setting in Settings with role defaults and the new clothing types
+- [x] 3.3 Identity resolution for a set of pieces, and the per-type "counts toward the outfit" setting in Settings with role defaults and the new clothing types (PR #159, merge a977357)
   Every outfit written from here on gets an identity key; an outfit with no pieces is keyed by its own ID.
 - [ ] 3.4 Suggestion records: resolve each proposal to an outfit and write a dated suggestion with origin, proposed pieces, the status set, the viewed transition and the day view and Home Assistant open rules
-  Owns the viewed transition: the day view, suggest page and Home Assistant today reads mark a suggestion viewed. The day view rule is the selected date (today or tomorrow); Home Assistant's is origin scheduled, local today, suggested or viewed.
+  Owns the viewed transition: the day view and suggest page reads mark a suggestion viewed; Home Assistant's today read marks the suggestion it returns once 3.8 moves it onto suggestions. The day view rule is the selected date (today or tomorrow); Home Assistant's is origin scheduled, local today, suggested or viewed.
 - [ ] 3.5 Rating bands and the never-suggest filter in suggestion generation, and the nightly expiry job
   Covers recommendation_service.py's eligibility. Expiry: reads treat an unanswered past suggestion as expired; a nightly worker job writes the status.
 - [ ] 3.6 Log and replace wears on the new tables: exact items, the per-user day guard with its server-side retry key, and skipping the day's other suggestions
@@ -47,7 +47,7 @@ Rewrite PRs merge to `deploy/home`; CT107 is not redeployed from the first secti
 - [ ] 3.7 Undo a wear on the new tables: keep the rating and photos, restore suggestions, and still confirm washes
   Covers undo_wear_service.py: WASH_SINCE_WEAR confirmation stays; undo returns the linked suggestion and the day's skipped suggestions to suggested and keeps photos on the outfit.
 - [ ] 3.8 Move Home Assistant's wore-today, today and item thumbnail routes onto wears and suggestions with their responses unchanged
-  Covers backend/app/api/ha.py: POST wore-today keeps 200 with already_logged true on a logged day; GET today and the item thumbnail route show the outfit worn today, else the newest suggestion live for Home Assistant.
+  Covers backend/app/api/ha.py: POST wore-today keeps 200 with already_logged true on a logged day; GET today and the item thumbnail route show the outfit worn today, else the newest suggestion live for Home Assistant. Its today read marks viewed only the suggestion it returns, and none when it returns a worn outfit (moved here from 3.4).
 - [ ] 3.9 "Not today" and "Never" dismiss actions, and swapping a piece on a suggestion before wearing it
 - [ ] 3.10 Outfit API read model with pieces, wears, photos, notes, rating, suggested dates and similar outfits
 - [ ] 3.11 Rate, change or clear an outfit's rating with or without a wear, and clear never-suggest on 4 or 5 stars
