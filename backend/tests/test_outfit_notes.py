@@ -186,9 +186,17 @@ async def capture_prompt(db_session, user, single=False):
 
 
 @pytest.mark.asyncio
-async def test_single_outfit_rewrite_does_not_touch_user_text(db_session, test_user):
-    # Notes and standing rules share one JSON block, so a note covers both.
-    await save_note(db_session, test_user, TRIGGER)
+@pytest.mark.parametrize("location", ["note", "rule"], ids=["note-only", "rule-only"])
+async def test_single_outfit_rewrite_does_not_touch_user_text(
+    client, auth_headers, db_session, test_user, location
+):
+    if location == "note":
+        await save_note(db_session, test_user, TRIGGER)
+    else:
+        response = await client.patch(
+            "/api/v1/users/me/preferences", headers=auth_headers, json={"standing_rules": [TRIGGER]}
+        )
+        assert response.status_code == 200
     prompt = await capture_prompt(db_session, test_user, single=True)
     assert "AVAILABLE ITEMS:" in prompt
     assert "R1 t-shirt" in prompt
@@ -196,7 +204,9 @@ async def test_single_outfit_rewrite_does_not_touch_user_text(db_session, test_u
     assert "Every sweater" in prompt
     assert prompt.count("<BEGIN_WEARER_PREFERENCES>") == 1
     assert prompt.count("<END_WEARER_PREFERENCES>") == 1
-    assert TRIGGER in prompt
+    after_begin = prompt.split("<BEGIN_WEARER_PREFERENCES>")[1]
+    wearer_block = after_begin.split("<END_WEARER_PREFERENCES>")[0]
+    assert TRIGGER in wearer_block
     assert 'Respond with valid JSON:\n{"items"' in prompt
 
 
