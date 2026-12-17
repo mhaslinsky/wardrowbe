@@ -34,11 +34,13 @@ class OutfitNotTemplateError(Exception):
 @dataclass
 class Created:
     outfit: Outfit
+    wear_id: UUID | None = None
 
 
 @dataclass
 class AlreadyThis:
     outfit: Outfit
+    wear_id: UUID | None = None
 
 
 @dataclass
@@ -290,11 +292,11 @@ class WearService:
 
         requested = set(item_ids)
         existing_ids = []
-        for keyed_id, legacy_id, worn_items in wears.values():
+        for wear_id, (keyed_id, legacy_id, worn_items) in wears.items():
             existing_ids.append(legacy_id or keyed_id)
             if keyed is not None and keyed.id == keyed_id and worn_items == requested:
                 outfit = legacy[legacy_id] if legacy_id else await self._load(user_id, keyed_id)
-                return AlreadyThis(outfit)
+                return AlreadyThis(outfit, wear_id)
         for legacy_id, outfit in legacy.items():
             if legacy_id not in paired:
                 existing_ids.append(legacy_id)
@@ -318,6 +320,8 @@ class WearService:
                     ),
                 )
                 .order_by(OutfitSuggestion.created_at, OutfitSuggestion.id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
             )
         )
         candidates = [suggestion for suggestion in suggestions if suggestion.outfit_id == keyed_id]
@@ -446,6 +450,11 @@ class WearService:
                 raise RuntimeError("No outfit can store the worn items' identity")
             keyed.identity_key = worn_key
         keyed.never_at = None
+        if (
+            await self.db.scalar(select(Outfit.id).where(Outfit.id == keyed.id).with_for_update())
+            is None
+        ):
+            raise LookupError("Outfit not found")
         wear_row = OutfitWear(
             outfit_id=keyed.id,
             user_id=user.id,
@@ -480,4 +489,4 @@ class WearService:
             .execution_options(synchronize_session="fetch")
         )
         await self.db.flush()
-        return Created(wear)
+        return Created(wear, wear_row.id)

@@ -143,7 +143,7 @@ On a saved lookbook outfit, choose **Wear on…**, pick the **Wear date** (today
 
 On the dashboard and Suggest page, **Your day** groups suggestions, saved outfits, and past outfits for the selected day. Move between dates and use **Get options** for suggestions.
 
-Choose **I wore this** to log the selected outfit, or **Swap a piece** to replace a garment before logging. The picker loads all clean, ready wardrobe items and lists matching replacements alphabetically after the current piece. Wait for **Loading...** to finish before logging. If loading fails, an error appears and logging stays disabled. You can record today or a past day, but not a future wear. If that day is already logged, review the existing outfit rather than repeatedly submitting it. **Undo** and **Replace** let you correct a logged day; check **Washed since?** when the correction asks about intervening laundry.
+Choose **I wore this** to log the selected outfit, or **Swap a piece** to replace a garment before logging. The picker loads all clean, ready wardrobe items and lists matching replacements alphabetically after the current piece. Wait for **Loading...** to finish before logging. If loading fails, an error appears and logging stays disabled. You can record today or a past day. Logging the same pieces again returns the existing wear and counts laundry once. To log different pieces on that date, use **Undo** or **Replace** first. Check **Washed since?** when asked about laundry in between.
 
 On a suggestion, **I wore this** logs the wear for the selected day in one step. To rate a logged wear, choose **Rate** on its outfit page or on its card in **Outfits**, the daily view, or **History**. Choose **Update** to change an existing rating. Set **Overall Rating**, add optional notes, and choose **Submit**. For unworn outfits, choose **Add note** on the outfit page.
 
@@ -157,7 +157,7 @@ On a lookbook outfit page, **Rate wear on [date]** opens the most recent wear. I
 2. Review the wardrobe pieces the AI recognized. Remove an incorrect match, use **Swap** to replace it, or **Add item** to include a missing piece.
 3. Choose **Log outfit** only after the selection is right. This saves the photo with the outfit and logs the wear. **View outfit** opens the logged result and its saved photo.
 
-The selfie matches existing wardrobe items; it does not automatically add every visible garment as a new item. If nothing matches, add or correct your wardrobe photos first. If today already has a logged outfit, review that record before trying again.
+The selfie matches existing wardrobe items. If nothing matches, add or correct your wardrobe photos first. If you confirm the same pieces already logged today, Wardrowbe returns the existing wear. To confirm different pieces, undo today's wear first.
 
 For just one piece, open it in Wardrobe and choose **Log wear**. Its item dialog shows wear history and total wears.
 
@@ -171,7 +171,7 @@ Use **Show on card** to choose the picture shown in the outfit list:
 - **My photo** uses the attached outfit photo.
 - **AI preview** uses the saved generated preview.
 
-If the selected picture is unavailable, the card shows garment thumbnails. **Delete photo** removes the attached photo while keeping the outfit and its AI preview. Deleting the outfit also deletes its attached photo. Family outfit cards show garment thumbnails; they do not show your attached photo or AI preview.
+If the selected picture is unavailable, the card shows garment thumbnails. **Delete photo** removes the attached photo while keeping the outfit and its AI preview. Deleting the outfit also deletes its attached photo. Undo any wears linked to the outfit before deleting it. Family outfit cards show garment thumbnails; they do not show your attached photo or AI preview.
 
 Sources: [outfit builder](../frontend/app/dashboard/outfits/new/page.tsx), [outfits page](../frontend/app/dashboard/outfits/page.tsx), [outfit detail](../frontend/app/dashboard/outfits/[id]/page.tsx), [daily view](../frontend/components/day-outfits.tsx), [wear corrections](../frontend/components/undo-wear-actions.tsx), [history](../frontend/app/dashboard/history/page.tsx), [selfie page](../frontend/app/dashboard/selfie/page.tsx), [outfit photo controls](../frontend/components/outfit-photo.tsx), [outfit photo storage](../backend/app/services/outfit_photo_service.py), [feedback dialog](../frontend/components/feedback-dialog.tsx), [History rating action](../frontend/components/outfit-history-card.tsx).
 

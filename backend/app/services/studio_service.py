@@ -15,8 +15,9 @@ from app.models.outfit import (
     OutfitItem,
     OutfitSource,
     OutfitStatus,
+    UserFeedback,
 )
-from app.models.outfit_record import ProposedItem
+from app.models.outfit_record import OutfitWear, ProposedItem
 from app.models.user import User
 from app.services.learning_service import LearningService
 from app.services.suggestion_service import SuggestionService
@@ -162,7 +163,11 @@ class StudioService:
             result = await WearService(self.db).log_worn(
                 user, source, scheduled_for, item_ids, caller="studio"
             )
-            require_wear(result)
+            logged = require_wear(result)
+            if isinstance(result, AlreadyThis):
+                await self.db.delete(source)
+                await self.db.flush()
+                return await self._reload_outfit(logged.id)
 
         await self.db.flush()
         return await self._reload_outfit(outfit.id)
@@ -187,10 +192,17 @@ class StudioService:
             caller="wore_instead",
         )
         replacement = require_wear(result)
+        if (rating is not None or comment is not None) and replacement.feedback is None:
+            replacement.feedback = UserFeedback(outfit_id=replacement.id)
+            self.db.add(replacement.feedback)
         if rating is not None:
             replacement.feedback.rating = rating
         if comment is not None:
             replacement.feedback.comment = comment
+            if result.wear_id is not None:
+                wear = await self.db.get(OutfitWear, result.wear_id)
+                wear.note = comment
+                wear.updated_at = datetime.now(UTC)
         await self.db.flush()
         return await self._reload_outfit(replacement.id)
 

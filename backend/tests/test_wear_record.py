@@ -1,11 +1,17 @@
-from datetime import UTC, datetime
-from uuid import UUID
+from datetime import UTC, datetime, timedelta
+from uuid import UUID, uuid4
 
+import pytest
 from sqlalchemy import select
 
+from app import database
+from app.main import app
 from app.models.item import ClothingItem, ItemHistory
-from app.models.outfit import Outfit
+from app.models.outfit import Outfit, UserFeedback
 from app.models.outfit_record import OutfitSuggestion, OutfitWear
+from app.models.trip import Trip
+from app.models.user import User
+from app.services.item_service import ItemService
 from app.utils.timezone import get_user_today
 from tests.test_outfit_wear_history import _items
 from tests.test_wear_service import source
@@ -96,3 +102,289 @@ async def test_wore_retry_and_conflict_leave_wear_state_unchanged(
     assert refused.json()["detail"]["error_code"] == "DAY_LOGGED"
     assert refused.json()["detail"]["existing_ids"] == [str(original.id)]
     assert await wear_state(db_session, test_user.id) == baseline
+
+
+async def post_wear(client, headers, outfit, today, items=None):
+    body = {"date": today.isoformat()}
+    if items is not None:
+        body["item_ids"] = list(map(str, items))
+    return await client.post(f"/api/v1/outfits/{outfit.id}/wore", json=body, headers=headers)
+
+
+def suggestion(outfit, day, items, **fields):
+    return OutfitSuggestion(
+        user_id=outfit.user_id,
+        outfit_id=outfit.id,
+        suggested_for=day,
+        origin="on_demand",
+        proposed_items=[
+            {"item_id": str(item_id), "position": position, "layer_type": None}
+            for position, item_id in enumerate(items)
+        ],
+        **fields,
+    )
+
+
+@pytest.mark.parametrize("scenario", ["ride-along", "counting", "counting-with-suggestion"])
+async def test_swap_records_exact_items_and_links_the_worn_key(
+    client, db_session, test_user, auth_headers, scenario
+):
+    items = [UUID(value) for value in await _items(db_session, test_user.id)]
+    today = get_user_today(test_user)
+    riding = scenario == "ride-along"
+    if riding:
+        for item_id in items[1:]:
+            (await db_session.get(ClothingItem, item_id)).type = "socks"
+    original = await source(db_session, test_user, items[:2], day=today)
+    original.identity_key = str(items[0]) if riding else ",".join(sorted(map(str, items[:2])))
+    original_suggestion = suggestion(original, today, items[:2], status="viewed")
+    future = suggestion(original, today + timedelta(days=1), items[:2])
+    db_session.add_all([original_suggestion, future])
+    other_user = User(email=f"{uuid4()}@example.com", display_name="Other user")
+    db_session.add(other_user)
+    await db_session.flush()
+    other_outfit = await source(db_session, other_user, [], day=today)
+    other_suggestion = suggestion(other_outfit, today, [])
+    db_session.add(other_suggestion)
+    target = None
+    exact = None
+    if scenario == "counting-with-suggestion":
+        target = await source(db_session, test_user, items[::2], day=today)
+        target.identity_key = ",".join(sorted(map(str, items[::2])))
+        exact = suggestion(target, today, items[::2])
+        db_session.add(exact)
+    elif riding:
+        exact = suggestion(original, today, items[::2], status="expired")
+        db_session.add(exact)
+    await db_session.commit()
+
+    logged = await post_wear(client, auth_headers, original, today, items[::2])
+    assert logged.status_code == 200, logged.text
+    legacy_id = UUID(logged.json()["id"])
+    feedback = await client.post(
+        f"/api/v1/outfits/{legacy_id}/feedback",
+        headers=auth_headers,
+        json={"comfort_rating": 4, "style_rating": 5, "modification_notes": "Different shoes"},
+    )
+    assert feedback.status_code == 200, feedback.text
+    _, (wear,), history, statuses, laundry = await wear_state(db_session, test_user.id)
+    assert (wear.outfit_id, wear.local_date) == (
+        original.id if riding else target.id if target is not None else legacy_id,
+        today,
+    )
+    assert wear.suggestion_id == (exact.id if exact is not None else None)
+    assert (wear.worn_with_modifications, wear.wore_instead_item_ids) == (True, [str(items[2])])
+    assert (wear.comfort_rating, wear.style_rating, wear.modification_notes) == (
+        4,
+        5,
+        "Different shoes",
+    )
+    assert {(row.item_id, row.outfit_id, row.outfit_wear_id, row.worn_at) for row in history} == {
+        (item_id, legacy_id, wear.id, today) for item_id in items[::2]
+    }
+    assert dict(laundry) == {items[0]: 1, items[1]: 0, items[2]: 1}
+    by_id = {row.id: row for row in statuses}
+    assert by_id[original_suggestion.id].status == "skipped"
+    assert by_id[future.id].status == "suggested"
+    assert by_id[future.id].responded_at is None
+    await db_session.refresh(other_suggestion)
+    assert (other_suggestion.status, other_suggestion.responded_at) == ("suggested", None)
+    if exact is not None:
+        assert by_id[exact.id].status == "worn"
+        assert by_id[exact.id].responded_at == by_id[exact.id].updated_at
+
+
+@pytest.mark.parametrize("store", ["legacy", "legacy-two", "wear-only"])
+async def test_guard_reads_existing_days_from_either_store(
+    client, db_session, test_user, auth_headers, store
+):
+    items = [UUID(value) for value in await _items(db_session, test_user.id)]
+    today = get_user_today(test_user)
+    original = await source(db_session, test_user, items[:2], day=today)
+    rival = await source(db_session, test_user, items[1:], day=today)
+    expected = [original.id]
+    if store == "wear-only":
+        original.identity_key = ",".join(sorted(map(str, items[:2])))
+        row = OutfitWear(user_id=test_user.id, outfit_id=original.id, local_date=today)
+        db_session.add(row)
+        await db_session.flush()
+        db_session.add_all(
+            ItemHistory(item_id=item_id, outfit_wear_id=row.id, worn_at=today)
+            for item_id in items[:2]
+        )
+    else:
+        db_session.add(UserFeedback(outfit_id=original.id, worn_at=today, actually_worn=True))
+        if store == "legacy-two":
+            extra = await source(db_session, test_user, items[::2], day=today)
+            db_session.add(UserFeedback(outfit_id=extra.id, worn_at=today, actually_worn=True))
+            expected.append(extra.id)
+    await db_session.commit()
+    before = await wear_state(db_session, test_user.id)
+    repeat = await post_wear(client, auth_headers, original, today)
+    assert repeat.status_code == 200, repeat.text
+    assert repeat.json()["id"] == str(original.id)
+    assert repeat.json()["already_logged"] is True
+    refused = await post_wear(client, auth_headers, rival, today)
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["detail"]["existing_ids"] == list(map(str, sorted(expected)))
+    assert await wear_state(db_session, test_user.id) == before
+    if store == "wear-only":
+        instead = await client.post(
+            f"/api/v1/outfits/{original.id}/wore-instead",
+            json={"items": list(map(str, items[:2])), "rating": 3, "comment": "Wore this"},
+            headers=auth_headers,
+        )
+        assert instead.status_code == 200, instead.text
+        assert instead.json()["id"] == str(original.id)
+        assert instead.json()["feedback"]["rating"] == 3
+        assert (await wear_state(db_session, test_user.id))[1][0].note == "Wore this"
+        mirrored = await client.post(
+            f"/api/v1/outfits/{original.id}/feedback",
+            json={"worn": True, "rating": 4, "style_rating": 5},
+            headers=auth_headers,
+        )
+        assert mirrored.status_code == 200, mirrored.text
+        assert mirrored.json()["rating"] == 4
+        assert (await wear_state(db_session, test_user.id))[1][0].style_rating == 5
+
+
+async def test_wear_and_laundry_rollback_after_flush(
+    client, db_session, session_maker, test_user, auth_headers, monkeypatch
+):
+    items = [UUID(value) for value in await _items(db_session, test_user.id)]
+    today = get_user_today(test_user)
+    original = await source(db_session, test_user, items[:2], day=today)
+    original.never_at = datetime.now(UTC)
+    db_session.add(suggestion(original, today, items[:2]))
+    await db_session.commit()
+    before = await wear_state(db_session, test_user.id)
+    record = ItemService.record_wears
+
+    async def fail_after_flush(service, *args, **kwargs):
+        await record(service, *args, **kwargs)
+        _, wears, history, _, laundry = await wear_state(service.db, test_user.id)
+        assert len(wears) == 1 and len(history) == 2 and sum(dict(laundry).values()) == 2
+        raise RuntimeError("Failed after flushing wear and laundry")
+
+    monkeypatch.setattr(ItemService, "record_wears", fail_after_flush)
+    monkeypatch.setattr(database, "async_session_maker", session_maker)
+    monkeypatch.delitem(app.dependency_overrides, database.get_db)
+    with pytest.raises(RuntimeError, match="Failed after flushing wear and laundry"):
+        await post_wear(client, auth_headers, original, today)
+    assert await wear_state(db_session, test_user.id) == before
+    assert (
+        await db_session.scalar(
+            select(UserFeedback.id).where(UserFeedback.outfit_id == original.id)
+        )
+        is None
+    )
+
+
+@pytest.mark.parametrize("replace", [False, True])
+async def test_undo_removes_the_wear_before_logging_again(
+    client, db_session, test_user, auth_headers, replace
+):
+    items = [UUID(value) for value in await _items(db_session, test_user.id)]
+    today = get_user_today(test_user)
+    original = await source(db_session, test_user, items[:2], day=today)
+    next_outfit = await source(db_session, test_user, items[1:], day=today) if replace else original
+    shirt = await db_session.get(ClothingItem, items[0])
+    shirt.wash_interval = 1
+    await db_session.commit()
+    first = await post_wear(client, auth_headers, original, today)
+    assert first.status_code == 200, first.text
+    await db_session.refresh(shirt)
+    assert (shirt.wear_count, shirt.needs_wash) == (1, True)
+    first_wear = (await wear_state(db_session, test_user.id))[1][0]
+
+    undone = await client.post(
+        f"/api/v1/outfits/{original.id}/undo-wear", headers=auth_headers, json={}
+    )
+    assert undone.status_code == 200, undone.text
+    assert (await wear_state(db_session, test_user.id))[1:3] == [[], []]
+    await db_session.refresh(shirt)
+    assert (shirt.wear_count, shirt.needs_wash) == (0, False)
+
+    logged = await post_wear(client, auth_headers, next_outfit, today)
+    assert logged.status_code == 200, logged.text
+    assert logged.json()["already_logged"] is False
+    _, (wear,), history, _, laundry = await wear_state(db_session, test_user.id)
+    assert wear.id != first_wear.id
+    assert (wear.outfit_id, wear.local_date) == (next_outfit.id, today)
+    expected_items = items[1:] if replace else items[:2]
+    assert {(row.item_id, row.outfit_id, row.outfit_wear_id) for row in history} == {
+        (item_id, next_outfit.id, wear.id) for item_id in expected_items
+    }
+    assert dict(laundry) == {item_id: int(item_id in expected_items) for item_id in items}
+
+
+async def test_selfie_confirms_the_existing_wear(client, db_session, test_user, auth_headers):
+    items = [UUID(value) for value in await _items(db_session, test_user.id)]
+    today = get_user_today(test_user)
+    original = await source(db_session, test_user, items, day=today)
+    await db_session.commit()
+    response = await post_wear(client, auth_headers, original, today)
+    assert response.status_code == 200, response.text
+    before = await wear_state(db_session, test_user.id)
+    body = {"request_id": str(uuid4()), "item_ids": list(map(str, items))}
+    for _attempt in range(2):
+        confirmed = await client.post("/api/v1/selfie/confirm", headers=auth_headers, json=body)
+        assert confirmed.status_code == 200, confirmed.text
+        assert confirmed.json()["id"] == str(original.id)
+        assert await wear_state(db_session, test_user.id) == before
+
+
+async def test_referenced_outfit_cannot_be_deleted_by_single_bulk_or_trip(
+    client, db_session, test_user, auth_headers
+):
+    items = [UUID(value) for value in await _items(db_session, test_user.id)]
+    today = get_user_today(test_user)
+    keyed = await source(db_session, test_user, items[:2], kind="manual")
+    keyed.identity_key = ",".join(sorted(map(str, items[:2])))
+    original = await source(db_session, test_user, items[:2], day=today)
+    other = await source(db_session, test_user, items[1:], day=today)
+    trip = Trip(
+        user_id=test_user.id,
+        destination="Boston",
+        start_date=today,
+        end_date=today,
+        occasions=["casual"],
+        days=[{"outfit_id": str(outfit.id)} for outfit in (keyed, other)],
+        packing=[],
+    )
+    db_session.add(trip)
+    await db_session.commit()
+
+    logged = await post_wear(client, auth_headers, original, today)
+    assert logged.status_code == 200, logged.text
+    before = await wear_state(db_session, test_user.id)
+    assert before[1][0].outfit_id == keyed.id
+    assert {row.outfit_id for row in before[2]} == {original.id}
+    single = await client.delete(f"/api/v1/outfits/{keyed.id}", headers=auth_headers)
+    bulk = await client.post(
+        "/api/v1/outfits/bulk/delete", headers=auth_headers, json={"outfit_ids": [str(keyed.id)]}
+    )
+    for response in (single, bulk):
+        assert response.status_code == 409, response.text
+        assert response.json()["detail"]["error_code"] == "OUTFIT_HAS_WEARS"
+    assert await wear_state(db_session, test_user.id) == before
+
+    removed = await client.delete(f"/api/v1/trips/{trip.id}", headers=auth_headers)
+    assert removed.status_code == 204, removed.text
+    after = await wear_state(db_session, test_user.id)
+    assert {row.id for row in after[0]} == {keyed.id, original.id}
+    assert after[1:] == before[1:]
+
+
+async def test_item_wear_still_writes_unlinked_history(client, db_session, test_user, auth_headers):
+    item_id, *_other_items = await _items(db_session, test_user.id)
+    response = await client.post(f"/api/v1/items/{item_id}/wear", headers=auth_headers, json={})
+    assert response.status_code == 200, response.text
+    _, wears, (history,), _, laundry = await wear_state(db_session, test_user.id)
+    assert wears == []
+    assert (history.outfit_id, history.outfit_wear_id, history.worn_at) == (
+        None,
+        None,
+        get_user_today(test_user),
+    )
+    assert dict(laundry)[UUID(item_id)] == 1

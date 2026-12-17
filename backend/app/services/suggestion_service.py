@@ -2,13 +2,14 @@ from datetime import UTC, date, datetime
 from typing import Literal
 from uuid import UUID, uuid4
 
+from fastapi import HTTPException
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import set_committed_value
 
 from app.models.item import ClothingItem
 from app.models.outfit import Outfit, OutfitItem
-from app.models.outfit_record import OutfitSuggestion, ProposedItem
+from app.models.outfit_record import OutfitSuggestion, OutfitWear, ProposedItem
 from app.models.preference import UserPreference
 from app.models.user import User
 from app.schemas.preference import stored_outfit_identity_types
@@ -17,6 +18,13 @@ from app.services.outfit_identity import outfit_identity_key
 
 SuggestionOrigin = Literal["scheduled", "on_demand", "pairing", "external", "inspiration", "manual"]
 OPEN_STATUSES = ("suggested", "viewed")
+
+
+class OutfitHasWearsError(HTTPException):
+    def __init__(self) -> None:
+        super().__init__(
+            409, detail={"error_code": "OUTFIT_HAS_WEARS", "message": "Undo wears before deleting"}
+        )
 
 
 class SuggestionService:
@@ -170,6 +178,11 @@ class SuggestionService:
                 set_committed_value(loaded, "updated_at", updated_at)
 
     async def delete_outfit(self, outfit: Outfit) -> None:
+        await self.db.scalar(select(Outfit.id).where(Outfit.id == outfit.id).with_for_update())
+        if await self.db.scalar(
+            select(OutfitWear.id).where(OutfitWear.outfit_id == outfit.id).limit(1)
+        ):
+            raise OutfitHasWearsError()
         await self.db.execute(
             delete(OutfitSuggestion).where(OutfitSuggestion.outfit_id == outfit.id)
         )
