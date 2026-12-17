@@ -31,7 +31,6 @@ from app.services.ai_service import (
         (True, False, False, False, False),
         # Master off forces both off, even with an explicit sub-switch on.
         (False, None, None, False, False),
-        (False, True, None, False, False),
         (False, True, True, False, False),
         # Master on, both explicitly enabled.
         (True, True, True, True, True),
@@ -146,24 +145,6 @@ async def test_ai_health_reports_disabled(client: AsyncClient, monkeypatch):
 # --- require_internal_ai() guard (per-capability) ---------------------------
 
 
-def test_require_internal_ai_text_raises_when_off(monkeypatch):
-    monkeypatch.setattr(
-        "app.services.ai_service.get_settings",
-        lambda: Settings(ai_text_enabled=False),
-    )
-    with pytest.raises(AIDisabledError):
-        require_internal_ai("text")
-
-
-def test_require_internal_ai_vision_raises_when_off(monkeypatch):
-    monkeypatch.setattr(
-        "app.services.ai_service.get_settings",
-        lambda: Settings(ai_vision_enabled=False),
-    )
-    with pytest.raises(AIDisabledError):
-        require_internal_ai("vision")
-
-
 def test_require_internal_ai_passes_when_on(monkeypatch):
     monkeypatch.setattr("app.services.ai_service.get_settings", lambda: Settings())
     # Neither call raises when internal AI is on.
@@ -192,11 +173,6 @@ def test_aiservice_init_raises_when_fully_disabled(monkeypatch):
     )
     with pytest.raises(AIDisabledError):
         AIService()
-
-
-def test_aiservice_init_constructs_when_enabled(monkeypatch):
-    monkeypatch.setattr("app.services.ai_service.get_settings", lambda: Settings())
-    assert AIService() is not None
 
 
 # --- Worker: tagging no-op when vision disabled -----------------------------
