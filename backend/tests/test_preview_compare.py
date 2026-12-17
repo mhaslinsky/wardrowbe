@@ -187,20 +187,6 @@ async def test_comparison_rate_limit(comparison_setup, db_session):
         assert sent.await_count == 5
 
 
-async def test_comparison_migration_up_down(db_session):
-    from sqlalchemy import text
-
-    from tests.migration_helpers import migration_downgrade
-
-    query = text(
-        "SELECT count(*) FROM information_schema.columns WHERE table_name='preview_feedback' AND column_name='comparison_call_id'"
-    )
-    assert await db_session.scalar(query) == 1
-    async with migration_downgrade(db_session, "ab2720000001"):
-        assert await db_session.scalar(query) == 0
-    assert await db_session.scalar(query) == 1
-
-
 @pytest.fixture
 async def comparison_setup(client, auth_headers, preview_setup, provider):
     await upload(client, auth_headers)

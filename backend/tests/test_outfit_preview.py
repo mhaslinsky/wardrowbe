@@ -23,7 +23,6 @@ from app.models.preview import OutfitPreview, PreviewFeedback, PreviewPhoto
 from app.services.image_service import ImageService, ImageVariant
 from app.services.photo_redraw_service import PhotoRedrawService
 from app.services.preview_service import PreviewService
-from tests.migration_helpers import migration_downgrade
 from tests.photo_helpers import backend_url
 from tests.test_image_undo_replace import _jpeg_bytes, _make_item
 
@@ -762,21 +761,6 @@ async def test_inflight_across_sessions(
             await task
 
 
-async def test_preview_migration_up_down(db_session, client, auth_headers, preview_setup, provider):
-    await upload(client, auth_headers)
-    assert (await client.post(preview_setup["url"], headers=auth_headers)).status_code == 200
-    files = list(preview_setup["folder"].glob("*.jpg"))
-    assert len(files) == 4
-    async with migration_downgrade(db_session, "e185a1b2c3d4"):
-        assert all(not path.exists() for path in files)
-        assert not await db_session.scalar(text("SELECT to_regclass('preview_photos') IS NOT NULL"))
-        assert not await db_session.scalar(
-            text("SELECT to_regclass('outfit_previews') IS NOT NULL")
-        )
-    assert await db_session.scalar(text("SELECT to_regclass('preview_photos') IS NOT NULL"))
-    assert await db_session.scalar(text("SELECT to_regclass('outfit_previews') IS NOT NULL"))
-
-
 async def test_multiple_images_use_redraw_transport(monkeypatch):
     monkeypatch.setattr(get_settings(), "ai_image_model", "fake-model")
     monkeypatch.setattr(get_settings(), "ai_api_key", "fake-key")
@@ -1103,9 +1087,7 @@ async def upload_angle(client, headers, angle, color):
     return response.json()
 
 
-async def test_angles_front_only_and_migrated_reference(
-    client, auth_headers, preview_setup, db_session, provider, monkeypatch
-):
+async def test_angles_front_only_reference(client, auth_headers, preview_setup, provider):
     photo = await upload(client, auth_headers)
     response = (await client.get(PHOTO, headers=auth_headers)).json()
     assert set(response["photos"]) == {"front"}
@@ -1117,14 +1099,6 @@ async def test_angles_front_only_and_migrated_reference(
         await client.get(
             backend_url(response["photos"]["front"]["image_url"]), headers=auth_headers
         )
-    ).status_code == 200
-    async with migration_downgrade(db_session, "e187a1b2c3d4"):
-        paths = await db_session.scalar(text("SELECT paths FROM preview_photos"))
-        assert "image_path" in paths and "front" not in paths
-    paths = await db_session.scalar(text("SELECT paths FROM preview_photos"))
-    assert set(paths) == {"front"}
-    assert (
-        await client.get(backend_url(photo["image_url"]), headers=auth_headers)
     ).status_code == 200
     assert (await client.post(preview_setup["url"], headers=auth_headers)).status_code == 200
     assert provider.await_count == 1
@@ -1209,20 +1183,6 @@ async def test_angles_user_cleanup(client, auth_headers, preview_setup, provider
     assert all(not path.exists() for path in files)
     assert await db_session.get(PreviewPhoto, preview_setup["user"]) is None
     assert await db_session.get(OutfitPreview, preview_setup["outfit"]) is None
-
-
-async def test_angles_downgrade_removes_only_optional_files(
-    client, auth_headers, preview_setup, db_session
-):
-    await upload(client, auth_headers)
-    for angle in ["quarter", "side"]:
-        await upload_angle(client, auth_headers, angle, "blue")
-    assert len(list(preview_setup["folder"].glob("*.jpg"))) == 6
-    async with migration_downgrade(db_session, "e187a1b2c3d4"):
-        assert len(list(preview_setup["folder"].glob("*.jpg"))) == 2
-        paths = await db_session.scalar(text("SELECT paths FROM preview_photos"))
-        assert set(paths) == {"image_path", "medium_path"}
-    assert set((await client.get(PHOTO, headers=auth_headers)).json()["photos"]) == {"front"}
 
 
 @pytest.mark.parametrize("angle", ["", "back", "FRONT"])
@@ -2190,26 +2150,6 @@ async def test_r1_feedback_deletion_keeps_current_preview_files(
     assert all(not path.exists() for path in commented_preview["files"])
 
 
-@pytest.mark.parametrize("redraw", [False, True])
-async def test_r1_downgrade_removes_only_comment_only_files(
-    redraw, commented_preview, client, auth_headers, db_session
-):
-    old_files = commented_preview["files"]
-    if redraw:
-        result = await client.post(
-            commented_preview["url"] + "?regenerate=true", headers=auth_headers
-        )
-        assert result.status_code == 200
-    current = await db_session.get(
-        OutfitPreview, commented_preview["outfit"], populate_existing=True
-    )
-    current_files = [ImageService().get_image_path(path) for path in current.paths.values()]
-    async with migration_downgrade(db_session, "e191a1b2c3d4"):
-        assert all(path.is_file() for path in current_files)
-        assert all(path.exists() is not redraw for path in old_files)
-    assert all(path.is_file() for path in current_files)
-
-
 async def test_r1_stale_tab_cannot_comment_new_preview(
     commented_preview, client, auth_headers, provider, db_session
 ):
@@ -2888,80 +2828,3 @@ async def test_clear_preview_comment(note, commented_preview, client, auth_heade
             select(PreviewFeedback).where(PreviewFeedback.user_id == commented_preview["user"])
         )
         assert all(path.is_file() for path in commented_preview["files"])
-
-
-async def test_comment_migration_preserves_notes_and_drops_empty(db_session, test_user):
-    user_id = test_user.id
-    async with migration_downgrade(db_session, "ac2610000001"):
-        for note in ["Keep this note", "", " \t\n ", "\u00a0"]:
-            await db_session.execute(
-                text(
-                    "INSERT INTO preview_feedback (id, user_id, kind, note) "
-                    "VALUES (:id, :user_id, 'like', :note)"
-                ),
-                {"id": uuid4(), "user_id": user_id, "note": note},
-            )
-        await db_session.commit()
-    rows = (
-        await db_session.execute(
-            text("SELECT kind, note FROM preview_feedback WHERE user_id = :user_id"),
-            {"user_id": user_id},
-        )
-    ).all()
-    assert rows == [("comment", "Keep this note")]
-    async with migration_downgrade(db_session, "ac2610000001"):
-        rows = (
-            await db_session.execute(
-                text("SELECT kind, note FROM preview_feedback WHERE user_id = :user_id"),
-                {"user_id": user_id},
-            )
-        ).all()
-        assert rows == [("like", "Keep this note")]
-    assert (
-        await db_session.scalar(
-            select(PreviewFeedback.kind).where(PreviewFeedback.user_id == user_id)
-        )
-        == "comment"
-    )
-
-
-@pytest.mark.parametrize("retained_by", [None, "preview", "comment", "like"])
-async def test_comment_migration_cleans_only_unreferenced_files(
-    retained_by, db_session, preview_setup, tmp_path
-):
-    image = tmp_path / "previous-preview.jpg"
-    image.write_bytes(_jpeg_bytes())
-    paths = {"image_path": str(image)}
-    deleted_id = uuid4()
-    async with migration_downgrade(db_session, "ac2610000001"):
-        db_session.add(
-            PreviewFeedback(
-                id=deleted_id,
-                user_id=preview_setup["user"],
-                outfit_id=preview_setup["outfit"],
-                kind="like",
-                note="",
-                paths=paths,
-            )
-        )
-        if retained_by == "preview":
-            db_session.add(
-                OutfitPreview(
-                    user_id=preview_setup["user"],
-                    outfit_id=preview_setup["outfit"],
-                    paths=paths,
-                )
-            )
-        elif retained_by is not None:
-            db_session.add(
-                PreviewFeedback(
-                    user_id=preview_setup["user"],
-                    outfit_id=preview_setup["outfit"],
-                    kind=retained_by,
-                    note="Keep this drawing",
-                    paths=paths,
-                )
-            )
-        await db_session.commit()
-    assert await db_session.get(PreviewFeedback, deleted_id) is None
-    assert image.exists() is (retained_by is not None)

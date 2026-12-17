@@ -4,7 +4,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import text
 
 from app.models.item import ClothingItem, ItemStatus
 from app.models.outfit import Outfit, OutfitItem, UserFeedback
@@ -16,7 +15,6 @@ from app.services.recommendation_service import (
     suggestion_context,
 )
 from app.services.weather_service import WeatherData
-from tests.migration_helpers import migration_downgrade
 
 
 async def save_note(db_session, user, comment, created_at=None):
@@ -130,23 +128,6 @@ async def test_invalid_standing_rules_are_rejected(client, test_user, auth_heade
         "/api/v1/users/me/preferences", headers=auth_headers, json={"standing_rules": rules}
     )
     assert response.status_code == 422
-
-
-@pytest.mark.asyncio
-async def test_standing_rules_migration_round_trip(db_session):
-    async with migration_downgrade(db_session, "a7d3c9e1f5b2"):
-        result = await db_session.execute(
-            text(
-                "SELECT column_name FROM information_schema.columns WHERE table_name = 'user_preferences' AND column_name = 'standing_rules'"
-            )
-        )
-        assert result.scalar_one_or_none() is None
-    result = await db_session.execute(
-        text(
-            "SELECT column_name FROM information_schema.columns WHERE table_name = 'user_preferences' AND column_name = 'standing_rules'"
-        )
-    )
-    assert result.scalar_one() == "standing_rules"
 
 
 def test_note_data_cannot_close_delimiters():

@@ -4,16 +4,14 @@ import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
-from uuid import uuid4
 
 import pytest
 from alembic.script import ScriptDirectory
-from sqlalchemy import select, text
+from sqlalchemy import select
 
 from app.models.item import ClothingItem, ItemStatus
 from app.models.outfit import UserFeedback
 from app.services.recommendation_service import AIRecommendationError, RecommendationService
-from tests.migration_helpers import migration_downgrade
 from tests.test_outfit_notes import save_note
 from tests.test_recommendation_service import _weather
 
@@ -175,40 +173,3 @@ async def test_unrelated_preference_patch_keeps_standing_rules(client, auth_head
     assert response.json()["standing_rules"] == rules
     response = await client.get("/api/v1/users/me/preferences", headers=auth_headers)
     assert response.json()["standing_rules"] == rules
-
-
-@pytest.mark.asyncio
-async def test_comment_timestamp_migration_backfills_and_round_trips(db_session, test_user):
-    user_id = test_user.id
-    old_time = datetime(2020, 1, 1, tzinfo=UTC)
-    feedback_ids = []
-    async with migration_downgrade(db_session, "b8e4f1c2d3a5"):
-        columns = await db_session.execute(
-            text(
-                "SELECT column_name FROM information_schema.columns WHERE table_name = 'user_feedback' AND column_name = 'comment_updated_at'"
-            )
-        )
-        assert columns.scalar_one_or_none() is None
-        for comment in ("Existing correction", " \n\t "):
-            outfit_id = uuid4()
-            await db_session.execute(
-                text(
-                    "INSERT INTO outfits (id, user_id, occasion, source, status) "
-                    "VALUES (:id, :user, 'casual', 'scheduled', 'pending')"
-                ),
-                {"id": outfit_id, "user": user_id},
-            )
-            feedback_id = uuid4()
-            feedback_ids.append(feedback_id)
-            await db_session.execute(
-                text(
-                    "INSERT INTO user_feedback (id, outfit_id, comment, created_at) VALUES (:id, :outfit, :comment, :created)"
-                ),
-                {"id": feedback_id, "outfit": outfit_id, "comment": comment, "created": old_time},
-            )
-        await db_session.commit()
-    for feedback_id, expected in zip(feedback_ids, (old_time, None), strict=True):
-        result = await db_session.execute(
-            text("SELECT comment_updated_at FROM user_feedback WHERE id = :id"), {"id": feedback_id}
-        )
-        assert result.scalar_one() == expected

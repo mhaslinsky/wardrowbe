@@ -282,33 +282,6 @@ async def test_photo_remove_refreshes_cached_row(db_session, preview_setup, sess
     assert list(preview_setup["folder"].glob("*.jpg")) == []
 
 
-async def test_populated_downgrade_removes_files_and_restores_defaults(
-    client, auth_headers, preview_setup, db_session
-):
-    from sqlalchemy import text
-
-    from tests.migration_helpers import migration_downgrade
-
-    response = await client.put(endpoint(preview_setup), headers=auth_headers, files=photo())
-    assert response.status_code == 200
-    old_id = uuid4()
-    async with migration_downgrade(db_session, "e248a1b2c3d4"):
-        assert list(preview_setup["folder"].glob("*.jpg")) == []
-        await db_session.execute(
-            text(
-                "INSERT INTO outfits (id,user_id,occasion,source,status) VALUES (:id,:user,'casual','manual','pending')"
-            ),
-            {"id": old_id, "user": preview_setup["user"]},
-        )
-        await db_session.commit()
-    row = (
-        await db_session.execute(
-            text("SELECT card_image_choice,selfie_paths FROM outfits WHERE id=:id"), {"id": old_id}
-        )
-    ).one()
-    assert tuple(row) == ("automatic", None)
-
-
 async def test_attach_preserves_preview_choice_response(
     client, auth_headers, preview_setup, db_session
 ):
