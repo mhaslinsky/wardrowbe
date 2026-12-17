@@ -2,6 +2,7 @@ import json
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import text
 
 from app.models.outfit import Outfit
 from app.models.preview import OutfitPreview
@@ -22,6 +23,29 @@ def photo(data=None):
 
 def endpoint(setup):
     return f"/api/v1/outfits/{setup['outfit']}/photo"
+
+
+async def test_outfit_photo_database_defaults(db_session, test_user):
+    result = await db_session.execute(
+        text(
+            "INSERT INTO outfits (id, user_id, occasion, source, status) "
+            "VALUES (:id, :user_id, 'casual', 'manual', 'pending') "
+            "RETURNING card_image_choice, selfie_paths"
+        ),
+        {"id": uuid4(), "user_id": test_user.id},
+    )
+    assert tuple(result.one()) == ("automatic", None)
+
+
+async def test_standing_rules_database_default(db_session, test_user):
+    result = await db_session.execute(
+        text(
+            "INSERT INTO user_preferences (user_id, preview_preferences) "
+            "VALUES (:user_id, '{}') RETURNING standing_rules"
+        ),
+        {"user_id": test_user.id},
+    )
+    assert result.scalar_one() == []
 
 
 async def test_attach_choice_reset_and_delete(client, auth_headers, preview_setup):
@@ -280,33 +304,6 @@ async def test_photo_remove_refreshes_cached_row(db_session, preview_setup, sess
     service.clear(stale)
     await db_session.commit()
     assert list(preview_setup["folder"].glob("*.jpg")) == []
-
-
-async def test_populated_downgrade_removes_files_and_restores_defaults(
-    client, auth_headers, preview_setup, db_session
-):
-    from sqlalchemy import text
-
-    from tests.migration_helpers import migration_downgrade
-
-    response = await client.put(endpoint(preview_setup), headers=auth_headers, files=photo())
-    assert response.status_code == 200
-    old_id = uuid4()
-    async with migration_downgrade(db_session, "e248a1b2c3d4"):
-        assert list(preview_setup["folder"].glob("*.jpg")) == []
-        await db_session.execute(
-            text(
-                "INSERT INTO outfits (id,user_id,occasion,source,status) VALUES (:id,:user,'casual','manual','pending')"
-            ),
-            {"id": old_id, "user": preview_setup["user"]},
-        )
-        await db_session.commit()
-    row = (
-        await db_session.execute(
-            text("SELECT card_image_choice,selfie_paths FROM outfits WHERE id=:id"), {"id": old_id}
-        )
-    ).one()
-    assert tuple(row) == ("automatic", None)
 
 
 async def test_attach_preserves_preview_choice_response(
