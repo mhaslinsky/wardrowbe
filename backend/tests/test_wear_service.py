@@ -14,6 +14,7 @@ from app.database import get_db
 from app.main import app
 from app.models.item import ClothingItem, ItemHistory, ItemStatus
 from app.models.outfit import Outfit, OutfitItem, OutfitSource, OutfitStatus, UserFeedback
+from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.services.item_service import ItemService
 from app.services.learning_service import LearningService
 from app.services.outfit_service import OutfitListFilters, OutfitService
@@ -379,10 +380,20 @@ async def test_ha_eligibility_and_envelope(client, db_session, test_user, wear_c
     ids, today, newest = wear_case
     newest.source = OutfitSource.scheduled
     newest.status = OutfitStatus(state)
+    db_session.add(
+        OutfitSuggestion(
+            user_id=test_user.id,
+            outfit_id=newest.id,
+            origin="scheduled",
+            suggested_for=today,
+            status="not_today" if state == "rejected" else "expired",
+        )
+    )
     if logged:
         older = await source(db_session, test_user, ids[:2], day=today)
         older.created_at = datetime(2020, 1, 1, tzinfo=UTC)
         older.feedback = UserFeedback(outfit_id=older.id, worn_at=today)
+        db_session.add(OutfitWear(user_id=test_user.id, outfit_id=older.id, local_date=today))
     await db_session.commit()
     with (
         patch("app.api.ha.settings.ha_user_email", test_user.email),
@@ -533,6 +544,19 @@ async def writer_cases(db_session, test_user):
             if writer == "ha"
             else "on_demand",
         )
+        if writer == "ha":
+            db_session.add(
+                OutfitSuggestion(
+                    user_id=test_user.id,
+                    outfit_id=outfits[writer].id,
+                    origin="scheduled",
+                    suggested_for=today,
+                    proposed_items=[
+                        {"item_id": str(item_id), "position": position, "layer_type": None}
+                        for position, item_id in enumerate(ids[:2])
+                    ],
+                )
+            )
     await db_session.commit()
     return ids, today, outfits
 

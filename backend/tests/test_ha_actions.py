@@ -15,6 +15,7 @@ from app.database import get_db
 from app.main import app
 from app.models.item import ClothingItem, ItemHistory, ItemStatus, WashHistory
 from app.models.outfit import Outfit, OutfitItem, OutfitSource, OutfitStatus, UserFeedback
+from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.services.image_service import ImageService
 from app.services.item_service import ItemService
 
@@ -56,7 +57,15 @@ async def _item(db_session, user, item_type, *, needs_wash=False, is_archived=Fa
     return item
 
 
-async def _outfit(db_session, user, scheduled_for, *, source=OutfitSource.scheduled, items=()):
+async def _outfit(
+    db_session,
+    user,
+    scheduled_for,
+    *,
+    source=OutfitSource.scheduled,
+    items=(),
+    suggestion_status="suggested",
+):
     outfit = Outfit(
         user_id=user.id,
         occasion="casual",
@@ -68,6 +77,19 @@ async def _outfit(db_session, user, scheduled_for, *, source=OutfitSource.schedu
     await db_session.flush()
     for position, item in enumerate(items):
         db_session.add(OutfitItem(outfit_id=outfit.id, item_id=item.id, position=position))
+    db_session.add(
+        OutfitSuggestion(
+            user_id=user.id,
+            outfit_id=outfit.id,
+            suggested_for=scheduled_for,
+            origin=source.value,
+            status=suggestion_status,
+            proposed_items=[
+                {"item_id": str(item.id), "layer_type": None, "position": position}
+                for position, item in enumerate(items)
+            ],
+        )
+    )
     await db_session.commit()
     return outfit
 
@@ -148,6 +170,19 @@ async def test_wore_today_logs_todays_scheduled_outfit_once(
     }
     assert second.status_code == 200
     assert second.json() == {**first.json(), "already_logged": True}
+    wear = (
+        await db_session.scalars(
+            select(OutfitWear).where(
+                OutfitWear.user_id == test_user.id, OutfitWear.local_date == today
+            )
+        )
+    ).one()
+    assert wear.outfit_id == outfit.id
+    assert set(
+        await db_session.scalars(
+            select(ItemHistory.item_id).where(ItemHistory.outfit_wear_id == wear.id)
+        )
+    ) == {shirt.id, jeans.id}
 
     feedback = await _feedback(db_session, outfit.id)
     assert feedback.worn_at == today
@@ -184,19 +219,28 @@ async def test_wore_today_reports_an_already_worn_outfit_instead_of_logging_anot
     client: AsyncClient, db_session, test_user
 ):
     shirt = await _item(db_session, test_user, "shirt")
+    jeans = await _item(db_session, test_user, "jeans")
     today = date(2026, 10, 22)
     worn = await _outfit(db_session, test_user, today, items=[shirt])
-    other = await _outfit(db_session, test_user, today, items=[shirt])
-    db_session.add(UserFeedback(outfit_id=worn.id, accepted=True, worn_at=today))
+    other = await _outfit(db_session, test_user, today, items=[jeans])
+    db_session.add(OutfitWear(outfit_id=worn.id, user_id=test_user.id, local_date=today))
     await db_session.commit()
 
     with _ha_settings(test_user), _clock(datetime(2026, 10, 22, 15, 0, tzinfo=UTC)):
         response = await client.post(WORE_TODAY, json={}, headers={"X-HA-Token": TOKEN})
-        listed = await client.get("/api/v1/ha/today", headers={"X-HA-Token": TOKEN})
 
     assert response.status_code == 200
-    assert response.json()["outfit_id"] == listed.json()["outfit_id"] == str(worn.id)
-    assert response.json()["already_logged"] is True
+    assert response.json() == {
+        "ok": True,
+        "outfit_id": str(worn.id),
+        "date": today.isoformat(),
+        "already_logged": True,
+    }
+    assert list(
+        await db_session.scalars(
+            select(OutfitWear.outfit_id).where(OutfitWear.user_id == test_user.id)
+        )
+    ) == [worn.id]
     assert await _feedback(db_session, other.id) is None
     assert await _wear_count(db_session, other.id) == 0
 
@@ -420,21 +464,21 @@ async def test_thumbnail_needs_the_token_and_an_item_in_todays_outfit(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("older_status", [OutfitStatus.viewed, OutfitStatus.rejected])
+@pytest.mark.parametrize("older_status", ["viewed", "not_today"])
 async def test_today_picks_skip_a_rejected_outfit(client, db_session, test_user, older_status):
     shirts = [await _item(db_session, test_user, "shirt") for _ in range(2)]
-    older, rejected = [
-        await _outfit(db_session, test_user, date(2026, 10, 22), items=[shirt]) for shirt in shirts
-    ]
-    older.created_at, older.status = rejected.created_at - timedelta(minutes=5), older_status
-    rejected.status = OutfitStatus.rejected
-    await db_session.commit()
+    older = await _outfit(
+        db_session, test_user, date(2026, 10, 22), items=[shirts[0]], suggestion_status=older_status
+    )
+    await _outfit(
+        db_session, test_user, date(2026, 10, 22), items=[shirts[1]], suggestion_status="not_today"
+    )
     header = {"X-HA-Token": TOKEN}
     with _ha_settings(test_user), _clock(datetime(2026, 10, 22, 15, 0, tzinfo=UTC)):
         listed = await client.get("/api/v1/ha/today", headers=header)
         thumb = await client.get(f"/api/v1/ha/items/{shirts[1].id}/thumbnail", headers=header)
         worn = (await client.post(WORE_TODAY, json={}, headers=header)).json()
     assert thumb.json() == {"ok": False, "error": "not_in_todays_outfit"}
-    expected = str(older.id) if older_status == OutfitStatus.viewed else None
+    expected = str(older.id) if older_status == "viewed" else None
     assert listed.json()["outfit_id"] == worn.get("outfit_id") == expected
     assert worn.get("error") == (None if expected else "no_outfit_today")
