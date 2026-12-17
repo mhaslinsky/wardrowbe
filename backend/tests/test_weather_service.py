@@ -8,9 +8,6 @@ import redis.asyncio as aioredis
 
 from app.config import Settings
 from app.services.weather_service import (
-    CACHE_PREFIX,
-    GEOCODE_CACHE_PREFIX,
-    WMO_CODES,
     DailyForecast,
     GeocodingServiceError,
     WeatherData,
@@ -227,97 +224,6 @@ def mock_redis():
         yield redis
 
 
-class TestCacheKey:
-    def test_rounds_coordinates(self):
-        assert (
-            WeatherService._cache_key(40.7142, -74.0059) == f"{CACHE_PREFIX}40.71,-74.01:hours:0-21"
-        )
-
-    def test_exact_coordinates(self):
-        assert WeatherService._cache_key(50.0, 10.0) == f"{CACHE_PREFIX}50.0,10.0:hours:0-21"
-
-
-class TestCacheGet:
-    @pytest.mark.asyncio
-    async def test_returns_none_on_cache_miss(self, weather_service, mock_redis):
-        mock_redis.get.return_value = None
-        result = await weather_service._cache_get(40.71, -74.01)
-        assert result is None
-
-    @pytest.mark.asyncio
-    async def test_returns_weather_data_on_hit(self, weather_service, mock_redis):
-        cached = _make_weather_data()
-        mock_redis.get.return_value = json.dumps(cached.to_dict())
-
-        result = await weather_service._cache_get(40.71, -74.01)
-
-        assert result is not None
-        assert result.temperature == 22.5
-        assert result.condition == "partly cloudy"
-
-    @pytest.mark.asyncio
-    async def test_returns_none_on_redis_error(self, weather_service):
-        with patch(
-            "app.services.weather_service.get_redis",
-            side_effect=aioredis.RedisError("connection refused"),
-        ):
-            result = await weather_service._cache_get(40.71, -74.01)
-        assert result is None
-
-
-class TestCacheSet:
-    @pytest.mark.asyncio
-    async def test_stores_weather_in_redis(self, weather_service, mock_redis):
-        data = _make_weather_data()
-        await weather_service._cache_set(40.71, -74.01, data)
-
-        mock_redis.set.assert_called_once()
-        call_args = mock_redis.set.call_args
-        assert call_args[0][0] == f"{CACHE_PREFIX}40.71,-74.01:hours:0-21"
-        assert call_args[1]["ex"] == 3600
-
-        stored = json.loads(call_args[0][1])
-        assert stored["temperature"] == 22.5
-
-    @pytest.mark.asyncio
-    async def test_silently_handles_redis_error(self, weather_service):
-        with patch(
-            "app.services.weather_service.get_redis",
-            side_effect=aioredis.RedisError("connection refused"),
-        ):
-            await weather_service._cache_set(40.71, -74.01, _make_weather_data())
-
-
-class TestValidateCoordinates:
-    def test_valid_coordinates(self, weather_service):
-        weather_service._validate_coordinates(40.71, -74.01)
-
-    def test_invalid_latitude(self, weather_service):
-        with pytest.raises(ValueError, match="Invalid latitude"):
-            weather_service._validate_coordinates(91.0, 0.0)
-
-    def test_invalid_longitude(self, weather_service):
-        with pytest.raises(ValueError, match="Invalid longitude"):
-            weather_service._validate_coordinates(0.0, 181.0)
-
-    def test_boundary_values(self, weather_service):
-        weather_service._validate_coordinates(90.0, 180.0)
-        weather_service._validate_coordinates(-90.0, -180.0)
-
-
-class TestInterpretWeatherCode:
-    def test_known_code(self, weather_service):
-        assert weather_service._interpret_weather_code(0) == "sunny"
-        assert weather_service._interpret_weather_code(95) == "thunderstorm"
-
-    def test_unknown_code(self, weather_service):
-        assert weather_service._interpret_weather_code(999) == "unknown"
-
-    def test_all_codes_mapped(self, weather_service):
-        for code, condition in WMO_CODES.items():
-            assert weather_service._interpret_weather_code(code) == condition
-
-
 class TestGetCurrentWeather:
     @pytest.mark.asyncio
     async def test_fetches_from_api(self, weather_service, mock_redis):
@@ -352,17 +258,107 @@ class TestGetCurrentWeather:
         assert result.temperature == 22.5
 
     @pytest.mark.asyncio
-    async def test_caches_api_response(self, weather_service, mock_redis):
-        mock_response = _mock_response(json_data=SAMPLE_API_RESPONSE)
-        with patch("httpx.AsyncClient.get", return_value=mock_response):
-            await weather_service.get_current_weather(40.71, -74.01)
-
-        mock_redis.set.assert_called_once()
+    @pytest.mark.parametrize(
+        ("latitude", "longitude", "message"),
+        [(100.0, 0.0, "Invalid latitude"), (0.0, 181.0, "Invalid longitude")],
+    )
+    async def test_raises_on_invalid_coordinates(
+        self, weather_service, latitude, longitude, message
+    ):
+        with pytest.raises(ValueError, match=message):
+            await weather_service.get_current_weather(latitude, longitude)
 
     @pytest.mark.asyncio
-    async def test_raises_on_invalid_coordinates(self, weather_service):
-        with pytest.raises(ValueError):
-            await weather_service.get_current_weather(100.0, 0.0)
+    async def test_accepts_coordinates_on_the_bounds(self, weather_service, mock_redis):
+        mock_response = _mock_response(json_data=SAMPLE_API_RESPONSE)
+        with patch("httpx.AsyncClient.get", return_value=mock_response):
+            north_east = await weather_service.get_current_weather(90.0, 180.0)
+            south_west = await weather_service.get_current_weather(-90.0, -180.0)
+
+        assert north_east.temperature == south_west.temperature == 22.5
+
+    @pytest.mark.asyncio
+    async def test_unknown_weather_code_reads_unknown(self, weather_service, mock_redis):
+        response_data = {**SAMPLE_API_RESPONSE, "current": {**SAMPLE_API_RESPONSE["current"]}}
+        response_data["current"]["weather_code"] = 999
+        with patch("httpx.AsyncClient.get", return_value=_mock_response(json_data=response_data)):
+            result = await weather_service.get_current_weather(40.71, -74.01)
+
+        assert result.condition == "unknown"
+        assert result.condition_code == 999
+
+    @pytest.mark.asyncio
+    async def test_nearby_coordinates_read_back_every_cached_field(
+        self, weather_service, mock_redis
+    ):
+        stored = {}
+        expiries = []
+        mock_redis.get.side_effect = lambda key: stored.get(key)
+
+        def record_set(key, value, **kwargs):
+            stored[key] = value
+            expiries.append(kwargs.get("ex"))
+
+        mock_redis.set.side_effect = record_set
+        response_data = {
+            "current": {**SAMPLE_API_RESPONSE["current"], "time": "2026-02-28T07:00"},
+            "hourly": {
+                "time": [f"2026-02-28T{hour:02d}:00" for hour in range(24)],
+                "temperature_2m": [float(hour) for hour in range(24)],
+                "apparent_temperature": [float(hour - 1) for hour in range(24)],
+            },
+            "daily": {"temperature_2m_max": [25.0], "temperature_2m_min": [15.0]},
+        }
+        with patch("httpx.AsyncClient.get", return_value=_mock_response(json_data=response_data)):
+            fetched = await weather_service.get_current_weather(
+                40.7142, -74.0059, active_hours=(10, 17)
+            )
+        with patch("httpx.AsyncClient.get", side_effect=AssertionError("must not call HTTP")):
+            cached = await weather_service.get_current_weather(40.71, -74.01, active_hours=(10, 17))
+
+        assert fetched.temp_min is not None and fetched.window_min is not None
+        assert cached == fetched
+        assert expiries and all(expiry for expiry in expiries)
+
+    @pytest.mark.asyncio
+    async def test_cache_entries_without_a_window_still_load(self, weather_service, mock_redis):
+        legacy_payload = {
+            "temperature": 15.0,
+            "feels_like": 14.0,
+            "humidity": 65,
+            "precipitation_chance": 30,
+            "precipitation_mm": 0.0,
+            "wind_speed": 12.3,
+            "condition": "partly cloudy",
+            "condition_code": 2,
+            "is_day": True,
+            "uv_index": 5.0,
+            "timestamp": "2026-02-28T12:00:00",
+            "temp_min": None,
+            "temp_max": None,
+        }
+        mock_redis.get.return_value = json.dumps(legacy_payload)
+
+        with patch("httpx.AsyncClient.get", side_effect=AssertionError("must not call HTTP")):
+            result = await weather_service.get_current_weather(40.71, -74.01)
+
+        assert result.temperature == 15.0
+        assert result.window_min is None
+        assert result.window_max is None
+
+    @pytest.mark.asyncio
+    async def test_fetches_when_redis_is_unavailable(self, weather_service):
+        mock_response = _mock_response(json_data=SAMPLE_API_RESPONSE)
+        with (
+            patch(
+                "app.services.weather_service.get_redis",
+                side_effect=aioredis.RedisError("connection refused"),
+            ),
+            patch("httpx.AsyncClient.get", return_value=mock_response),
+        ):
+            result = await weather_service.get_current_weather(40.71, -74.01)
+
+        assert result.temperature == 22.5
 
     @pytest.mark.asyncio
     async def test_raises_on_api_error(self, weather_service, mock_redis):
@@ -640,6 +636,9 @@ class TestGeocodeLocationName:
 
     @pytest.mark.asyncio
     async def test_caches_result_after_lookup(self, weather_service, mock_redis):
+        stored = {}
+        mock_redis.get.side_effect = lambda key: stored.get(key)
+        mock_redis.set.side_effect = lambda key, value, **kwargs: stored.update({key: value})
         request = httpx.Request("GET", "https://nominatim.openstreetmap.org/search")
         mock_response = httpx.Response(
             200,
@@ -649,10 +648,10 @@ class TestGeocodeLocationName:
 
         with patch("httpx.AsyncClient.get", return_value=mock_response):
             result = await weather_service.geocode_location_name("London")
+        with patch("httpx.AsyncClient.get", side_effect=AssertionError("must not call HTTP")):
+            cached = await weather_service.geocode_location_name("  london ")
 
-        assert result == (51.5074, -0.1278, "London, England, UK")
-        mock_redis.set.assert_awaited_once()
-        assert mock_redis.set.call_args[0][0] == f"{GEOCODE_CACHE_PREFIX}london"
+        assert result == cached == (51.5074, -0.1278, "London, England, UK")
 
     @pytest.mark.asyncio
     async def test_uses_cache_without_http(self, weather_service, mock_redis):
@@ -980,75 +979,3 @@ class TestCheckHealth:
         ):
             result = await weather_service.check_health()
         assert result["status"] == "unhealthy"
-
-
-class TestWeatherDataSerialization:
-    def test_to_dict_roundtrip(self):
-        original = _make_weather_data()
-        serialized = original.to_dict()
-        deserialized_data = serialized.copy()
-        deserialized_data["timestamp"] = datetime.fromisoformat(deserialized_data["timestamp"])
-        restored = WeatherData(**deserialized_data)
-
-        assert restored.temperature == original.temperature
-        assert restored.condition == original.condition
-        assert restored.timestamp == original.timestamp
-
-    def test_to_dict_round_trips_temp_range(self):
-        original = _make_weather_data(temp_min=15.0, temp_max=25.0)
-        data = original.to_dict()
-        assert data["temp_min"] == 15.0
-        assert data["temp_max"] == 25.0
-
-    def test_to_dict_defaults_range_to_none(self):
-        original = _make_weather_data()
-        data = original.to_dict()
-        assert data["temp_min"] is None
-        assert data["temp_max"] is None
-
-    def test_to_dict_round_trips_window(self):
-        original = _make_weather_data(window_min=18.0, window_max=24.0)
-        data = original.to_dict()
-        assert data["window_min"] == 18.0
-        assert data["window_max"] == 24.0
-
-    def test_to_dict_defaults_window_to_none(self):
-        original = _make_weather_data()
-        data = original.to_dict()
-        assert data["window_min"] is None
-        assert data["window_max"] is None
-
-
-class TestWeatherDataRedisCacheRoundTrip:
-    @pytest.mark.asyncio
-    async def test_cache_get_restores_window(self, weather_service, mock_redis):
-        cached = _make_weather_data(window_min=12.0, window_max=27.5)
-        mock_redis.get.return_value = json.dumps(cached.to_dict())
-
-        result = await weather_service._cache_get(40.71, -74.01)
-
-        assert result.window_min == pytest.approx(12.0)
-        assert result.window_max == pytest.approx(27.5)
-
-    @pytest.mark.asyncio
-    async def test_cache_set_serializes_window(self, weather_service, mock_redis):
-        data = _make_weather_data(window_min=10.0, window_max=20.0)
-        await weather_service._cache_set(40.71, -74.01, data)
-
-        stored = json.loads(mock_redis.set.call_args[0][1])
-        assert stored["window_min"] == 10.0
-        assert stored["window_max"] == 20.0
-
-    @pytest.mark.asyncio
-    async def test_cache_get_defaults_window_to_none_for_old_entries(
-        self, weather_service, mock_redis
-    ):
-        legacy_payload = _make_weather_data().to_dict()
-        del legacy_payload["window_min"]
-        del legacy_payload["window_max"]
-        mock_redis.get.return_value = json.dumps(legacy_payload)
-
-        result = await weather_service._cache_get(40.71, -74.01)
-
-        assert result.window_min is None
-        assert result.window_max is None

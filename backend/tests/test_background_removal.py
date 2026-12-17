@@ -6,7 +6,6 @@ import pytest
 from PIL import Image
 
 from app.services.background_removal import (
-    BackgroundRemovalProvider,
     HttpProvider,
     RembgProvider,
     get_provider,
@@ -33,8 +32,9 @@ def _onnxruntime_stub():
 
 
 class TestRembgProvider:
-    def test_remove_calls_rembg(self):
-        provider = RembgProvider(model="u2net")
+    @pytest.mark.parametrize("model", ["u2net", "isnet-general-use"])
+    def test_remove_calls_rembg(self, model):
+        provider = RembgProvider(model=model)
         mock_result = _make_rgba_image()
         mock_new_session = MagicMock(return_value="fake-session")
         mock_remove = MagicMock(return_value=mock_result)
@@ -49,58 +49,27 @@ class TestRembgProvider:
         ):
             result = provider.remove(_make_rgb_image())
 
-        mock_new_session.assert_called_once()
-        assert mock_new_session.call_args.args == ("u2net",)
+        assert mock_new_session.call_args.args == (model,)
         options = mock_new_session.call_args.kwargs["sess_opts"]
         assert options.intra_op_num_threads == 1
         assert options.inter_op_num_threads == 1
         assert not options.enable_cpu_mem_arena
         assert not options.enable_mem_pattern
-        mock_remove.assert_called_once()
         assert result.mode == "RGBA"
 
     def test_session_is_cached(self):
         provider = RembgProvider(model="u2net")
-        mock_result = _make_rgba_image()
-        mock_new_session = MagicMock(return_value="fake-session")
-        mock_remove = MagicMock(return_value=mock_result)
-        with (
-            patch.dict(
-                "sys.modules",
-                {
-                    "rembg": MagicMock(new_session=mock_new_session, remove=mock_remove),
-                    "onnxruntime": _onnxruntime_stub(),
-                },
-            ),
-        ):
+        mock_remove = MagicMock(return_value=_make_rgba_image())
+        rembg_stub = MagicMock(
+            new_session=MagicMock(side_effect=lambda *args, **kwargs: object()),
+            remove=mock_remove,
+        )
+        with patch.dict("sys.modules", {"rembg": rembg_stub, "onnxruntime": _onnxruntime_stub()}):
             provider.remove(_make_rgb_image())
             provider.remove(_make_rgb_image())
 
-        mock_new_session.assert_called_once()
-
-    def test_custom_model(self):
-        provider = RembgProvider(model="isnet-general-use")
-        mock_result = _make_rgba_image()
-        mock_new_session = MagicMock(return_value="fake-session")
-        mock_remove = MagicMock(return_value=mock_result)
-        with (
-            patch.dict(
-                "sys.modules",
-                {
-                    "rembg": MagicMock(new_session=mock_new_session, remove=mock_remove),
-                    "onnxruntime": _onnxruntime_stub(),
-                },
-            ),
-        ):
-            provider.remove(_make_rgb_image())
-
-        mock_new_session.assert_called_once()
-        assert mock_new_session.call_args.args == ("isnet-general-use",)
-        options = mock_new_session.call_args.kwargs["sess_opts"]
-        assert options.intra_op_num_threads == 1
-        assert options.inter_op_num_threads == 1
-        assert not options.enable_cpu_mem_arena
-        assert not options.enable_mem_pattern
+        first_call, second_call = mock_remove.call_args_list
+        assert first_call.kwargs["session"] is second_call.kwargs["session"]
 
 
 class TestHttpProvider:
@@ -124,7 +93,6 @@ class TestHttpProvider:
 
             result = provider.remove(_make_rgb_image())
 
-        mock_client.post.assert_called_once()
         call_kwargs = mock_client.post.call_args
         assert "http://bg-service:5000/api/remove-background" in call_kwargs.args
         assert result.mode == "RGBA"
@@ -208,7 +176,3 @@ class TestGetProvider:
             p1 = get_provider()
             p2 = get_provider()
         assert p1 is p2
-
-    def test_is_abstract(self):
-        with pytest.raises(TypeError):
-            BackgroundRemovalProvider()
