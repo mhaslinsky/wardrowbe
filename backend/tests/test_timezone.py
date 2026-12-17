@@ -35,7 +35,15 @@ class TestIsValidTimezone:
 
     @pytest.mark.parametrize(
         "name",
-        [None, "", "Mars/Olympus_Mons", "utc", "America", "America/New_York ", "../etc/passwd"],
+        [
+            None,
+            "",
+            "Mars/Olympus_Mons",
+            pytest.param("utc", marks=pytest.mark.windows_skip),
+            pytest.param("America", marks=pytest.mark.windows_skip),
+            pytest.param("America/New_York ", marks=pytest.mark.windows_skip),
+            "../etc/passwd",
+        ],
     )
     def test_unknown_or_malformed_zones_are_invalid(self, name):
         assert not is_valid_timezone(name)

@@ -44,7 +44,21 @@ _ADMIN_DSN = _TEST_DB_URL.set(drivername="postgresql", database="postgres").rend
     hide_password=False
 )
 
+WINDOWS_SKIP_REASON = "Requires Linux filesystem or OS behavior"
+
 _test_db_ready = False
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", f"windows_skip: {WINDOWS_SKIP_REASON}")
+
+
+def pytest_collection_modifyitems(items):
+    if os.name == "nt":
+        skip = pytest.mark.skip(reason=WINDOWS_SKIP_REASON)
+        for item in items:
+            if item.get_closest_marker("windows_skip"):
+                item.add_marker(skip)
 
 
 async def _ensure_test_db():

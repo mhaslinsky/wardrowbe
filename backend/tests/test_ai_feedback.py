@@ -267,6 +267,7 @@ async def test_purchase_feedback_uses_reacted_to_call(db_session, test_user, fea
 @pytest.mark.parametrize(
     "feature,resource", [("pairing", "item"), ("considering_preview", "outfit")]
 )
+@pytest.mark.windows_skip
 async def test_buy_check_purchase_links_are_independent_and_owner_only(
     db_session, test_user, client, auth_headers, tmp_path, state, feature, resource
 ):
@@ -420,6 +421,7 @@ def export(path, **environment):
     )
 
 
+@pytest.mark.windows_skip
 async def test_cancelled_export_removes_partial_file(
     db_session, test_user, session_maker, async_engine, tmp_path, monkeypatch
 ):
@@ -442,8 +444,12 @@ async def test_cancelled_export_removes_partial_file(
     monkeypatch.setattr(export_ai_calls, "engine", async_engine)
     path = tmp_path / "cancelled.jsonl"
     task = asyncio.create_task(export_ai_calls.export_calls(path))
+    entered_task = asyncio.create_task(entered.wait())
     try:
-        await entered.wait()
+        done, _ = await asyncio.wait({entered_task, task}, return_when=asyncio.FIRST_COMPLETED)
+        if task in done:
+            await task
+            pytest.fail("Export finished before reaching the second page")
         assert path.exists()
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
@@ -451,10 +457,12 @@ async def test_cancelled_export_removes_partial_file(
         assert not path.exists()
     finally:
         release.set()
+        entered_task.cancel()
         task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
+        await asyncio.gather(entered_task, task, return_exceptions=True)
 
 
+@pytest.mark.windows_skip
 async def test_export_all_users_permissions_and_exclusive_create(db_session, test_user, tmp_path):
     from app.models.considering import ItemPurchase
     from tests.test_image_undo_replace import _make_item
@@ -534,6 +542,7 @@ async def test_export_all_users_permissions_and_exclusive_create(db_session, tes
     assert path.read_bytes() == before
 
 
+@pytest.mark.windows_skip
 async def test_export_zero_and_query_failure(db_session, tmp_path):
     await db_session.execute(delete(AICall))
     await db_session.commit()

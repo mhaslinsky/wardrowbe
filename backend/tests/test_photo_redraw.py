@@ -526,6 +526,7 @@ async def test_bulk_cap_rate_and_missing_lock(client, auth_headers, photo_item):
     ],
 )
 @pytest.mark.parametrize("deletion", ["delete", "bulk-delete"])
+@pytest.mark.windows_skip
 async def test_photo_file_ownership_sequences(
     actions, deletion, client, auth_headers, photo_item, db_session
 ):
@@ -715,6 +716,7 @@ async def test_retry_generates_from_saved_original(photo_item, db_session):
         ("restore-original", "runtime", 500),
     ],
 )
+@pytest.mark.windows_skip
 async def test_failed_photo_edits_remove_uncommitted_copies(
     operation, error_kind, expected, client, auth_headers, photo_item, db_session
 ):
@@ -1056,6 +1058,7 @@ async def test_retry_reads_original_and_skip_preserves_choice(
         ("final", True),
     ],
 )
+@pytest.mark.windows_skip
 async def test_redraw_failure_disk_matches_committed_ownership(
     phase, cancel, retry, photo_item, db_session, client, auth_headers
 ):
