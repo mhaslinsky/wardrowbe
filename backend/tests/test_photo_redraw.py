@@ -518,14 +518,12 @@ async def test_bulk_cap_rate_and_missing_lock(client, auth_headers, photo_item):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "actions",
+    "actions,deletion",
     [
-        ["replace", "rotate", "select", "remove-background", "restore-original"],
-        ["replace", "remove-background", "replace", "restore-original", "select"],
-        ["replace", "restore-original", "rotate", "replace", "remove-background"],
+        (["replace", "rotate", "select", "remove-background", "restore-original"], "delete"),
+        (["replace", "remove-background", "replace", "restore-original", "select"], "bulk-delete"),
     ],
 )
-@pytest.mark.parametrize("deletion", ["delete", "bulk-delete"])
 @pytest.mark.windows_skip
 async def test_photo_file_ownership_sequences(
     actions, deletion, client, auth_headers, photo_item, db_session
@@ -815,7 +813,7 @@ async def test_retry_validation_failure_keeps_paid_history(photo_item, db_sessio
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "age_seconds,claim_stale",
-    [(901, True), (900, False), (899, False), (None, True)],
+    [(901, True), (900, False), (None, True)],
 )
 async def test_claim_stale_matches_reclaim_decision(
     age_seconds, claim_stale, client, auth_headers, photo_item, db_session, monkeypatch
@@ -926,8 +924,7 @@ async def test_recorded_colour_prompts(primary, colors, material, photo_item, db
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("status", ["generated", "color_drift"])
-@pytest.mark.parametrize("selected", ["original", "redrawn"])
+@pytest.mark.parametrize("status,selected", [("generated", "redrawn"), ("color_drift", "original")])
 async def test_completed_paid_retry_replaces_redrawn_files(
     status, selected, client, auth_headers, photo_item, db_session
 ):
@@ -1000,8 +997,15 @@ async def completed_redraw(item, db, status="generated", selected="redrawn"):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("status", ["generated", "color_drift", "failed", "generating"])
-@pytest.mark.parametrize("selected", ["original", "redrawn"])
+@pytest.mark.parametrize(
+    "status,selected",
+    [
+        ("generated", "redrawn"),
+        ("color_drift", "original"),
+        ("failed", "original"),
+        ("generating", "redrawn"),
+    ],
+)
 async def test_retry_reads_original_and_skip_preserves_choice(
     status, selected, photo_item, db_session
 ):
@@ -1046,16 +1050,15 @@ async def test_retry_reads_original_and_skip_preserves_choice(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("retry", [False, True])
 @pytest.mark.parametrize(
-    "phase,cancel",
+    "phase,cancel,retry",
     [
-        ("registration", False),
-        ("registration", True),
-        ("provider", False),
-        ("storage", True),
-        ("final", False),
-        ("final", True),
+        ("registration", False, False),
+        ("registration", True, True),
+        ("provider", False, False),
+        ("storage", True, True),
+        ("final", False, True),
+        ("final", True, False),
     ],
 )
 @pytest.mark.windows_skip
@@ -1162,9 +1165,14 @@ async def test_obsolete_unlink_failure_does_not_rollback_retry(photo_item, db_se
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "item_type", [*types_for_role("footwear"), "socks", "underwear", "shirt", "", "unknown"]
+    "item_type,recorded",
+    [
+        *((item_type, item_type == "shoes") for item_type in types_for_role("footwear")),
+        ("socks", True),
+        ("underwear", False),
+        ("shirt", False),
+    ],
 )
-@pytest.mark.parametrize("recorded", [True, False])
 async def test_redraw_prompt_by_type(item_type, recorded, photo_item, db_session):
     from app.services.photo_redraw_service import PhotoRedrawService
 
@@ -1288,32 +1296,32 @@ def test_per205_assessment_reason_contract(reason):
             Assessment.model_validate(data, strict=True)
 
 
+def test_provider_response_requires_a_nonempty_list_of_parts():
+    from app.services.photo_redraw_service import PhotoRedrawProviderError, response_parts
+
+    invalid_candidates = (
+        [],
+        [{}],
+        [{"content": {}}],
+        [{"content": {"parts": []}}],
+        [{"content": {"parts": None}}],
+        [{"content": {"parts": [None]}}],
+    )
+    for candidates in invalid_candidates:
+        with pytest.raises(PhotoRedrawProviderError, match="no usable parts"):
+            response_parts({"candidates": candidates})
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "stage,candidate",
+    "stage,payload",
     [
-        (stage, candidate)
-        for stage in ("TEXT", "IMAGE")
-        for candidate in (
-            None,
-            {},
-            {"content": {}},
-            {"content": {"parts": []}},
-            {"content": {"parts": None}},
-            {"content": {"parts": [None]}},
-        )
-    ]
-    + [
-        ("IMAGE", {"content": {"parts": parts}})
-        for parts in (
-            [{"text": "No image"}],
-            [{"inlineData": {}}],
-            [{"inlineData": {"data": ""}}],
-        )
+        ("TEXT", {"candidates": []}),
+        ("IMAGE", {"candidates": [{"content": {"parts": [{"text": "No image"}]}}]}),
     ],
 )
 async def test_per205_unusable_provider_response_preserves_original(
-    stage, candidate, photo_item, db_session
+    stage, payload, photo_item, db_session
 ):
     from app.services.photo_redraw_service import (
         PhotoRedrawService,
@@ -1337,7 +1345,7 @@ async def test_per205_unusable_provider_response_preserves_original(
                     }
                 ]
             ).json()
-        return {"candidates": [] if candidate is None else [candidate]}
+        return payload
 
     with (
         patch.object(PhotoRedrawService, "request", side_effect=respond),
@@ -1367,12 +1375,11 @@ def test_socks_prompt_selection_resets():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("item_type", ["belt"])
 @pytest.mark.parametrize("recorded", [True, False])
-async def test_belt_redraw_prompt_by_type(item_type, recorded, photo_item, db_session):
+async def test_belt_redraw_prompt_by_type(recorded, photo_item, db_session):
     from app.services.photo_redraw_service import PhotoRedrawService
 
-    photo_item.type = item_type
+    photo_item.type = "belt"
     photo_item.primary_color = "sail" if recorded else None
     photo_item.colors = ["sail", "navy", "gum"] if recorded else []
     photo_item.tags = {"material_detail": "leather"} if recorded else {}

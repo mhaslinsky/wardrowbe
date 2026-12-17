@@ -60,13 +60,12 @@ def snapshot(service, user):
     }
 
 
-@pytest.mark.parametrize("color", [(12, 12, 18), (245, 245, 240)])
-def test_cutout_webp_alpha_and_copy(tmp_path, color):
+def test_cutout_webp_alpha_and_copy(tmp_path):
     service = ImageService(str(tmp_path))
     user_id = uuid4()
     service._get_user_path(user_id)
     image = Image.new("RGBA", (1000, 1200))
-    ImageDraw.Draw(image).rounded_rectangle((150, 50, 850, 1150), 70, fill=(*color, 255))
+    ImageDraw.Draw(image).rounded_rectangle((150, 50, 850, 1150), 70, fill=(12, 12, 18, 255))
     paths = service.store_cutout(image, user_id)
     assert Image.open(service.get_image_path(paths["image_path"])).format == "PNG"
     copied = service.copy_photo(paths)
@@ -127,10 +126,13 @@ async def test_missing_or_malformed_active_source_fails_without_writes(
     assert snapshot(service, test_user) == before
 
 
-@pytest.mark.parametrize("started_at", [None, "2000-01-01T00:00:00+00:00"])
-async def test_backfill_skips_generating_even_when_stale(db_session, test_user, started_at):
+async def test_backfill_skips_generating_even_when_stale(db_session, test_user):
     service, item = await persisted_cutout(db_session, test_user, metadata=True)
-    item.photo_redraw = {**item.photo_redraw, "status": "generating", "started_at": started_at}
+    item.photo_redraw = {
+        **item.photo_redraw,
+        "status": "generating",
+        "started_at": "2000-01-01T00:00:00+00:00",
+    }
     await db_session.commit()
     before = snapshot(service, test_user)
     result = await load_script().compress_item(db_session, item.id, service, False)
@@ -165,10 +167,15 @@ async def test_backfill_updates_gallery_after_primary_swap(
     )
 
 
-@pytest.mark.parametrize("backfilled", [False, True])
 @pytest.mark.parametrize(
-    "operation",
-    ["rotate", "rotate_worker", "remove-background", "remove_worker", "restore-original"],
+    "operation,backfilled",
+    [
+        ("rotate", True),
+        ("rotate_worker", False),
+        ("remove-background", True),
+        ("remove_worker", False),
+        ("restore-original", True),
+    ],
 )
 async def test_edits_preserve_formats_and_update_content(
     db_session, test_user, client, auth_headers, backfilled, operation

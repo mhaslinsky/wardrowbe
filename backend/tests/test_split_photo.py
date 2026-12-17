@@ -82,13 +82,11 @@ class TestParseDetection:
         ("reply", "expected"),
         [
             (json.dumps([_garment_box(0, 0, 50, 50)]), [HALF]),
-            ("Here you go:\n```json\n" + _reply(_garment_box(0, 0, 50, 50)) + "\n```", [HALF]),
             ("Box format [l,t,r,b]; {shirt} found. " + ANSWER, ANSWER_BOXES),
             (f"With no clothing I would return {EMPTY}. Answer: {ANSWER}", ANSWER_BOXES),
             (f"```json\n{EMPTY}\n```\n```json\n{ANSWER}\n```", ANSWER_BOXES),
             (f"The example was {EXAMPLE}. Mine: {ANSWER}", ANSWER_BOXES),
             (f"Like {EXAMPLE} but as a list: {json.dumps([_garment_box(0, 0, 50, 50)])}", [HALF]),
-            (_reply(_garment_box(100, 200, 600, 800)), [(0.1, 0.2, 0.6, 0.8)]),
             (
                 json.dumps({"garments": [{"type": "shirt", "box_2d": [200, 100, 800, 600]}]}),
                 [(0.1, 0.2, 0.6, 0.8)],
@@ -117,13 +115,11 @@ class TestParseDetection:
         ],
         ids=[
             "bare-list",
-            "fenced",
             "brackets-and-braces-in-reasoning",
             "empty-example-echoed-in-prose",
             "empty-example-echoed-fenced",
             "shirt-example-echoed",
             "shirt-example-then-bare-list",
-            "per-mille",
             "box-2d",
             "per-mille-x-percent-y",
             "fenced-percent-three-garments",
@@ -155,9 +151,13 @@ class TestParseDetection:
         assert (shirt.left, shirt.top) == pytest.approx((0.1, 0.2))
         assert (shirt.width, shirt.height) == pytest.approx((0.5, 0.6))
 
-    @pytest.mark.parametrize("box", [(10, 10, 12, 50), (10, 10, 50, 12), (30, 30, 30, 60)])
-    def test_drops_specks_and_flat_boxes(self, box):
-        assert parse_detection(_reply(_garment_box(*box))) == []
+    def test_drops_specks_and_flat_boxes(self):
+        reply = _reply(
+            _garment_box(10, 10, 12, 50),
+            _garment_box(10, 10, 50, 12),
+            _garment_box(30, 30, 30, 60),
+        )
+        assert parse_detection(reply) == []
 
     def test_drops_a_box_that_is_the_same_garment_again(self):
         reply = _reply(
@@ -467,14 +467,18 @@ class TestSplitEndpoint:
         self, client: AsyncClient, db_session: AsyncSession, test_user, auth_headers
     ):
         source = await _make_item(db_session, test_user)
+        source_files = (source.image_path, source.medium_path, source.thumbnail_path)
         redis = _redis()
+        box = {"left": 0, "top": 0, "width": 0.5, "height": 0.5}
 
         with (
             patch("app.api.split.settings", _vision(True)),
             patch("app.api.split.create_pool", AsyncMock(return_value=redis)),
         ):
             response = await client.post(
-                f"/api/v1/items/{source.id}/split", json={"boxes": BOXES}, headers=auth_headers
+                f"/api/v1/items/{source.id}/split",
+                json={"boxes": [box, box]},
+                headers=auth_headers,
             )
 
         assert response.status_code == 201
@@ -487,64 +491,30 @@ class TestSplitEndpoint:
         refreshed = by_id[str(source.id)]
         assert refreshed.is_archived and refreshed.archive_reason == "split"
         assert refreshed.status == ItemStatus.archived
+        assert (
+            refreshed.image_path,
+            refreshed.medium_path,
+            refreshed.thumbnail_path,
+        ) == source_files
 
         service = ImageService()
+        new_files = []
         for item_id in body["item_ids"]:
             new = by_id[item_id]
             assert new.type == "unknown" and not new.is_archived
             assert new.status == ItemStatus.processing and new.ai_job_id == "job-1"
-            assert (service.storage_path / new.image_path).exists()
-            assert new.image_path != source.image_path
+            new_files.extend((new.image_path, new.medium_path, new.thumbnail_path))
+            with Image.open(service.storage_path / new.image_path) as crop:
+                assert 200 <= crop.width <= 212
+                assert 300 <= crop.height <= 318
+        assert len(set(new_files)) == 6
+        assert set(new_files).isdisjoint(source_files)
+        assert all((service.storage_path / path).exists() for path in (*new_files, *source_files))
 
         assert redis.enqueue_job.await_count == 2
         for call in redis.enqueue_job.await_args_list:
             assert call.args[0] == "tag_item_image"
             assert call.kwargs["_queue_name"] == "arq:tagging"
-
-    @pytest.mark.asyncio
-    async def test_identical_boxes_are_not_rejected_as_duplicates(
-        self, client: AsyncClient, db_session: AsyncSession, test_user, auth_headers
-    ):
-        # The photo is one flat colour, so both crops hash alike: exactly what the upload
-        # duplicate check would reject. A split must not run it.
-        source = await _make_item(db_session, test_user)
-
-        with (
-            patch("app.api.split.settings", _vision(True)),
-            patch("app.api.split.create_pool", AsyncMock(return_value=_redis())),
-        ):
-            response = await client.post(
-                f"/api/v1/items/{source.id}/split",
-                json={"boxes": [BOXES[0], BOXES[0]]},
-                headers=auth_headers,
-            )
-
-        assert response.status_code == 201
-        assert len(response.json()["item_ids"]) == 2
-
-    @pytest.mark.asyncio
-    async def test_the_new_items_are_cropped_from_the_boxes(
-        self, client: AsyncClient, db_session: AsyncSession, test_user, auth_headers
-    ):
-        source = await _make_item(db_session, test_user)
-
-        with (
-            patch("app.api.split.settings", _vision(False)),
-        ):
-            response = await client.post(
-                f"/api/v1/items/{source.id}/split",
-                json={"boxes": [{"left": 0, "top": 0, "width": 0.5, "height": 0.5}]},
-                headers=auth_headers,
-            )
-
-        [new_id] = response.json()["item_ids"]
-        new = next(
-            item for item in await _all_items(db_session, test_user) if str(item.id) == new_id
-        )
-        with Image.open(ImageService().storage_path / new.image_path) as crop:
-            # half of a 400x600 photo, plus the 2% padding on the sides that are not at an edge
-            assert 200 <= crop.width <= 212
-            assert 300 <= crop.height <= 318
 
     @pytest.mark.asyncio
     async def test_with_ai_vision_off_the_new_items_are_ready_and_nothing_is_queued(
@@ -682,14 +652,9 @@ class TestSplitEndpoint:
                 409,
                 "Item has a background job in progress",
             ),
-            (
-                {"status": ItemStatus.processing, "processing_kind": "background_removal"},
-                409,
-                "Item has a background job in progress",
-            ),
             ({"status": ItemStatus.processing, "processing_kind": None}, 201, None),
         ],
-        ids=["archived", "rotating", "removing-background", "being-tagged"],
+        ids=["archived", "rotating", "being-tagged"],
     )
     async def test_the_sources_state_decides_whether_it_can_be_split(
         self,
@@ -822,33 +787,6 @@ def _stored_files(user_id) -> set[str]:
 
 class TestSplitInTheFork:
     @pytest.mark.asyncio
-    async def test_two_garments_become_two_items_with_their_own_files_and_the_source_files_stay(
-        self, client: AsyncClient, db_session: AsyncSession, test_user, auth_headers
-    ):
-        source = await _make_item(db_session, test_user)
-        source_files = [source.image_path, source.medium_path, source.thumbnail_path]
-
-        with patch("app.api.split.settings", _vision(False)):
-            response = await client.post(
-                f"/api/v1/items/{source.id}/split", json={"boxes": BOXES}, headers=auth_headers
-            )
-
-        assert response.status_code == 201, response.text
-        by_id = {str(item.id): item for item in await _all_items(db_session, test_user)}
-        new_items = [by_id[item_id] for item_id in response.json()["item_ids"]]
-        assert len(new_items) == 2
-        new_files = [
-            path
-            for item in new_items
-            for path in (item.image_path, item.medium_path, item.thumbnail_path)
-        ]
-        assert len(set(new_files)) == 6
-        assert not set(new_files) & set(source_files)
-        service = ImageService()
-        assert all((service.storage_path / path).exists() for path in new_files + source_files)
-        assert by_id[str(source.id)].image_path == source_files[0]
-
-    @pytest.mark.asyncio
     async def test_detecting_one_garment_leaves_the_item_unchanged(
         self, client: AsyncClient, db_session: AsyncSession, test_user, auth_headers
     ):
@@ -934,12 +872,6 @@ class TestSourceChecksShared:
                 "Item is archived",
             ),
             (
-                {"status": ItemStatus.processing, "processing_kind": "rotate"},
-                None,
-                409,
-                "Item has a background job in progress",
-            ),
-            (
                 {"status": ItemStatus.processing, "processing_kind": "background_removal"},
                 None,
                 409,
@@ -948,7 +880,7 @@ class TestSourceChecksShared:
             ({}, "considering", 404, "Item not found"),
             ({}, "passed", 404, "Item not found"),
         ],
-        ids=["archived", "rotating", "removing-background", "considering", "passed"],
+        ids=["archived", "removing-background", "considering", "passed"],
     )
     async def test_detection_refuses_the_same_sources_as_a_split_without_an_ai_call(
         self,

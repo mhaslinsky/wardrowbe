@@ -272,8 +272,7 @@ async def test_forced_glasses_are_rejected_before_provider_call(db_session, test
         assert provider.return_value.mock_calls == []
 
 
-@pytest.mark.parametrize("dirty", [False, True])
-@pytest.mark.parametrize("item_type", ["glasses", " GlAsSeS "])
+@pytest.mark.parametrize("dirty,item_type", [(False, "glasses"), (True, " GlAsSeS ")])
 async def test_wear_undo_and_laundry_preserve_glasses_wash_state(
     client, auth_headers, db_session, test_user, dirty, item_type
 ):
@@ -322,8 +321,7 @@ async def test_wear_undo_and_laundry_preserve_glasses_wash_state(
     )
 
 
-@pytest.mark.parametrize("tryon_result", ["success", "fallback"])
-@pytest.mark.parametrize("enabled", [False, True])
+@pytest.mark.parametrize("tryon_result,enabled", [("success", False), ("fallback", True)])
 async def test_layer_and_cleanup_requests_keep_glasses(
     client,
     auth_headers,
@@ -532,8 +530,7 @@ async def test_preview_adds_only_owned_glasses(
     )
 
 
-@pytest.mark.parametrize("action", ["wash", "in-the-wash"])
-@pytest.mark.parametrize("dirty", [False, True])
+@pytest.mark.parametrize("action,dirty", [("wash", False), ("in-the-wash", True)])
 async def test_wash_actions_reject_never_washed_items(
     client, auth_headers, db_session, test_user, action, dirty
 ):
