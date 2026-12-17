@@ -3,6 +3,7 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import func, select
 
 from app.api.auth import create_access_token
@@ -197,3 +198,33 @@ async def test_image_import_rejects_invalid_without_rows(
         )
     assert response.status_code == status, response.text
     assert await db_session.scalar(select(func.count()).select_from(ClothingItem)) == before
+
+
+@pytest.mark.parametrize("route", ["extract", "upload"])
+async def test_import_rate_limits_prevent_network_or_image_writes(client, auth_headers, route):
+    target = (
+        "app.api.product_import.rate_limit_by_user"
+        if route == "extract"
+        else "app.api.considering.rate_limit_by_user"
+    )
+    with (
+        patch(target, AsyncMock(side_effect=HTTPException(429, "Too many requests"))),
+        patch(
+            "app.api.product_import.fetch_product",
+            AsyncMock(side_effect=AssertionError("Fetch after rate limit")),
+        ),
+        patch(
+            "app.api.considering.create_uploaded_item",
+            AsyncMock(side_effect=AssertionError("Write after rate limit")),
+        ),
+    ):
+        response = await client.post(
+            "/api/v1/considering/" + route,
+            headers=auth_headers,
+            **(
+                {"json": {"url": "https://shop.example/product"}}
+                if route == "extract"
+                else {"files": {"image": ("image.png", b"image", "image/png")}}
+            ),
+        )
+    assert response.status_code == 429
