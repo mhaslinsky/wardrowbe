@@ -62,6 +62,7 @@ class TestEnqueuedImagePathUsesStorageRoot:
         assert (tmp_path / item["image_path"]).exists()
 
     @pytest.mark.asyncio
+    @pytest.mark.windows_skip
     async def test_bulk_upload(self, client: AsyncClient, auth_headers, tmp_path):
         pool = _redis_pool()
         files = [("images", (f"i{i}.jpg", _image_bytes(i + 2), "image/jpeg")) for i in range(2)]

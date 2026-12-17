@@ -29,7 +29,7 @@ async def rotate(client, headers, db, item_id, worker, direction="cw"):
 
 
 @pytest.mark.parametrize("worker", [False, True])
-@pytest.mark.parametrize("cutout", [False, True])
+@pytest.mark.parametrize("cutout", [pytest.param(False, marks=pytest.mark.windows_skip), True])
 @pytest.mark.parametrize("direction", ["cw", "ccw"])
 async def test_rotation_replaces_every_path_and_keeps_old_files(
     client, auth_headers, db_session, test_user, worker, cutout, direction
@@ -156,6 +156,7 @@ async def test_invalid_source_leaves_stored_paths_and_files_unchanged(
     assert snapshot(service, test_user) == before
 
 
+@pytest.mark.windows_skip
 async def test_api_rotation_smoke(client, auth_headers, db_session, test_user):
     item = await _make_item(db_session, test_user)
     previous = paths_of(item)

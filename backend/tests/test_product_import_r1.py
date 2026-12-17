@@ -6,8 +6,11 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from fastapi import HTTPException
 
-from app import product_parser as parser
 from app.services import product_import as service
+from tests.conftest import WINDOWS_SKIP_REASON
+
+pytest.importorskip("resource", reason=WINDOWS_SKIP_REASON)
+from app import product_parser as parser  # noqa: E402
 
 URL = "https://shop.example/product"
 PRODUCT = '<h1>Shirt</h1><img itemprop="image" src="/shirt.png">'

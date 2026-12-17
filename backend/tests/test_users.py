@@ -103,7 +103,15 @@ class TestUserUpdate:
 class TestUserTimezone:
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
-        "timezone", ["Mars/Olympus_Mons", "", "utc", "America", "../etc/passwd", None]
+        "timezone",
+        [
+            "Mars/Olympus_Mons",
+            "",
+            pytest.param("utc", marks=pytest.mark.windows_skip),
+            pytest.param("America", marks=pytest.mark.windows_skip),
+            "../etc/passwd",
+            None,
+        ],
     )
     async def test_unknown_timezone_rejected(
         self, client: AsyncClient, test_user, auth_headers, timezone

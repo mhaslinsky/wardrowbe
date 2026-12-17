@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 from app.api.auth import create_access_token
 from app.models.item import ClothingItem
 from app.models.user import User
+from tests.conftest import WINDOWS_SKIP_REASON
 from tests.identity_helpers import add_users_with_identities
 from tests.test_considering import image_upload
 
@@ -17,6 +18,7 @@ HTML = b"""<main><h1>Shirt</h1><script type="application/ld+json">{"@graph":[{"@
 
 
 async def test_link_extraction_preserves_fields_without_creating(client, auth_headers, db_session):
+    pytest.importorskip("resource", reason=WINDOWS_SKIP_REASON)
     before = await db_session.scalar(select(func.count()).select_from(ClothingItem))
     real_client = httpx.AsyncClient
     with (
