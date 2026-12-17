@@ -5,7 +5,7 @@ from app.models.outfit import OutfitSource
 from app.services.external_outfit_service import ExternalOutfitService
 from app.services.outfit_service import OutfitListFilters, OutfitService
 from app.utils.timezone import get_user_today
-from tests.test_considering_r1 import purchase
+from tests.test_considering import purchase
 
 pytestmark = pytest.mark.asyncio
 

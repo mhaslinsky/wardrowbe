@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.item import ClothingItem, ItemStatus
 from app.models.outfit import PAIRING_OCCASION, Outfit, OutfitItem, OutfitSource, OutfitStatus
 from app.models.user import User
-from tests.test_considering_r1 import purchase
+from tests.test_considering import purchase
 
 
 def _item(user_id, item_type: str) -> ClothingItem:
