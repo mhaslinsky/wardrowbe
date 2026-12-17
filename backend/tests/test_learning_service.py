@@ -462,6 +462,13 @@ JUNK_ENTRIES = [
 ]
 
 
+@pytest.mark.parametrize(("field", "junk_key", "junk_value"), JUNK_ENTRIES)
+def test_profile_readers_skip_junk_entries(field, junk_key, junk_value):
+    profile = UserLearningProfile(**{field: {**READABLE_PROFILE[field], junk_key: junk_value}})
+
+    assert getattr(profile, field.removeprefix("learned_")) == READABLE_PROFILE[field]
+
+
 def _learned_prompt_lines(prompt: str) -> str:
     return "\n".join(
         line for line in prompt.splitlines() if line.startswith(("- Learned", "- For ", "- Low"))
@@ -478,12 +485,21 @@ class TestJunkLearnedProfileIsIgnored:
             ("post", "/api/v1/outfits/suggest"),
         ],
     )
-    @pytest.mark.parametrize(("field", "junk_key", "junk_value"), JUNK_ENTRIES)
     async def test_readers_skip_junk_entries(
-        self, client, db_session, test_user, auth_headers, method, path, field, junk_key, junk_value
+        self, client, db_session, test_user, auth_headers, method, path
     ):
-        profile = {name: dict(entries) for name, entries in READABLE_PROFILE.items()}
-        profile[field][junk_key] = junk_value
+        profile = {
+            "learned_color_scores": {**READABLE_PROFILE["learned_color_scores"], "navy": 10**400},
+            "learned_style_scores": {**READABLE_PROFILE["learned_style_scores"], "boho": True},
+            "learned_occasion_patterns": {
+                **READABLE_PROFILE["learned_occasion_patterns"],
+                "wedding": {"preferred_colors": [1]},
+            },
+            "learned_weather_preferences": {
+                **READABLE_PROFILE["learned_weather_preferences"],
+                "freezing": {"preferred_layers": "many"},
+            },
+        }
         db_session.add(
             UserLearningProfile(
                 user_id=test_user.id,
@@ -529,7 +545,10 @@ class TestJunkLearnedProfileIsIgnored:
             else response.text
         )
         assert "black" in seen
-        assert junk_key not in seen
+        assert "navy" not in seen
+        assert "boho" not in seen
+        assert "wedding" not in seen
+        assert "freezing" not in seen
 
 
 class TestOccasionColours:
