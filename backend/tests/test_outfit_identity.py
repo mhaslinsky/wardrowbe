@@ -28,6 +28,10 @@ def piece(number: int, kind: str) -> Piece:
     ("kind", "counts"),
     [
         ("socks", False),
+        ("vest", True),
+        ("suit", True),
+        ("tights", True),
+        ("underwear", False),
         ("shoes", True),
         ("tie", False),
         ("leggings", True),
