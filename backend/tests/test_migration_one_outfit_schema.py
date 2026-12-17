@@ -41,22 +41,35 @@ NEW_COLUMNS = {
 
 
 @pytest_asyncio.fixture
-async def outfit_graph(session_maker):
+async def committed_user(session_maker):
     async with session_maker() as session:
         user = models.User(email=f"{uuid4()}@example.com", display_name="Schema test")
         session.add(user)
-        await session.flush()
-        outfit = models.Outfit(user_id=user.id, occasion="casual")
-        item = models.ClothingItem(user_id=user.id, type="shirt", image_path="shirt.jpg")
+        await session.commit()
+        user_id = user.id
+    try:
+        yield user_id
+    finally:
+        async with session_maker() as session:
+            await session.execute(delete(models.User).where(models.User.id == user_id))
+            await session.commit()
+
+
+@pytest_asyncio.fixture
+async def outfit_graph(session_maker, committed_user):
+    user_id = committed_user
+    async with session_maker() as session:
+        outfit = models.Outfit(user_id=user_id, occasion="casual")
+        item = models.ClothingItem(user_id=user_id, type="shirt", image_path="shirt.jpg")
         session.add_all([outfit, item])
         await session.flush()
         suggestion = models.OutfitSuggestion(
-            user_id=user.id, outfit_id=outfit.id, suggested_for=DAY, origin="manual"
+            user_id=user_id, outfit_id=outfit.id, suggested_for=DAY, origin="manual"
         )
         session.add(suggestion)
         await session.flush()
         wear = models.OutfitWear(
-            user_id=user.id, outfit_id=outfit.id, local_date=DAY, suggestion_id=suggestion.id
+            user_id=user_id, outfit_id=outfit.id, local_date=DAY, suggestion_id=suggestion.id
         )
         session.add(wear)
         await session.flush()
@@ -65,31 +78,27 @@ async def outfit_graph(session_maker):
             [
                 history,
                 models.OutfitSuggestion(
-                    user_id=user.id,
+                    user_id=user_id,
                     outfit_id=outfit.id,
                     suggested_for=DAY,
                     origin="manual",
                     replaces_suggestion_id=suggestion.id,
                 ),
                 models.OutfitPhoto(
-                    user_id=user.id,
+                    user_id=user_id,
                     outfit_id=outfit.id,
                     wear_id=wear.id,
                     paths={"image_path": "photo.jpg", "medium_path": "medium.jpg"},
                 ),
                 models.Notification(
-                    user_id=user.id, suggestion_id=suggestion.id, channel="push", payload={}
+                    user_id=user_id, suggestion_id=suggestion.id, channel="push", payload={}
                 ),
-                models.InspirationImport(user_id=user.id, outfit_id=outfit.id, payload={}),
-                models.OutfitIdMap(old_outfit_id=uuid4(), new_outfit_id=outfit.id, user_id=user.id),
+                models.InspirationImport(user_id=user_id, outfit_id=outfit.id, payload={}),
+                models.OutfitIdMap(old_outfit_id=uuid4(), new_outfit_id=outfit.id, user_id=user_id),
             ]
         )
         await session.commit()
-        user_id, outfit_id, wear_id, history_id = user.id, outfit.id, wear.id, history.id
-    yield user_id, outfit_id, wear_id, history_id
-    async with session_maker() as session:
-        await session.execute(delete(models.User).where(models.User.id == user_id))
-        await session.commit()
+        return user_id, outfit.id, wear.id, history.id
 
 
 @pytest.mark.parametrize("delete_with_orm", [False, True], ids=["sql", "loaded_orm"])
@@ -143,8 +152,10 @@ async def test_worn_outfit_delete_is_refused_at_commit(session_maker, outfit_gra
 
 
 @pytest.mark.parametrize("child_model", [models.OutfitSuggestion, models.OutfitPhoto])
-async def test_unworn_outfit_delete_requires_deleting_children(db_session, test_user, child_model):
-    outfit = models.Outfit(user_id=test_user.id, occasion="casual")
+async def test_unworn_outfit_delete_requires_deleting_children(
+    db_session, committed_user, child_model
+):
+    outfit = models.Outfit(user_id=committed_user, occasion="casual")
     db_session.add(outfit)
     await db_session.flush()
     outfit_id = outfit.id
@@ -153,7 +164,7 @@ async def test_unworn_outfit_delete_requires_deleting_children(db_session, test_
         if child_model is models.OutfitSuggestion
         else {"paths": {"image_path": "photo.jpg", "medium_path": "medium.jpg"}}
     )
-    db_session.add(child_model(user_id=test_user.id, outfit_id=outfit_id, **values))
+    db_session.add(child_model(user_id=committed_user, outfit_id=outfit_id, **values))
     await db_session.commit()
 
     outfit_delete = delete(models.Outfit).where(models.Outfit.id == outfit_id)
@@ -202,8 +213,8 @@ async def _catalog(session):
     return catalog
 
 
-async def test_catalog_round_trip_and_upgrade_by_revision(db_session, test_user):
-    user_id = test_user.id
+async def test_catalog_round_trip_and_upgrade_by_revision(db_session, committed_user):
+    user_id = committed_user
     fresh = await _catalog(db_session)
     try:
         alembic("downgrade", PREVIOUS)
@@ -282,8 +293,8 @@ async def test_added_objects_match_model_metadata(async_engine):
         assert await connection.run_sync(schema_diff) == []
 
 
-async def test_named_checks_and_core_defaults(db_session, test_user):
-    user_id = test_user.id
+async def test_named_checks_and_core_defaults(db_session, committed_user):
+    user_id = committed_user
     outfit = models.Outfit(user_id=user_id, occasion="casual")
     db_session.add_all([outfit, models.UserPreference(user_id=user_id)])
     await db_session.flush()
