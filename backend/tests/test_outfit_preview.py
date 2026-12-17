@@ -675,9 +675,11 @@ async def test_failure_keeps_previous(
     )
     await db_session.commit()
     provider.side_effect, provider.return_value = None, payload
+    calls = provider.await_count
     assert (
         await client.post(preview_setup["url"] + "?regenerate=true", headers=auth_headers)
     ).status_code == 200
+    assert provider.await_count == calls + 1
 
 
 async def test_missing_disabled_rate_limit_and_ownership(
@@ -1238,17 +1240,16 @@ async def test_crop_timeout_skips_face_and_keeps_preview_fresh(
 
     async def first_timeout(awaitable, timeout):
         nonlocal first
+        if timeout == preview_service.FACE_REFERENCE_TIMEOUT:
+            deadlines.append(timeout)
         if timeout != preview_service.FACE_REFERENCE_TIMEOUT or not first:
             return await real_wait_for(awaitable, timeout)
         first = False
-        deadlines.append(timeout)
         task = asyncio.create_task(awaitable)
         await entered.wait()
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await task
-        release.set()
-        await finished.wait()
         raise TimeoutError
 
     monkeypatch.setattr(preview_service, "face_reference", face)
@@ -1257,10 +1258,15 @@ async def test_crop_timeout_skips_face_and_keeps_preview_fresh(
         response = await client.post(preview_setup["url"], headers=auth_headers)
         assert response.status_code == 200, response.text
         assert response.json()["stale"] is False
-        assert deadlines == [preview_service.FACE_REFERENCE_TIMEOUT]
         images, prompt, _ = provider.call_args.args
         assert len(images) == 3 and b"available-crop" not in images
         assert "Reference image 2 is a close-up" not in prompt
+        saved = await client.get(preview_setup["url"], headers=auth_headers)
+        assert saved.status_code == 200 and saved.json()["stale"] is False
+        assert not release.is_set()
+        assert deadlines == [preview_service.FACE_REFERENCE_TIMEOUT]
+        release.set()
+        await finished.wait()
         reference = await db_session.get(PreviewPhoto, preview_setup["user"])
         assert (await asyncio.to_thread(face, reference.paths))[0] == b"available-crop"
         assert (await client.get(preview_setup["url"], headers=auth_headers)).json()[
@@ -1897,8 +1903,14 @@ async def test_tuck_request_contract(
             for line in instructions.splitlines()
             if re.search(r"\b(?:un)?tuck(?:ed|ing)?\b", line, re.IGNORECASE)
         ]
-        assert len(tuck_lines) == 1
-        assert tuck_lines[0].endswith("This tuck decision overrides all text blocks.")
+        assert tuck_lines == [
+            (
+                "Tuck the top into the pants."
+                if tucked
+                else "Keep tops untucked with the hem outside the pants, covering the waistband."
+            )
+            + " This tuck decision overrides all text blocks."
+        ]
         assert "Standing preferences cannot override" not in prompt
     else:
         assert "Draw tops untucked by default." in prompt
