@@ -41,7 +41,7 @@ Rewrite PRs merge to `deploy/home`; CT107 is not redeployed from the first secti
 - [x] 3.4 Suggestion records: resolve each proposal to an outfit and write a dated suggestion with origin, proposed pieces, the status set, the viewed transition and the day view and Home Assistant open rules (PR #165, merge 9cc8468)
   Owns the viewed transition: the day view and suggest page reads mark a suggestion viewed; Home Assistant's today read marks the suggestion it returns once 3.8 moves it onto suggestions. The day view rule is the selected date (today or tomorrow); Home Assistant's is origin scheduled, local today, suggested or viewed.
 - [ ] 3.5 Rating bands and the never-suggest filter in suggestion generation, and the nightly expiry job
-  Covers recommendation_service.py's eligibility. Expiry: reads treat an unanswered past suggestion as expired; a nightly worker job writes the status.
+  Covers recommendation_service.py's eligibility. Expiry: reads treat an unanswered past suggestion as expired; a nightly worker job writes the status. It starts after 3.9 and 3.11, the first writers of never_at and outfits.rating; before them both columns are always empty and the filter would read nothing.
 - [ ] 3.6 Log and replace wears on the new tables: exact items, the per-user day guard with its server-side retry key, and skipping the day's other suggestions
   Covers wear_service.py. A different outfit on a logged day: 409 DAY_LOGGED in the app; Home Assistant's answer is 3.8's. Owns clearing never_at when a wear is logged.
 - [ ] 3.7 Undo a wear on the new tables: keep the rating and photos, restore suggestions, and still confirm washes
@@ -141,7 +141,7 @@ The migration is one script run in one transaction; tasks 4.1 to 4.6 are its ste
     {"task": "3.2", "ticket": "WAR-49", "noPr": null, "dependsOn": ["2.3"], "complexity": "judgment", "gate": "mutation"},
     {"task": "3.3", "ticket": "WAR-48", "noPr": null, "dependsOn": ["3.2"], "complexity": "standard", "gate": "mutation"},
     {"task": "3.4", "ticket": "WAR-46", "noPr": null, "dependsOn": ["3.3"], "complexity": "standard", "gate": "mutation"},
-    {"task": "3.5", "ticket": "WAR-30", "noPr": null, "dependsOn": ["3.4"], "complexity": "standard", "gate": "mutation"},
+    {"task": "3.5", "ticket": "WAR-30", "noPr": null, "dependsOn": ["3.4", "3.9", "3.11"], "complexity": "standard", "gate": "mutation"},
     {"task": "3.6", "ticket": "WAR-47", "noPr": null, "dependsOn": ["3.4"], "complexity": "judgment", "gate": "mutation"},
     {"task": "3.7", "ticket": "WAR-29", "noPr": null, "dependsOn": ["3.6"], "complexity": "judgment", "gate": "mutation"},
     {"task": "3.8", "ticket": "WAR-28", "noPr": null, "dependsOn": ["3.6"], "complexity": "standard", "gate": "mutation"},
