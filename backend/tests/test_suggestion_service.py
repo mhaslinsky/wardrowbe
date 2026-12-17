@@ -348,3 +348,29 @@ async def test_open_queries_and_viewed_updates(db_session, test_user, session_ma
 
     await service.mark_viewed(test_user.id, [chosen.id])
     assert (chosen.viewed_at, chosen.updated_at) == (viewed_at, updated_at)
+
+
+async def test_record_adopts_unkeyed_outfit(db_session, test_user, proposal_batch):
+    _, _, items = proposal_batch
+    outfit = Outfit(user_id=test_user.id, occasion="casual")
+    db_session.add(outfit)
+    await db_session.flush()
+    assert outfit.identity_key is None
+
+    proposal = [{"item_id": str(items[0].id), "layer_type": None, "position": 0}]
+    suggestion = await SuggestionService(db_session).record(
+        test_user,
+        proposal,
+        "on_demand",
+        get_user_today(test_user),
+        None,
+        "casual",
+        None,
+        None,
+        adopt_outfit=outfit,
+    )
+    outfits, suggestions = await saved_batch(db_session, test_user.id)
+    assert outfits == [outfit]
+    assert outfit.identity_key == str(items[0].id)
+    assert suggestions == [suggestion]
+    assert suggestion.outfit_id == outfit.id

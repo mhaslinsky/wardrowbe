@@ -221,3 +221,55 @@ async def test_trip_plan_does_not_record_suggestions(
         assert str(outfit.id) == trip.days[0]["outfit_id"]
         assert outfit.identity_key is None
         assert suggestions == []
+
+
+@pytest.mark.parametrize("counting_piece", [True, False], ids=["shirt", "socks"])
+async def test_studio_item_edit_preserves_suggestion_identity(
+    client, db_session, test_user, proposal_batch, session_maker, counting_piece
+):
+    from app.models.item import ClothingItem, ItemStatus
+
+    app.dependency_overrides[get_current_user] = lambda: test_user
+    service, weather, items = proposal_batch
+    user_id = test_user.id
+    original = (
+        await service.generate_recommendations(test_user, "casual", weather_override=weather)
+    )[0]
+    original_id, original_key = original.id, original.identity_key
+    assert original_key
+    original_items = [entry.item_id for entry in original.items]
+    before = {row.id for row in (await saved_batch(db_session, user_id))[1]}
+    replaced = items[0] if counting_piece else items[3]
+    replacement = ClothingItem(
+        user_id=user_id, type=replaced.type, image_path="replacement.jpg", status=ItemStatus.ready
+    )
+    db_session.add(replacement)
+    await db_session.commit()
+
+    response = await client.patch(
+        f"/api/v1/outfits/{original_id}",
+        json={
+            "items": [
+                str(replacement.id if item_id == replaced.id else item_id)
+                for item_id in original_items
+            ]
+        },
+    )
+    assert response.status_code == 200, response.text
+    await db_session.refresh(original)
+    if not counting_piece:
+        assert original.identity_key == original_key
+        return
+
+    await service.generate_recommendations(test_user, "casual", weather_override=weather)
+    await db_session.commit()
+    _, suggestions = await saved_batch(db_session, user_id)
+    [repeat] = [row for row in suggestions if row.id not in before]
+    assert repeat.outfit_id != original_id
+    assert original.identity_key is None
+    repeat_id = repeat.id
+
+    deleted = await client.delete(f"/api/v1/outfits/{original_id}")
+    assert deleted.status_code == 204, deleted.text
+    async with session_maker() as reader:
+        assert await reader.get(OutfitSuggestion, repeat_id) is not None
