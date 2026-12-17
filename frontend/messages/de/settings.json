@@ -7,6 +7,8 @@
     "invalid": "Das Ende muss mindestens zwei Stunden nach dem Beginn liegen"
   },
   "washing": {
+    "countsTowardOutfit": "Zählt zum Outfit",
+    "countsTowardOutfitForType": "Zählt zum Outfit: {type}",
     "laundryMode": "Wäschemodus für {type}",
     "countWears": "Tragevorgänge zählen",
     "markManually": "Selbst markieren",

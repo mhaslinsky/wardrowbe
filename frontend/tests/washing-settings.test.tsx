@@ -11,12 +11,16 @@ vi.mock('@/lib/hooks/use-translated-constants', () => ({
 }));
 const change = vi.fn();
 const changeMode = vi.fn();
+const changeIdentity = vi.fn();
 const defaults = { socks: 1, shirt: 3 };
-const modeProps = { modes: {}, onModeChange: changeMode };
+const modeProps = {
+  modes: {}, onModeChange: changeMode, identityTypes: {}, onIdentityTypeChange: changeIdentity,
+};
 
 beforeEach(() => {
   change.mockClear();
   changeMode.mockClear();
+  changeIdentity.mockClear();
   state.types = [{ type: 'socks', count: 2 }];
 });
 
@@ -65,4 +69,26 @@ it.each([{ types: [] }, { types: [{ type: 'unknown', count: 1 }] }])('shows an e
   render(<WashingSettings {...modeProps} values={{}} defaults={defaults} onChange={change} />);
   expect(screen.getByText('washing.empty')).toBeInTheDocument();
   expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+});
+
+it('shows role defaults and saves an override without changing laundry settings', () => {
+  state.types = [{ type: 'socks', count: 2 }, { type: 'shirt', count: 1 }];
+  render(<WashingSettings {...modeProps} values={{}} defaults={defaults} onChange={change} />);
+  const [socks, shirt] = screen.getAllByRole('switch', { name: 'washing.countsTowardOutfitForType' });
+  expect(socks).not.toBeChecked();
+  expect(shirt).toBeChecked();
+  fireEvent.click(socks);
+  expect(changeIdentity).toHaveBeenCalledWith({ socks: true });
+  expect(change).not.toHaveBeenCalled();
+  expect(changeMode).not.toHaveBeenCalled();
+});
+
+it('honors explicit false and preserves other types when toggling', () => {
+  state.types = [{ type: 'socks', count: 2 }, { type: 'shirt', count: 1 }];
+  render(<WashingSettings {...modeProps} identityTypes={{ socks: true, shirt: false }} values={{}} defaults={defaults} onChange={change} />);
+  const [socks, shirt] = screen.getAllByRole('switch', { name: 'washing.countsTowardOutfitForType' });
+  expect(socks).toBeChecked();
+  expect(shirt).not.toBeChecked();
+  fireEvent.click(socks);
+  expect(changeIdentity).toHaveBeenCalledWith({ socks: false, shirt: false });
 });

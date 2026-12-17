@@ -1087,8 +1087,10 @@ export default function SettingsPage() {
             values={formData.wash_intervals ?? {}}
             defaults={preferences.wash_interval_defaults}
             modes={formData.laundry_modes ?? {}}
+            identityTypes={formData.outfit_identity_types ?? {}}
             onChange={(values) => updateField('wash_intervals', values)}
             onModeChange={(modes) => updateField('laundry_modes', modes)}
+            onIdentityTypeChange={(identityTypes) => updateField('outfit_identity_types', identityTypes)}
           />
         )}
 

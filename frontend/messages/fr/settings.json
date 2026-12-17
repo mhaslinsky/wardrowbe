@@ -7,6 +7,8 @@
     "invalid": "La fin doit être au moins deux heures après le début"
   },
   "washing": {
+    "countsTowardOutfit": "Compte dans la tenue",
+    "countsTowardOutfitForType": "Compte dans la tenue : {type}",
     "laundryMode": "Mode de lavage pour {type}",
     "countWears": "Compter les ports",
     "markManually": "Marquer moi-même",
