@@ -271,11 +271,10 @@ def test_stored_colors_are_the_set_the_tagger_validated():
     assert set(COLORS) == PRE_VOCABULARY_COLORS
 
 
-@pytest.mark.parametrize("alias", sorted(COLOR_ALIASES))
-def test_color_alias_is_a_lowercase_name_for_a_stored_color(alias):
-    assert alias == alias.strip().lower()
-    assert alias not in PRE_VOCABULARY_COLORS
-    assert normalize_color(alias) in PRE_VOCABULARY_COLORS
+def test_color_aliases_are_lowercase_names_for_stored_colors():
+    assert set(COLOR_ALIASES) == {alias.strip().lower() for alias in COLOR_ALIASES}
+    assert set(COLOR_ALIASES).isdisjoint(PRE_VOCABULARY_COLORS)
+    assert set(COLOR_ALIASES.values()) <= PRE_VOCABULARY_COLORS
 
 
 @pytest.mark.parametrize(

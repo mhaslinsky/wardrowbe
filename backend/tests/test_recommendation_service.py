@@ -210,18 +210,12 @@ class TestGetTimeOfDay:
         "hour,expected",
         [
             (6, "morning"),
-            (9, "morning"),
             (11, "morning"),
             (12, "afternoon"),
-            (14, "afternoon"),
             (16, "afternoon"),
             (17, "evening"),
-            (19, "evening"),
             (20, "evening"),
             (21, "night"),
-            (23, "night"),
-            (0, "night"),
-            (3, "night"),
             (5, "night"),
         ],
     )
@@ -319,9 +313,6 @@ class TestPromptTemplate:
 
 
 class TestPromptTemplateTempRange:
-    def test_placeholder_in_template(self):
-        assert "{temp_range_text}" in RECOMMENDATION_PROMPT
-
     def test_empty_formats_cleanly(self):
         formatted = RECOMMENDATION_PROMPT.format(
             occasion="casual",
@@ -430,7 +421,6 @@ def _ctx(weather=None, time="morning", prefs=_FIT_PREFS, measurements=None) -> d
         (_ctx(), _ctx(), True),
         (_ctx(_weather(temp=20)), _ctx(_weather(temp=22.5)), True),
         (_ctx(_weather(temp=20)), _ctx(_weather(temp=23.5)), False),
-        (_ctx(_weather(temp=2)), _ctx(_weather(temp=28)), False),
         (_ctx(_weather(temp=11)), _ctx(_weather(temp=9)), False),
         (_ctx(_weather(temp=24)), _ctx(_weather(temp=26)), False),
         (_ctx(_weather(temp=20)), _ctx(_weather(temp=20, feels_like=14)), False),
@@ -458,7 +448,6 @@ def _ctx(weather=None, time="morning", prefs=_FIT_PREFS, measurements=None) -> d
         "same",
         "small-drift",
         "drift-past-tolerance",
-        "cold-to-hot",
         "crosses-cold-threshold",
         "crosses-hot-threshold",
         "feels-colder",

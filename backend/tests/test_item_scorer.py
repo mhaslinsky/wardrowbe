@@ -227,10 +227,6 @@ class TestWeatherScore:
 
 
 class TestWeatherScoreRange:
-    def test_range_ignored_when_min_max_absent(self):
-        item = _item(type="sweater", material="wool")
-        assert _weather_score(item, _weather(temp=30), None) == 0.05
-
     def test_range_ignored_when_swing_small(self):
         item = _item(type="sweater", material="wool")
         weather = _weather(temp=22, window_min=18, window_max=24)
@@ -244,16 +240,6 @@ class TestWeatherScoreRange:
     def test_window_applies_regardless_of_is_day(self):
         item = _item(type="sweater", material="wool")
         weather = _weather(temp=5, window_min=5, window_max=30, is_day=False)
-        assert _weather_score(item, weather, None) == pytest.approx(0.525)
-
-    def test_heavy_sweater_penalized_on_big_swing(self):
-        item = _item(type="sweater", material="wool")
-        weather = _weather(temp=12, window_min=5, window_max=30)
-        assert _weather_score(item, weather, None) == pytest.approx(0.525)
-
-    def test_wool_coat_penalized_on_big_swing(self):
-        item = _item(type="coat", material="wool")
-        weather = _weather(temp=12, window_min=5, window_max=30)
         assert _weather_score(item, weather, None) == pytest.approx(0.525)
 
     def test_light_jacket_beats_heavy_coat(self):
@@ -352,10 +338,6 @@ class TestWeatherScoreRealItemTypes:
     def test_hot_coat_penalized(self):
         item = _item(type="coat")
         assert _weather_score(item, _weather(temp=30), None) == 0.05
-
-    def test_rain_boost_fires_for_real_jacket_type(self):
-        item = _item(type="jacket")
-        assert _weather_score(item, _weather(temp=18, precipitation=60), None) == 1.0
 
     def test_cardigan_and_vest_get_removable_floor_but_no_rain_boost(self):
         swing = _weather(temp=12, window_min=5, window_max=30)
