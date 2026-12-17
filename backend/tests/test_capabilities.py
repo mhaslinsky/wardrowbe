@@ -362,6 +362,9 @@ async def test_generate_recommendation_defers_before_location_check(
         lambda: Settings(ai_text_enabled=False),
     )
     service = RecommendationService(db_session)
+    # Real callers load the user with preferences; an unloaded relationship
+    # would lazy-load outside the async context.
+    await db_session.refresh(test_user, ["preferences"])
     # test_user has no location set; a misordered guard would raise
     # ValueError("User location not set") before reaching the AI guard.
     with pytest.raises(AIDisabledError):

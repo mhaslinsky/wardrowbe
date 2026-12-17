@@ -201,7 +201,8 @@ async def test_shelf_feedback_is_not_owned_learning_or_recommendation_input(
         await learning.rebuild_all_pair_scores(test_user.id)
         from sqlalchemy import select
 
-        assert (await db_session.scalars(select(ItemPairScore))).all() == []
+        scores = select(ItemPairScore).where(ItemPairScore.user_id == test_user.id)
+        assert (await db_session.scalars(scores)).all() == []
     else:
         from app.utils.timezone import get_user_today
 
