@@ -1,11 +1,17 @@
+import json
 from itertools import combinations
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
 
+from app.models.outfit import OutfitItem
+from app.services.pairing_service import PairingService
 from app.utils.clothing import (
     ITEM_ROLE,
     WardrobeComposition,
+    _slots_for_type,
     canonical_item_order,
     count_composition,
     covered_body_slots,
@@ -14,7 +20,14 @@ from app.utils.clothing import (
     repair_top_layers,
     top_to_wear_under,
 )
-from app.utils.garment_vocabulary import ROLES
+from app.utils.garment_vocabulary import (
+    DEFAULT_WASH_INTERVALS,
+    NEEDS_BASE_TOP_TYPES,
+    ROLES,
+    render_outfit_prompt,
+    render_tagging_prompt,
+)
+from app.utils.prompts import load_prompt
 
 
 def _ids(n):
@@ -732,3 +745,153 @@ def test_a_watch_is_an_accessory_with_no_body_slot():
     assert ITEM_ROLE["watch"] == "accessory"
     assert covered_body_slots([watch], types) == set()
     assert deduplicate_by_body_slot([tee, jeans, watch], types) == [tee, jeans, watch]
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [("chinos", "trousers"), ("joggers", "pants"), ("sweatpants", "jeans")],
+)
+def test_a_new_bottom_type_is_the_outfits_one_bottom(first, second):
+    shirt, kept, dropped = uuid4(), uuid4(), uuid4()
+    item_type_map = {shirt: "shirt", kept: first, dropped: second}
+    assert deduplicate_by_body_slot([shirt, kept, dropped], item_type_map) == [shirt, kept]
+
+
+def test_overshirt_is_a_mid_layer_with_three_wears_between_washes():
+    assert ITEM_ROLE.get("overshirt") == "mid_layer"
+    assert DEFAULT_WASH_INTERVALS.get("overshirt") == 3
+    assert "overshirt" in NEEDS_BASE_TOP_TYPES
+    assert _slots_for_type("overshirt") == {"mid_layer"}
+    assert count_composition([("overshirt", 2)]) == WardrobeComposition(layers=2)
+
+
+def test_tagger_classifies_shirt_jackets_and_shackets_as_overshirts():
+    prompt = render_tagging_prompt(load_prompt("clothing_analysis"))
+    assert (
+        "Classify shirt jackets, utility overshirts and shackets as overshirt, not shirt or jacket."
+        in prompt
+    )
+
+
+def test_recommendation_prompt_names_overshirt_as_a_middle_layer():
+    prompt = render_outfit_prompt(load_prompt("recommendation"))
+    assert "a vest, cardigan, overshirt" in prompt
+    assert "An overshirt (type overshirt" in prompt
+
+
+def test_overshirt_type_gets_a_thin_base_top():
+    layer, tee, pants, polo = [uuid4() for _ in range(4)]
+    types = {layer: "overshirt", tee: "t-shirt", pants: "pants", polo: "polo"}
+    subtypes = {}
+    repaired = repair_top_layers([layer, pants, polo], [polo, tee, layer], types, subtypes)
+    assert repaired == [layer, pants, tee]
+    assert repair_top_layers(repaired, [polo, tee, layer], types, subtypes) == repaired
+    assert canonical_item_order(repaired, types) == [tee, layer, pants]
+
+
+def test_overshirt_does_not_claim_base_top_or_outerwear_slots():
+    layer, tee, pants, coat = [uuid4() for _ in range(4)]
+    types = {layer: "overshirt", tee: "t-shirt", pants: "pants", coat: "coat"}
+    selected = [layer, tee, pants, coat]
+    assert deduplicate_by_body_slot(selected, types) == selected
+    assert repair_top_layers(selected, selected, types, {}) == selected
+    assert repair_top_layers([], selected, types, {}) == []
+
+
+def test_unpinned_overshirt_is_removed_when_no_thin_base_exists():
+    layer, polo, pants = [uuid4() for _ in range(3)]
+    types = {layer: "overshirt", polo: "polo", pants: "pants"}
+    assert repair_top_layers([layer, pants], [polo], types, {}) == [pants, polo]
+
+
+def test_pinned_overshirt_keeps_its_base_within_three_upper_layers():
+    layer, hoodie, coat, tee = [uuid4() for _ in range(4)]
+    types = {layer: "overshirt", hoodie: "hoodie", coat: "coat", tee: "t-shirt"}
+    assert repair_top_layers([layer, hoodie, coat], [tee], types, {}, {layer, hoodie}) == [
+        layer,
+        hoodie,
+        tee,
+    ]
+
+
+@pytest.mark.parametrize("one_piece", ["dress"])
+@pytest.mark.parametrize("mandatory", [False, True])
+def test_overshirt_never_removes_one_piece_bottom_coverage(one_piece, mandatory):
+    layer, garment, tee, shoes = [uuid4() for _ in range(4)]
+    types = {layer: "overshirt", garment: one_piece, tee: "t-shirt", shoes: "sneakers"}
+    repaired = repair_top_layers(
+        [layer, garment, shoes], [tee], types, {}, {layer} if mandatory else set()
+    )
+    if mandatory:
+        assert repaired == []
+    else:
+        assert repaired == [garment, shoes]
+        assert covered_body_slots(repaired, types) == {"base_top", "bottom"}
+
+
+@pytest.mark.parametrize("mandatory", [False, True])
+def test_overshirt_without_any_base_rejects_the_suggestion(mandatory):
+    layer, pants, shoes = [uuid4() for _ in range(3)]
+    types = {layer: "overshirt", pants: "pants", shoes: "sneakers"}
+    assert (
+        repair_top_layers(
+            [layer, pants, shoes], [layer, pants, shoes], types, {}, {layer} if mandatory else set()
+        )
+        == []
+    )
+
+
+def test_pairing_prompt_requires_a_thin_base_under_an_overshirt():
+    prompt = render_outfit_prompt(load_prompt("item_pairing"))
+    assert "middle layer (vest, cardigan, overshirt)" in prompt
+    assert "Wear an overshirt over a tee, henley or thin long-sleeve tee only" in prompt
+
+
+async def _generate_pairing(source, available, selected):
+    numbers = {index: item.id for index, item in enumerate([source, *available], 1)}
+    database = AsyncMock()
+    database.add = MagicMock()
+    database.execute.return_value = MagicMock()
+    service = PairingService(database)
+    response = SimpleNamespace(content=json.dumps([{"items": selected}]), model="stub")
+    with (
+        patch.object(service, "get_source_item", AsyncMock(return_value=source)),
+        patch.object(service, "get_available_items", AsyncMock(return_value=available)),
+        patch.object(
+            service, "_format_items_for_prompt", return_value=("source", "items", 1, numbers)
+        ),
+        patch(
+            "app.services.pairing_service.AIService.generate_text", AsyncMock(return_value=response)
+        ),
+    ):
+        result = await service.generate_pairings(
+            SimpleNamespace(id=uuid4(), timezone="UTC", preferences=None), source.id
+        )
+    return result, [call.args[0] for call in database.add.call_args_list]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("thick", [None, "sweater", "hoodie", "cardigan"])
+@pytest.mark.parametrize("legacy", [False, True])
+async def test_pairing_repairs_overshirt_layers_before_persisting(thick, legacy):
+    source = SimpleNamespace(
+        id=uuid4(), type="shirt" if legacy else "overshirt", subtype="shacket" if legacy else None
+    )
+    available = [
+        SimpleNamespace(id=uuid4(), type=kind, subtype=None)
+        for kind in ["pants", "sneakers", "t-shirt", *([thick] if thick else [])]
+    ]
+    _, writes = await _generate_pairing(source, available, [1, 2, 3, *([5] if thick else [])])
+    saved = [row.item_id for row in writes if isinstance(row, OutfitItem)]
+    assert set(saved) == {source.id, *(item.id for item in available[:3])}
+
+
+@pytest.mark.asyncio
+async def test_pairing_rejects_a_mandatory_overshirt_without_a_base():
+    source = SimpleNamespace(id=uuid4(), type="overshirt", subtype=None)
+    available = [
+        SimpleNamespace(id=uuid4(), type=kind, subtype=None) for kind in ["pants", "sneakers"]
+    ]
+    result, writes = await _generate_pairing(source, available, [1, 2, 3])
+    assert result == []
+    assert writes == []

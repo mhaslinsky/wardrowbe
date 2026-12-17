@@ -10,7 +10,7 @@ from PIL import Image
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.models.item import ClothingItem, ItemHistory, ItemStatus
+from app.models.item import ClothingItem, ItemHistory, ItemImage, ItemStatus
 from app.models.user import User
 from app.schemas.item import ItemCreate, ItemFilter
 from app.services.item_service import ItemService
@@ -1753,3 +1753,30 @@ async def test_create_item_stores_indoor_only(client: AsyncClient, auth_headers)
     )
     assert response.status_code == 201, response.text
     assert response.json()["indoor_only"] is True
+
+
+@pytest.mark.asyncio
+async def test_set_primary_swaps_all_paths(client, test_user, auth_headers, db_session):
+    paths = ("image_path", "thumbnail_path", "medium_path")
+    original = {field: f"original/{field}.jpg" for field in paths}
+    extra = {field: f"extra/{field}.jpg" for field in paths}
+    item = ClothingItem(user_id=test_user.id, type="shirt", status=ItemStatus.ready, **original)
+    db_session.add(item)
+    await db_session.flush()
+    image = ItemImage(item_id=item.id, position=0, **extra)
+    db_session.add(image)
+    await db_session.commit()
+
+    response = await client.post(
+        f"/api/v1/items/{item.id}/images/{image.id}/set-primary", headers=auth_headers
+    )
+    assert response.status_code == 200, response.text
+    for data in (
+        response.json(),
+        (await client.get(f"/api/v1/items/{item.id}", headers=auth_headers)).json(),
+    ):
+        assert {field: data[field] for field in paths} == extra
+        assert len(data["additional_images"]) == 1
+        gallery = data["additional_images"][0]
+        assert gallery["id"] == str(image.id)
+        assert {field: gallery[field] for field in paths} == original
