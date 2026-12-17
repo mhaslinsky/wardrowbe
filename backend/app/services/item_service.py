@@ -720,6 +720,7 @@ class ItemService:
         occasion: str | None = None,
         notes: str | None = None,
         outfit_id: UUID | None = None,
+        outfit_wear_id: UUID | None = None,
     ) -> list[ItemHistory]:
         result = await self.db.execute(
             select(ClothingItem).where(
@@ -778,6 +779,7 @@ class ItemService:
             history = ItemHistory(
                 item_id=item.id,
                 outfit_id=outfit_id,
+                outfit_wear_id=outfit_wear_id,
                 created_at=datetime.now(UTC),
                 worn_at=worn_at,
                 occasion=occasion,
