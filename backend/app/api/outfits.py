@@ -6,6 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, status
 from pydantic import BaseModel, ConfigDict, Field, computed_field
 from sqlalchemy import and_, select
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -46,6 +47,7 @@ from app.services.studio_service import (
     StudioService,
 )
 from app.services.suggestion_cache import clear_suggestions
+from app.services.suggestion_service import SuggestionService
 from app.services.undo_wear_service import UndoWearService, undo_conflict
 from app.services.wear_service import AlreadyThis, WearService, require_wear, wear_http
 from app.services.weather_service import WeatherData
@@ -858,9 +860,11 @@ async def bulk_delete_outfits(
                 failed += 1
                 continue
 
-            await db.delete(outfit)
+            await SuggestionService(db).delete_outfit(outfit)
             deleted_outfits.append(outfit)
             deleted += 1
+        except DBAPIError:
+            raise
         except Exception as e:
             logger.error(f"Failed to delete outfit {outfit_id}: {e}")
             errors.append(f"Failed to delete outfit {outfit_id}")
@@ -1003,7 +1007,7 @@ async def delete_outfit(
             detail={"message": "Outfit not found", "error_code": "OUTFIT_NOT_FOUND"},
         )
 
-    await db.delete(outfit)
+    await SuggestionService(db).delete_outfit(outfit)
     await db.commit()
     InspirationService(db).cleanup_image(outfit)
 

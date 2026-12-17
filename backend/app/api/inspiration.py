@@ -12,6 +12,7 @@ from app.models.outfit import Outfit
 from app.models.user import User
 from app.services.ai_service import AIDisabledError
 from app.services.inspiration_service import InspirationService
+from app.services.suggestion_service import SuggestionService
 from app.services.weather_service import WeatherServiceError
 from app.utils.auth import get_current_user
 from app.utils.rate_limit import rate_limit_by_user
@@ -84,6 +85,6 @@ async def delete_inspiration(outfit_id: UUID, db: DbSession, user: CurrentUser):
     )
     if outfit is None:
         raise HTTPException(404, "Look not found")
-    await db.delete(outfit)
+    await SuggestionService(db).delete_outfit(outfit)
     await db.commit()
     service.cleanup_image(outfit)

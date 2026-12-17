@@ -300,6 +300,7 @@ async def test_four_day_api_plan_and_calendar(client, db_session, test_user, aut
                 OutfitSource.on_demand,
                 {1: top_id, 2: jeans_id, 3: jacket_id},
                 scheduled_date=kwargs["scheduled_date"],
+                origin=None,
             )
         ]
 

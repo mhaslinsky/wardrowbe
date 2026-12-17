@@ -18,6 +18,7 @@ from app.services.ai_service import require_internal_ai
 from app.services.inspiration_service import InspirationService
 from app.services.preference_service import PreferenceService
 from app.services.recommendation_service import RecommendationService
+from app.services.suggestion_service import SuggestionService
 from app.services.wear_service import WearService
 from app.services.weather_service import (
     WeatherData,
@@ -262,7 +263,7 @@ class TripService:
                 )
                 if feedback and (feedback.worn_at is not None or feedback.actually_worn):
                     continue
-                await self.db.delete(outfit)
+                await SuggestionService(self.db).delete_outfit(outfit)
                 deleted_outfits.append(outfit)
             await self.db.delete(trip)
             await self.db.commit()
@@ -332,6 +333,7 @@ class TripService:
                         single_outfit=True,
                         count=1,
                         scheduled_date=day,
+                        origin=None,
                     )
                     outfit = generated[0]
                     types = {

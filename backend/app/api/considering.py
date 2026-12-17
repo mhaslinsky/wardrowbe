@@ -185,6 +185,7 @@ async def suggest_considering_outfits(
             occasion=data.occasion,
             considering_anchor_id=item_id,
             count=3,
+            origin=None,
         )
     except AIDisabledError:
         raise HTTPException(503, "Internal AI is disabled") from None

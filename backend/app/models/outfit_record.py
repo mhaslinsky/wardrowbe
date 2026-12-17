@@ -5,11 +5,20 @@ from typing import TYPE_CHECKING
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+from typing_extensions import TypedDict
 
 from app.database import Base
 
 if TYPE_CHECKING:
     from app.models.outfit import Outfit
+
+
+class ProposedItem(TypedDict):
+    """An ordered proposal entry whose item ID can outlive the clothing item."""
+
+    item_id: str
+    layer_type: str | None
+    position: int
 
 
 class OutfitSuggestion(Base):
@@ -50,7 +59,7 @@ class OutfitSuggestion(Base):
     suggested_for: Mapped[date] = mapped_column(sa.Date())
     origin: Mapped[str] = mapped_column(sa.String())
     status: Mapped[str] = mapped_column(sa.String(), server_default="suggested")
-    proposed_items: Mapped[list[dict]] = mapped_column(
+    proposed_items: Mapped[list[ProposedItem]] = mapped_column(
         JSONB(), server_default=sa.text("'[]'::jsonb")
     )
     weather_data: Mapped[dict | None] = mapped_column(JSONB())

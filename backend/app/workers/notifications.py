@@ -202,6 +202,7 @@ async def process_scheduled_notification(ctx: dict, schedule_id: str):
             "user": user,
             "occasion": schedule.occasion,
             "source": OutfitSource.scheduled,
+            "origin": "scheduled",
             "weather_override": weather_override,
             "time_of_day": TimeOfDay.full_day if is_for_tomorrow else None,
             "scheduled_date": target_date,

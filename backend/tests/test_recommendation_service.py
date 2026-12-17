@@ -840,6 +840,7 @@ class TestIncludeItems:
             source=OutfitSource.on_demand,
             number_map=number_map,
             mandatory_item_ids={mand_item.id},
+            origin=None,
         )
 
         outfit_item_ids = {oi.item_id for oi in outfit.items}
@@ -998,6 +999,7 @@ class TestHotDayLegwear:
             number_map=number_map,
             mandatory_item_ids={items[n - 1].id for n in mandatory} or None,
             drop_legwear=drop_legwear,
+            origin=None,
         )
         return items, {oi.item_id for oi in outfit.items}
 

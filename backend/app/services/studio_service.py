@@ -16,8 +16,10 @@ from app.models.outfit import (
     OutfitSource,
     OutfitStatus,
 )
+from app.models.outfit_record import ProposedItem
 from app.models.user import User
 from app.services.learning_service import LearningService
+from app.services.suggestion_service import SuggestionService
 from app.services.wear_service import (
     AlreadyThis,
     ItemOwnershipError,
@@ -320,6 +322,17 @@ class StudioService:
                 if owned_ids != set(items):
                     raise OutfitWornImmutableError("Copy the outfit instead.")
             ordered = self._order_items_canonically(new_items)
+
+            if outfit.identity_key is not None:
+                proposed_items: list[ProposedItem] = [
+                    {"item_id": str(item.id), "layer_type": None, "position": position}
+                    for position, item in enumerate(ordered)
+                ]
+                new_key = await SuggestionService(self.db).identity_key(
+                    user, proposed_items, outfit.id
+                )
+                if new_key != outfit.identity_key:
+                    outfit.identity_key = None
 
             old_item_ids = [oi.item_id for oi in outfit.items]
             new_item_ids = [i.id for i in ordered]
