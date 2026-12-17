@@ -4,7 +4,7 @@ import logging
 import re
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import HTTPException
 from sqlalchemy import and_, func, select, text
@@ -26,6 +26,7 @@ from app.models.outfit import (
     TimeOfDay,
     UserFeedback,
 )
+from app.models.outfit_record import ProposedItem
 from app.models.preference import UserPreference
 from app.models.user import User
 from app.services.ai_service import AIResponseTruncatedError, AIService, require_internal_ai
@@ -41,6 +42,7 @@ from app.services.item_scorer import (
 )
 from app.services.preference_service import PreferenceService
 from app.services.suggestion_cache import pop_suggestion, push_suggestions
+from app.services.suggestion_service import SuggestionOrigin, SuggestionService
 from app.services.wear_service import WearService
 from app.services.weather_service import (
     GeocodingServiceError,
@@ -401,6 +403,7 @@ class RecommendationService:
                 exclude_items=exclude_items,
                 include_items=include_items,
                 count=target_count - len(existing),
+                origin="on_demand",
             )
             await self.db.flush()
             outfits = await self._day_suggestions(user.id, day)
@@ -1094,6 +1097,8 @@ class RecommendationService:
         drop_legwear: bool = False,
         considering_anchor_id: UUID | None = None,
         include_underwear: bool = False,
+        *,
+        origin: SuggestionOrigin | None,
     ) -> Outfit:
         selected_numbers = outfit_data.get("items", [])
         valid_ids = []
@@ -1186,36 +1191,63 @@ class RecommendationService:
         reasoning = outfit_data.get("headline") or outfit_data.get("reasoning")
         style_notes = outfit_data.get("styling_tip") or outfit_data.get("style_notes")
 
+        layers = outfit_data.get("layers", {})
+        proposed_items: list[ProposedItem] = []
+        for position, item_id in enumerate(valid_ids):
+            item_id_text = str(item_id)
+            layer_type = next(
+                (name for name, layer_id in layers.items() if layer_id == item_id_text), None
+            )
+            proposed_items.append(
+                {"item_id": item_id_text, "layer_type": layer_type, "position": position}
+            )
+        outfit_id = uuid4()
+        suggestion_service = SuggestionService(self.db)
+        identity_key = (
+            await suggestion_service.identity_key(user, proposed_items, outfit_id)
+            if origin is not None
+            else None
+        )
+        suggested_for = scheduled_date or get_user_today(user)
+        weather_data = weather.to_dict()
         outfit = Outfit(
+            id=outfit_id,
             user_id=user.id,
             occasion=occasion,
-            weather_data=weather.to_dict(),
-            scheduled_for=scheduled_date or get_user_today(user),
+            weather_data=weather_data,
+            scheduled_for=suggested_for,
             reasoning=reasoning,
             style_notes=style_notes,
             ai_raw_response=outfit_data,
             source=source,
             status=OutfitStatus.pending,
+            items=[
+                OutfitItem(
+                    item_id=UUID(item["item_id"]),
+                    position=item["position"],
+                    layer_type=item["layer_type"],
+                )
+                for item in proposed_items
+            ],
         )
-
         self.db.add(outfit)
-        await self.db.flush()
-
-        layers = outfit_data.get("layers", {})
-        for position, item_id in enumerate(valid_ids):
-            layer_type = None
-            for layer_name, layer_id in layers.items():
-                if layer_id == str(item_id):
-                    layer_type = layer_name
-                    break
-
-            outfit_item = OutfitItem(
-                outfit_id=outfit.id,
-                item_id=item_id,
-                position=position,
-                layer_type=layer_type,
-            )
-            self.db.add(outfit_item)
+        if origin is not None:
+            try:
+                await suggestion_service.record(
+                    user,
+                    proposed_items,
+                    origin,
+                    suggested_for,
+                    weather_data,
+                    occasion,
+                    reasoning,
+                    outfit_data,
+                    adopt_outfit=outfit,
+                    identity_key=identity_key,
+                )
+            except DBAPIError:
+                logger.exception("Could not write suggestion for outfit %s", outfit_id)
+                raise
 
         if self._defer_commit:
             await self.db.flush()
@@ -1250,6 +1282,8 @@ class RecommendationService:
         single_outfit: bool = False,
         scheduled_date: date | None = None,
         considering_anchor_id: UUID | None = None,
+        *,
+        origin: SuggestionOrigin | None = "on_demand",
     ) -> list[Outfit]:
         preferences = user.preferences
         include_underwear = suggests_underwear(preferences)
@@ -1435,6 +1469,7 @@ class RecommendationService:
                         mandatory_item_ids=set(include_items) if include_items else None,
                         drop_legwear=drop_legwear,
                         include_underwear=include_underwear,
+                        origin=origin,
                     )
                 except EmptyOutfitError:
                     logger.info("Cached suggestion has nothing left to wear, skipping")
@@ -1574,6 +1609,7 @@ class RecommendationService:
                     drop_legwear=drop_legwear,
                     considering_anchor_id=considering_anchor_id,
                     include_underwear=include_underwear,
+                    origin=origin,
                 )
                 return [outfit]
 
@@ -1609,6 +1645,7 @@ class RecommendationService:
                         drop_legwear=drop_legwear,
                         considering_anchor_id=considering_anchor_id,
                         include_underwear=include_underwear,
+                        origin=origin,
                     )
                 except EmptyOutfitError:
                     logger.warning("AI outfit option has nothing left to wear, skipping")
@@ -1643,7 +1680,7 @@ class RecommendationService:
             logger.error(f"AI recommendation failed: {e}")
             raise AIRecommendationError(str(e)) from e
         except Exception as e:
-            logger.error(f"AI recommendation failed: {e}")
+            logger.exception("AI recommendation failed")
             raise AIRecommendationError(
                 "AI service is not available. Please check your AI endpoint configuration in Settings."
             ) from e
@@ -1659,6 +1696,8 @@ class RecommendationService:
         time_of_day: TimeOfDay | None = None,
         single_outfit: bool = False,
         scheduled_date: date | None = None,
+        *,
+        origin: SuggestionOrigin | None = "on_demand",
     ) -> Outfit:
         outfits = await self.generate_recommendations(
             user=user,
@@ -1671,6 +1710,7 @@ class RecommendationService:
             count=1,
             single_outfit=single_outfit,
             scheduled_date=scheduled_date,
+            origin=origin,
         )
         return outfits[0]
 

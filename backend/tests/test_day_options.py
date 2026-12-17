@@ -55,6 +55,7 @@ async def day_generation(monkeypatch, db_session, test_user):
                     OutfitSource.on_demand,
                     number_map,
                     scheduled_date=kwargs["scheduled_date"],
+                    origin=None,
                 )
             )
         return outfits

@@ -332,6 +332,7 @@ class TripService:
                         single_outfit=True,
                         count=1,
                         scheduled_date=day,
+                        origin=None,
                     )
                     outfit = generated[0]
                     types = {

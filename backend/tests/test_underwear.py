@@ -220,6 +220,7 @@ async def test_materialized_outfit_drops_underwear_even_when_mandatory(db_sessio
         OutfitSource.on_demand,
         {index: item.id for index, item in enumerate(items, 1)},
         mandatory_item_ids={items[2].id},
+        origin=None,
     )
     assert {entry.item_id for entry in outfit.items} == {items[0].id, items[1].id}
 

@@ -255,6 +255,7 @@ async def test_materialize_rejects_forced_shelf_companion(db_session, test_user)
             {1: anchor.id, 2: pants.id, 3: shelf.id},
             mandatory_item_ids={anchor.id},
             considering_anchor_id=anchor.id,
+            origin=None,
         )
     assert not list(
         await db_session.scalars(select(Outfit.id).where(Outfit.user_id == test_user.id))
