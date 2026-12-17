@@ -109,7 +109,7 @@ class TestGetJwkClient:
 
         uri = "https://auth.example.com/jwks/"
         with patch("app.utils.oidc.PyJWKClient") as mock_cls:
-            mock_cls.return_value = MagicMock()
+            mock_cls.side_effect = lambda *args, **kwargs: MagicMock()
             c1 = oidc._get_jwk_client(uri, ca_bundle=None)
             c2 = oidc._get_jwk_client(uri, ca_bundle=None)
 

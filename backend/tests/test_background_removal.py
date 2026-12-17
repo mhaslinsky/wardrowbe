@@ -32,8 +32,9 @@ def _onnxruntime_stub():
 
 
 class TestRembgProvider:
-    def test_remove_calls_rembg(self):
-        provider = RembgProvider(model="u2net")
+    @pytest.mark.parametrize("model", ["u2net", "isnet-general-use"])
+    def test_remove_calls_rembg(self, model):
+        provider = RembgProvider(model=model)
         mock_result = _make_rgba_image()
         mock_new_session = MagicMock(return_value="fake-session")
         mock_remove = MagicMock(return_value=mock_result)
@@ -48,7 +49,7 @@ class TestRembgProvider:
         ):
             result = provider.remove(_make_rgb_image())
 
-        assert mock_new_session.call_args.args == ("u2net",)
+        assert mock_new_session.call_args.args == (model,)
         options = mock_new_session.call_args.kwargs["sess_opts"]
         assert options.intra_op_num_threads == 1
         assert options.inter_op_num_threads == 1

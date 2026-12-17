@@ -292,8 +292,14 @@ class TestGetCurrentWeather:
         self, weather_service, mock_redis
     ):
         stored = {}
+        expiries = []
         mock_redis.get.side_effect = lambda key: stored.get(key)
-        mock_redis.set.side_effect = lambda key, value, **kwargs: stored.update({key: value})
+
+        def record_set(key, value, **kwargs):
+            stored[key] = value
+            expiries.append(kwargs.get("ex"))
+
+        mock_redis.set.side_effect = record_set
         response_data = {
             "current": {**SAMPLE_API_RESPONSE["current"], "time": "2026-02-28T07:00"},
             "hourly": {
@@ -312,6 +318,7 @@ class TestGetCurrentWeather:
 
         assert fetched.temp_min is not None and fetched.window_min is not None
         assert cached == fetched
+        assert expiries and all(expiry for expiry in expiries)
 
     @pytest.mark.asyncio
     async def test_cache_entries_without_a_window_still_load(self, weather_service, mock_redis):
