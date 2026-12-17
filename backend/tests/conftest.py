@@ -6,7 +6,6 @@ import subprocess
 # Set test environment — clear OIDC vars so auth tests run with a known state
 os.environ["DEBUG"] = "true"
 os.environ["SECRET_KEY"] = "change-me-in-production"
-os.environ["STORAGE_PATH"] = "/tmp/wardrobe_test"
 os.environ.pop("OIDC_ISSUER_URL", None)
 os.environ.pop("OIDC_CLIENT_ID", None)
 os.environ.pop("OIDC_CLIENT_SECRET", None)
@@ -70,6 +69,15 @@ async def _ensure_test_db():
         capture_output=True,
     )
     _test_db_ready = True
+
+
+@pytest.fixture(scope="session", autouse=True)
+def storage_root(tmp_path_factory) -> str:
+    # Each session gets its own folder, so file snapshots never see another run's files.
+    root = str(tmp_path_factory.mktemp("storage"))
+    os.environ["STORAGE_PATH"] = root
+    get_settings().storage_path = root
+    return root
 
 
 @pytest.fixture(scope="session")
