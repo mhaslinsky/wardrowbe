@@ -68,7 +68,7 @@ it.each([
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   )
 
-  const { result } = renderHook(useAction, { wrapper })
+  const { result } = renderHook<() => Promise<unknown>, unknown>(useAction, { wrapper })
   await act(async () => { await result.current() })
 
   for (const key of dayKeys) expect(client.getQueryState(key)?.isInvalidated).toBe(true)
