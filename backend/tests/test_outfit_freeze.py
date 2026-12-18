@@ -225,6 +225,36 @@ async def test_unworn_unrated_counting_swap_updates_in_place(
     assert stored.saved_at is None
 
 
+async def test_unworn_counting_edit_reuses_existing_outfit_without_duplicate_key(
+    client, db_session, test_user, auth_headers, pieces
+):
+    shirt, shoes, new_shoes, *_socks = pieces
+    original_id = await _outfit(db_session, test_user, [shirt, shoes])
+    existing_id = await _outfit(db_session, test_user, [shirt, new_shoes])
+    existing_key = outfit_identity_key([shirt, new_shoes], None, existing_id)
+
+    response = await client.patch(
+        f"/api/v1/outfits/{original_id}",
+        headers=auth_headers,
+        json={"items": [str(shirt.id), str(new_shoes.id)]},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["id"] == str(existing_id)
+    matching_ids = list(
+        await db_session.scalars(
+            select(Outfit.id).where(
+                Outfit.user_id == test_user.id, Outfit.identity_key == existing_key
+            )
+        )
+    )
+    assert matching_ids == [existing_id]
+    original = await _stored(db_session, original_id)
+    assert original.identity_key == outfit_identity_key([shirt, shoes], None, original_id)
+    assert {link.item_id for link in original.items} == {shirt.id, shoes.id}
+    assert (await _stored(db_session, existing_id)).saved_at is not None
+
+
 async def test_worn_outfit_notes_can_be_cleared(
     client, db_session, test_user, auth_headers, pieces
 ):
