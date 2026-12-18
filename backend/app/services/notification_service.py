@@ -375,7 +375,7 @@ class NotificationDispatcher:
             select(User).where(User.id == user_id, User.is_active.is_(True))
         )
 
-    # The outfit filter keeps an outfit holding a piece still under consideration from being sent.
+    # The outfit filter prevents sending any outfit with a piece still under consideration.
     async def _suggestion_card(
         self, user_id: UUID | str, suggestion_id: UUID | str | None
     ) -> OutfitCard | str:
