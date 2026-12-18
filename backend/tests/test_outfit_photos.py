@@ -190,6 +190,25 @@ async def test_user_deletion_removes_photo_row_files(db_session, preview_setup, 
     assert not stored.is_file()
 
 
+async def test_user_deletion_keeps_another_users_photo_row_files(
+    db_session, preview_setup, test_user
+):
+    other = User(
+        display_name="Other", id=uuid4(), external_id=str(uuid4()), email=f"{uuid4()}@example.com"
+    )
+    db_session.add(other)
+    await db_session.flush()
+    outfit = Outfit(user_id=other.id, occasion="casual")
+    db_session.add(outfit)
+    await db_session.flush()
+    paths = store_photo(other.id, _jpeg_bytes(), "kept.jpg")
+    db_session.add(OutfitPhoto(outfit_id=outfit.id, user_id=other.id, paths=paths))
+    await db_session.commit()
+    await db_session.delete(test_user)
+    await db_session.commit()
+    assert ImageService().get_image_path(paths["image_path"]).is_file()
+
+
 async def test_failed_commit_removes_new_files(
     client, auth_headers, db_session, preview_setup, monkeypatch
 ):
