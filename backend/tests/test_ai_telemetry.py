@@ -737,6 +737,7 @@ async def test_health_checks_do_not_record(telemetry, db_session, test_user):
 
 
 async def test_inspiration_caller_is_attributed(telemetry, db_session, test_user):
+    from app.models.outfit_record import OutfitSuggestion
     from app.services.inspiration_service import InspirationService
     from app.services.weather_service import WeatherService
 
@@ -768,7 +769,13 @@ async def test_inspiration_caller_is_attributed(telemetry, db_session, test_user
     recorded = await rows(db_session, telemetry, test_user)
     assert len(recorded) == 1 and recorded[0].feature == "inspiration"
     outfit = await db_session.get(Outfit, UUID(created["id"]))
-    assert outfit.ai_raw_response["_ai_call_id"] == str(recorded[0].id)
+    suggestion = await db_session.scalar(
+        select(OutfitSuggestion).where(
+            OutfitSuggestion.outfit_id == outfit.id, OutfitSuggestion.origin == "inspiration"
+        )
+    )
+    assert suggestion.ai_call_id == recorded[0].id
+    assert "_ai_call_id" not in (outfit.ai_raw_response or {})
 
 
 async def test_photo_redraw_caller_records_assessment_and_generation(
