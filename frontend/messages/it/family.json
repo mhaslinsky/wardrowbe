@@ -63,8 +63,11 @@
   },
   "ratings": {
     "addComment": "Aggiungi un commento (opzionale)",
+    "ratingRemoved": "Valutazione rimossa",
     "ratingSubmitted": "Valutazione inviata!",
     "ratingUpdated": "Valutazione aggiornata!",
+    "removeError": "Rimozione valutazione fallita",
+    "removeRating": "Rimuovi valutazione",
     "selectRating": "Seleziona una valutazione",
     "submitError": "Invio valutazione fallito",
     "submitRating": "Invia valutazione",
