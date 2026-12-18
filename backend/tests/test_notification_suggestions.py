@@ -1,13 +1,16 @@
 from datetime import timedelta
 from unittest.mock import AsyncMock, patch
+from uuid import uuid4
 
 import httpx
+import pytest
 from sqlalchemy import select
 
 from app.main import app
 from app.models.notification import Notification, NotificationSettings, NotificationStatus
 from app.models.outfit import Outfit
 from app.models.outfit_record import OutfitSuggestion, OutfitWear
+from app.models.user import User
 from app.services.notification_service import NotificationDispatcher
 from app.services.suggestion_service import SuggestionService
 from app.services.wear_service import WearService
@@ -187,3 +190,71 @@ async def test_notification_with_no_suggestion_id_still_renders(client, db_sessi
     )
     assert undo.status_code == 409
     assert undo.json()["detail"]["error_code"] == "NO_SUGGESTION"
+
+
+async def another_user(db) -> User:
+    uid = uuid4()
+    user = User(
+        id=uid,
+        external_id=f"other-{uid}",
+        email=f"other-{uid}@example.com",
+        display_name="Other",
+        is_active=True,
+    )
+    db.add(user)
+    await db.commit()
+    return user
+
+
+async def test_another_users_notification_on_undo_answers_404(
+    client, db_session, studio_user, wardrobe_items
+):
+    pieces = [item.id for item in wardrobe_items[:2]]
+    wear, suggestion = await wear_with_suggestion(
+        db_session, studio_user, pieces, get_user_today(studio_user)
+    )
+    wear_id = wear.id
+    notification = Notification(
+        user_id=studio_user.id,
+        suggestion_id=suggestion.id,
+        channel="ntfy",
+        status=NotificationStatus.sent,
+        payload={"occasion": "casual"},
+    )
+    db_session.add(notification)
+    await db_session.commit()
+    intruder = await another_user(db_session)
+    app.dependency_overrides[get_current_user] = lambda: intruder
+
+    response = await client.post(f"/api/v1/notifications/{notification.id}/undo-wear")
+
+    assert response.status_code == 404
+    db_session.expire_all()
+    assert await db_session.get(OutfitWear, wear_id) is not None
+
+
+@pytest.mark.parametrize("path", ["send", "retry"])
+async def test_another_users_suggestion_is_refused(db_session, studio_user, path):
+    suggestion = await keyed_suggestion(db_session, studio_user, reasoning="Not yours")
+    intruder = await another_user(db_session)
+    db_session.add(NotificationSettings(user_id=intruder.id, channel="ntfy", config=NTFY))
+    await db_session.commit()
+    dispatcher = NotificationDispatcher(db_session)
+    post = _ntfy_ok()
+
+    with patch.object(httpx.AsyncClient, "post", post):
+        if path == "send":
+            with pytest.raises(ValueError, match="Suggestion not found"):
+                await dispatcher.send_suggestion_notification(intruder.id, suggestion.id)
+        else:
+            result = await dispatcher.retry_notification(
+                Notification(user_id=intruder.id, suggestion_id=suggestion.id, channel="ntfy")
+            )
+            assert (result.status, result.error) == (
+                NotificationStatus.failed,
+                "Suggestion not found",
+            )
+
+    post.assert_not_awaited()
+    await db_session.refresh(suggestion)
+    assert suggestion.sent_at is None
