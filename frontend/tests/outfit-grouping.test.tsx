@@ -26,6 +26,11 @@ const template = {
   group_size: 3, wear_count: 1, hidden_member_ids: ['original', 'wear'],
 } as unknown as Outfit
 
+const savedRecord = {
+  id: 'template', name: 'Saved look', occasion: 'casual', source: 'manual',
+  scheduled_for: null, pieces: [], wears: [], feedback: null,
+}
+
 afterEach(() => {
   vi.mocked(api.get).mockReset()
   vi.mocked(api.post).mockReset()
@@ -33,24 +38,24 @@ afterEach(() => {
   nav.params = new URLSearchParams()
 })
 
-describe('grouped outfits', () => {
-  it('requests grouping only in All, preserves clean-filter grouping, and resets it', async () => {
-    vi.mocked(api.get).mockResolvedValue({ outfits: [template], total: 1, page: 1, has_more: false })
+describe('outfit record list', () => {
+  it('queries the default collection, preserving ready-to-wear when switching to Worn', async () => {
+    vi.mocked(api.get).mockResolvedValue({ outfits: [savedRecord], total: 1, page: 1, has_more: false })
     const view = render(<OutfitsPage />, { wrapper })
     expect(await screen.findByText('Saved look')).toBeInTheDocument()
-    expect(api.get).toHaveBeenCalledWith('/outfits', { params: expect.objectContaining({ group: 'true' }) })
+    expect(api.get).toHaveBeenCalledWith('/outfit-records', {
+      params: { view: 'collection', page: '1', page_size: '24' },
+    })
     expect(screen.queryByRole('button', { name: 'bulkActions.select' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'filters.readyToWear' }))
-    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/outfits', {
-      params: expect.objectContaining({ group: 'true', ready_to_wear: 'true' }),
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/outfit-records', {
+      params: expect.objectContaining({ view: 'collection', ready_to_wear: 'true' }),
     }))
     nav.params = new URLSearchParams('filter=worn')
     view.rerender(<OutfitsPage />)
-    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/outfits', {
-      params: expect.objectContaining({ worn: 'true', is_lookbook: 'false' }),
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/outfit-records', {
+      params: expect.objectContaining({ view: 'all', worn: 'true', ready_to_wear: 'true' }),
     }))
-    const wornCall = vi.mocked(api.get).mock.calls.find(([, options]) => options?.params?.worn === 'true')
-    expect(wornCall?.[1]?.params).not.toHaveProperty('group')
     nav.params = new URLSearchParams()
     view.rerender(<OutfitsPage />)
     expect(screen.queryByRole('button', { name: 'bulkActions.select' })).not.toBeInTheDocument()
@@ -59,7 +64,7 @@ describe('grouped outfits', () => {
 
   it('clears bulk selection when switching from individual records to All', async () => {
     nav.params = new URLSearchParams('filter=ai')
-    vi.mocked(api.get).mockResolvedValue({ outfits: [template], total: 1, page: 1, has_more: false })
+    vi.mocked(api.get).mockResolvedValue({ outfits: [savedRecord], total: 1, page: 1, has_more: false })
     const view = render(<OutfitsPage />, { wrapper })
     fireEvent.click(await screen.findByRole('button', { name: 'bulkActions.select' }))
     expect(screen.getByRole('checkbox')).toBeInTheDocument()
@@ -77,10 +82,12 @@ describe('grouped outfits', () => {
     render(<OutfitsPage />, { wrapper })
     expect(await screen.findByText('empty.all')).toBeInTheDocument()
     expect(nav.replace).not.toHaveBeenCalled()
-    expect(api.get).toHaveBeenCalledWith('/outfits', { params: expect.objectContaining({ group: 'true' }) })
+    expect(api.get).toHaveBeenCalledWith('/outfit-records', {
+      params: expect.objectContaining({ view: 'collection' }),
+    })
   })
 
-  it('keeps calendar queries ungrouped', async () => {
+  it('keeps using the date-based calendar query when the calendar is open', async () => {
     nav.params = new URLSearchParams('view=calendar&filter=worn')
     vi.mocked(api.get).mockResolvedValue({ outfits: [], total: 0, page: 1, has_more: false })
     render(<OutfitsPage />, { wrapper })
@@ -89,18 +96,41 @@ describe('grouped outfits', () => {
     }))
     const calendarCall = vi.mocked(api.get).mock.calls.find(([, options]) => options?.params?.date_from)
     expect(calendarCall?.[1]?.params).not.toHaveProperty('group')
-    expect(api.get).toHaveBeenCalledWith('/outfits', { params: expect.objectContaining({ worn: 'true' }) })
+    expect(vi.mocked(api.get).mock.calls.map(([path]) => path)).not.toContain('/outfit-records')
   })
 
   it.each(['unknown', 'constructor'])('normalizes filter=%s to All and disables bulk actions', async (filter) => {
     nav.params = new URLSearchParams({ filter })
-    vi.mocked(api.get).mockResolvedValue({ outfits: [template], total: 1, page: 1, has_more: false })
+    vi.mocked(api.get).mockResolvedValue({ outfits: [savedRecord], total: 1, page: 1, has_more: false })
     render(<OutfitsPage />, { wrapper })
     expect(await screen.findByText('Saved look')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'filters.all' })).toHaveClass('border-primary')
     expect(screen.queryByRole('button', { name: 'bulkActions.select' })).not.toBeInTheDocument()
-    expect(api.get).toHaveBeenCalledWith('/outfits', { params: expect.objectContaining({ group: 'true' }) })
+    expect(api.get).toHaveBeenCalledWith('/outfit-records', {
+      params: expect.objectContaining({ view: 'collection' }),
+    })
     expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it('opens To rate and returns to the default list using the filter buttons', async () => {
+    vi.mocked(api.get).mockImplementation(async (path, options) => {
+      const outfits = path === '/outfit-records' && options?.params?.view === 'collection'
+        ? [savedRecord]
+        : []
+      return { outfits, total: outfits.length, page: 1, has_more: false }
+    })
+    const view = render(<OutfitsPage />, { wrapper })
+    expect(await screen.findByText('Saved look')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'filters.toRate' }))
+    expect(nav.replace).toHaveBeenCalledWith('/dashboard/outfits?filter=to-rate')
+    nav.params = new URLSearchParams('filter=to-rate')
+    view.rerender(<OutfitsPage />)
+    expect(await screen.findByText('empty.toRate')).toBeInTheDocument()
+    expect(api.get).toHaveBeenCalledWith('/outfit-records', {
+      params: expect.objectContaining({ view: 'to-rate' }),
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'filters.all' }))
+    expect(nav.replace).toHaveBeenCalledWith('/dashboard/outfits')
   })
 
   it('shows wear count and links to every hidden record without nested anchors', () => {

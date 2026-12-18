@@ -106,6 +106,7 @@
     }
   },
   "empty": {
+    "toRate": "Nessun suggerimento da valutare.",
     "ai": "Nessun suggerimento IA ancora.",
     "all": "Nessun outfit ancora. Crea il tuo primo look!",
     "myLooks": "Nessun modello lookbook ancora.",
@@ -114,6 +115,7 @@
     "worn": "Nessun outfit indossato ancora."
   },
   "filters": {
+    "toRate": "Da valutare",
     "ai": "IA",
     "all": "Tutti",
     "lookbook": "Lookbook",
