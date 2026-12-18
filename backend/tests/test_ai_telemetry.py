@@ -570,13 +570,12 @@ async def test_usage_numeric_leaves_and_metadata_bounds(telemetry, test_user):
 
 async def test_top_up_resets_feature_on_early_return(db_session, test_user):
     from app.services.recommendation_service import RecommendationService
-    from app.services.suggestion_service import SuggestionService
     from app.utils.timezone import get_user_today
+    from tests.test_day_options import seed_day_option
 
     day = get_user_today(test_user)
-    suggestions = SuggestionService(db_session)
     for _ in range(3):
-        await suggestions.record(test_user, [], "scheduled", day, None, "casual", None, None)
+        await seed_day_option(db_session, test_user, day)
     await db_session.commit()
     service = RecommendationService(db_session)
     service.telemetry_feature = "trip_suggestion"

@@ -203,7 +203,7 @@ async def seed_day_option(db, user, day):
     outfit = Outfit(
         user_id=user.id, occasion="casual", scheduled_for=day, source=OutfitSource.scheduled
     )
-    await SuggestionService(db).record(
+    return await SuggestionService(db).record(
         user, [], "scheduled", day, None, "casual", None, None, adopt_outfit=outfit
     )
 
@@ -225,6 +225,50 @@ async def test_topup_repeat_and_full_day(db_session, test_user, day_generation, 
     assert day_generation[0]["time_of_day"] == "full day"
     weather = day_generation[0]["weather_override"]
     assert (weather.window_min, weather.window_max) == (10, 22)
+
+
+async def test_topup_replaces_only_the_ineligible_open_option(
+    db_session, test_user, day_generation, forecast
+):
+    await prepare(db_session, test_user)
+    day = get_user_today(test_user)
+    service = RecommendationService(db_session)
+    suggestions = SuggestionService(db_session)
+    forecast(service, day)
+    stale_item = ClothingItem(
+        user_id=test_user.id, type="shirt", image_path="test.jpg", status=ItemStatus.ready
+    )
+    db_session.add(stale_item)
+    await db_session.flush()
+    stale = Outfit(
+        user_id=test_user.id,
+        occasion="casual",
+        scheduled_for=day,
+        source=OutfitSource.scheduled,
+        items=[OutfitItem(item_id=stale_item.id, position=0)],
+    )
+    await suggestions.record(
+        test_user,
+        [{"item_id": str(stale_item.id), "layer_type": None, "position": 0}],
+        "scheduled",
+        day,
+        None,
+        "casual",
+        None,
+        None,
+        adopt_outfit=stale,
+    )
+    await db_session.commit()
+    assert len(await service.top_up_day(test_user, day, "casual")) == 3
+    dismissed = await seed_day_option(db_session, test_user, day)
+    await suggestions.dismiss(test_user, dismissed.id, never=False, comment=None)
+    await db_session.commit()
+    assert len(await suggestions.open_for_day(test_user, day)) == 3
+    stale_item.type = "underwear"
+    await db_session.commit()
+    await service.top_up_day(test_user, day, "casual")
+    assert [call["count"] for call in day_generation] == [2, 1]
+    assert len(await suggestions.open_for_day(test_user, day)) == 4
 
 
 @pytest.mark.parametrize("offset,logged", [(-1, False), (0, True)])

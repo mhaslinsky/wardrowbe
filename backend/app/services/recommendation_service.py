@@ -358,7 +358,16 @@ class RecommendationService:
                 else 3
             )
             existing = await self._day_suggestions(user.id, day)
-            open_count = len(await SuggestionService(self.db).open_for_day(user, day))
+            eligible_by_pieces: dict[frozenset[str], int] = {}
+            for outfit in existing:
+                pieces = frozenset(str(link.item_id) for link in outfit.items)
+                eligible_by_pieces[pieces] = eligible_by_pieces.get(pieces, 0) + 1
+            open_count = 0
+            for suggestion in await SuggestionService(self.db).open_for_day(user, day):
+                pieces = frozenset(item["item_id"] for item in suggestion.proposed_items)
+                if eligible_by_pieces.get(pieces, 0):
+                    open_count += 1
+                    eligible_by_pieces[pieces] -= 1
             logged = await self.db.scalar(
                 select(UserFeedback.id)
                 .join(Outfit)
