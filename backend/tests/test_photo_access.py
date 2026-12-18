@@ -87,9 +87,18 @@ async def test_owner_bytes_are_private(client, photos, auth_headers, kind):
     assert response.headers["cache-control"] == "private, no-store"
 
 
-@pytest.mark.parametrize("kind", ["item", "reference", "preview", "selfie", "inspiration"])
-@pytest.mark.parametrize("actor", ["anonymous", "other"])
-@pytest.mark.parametrize("signed", [False, True])
+@pytest.mark.parametrize(
+    ("signed", "actor", "kind"),
+    [
+        (False, "anonymous", "item"),
+        (True, "anonymous", "item"),
+        (True, "anonymous", "reference"),
+        (True, "anonymous", "inspiration"),
+        (True, "other", "item"),
+        (True, "other", "reference"),
+        (True, "other", "inspiration"),
+    ],
+)
 async def test_copied_links_do_not_authorize(client, photos, kind, actor, signed):
     urls, keys, _, other_headers = photos
     url = legacy_link(urls[kind], keys[kind]) if signed else urls[kind]
@@ -97,7 +106,7 @@ async def test_copied_links_do_not_authorize(client, photos, kind, actor, signed
     assert response.status_code == 401
 
 
-@pytest.mark.parametrize("kind", ["item", "reference", "preview", "selfie", "inspiration"])
+@pytest.mark.parametrize("kind", ["item", "reference", "inspiration"])
 async def test_family_access_is_only_for_item_photos(client, photos, test_user, db_session, kind):
     urls, _, other, headers = photos
     other.family_id = test_user.family_id

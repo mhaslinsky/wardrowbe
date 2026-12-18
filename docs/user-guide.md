@@ -45,7 +45,7 @@ If you own several identical copies of a piece, such as three pairs of the same 
 
 Turn on **Indoor only** in **Edit item** for pieces you only wear at home, such as sweatpants or loungewear. Wherever Wardrowbe picks clothes for you, it uses them only for the **Lounge** occasion: outfit suggestions, scheduled outfits, trip plans, **What would I wear it with?** and inspiration matches. Two exceptions: a piece you pick under **Build around a specific piece (optional)** is always used, and Pairings ignore the setting. On the web, an occasion picker shows **Lounge** only when it's already your saved default, **Trips** never offers it, and Inspiration always plans for a casual occasion.
 
-The item dialog's **Used in** section lists the outfits and pairings that include the item, with their dates (or **Lookbook** for saved looks). Outfits and pairings that include a piece still on your **Considering** shelf are left out. Select one to open it, and use **Load More** when a list is long.
+The item dialog's **Used in** section lists the outfits and pairings that include the item, with their dates (or **Lookbook** for saved looks). Each outfit appears once, even if it was suggested or worn on several days. Outfits and pairings that include a piece still on your **Considering** shelf are left out. Select one to open it, and use **Load More** when a list is long.
 
 The item dialog also lets you rotate or replace photos, remove a background, choose a primary image, retry AI analysis, toggle a favorite, and delete an item. Deletion asks for confirmation and cannot be undone.
 
@@ -159,7 +159,7 @@ On a lookbook outfit page, **Rate wear on [date]** opens the most recent wear. I
 
 The selfie matches existing wardrobe items. If nothing matches, add or correct your wardrobe photos first. If you confirm the same pieces already logged today, Wardrowbe returns the existing wear and keeps its photo. To confirm different pieces, undo today's wear first.
 
-For just one piece, open it in Wardrobe and choose **Log wear**. Its item dialog shows wear history and total wears.
+For just one piece, open it in Wardrobe and choose **Log wear**. Its item dialog shows wear history and total wears. Each wear lists the pieces you actually wore that day, even if the outfit changed later.
 
 ### Keep a photo with an outfit
 

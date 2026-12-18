@@ -18,6 +18,8 @@ from app.models.item import (
     TaggingStatus,
     WashHistory,
 )
+from app.models.outfit import Outfit
+from app.models.outfit_record import OutfitWear
 from app.models.preference import UserPreference
 from app.schemas.item import USER_TAG_KEYS, ItemCreate, ItemFilter, ItemUpdate
 from app.utils.tag_validation import normalize_tag_edits
@@ -28,6 +30,14 @@ from app.utils.washing import (
     wash_interval,
 )
 from app.workers.queues import IMAGE_PROCESSING_KINDS
+
+
+@dataclass
+class ItemWearEntry:
+    history: ItemHistory
+    wear: OutfitWear | None
+    outfit: Outfit | None
+    worn_items: list[ClothingItem]
 
 
 def status_unless_archived(status: ItemStatus):
@@ -851,18 +861,54 @@ class ItemService:
         )
         return list(result.scalars().all())
 
-    async def get_wear_history(
-        self,
-        item_id: UUID,
-        limit: int = 10,
-    ) -> list[ItemHistory]:
-        result = await self.db.execute(
-            select(ItemHistory)
-            .where(ItemHistory.item_id == item_id)
-            .order_by(ItemHistory.worn_at.desc())
-            .limit(limit)
-        )
-        return list(result.scalars().all())
+    async def get_wear_history(self, item_id: UUID, limit: int = 10) -> list[ItemWearEntry]:
+        """Return the item's newest wears, each with its outfit record and the exact items worn.
+
+        A wear row links item records to the outfit record; an item record with no wear (an item
+        logged on its own) has no outfit.
+        """
+        rows = (
+            await self.db.execute(
+                select(ItemHistory, OutfitWear, Outfit)
+                .outerjoin(OutfitWear, OutfitWear.id == ItemHistory.outfit_wear_id)
+                .outerjoin(Outfit, Outfit.id == OutfitWear.outfit_id)
+                .where(ItemHistory.item_id == item_id)
+                .order_by(ItemHistory.worn_at.desc(), ItemHistory.created_at.desc(), ItemHistory.id)
+                .limit(limit)
+                .options(selectinload(Outfit.items))
+            )
+        ).all()
+        wear_ids = [wear.id for _, wear, _ in rows if wear is not None]
+        worn_by_wear: dict[UUID, list[ClothingItem]] = {}
+        for wear_id, worn_item in await self.db.execute(
+            select(ItemHistory.outfit_wear_id, ClothingItem)
+            .join(ClothingItem, ClothingItem.id == ItemHistory.item_id)
+            .where(ItemHistory.outfit_wear_id.in_(wear_ids))
+        ):
+            worn_by_wear.setdefault(wear_id, []).append(worn_item)
+
+        entries = []
+        for history, wear, outfit in rows:
+            worn_items: list[ClothingItem] = []
+            if wear is not None and outfit is not None:
+                positions = {link.item_id: link.position for link in outfit.items}
+                worn_items = sorted(
+                    worn_by_wear.get(wear.id, []),
+                    key=lambda worn: (
+                        positions.get(worn.id, len(positions)),
+                        worn.type,
+                        str(worn.id),
+                    ),
+                )
+            entries.append(
+                ItemWearEntry(
+                    history=history,
+                    wear=wear if outfit is not None else None,
+                    outfit=outfit,
+                    worn_items=worn_items,
+                )
+            )
+        return entries
 
     async def get_wear_stats(self, item: ClothingItem, user_today: date) -> dict:
         # Days since last worn

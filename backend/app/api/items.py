@@ -31,14 +31,12 @@ from app.database import DbSession
 from app.models.considering import ItemPurchase, owned_item
 from app.models.item import (
     ClothingItem,
-    ItemHistory,
     ItemImage,
     ItemStatus,
     ProcessingKind,
     TaggedBy,
     TaggingStatus,
 )
-from app.models.outfit import Outfit, OutfitItem
 from app.models.user import User
 from app.schemas.item import (
     USER_TAG_KEYS,
@@ -1564,40 +1562,28 @@ async def get_item_history(
             detail="Item not found",
         )
 
-    # Eagerly load outfit and its items for context
-    result = await db.execute(
-        select(ItemHistory)
-        .where(ItemHistory.item_id == item_id)
-        .options(
-            selectinload(ItemHistory.outfit)
-            .selectinload(Outfit.items)
-            .selectinload(OutfitItem.item)
-        )
-        .order_by(ItemHistory.worn_at.desc())
-        .limit(limit)
-    )
-    history = list(result.scalars().all())
-
     entries = []
-    for h in history:
-        entry = {
-            "id": str(h.id),
-            "worn_at": h.worn_at.isoformat(),
-            "occasion": h.occasion,
-            "notes": h.notes,
+    for wear_entry in await item_service.get_wear_history(item_id, limit):
+        history = wear_entry.history
+        entry: dict[str, Any] = {
+            "id": str(history.id),
+            "worn_at": history.worn_at.isoformat(),
+            "occasion": history.occasion,
+            "notes": history.notes,
         }
-        if h.outfit:
+        if wear_entry.wear is not None and wear_entry.outfit is not None:
+            entry["wear_id"] = str(wear_entry.wear.id)
             entry["outfit"] = {
-                "id": str(h.outfit.id),
-                "occasion": h.outfit.occasion,
+                "id": str(wear_entry.outfit.id),
+                "occasion": wear_entry.outfit.occasion,
                 "items": [
                     {
-                        "id": str(oi.item.id),
-                        "type": oi.item.type,
-                        "name": oi.item.name,
-                        "thumbnail_url": optional_image_url(oi.item.thumbnail_path),
+                        "id": str(worn.id),
+                        "type": worn.type,
+                        "name": worn.name,
+                        "thumbnail_url": optional_image_url(worn.thumbnail_path),
                     }
-                    for oi in sorted(h.outfit.items, key=lambda x: x.position)
+                    for worn in wear_entry.worn_items
                 ],
             }
         entries.append(entry)
