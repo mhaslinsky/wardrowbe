@@ -303,7 +303,7 @@ async def test_photo_remove_refreshes_cached_row(db_session, preview_setup, sess
         await writer.commit()
     service = OutfitPhotoService(db_session)
     assert await service.owned(stale.id, preview_setup["user"]) is stale
-    service.clear(stale)
+    await service.clear(stale)
     await db_session.commit()
     assert list(preview_setup["folder"].glob("*.jpg")) == []
 

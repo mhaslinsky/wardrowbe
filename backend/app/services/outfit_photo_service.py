@@ -3,10 +3,12 @@ import logging
 from pathlib import Path
 
 from fastapi import HTTPException, UploadFile
-from sqlalchemy import select
+from sqlalchemy import case, or_, select
 
 from app.config import get_settings
 from app.models.outfit import Outfit
+from app.models.outfit_record import OutfitPhoto, OutfitWear
+from app.models.preview import preview_file_paths
 from app.services.image_service import ALLOWED_EXTENSIONS
 from app.services.preview_service import PreviewService, delete_preview_files, store_photo, urls
 from app.utils.uploads import UploadTooLargeError, read_upload_within_limit
@@ -74,22 +76,83 @@ class OutfitPhotoService:
         )
         return photo_fields(outfit, preview.paths if preview else None)
 
-    def clear(self, outfit):
+    def _card_match(self, outfit):
+        """Rows owned by the outfit, plus the row its legacy card photo mirrors."""
+        owned = OutfitPhoto.outfit_id == outfit.id
+        if not outfit.selfie_paths:
+            return owned, None
+        mirrored = OutfitPhoto.paths == outfit.selfie_paths
+        return or_(owned, mirrored), mirrored
+
+    async def card_photo(self, outfit):
+        """The photo shown beside the outfit: its mirrored card photo, else its newest photo."""
+        match, mirrored = self._card_match(outfit)
+        query = select(OutfitPhoto).where(OutfitPhoto.user_id == outfit.user_id, match)
+        if mirrored is not None:
+            query = query.order_by(case((mirrored, 0), else_=1))
+        return await self.db.scalar(
+            query.order_by(OutfitPhoto.created_at.desc(), OutfitPhoto.id.desc()).limit(1)
+        )
+
+    async def wear_on(self, user_id, local_date):
+        return await self.db.scalar(
+            select(OutfitWear).where(
+                OutfitWear.user_id == user_id, OutfitWear.local_date == local_date
+            )
+        )
+
+    def _forget(self, photos):
+        cleanup = self.db.sync_session.info.setdefault("preview_cleanup", {})
+        for photo in photos:
+            cleanup.update({path: path for path in preview_file_paths(photo.paths)})
+
+    async def _delete(self, query):
+        photos = list(await self.db.scalars(query.with_for_update()))
+        for photo in photos:
+            await self.db.delete(photo)
+        self._forget(photos)
+        return photos
+
+    async def clear(self, outfit):
+        """Delete the outfit's card photo row and file, leaving its other photos."""
         if outfit.selfie_paths:
+            await self._delete(
+                select(OutfitPhoto).where(
+                    OutfitPhoto.user_id == outfit.user_id,
+                    OutfitPhoto.paths == outfit.selfie_paths,
+                )
+            )
             self.db.sync_session.info.setdefault("preview_cleanup", {}).update(
-                {path: path for path in outfit.selfie_paths.values()}
+                {path: path for path in preview_file_paths(outfit.selfie_paths)}
             )
         outfit.selfie_paths = None
 
-    async def save(self, outfit, data, filename):
+    async def delete_for_outfit(self, outfit):
+        """Delete every photo row of an outfit being deleted; files go after commit."""
+        await self._delete(select(OutfitPhoto).where(OutfitPhoto.outfit_id == outfit.id))
+        await self.clear(outfit)
+
+    async def save(self, outfit, data, filename, *, wear=None):
+        """Store a photo for the outfit, or for a wear when given, and make it the card photo."""
         pending = asyncio.create_task(
             asyncio.to_thread(store_photo, outfit.user_id, data, filename)
         )
         paths = {}
         try:
             paths = await asyncio.shield(pending)
-            self.clear(outfit)
+            await self.clear(outfit)
+            self.db.add(
+                OutfitPhoto(
+                    outfit_id=wear.outfit_id if wear is not None else outfit.id,
+                    user_id=outfit.user_id,
+                    wear_id=wear.id if wear is not None else None,
+                    paths=paths,
+                )
+            )
+            # The legacy card reads selfie_paths until the frontend moves (3.24) and 4.15
+            # drops the column.
             outfit.selfie_paths = paths
+            await self.db.flush()
             return paths
         except BaseException:
             await self.db.rollback()

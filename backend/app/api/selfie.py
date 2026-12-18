@@ -166,7 +166,11 @@ async def _confirm_outfit(
         if photo is not None and created:
             from app.services.outfit_photo_service import OutfitPhotoService
 
-            new_paths = await OutfitPhotoService(db).save(outfit, *photo)
+            service = OutfitPhotoService(db)
+            wear = await service.wear_on(current_user.id, outfit.scheduled_for)
+            if wear is None:
+                raise RuntimeError("The confirmed selfie has no wear")
+            new_paths = await service.save(outfit, *photo, wear=wear)
         response = await outfit_response(db, outfit, viewer_id=current_user.id)
         outfit_id, user_id, occasion = outfit.id, current_user.id, outfit.occasion
         await db.commit()

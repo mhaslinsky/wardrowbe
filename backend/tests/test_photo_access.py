@@ -9,6 +9,7 @@ from app.api.auth import create_access_token
 from app.config import get_settings
 from app.models.family import Family
 from app.models.outfit import Outfit
+from app.models.outfit_record import OutfitPhoto
 from app.models.preview import OutfitPreview, PreviewPhoto
 from app.models.user import User
 from app.services.image_service import ImageService
@@ -39,6 +40,7 @@ async def photos(db_session, test_user, auth_headers, monkeypatch, tmp_path):
     await db_session.flush()
     db_session.add_all(
         [
+            OutfitPhoto(outfit_id=outfit.id, user_id=test_user.id, paths=paths["selfie"]),
             PreviewPhoto(user_id=test_user.id, paths={"front": paths["reference"]}),
             OutfitPreview(outfit_id=outfit.id, user_id=test_user.id, paths=paths["preview"]),
         ]

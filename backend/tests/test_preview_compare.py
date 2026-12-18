@@ -134,8 +134,10 @@ async def test_comparison_releases_transaction_and_rechecks(
                     record.created_at += timedelta(seconds=1)
                     await second.commit()
                 else:
+                    from app.services.outfit_photo_service import OutfitPhotoService
+
                     outfit = await second.get(Outfit, comparison_setup["outfit"])
-                    outfit.selfie_paths = {}
+                    await OutfitPhotoService(second).clear(outfit)
                     await second.commit()
             finally:
                 release.set()
