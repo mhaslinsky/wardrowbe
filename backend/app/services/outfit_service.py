@@ -57,8 +57,8 @@ async def outfits_using_item(db: AsyncSession, user_id: UUID, item_id: UUID) -> 
     """Match the user's outfits and pairings that include the item, each outfit once.
 
     A row without an identity key (a dated suggestion or worn copy, or a lookbook outfit)
-    stands for the outfit record whose key its pieces produce, when that record exists.
-    Pairings stay as they are until they become outfit records.
+    stands for the outfit record whose key its pieces produce, when that record exists and
+    also holds the item. Pairings are never remapped or remapped onto.
     """
     candidates = (
         await db.execute(
@@ -93,7 +93,12 @@ async def outfits_using_item(db: AsyncSession, user_id: UUID, item_id: UUID) -> 
     record_by_key: dict[str, UUID] = {}
     for record_id, identity_key in await db.execute(
         select(Outfit.id, Outfit.identity_key)
-        .where(Outfit.user_id == user_id, Outfit.identity_key.in_(set(keys.values())))
+        .where(
+            Outfit.user_id == user_id,
+            Outfit.identity_key.in_(set(keys.values())),
+            outfit_holds_item(item_id),
+            ~PAIRING_SOURCE_CLAUSE,
+        )
         .order_by(Outfit.created_at.desc(), Outfit.id.desc())
     ):
         record_by_key[identity_key] = record_id

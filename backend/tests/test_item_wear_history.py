@@ -177,3 +177,54 @@ async def test_item_worn_on_its_own_shows_a_wear_without_an_outfit(
     (entry,) = await item_history(client, auth_headers, items["t-shirt"])
     assert entry["worn_at"] == today.isoformat()
     assert "outfit" not in entry
+
+
+async def dated_row(db, user, items, day):
+    row = Outfit(
+        user_id=user.id,
+        occasion="casual",
+        scheduled_for=day,
+        source=OutfitSource.on_demand,
+        status=OutfitStatus.pending,
+        items=[
+            OutfitItem(item_id=item.id, position=position) for position, item in enumerate(items)
+        ],
+    )
+    db.add(row)
+    await db.commit()
+    return row
+
+
+async def test_row_with_a_ride_along_piece_its_record_lacks_is_listed_as_itself(
+    client, db_session, test_user, auth_headers
+):
+    items = await wardrobe(db_session, test_user.id, "t-shirt", "jeans", "sneakers", "socks")
+    core = [items["t-shirt"], items["jeans"], items["sneakers"]]
+    today = get_user_today(test_user)
+    suggestion = await suggest_as_recommendations_do(
+        db_session, test_user, core, today - timedelta(days=1)
+    )
+    with_socks = await dated_row(db_session, test_user, [*core, items["socks"]], today)
+
+    listed = await item_outfits(client, auth_headers, items["socks"])
+    assert [outfit["id"] for outfit in listed["outfits"]] == [str(with_socks.id)]
+    assert str(suggestion.outfit_id) not in {outfit["id"] for outfit in listed["outfits"]}
+
+
+async def test_row_sharing_a_worn_pairings_pieces_stays_in_the_outfits_list(
+    client, db_session, test_user, auth_headers
+):
+    items = await wardrobe(db_session, test_user.id, "t-shirt", "jeans")
+    pieces = list(items.values())
+    today = get_user_today(test_user)
+    pairing = await source(
+        db_session, test_user, [item.id for item in pieces], day=today, kind="pairing"
+    )
+    await db_session.commit()
+    await wore(client, auth_headers, pairing.id, today, pieces)
+    await db_session.refresh(pairing)
+    assert pairing.identity_key is not None
+    row = await dated_row(db_session, test_user, pieces, today - timedelta(days=1))
+
+    listed = await item_outfits(client, auth_headers, items["t-shirt"])
+    assert [outfit["id"] for outfit in listed["outfits"]] == [str(row.id)]
