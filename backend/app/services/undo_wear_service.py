@@ -1,13 +1,15 @@
+from datetime import UTC, date, datetime
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import delete, select
+from sqlalchemy import and_, delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.models.item import ClothingItem, ItemHistory, WashHistory
 from app.models.learning import OutfitPerformance
-from app.models.outfit import Outfit, OutfitStatus
-from app.models.outfit_record import OutfitWear
+from app.models.outfit import Outfit, OutfitItem, OutfitStatus, UserFeedback
+from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.models.preference import UserPreference
 from app.models.user import User
 from app.services.wear_service import WearService
@@ -133,14 +135,25 @@ class UndoWearService:
             await self.db.delete(history)
         if wear_ids:
             await self.db.flush()
-            await self.db.execute(
-                delete(OutfitWear).where(
-                    OutfitWear.id.in_(wear_ids),
-                    ~select(ItemHistory.id)
-                    .where(ItemHistory.outfit_wear_id == OutfitWear.id)
-                    .exists(),
+            deleted = (
+                await self.db.execute(
+                    delete(OutfitWear)
+                    .where(
+                        OutfitWear.id.in_(wear_ids),
+                        OutfitWear.user_id == user.id,
+                        ~select(ItemHistory.id)
+                        .where(ItemHistory.outfit_wear_id == OutfitWear.id)
+                        .exists(),
+                    )
+                    .returning(OutfitWear.id, OutfitWear.suggestion_id, OutfitWear.local_date)
                 )
-            )
+            ).all()
+            if deleted:
+                await self._restore_suggestions(
+                    outfit,
+                    {row.suggestion_id for row in deleted if row.suggestion_id is not None},
+                    {row.local_date for row in deleted},
+                )
         outfit.status = OutfitStatus.skipped
         for field in (
             "accepted",
@@ -148,7 +161,6 @@ class UndoWearService:
             "actually_worn",
             "wore_instead_items",
             "modification_notes",
-            "rating",
             "comfort_rating",
             "style_rating",
         ):
@@ -158,4 +170,63 @@ class UndoWearService:
             delete(OutfitPerformance).where(OutfitPerformance.outfit_id == outfit.id)
         )
         await self.db.flush()
+        if wear_ids and deleted:
+            await self.db.scalar(
+                select(Outfit)
+                .where(Outfit.id == outfit.id)
+                .options(
+                    selectinload(Outfit.items).selectinload(OutfitItem.item),
+                    selectinload(Outfit.feedback),
+                    selectinload(Outfit.wears),
+                    selectinload(Outfit.photos),
+                )
+                .execution_options(populate_existing=True)
+            )
         return outfit
+
+    async def _restore_suggestions(
+        self, outfit: Outfit, suggestion_ids: set[UUID], dates: set[date]
+    ) -> None:
+        # Imported history can leave another wear in either representation.
+        another_legacy_wear = (
+            select(Outfit.id)
+            .join(Outfit.feedback)
+            .where(
+                Outfit.id != outfit.id,
+                Outfit.user_id == outfit.user_id,
+                UserFeedback.worn_at == OutfitSuggestion.suggested_for,
+            )
+            .exists()
+        )
+        another_day_wear = (
+            select(OutfitWear.id)
+            .where(
+                OutfitWear.user_id == outfit.user_id,
+                OutfitWear.local_date == OutfitSuggestion.suggested_for,
+            )
+            .exists()
+        )
+        linked_wear = (
+            select(OutfitWear.id).where(OutfitWear.suggestion_id == OutfitSuggestion.id).exists()
+        )
+        await self.db.execute(
+            update(OutfitSuggestion)
+            .where(
+                OutfitSuggestion.user_id == outfit.user_id,
+                or_(
+                    and_(
+                        OutfitSuggestion.id.in_(suggestion_ids),
+                        OutfitSuggestion.status == "worn",
+                        ~linked_wear,
+                    ),
+                    and_(
+                        OutfitSuggestion.suggested_for.in_(dates),
+                        OutfitSuggestion.status == "skipped",
+                        ~another_day_wear,
+                        ~another_legacy_wear,
+                    ),
+                ),
+            )
+            .values(status="suggested", responded_at=None, updated_at=datetime.now(UTC))
+            .execution_options(synchronize_session="fetch")
+        )
