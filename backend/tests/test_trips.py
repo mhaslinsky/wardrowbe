@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.trips import TripRequest, TripResponse
 from app.models.outfit import Outfit, TimeOfDay
+from app.models.outfit_record import OutfitSuggestion
 from app.models.trip import Trip
 from app.services.trip_service import TripService, TripWeather, packing_list, reuse_limit
 from app.services.weather_service import WeatherService, WeatherServiceError
@@ -337,8 +338,60 @@ async def test_four_day_api_plan_and_calendar(client, db_session, test_user, aut
     )
     assert calendar.status_code == 200, calendar.text
     assert {entry["id"] for entry in calendar.json()["outfits"]} == {
-        entry["outfit_id"] for entry in trip["days"]
+        entry["legacy_outfit_id"] for entry in trip["days"]
     }
+    suggestions = list(
+        await db_session.scalars(
+            select(OutfitSuggestion)
+            .where(OutfitSuggestion.user_id == test_user.id)
+            .order_by(OutfitSuggestion.suggested_for)
+        )
+    )
+    assert len(suggestions) == 4
+    for index, (suggestion, day, top_id) in enumerate(
+        zip(suggestions, trip["days"], top_ids, strict=True)
+    ):
+        assert str(suggestion.id) == day["suggestion_id"]
+        assert str(suggestion.outfit_id) == day["outfit_id"]
+        assert day["outfit_id"] != day["legacy_outfit_id"]
+        assert suggestion.suggested_for.isoformat() == day["date"]
+        assert suggestion.origin == "on_demand"
+        assert suggestion.occasion == ("casual", "work")[index % 2]
+        assert suggestion.weather_data == weather.to_dict()
+        assert {item["item_id"] for item in suggestion.proposed_items} == {
+            str(top_id),
+            str(jeans_id),
+            str(jacket_id),
+        }
+
+
+async def test_two_trip_days_with_the_same_pieces_share_one_outfit(
+    client, db_session, test_user, auth_headers
+):
+    await seed_trip_wardrobe(db_session, test_user)
+    weather = TripWeather.climate_normal(date(2030, 10, 24), capture()["climate"]["daily"])
+    with (
+        patch.object(TripWeather, "for_dates", AsyncMock(return_value=[(weather, "forecast")] * 2)),
+        patch(
+            "app.services.recommendation_service.AIService.generate_text",
+            AsyncMock(side_effect=ai_reply),
+        ),
+        patch("app.services.trip_service.reuse_limit", return_value=2),
+    ):
+        response = await client.post(
+            "/api/v1/trips", headers=auth_headers, json=request(2).model_dump(mode="json")
+        )
+    assert response.status_code == 201, response.text
+    first, second = response.json()["days"]
+    assert first["outfit_id"] == second["outfit_id"]
+    assert first["suggestion_id"] != second["suggestion_id"]
+    assert first["legacy_outfit_id"] != second["legacy_outfit_id"]
+    (record,) = list(
+        await db_session.scalars(
+            select(Outfit).where(Outfit.user_id == test_user.id, Outfit.identity_key.is_not(None))
+        )
+    )
+    assert str(record.id) == first["outfit_id"]
 
 
 def request(days=1):
@@ -761,12 +814,12 @@ async def test_concurrent_overlapping_plans_commit_one_trip(
                 release.set()
                 await asyncio.gather(*tasks, return_exceptions=True)
     assert sorted(response.status_code for response in responses) == [201, 409]
-    for model in (Trip, Outfit):
+    for model, expected_count in ((Trip, 1), (Outfit, 2), (OutfitSuggestion, 1)):
         assert (
             await db_session.scalar(
                 select(func.count()).select_from(model).where(model.user_id == user_id)
             )
-            == 1
+            == expected_count
         )
 
 
