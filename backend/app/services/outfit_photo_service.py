@@ -106,30 +106,51 @@ class OutfitPhotoService:
         for photo in photos:
             cleanup.update({path: path for path in preview_file_paths(photo.paths)})
 
-    async def _delete(self, query):
-        photos = list(await self.db.scalars(query.with_for_update()))
-        for photo in photos:
-            await self.db.delete(photo)
-        self._forget(photos)
-        return photos
+    async def _mirroring(self, outfit, paths):
+        return await self.db.scalar(
+            select(Outfit.id)
+            .where(
+                Outfit.user_id == outfit.user_id,
+                Outfit.id != outfit.id,
+                Outfit.selfie_paths == paths,
+            )
+            .limit(1)
+        )
+
+    async def _delete(self, outfit, query):
+        """Delete rows and files; a row another outfit's card still shows moves to that outfit."""
+        removed = []
+        for photo in list(await self.db.scalars(query.with_for_update())):
+            holder = await self._mirroring(outfit, photo.paths)
+            if holder is None:
+                await self.db.delete(photo)
+                removed.append(photo)
+            else:
+                photo.outfit_id, photo.wear_id = holder, None
+        self._forget(removed)
+        return removed
 
     async def clear(self, outfit):
         """Delete the outfit's card photo row and file, leaving its other photos."""
+        removed = []
         if outfit.selfie_paths:
-            await self._delete(
+            removed = await self._delete(
+                outfit,
                 select(OutfitPhoto).where(
                     OutfitPhoto.user_id == outfit.user_id,
                     OutfitPhoto.paths == outfit.selfie_paths,
+                ),
+            )
+            if await self._mirroring(outfit, outfit.selfie_paths) is None:
+                self.db.sync_session.info.setdefault("preview_cleanup", {}).update(
+                    {path: path for path in preview_file_paths(outfit.selfie_paths)}
                 )
-            )
-            self.db.sync_session.info.setdefault("preview_cleanup", {}).update(
-                {path: path for path in preview_file_paths(outfit.selfie_paths)}
-            )
         outfit.selfie_paths = None
+        return removed
 
     async def delete_for_outfit(self, outfit):
         """Delete every photo row of an outfit being deleted; files go after commit."""
-        await self._delete(select(OutfitPhoto).where(OutfitPhoto.outfit_id == outfit.id))
+        await self._delete(outfit, select(OutfitPhoto).where(OutfitPhoto.outfit_id == outfit.id))
         await self.clear(outfit)
 
     async def save(self, outfit, data, filename, *, wear=None):

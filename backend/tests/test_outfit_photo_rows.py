@@ -1,4 +1,5 @@
 import json
+from datetime import timedelta
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -11,6 +12,7 @@ from app.models.outfit_record import OutfitPhoto, OutfitWear
 from app.services.image_service import ImageService
 from app.services.photo_redraw_service import PhotoRedrawService
 from app.services.preview_service import jpeg, store_photo
+from app.utils.timezone import get_user_today
 from tests.photo_helpers import backend_url
 from tests.test_image_undo_replace import _jpeg_bytes
 from tests.test_outfit_photos import endpoint, photo
@@ -164,3 +166,33 @@ async def test_deleting_an_unworn_outfit_removes_its_photos(
     assert deleted.status_code == 204, deleted.text
     assert await photo_rows(db_session, user_id) == []
     assert not on_disk(extra) and not on_disk(card)
+
+
+async def test_deleting_a_keyed_outfit_keeps_a_photo_another_outfit_shows(
+    confirm_client, db_session, test_user
+):
+    ids = await _items(db_session, test_user.id)
+    yesterday = get_user_today(test_user) - timedelta(days=1)
+    with patch("app.services.selfie_confirm_service.get_user_today", return_value=yesterday):
+        keyed = await confirm_client.post(
+            "/api/v1/selfie/confirm", json={"request_id": str(uuid4()), "item_ids": ids}
+        )
+    assert keyed.status_code == 200, keyed.text
+    data = {"request_id": str(uuid4()), "item_ids": json.dumps(ids)}
+    dated = await confirm_client.post("/api/v1/selfie/confirm-photo", data=data, files=photo())
+    assert dated.status_code == 200, dated.text
+    keyed_id, dated_id = keyed.json()["id"], dated.json()["id"]
+    (row,) = await photo_rows(db_session, test_user.id)
+    assert str(row.outfit_id) == keyed_id
+    for outfit_id in (dated_id, keyed_id):
+        undo = await confirm_client.post(f"/api/v1/outfits/{outfit_id}/undo-wear", json={})
+        assert undo.status_code == 200, undo.text
+    deleted = await confirm_client.delete(f"/api/v1/outfits/{keyed_id}")
+    assert deleted.status_code == 204, deleted.text
+    (row,) = await photo_rows(db_session, test_user.id)
+    assert (str(row.outfit_id), row.wear_id) == (dated_id, None)
+    assert on_disk(row.paths)
+    card = await confirm_client.get(f"/api/v1/outfits/{dated_id}")
+    served = await confirm_client.get(backend_url(card.json()["selfie_photo"]["image_url"]))
+    assert served.status_code == 200
+
