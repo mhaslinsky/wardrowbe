@@ -63,6 +63,7 @@ export const queryKeys = {
 
   outfits: {
     all: OUTFITS,
+    wearHistory: () => [...OUTFITS, 'wear-history'] as const,
     list: (filters: OutfitFilters, page: number, pageSize: number) =>
       [...OUTFITS, filters, page, pageSize] as const,
     infinite: (filters: OutfitFilters, pageSize: number) =>

@@ -1,5 +1,9 @@
 {
   "card": {
+    "outfitFallback": "Outfit",
+    "ratingError": "Could not save rating",
+    "undoError": "Could not undo wear",
+    "clearRating": "Clear rating",
     "accept": "Accepter",
     "acceptFailed": "Échec de l'acceptation de la tenue",
     "didntWearThis": "Pas porté celle-ci",
@@ -17,9 +21,9 @@
     "outfitPicture": "Photo de la tenue"
   },
   "empty": {
-    "description": "Votre historique de recommandations de tenues apparaîtra ici une fois que vous commencerez à recevoir des suggestions.",
+    "description": "Your logged wears will appear here.",
     "getFirstSuggestion": "Obtenir votre première suggestion",
-    "title": "Aucun historique de recommandations"
+    "title": "No logged wears"
   },
   "filters": {
     "allOccasions": "Toutes les occasions",

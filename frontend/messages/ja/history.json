@@ -1,5 +1,9 @@
 {
   "card": {
+    "outfitFallback": "Outfit",
+    "ratingError": "Could not save rating",
+    "undoError": "Could not undo wear",
+    "clearRating": "Clear rating",
     "accept": "承認",
     "acceptFailed": "コーデの承認に失敗しました",
     "didntWearThis": "着なかった",
@@ -17,9 +21,9 @@
     "outfitPicture": "コーディネートの画像"
   },
   "empty": {
-    "description": "コーデの提案を受け始めると、ここに推薦履歴が表示されます。",
+    "description": "Your logged wears will appear here.",
     "getFirstSuggestion": "最初の提案を取得",
-    "title": "推薦履歴なし"
+    "title": "No logged wears"
   },
   "filters": {
     "allOccasions": "すべてのシーン",

@@ -7,25 +7,25 @@ import type { Outfit } from '@/lib/hooks/use-outfits'
 
 const intl = vi.hoisted(() => ({ locale: 'en' }))
 
-// The global stub in tests/setup.ts drops message params, so the date passed to
-// t() would be invisible; this one echoes them back.
 vi.mock('next-intl', () => ({
   useLocale: () => intl.locale,
   useTranslations: () =>
-    Object.assign(
-      (key: string, params?: Record<string, unknown>) =>
-        params && 'date' in params ? `${key}: ${params.date}` : key,
-      { has: () => false },
-    ),
+    Object.assign((key: string) => key, { has: () => false }),
 }))
 
 const calendarOutfits = vi.hoisted(() => ({
   outfits: [{ id: 'o1', scheduled_for: '2026-10-02', source: 'scheduled', occasion: 'casual' }],
 }))
 
-vi.mock('@/lib/hooks/use-outfits', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/hooks/use-outfits')>()),
-  useCalendarOutfits: () => ({ data: calendarOutfits, isLoading: false, isError: false }),
+vi.mock('@/lib/hooks/use-history', () => ({
+  useHistory: () => ({
+    data: [{
+      outfit: { id: 'outfit-one', name: 'Look', rating: null },
+      wear: { id: 'wear-one', local_date: '2026-10-05', photos: [], items: [] },
+    }],
+  }),
+  useRateHistoryOutfit: () => ({ isPending: false }),
+  useUndoHistoryWear: () => ({ isPending: false }),
 }))
 
 vi.mock('@/lib/hooks/use-user', () => ({
@@ -35,22 +35,19 @@ vi.mock('@/lib/hooks/use-user', () => ({
 const CASES = [
   {
     locale: 'en',
-    heading: 'Monday, October 5',
-    emptyDate: 'noOutfitsForDate: October 5, 2026',
+    wearDate: 'Monday, October 5, 2026',
     month: 'October 2026',
     relative: 'in 3 days',
   },
   {
     locale: 'de',
-    heading: 'Montag, 5. Oktober',
-    emptyDate: 'noOutfitsForDate: 5. Oktober 2026',
+    wearDate: 'Montag, 5. Oktober 2026',
     month: 'Oktober 2026',
     relative: 'in 3 Tagen',
   },
   {
     locale: 'ja',
-    heading: '10月5日月曜日',
-    emptyDate: 'noOutfitsForDate: 2026年10月5日',
+    wearDate: '2026年10月5日月曜日',
     month: '2026年10月',
     relative: '3 日後',
   },
@@ -68,15 +65,14 @@ afterEach(() => {
   intl.locale = 'en'
 })
 
-describe.each(CASES)('date displays under $locale', ({ locale, heading, emptyDate, month, relative }) => {
+describe.each(CASES)('date displays under $locale', ({ locale, wearDate, month, relative }) => {
   beforeEach(() => {
     intl.locale = locale
   })
 
-  it('renders the history day heading and empty-day date on the app locale', () => {
+  it('renders the history wear date in the app locale', () => {
     render(<HistoryPage />)
-    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe(heading)
-    expect(screen.getByText(emptyDate)).toBeInTheDocument()
+    expect(screen.getByText(wearDate)).toHaveAttribute('datetime', '2026-10-05')
   })
 
   it('renders the calendar month header on the app locale', () => {

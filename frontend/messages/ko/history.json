@@ -1,5 +1,9 @@
 {
   "card": {
+    "outfitFallback": "Outfit",
+    "ratingError": "Could not save rating",
+    "undoError": "Could not undo wear",
+    "clearRating": "Clear rating",
     "accept": "수락",
     "acceptFailed": "코디 수락 실패",
     "didntWearThis": "이 코디를 입지 않았어요",
@@ -17,9 +21,9 @@
     "outfitPicture": "코디 사진"
   },
   "empty": {
-    "description": "코디 추천을 받기 시작하면 여기에 기록이 표시돼요.",
+    "description": "Your logged wears will appear here.",
     "getFirstSuggestion": "첫 추천 받기",
-    "title": "추천 기록이 없어요"
+    "title": "No logged wears"
   },
   "filters": {
     "allOccasions": "전체 상황",
