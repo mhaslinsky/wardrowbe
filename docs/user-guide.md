@@ -151,7 +151,7 @@ Choose **I wore this** to log the selected outfit, or **Swap a piece** to replac
 
 On a suggestion, **I wore this** logs the wear for the selected day in one step. The logged outfit appears under **Worn**. When you swap a piece that counts toward the outfit, the resulting outfit opens after logging. Swapping a piece that rides along, such as socks by default, updates the wear and keeps the same outfit. To rate a logged wear from its outfit page, choose **Rate**, or **Update** to change an existing rating. Set **Overall Rating**, add optional notes, and choose **Submit**. For unworn outfits, choose **Add note** on the outfit page.
 
-Every outfit card in **Outfits** and the daily view has **Rate**, whether or not you wore the outfit. Select a star to save the outfit's rating without leaving the page; the card then shows the stars. Choose **Change rating** to pick a different star, or **Clear rating** to remove it.
+Every outfit card in **Outfits** and the daily view has **Rate**, whether or not you wore the outfit. Select a star to save the outfit's rating without leaving the page; the card then shows the stars. In **To rate**, a rated outfit leaves the list instead. Choose **Change rating** to pick a different star, or **Clear rating** to remove it.
 
 On a lookbook outfit page, **Rate wear on [date]** opens the most recent wear. If you already rated it, choose **Update rating for [date]**. To rate a different wear, open it from the list of wears on the lookbook page.
 
