@@ -776,6 +776,7 @@ async def test_inspiration_caller_is_attributed(telemetry, db_session, test_user
     )
     assert suggestion.ai_call_id == recorded[0].id
     assert "_ai_call_id" not in (outfit.ai_raw_response or {})
+    assert "_ai_call_id" not in outfit.source_payload
 
 
 async def test_photo_redraw_caller_records_assessment_and_generation(

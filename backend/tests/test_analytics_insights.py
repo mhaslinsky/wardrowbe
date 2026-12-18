@@ -1,4 +1,4 @@
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -6,7 +6,7 @@ from httpx import AsyncClient
 
 from app.api.analytics import Insight, composition_insights, insight_text_en
 from app.models.item import ClothingItem, ItemStatus
-from app.models.outfit import Outfit, OutfitStatus, UserFeedback
+from app.models.outfit import Outfit, OutfitSource, OutfitStatus, UserFeedback
 from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.utils.clothing import count_composition
 
@@ -272,8 +272,9 @@ async def test_worn_as_suggested_share_uses_suggestion_statuses(
 
 async def test_merged_outfit_appears_once(client, db_session, test_user, auth_headers):
     survivor = add_outfit(db_session, test_user.id)
-    for _ in range(2):
-        add_outfit(db_session, test_user.id, legacy=True)
+    for day in (1, 2):
+        copy = add_outfit(db_session, test_user.id, legacy=True)
+        copy.scheduled_for = date(2026, 1, day)
     await db_session.flush()
     for day in (1, 2):
         add_suggestion(db_session, survivor, "worn", date(2026, 1, day))
@@ -283,8 +284,64 @@ async def test_merged_outfit_appears_once(client, db_session, test_user, auth_he
     body = await analytics(client, auth_headers)
 
     assert body["wardrobe"]["total_outfits"] == 1
-    assert body["wardrobe"]["outfits_this_week"] == 1
-    assert body["wardrobe"]["outfits_this_month"] == 1
+
+
+async def test_rated_unkeyed_pairing_counts_in_outfit_total_and_average(
+    client, db_session, test_user, auth_headers
+):
+    pairing = add_outfit(db_session, test_user.id, rating=3, legacy=True)
+    pairing.source = OutfitSource.pairing
+    add_outfit(db_session, test_user.id, rating=5)
+    await db_session.commit()
+
+    body = await analytics(client, auth_headers)
+
+    assert body["wardrobe"]["total_outfits"] == 2
+    assert body["wardrobe"]["average_rating"] == 4.0
+
+
+async def test_generated_counts_repeat_suggestions_of_an_older_outfit(
+    client, db_session, test_user, auth_headers
+):
+    outfit = add_outfit(db_session, test_user.id)
+    now = datetime.now(UTC)
+    outfit.created_at = now - timedelta(days=40)
+    await db_session.flush()
+    for age in (1, 3, 15, 40):
+        created_at = now - timedelta(days=age)
+        db_session.add(
+            OutfitSuggestion(
+                user_id=outfit.user_id,
+                outfit_id=outfit.id,
+                origin="on_demand",
+                suggested_for=created_at.date(),
+                created_at=created_at,
+            )
+        )
+    await db_session.commit()
+
+    body = await analytics(client, auth_headers)
+
+    assert body["wardrobe"]["outfits_this_week"] == 2
+    assert body["wardrobe"]["outfits_this_month"] == 3
+
+
+async def test_legacy_worn_copy_does_not_add_a_second_wear(
+    client, db_session, test_user, auth_headers
+):
+    survivor = add_outfit(db_session, test_user.id)
+    copy = add_outfit(db_session, test_user.id, legacy=True)
+    worn_on = date(2026, 1, 1)
+    copy.scheduled_for = worn_on
+    await db_session.flush()
+    copy.cloned_from_outfit_id = survivor.id
+    db_session.add(UserFeedback(outfit_id=copy.id, worn_at=worn_on, actually_worn=True))
+    add_wear(db_session, survivor, worn_on)
+    await db_session.commit()
+
+    body = await analytics(client, auth_headers)
+
+    assert body["wardrobe"]["total_wears"] == 1
 
 
 async def test_empty_account_returns_zero_counts(client, test_user, auth_headers):

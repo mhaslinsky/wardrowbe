@@ -182,18 +182,19 @@ async def get_analytics(
 
     # Outfit stats
     outfits_query = select(
-        func.count(Outfit.id).label("total"),
-        func.sum(case((Outfit.created_at >= week_ago, 1), else_=0)).label("this_week"),
-        func.sum(case((Outfit.created_at >= month_ago, 1), else_=0)).label("this_month"),
+        func.count(Outfit.id)
+        .filter(
+            Outfit.identity_key.is_not(None)
+            | and_(Outfit.scheduled_for.is_(None), Outfit.cloned_from_outfit_id.is_(None))
+        )
+        .label("total"),
         func.avg(Outfit.rating).label("average_rating"),
-    ).where(owned_outfit(), Outfit.user_id == current_user.id, Outfit.identity_key.is_not(None))
+    ).where(owned_outfit(), Outfit.user_id == current_user.id)
 
     outfits_result = await db.execute(outfits_query)
     outfits_row = outfits_result.one()
 
     total_outfits = outfits_row.total or 0
-    outfits_this_week = outfits_row.this_week or 0
-    outfits_this_month = outfits_row.this_month or 0
     suggestion_counts = (
         select(
             func.count(OutfitSuggestion.id).label("total"),
@@ -207,7 +208,16 @@ async def get_analytics(
             OutfitSuggestion.user_id == current_user.id,
         )
     )
-    suggestion_totals = (await db.execute(suggestion_counts)).one()
+    suggestion_totals = (
+        await db.execute(
+            suggestion_counts.add_columns(
+                func.count().filter(OutfitSuggestion.created_at >= week_ago).label("this_week"),
+                func.count().filter(OutfitSuggestion.created_at >= month_ago).label("this_month"),
+            )
+        )
+    ).one()
+    outfits_this_week = suggestion_totals.this_week
+    outfits_this_month = suggestion_totals.this_month
     accepted = suggestion_totals.accepted
     rejected = suggestion_totals.rejected
 

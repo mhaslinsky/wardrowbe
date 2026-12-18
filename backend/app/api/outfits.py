@@ -1127,6 +1127,8 @@ async def submit_feedback(
         )
         if (value := getattr(request, field)) is not None
     }
+    if request.comment is not None:
+        wear_fields["note"] = request.comment
     if wear_fields:
         if wear_id is None and is_worn:
             wear_id = await db.scalar(

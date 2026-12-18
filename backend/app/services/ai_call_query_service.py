@@ -90,6 +90,7 @@ class AICallQueryService:
         latest_wear_id = (
             select(OutfitWear.id)
             .where(
+                OutfitSuggestion.status == "worn",
                 OutfitWear.suggestion_id == OutfitSuggestion.id,
                 OutfitWear.user_id == OutfitSuggestion.user_id,
             )
@@ -104,8 +105,9 @@ class AICallQueryService:
         responded = {"worn": True, "not_today": False}
         for suggestion, rating, wear in await self.db.execute(outcomes):
             accepted = responded.get(suggestion.status)
+            actually_worn = False if suggestion.status == "swapped" else accepted
             comment = wear.note if wear else suggestion.dismiss_comment
-            if accepted is None and rating is None and wear is None and comment is None:
+            if actually_worn is None and rating is None and wear is None and comment is None:
                 continue
             results[suggestion.ai_call_id].feedback.append(
                 CallFeedback(
@@ -126,7 +128,7 @@ class AICallQueryService:
                         "worn_at": wear.local_date if wear else None,
                         "worn_with_modifications": wear.worn_with_modifications if wear else False,
                         "modification_notes": wear.modification_notes if wear else None,
-                        "actually_worn": True if wear else accepted,
+                        "actually_worn": actually_worn,
                     },
                 )
             )

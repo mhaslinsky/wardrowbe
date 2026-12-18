@@ -291,7 +291,7 @@ class InspirationService:
                     status=OutfitStatus.pending,
                     saved_at=now,
                     image_path=stored_path,
-                    source_payload={**ai_response, "created_by": "inspiration"},
+                    source_payload={"inspiration": payload, "created_by": "inspiration"},
                     items=links,
                 ),
             )
@@ -301,7 +301,7 @@ class InspirationService:
             if outfit.image_path is None:
                 outfit.image_path = stored_path
             if outfit.source_payload is None:
-                outfit.source_payload = ai_response
+                outfit.source_payload = {"inspiration": payload}
             look = InspirationImport(
                 id=import_id,
                 user_id=user.id,
