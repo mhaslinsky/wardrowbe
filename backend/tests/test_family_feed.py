@@ -247,7 +247,14 @@ async def test_removing_a_family_rating_deletes_only_your_own(
         [item.id for item in wardrobe_items[:2]],
         get_user_today(studio_user),
     )
-    outfit_id = wear.outfit_id
+    other_wear = await logged_wear(
+        db_session,
+        studio_user,
+        [item.id for item in wardrobe_items[2:4]],
+        get_user_today(studio_user) - timedelta(days=1),
+    )
+    outfit_id, other_outfit_id = wear.outfit_id, other_wear.outfit_id
+    assert other_outfit_id != outfit_id
     viewer = await family_viewer(db_session, studio_user, name="Viewer")
     sibling = User(
         id=uuid4(),
@@ -263,21 +270,27 @@ async def test_removing_a_family_rating_deletes_only_your_own(
         [
             FamilyOutfitRating(outfit_id=outfit_id, user_id=viewer.id, rating=2),
             FamilyOutfitRating(outfit_id=outfit_id, user_id=sibling.id, rating=5),
+            FamilyOutfitRating(outfit_id=other_outfit_id, user_id=viewer.id, rating=3),
         ]
     )
     await db_session.commit()
-    sibling_id = sibling.id
+    sibling_id, viewer_id = sibling.id, viewer.id
     app.dependency_overrides[get_current_user] = lambda: viewer
 
     removed = await client.delete(f"/api/v1/families/outfits/{outfit_id}/rating")
     feed = await client.get(f"/api/v1/families/members/{studio_user.id}/wears")
 
     assert removed.status_code == 204, removed.text
-    [entry] = feed.json()["entries"]
-    assert [(rating["user_id"], rating["rating"]) for rating in entry["family_ratings"]] == [
-        (str(sibling_id), 5)
-    ]
-    assert entry["family_rating_average"] == 5
+    shown = {
+        entry["outfit_id"]: [
+            (rating["user_id"], rating["rating"]) for rating in entry["family_ratings"]
+        ]
+        for entry in feed.json()["entries"]
+    }
+    assert shown == {
+        str(outfit_id): [(str(sibling_id), 5)],
+        str(other_outfit_id): [(str(viewer_id), 3)],
+    }
 
 
 @pytest.mark.parametrize("case", ["outsider", "other_family", "missing_outfit"])
