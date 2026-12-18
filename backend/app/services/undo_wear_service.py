@@ -216,7 +216,13 @@ class UndoWearService:
                 or_(
                     and_(
                         OutfitSuggestion.id.in_(suggestion_ids),
-                        OutfitSuggestion.status == "worn",
+                        or_(
+                            OutfitSuggestion.status == "worn",
+                            and_(
+                                OutfitSuggestion.status == "swapped",
+                                OutfitSuggestion.replaces_suggestion_id.is_(None),
+                            ),
+                        ),
                         ~linked_wear,
                     ),
                     and_(

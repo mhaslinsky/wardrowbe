@@ -148,6 +148,65 @@ async def test_undo_reopens_linked_and_same_day_skipped_suggestions(
     assert skipped.viewed_at > stamp
 
 
+@pytest.mark.parametrize("scenario", ["original", "unlinked", "derived"])
+async def test_undo_restores_only_the_linked_original_swap(
+    db_session, studio_user, wardrobe_items, scenario
+):
+    day = get_user_today(studio_user)
+    chosen = await source(db_session, studio_user, [wardrobe_items[0].id], day=day)
+    original = OutfitSuggestion(
+        user_id=studio_user.id,
+        outfit_id=chosen.id,
+        suggested_for=day,
+        origin="on_demand",
+    )
+    db_session.add(original)
+    await db_session.flush()
+    stamp = datetime.now(UTC) - timedelta(days=1)
+    acted_on = OutfitSuggestion(
+        user_id=studio_user.id,
+        outfit_id=chosen.id,
+        suggested_for=day,
+        origin="on_demand",
+        sent_at=stamp,
+        viewed_at=stamp,
+        replaces_suggestion_id=original.id if scenario == "derived" else None,
+    )
+    db_session.add(acted_on)
+    await db_session.flush()
+    result = await WearService(db_session).log_worn(
+        studio_user,
+        chosen,
+        day,
+        [wardrobe_items[1].id],
+        caller="wore_instead",
+        source_suggestion_id=acted_on.id,
+    )
+    wear = await db_session.get(OutfitWear, result.wear_id)
+    assert wear.suggestion_id == acted_on.id
+    assert acted_on.status == "swapped"
+    assert acted_on.responded_at is not None
+    previous = acted_on.updated_at
+    if scenario == "unlinked":
+        wear.suggestion_id = None
+    await db_session.commit()
+
+    await UndoWearService(db_session).undo(studio_user, result.outfit.id, None)
+    await db_session.commit()
+    assert await db_session.get(OutfitWear, result.wear_id) is None
+    assert original.status == "suggested"
+    assert acted_on.sent_at == stamp
+    assert acted_on.viewed_at == stamp
+    if scenario == "original":
+        assert acted_on.status == "suggested"
+        assert acted_on.responded_at is None
+        assert acted_on.updated_at > previous
+    else:
+        assert acted_on.status == "swapped"
+        assert acted_on.responded_at is not None
+        assert acted_on.updated_at == previous
+
+
 @pytest.mark.parametrize("prior_link_status", [None, "expired", "skipped"])
 async def test_undo_restores_only_the_stored_wear_day(
     db_session, studio_user, wardrobe_items, prior_link_status
