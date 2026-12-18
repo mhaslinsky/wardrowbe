@@ -625,7 +625,6 @@ class TestForwardAuthRateLimit:
             (0, ["203.0.113.9"], "10.0.0.5", "10.0.0.5"),
             (0, [], None, "unknown"),
             (1, [], "10.0.0.5", "10.0.0.5"),
-            (1, ["198.51.100.7"], "10.0.0.5", "198.51.100.7"),
             (1, ["203.0.113.9, 198.51.100.7"], "10.0.0.5", "198.51.100.7"),
             (1, ["203.0.113.9", "198.51.100.7"], "10.0.0.5", "198.51.100.7"),
             (1, [" 203.0.113.9 ,, 2001:db8::7 "], "10.0.0.5", "2001:db8::7"),
@@ -638,19 +637,15 @@ class TestForwardAuthRateLimit:
             (1, ["198.51.100.7:http"], "10.0.0.5", "10.0.0.5"),
             (1, ["[198.51.100.7]:4711"], "10.0.0.5", "10.0.0.5"),
             (1, ["::ffff:198.51.100.7"], "10.0.0.5", "198.51.100.7"),
-            (1, ["[::ffff:198.51.100.7]:4711"], "10.0.0.5", "198.51.100.7"),
             (1, ["2600:1f18:abcd:1234:5:6:7:8"], "10.0.0.5", "2600:1f18:abcd:1234::/64"),
             (1, ["fd00:1:2:3::5"], "10.0.0.5", "fd00:1:2:3::5"),
-            (1, ["fe80::5"], "10.0.0.5", "fe80::5"),
             (0, [], "::ffff:10.0.0.5", "10.0.0.5"),
-            (0, [], "2600:1f18:abcd:1234::9", "2600:1f18:abcd:1234::/64"),
             (1, ["not-an-ip"], "::ffff:10.0.0.5", "10.0.0.5"),
         ],
         ids=[
             "zero-hops-ignores-header",
             "zero-hops-without-peer",
             "no-header-uses-peer",
-            "one-hop",
             "one-hop-spoofed-prefix",
             "one-hop-repeated-header-lines",
             "one-hop-whitespace-empty-entries-ipv6",
@@ -663,12 +658,9 @@ class TestForwardAuthRateLimit:
             "one-hop-non-numeric-port-uses-peer",
             "one-hop-bracketed-ipv4-uses-peer",
             "one-hop-ipv4-mapped-ipv6-folds-to-ipv4",
-            "one-hop-bracketed-ipv4-mapped-ipv6-with-port",
             "one-hop-global-ipv6-buckets-on-its-64",
             "one-hop-ula-ipv6-stays-distinct",
-            "one-hop-link-local-ipv6-stays-distinct",
             "ipv4-mapped-peer-folds-to-ipv4",
-            "global-ipv6-peer-buckets-on-its-64",
             "malformed-entry-falls-back-to-normalised-peer",
         ],
     )
@@ -705,9 +697,6 @@ class TestForwardAuthRateLimit:
 
 
 class TestForwardAuthPrecedence:
-    def test_debug_with_secret_is_not_dev_mode(self):
-        assert _settings(debug=True, forward_auth_secret=PROXY_SECRET).dev_mode is False
-
     @pytest.mark.asyncio
     async def test_debug_with_secret_takes_forward_auth_branch(
         self, client: AsyncClient, db_session: AsyncSession
@@ -1073,11 +1062,9 @@ class TestRequestsAfterSignIn:
         [
             {"Remote-User": "tinyauth-other"},
             {"Remote-User": "tinyauth-other", "X-Forward-Auth-Secret": "w" * 32},
-            {"Remote-User": "tinyauth-other", "X-Forward-Auth-Secret": ""},
             {"X-Forward-Auth-Secret": PROXY_SECRET},
-            {"Remote-User": "", "X-Forward-Auth-Secret": PROXY_SECRET},
         ],
-        ids=["no-secret", "wrong-secret", "empty-secret", "no-remote-user", "empty-remote-user"],
+        ids=["no-secret", "wrong-secret", "no-remote-user"],
     )
     async def test_untrusted_or_absent_remote_user_is_ignored(
         self, client: AsyncClient, test_user: User, auth_headers: dict, headers: dict

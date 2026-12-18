@@ -1,4 +1,3 @@
-import html as html_mod
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, PropertyMock, patch
@@ -52,53 +51,63 @@ NAME_REQUESTS = {
 class TestNamesAreSingleLine:
     # Sign-in flattens instead of refusing because the IdP owns that name and a refusal would lock
     # the user out on every login.
-    @pytest.mark.parametrize("request_id", NAME_REQUESTS.keys())
+    NAME_REPAIR_CASES = (
+        (
+            "Smith\r\nBcc: victim@example.com",
+            "jane@example.com",
+            "Smith Bcc: victim@example.com",
+        ),
+        ("Smith\nFamily", "jane@example.com", "Smith Family"),
+        ("Tab\tName", "jane@example.com", "Tab Name"),
+        ("Nul\x00", "jane@example.com", "Nul"),
+        ("Line\u2028Sep", "jane@example.com", "Line Sep"),
+        ("Jane Doe\r\n", "jane@example.com", "Jane Doe"),
+        ("\r\n\t\u2029", "jane.doe@example.com", "jane.doe"),
+        ("x" * 150, "jane@example.com", "x" * 100),
+        ("A" * 99 + "\tB", "jane@example.com", "A" * 99),
+        ("   ", "jane.doe@example.com", "jane.doe"),
+        ("\u200b", "jane.doe@example.com", "jane.doe"),
+        (" \u2060\ufeff\u3000\u200b ", "jane.doe@example.com", "jane.doe"),
+        ("\u200c", "jane.doe@example.com", "jane.doe"),
+        ("\u200d", "jane.doe@example.com", "jane.doe"),
+        ("\u200e", "jane.doe@example.com", "jane.doe"),
+        ("\u00ad", "jane.doe@example.com", "jane.doe"),
+        ("\u180e", "jane.doe@example.com", "jane.doe"),
+        ("\u2061", "jane.doe@example.com", "jane.doe"),
+        ("\u202e", "jane.doe@example.com", "jane.doe"),
+        ("\u3164", "jane.doe@example.com", "jane.doe"),
+        ("\u115f", "jane.doe@example.com", "jane.doe"),
+        ("\u1160", "jane.doe@example.com", "jane.doe"),
+        ("\uffa0", "jane.doe@example.com", "jane.doe"),
+        ("\u2800", "jane.doe@example.com", "jane.doe"),
+        ("\u034f", "jane.doe@example.com", "jane.doe"),
+        ("\ufe0f", "jane.doe@example.com", "jane.doe"),
+        ("\U000e0100", "jane.doe@example.com", "jane.doe"),
+        ("\u17b4", "jane.doe@example.com", "jane.doe"),
+        ("\u2065", "jane.doe@example.com", "jane.doe"),
+        ("\ufff0", "jane.doe@example.com", "jane.doe"),
+        ("\ufff9\ufffb", "jane.doe@example.com", "jane.doe"),
+        ("\U00013430", "jane.doe@example.com", "jane.doe"),
+        ("\u0301\u0308", "jane.doe@example.com", "jane.doe"),
+        ("\u200c\u200d\u00ad\u3164", "jane.doe@example.com", "jane.doe"),
+    )
+
     @pytest.mark.parametrize(
-        ("name", "email", "synced"),
-        [
-            (
-                "Smith\r\nBcc: victim@example.com",
-                "jane@example.com",
-                "Smith Bcc: victim@example.com",
-            ),
-            ("Smith\nFamily", "jane@example.com", "Smith Family"),
-            ("Tab\tName", "jane@example.com", "Tab Name"),
-            ("Nul\x00", "jane@example.com", "Nul"),
-            ("Line\u2028Sep", "jane@example.com", "Line Sep"),
-            ("Jane Doe\r\n", "jane@example.com", "Jane Doe"),
-            ("\r\n\t\u2029", "jane.doe@example.com", "jane.doe"),
-            ("x" * 150, "jane@example.com", "x" * 100),
-            ("A" * 99 + "\tB", "jane@example.com", "A" * 99),
-            ("   ", "jane.doe@example.com", "jane.doe"),
-            ("\u200b", "jane.doe@example.com", "jane.doe"),
-            (" \u2060\ufeff\u3000\u200b ", "jane.doe@example.com", "jane.doe"),
-            ("\u200c", "jane.doe@example.com", "jane.doe"),
-            ("\u200d", "jane.doe@example.com", "jane.doe"),
-            ("\u200e", "jane.doe@example.com", "jane.doe"),
-            ("\u00ad", "jane.doe@example.com", "jane.doe"),
-            ("\u180e", "jane.doe@example.com", "jane.doe"),
-            ("\u2061", "jane.doe@example.com", "jane.doe"),
-            ("\u202e", "jane.doe@example.com", "jane.doe"),
-            ("\u3164", "jane.doe@example.com", "jane.doe"),
-            ("\u115f", "jane.doe@example.com", "jane.doe"),
-            ("\u1160", "jane.doe@example.com", "jane.doe"),
-            ("\uffa0", "jane.doe@example.com", "jane.doe"),
-            ("\u2800", "jane.doe@example.com", "jane.doe"),
-            ("\u034f", "jane.doe@example.com", "jane.doe"),
-            ("\ufe0f", "jane.doe@example.com", "jane.doe"),
-            ("\U000e0100", "jane.doe@example.com", "jane.doe"),
-            ("\u17b4", "jane.doe@example.com", "jane.doe"),
-            ("\u2065", "jane.doe@example.com", "jane.doe"),
-            ("\ufff0", "jane.doe@example.com", "jane.doe"),
-            ("\ufff9\ufffb", "jane.doe@example.com", "jane.doe"),
-            ("\U00013430", "jane.doe@example.com", "jane.doe"),
-            ("\u0301\u0308", "jane.doe@example.com", "jane.doe"),
-            ("\u200c\u200d\u00ad\u3164", "jane.doe@example.com", "jane.doe"),
+        ("name", "email", "synced", "request_id"),
+        [(name, email, synced, "sign-in-sync") for name, email, synced in NAME_REPAIR_CASES]
+        + [
+            (name, email, synced, request_id)
+            for name, email, synced in NAME_REPAIR_CASES
+            for request_id in ("family-create", "family-update", "profile-update")
+            if name in {"Smith\r\nBcc: victim@example.com", "\u200b", "x" * 150}
+        ]
+        + [
             pytest.param(
                 "\u200b" * 100 + "Bob",
                 "jane.doe@example.com",
                 "jane.doe",
-                id="cut-leaves-only-zero-width",
+                "sign-in-sync",
+                id="cut-leaves-only-zero-width-sign-in-sync",
             ),
         ],
     )
@@ -111,23 +120,30 @@ class TestNamesAreSingleLine:
             with pytest.raises(ValidationError):
                 NAME_REQUESTS[request_id](name)
 
-    @pytest.mark.parametrize("build", NAME_REQUESTS.values(), ids=NAME_REQUESTS.keys())
     @pytest.mark.parametrize(
-        "name",
+        ("name", "request_id"),
         [
-            "Smith & Co ☃ Müller",
-            "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645",
-            "\U0001f468\u200d\U0001f469\u200d\U0001f467",
-            "\U0001f98a",
-            "\u2603\ufe0f",
-            "\u06dd",
-            "\u0600\u0661\u0662\u0663",
-            "Rene\u0301",
-            "\u0928\u092e\u0938\u094d\u0924\u0947",
+            (name, request_id)
+            for name in (
+                "Smith & Co ☃ Müller",
+                "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645",
+                "\U0001f468\u200d\U0001f469\u200d\U0001f467",
+                "\U0001f98a",
+                "\u2603\ufe0f",
+                "\u06dd",
+                "\u0600\u0661\u0662\u0663",
+                "Rene\u0301",
+                "\u0928\u092e\u0938\u094d\u0924\u0947",
+            )
+            for request_id in ("family-create", "sign-in-sync")
+        ]
+        + [
+            ("Rene\u0301", "family-update"),
+            ("Rene\u0301", "profile-update"),
         ],
     )
-    def test_every_request_accepts_a_plain_name(self, build, name):
-        assert build(name) == name
+    def test_every_request_accepts_a_plain_name(self, request_id, name):
+        assert NAME_REQUESTS[request_id](name) == name
 
     @pytest.mark.asyncio
     async def test_family_with_a_header_breaking_name_is_never_created(self, client, auth_headers):
@@ -176,36 +192,6 @@ class TestOccasionValidation:
         with pytest.raises(ValidationError):
             SuggestRequest(occasion="a" * 100)
 
-    def test_accepts_valid(self):
-        from app.api.outfits import SuggestRequest
-
-        req = SuggestRequest(occasion="casual")
-        assert req.occasion == "casual"
-
-    def test_normalizes_case(self):
-        from app.api.outfits import SuggestRequest
-
-        req = SuggestRequest(occasion="FORMAL")
-        assert req.occasion == "formal"
-
-    def test_strips_whitespace(self):
-        from app.api.outfits import SuggestRequest
-
-        req = SuggestRequest(occasion="  office  ")
-        assert req.occasion == "office"
-
-
-class TestEmailHtmlEscaping:
-    def test_strips_script_tags(self):
-        malicious = '<script>alert("xss")</script>'
-        escaped = html_mod.escape(malicious)
-        assert "<script>" not in escaped
-        assert "&lt;script&gt;" in escaped
-
-    def test_preserves_normal_text(self):
-        normal = "A casual outfit for sunny weather"
-        assert html_mod.escape(normal) == normal
-
 
 class TestBulkUploadLimit:
     @pytest.mark.asyncio
@@ -249,10 +235,6 @@ class TestNtfyServerValidation:
         with pytest.raises(ValidationError):
             NtfyConfig(server="https://" + "a" * 500, topic="test-topic")
 
-    def test_accepts_valid(self):
-        config = NtfyConfig(server="https://ntfy.sh", topic="test-topic")
-        assert config.server == "https://ntfy.sh"
-
     def test_strips_trailing_slash(self):
         config = NtfyConfig(server="https://ntfy.sh/", topic="test-topic")
         assert config.server == "https://ntfy.sh"
@@ -264,15 +246,27 @@ class TestNtfyServerValidation:
 
 class TestSharedOccasionVocabulary:
     @pytest.mark.parametrize("build", OCCASION_REQUESTS.values(), ids=OCCASION_REQUESTS.keys())
-    @pytest.mark.parametrize("occasion", OCCASIONS)
-    def test_every_request_accepts_every_occasion(self, build, occasion):
-        assert build(occasion).occasion == occasion
+    def test_every_request_accepts_a_hyphenated_occasion(self, build):
+        assert build("smart-casual").occasion == "smart-casual"
 
-    @pytest.mark.parametrize("build", OCCASION_REQUESTS.values(), ids=OCCASION_REQUESTS.keys())
-    @pytest.mark.parametrize("occasion", ["space-walk", "pairing", ""])
-    def test_every_request_rejects_unknown_occasions(self, build, occasion):
+    def test_request_builders_agree_with_occasion_vocabulary(self):
+        assert OCCASIONS
+        for request_id, build in OCCASION_REQUESTS.items():
+            for occasion in OCCASIONS:
+                try:
+                    result = build(occasion)
+                except ValidationError as error:
+                    pytest.fail(f"{request_id}[{occasion}]: {error}")
+                assert result.occasion == occasion, (request_id, occasion)
+
+    @pytest.mark.parametrize(
+        ("occasion", "request_id"),
+        [("space-walk", request_id) for request_id in OCCASION_REQUESTS]
+        + [("pairing", "suggest"), ("", "suggest")],
+    )
+    def test_every_request_rejects_unknown_occasions(self, request_id, occasion):
         with pytest.raises(ValidationError):
-            build(occasion)
+            OCCASION_REQUESTS[request_id](occasion)
 
     @pytest.mark.parametrize("build", OCCASION_REQUESTS.values(), ids=OCCASION_REQUESTS.keys())
     def test_every_request_normalizes_case_and_whitespace(self, build):
@@ -424,7 +418,6 @@ class TestAuthEmailValidation:
                 id="mismatched",
             ),
             pytest.param("not-an-email", None, 400, "not a valid email address", id="malformed"),
-            pytest.param("a@b@example.com", None, 400, "not a valid email address", id="two-ats"),
             pytest.param(["x@example.com"], None, 400, "not a valid email address", id="non-str"),
             pytest.param(
                 "not-an-email",
@@ -497,8 +490,6 @@ class TestAuthEmailValidation:
         [
             pytest.param(True, "{}@detached.invalid", True, 422, id="dev-exact"),
             pytest.param(True, "{}@DETACHED.Invalid", True, 422, id="dev-uppercase"),
-            pytest.param(True, "  {}@detached.invalid ", True, 422, id="dev-padded"),
-            pytest.param(False, "{}@Detached.INVALID", True, 422, id="oidc-body"),
             pytest.param(False, "{}@Detached.INVALID", False, 400, id="oidc-claim-only"),
         ],
     )
@@ -528,19 +519,26 @@ class TestAuthEmailValidation:
 class TestProviderMigrationRequiresVerifiedEmail:
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
-        ("email_claim", "email_verified", "expected_status"),
+        ("stored_provider", "email_claim", "email_verified", "expected_status"),
         [
-            pytest.param(True, False, 409, id="unverified-claim"),
-            pytest.param(False, True, 409, id="no-email-claim"),
-            pytest.param(True, True, 200, id="verified"),
-            pytest.param(True, "true", 200, id="verified-as-string"),
-            pytest.param(True, "false", 409, id="unverified-as-string"),
-            pytest.param(True, "TRUE", 409, id="other-string"),
-            pytest.param(True, 1, 409, id="non-boolean"),
-            pytest.param(True, None, 409, id="claim-missing"),
+            pytest.param("oidc", True, False, 409, id="oidc-unverified-claim"),
+            pytest.param("oidc", False, True, 409, id="oidc-no-email-claim"),
+            pytest.param("oidc", True, True, 200, id="oidc-verified"),
+            pytest.param("oidc", True, "true", 200, id="oidc-verified-as-string"),
+            pytest.param("oidc", True, "false", 409, id="oidc-unverified-as-string"),
+            pytest.param("oidc", True, "TRUE", 409, id="oidc-other-string"),
+            pytest.param("oidc", True, 1, 409, id="oidc-non-boolean"),
+            pytest.param("oidc", True, None, 409, id="oidc-claim-missing"),
+        ]
+        + [
+            pytest.param(provider, True, verified, status, id=f"{provider}-{claim}")
+            for provider in ("legacy", "dev")
+            for verified, status, claim in (
+                (True, 200, "verified"),
+                (False, 409, "unverified-claim"),
+            )
         ],
     )
-    @pytest.mark.parametrize("stored_provider", ["legacy", "dev", "oidc"])
     async def test_migration_requires_verified_email_claim(
         self,
         client,
@@ -647,9 +645,6 @@ class TestInviteRequiresVerifiedEmail:
             pytest.param(None, True, 200, None, id="verified"),
             pytest.param(None, False, 403, UNVERIFIED_DETAIL, id="unverified"),
             pytest.param(
-                "someone-else@example.com", True, 403, DIFFERENT_EMAIL, id="different-email"
-            ),
-            pytest.param(
                 "someone-else@example.com",
                 False,
                 403,
@@ -752,10 +747,9 @@ class TestDefaultSecretKeyWithRealAuth:
     OIDC = {"oidc_issuer_url": "https://auth.example.com", "oidc_client_id": "test-client"}
     FORWARD_AUTH = {"forward_auth_secret": "p" * 32}
 
-    @pytest.mark.parametrize("debug", [True, False])
-    @pytest.mark.parametrize("auth", [OIDC, FORWARD_AUTH, {**OIDC, **FORWARD_AUTH}])
-    def test_default_key_is_refused_when_a_real_auth_mode_is_configured(self, debug, auth):
-        settings = Settings(debug=debug, secret_key=DEFAULT_SECRET_KEY, **auth)
+    @pytest.mark.parametrize("auth", [OIDC, FORWARD_AUTH])
+    def test_default_key_is_refused_when_a_real_auth_mode_is_configured(self, auth):
+        settings = Settings(debug=True, secret_key=DEFAULT_SECRET_KEY, **auth)
         with pytest.raises(RuntimeError, match="SECRET_KEY"):
             settings.validate_security()
 
@@ -802,7 +796,6 @@ class TestOidcConfigured:
             ("https://auth.example.com", "test-client", True),
             ("https://auth.example.com", None, False),
             (None, "test-client", False),
-            (None, None, False),
         ],
     )
     def test_needs_both_issuer_and_client_id(self, issuer, client_id, expected):

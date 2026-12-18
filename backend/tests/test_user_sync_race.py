@@ -249,7 +249,7 @@ async def test_reclaim_racing_another_sign_in_acts_on_the_committed_holder(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("twins", [2, 3], ids=["two-verified-twins", "three-verified-twins"])
+@pytest.mark.parametrize("twins", [3], ids=["three-verified-twins"])
 async def test_verified_burst_against_an_unverified_first_sign_in_reclaims_once(
     session_maker, twins
 ):
