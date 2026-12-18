@@ -269,7 +269,10 @@ async def test_considering_edit_cannot_copy_unowned_piece_to_match(
     match = await _stored(db_session, match_id)
     assert {link.item_id for link in match.items} == {shirt.id, pants.id, new_shoes.id}
     assert response.status_code == 409, response.text
-    assert response.json()["detail"]["error_code"] == "OUTFIT_WORN_IMMUTABLE"
+    assert response.json()["detail"] == {
+        "error_code": "OUTFIT_MATCH_UNOWNED_ITEMS",
+        "message": "Remove unowned items before saving to an existing outfit.",
+    }
     worn = await client.post(
         f"/api/v1/outfits/{match_id}/wear-today", headers=auth_headers, json={}
     )
@@ -312,6 +315,82 @@ async def test_removing_newly_counting_piece_does_not_match_self(
         assert {link.item_id for link in original.items} == {shirt.id, shoes.id, socks.id}
         assert len(original.wears) == 1
         assert edited.saved_at is not None
+
+
+async def test_frozen_copy_refuses_collision_when_rekeying_original(
+    client, db_session, test_user, auth_headers, pieces
+):
+    shirt, shoes, _spare_shoes, socks, _spare_socks = pieces
+    selected = [shirt, shoes, socks]
+    original_id = await _outfit(db_session, test_user, selected, worn=True)
+    stale_key = (await _stored(db_session, original_id)).identity_key
+    db_session.add(UserPreference(user_id=test_user.id, outfit_identity_types={"socks": True}))
+    await db_session.commit()
+    other_id = await _outfit(db_session, test_user, selected, keyed=False)
+    other = await _stored(db_session, other_id)
+    current_key = outfit_identity_key(selected, {"socks": True}, other_id)
+    other.identity_key = current_key
+    await db_session.commit()
+
+    response = await client.patch(
+        f"/api/v1/outfits/{original_id}",
+        headers=auth_headers,
+        json={"items": [str(shirt.id), str(shoes.id)]},
+    )
+
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"] == {
+        "error_code": "OUTFIT_NEEDS_REGROUPING",
+        "message": "Matching outfit needs regrouping",
+    }
+    rows = dict(
+        (
+            await db_session.execute(
+                select(Outfit.id, Outfit.identity_key).where(Outfit.user_id == test_user.id)
+            )
+        ).all()
+    )
+    assert rows == {original_id: stale_key, other_id: current_key}
+    original = await _stored(db_session, original_id)
+    assert {link.item_id for link in original.items} == {shirt.id, shoes.id, socks.id}
+    assert len(original.wears) == 1
+
+
+@pytest.mark.parametrize(
+    ("worn", "keyed", "existing"),
+    [
+        (False, True, False),
+        (False, False, False),
+        (False, True, True),
+        (True, True, False),
+        (True, True, True),
+    ],
+    ids=["rekey", "unkeyed", "reuse", "frozen-copy", "frozen-reuse"],
+)
+async def test_edit_branches_preserve_unique_stored_keys(
+    client, db_session, test_user, auth_headers, pieces, worn, keyed, existing
+):
+    shirt, shoes, new_shoes, socks, new_socks = pieces
+    outfit_id = await _outfit(db_session, test_user, [shirt, shoes, socks], worn=worn, keyed=keyed)
+    if existing:
+        await _outfit(db_session, test_user, [shirt, new_shoes, socks])
+
+    for selected in ([shirt, shoes, new_socks], [shirt, new_shoes, new_socks]):
+        response = await client.patch(
+            f"/api/v1/outfits/{outfit_id}",
+            headers=auth_headers,
+            json={"items": [str(piece.id) for piece in selected]},
+        )
+        assert response.status_code == 200, response.text
+        keys = list(
+            await db_session.scalars(
+                select(Outfit.identity_key).where(
+                    Outfit.user_id == test_user.id, Outfit.identity_key.is_not(None)
+                )
+            )
+        )
+        assert len(keys) == len(set(keys))
+        outfit_id = UUID(response.json()["id"])
 
 
 async def test_stale_key_on_another_outfit_returns_structured_conflict(

@@ -326,17 +326,25 @@ class OutfitService:
             if match is not None and match.id == outfit.id:
                 match = None
 
-        if (
-            match is not None
-            or outfit.feedback is not None
-            or outfit.status in (OutfitStatus.accepted, OutfitStatus.rejected)
-        ):
+        protected = outfit.feedback is not None or outfit.status in (
+            OutfitStatus.accepted,
+            OutfitStatus.rejected,
+        )
+        if match is not None or protected:
             owned_ids = set(
                 await self.db.scalars(
                     select(ClothingItem.id).where(ClothingItem.id.in_(new_ids), owned_item())
                 )
             )
             if owned_ids != set(new_ids):
+                if not protected:
+                    raise HTTPException(
+                        409,
+                        detail={
+                            "error_code": "OUTFIT_MATCH_UNOWNED_ITEMS",
+                            "message": "Remove unowned items before saving to an existing outfit.",
+                        },
+                    )
                 raise HTTPException(
                     409,
                     detail={
@@ -371,22 +379,13 @@ class OutfitService:
                         (link.item for link in match.items), settings, match.id
                     )
                     if match_key != new_key:
-                        raise HTTPException(
-                            409,
-                            detail={
-                                "error_code": "OUTFIT_NEEDS_REGROUPING",
-                                "message": "Matching outfit needs regrouping",
-                            },
-                        )
+                        raise self._needs_regrouping()
                     if match.saved_at is None:
                         match.saved_at = datetime.now(UTC)
                     await self._replace_items(match, new_ids)
                     return match, True
-                if outfit.identity_key == new_key:
-                    outfit.identity_key = old_key
                 new_outfit = Outfit(
                     user_id=user.id,
-                    identity_key=new_key,
                     source=OutfitSource.manual,
                     occasion=outfit.occasion,
                     name=outfit.name,
@@ -403,13 +402,42 @@ class OutfitService:
                         for position, item_id in enumerate(new_ids)
                     ],
                 )
-                self.db.add(new_outfit)
+                async with self.db.begin_nested():
+                    if outfit.identity_key == new_key:
+                        await self._write_edit_identity_key(outfit, old_key)
+                        await self.db.flush()
+                    await self._write_edit_identity_key(new_outfit, new_key)
+                    self.db.add(new_outfit)
                 return new_outfit, False
 
         if new_key != old_key and outfit.identity_key is not None:
-            outfit.identity_key = new_key
+            await self._write_edit_identity_key(outfit, new_key)
         await self._replace_items(outfit, new_ids)
         return outfit, False
+
+    @staticmethod
+    def _needs_regrouping() -> HTTPException:
+        return HTTPException(
+            409,
+            detail={
+                "error_code": "OUTFIT_NEEDS_REGROUPING",
+                "message": "Matching outfit needs regrouping",
+            },
+        )
+
+    async def _write_edit_identity_key(self, outfit: Outfit, key: str) -> None:
+        other_id = await self.db.scalar(
+            select(Outfit.id)
+            .where(
+                Outfit.user_id == outfit.user_id,
+                Outfit.identity_key == key,
+                Outfit.id.is_distinct_from(outfit.id),
+            )
+            .limit(1)
+        )
+        if other_id is not None:
+            raise self._needs_regrouping()
+        outfit.identity_key = key
 
     async def _replace_items(self, outfit: Outfit, new_ids: list[UUID]) -> None:
         old_links = {link.item_id: link for link in outfit.items}
