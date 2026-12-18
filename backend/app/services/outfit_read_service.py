@@ -53,7 +53,9 @@ def replacement_record():
             ItemHistory.outfit_wear_id == OutfitWear.id,
             legacy.user_id == OutfitWear.user_id,
             legacy.replaces_outfit_id.is_not(None),
+            (legacy.replaces_outfit_id != Outfit.id) | OutfitWear.worn_with_modifications,
         )
+        .correlate(Outfit, OutfitWear)
         .exists()
     )
     swapped_suggestion = (
@@ -120,7 +122,10 @@ class OutfitReadService:
             records = records.where(worn | rated | saved)
         elif filters.view == "to-rate":
             records = records.where(
-                Outfit.suggestions.any(OutfitSuggestion.responded_at.is_(None)),
+                Outfit.suggestions.any(
+                    OutfitSuggestion.responded_at.is_(None) | (OutfitSuggestion.status == "skipped")
+                ),
+                Outfit.never_at.is_(None),
                 ~worn,
                 ~rated,
                 ~saved,

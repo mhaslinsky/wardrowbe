@@ -152,14 +152,34 @@ async def test_to_rate_skips_answered_suggestions(
     client, db_session, test_user, auth_headers, action
 ):
     items = await wardrobe(db_session, test_user.id, "t-shirt")
-    suggestion = await suggest(
-        db_session, test_user, list(items.values()), get_user_today(test_user)
-    )
+    today = get_user_today(test_user)
+    suggestion = await suggest(db_session, test_user, list(items.values()), today)
+    if action == "never":
+        earlier = await suggest(
+            db_session, test_user, list(items.values()), today - timedelta(days=1)
+        )
+        assert earlier.outfit_id == suggestion.outfit_id
+    assert (await list_records(client, auth_headers, view="to-rate"))["total"] == 1
     response = await client.post(
         f"/api/v1/suggestions/{suggestion.id}/{action}", headers=auth_headers
     )
     assert response.status_code == 200, response.text
     assert (await list_records(client, auth_headers, view="to-rate"))["outfits"] == []
+
+
+async def test_to_rate_includes_suggestion_auto_skipped_by_another_wear(
+    client, db_session, test_user, auth_headers
+):
+    items = await wardrobe(db_session, test_user.id, "t-shirt", "jeans")
+    today = get_user_today(test_user)
+    chosen = await suggest(db_session, test_user, [items["t-shirt"]], today)
+    skipped = await suggest(db_session, test_user, [items["jeans"]], today)
+    await wore(client, auth_headers, chosen.outfit_id, today, [items["t-shirt"]])
+
+    skipped_record = await record(client, auth_headers, skipped.outfit_id)
+    assert [entry["status"] for entry in skipped_record["suggested_dates"]] == ["skipped"]
+    result = await list_records(client, auth_headers, view="to-rate")
+    assert [row["id"] for row in result["outfits"]] == [str(skipped.outfit_id)]
 
 
 async def test_to_rate_paginates_matching_records_only(client, db_session, test_user, auth_headers):
@@ -217,6 +237,30 @@ async def test_replacements_include_wore_instead_on_existing_outfit(
     assert body["is_replacement"] is True
     replacements = await list_records(client, auth_headers, view="all", is_replacement="true")
     assert [row["id"] for row in replacements["outfits"]] == [str(target.outfit_id)]
+
+
+@pytest.mark.parametrize("rewear", [True, False], ids=["rewear", "earlier-suggestion"])
+async def test_replacements_exclude_unmodified_legacy_copies(
+    client, db_session, test_user, auth_headers, rewear
+):
+    items = await wardrobe(db_session, test_user.id, "t-shirt", "jeans")
+    pieces = list(items.values())
+    today = get_user_today(test_user)
+    earlier = today - timedelta(days=1)
+    suggestion = await suggest(db_session, test_user, pieces, earlier)
+    outfit = await db_session.get(Outfit, suggestion.outfit_id)
+    outfit.scheduled_for = earlier
+    await db_session.commit()
+    if rewear:
+        await wore(client, auth_headers, outfit.id, earlier, pieces)
+    await wore(client, auth_headers, outfit.id, today, pieces)
+
+    body = await record(client, auth_headers, outfit.id)
+    assert len(body["wears"]) == (2 if rewear else 1)
+    assert body["is_replacement"] is False
+    assert (await list_records(client, auth_headers, view="all", is_replacement="true"))[
+        "outfits"
+    ] == []
 
 
 @pytest.mark.parametrize(
