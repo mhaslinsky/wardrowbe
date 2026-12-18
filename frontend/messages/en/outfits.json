@@ -106,6 +106,7 @@
     }
   },
   "empty": {
+    "toRate": "No suggestions to rate.",
     "ai": "No AI suggestions yet.",
     "all": "No outfits yet. Create your first look!",
     "myLooks": "No lookbook templates yet.",
@@ -114,6 +115,7 @@
     "worn": "No worn outfits yet."
   },
   "filters": {
+    "toRate": "To rate",
     "ai": "AI",
     "all": "All",
     "lookbook": "Lookbook",

@@ -22,7 +22,7 @@ vi.mock('@/lib/hooks/use-outfits', () => {
   return {
     useCalendarOutfits: vi.fn(() => empty),
     useOutfits: () => empty,
-    useInfiniteOutfits: () => ({
+    useInfiniteOutfitRecords: () => ({
       data: { pages: [empty.data], pageParams: [1] },
       isLoading: false,
       isError: false,

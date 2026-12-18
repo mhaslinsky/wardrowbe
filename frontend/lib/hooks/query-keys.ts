@@ -72,6 +72,8 @@ export const queryKeys = {
       [...OUTFITS, filters, page, pageSize] as const,
     infinite: (filters: OutfitFilters, pageSize: number) =>
       [...OUTFITS, 'infinite', filters, pageSize] as const,
+    records: (filters: OutfitFilters & { view: string }, pageSize: number) =>
+      [...OUTFITS, 'records', filters, pageSize] as const,
   },
   everyOutfit: ['outfit'] as const,
   outfit: (outfitId: string) => ['outfit', outfitId] as const,
