@@ -210,7 +210,9 @@ Sources: [item dialog](../frontend/components/item-detail-dialog.tsx), [item upd
 3. Choose **Plan trip**. Open a day's date to inspect its outfit.
 4. Review the **Packing list**, including quantities and how many days each item is worn. Open a piece to inspect it in Wardrobe.
 
-Each day identifies whether its weather comes from a forecast or a climate average. Check that source when planning far ahead. Overlapping trips are rejected. Deleting a trip preserves worn days.
+Each day has its own outfit suggestion and weather. Suggestions that use the same outfit share its wear history, rating and saved status. Check whether the weather comes from a forecast or a climate average when planning far ahead. Overlapping trips are rejected.
+
+Deleting a trip removes its suggestions. Wardrowbe keeps outfits you've worn, rated or saved, and outfits still used by another trip or suggestion.
 
 Trips leave out pieces marked **Indoor only**. Trip planning needs available clothes, working AI planning, and destination weather. If it fails, check the dates and wardrobe, then ask the operator if AI or weather is unavailable.
 

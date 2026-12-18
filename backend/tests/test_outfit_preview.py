@@ -880,6 +880,8 @@ async def test_delete_during_generation(
 ):
     await upload(client, auth_headers)
     if action == "trip":
+        outfit = await db_session.get(Outfit, preview_setup["outfit"])
+        outfit.identity_key = str(outfit.id)
         trip = Trip(
             user_id=preview_setup["user"],
             destination="Test",
@@ -928,7 +930,10 @@ async def test_delete_during_generation(
         finally:
             release.set()
             result = (await asyncio.gather(task, return_exceptions=True))[0]
-        assert isinstance(result, HTTPException) and result.status_code in (404, 409)
+        if action == "trip":
+            assert isinstance(result, dict) and result["image_url"]
+        else:
+            assert isinstance(result, HTTPException) and result.status_code in (404, 409)
     if action == "takeover":
         assert result.status_code == 409
         assert (
@@ -937,13 +942,16 @@ async def test_delete_during_generation(
                 {"id": preview_setup["outfit"]},
             )
         ).one() == taken
+    elif action == "trip":
+        assert await db_session.get(Outfit, preview_setup["outfit"], populate_existing=True)
+        assert await db_session.get(OutfitPreview, preview_setup["outfit"], populate_existing=True)
     else:
         assert (
             await db_session.get(OutfitPreview, preview_setup["outfit"], populate_existing=True)
             is None
         )
     files = list(preview_setup["folder"].glob("*.jpg"))
-    assert len(files) == (0 if action == "reference" else 2)
+    assert len(files) == {"reference": 0, "trip": 4}.get(action, 2)
 
 
 async def test_failed_commit_keeps_old_files(
