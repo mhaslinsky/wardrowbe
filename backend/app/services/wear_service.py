@@ -221,7 +221,8 @@ class WearService:
         availability: bool = True,
         outfit_status: bool = True,
     ) -> None:
-        # A suggestion wear is banned by never_at, not by the shared row's legacy status.
+        # A suggestion wear skips the shared row's legacy status check;
+        # never_at only stops re-suggesting, and the wear clears it.
         if outfit_status and outfit.status in (OutfitStatus.rejected, OutfitStatus.expired):
             raise HTTPException(422, detail="Outfit cannot be worn")
         if not item_ids or len(item_ids) != len(set(item_ids)):

@@ -959,7 +959,7 @@ async def reject_outfit(
     suggestions = SuggestionService(db)
     suggestions.mark_not_today(
         await suggestions.open_for_legacy_outfit(current_user.id, outfit),
-        comment,
+        "",
         datetime.now(UTC),
     )
     await db.commit()

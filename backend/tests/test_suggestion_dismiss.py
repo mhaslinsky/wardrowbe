@@ -238,6 +238,34 @@ async def test_rejecting_a_dated_outfit_marks_its_suggestion_not_today(
     assert (await reload(db_session, Outfit, kept.outfit_id)).never_at is None
 
 
+async def test_a_legacy_reject_note_reaches_the_ai_once_and_clears_with_feedback(
+    client, db_session, test_user, auth_headers
+):
+    items = await closet(db_session, test_user)
+    today = get_user_today(test_user)
+    await suggest(db_session, test_user, items, SOCKED)
+    legacy = await source(db_session, test_user, [items[name].id for name in SOCKED], day=today)
+    await db_session.commit()
+    recommendations = RecommendationService(db_session)
+
+    rejected = await client.post(
+        f"/api/v1/outfits/{legacy.id}/reject",
+        json={"comment": "Not with these shoes"},
+        headers=auth_headers,
+    )
+
+    assert rejected.status_code == 200, rejected.text
+    notes = await recommendations._get_recent_outfit_notes(test_user)
+    assert [note["comment"] for note in notes] == ["Not with these shoes"]
+
+    cleared = await client.post(
+        f"/api/v1/outfits/{legacy.id}/feedback", json={"comment": ""}, headers=auth_headers
+    )
+
+    assert cleared.status_code == 200, cleared.text
+    assert await recommendations._get_recent_outfit_notes(test_user) == []
+
+
 async def test_dismissing_another_users_suggestion_is_not_found(
     client, db_session, test_user, auth_headers
 ):
@@ -347,6 +375,8 @@ async def test_rejecting_one_sock_variant_leaves_the_other_open(
     await db_session.commit()
     grey = await suggest(db_session, test_user, items, [*SOCKED, "grey_socks"])
     assert grey.outfit_id == white.outfit_id == legacy.id
+    grey.created_at = white.created_at - timedelta(minutes=1)
+    await db_session.commit()
 
     response = await client.post(f"/api/v1/outfits/{legacy.id}/reject", headers=auth_headers)
 
