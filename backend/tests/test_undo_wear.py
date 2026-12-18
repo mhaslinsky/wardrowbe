@@ -1,5 +1,5 @@
 import asyncio
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
@@ -13,7 +13,9 @@ from app.api.outfits import FeedbackRequest, UndoWearRequest, submit_feedback, u
 from app.main import app
 from app.models.item import ClothingItem, ItemHistory, WashHistory
 from app.models.learning import OutfitPerformance
-from app.models.outfit import OutfitStatus
+from app.models.outfit import Outfit, OutfitStatus, UserFeedback
+from app.models.outfit_record import OutfitPhoto, OutfitSuggestion, OutfitWear
+from app.models.user import User
 from app.services.item_service import ItemService
 from app.services.undo_wear_service import UndoWearService
 from app.services.wear_service import WearService
@@ -44,6 +46,7 @@ async def state(db, items):
                 item.last_washed_at,
                 item.wears_since_wash,
                 item.needs_wash,
+                item.clean_count,
             )
         )
     return values
@@ -56,6 +59,11 @@ async def row_count(db, model, ids):
 async def test_no_wash_overlap_and_replacement(db_session, studio_user, wardrobe_items):
     today = get_user_today(studio_user)
     shirt, jeans, shoes = wardrobe_items[:3]
+    shirt.quantity = 2
+    shirt.clean_count = 2
+    shirt.wash_interval = 1
+    jeans.wash_interval = 1
+    await db_session.commit()
     await logged(db_session, studio_user, [shirt, shoes], today - timedelta(days=1))
     before = await state(db_session, [shirt, jeans])
     outfit = await logged(db_session, studio_user, [shirt, jeans], today)
@@ -75,8 +83,8 @@ async def test_no_wash_overlap_and_replacement(db_session, studio_user, wardrobe
     assert await db_session.get(OutfitPerformance, outfit.id) is None
     assert outfit.status == OutfitStatus.skipped
     assert outfit.feedback.comment == "Keep this"
+    assert outfit.feedback.rating == 4
     for field in (
-        "rating",
         "comfort_rating",
         "style_rating",
         "accepted",
@@ -91,16 +99,306 @@ async def test_no_wash_overlap_and_replacement(db_session, studio_user, wardrobe
     assert replacement.feedback.worn_at == today
 
 
+async def test_undo_reopens_linked_and_same_day_skipped_suggestions(
+    client, db_session, studio_user, wardrobe_items
+):
+    today = get_user_today(studio_user)
+    chosen = await source(db_session, studio_user, [wardrobe_items[0].id], day=today)
+    rival = await source(db_session, studio_user, [wardrobe_items[1].id], day=today)
+    stamp = datetime.now(UTC) - timedelta(days=1)
+    linked, skipped = [
+        OutfitSuggestion(
+            user_id=studio_user.id,
+            outfit_id=outfit.id,
+            suggested_for=today,
+            origin="on_demand",
+            sent_at=stamp,
+            viewed_at=stamp,
+        )
+        for outfit in (chosen, rival)
+    ]
+    db_session.add_all([linked, skipped])
+    await db_session.flush()
+    result = await WearService(db_session).log_worn(studio_user, chosen, today, caller="test")
+    await db_session.commit()
+    wear = await db_session.get(OutfitWear, result.wear_id)
+    assert wear.suggestion_id == linked.id
+    assert (linked.status, skipped.status) == ("worn", "skipped")
+    await db_session.refresh(result.outfit, ["wears"])
+    assert result.outfit.wears == [wear]
+    updated = [suggestion.updated_at for suggestion in (linked, skipped)]
+
+    returned = await UndoWearService(db_session).undo(studio_user, result.outfit.id, None)
+    await db_session.commit()
+    assert returned.wears == []
+    assert (linked.status, skipped.status) == ("suggested", "suggested")
+    for suggestion, previous in zip((linked, skipped), updated, strict=True):
+        assert suggestion.responded_at is None
+        assert suggestion.updated_at > previous
+        assert suggestion.sent_at == stamp
+        assert suggestion.viewed_at == stamp
+    await db_session.refresh(rival)
+    assert rival.status == OutfitStatus.skipped
+
+    app.dependency_overrides[get_current_user] = lambda: studio_user
+    response = await client.get("/api/v1/suggestions", params={"date": str(today)})
+    assert response.status_code == 200, response.text
+    assert {row["id"] for row in response.json()} == {str(linked.id), str(skipped.id)}
+    assert linked.viewed_at > stamp
+    assert skipped.viewed_at > stamp
+
+
+@pytest.mark.parametrize("scenario", ["original", "unlinked", "derived"])
+async def test_undo_restores_only_the_linked_original_swap(
+    db_session, studio_user, wardrobe_items, scenario
+):
+    day = get_user_today(studio_user)
+    chosen = await source(db_session, studio_user, [wardrobe_items[0].id], day=day)
+    original = OutfitSuggestion(
+        user_id=studio_user.id,
+        outfit_id=chosen.id,
+        suggested_for=day,
+        origin="on_demand",
+    )
+    db_session.add(original)
+    await db_session.flush()
+    stamp = datetime.now(UTC) - timedelta(days=1)
+    acted_on = OutfitSuggestion(
+        user_id=studio_user.id,
+        outfit_id=chosen.id,
+        suggested_for=day,
+        origin="on_demand",
+        sent_at=stamp,
+        viewed_at=stamp,
+        replaces_suggestion_id=original.id if scenario == "derived" else None,
+    )
+    db_session.add(acted_on)
+    await db_session.flush()
+    result = await WearService(db_session).log_worn(
+        studio_user,
+        chosen,
+        day,
+        [wardrobe_items[1].id],
+        caller="wore_instead",
+        source_suggestion_id=acted_on.id,
+    )
+    wear = await db_session.get(OutfitWear, result.wear_id)
+    assert wear.suggestion_id == acted_on.id
+    assert acted_on.status == "swapped"
+    assert acted_on.responded_at is not None
+    previous = acted_on.updated_at
+    if scenario == "unlinked":
+        wear.suggestion_id = None
+    await db_session.commit()
+
+    await UndoWearService(db_session).undo(studio_user, result.outfit.id, None)
+    await db_session.commit()
+    assert await db_session.get(OutfitWear, result.wear_id) is None
+    assert original.status == "suggested"
+    assert acted_on.sent_at == stamp
+    assert acted_on.viewed_at == stamp
+    if scenario == "original":
+        assert acted_on.status == "suggested"
+        assert acted_on.responded_at is None
+        assert acted_on.updated_at > previous
+    else:
+        assert acted_on.status == "swapped"
+        assert acted_on.responded_at is not None
+        assert acted_on.updated_at == previous
+
+
+@pytest.mark.parametrize("prior_link_status", [None, "expired", "skipped"])
+async def test_undo_restores_only_the_stored_wear_day(
+    db_session, studio_user, wardrobe_items, prior_link_status
+):
+    today = get_user_today(studio_user)
+    day = today - timedelta(days=1)
+    chosen = await source(db_session, studio_user, [wardrobe_items[0].id], day=day)
+    rival = await source(db_session, studio_user, [wardrobe_items[1].id], day=day)
+    email = f"{uuid4()}@example.com"
+    other_user = User(email=email, external_id=email, display_name="Other wardrobe")
+    db_session.add(other_user)
+    await db_session.flush()
+    other_outfit = await source(db_session, other_user, [], day=day)
+    db_session.add(OutfitWear(outfit_id=other_outfit.id, user_id=other_user.id, local_date=day))
+    restored = [
+        OutfitSuggestion(
+            user_id=studio_user.id,
+            outfit_id=rival.id,
+            suggested_for=day,
+            origin="on_demand",
+            status="skipped",
+        )
+    ]
+    if prior_link_status is not None:
+        restored.append(
+            OutfitSuggestion(
+                user_id=studio_user.id,
+                outfit_id=chosen.id,
+                suggested_for=day,
+                origin="on_demand",
+                status=prior_link_status,
+            )
+        )
+    controls = [
+        OutfitSuggestion(
+            user_id=outfit.user_id,
+            outfit_id=outfit.id,
+            suggested_for=suggested_for,
+            origin="on_demand",
+            status=status,
+        )
+        for outfit, suggested_for, status in (
+            (rival, day, "not_today"),
+            (rival, day, "expired"),
+            (rival, today, "skipped"),
+            (other_outfit, day, "skipped"),
+        )
+    ]
+    db_session.add_all([*restored, *controls])
+    await db_session.flush()
+    result = await WearService(db_session).log_worn(studio_user, chosen, day, caller="test")
+    wear = await db_session.get(OutfitWear, result.wear_id)
+    expected_link = restored[1].id if prior_link_status is not None else None
+    assert wear.suggestion_id == expected_link
+    if expected_link is not None:
+        assert restored[1].status == "worn"
+    await db_session.commit()
+    await UndoWearService(db_session).undo(studio_user, chosen.id, None)
+    await db_session.commit()
+    assert all(suggestion.status == "suggested" for suggestion in restored)
+    assert [suggestion.status for suggestion in controls] == [
+        "not_today",
+        "expired",
+        "skipped",
+        "skipped",
+    ]
+
+
+@pytest.mark.parametrize(
+    "survivor", ["shared_history", "legacy_only", "another_wear", "legacy_day"]
+)
+async def test_undo_keeps_day_skips_when_it_does_not_delete_the_last_wear(
+    db_session, studio_user, wardrobe_items, survivor
+):
+    day = get_user_today(studio_user)
+    chosen = await source(db_session, studio_user, [wardrobe_items[0].id], day=day)
+    rival = await source(db_session, studio_user, [wardrobe_items[1].id], day=day)
+    linked = OutfitSuggestion(
+        user_id=studio_user.id, outfit_id=chosen.id, suggested_for=day, origin="on_demand"
+    )
+    skipped = OutfitSuggestion(
+        user_id=studio_user.id, outfit_id=rival.id, suggested_for=day, origin="on_demand"
+    )
+    db_session.add_all([linked, skipped])
+    await db_session.flush()
+    result = await WearService(db_session).log_worn(studio_user, chosen, day, caller="test")
+    wear = await db_session.get(OutfitWear, result.wear_id)
+    assert wear.suggestion_id == linked.id
+    if survivor == "shared_history":
+        db_session.add(
+            ItemHistory(
+                item_id=wardrobe_items[1].id,
+                outfit_id=rival.id,
+                worn_at=day,
+                outfit_wear_id=wear.id,
+            )
+        )
+    elif survivor == "legacy_only":
+        history = await db_session.scalar(
+            select(ItemHistory).where(ItemHistory.outfit_wear_id == wear.id)
+        )
+        history.outfit_wear_id = None
+        await db_session.flush()
+        await db_session.delete(wear)
+    elif survivor == "another_wear":
+        db_session.add(
+            OutfitWear(
+                outfit_id=rival.id, user_id=studio_user.id, local_date=day, suggestion_id=linked.id
+            )
+        )
+    else:
+        db_session.add(UserFeedback(outfit_id=rival.id, worn_at=day))
+    await db_session.commit()
+
+    await UndoWearService(db_session).undo(studio_user, chosen.id, None)
+    await db_session.commit()
+    assert skipped.status == "skipped"
+    assert linked.status == ("suggested" if survivor == "legacy_day" else "worn")
+    if survivor == "shared_history":
+        assert await db_session.get(OutfitWear, result.wear_id) is not None
+
+
+async def test_undo_rewear_and_rating(db_session, studio_user, wardrobe_items):
+    day = get_user_today(studio_user)
+    outfit = await source(db_session, studio_user, [wardrobe_items[0].id], day=day)
+    suggestion = OutfitSuggestion(
+        user_id=studio_user.id, outfit_id=outfit.id, suggested_for=day, origin="on_demand"
+    )
+    db_session.add(suggestion)
+    await db_session.flush()
+    wear = WearService(db_session)
+    undo = UndoWearService(db_session)
+    first = await wear.log_worn(studio_user, outfit, day, caller="test")
+    first.outfit.feedback.rating = 4
+    await db_session.commit()
+    await undo.undo(studio_user, outfit.id, None)
+    await db_session.commit()
+    assert suggestion.status == "suggested"
+    with pytest.raises(HTTPException) as error:
+        await undo.undo(studio_user, outfit.id, None)
+    assert error.value.detail["error_code"] == "NOT_WORN"
+    second = await wear.log_worn(studio_user, outfit, day, caller="test")
+    assert second.outfit.id == outfit.id
+    assert suggestion.status == "worn"
+    assert second.outfit.feedback.rating == 4
+    with (
+        patch("app.api.outfits.clear_suggestions", new_callable=AsyncMock),
+        patch("app.api.outfits._run_learning_safely", new_callable=AsyncMock),
+    ):
+        feedback = await submit_feedback(
+            outfit.id, FeedbackRequest(rating=2), db_session, studio_user
+        )
+    assert feedback.rating == 2
+    await undo.undo(studio_user, outfit.id, None)
+    await db_session.commit()
+    assert suggestion.status == "suggested"
+    assert outfit.feedback.rating == 2
+
+
 @pytest.mark.parametrize("confirmed", [False, True])
-async def test_wash_confirmation(db_session, studio_user, wardrobe_items, confirmed):
+async def test_wash_confirmation(db_session, session_maker, studio_user, wardrobe_items, confirmed):
     today = get_user_today(studio_user)
     items = wardrobe_items[:2]
-    await logged(db_session, studio_user, items, today - timedelta(days=1))
+    previous = await logged(db_session, studio_user, items, today - timedelta(days=1))
     before = await state(db_session, items)
-    outfit = await logged(db_session, studio_user, items, today)
+    outfit = await source(db_session, studio_user, [item.id for item in items], day=today)
+    rival = await source(db_session, studio_user, [wardrobe_items[2].id], day=today)
+    linked, skipped = [
+        OutfitSuggestion(
+            user_id=studio_user.id, outfit_id=choice.id, suggested_for=today, origin="on_demand"
+        )
+        for choice in (previous, rival)
+    ]
+    db_session.add_all([linked, skipped])
+    await db_session.flush()
+    result = await WearService(db_session).log_worn(studio_user, outfit, today, caller="test")
+    wear = await db_session.get(OutfitWear, result.wear_id)
+    assert wear.suggestion_id == linked.id
+    paths = {"original": "test/selfie.jpg"}
+    outfit.selfie_paths = paths
+    outfit.card_image_choice = "photo"
+    outfit.feedback.rating = 4
+    photo = OutfitPhoto(
+        user_id=studio_user.id, outfit_id=outfit.id, wear_id=result.wear_id, paths=paths
+    )
+    db_session.add(photo)
+    await db_session.flush()
     for item in items:
+        await db_session.refresh(item)
         await ItemService(db_session).log_wash(item, today)
     await db_session.commit()
+    await db_session.refresh(outfit, ["wears", "photos"])
     washed = await state(db_session, items)
     with pytest.raises(HTTPException) as error:
         await UndoWearService(db_session).undo(studio_user, outfit.id, None)
@@ -112,13 +410,29 @@ async def test_wash_confirmation(db_session, studio_user, wardrobe_items, confir
     assert await state(db_session, items) == washed
     assert await row_count(db_session, ItemHistory, [item.id for item in items]) == 4
     assert await row_count(db_session, WashHistory, [item.id for item in items]) == 2
+    assert await db_session.get(OutfitWear, result.wear_id) is not None
+    assert (linked.status, skipped.status) == ("worn", "skipped")
+    assert outfit.feedback.rating == 4
+    assert photo.wear_id == result.wear_id
     chosen = [items[0].id] if confirmed else []
-    await UndoWearService(db_session).undo(studio_user, outfit.id, chosen)
+    returned = await UndoWearService(db_session).undo(studio_user, outfit.id, chosen)
     await db_session.commit()
+    assert returned.wears == []
+    assert [row.wear_id for row in returned.photos] == [None]
+    assert (linked.status, skipped.status) == ("suggested", "suggested")
+    async with session_maker() as reader:
+        kept_photo = await reader.get(OutfitPhoto, photo.id)
+        kept_outfit = await reader.get(Outfit, outfit.id)
+        assert kept_photo.outfit_id == outfit.id
+        assert kept_photo.wear_id is None
+        assert kept_photo.paths == paths
+        assert kept_outfit.selfie_paths == paths
+        assert kept_outfit.card_image_choice == "photo"
+        assert await reader.get(OutfitWear, result.wear_id) is None
     after = await state(db_session, items)
     assert after[1] == before[1]
     if confirmed:
-        assert after[0] == (before[0][0], before[0][1], today, 0, False)
+        assert after[0] == (before[0][0], before[0][1], today, 0, False, items[0].quantity)
     else:
         assert after[0] == before[0]
     assert await row_count(db_session, WashHistory, [item.id for item in items]) == int(confirmed)
@@ -310,6 +624,7 @@ async def test_undo_http(client, db_session, studio_user, wardrobe_items, scenar
         outfit = (
             await WearService(db_session).log_worn(studio_user, outfit, today, caller="test")
         ).outfit
+        outfit.feedback.rating = 4
     await db_session.commit()
     with (
         patch("app.api.outfits.clear_suggestions", new_callable=AsyncMock),
@@ -322,6 +637,7 @@ async def test_undo_http(client, db_session, studio_user, wardrobe_items, scenar
     assert response.status_code == (200 if scenario == "undo" else 409), response.text
     if scenario == "undo":
         assert response.json()["status"] == "skipped"
+        assert response.json()["feedback"]["rating"] == 4
         assert response.json()["learning_stale"] is False
         replacement = await source(db_session, studio_user, ids, day=today)
         await db_session.commit()
