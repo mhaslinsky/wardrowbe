@@ -5,7 +5,7 @@ from uuid import UUID, uuid4
 
 from PIL import ImageOps
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
@@ -30,10 +30,10 @@ from app.utils.prompts import load_prompt
 from app.utils.timezone import get_user_today
 
 
-def legacy_inspiration():
-    return Outfit.ai_raw_response.has_key("inspiration") & ~(
-        select(InspirationImport.id).where(InspirationImport.outfit_id == Outfit.id).exists()
-    )
+def inspiration_created(*, legacy_only: bool = False):
+    original_import = select(InspirationImport.id).where(InspirationImport.id == Outfit.id).exists()
+    legacy_payload = func.coalesce(Outfit.ai_raw_response.has_key("inspiration"), False)
+    return legacy_payload & ~original_import if legacy_only else original_import | legacy_payload
 
 
 class InspirationSlot(BaseModel):
@@ -106,7 +106,7 @@ class InspirationService:
     async def find(
         self, user_id: UUID | None, outfit_id: UUID, *, for_update: bool = False
     ) -> Outfit | None:
-        query = select(Outfit).where(Outfit.id == outfit_id, legacy_inspiration())
+        query = select(Outfit).where(Outfit.id == outfit_id, inspiration_created(legacy_only=True))
         if user_id is not None:
             query = query.where(Outfit.user_id == user_id)
         if for_update:
@@ -139,7 +139,7 @@ class InspirationService:
             select(Outfit)
             .where(
                 Outfit.user_id == user_id,
-                legacy_inspiration(),
+                inspiration_created(legacy_only=True),
             )
             .order_by(Outfit.created_at.desc(), Outfit.id.desc())
             .limit(50)

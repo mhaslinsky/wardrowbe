@@ -371,6 +371,31 @@ async def test_import_does_not_appear_in_pending_outfits(inspiration, client, au
     assert look["outfit_id"] not in {outfit["id"] for outfit in listed.json()["outfits"]}
 
 
+async def test_matched_external_outfit_stays_pending_after_import_and_delete(
+    inspiration, client, auth_headers, db_session
+):
+    shirt = await match_shirt(inspiration, db_session)
+    created = await client.post(
+        "/api/v1/outfits/suggestions",
+        headers=auth_headers,
+        json={"items": [str(shirt.id)], "occasion": "casual"},
+    )
+    assert created.status_code == 201, created.text
+    outfit_id = created.json()["id"]
+    look = await upload_look(inspiration)
+    assert look["outfit_id"] == outfit_id
+
+    listed = await client.get("/api/v1/outfits", headers=auth_headers, params={"status": "pending"})
+    assert listed.status_code == 200, listed.text
+    assert outfit_id in {outfit["id"] for outfit in listed.json()["outfits"]}
+
+    deleted = await client.delete(f"/api/v1/inspiration/{look['id']}", headers=auth_headers)
+    assert deleted.status_code == 204, deleted.text
+    listed = await client.get("/api/v1/outfits", headers=auth_headers, params={"status": "pending"})
+    assert listed.status_code == 200, listed.text
+    assert outfit_id in {outfit["id"] for outfit in listed.json()["outfits"]}
+
+
 async def test_deleting_one_import_keeps_other_import_image(
     inspiration, client, auth_headers, db_session
 ):
@@ -413,10 +438,13 @@ async def test_legacy_import_remains_accessible_after_wear(
     assert worn.status_code == 200, worn.text
     await db_session.refresh(legacy)
     assert legacy.identity_key == str(shirt.id)
+    matching_import = await upload_look(inspiration)
+    assert matching_import["outfit_id"] == str(legacy.id)
     listed = await client.get("/api/v1/inspiration", headers=auth_headers)
     assert listed.status_code == 200, listed.text
-    (look,) = listed.json()
-    assert look["id"] == str(legacy.id)
+    by_id = {look["id"]: look for look in listed.json()}
+    assert set(by_id) == {str(legacy.id), matching_import["id"]}
+    look = by_id[str(legacy.id)]
     image = await client.get(backend_url(look["image_url"]), headers=auth_headers)
     assert image.status_code == 200
     assert image.content == b"legacy image"
@@ -424,7 +452,9 @@ async def test_legacy_import_remains_accessible_after_wear(
     assert deleted.status_code == 204, deleted.text
     assert not path.exists()
     assert await db_session.get(Outfit, legacy.id, populate_existing=True) is not None
-    assert (await client.get("/api/v1/inspiration", headers=auth_headers)).json() == []
+    remaining = await client.get("/api/v1/inspiration", headers=auth_headers)
+    assert remaining.status_code == 200, remaining.text
+    assert remaining.json() == [matching_import]
 
 
 async def test_all_gap_look_is_saved_and_can_be_compared(
