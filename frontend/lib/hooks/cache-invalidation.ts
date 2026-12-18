@@ -42,6 +42,7 @@ export function invalidatePrimaryImageQueries(queryClient: QueryClient, itemId: 
 
 export function invalidateOutfitCaches(queryClient: QueryClient, outfitId?: string) {
   queryClient.invalidateQueries({ queryKey: queryKeys.outfits.all });
+  queryClient.invalidateQueries({ queryKey: queryKeys.daySuggestions.all });
   if (outfitId !== undefined) {
     queryClient.invalidateQueries({ queryKey: queryKeys.outfit(outfitId) });
   }

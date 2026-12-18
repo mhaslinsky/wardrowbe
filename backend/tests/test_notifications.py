@@ -17,7 +17,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import Settings
 from app.models.item import ClothingItem
 from app.models.notification import Notification, NotificationSettings, NotificationStatus
-from app.models.outfit import Outfit, OutfitSource, OutfitStatus
+from app.models.outfit import Outfit
+from app.models.outfit_record import OutfitSuggestion
 from app.models.schedule import Schedule
 from app.schemas.notification import (
     EmailConfig,
@@ -38,7 +39,7 @@ from app.services.notification_providers import (
     build_notification_email,
     send_via_channel,
 )
-from app.services.notification_service import NotificationDispatcher
+from app.services.notification_service import NotificationDispatcher, OutfitCard
 from app.workers.notifications import wash_reminder_message
 
 BAD_EMAIL_ERROR = "Value error, An email address cannot have two periods in a row."
@@ -302,14 +303,11 @@ OUTFIT_EMAIL_ID = UUID("00000000-0000-0000-0000-0000000000bb")
 
 
 def _outfit_email() -> EmailMessage:
-    outfit = SimpleNamespace(
-        id=OUTFIT_EMAIL_ID,
-        scheduled_for=None,
+    outfit = OutfitCard(
+        outfit_id=OUTFIT_EMAIL_ID,
+        day=None,
         weather_data={"temperature": 20, "condition": HOSTILE_NAME},
         occasion="casual",
-        reasoning=None,
-        ai_raw_response=None,
-        style_notes=None,
     )
     user = SimpleNamespace(display_name="Sam", timezone="UTC", email="sam@example.com")
     message = NotificationDispatcher(None)._build_outfit_message(outfit, user)
@@ -714,9 +712,9 @@ ESCAPED_NAME = (
 
 
 def _hostile_outfit_message() -> NotificationMessage:
-    outfit = SimpleNamespace(
-        id=uuid4(),
-        scheduled_for=None,
+    outfit = OutfitCard(
+        outfit_id=uuid4(),
+        day=None,
         weather_data={"temperature": 20, "condition": HOSTILE_NAME},
         occasion="casual",
         reasoning=f"Pair {HOSTILE_NAME}",
@@ -979,8 +977,8 @@ DELIVERED_AT = datetime(2026, 10, 6, 8, 30, tzinfo=UTC)
 
 
 async def _first_send(dispatcher: NotificationDispatcher, notification: Notification):
-    [result] = await dispatcher.send_outfit_notification(
-        notification.user_id, notification.outfit_id
+    [result] = await dispatcher.send_suggestion_notification(
+        notification.user_id, notification.suggestion_id
     )
     return result
 
@@ -997,22 +995,8 @@ class TestDispatcherDelivery:
             yield
 
     @pytest.fixture
-    async def outfit(self, db_session: AsyncSession, test_user) -> Outfit:
-        outfit = Outfit(
-            user_id=test_user.id,
-            occasion="casual",
-            scheduled_for=TODAY,
-            status=OutfitStatus.pending,
-            source=OutfitSource.scheduled,
-            weather_data={"temperature": 20, "condition": "Sunny"},
-            reasoning="Light layers",
-            style_notes="Roll the sleeves",
-            ai_raw_response={"highlights": ["Breathable linen"]},
-        )
-        db_session.add(outfit)
-        await db_session.commit()
-        await db_session.refresh(outfit)
-        return outfit
+    async def suggestion(self, db_session: AsyncSession, test_user) -> OutfitSuggestion:
+        return await suggestion_for(db_session, test_user)
 
     def _post(self, failing: set[str]) -> AsyncMock:
         async def post(url, **kwargs):
@@ -1027,7 +1011,7 @@ class TestDispatcherDelivery:
         self,
         db_session: AsyncSession,
         test_user,
-        outfit,
+        suggestion,
         channel: str,
         config: dict,
     ) -> tuple[AsyncMock, AsyncMock]:
@@ -1042,19 +1026,19 @@ class TestDispatcherDelivery:
             patch.object(httpx.AsyncClient, "post", post),
             patch.object(EmailProvider, "send", email_send),
         ):
-            await NotificationDispatcher(db_session).send_outfit_notification(
-                test_user.id, outfit.id
+            await NotificationDispatcher(db_session).send_suggestion_notification(
+                test_user.id, suggestion.id
             )
         return post, email_send
 
     @pytest.mark.asyncio
     async def test_mattermost_outfit_greets_user_and_shows_weather(
-        self, db_session: AsyncSession, test_user, outfit
+        self, db_session: AsyncSession, test_user, suggestion
     ):
         post, _ = await self._send_only_via(
             db_session,
             test_user,
-            outfit,
+            suggestion,
             "mattermost",
             {"webhook_url": "https://chat.example.com/hooks/abc"},
         )
@@ -1065,19 +1049,19 @@ class TestDispatcherDelivery:
         )
         [attachment] = payload["attachments"]
         assert attachment["title"] == "Today's Outfit: Casual | 20°C Sunny"
-        assert attachment["title_link"].endswith(f"/dashboard/outfits/{outfit.id}")
+        assert attachment["title_link"].endswith(f"/dashboard/outfits/{suggestion.outfit_id}")
         assert "Light layers" in attachment["text"]
 
     @pytest.mark.asyncio
     async def test_email_outfit_has_weather_line_under_heading(
-        self, db_session: AsyncSession, test_user, outfit, monkeypatch
+        self, db_session: AsyncSession, test_user, suggestion, monkeypatch
     ):
         settings = Settings(_env_file=None, smtp_host="smtp.example.com", smtp_user="mailer")
         monkeypatch.setattr("app.services.notification_providers.get_settings", lambda: settings)
 
-        outfit.scheduled_for = date(2026, 10, 7)
+        suggestion.suggested_for = date(2026, 10, 7)
         _, email_send = await self._send_only_via(
-            db_session, test_user, outfit, "email", {"address": "a@example.com"}
+            db_session, test_user, suggestion, "email", {"address": "a@example.com"}
         )
 
         email = email_send.call_args.args[0]
@@ -1087,22 +1071,26 @@ class TestDispatcherDelivery:
 
     @pytest.mark.asyncio
     async def test_expo_outfit_body_is_reasoning_and_tip_only(
-        self, db_session: AsyncSession, test_user, outfit
+        self, db_session: AsyncSession, test_user, suggestion
     ):
         token = "ExponentPushToken[abc]"
         post, _ = await self._send_only_via(
-            db_session, test_user, outfit, "expo_push", {"push_token": token}
+            db_session, test_user, suggestion, "expo_push", {"push_token": token}
         )
 
         payload = post.call_args.kwargs["json"]
         assert payload["to"] == token
         assert payload["title"] == "Today's Casual Outfit - 20°C"
         assert payload["body"] == "Light layers \u2022 Tip: Roll the sleeves"
-        assert payload["data"] == {"outfit_id": str(outfit.id), "screen": "history"}
+        assert payload["data"] == {
+            "outfit_id": str(suggestion.outfit_id),
+            "suggestion_id": str(suggestion.id),
+            "screen": "history",
+        }
 
     @pytest.mark.asyncio
     async def test_uses_priority_order_and_stops_at_first_success(
-        self, db_session: AsyncSession, test_user, outfit
+        self, db_session: AsyncSession, test_user, suggestion
     ):
         webhook = "https://chat.example.com/hooks/abc"
         db_session.add_all(
@@ -1138,8 +1126,8 @@ class TestDispatcherDelivery:
             patch.object(httpx.AsyncClient, "post", post),
             patch.object(EmailProvider, "send", email_send),
         ):
-            results = await NotificationDispatcher(db_session).send_outfit_notification(
-                test_user.id, outfit.id
+            results = await NotificationDispatcher(db_session).send_suggestion_notification(
+                test_user.id, suggestion.id
             )
 
         assert [(r.channel, r.status, r.error) for r in results] == [
@@ -1156,13 +1144,15 @@ class TestDispatcherDelivery:
             "https://ntfy.example.com/outfits",
         ]
         ntfy_call = post.call_args_list[1]
-        assert ntfy_call.kwargs["headers"]["Click"].endswith(f"/dashboard/outfits/{outfit.id}")
+        assert ntfy_call.kwargs["headers"]["Click"].endswith(
+            f"/dashboard/outfits/{suggestion.outfit_id}"
+        )
         assert "Light layers" in ntfy_call.kwargs["content"]
         email_send.assert_not_called()
         rows = (
             (
                 await db_session.execute(
-                    select(Notification).where(Notification.outfit_id == outfit.id)
+                    select(Notification).where(Notification.suggestion_id == suggestion.id)
                 )
             )
             .scalars()
@@ -1203,7 +1193,7 @@ class TestDispatcherDelivery:
         ids=["first-channel", "skips-config-error", "only-config-error"],
     )
     async def test_all_failing_retries_the_first_channel_that_can_succeed_later(
-        self, db_session: AsyncSession, test_user, outfit, channels, expected
+        self, db_session: AsyncSession, test_user, suggestion, channels, expected
     ):
         webhook = "https://chat.example.com/hooks/abc"
         ntfy_url = "https://ntfy.example.com/outfits"
@@ -1223,21 +1213,21 @@ class TestDispatcherDelivery:
         await db_session.commit()
 
         with patch.object(httpx.AsyncClient, "post", self._post(failing={webhook, ntfy_url})):
-            await NotificationDispatcher(db_session).send_outfit_notification(
-                test_user.id, outfit.id
+            await NotificationDispatcher(db_session).send_suggestion_notification(
+                test_user.id, suggestion.id
             )
 
         rows = (
             (
                 await db_session.execute(
-                    select(Notification).where(Notification.outfit_id == outfit.id)
+                    select(Notification).where(Notification.suggestion_id == suggestion.id)
                 )
             )
             .scalars()
             .all()
         )
         assert {(r.channel, r.status, r.error_message, r.attempts) for r in rows} == expected
-        assert outfit.sent_at is None
+        assert suggestion.sent_at is None
 
     @pytest.mark.parametrize(
         ("occasion", "weather", "title"),
@@ -1250,21 +1240,13 @@ class TestDispatcherDelivery:
     def test_title_names_the_occasion_outfit_and_rounds_degrees(
         self, test_user, occasion, weather, title
     ):
-        outfit = SimpleNamespace(
-            id=uuid4(),
-            scheduled_for=TODAY,
-            occasion=occasion,
-            weather_data=weather,
-            reasoning=None,
-            ai_raw_response=None,
-            style_notes=None,
-        )
+        outfit = OutfitCard(outfit_id=uuid4(), day=TODAY, occasion=occasion, weather_data=weather)
 
         message = NotificationDispatcher(None)._build_outfit_message(outfit, test_user)
 
         assert message.title == title
 
-    async def _retrying_mattermost(self, db_session: AsyncSession, test_user, outfit):
+    async def _retrying_mattermost(self, db_session: AsyncSession, test_user, suggestion):
         db_session.add(
             NotificationSettings(
                 user_id=test_user.id,
@@ -1275,10 +1257,11 @@ class TestDispatcherDelivery:
         )
         notification = Notification(
             user_id=test_user.id,
-            outfit_id=outfit.id,
+            outfit_id=suggestion.outfit_id,
+            suggestion_id=suggestion.id,
             channel="mattermost",
             status=NotificationStatus.retrying,
-            payload={"occasion": outfit.occasion},
+            payload={"occasion": suggestion.occasion},
             attempts=1,
         )
         db_session.add(notification)
@@ -1286,7 +1269,7 @@ class TestDispatcherDelivery:
         return notification
 
     @pytest.mark.parametrize(
-        ("scheduled_for", "day_label", "greeting", "day_phrase"),
+        ("suggested_for", "day_label", "greeting", "day_phrase"),
         [
             (date(2026, 10, 7), "Tomorrow", "Good evening", "tomorrow"),
             (TODAY, "Today", "Good morning", "today"),
@@ -1294,18 +1277,18 @@ class TestDispatcherDelivery:
         ],
     )
     @pytest.mark.asyncio
-    async def test_retry_labels_the_day_from_the_outfit_date(
+    async def test_retry_labels_the_day_from_the_suggestion_date(
         self,
         db_session: AsyncSession,
         test_user,
-        outfit,
-        scheduled_for,
+        suggestion,
+        suggested_for,
         day_label,
         greeting,
         day_phrase,
     ):
-        outfit.scheduled_for = scheduled_for
-        notification = await self._retrying_mattermost(db_session, test_user, outfit)
+        suggestion.suggested_for = suggested_for
+        notification = await self._retrying_mattermost(db_session, test_user, suggestion)
         post = self._post(failing=set())
 
         with patch.object(httpx.AsyncClient, "post", post):
@@ -1321,37 +1304,37 @@ class TestDispatcherDelivery:
     @pytest.mark.parametrize(
         ("status", "sent_at", "kept"),
         [
-            (OutfitStatus.pending, None, (OutfitStatus.sent, DELIVERED_AT)),
-            (OutfitStatus.accepted, None, (OutfitStatus.accepted, DELIVERED_AT)),
-            (OutfitStatus.rejected, None, (OutfitStatus.rejected, DELIVERED_AT)),
-            (OutfitStatus.skipped, None, (OutfitStatus.skipped, DELIVERED_AT)),
-            (OutfitStatus.sent, FIRST_SENT_AT, (OutfitStatus.sent, FIRST_SENT_AT)),
+            ("suggested", None, ("suggested", DELIVERED_AT)),
+            ("viewed", None, ("viewed", DELIVERED_AT)),
+            ("worn", None, ("worn", DELIVERED_AT)),
+            ("not_today", None, ("not_today", DELIVERED_AT)),
+            ("suggested", FIRST_SENT_AT, ("suggested", FIRST_SENT_AT)),
         ],
-        ids=["pending", "accepted", "rejected", "skipped", "already-sent"],
+        ids=["suggested", "viewed", "worn", "not-today", "already-sent"],
     )
     @pytest.mark.parametrize("send", [_first_send, _retry], ids=["first-send", "retry"])
     @pytest.mark.asyncio
-    async def test_send_marks_only_a_pending_outfit_sent(
+    async def test_send_stamps_sent_at_once_and_keeps_the_answer(
         self,
         db_session: AsyncSession,
         session_maker,
         test_user,
-        outfit,
+        suggestion,
         send,
         status,
         sent_at,
         kept,
     ):
-        notification = await self._retrying_mattermost(db_session, test_user, outfit)
+        notification = await self._retrying_mattermost(db_session, test_user, suggestion)
         deliver = self._post(failing=set()).side_effect
 
-        # The user's verdict commits from another session while the send is in flight, after the
-        # worker loaded the outfit as pending.
+        # The user's answer commits from another session while the send is in flight, after the
+        # worker loaded the suggestion as open.
         async def post_while_the_user_decides(url, **kwargs):
             async with session_maker() as other:
                 await other.execute(
-                    update(Outfit)
-                    .where(Outfit.id == outfit.id)
+                    update(OutfitSuggestion)
+                    .where(OutfitSuggestion.id == suggestion.id)
                     .values(status=status, sent_at=sent_at)
                 )
                 await other.commit()
@@ -1370,12 +1353,38 @@ class TestDispatcherDelivery:
         async with session_maker() as other:
             stored = (
                 await other.execute(
-                    select(Outfit.status, Outfit.sent_at).where(Outfit.id == outfit.id)
+                    select(OutfitSuggestion.status, OutfitSuggestion.sent_at).where(
+                        OutfitSuggestion.id == suggestion.id
+                    )
                 )
             ).one()
         assert result.status == NotificationStatus.sent
         assert tuple(stored) == kept
-        assert (outfit.status, outfit.sent_at) == kept
+        assert suggestion.sent_at == kept[1]
+
+
+async def suggestion_for(
+    db_session: AsyncSession, user, *, suggested_for: date = TODAY
+) -> OutfitSuggestion:
+    outfit = Outfit(user_id=user.id, occasion="casual", style_notes="An older tip")
+    db_session.add(outfit)
+    await db_session.flush()
+    outfit.identity_key = str(outfit.id)
+    suggestion = OutfitSuggestion(
+        user_id=user.id,
+        outfit_id=outfit.id,
+        suggested_for=suggested_for,
+        origin="scheduled",
+        proposed_items=[],
+        occasion="casual",
+        weather_data={"temperature": 20, "condition": "Sunny"},
+        reasoning="Light layers",
+        ai_raw_response={"highlights": ["Breathable linen"], "styling_tip": "Roll the sleeves"},
+    )
+    db_session.add(suggestion)
+    await db_session.commit()
+    await db_session.refresh(suggestion)
+    return suggestion
 
 
 @pytest.mark.asyncio

@@ -42,6 +42,7 @@ beforeEach(() => {
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   vi.clearAllMocks(); state.profileReady = true; state.worn = false
   vi.mocked(api.get).mockImplementation(async (path) => {
+    if (path === '/suggestions') return []
     if (path === '/items/types') return [{ type: 'flats', count: 1 }, { type: 'shirt', count: 2 }, { type: 'underwear', count: 3 }]
     if (path === '/outfits/suggestion') return { ...outfit, feedback: state.worn ? { worn_at: '2026-10-24' } : null }
     return { outfits: [], items: [], total: 0, has_more: false }

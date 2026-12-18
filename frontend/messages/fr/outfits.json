@@ -106,6 +106,7 @@
     }
   },
   "empty": {
+    "toRate": "Aucune suggestion à noter.",
     "ai": "Pas encore de suggestions IA.",
     "all": "Pas encore de tenues. Créez votre premier look !",
     "myLooks": "Pas encore de modèles dans le lookbook.",
@@ -114,6 +115,7 @@
     "worn": "Pas encore de tenues portées."
   },
   "filters": {
+    "toRate": "À noter",
     "ai": "IA",
     "all": "Toutes",
     "lookbook": "Lookbook",
@@ -217,7 +219,8 @@
     "logged": "Enregistré",
     "alreadyLogged": "Déjà enregistré : {name}",
     "failed": "Échec de l’enregistrement",
-    "dismiss": "Ignorer",
+    "notToday": "Pas aujourd’hui",
+    "never": "Jamais",
     "generateFailed": "Impossible de charger les options",
     "undo": "Annuler",
     "replace": "Remplacer",

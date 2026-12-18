@@ -135,17 +135,21 @@ Sources: [suggest page](../frontend/app/dashboard/suggest/page.tsx), [pairings p
 3. Under **Details**, choose an occasion and give the look a name. With an occasion and at least one piece other than underwear selected, **Let AI finish this** can suggest additions.
 4. Choose **Save to Lookbook** to keep a reusable look, or **Wear Today** to save and log it as worn.
 
-Use the **Lookbook**, **Worn**, **AI**, **Pairings**, and **Replacements** filters to browse your outfits. **Ready to wear** shows outfits made of owned pieces that do not need washing. Search the lookbook by name. Switch between **List** and **Calendar** to browse by date.
+The **Outfits** list shows each worn, rated, or saved outfit once by default. **To rate** shows unanswered suggestions for outfits you haven't worn, rated, or saved.
+
+Open **Lookbook** to search saved outfits by name or occasion. Use **Worn**, **AI**, **Pairings**, and **Replacements** for other views. **Ready to wear** shows outfits made of owned pieces that don't need washing. Switch to **Calendar** to browse by date.
 
 On a saved lookbook outfit, choose **Wear on…**, pick the **Wear date** (today or a past day), then select **Log wear**. For a dated or worn outfit, **Save to lookbook** creates a reusable copy. Worn outfit details hide the edit action. **Save as new** appears only if the editor detects that the outfit has been worn.
 
 ### Use the daily view
 
-On the dashboard and Suggest page, **Your day** groups suggestions, saved outfits, and past outfits for the selected day. Move between dates and use **Get options** for suggestions.
+On the dashboard and Suggest page, **Your day** shows open suggestions for today or tomorrow. Switch dates and choose **Get options** to generate suggestions for that date. **Saved outfits** and **Past outfits** give you more choices.
+
+Choose **Not today** to pass on a suggestion for that date. **Never** also hides the suggestion from **Your day**.
 
 Choose **I wore this** to log the selected outfit, or **Swap a piece** to replace a garment before logging. The picker loads all clean, ready wardrobe items and lists matching replacements alphabetically after the current piece. Wait for **Loading...** to finish before logging. If loading fails, an error appears and logging stays disabled. You can record today or a past day. Logging the same pieces again returns the existing wear and counts laundry once. To log different pieces on that date, use **Undo** or **Replace** first. **Undo** keeps the outfit's **Overall Rating**. Check **Washed since?** when asked about laundry in between.
 
-On a suggestion, **I wore this** logs the wear for the selected day in one step. To rate a logged wear, choose **Rate** on its outfit page or on its card in **Outfits** or the daily view. Choose **Update** to change an existing rating. Set **Overall Rating**, add optional notes, and choose **Submit**. For unworn outfits, choose **Add note** on the outfit page.
+On a suggestion, **I wore this** logs the wear for the selected day in one step. The logged outfit appears under **Worn**. When you swap a piece that counts toward the outfit, the resulting outfit opens after logging. Swapping a piece that rides along, such as socks by default, updates the wear and keeps the same outfit. To rate a logged wear, choose **Rate** on its outfit page or on its card in **Outfits**, the daily view, or **History**. Choose **Update** to change an existing rating. Set **Overall Rating**, add optional notes, and choose **Submit**. For unworn outfits, choose **Add note** on the outfit page.
 
 On a lookbook outfit page, **Rate wear on [date]** opens the most recent wear. If you already rated it, choose **Update rating for [date]**. To rate a different wear, open it from the list of wears on the lookbook page.
 
@@ -234,6 +238,8 @@ Under **Notification Channels**, choose **Add Channel** and a channel type:
 - **Email**: enter the delivery address. The operator must configure SMTP before the app can send email.
 
 Use **Test** to check delivery when you are ready to receive a notification. A saved channel alone does not prove delivery works. You can enable, disable, or delete channels. A channel marked **Invalid settings** must be deleted and added again.
+
+**View Outfit** in an outfit notification opens the suggested outfit. Integrations can undo the wear logged from a notification's suggestion with `POST /api/v1/notifications/{id}/undo-wear`.
 
 The operator must provide a reachable ntfy server for ntfy delivery. Email delivery, including family invitation emails, requires the server's `SMTP_*` configuration. Scheduled generation also depends on the server's background jobs running.
 
@@ -390,6 +396,7 @@ Family membership is optional. It enables shared outfit browsing and ratings; co
 2. A family admin can share the code or use **Send Invite** for an email invitation. If the invitation is saved but email cannot be sent, share the code instead.
 3. Admins can edit the family name, regenerate the invite code, manage member roles, remove members, and cancel pending invitations. Review confirmations before removing someone.
 4. Use **Open Family Feed** to browse other members' dated outfits. Undated lookbook templates are not included. Open the rating form with the member's Rate button, or **Edit** for an existing rating. Choose a rating and optional comment, then **Submit Rating** or **Update Rating**. You can also remove your rating.
+   Integrations can list a member's logged wears, one entry per logged wear, with `GET /api/v1/families/members/{id}/wears`, and rate a worn outfit with `PUT /api/v1/families/outfits/{id}/rating`. Each person keeps one rating per outfit, shown on every wear.
 5. Before choosing **Leave Family**, a sole admin with other members must make another member an admin or remove all other members. Then confirm leaving. Removing all other members and then leaving deletes the family; its old invite code cannot restore it. You can rejoin later with a valid invite code only if the family still exists.
 
 Sources: [family leave endpoint](../backend/app/api/families.py), [outfit filtering](../backend/app/services/outfit_service.py), [family management](../frontend/app/dashboard/family/page.tsx), [family feed](../frontend/app/dashboard/family/feed/page.tsx), [family labels](../frontend/messages/en/family.json).

@@ -37,14 +37,14 @@ afterEach(() => {
 
 describe('outfits load more', () => {
   it('keeps the first page and appends the second', async () => {
-    vi.mocked(api.get).mockImplementation(async (_path, options) => {
+    vi.mocked(api.get).mockImplementation(async (path, options) => {
       const params = (options as { params: Record<string, string> }).params
       const page = Number(params.page)
-      if (params.is_lookbook) {
+      if (path !== '/outfit-records') {
         return { outfits: [], total: 1, page: 1, page_size: 1, has_more: false }
       }
       return {
-        outfits: [{ id: `outfit-page-${page}` }],
+        outfits: [{ id: `outfit-page-${page}`, wears: [] }],
         total: 2,
         page,
         page_size: 1,
@@ -102,7 +102,7 @@ describe('outfit search', () => {
     fireEvent.change(screen.getByPlaceholderText('search'), { target: { value: 'Lounge' } })
 
     await waitFor(() =>
-      expect(api.get).toHaveBeenCalledWith('/outfits', {
+      expect(api.get).toHaveBeenCalledWith('/outfit-records', {
         params: expect.objectContaining({ search: 'Lounge', occasions: 'lounge' }),
       }),
     )
