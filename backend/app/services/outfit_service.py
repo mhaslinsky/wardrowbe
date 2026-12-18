@@ -18,7 +18,10 @@ from app.models.outfit import (
     OutfitStatus,
     UserFeedback,
 )
+from app.models.preference import UserPreference
 from app.models.user import User
+from app.schemas.preference import stored_outfit_identity_types
+from app.services.outfit_identity import outfit_identity_key
 from app.utils.washing import never_washed
 
 
@@ -46,13 +49,56 @@ class OutfitListFilters:
     is_pairing: bool | None = None
 
 
-def outfits_using_item(item_id: UUID) -> ColumnElement[bool]:
-    """Match outfits and pairings that include the item.
-
-    The outfits list and the pairings list both filter through this one clause, so a change
-    to how outfit items are stored only has to replace this function.
-    """
+def outfit_holds_item(item_id: UUID) -> ColumnElement[bool]:
     return Outfit.items.any(OutfitItem.item_id == item_id)
+
+
+async def outfits_using_item(db: AsyncSession, user_id: UUID, item_id: UUID) -> ColumnElement[bool]:
+    """Match the user's outfits and pairings that include the item, each outfit once.
+
+    A row without an identity key (a dated suggestion or worn copy, or a lookbook outfit)
+    stands for the outfit record whose key its pieces produce, when that record exists.
+    Pairings stay as they are until they become outfit records.
+    """
+    candidates = (
+        await db.execute(
+            select(
+                Outfit.id,
+                Outfit.identity_key,
+                PAIRING_SOURCE_CLAUSE.label("is_pairing"),
+            ).where(Outfit.user_id == user_id, outfit_holds_item(item_id))
+        )
+    ).all()
+    matched = {row.id for row in candidates if row.identity_key is not None or row.is_pairing}
+    unkeyed = [row.id for row in candidates if row.id not in matched]
+    if not unkeyed:
+        return Outfit.id.in_(matched)
+
+    pieces: dict[UUID, list[ClothingItem]] = {outfit_id: [] for outfit_id in unkeyed}
+    for outfit_id, piece in await db.execute(
+        select(OutfitItem.outfit_id, ClothingItem)
+        .join(ClothingItem, ClothingItem.id == OutfitItem.item_id)
+        .where(OutfitItem.outfit_id.in_(unkeyed))
+    ):
+        pieces[outfit_id].append(piece)
+    type_settings = stored_outfit_identity_types(
+        await db.scalar(
+            select(UserPreference.outfit_identity_types).where(UserPreference.user_id == user_id)
+        )
+    )
+    keys = {
+        outfit_id: outfit_identity_key(outfit_pieces, type_settings, outfit_id)
+        for outfit_id, outfit_pieces in pieces.items()
+    }
+    record_by_key: dict[str, UUID] = {}
+    for record_id, identity_key in await db.execute(
+        select(Outfit.id, Outfit.identity_key)
+        .where(Outfit.user_id == user_id, Outfit.identity_key.in_(set(keys.values())))
+        .order_by(Outfit.created_at.desc(), Outfit.id.desc())
+    ):
+        record_by_key[identity_key] = record_id
+    matched.update(record_by_key.get(key, outfit_id) for outfit_id, key in keys.items())
+    return Outfit.id.in_(matched)
 
 
 def _escape_like(term: str) -> str:
@@ -207,7 +253,9 @@ class OutfitService:
         )
         return refreshed.scalar_one()
 
-    def _build_filter_clauses(self, filters: OutfitListFilters) -> list:
+    async def _build_filter_clauses(
+        self, filters: OutfitListFilters, *, one_per_outfit: bool = False
+    ) -> list:
         clauses = [Outfit.user_id == filters.user_id]
 
         if filters.worn is not None:
@@ -309,7 +357,11 @@ class OutfitService:
             clauses.append(Outfit.cloned_from_outfit_id == filters.cloned_from_outfit_id)
 
         if filters.item_id is not None:
-            clauses.append(outfits_using_item(filters.item_id))
+            clauses.append(
+                await outfits_using_item(self.db, filters.user_id, filters.item_id)
+                if one_per_outfit
+                else outfit_holds_item(filters.item_id)
+            )
 
         if filters.is_pairing is True:
             clauses.append(PAIRING_SOURCE_CLAUSE)
@@ -325,7 +377,7 @@ class OutfitService:
         after_id: UUID | None = None,
         limit: int | None = None,
     ) -> list[UUID]:
-        clauses = self._build_filter_clauses(filters)
+        clauses = await self._build_filter_clauses(filters)
         if excluded_ids:
             clauses.append(Outfit.id.notin_(excluded_ids))
         if after_id is not None:
@@ -343,7 +395,7 @@ class OutfitService:
     async def list_with_filters(
         self, filters: OutfitListFilters, page: int, page_size: int
     ) -> tuple[list[Outfit], int]:
-        clauses = self._build_filter_clauses(filters)
+        clauses = await self._build_filter_clauses(filters, one_per_outfit=True)
 
         if filters.group:
             result = await self.db.execute(
