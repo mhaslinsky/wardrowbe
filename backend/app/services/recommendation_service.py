@@ -26,7 +26,7 @@ from app.models.outfit import (
     TimeOfDay,
     UserFeedback,
 )
-from app.models.outfit_record import ProposedItem
+from app.models.outfit_record import OutfitSuggestion, ProposedItem
 from app.models.preference import UserPreference
 from app.models.user import User
 from app.services.ai_service import AIResponseTruncatedError, AIService, require_internal_ai
@@ -534,20 +534,75 @@ class RecommendationService:
             )
             .execution_options(populate_existing=True)
         )
-        return [
-            {
-                "comment": feedback.comment.strip()[:300],
-                "items": [
-                    {
-                        "type": link.item.type,
-                        "color": link.item.primary_color,
-                        "name": link.item.name,
-                    }
-                    for link in sorted(feedback.outfit.items, key=lambda link: link.position)
-                ],
-            }
+        notes = [
+            (
+                feedback.comment_updated_at,
+                {
+                    "comment": feedback.comment.strip()[:300],
+                    "items": [
+                        {
+                            "type": link.item.type,
+                            "color": link.item.primary_color,
+                            "name": link.item.name,
+                        }
+                        for link in sorted(feedback.outfit.items, key=lambda link: link.position)
+                    ],
+                },
+            )
             for feedback in result.scalars().all()
         ]
+        dismissed = list(
+            await self.db.scalars(
+                select(OutfitSuggestion)
+                .where(
+                    OutfitSuggestion.user_id == user.id,
+                    OutfitSuggestion.dismiss_comment.op("~")(r"[^\s]"),
+                )
+                .order_by(OutfitSuggestion.responded_at.desc().nulls_last(), OutfitSuggestion.id)
+                .limit(20)
+            )
+        )
+        proposed = {
+            item.id: item
+            for item in await self.db.scalars(
+                select(ClothingItem).where(
+                    ClothingItem.user_id == user.id,
+                    ClothingItem.id.in_(
+                        {
+                            UUID(item["item_id"])
+                            for suggestion in dismissed
+                            for item in suggestion.proposed_items
+                        }
+                    ),
+                    owned_item(),
+                )
+            )
+        }
+        notes += [
+            (
+                suggestion.responded_at,
+                {
+                    "comment": suggestion.dismiss_comment.strip()[:300],
+                    "items": [
+                        {"type": item.type, "color": item.primary_color, "name": item.name}
+                        for item in (
+                            proposed.get(UUID(entry["item_id"]))
+                            for entry in sorted(
+                                suggestion.proposed_items, key=lambda entry: entry["position"]
+                            )
+                        )
+                        if item is not None
+                    ],
+                },
+            )
+            for suggestion in dismissed
+        ]
+        # Not today and Never notes live on the suggestion, not the outfit's feedback.
+        notes.sort(
+            key=lambda note: (note[0] is not None, note[0] or datetime.min.replace(tzinfo=UTC)),
+            reverse=True,
+        )
+        return [note for _, note in notes[:20]]
 
     def _format_wearer_preferences(
         self, preferences: UserPreference | None, notes: list[dict]

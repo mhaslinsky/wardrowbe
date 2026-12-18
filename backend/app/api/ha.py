@@ -13,24 +13,20 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request, Response, status
 from fastapi.responses import FileResponse, JSONResponse
-from sqlalchemy import Select, or_, select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import selectinload
 
 from app.config import get_settings
 from app.database import DbSession
 from app.models.considering import owned_item
-from app.models.item import ClothingItem
-from app.models.outfit import (
-    LIVE_OUTFIT_STATUSES,
-    Outfit,
-    OutfitItem,
-    OutfitSource,
-    UserFeedback,
-)
+from app.models.item import ClothingItem, ItemHistory
+from app.models.outfit import LIVE_OUTFIT_STATUSES, Outfit, OutfitItem, OutfitSource
+from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.models.user import User
 from app.services.image_service import IMAGE_MIME_TYPES, ImageService
 from app.services.item_service import ItemService
 from app.services.learning_service import LearningService
+from app.services.suggestion_service import SuggestionService
 from app.services.wear_service import AlreadyThis, DayLogged, WearService, map_wear_error, wear_http
 from app.utils.garment_vocabulary import types_for_role
 from app.utils.timezone import get_user_today
@@ -43,8 +39,6 @@ router = APIRouter(prefix="/ha", tags=["home-assistant"])
 
 FOOTWEAR_TYPES = frozenset(types_for_role("footwear"))
 TODAY_ITEM_LIMIT = 6
-# Scheduled options saved together share created_at; the id breaks ties the same way everywhere.
-NEWEST_FIRST = (Outfit.created_at.desc(), Outfit.id.desc())
 
 
 def _error(status_code: int, error: str) -> JSONResponse:
@@ -75,9 +69,56 @@ def _basic_password(request: Request) -> str | None:
     return password or None
 
 
-def _live_scheduled_today(user: User, today: date) -> Select[tuple[Outfit]]:
-    """Today's scheduled options the day view still offers, newest first; HA never picks a rejected one."""
-    return (
+async def _ha_user(db: DbSession) -> User | None:
+    result = await db.execute(select(User).where(User.email == settings.ha_user_email))
+    return result.scalar_one_or_none()
+
+
+async def _todays_record(
+    db: DbSession, user: User, today: date
+) -> OutfitWear | OutfitSuggestion | None:
+    wear = await db.scalar(
+        select(OutfitWear)
+        .join(Outfit, Outfit.id == OutfitWear.outfit_id)
+        .where(
+            OutfitWear.user_id == user.id, OutfitWear.local_date == today, Outfit.user_id == user.id
+        )
+        .order_by(Outfit.created_at.desc(), Outfit.id.desc())
+        .limit(1)
+    )
+    if wear is not None:
+        return wear
+    suggestions = await SuggestionService(db).open_for_home_assistant(user, today)
+    return next(iter(suggestions), None)
+
+
+def _proposed_item_ids(suggestion: OutfitSuggestion) -> list[UUID]:
+    return [
+        UUID(item["item_id"])
+        for item in sorted(suggestion.proposed_items, key=lambda item: item["position"])
+    ]
+
+
+@router.post("/wore-today")
+@wear_http(ha=True)
+async def wore_today(request: Request, db: DbSession) -> JSONResponse:
+    wear_service = WearService(db)
+    await wear_service.begin(ha_email=settings.ha_user_email, authorized=_token_ok(request))
+    user = await _ha_user(db)
+    if user is None:
+        raise HTTPException(404, detail="user_not_found")
+    today = get_user_today(user)
+    record = await _todays_record(db, user, today)
+    if isinstance(record, OutfitWear):
+        return map_wear_error(DayLogged([record.outfit_id]), ha=True, worn_on=today)
+    if record is None:
+        return _error(status.HTTP_404_NOT_FOUND, "no_outfit_today")
+    remaining_ids = set(
+        await db.scalars(
+            select(ClothingItem.id).where(ClothingItem.id.in_(_proposed_item_ids(record)))
+        )
+    )
+    scheduled = await db.scalars(
         select(Outfit)
         .where(
             Outfit.user_id == user.id,
@@ -85,42 +126,30 @@ def _live_scheduled_today(user: User, today: date) -> Select[tuple[Outfit]]:
             Outfit.scheduled_for == today,
             Outfit.status.in_(LIVE_OUTFIT_STATUSES),
         )
-        .order_by(*NEWEST_FIRST)
+        .options(selectinload(Outfit.items))
+        .execution_options(populate_existing=True)
+        .order_by(Outfit.created_at.desc(), Outfit.id.desc())
     )
-
-
-async def _ha_user(db: DbSession) -> User | None:
-    result = await db.execute(select(User).where(User.email == settings.ha_user_email))
-    return result.scalar_one_or_none()
-
-
-@router.post("/wore-today")
-@wear_http(ha=True)
-async def wore_today(request: Request, db: DbSession) -> JSONResponse:
-    await WearService(db).begin(ha_email=settings.ha_user_email, authorized=_token_ok(request))
-    user = await _ha_user(db)
-    if user is None:
-        raise HTTPException(404, detail="user_not_found")
-    today = get_user_today(user)
-    existing_id = await db.scalar(
-        select(Outfit.id)
-        .where(Outfit.user_id == user.id, Outfit.feedback.has(UserFeedback.worn_at == today))
-        .order_by(Outfit.id)
+    outfit = next(
+        (
+            candidate
+            for candidate in scheduled
+            if {item.item_id for item in candidate.items} == remaining_ids
+        ),
+        None,
     )
-    if existing_id is not None:
-        return map_wear_error(DayLogged([existing_id]), ha=True, worn_on=today)
-    scheduled = await db.scalar(
-        _live_scheduled_today(user, today)
-        .limit(1)
-        .options(selectinload(Outfit.items), selectinload(Outfit.feedback))
-    )
-    if scheduled is None:
+    if outfit is None:
         return _error(status.HTTP_404_NOT_FOUND, "no_outfit_today")
-    result = await WearService(db).log_worn(user, scheduled, today, caller="ha")
+    result = await wear_service.log_worn(user, outfit, today, caller="ha")
     if isinstance(result, DayLogged):
         await db.commit()
         return map_wear_error(result, ha=True, worn_on=today)
     outfit = result.outfit
+    outfit_id = outfit.id
+    if result.wear_id is not None:
+        outfit_id = (
+            await db.execute(select(OutfitWear.outfit_id).where(OutfitWear.id == result.wear_id))
+        ).scalar_one()
     await db.commit()
 
     if not isinstance(result, AlreadyThis):
@@ -132,30 +161,45 @@ async def wore_today(request: Request, db: DbSession) -> JSONResponse:
     return JSONResponse(
         {
             "ok": True,
-            "outfit_id": str(outfit.id),
+            "outfit_id": str(outfit_id),
             "date": today.isoformat(),
             "already_logged": isinstance(result, AlreadyThis),
         }
     )
 
 
-async def _todays_outfit(db: DbSession, user: User, today: date) -> Outfit | None:
-    """The outfit logged as worn today, else the newest live one scheduled for today, as wore-today picks."""
-    worn = select(Outfit).where(
-        Outfit.user_id == user.id, Outfit.feedback.has(UserFeedback.worn_at == today)
-    )
-    for query in (worn.order_by(*NEWEST_FIRST), _live_scheduled_today(user, today)):
-        outfit = await db.scalar(
-            query.limit(1).options(selectinload(Outfit.items).selectinload(OutfitItem.item))
+async def _todays_items(
+    db: DbSession, user: User, record: OutfitWear | OutfitSuggestion | None
+) -> list[ClothingItem]:
+    if record is None:
+        return []
+    if isinstance(record, OutfitSuggestion):
+        item_ids = _proposed_item_ids(record)
+    else:
+        worn_items = await db.scalars(
+            select(ItemHistory.item_id)
+            .outerjoin(
+                OutfitItem,
+                (OutfitItem.outfit_id == ItemHistory.outfit_id)
+                & (OutfitItem.item_id == ItemHistory.item_id),
+            )
+            .where(ItemHistory.outfit_wear_id == record.id)
+            .order_by(OutfitItem.position.nulls_last(), ItemHistory.created_at, ItemHistory.item_id)
         )
-        if outfit is not None:
-            return outfit
-    return None
-
-
-def _owned_items(outfit: Outfit, user: User) -> list[ClothingItem]:
-    entries = sorted(outfit.items, key=lambda entry: entry.position)
-    return [entry.item for entry in entries if entry.item.user_id == user.id][:TODAY_ITEM_LIMIT]
+        item_ids = list(dict.fromkeys(worn_items))
+        if not item_ids:
+            item_ids = list(
+                await db.scalars(
+                    select(OutfitItem.item_id)
+                    .where(OutfitItem.outfit_id == record.outfit_id)
+                    .order_by(OutfitItem.position, OutfitItem.item_id)
+                )
+            )
+    items = await db.scalars(
+        select(ClothingItem).where(ClothingItem.user_id == user.id, ClothingItem.id.in_(item_ids))
+    )
+    owned = {item.id: item for item in items}
+    return [owned[item_id] for item_id in item_ids if item_id in owned][:TODAY_ITEM_LIMIT]
 
 
 def _item_label(item: ClothingItem) -> str:
@@ -172,13 +216,16 @@ async def today_outfit(request: Request, db: DbSession) -> JSONResponse:
     if user is None:
         return _error(status.HTTP_404_NOT_FOUND, "user_not_found")
     today = get_user_today(user)
-    outfit = await _todays_outfit(db, user, today)
-    items = _owned_items(outfit, user) if outfit is not None else []
+    record = await _todays_record(db, user, today)
+    items = await _todays_items(db, user, record)
+    if isinstance(record, OutfitSuggestion):
+        await SuggestionService(db).mark_viewed(user.id, [record.id])
+        await db.commit()
     return JSONResponse(
         {
             "ok": True,
             "date": today.isoformat(),
-            "outfit_id": str(outfit.id) if outfit is not None else None,
+            "outfit_id": str(record.outfit_id) if record is not None else None,
             "items": [
                 {
                     "id": str(item.id),
@@ -199,8 +246,8 @@ async def today_item_thumbnail(item_id: UUID, request: Request, db: DbSession) -
     user = await _ha_user(db)
     if user is None:
         return _error(status.HTTP_404_NOT_FOUND, "user_not_found")
-    outfit = await _todays_outfit(db, user, get_user_today(user))
-    items = _owned_items(outfit, user) if outfit is not None else []
+    record = await _todays_record(db, user, get_user_today(user))
+    items = await _todays_items(db, user, record)
     item = next((candidate for candidate in items if candidate.id == item_id), None)
     if item is None:
         return _error(status.HTTP_404_NOT_FOUND, "not_in_todays_outfit")

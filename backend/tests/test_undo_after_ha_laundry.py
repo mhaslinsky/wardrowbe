@@ -6,6 +6,7 @@ from sqlalchemy import select
 
 from app.main import app
 from app.models.item import ItemHistory, WashHistory
+from app.models.outfit_record import OutfitSuggestion
 from app.services.wear_service import WearService
 from app.utils.auth import get_current_user
 from app.utils.timezone import get_user_today
@@ -57,7 +58,11 @@ async def test_undo_after_ha_laundry(client, db_session, test_user, wear_route):
     item_ids = [item.id for item in items]
     for item in items:
         item.wash_interval = 1
-    previous = await source(db_session, test_user, item_ids, day=yesterday)
+    previous_ids = item_ids
+    if wear_route == "ha":
+        coat = await _item(db_session, test_user, "coat")
+        previous_ids = [*item_ids, coat.id]
+    previous = await source(db_session, test_user, previous_ids, day=yesterday)
     await WearService(db_session).log_worn(test_user, previous, yesterday, caller="test")
     await db_session.commit()
     before = await _snapshot(db_session, items)
@@ -70,6 +75,19 @@ async def test_undo_after_ha_laundry(client, db_session, test_user, wear_route):
         assert state["wash_rows"] == []
     outfit = await source(db_session, test_user, item_ids, day=today, kind="scheduled")
     outfit_id = outfit.id
+    if wear_route == "ha":
+        db_session.add(
+            OutfitSuggestion(
+                user_id=test_user.id,
+                outfit_id=outfit_id,
+                suggested_for=today,
+                origin="scheduled",
+                proposed_items=[
+                    {"item_id": str(item_id), "position": position, "layer_type": None}
+                    for position, item_id in enumerate(item_ids)
+                ],
+            )
+        )
     await db_session.commit()
 
     with (

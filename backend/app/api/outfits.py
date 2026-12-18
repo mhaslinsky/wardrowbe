@@ -956,7 +956,13 @@ async def reject_outfit(
         outfit.feedback.accepted = False
         if comment:
             outfit.feedback.comment = comment
-        await db.commit()
+    suggestions = SuggestionService(db)
+    suggestions.mark_not_today(
+        await suggestions.open_for_legacy_outfit(current_user.id, outfit),
+        "",
+        datetime.now(UTC),
+    )
+    await db.commit()
     await clear_suggestions(current_user.id, outfit.occasion)
 
     response = await outfit_response(
