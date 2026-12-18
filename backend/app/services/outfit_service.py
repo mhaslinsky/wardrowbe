@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
+from itertools import combinations
 from uuid import UUID
 
 from fastapi import HTTPException, status
@@ -7,7 +8,7 @@ from sqlalchemy import ColumnElement, Select, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.models.considering import owned_outfit
+from app.models.considering import owned_item, owned_outfit
 from app.models.item import ClothingItem
 from app.models.outfit import (
     PAIRING_SOURCE_CLAUSE,
@@ -18,10 +19,17 @@ from app.models.outfit import (
     OutfitStatus,
     UserFeedback,
 )
+from app.models.outfit_record import OutfitWear
 from app.models.preference import UserPreference
 from app.models.user import User
 from app.schemas.preference import stored_outfit_identity_types
+from app.services.learning_service import LearningService
 from app.services.outfit_identity import outfit_identity_key
+from app.services.outfit_rating_service import OutfitRatingService
+from app.services.studio_service import load_full_outfit, validate_item_ownership
+from app.services.suggestion_service import SuggestionService
+from app.services.wear_service import WearService
+from app.utils.clothing import canonical_item_order
 from app.utils.washing import never_washed
 
 
@@ -229,6 +237,164 @@ class OutfitService:
             )
         ):
             raise HTTPException(422, "Outfit contains unowned items")
+
+    async def _lock_owned_outfit(self, outfit_id: UUID, user_id: UUID) -> Outfit:
+        outfit = await self.db.scalar(
+            select(Outfit)
+            .where(Outfit.id == outfit_id, Outfit.user_id == user_id)
+            .with_for_update(key_share=True)
+            .execution_options(populate_existing=True)
+        )
+        if outfit is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={"message": "Outfit not found", "error_code": "OUTFIT_NOT_FOUND"},
+            )
+        return outfit
+
+    async def save(self, user: User, outfit_id: UUID, *, legacy_accept: bool = False) -> Outfit:
+        posted = await self._lock_owned_outfit(outfit_id, user.id)
+        await self.require_owned(posted.id, user.id)
+        record = await OutfitRatingService(self.db).record_for(posted)
+        if record.id != posted.id:
+            record = await self._lock_owned_outfit(record.id, user.id)
+        now = datetime.now(UTC)
+        if record.saved_at is None:
+            if record.identity_key is None:
+                item_ids = list(
+                    await self.db.scalars(
+                        select(OutfitItem.item_id).where(OutfitItem.outfit_id == record.id)
+                    )
+                )
+                record.identity_key = await SuggestionService(self.db).identity_key_for_items(
+                    user.id, item_ids, record.id
+                )
+            record.saved_at = now
+        if legacy_accept:
+            posted.status = OutfitStatus.accepted
+            posted.responded_at = now
+            feedback = await self.db.scalar(
+                select(UserFeedback).where(UserFeedback.outfit_id == posted.id)
+            )
+            if feedback is not None:
+                feedback.accepted = True
+        await self.db.flush()
+        return await load_full_outfit(self.db, posted.id if legacy_accept else record.id)
+
+    async def patch_outfit(
+        self,
+        user: User,
+        outfit_id: UUID,
+        items: list[UUID] | None,
+        fields: dict[str, str | None],
+    ) -> Outfit:
+        await WearService(self.db).begin(user)
+        outfit = await self._lock_owned_outfit(outfit_id, user.id)
+        if items is not None:
+            outfit = await self._patch_items(user, outfit, items)
+        if fields.get("name") is not None:
+            outfit.name = fields["name"]
+        if "notes" in fields:
+            outfit.notes = fields["notes"]
+        await self.db.flush()
+        return outfit
+
+    async def _patch_items(
+        self,
+        user: User,
+        outfit: Outfit,
+        item_ids: list[UUID],
+    ) -> Outfit:
+        outfit = await load_full_outfit(self.db, outfit.id)
+        validated = await validate_item_ownership(self.db, user.id, item_ids)
+        old_links = {link.item_id: link for link in outfit.items}
+        new_ids = canonical_item_order(
+            list(dict.fromkeys(item_ids)), {item.id: item.type or "" for item in validated}
+        )
+        if outfit.feedback is not None or outfit.status in (
+            OutfitStatus.accepted,
+            OutfitStatus.rejected,
+        ):
+            owned_ids = set(
+                await self.db.scalars(
+                    select(ClothingItem.id).where(ClothingItem.id.in_(new_ids), owned_item())
+                )
+            )
+            if owned_ids != set(new_ids):
+                raise HTTPException(
+                    409,
+                    detail={
+                        "error_code": "OUTFIT_WORN_IMMUTABLE",
+                        "message": "Copy the outfit instead.",
+                    },
+                )
+
+        suggestions = SuggestionService(self.db)
+        old_key = outfit.identity_key or await suggestions.identity_key_for_items(
+            user.id, list(old_links), outfit.id
+        )
+        new_key = await suggestions.identity_key_for_items(user.id, new_ids, outfit.id)
+        if new_key != old_key:
+            record = await OutfitRatingService(self.db).record_for(outfit)
+            if record.id != outfit.id:
+                record = await self._lock_owned_outfit(record.id, user.id)
+            has_wear = await self.db.scalar(
+                select(OutfitWear.id)
+                .where(OutfitWear.outfit_id.in_({outfit.id, record.id}))
+                .limit(1)
+            )
+            frozen = (
+                has_wear is not None
+                or outfit.rating is not None
+                or record.rating is not None
+                or (
+                    outfit.feedback is not None
+                    and (outfit.feedback.worn_at is not None or outfit.feedback.rating is not None)
+                )
+            )
+            match = await suggestions.find_keyed_outfit(user.id, new_key)
+            if frozen or match is not None:
+                if match is not None:
+                    match = await self._lock_owned_outfit(match.id, user.id)
+                    if match.saved_at is None:
+                        match.saved_at = datetime.now(UTC)
+                    return match
+                new_outfit = Outfit(
+                    user_id=user.id,
+                    identity_key=new_key,
+                    source=OutfitSource.manual,
+                    occasion=outfit.occasion,
+                    name=outfit.name,
+                    notes=outfit.notes,
+                    saved_at=datetime.now(UTC),
+                    items=[
+                        OutfitItem(
+                            item_id=item_id,
+                            position=position,
+                            layer_type=old_links[item_id].layer_type
+                            if item_id in old_links
+                            else None,
+                        )
+                        for position, item_id in enumerate(new_ids)
+                    ],
+                )
+                self.db.add(new_outfit)
+                return new_outfit
+
+        if new_key != old_key or outfit.identity_key is not None:
+            outfit.identity_key = new_key
+        new_links = []
+        for position, item_id in enumerate(new_ids):
+            link = old_links.get(item_id) or OutfitItem(item_id=item_id)
+            link.position = position
+            new_links.append(link)
+        outfit.items = new_links
+        await self.db.flush()
+        old_pairs = set(combinations(sorted(old_links), 2))
+        new_pairs = set(combinations(sorted(new_ids), 2))
+        if old_pairs != new_pairs:
+            await LearningService(self.db).process_item_diff(outfit, old_pairs - new_pairs)
+        return outfit
 
     async def set_status(self, outfit_id: UUID, user_id: UUID, new_status: OutfitStatus) -> Outfit:
         result = await self.db.execute(

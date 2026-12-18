@@ -45,7 +45,6 @@ from app.services.recommendation_service import (
 )
 from app.services.studio_service import (
     ItemOwnershipError,
-    OutfitWornImmutableError,
     StudioService,
 )
 from app.services.suggestion_cache import clear_suggestions
@@ -919,17 +918,30 @@ async def get_outfit(
     )
 
 
-@router.post("/{outfit_id}/accept", response_model=OutfitResponse)
+class SaveOutfitResponse(OutfitResponse):
+    saved_at: datetime
+
+
+@router.post("/{outfit_id}/save", response_model=SaveOutfitResponse)
+async def save_outfit(
+    outfit_id: UUID,
+    db: DbSession,
+    current_user: Annotated[User, Depends(get_current_user)],
+) -> SaveOutfitResponse:
+    outfit = await OutfitService(db).save(current_user, outfit_id)
+    await db.commit()
+    response = await outfit_response(db, outfit, viewer_id=current_user.id)
+    return SaveOutfitResponse(**response.model_dump(), saved_at=outfit.saved_at)
+
+
+@router.post("/{outfit_id}/accept", response_model=OutfitResponse, deprecated=True)
 async def accept_outfit(
     outfit_id: UUID,
     db: DbSession,
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> OutfitResponse:
-    outfit = await OutfitService(db).set_status(outfit_id, current_user.id, OutfitStatus.accepted)
-
-    if outfit.feedback is not None:
-        outfit.feedback.accepted = True
-        await db.commit()
+    outfit = await OutfitService(db).save(current_user, outfit_id, legacy_accept=True)
+    await db.commit()
 
     response = await outfit_response(
         db,
@@ -1492,6 +1504,7 @@ class PatchOutfitRequest(BaseModel):
 
     name: Annotated[str | None, Field(max_length=100)] = None
     items: Annotated[list[UUID] | None, Field(min_length=1, max_length=20)] = None
+    notes: Annotated[str | None, Field(max_length=MAX_AUTHORING_TEXT_LENGTH)] = None
 
 
 async def _run_learning_safely(db: AsyncSession, outfit_id: UUID, user_id: UUID) -> None:
@@ -1643,25 +1656,19 @@ async def patch_outfit_endpoint(
         str(current_user.id), "patch_outfit", max_requests=30, window_seconds=60
     )
 
-    if request.name is None and request.items is None:
+    if request.name is None and request.items is None and "notes" not in request.model_fields_set:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={"error_code": "PATCH_EMPTY", "message": "No fields provided"},
         )
 
-    service = StudioService(db)
     try:
-        updated = await service.patch_outfit(
+        updated = await OutfitService(db).patch_outfit(
             user=current_user,
             outfit_id=outfit_id,
-            name=request.name,
             items=request.items,
+            fields=request.model_dump(exclude_unset=True, exclude={"items"}),
         )
-    except LookupError:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail={"error_code": "OUTFIT_NOT_FOUND", "message": "Outfit not found"},
-        ) from None
     except ItemOwnershipError:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -1670,18 +1677,9 @@ async def patch_outfit_endpoint(
                 "message": "One or more items do not belong to you",
             },
         ) from None
-    except OutfitWornImmutableError:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail={
-                "error_code": "OUTFIT_WORN_IMMUTABLE",
-                "message": "Copy the outfit instead.",
-            },
-        ) from None
-
     await db.commit()
 
-    full = await service.get_full_outfit(updated.id)
+    full = await StudioService(db).get_full_outfit(updated.id)
     return await outfit_response(db, full, viewer_id=current_user.id)
 
 
