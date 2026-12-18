@@ -76,6 +76,7 @@ export function useWearToday(templateId: string) {
       api.post<Outfit>(`/outfits/${templateId}/wear-today`, payload),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.outfits.all });
+      qc.invalidateQueries({ queryKey: queryKeys.daySuggestions.all });
       qc.invalidateQueries({ queryKey: queryKeys.calendarOutfits.all });
       invalidateEveryItemWearCache(qc);
     },

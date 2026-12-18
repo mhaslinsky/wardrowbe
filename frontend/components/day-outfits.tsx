@@ -167,6 +167,12 @@ export function DayOutfits({ date: controlledDate, onDateChange }: { date?: stri
   const generate = useGenerateDayOptions();
   const dayOutfits = day.data?.pages.flatMap((page) => page.outfits) ?? [];
   const wornOutfits = dayOutfits.filter((outfit) => outfit.feedback?.worn_at === date);
+  const replacementIds = new Set(wornOutfits.map((outfit) => outfit.id));
+  const replacements = [...dayOutfits, ...(saved.data?.pages.flatMap((page) => page.outfits) ?? [])].filter((outfit) => {
+    if (replacementIds.has(outfit.id) || outfit.status === 'rejected' || outfit.status === 'expired') return false;
+    replacementIds.add(outfit.id);
+    return true;
+  });
   const logged = wornOutfits.length > 0;
   const [year, month, dayOfMonth] = date.split('-').map(Number);
   const dateLabel = date === today ? t('today') : date === tomorrow ? t('tomorrow')
@@ -204,7 +210,7 @@ export function DayOutfits({ date: controlledDate, onDateChange }: { date?: stri
     {notice.date === date && notice.message && <p role="status">{notice.message}</p>}
     {day.isLoading && <p role="status">{common('loading')}</p>}
     {day.isError && <p role="alert">{t('failed')}</p>}
-    {logged && <WornOutfits key={date} outfits={wornOutfits} date={date} choices={sections.slice(0, 2).flatMap(({ cards }) => cards.map(({ outfit }) => outfit))} disabled={!ready} onNotice={(message) => setNotice({ date, message })} />}
+    {logged && <WornOutfits key={date} outfits={wornOutfits} date={date} choices={replacements} disabled={!ready} onNotice={(message) => setNotice({ date, message })} />}
     {day.hasNextPage && <Button variant="outline" disabled={day.isFetchingNextPage} onClick={() => day.fetchNextPage()}>{common('loadMore')}</Button>}
     {canSuggest && <Button disabled={!ready || logged || generate.isPending || day.isLoading || day.isError || suggestions.isLoading || suggestions.isError} onClick={() => generate.mutate({ date, occasion: preferences?.default_occasion || 'casual' })}>{t('generate')}</Button>}
     {generate.isError && <p role="alert">{t('generateFailed')}</p>}

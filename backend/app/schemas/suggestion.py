@@ -11,6 +11,8 @@ class SuggestionRead(BaseModel):
 
     id: UUID
     outfit_id: UUID
+    suggested_for: date
+    occasion: str | None
     status: str
     viewed_at: datetime | None
     proposed_items: list[ProposedItem]

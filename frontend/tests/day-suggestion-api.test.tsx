@@ -18,7 +18,7 @@ vi.mock('@/lib/hooks/use-user', () => ({
 vi.mock('@/lib/hooks/use-preferences', () => ({ usePreferences: () => ({ data: { default_occasion: 'casual' } }) }))
 vi.mock('@/components/outfits/outfit-card', () => ({
   OutfitCard: ({ outfit }: { outfit: Outfit }) => (
-    <a href={`/dashboard/outfits/${outfit.id}`}>{outfit.name}: {outfit.items.map(({ name }) => name).join(', ')}</a>
+    <a href={`/dashboard/outfits/${outfit.id}`} data-date={outfit.scheduled_for} data-occasion={outfit.occasion}>{outfit.name}: {outfit.items.map(({ name }) => name).join(', ')}</a>
   ),
 }))
 
@@ -37,15 +37,16 @@ const generated = makeOutfit('generated-outfit', 'Generated look')
 const swapped = makeOutfit('swapped-outfit', 'Swapped look', [boots, socks])
 const outfitById = new Map([current, next, generated, swapped].map((outfit) => [outfit.id, outfit]))
 
-function suggestion(id: string, outfit: typeof current, status = 'viewed', items = outfit.items) {
+function suggestion(id: string, outfit: typeof current, status = 'viewed', items = outfit.items, date = today) {
   return {
-    id, outfit_id: outfit.id, status,
+    id, outfit_id: outfit.id, status, suggested_for: date, occasion: 'work',
     proposed_items: items.map((item, position) => ({ item_id: item.id, layer_type: null, position })),
   }
 }
 
 let byDate: Record<string, ReturnType<typeof suggestion>[]>
 let worn: typeof current | undefined
+let datedOptions: (typeof current)[]
 
 function renderDay() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -56,17 +57,18 @@ beforeEach(() => {
   vi.clearAllMocks()
   byDate = {
     [today]: [suggestion('today-row', current)],
-    [tomorrow]: [suggestion('tomorrow-row', next, 'suggested'), suggestion('closed-row', swapped, 'skipped')],
+    [tomorrow]: [suggestion('tomorrow-row', next, 'suggested', next.items, tomorrow), suggestion('closed-row', swapped, 'skipped')],
   }
   worn = undefined
+  datedOptions = []
   vi.mocked(api.get).mockImplementation(async (path, options) => {
     if (path === '/suggestions') return byDate[options!.params!.date] ?? []
     if (path === '/outfits') {
-      const outfits = worn && options?.params?.date_from === today && options.params.worn === 'true'
-        ? [{ ...worn, feedback: { worn_at: today } }] : []
+      const outfits = worn && options?.params?.date_from === today
+        ? [{ ...worn, feedback: { worn_at: today } }, ...datedOptions] : []
       return { outfits, total: outfits.length, has_more: false }
     }
-    if (path === '/items') return { items: [boots, greySocks], total: 2, page: 1, has_more: false }
+    if (path === '/items') return { items: [boots, greySocks, shoes, socks], total: 4, page: 1, has_more: false }
     if (path === '/items/grey-socks') return greySocks
     const outfit = outfitById.get(path.replace('/outfits/', ''))
     if (outfit) return outfit
@@ -92,7 +94,10 @@ it('shows only the selected date’s open suggestions', async () => {
   renderDay()
   await screen.findByRole('link', { name: /Today look/ })
   fireEvent.click(screen.getByRole('button', { name: 'next' }))
-  expect(await screen.findByRole('link', { name: /Tomorrow look/ })).toHaveAttribute('href', '/dashboard/outfits/next-outfit')
+  const card = await screen.findByRole('link', { name: /Tomorrow look/ })
+  expect(card).toHaveAttribute('href', '/dashboard/outfits/next-outfit')
+  expect(card).toHaveAttribute('data-date', tomorrow)
+  expect(card).toHaveAttribute('data-occasion', 'work')
   expect(api.get).toHaveBeenCalledWith('/suggestions', expect.objectContaining({ params: { date: tomorrow } }))
   expect(screen.queryByRole('link', { name: /Today look|Swapped look/ })).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'wore' })).toBeDisabled()
@@ -106,10 +111,17 @@ it.each([['notToday', 'not-today'], ['never', 'never']])('uses the suggestion’
 })
 
 it('logs one wear by suggestion ID', async () => {
+  byDate[today].push(suggestion('other-row', next))
+  datedOptions = [{ ...next, status: 'skipped' }, { ...generated, status: 'rejected' }]
   renderDay()
-  fireEvent.click(await screen.findByRole('button', { name: 'wore' }))
+  await screen.findByRole('link', { name: /Today look/ })
+  fireEvent.click(screen.getAllByRole('button', { name: 'wore' })[0])
   await screen.findByRole('heading', { name: 'worn' })
   expect(api.post).toHaveBeenCalledExactlyOnceWith('/suggestions/today-row/wear', undefined)
+  fireEvent.click(screen.getByRole('button', { name: 'replace' }))
+  const picker = await screen.findByRole('dialog')
+  expect(await within(picker).findByRole('button', { name: 'Tomorrow look' })).toBeVisible()
+  expect(within(picker).queryByRole('button', { name: 'Generated look' })).not.toBeInTheDocument()
 })
 
 it('shows the worn outfit on an already logged day', async () => {

@@ -358,13 +358,14 @@ class RecommendationService:
                 else 3
             )
             existing = await self._day_suggestions(user.id, day)
+            open_count = len(await SuggestionService(self.db).open_for_day(user, day))
             logged = await self.db.scalar(
                 select(UserFeedback.id)
                 .join(Outfit)
                 .where(Outfit.user_id == user.id, UserFeedback.worn_at == day)
                 .limit(1)
             )
-            if logged is not None or len(existing) >= target_count:
+            if logged is not None or open_count >= target_count:
                 await self.db.commit()
                 return existing
             lat, lon = user.location_lat, user.location_lon
@@ -402,7 +403,7 @@ class RecommendationService:
                 time_of_day=TimeOfDay.full_day,
                 exclude_items=exclude_items,
                 include_items=include_items,
-                count=target_count - len(existing),
+                count=target_count - open_count,
                 origin="on_demand",
             )
             await self.db.flush()
