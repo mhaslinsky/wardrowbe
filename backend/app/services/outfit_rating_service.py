@@ -5,8 +5,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.item import ItemHistory
-from app.models.outfit import Outfit, UserFeedback
+from app.models.outfit import Outfit, OutfitItem, UserFeedback
 from app.models.outfit_record import OutfitWear
+from app.services.suggestion_service import SuggestionService
 
 # Ratings at or above this clear the outfit's never-suggest flag. Low ratings never set it:
 # suggestions leave 1 and 2 star outfits out through the rating itself.
@@ -25,7 +26,8 @@ class OutfitRatingService:
     async def record_for(self, outfit: Outfit) -> Outfit:
         """The outfit record that carries the rating for a posted outfit.
 
-        A legacy worn copy without an identity key points at its record through its wear.
+        A legacy copy without an identity key points at its record through its wear, else
+        through its counting pieces, as WearService resolves a wear.
         """
         if outfit.identity_key is not None:
             return outfit
@@ -36,9 +38,17 @@ class OutfitRatingService:
             .order_by(OutfitWear.local_date.desc())
             .limit(1)
         )
-        if record_id is None or record_id == outfit.id:
-            return outfit
-        return await self.db.get(Outfit, record_id)
+        if record_id is not None:
+            return outfit if record_id == outfit.id else await self.db.get(Outfit, record_id)
+        item_ids = list(
+            await self.db.scalars(
+                select(OutfitItem.item_id).where(OutfitItem.outfit_id == outfit.id)
+            )
+        )
+        suggestions = SuggestionService(self.db)
+        key = await suggestions.identity_key_for_items(outfit.user_id, item_ids, outfit.id)
+        keyed = await suggestions.find_keyed_outfit(outfit.user_id, key)
+        return keyed if keyed is not None else outfit
 
     async def set_rating(self, outfit: Outfit, rating: int | None) -> Outfit:
         """Set, change or clear the outfit's one rating and return the record; the caller commits.

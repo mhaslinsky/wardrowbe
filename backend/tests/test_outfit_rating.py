@@ -3,7 +3,7 @@ from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
 from app.main import app
 from app.models.outfit import Outfit, UserFeedback
@@ -130,6 +130,54 @@ async def test_rating_a_worn_copy_rates_its_outfit_record(
     assert copy_feedback.rating == 3
 
 
+async def keyed_outfit(db, user, items):
+    from app.services.suggestion_service import SuggestionService
+
+    outfit = await source(db, user, [item.id for item in items[:2]])
+    outfit.identity_key = await SuggestionService(db).identity_key_for_items(
+        user.id, [item.id for item in items[:2]], outfit.id
+    )
+    await db.commit()
+    return outfit.id
+
+
+async def test_rating_an_unkeyed_copy_rates_the_keyed_outfit_with_its_pieces(
+    client, db_session, signed_in, wardrobe_items, no_learning
+):
+    record_id = await keyed_outfit(db_session, signed_in, wardrobe_items)
+    copy = await unworn(db_session, signed_in, wardrobe_items)
+    copy_id = copy.id
+
+    response = await put_rating(client, copy_id, 4)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["outfit_id"] == str(record_id)
+    record = await stored(db_session, record_id)
+    assert (record.rating, record.rated_at is not None) == (4, True)
+    assert (await stored(db_session, copy_id)).rating is None
+
+
+async def test_wore_instead_rating_lands_on_the_outfit_record(
+    client, db_session, signed_in, wardrobe_items, no_learning
+):
+    original = await unworn(db_session, signed_in, wardrobe_items)
+    replacement_ids = [str(item.id) for item in wardrobe_items[2:4]]
+
+    with (
+        patch("app.api.outfits.rate_limit_by_user", new_callable=AsyncMock),
+        patch("app.api.outfits.clear_suggestions", new_callable=AsyncMock),
+    ):
+        response = await client.post(
+            f"/api/v1/outfits/{original.id}/wore-instead",
+            json={"items": replacement_ids, "rating": 5},
+        )
+
+    assert response.status_code == 200, response.text
+    wear = await db_session.scalar(select(OutfitWear).where(OutfitWear.user_id == signed_in.id))
+    record = await stored(db_session, wear.outfit_id)
+    assert (record.rating, record.rated_at is not None) == (5, True)
+
+
 async def test_the_outfit_record_shows_the_rating_without_a_wear(
     client, db_session, signed_in, wardrobe_items, no_learning
 ):
@@ -181,17 +229,21 @@ async def test_changing_a_rating_updates_rated_at(
 async def test_clearing_a_rating_sets_it_to_none(
     client, db_session, signed_in, wardrobe_items, no_learning
 ):
-    outfit = await unworn(db_session, signed_in, wardrobe_items)
-    assert (await put_rating(client, outfit.id, 2)).status_code == 200
+    outfit_id = (await unworn(db_session, signed_in, wardrobe_items)).id
+    assert (await put_rating(client, outfit_id, 2)).status_code == 200
+    earlier = datetime.now(UTC) - timedelta(days=3)
+    await db_session.execute(update(Outfit).where(Outfit.id == outfit_id).values(rated_at=earlier))
+    await db_session.commit()
 
-    response = await put_rating(client, outfit.id, None)
+    response = await put_rating(client, outfit_id, None)
 
     assert response.status_code == 200, response.text
     assert response.json()["rating"] is None
-    row = await stored(db_session, outfit.id)
+    row = await stored(db_session, outfit_id)
     assert row.rating is None
+    assert row.rated_at > earlier
     feedback = await db_session.scalar(
-        select(UserFeedback).where(UserFeedback.outfit_id == outfit.id)
+        select(UserFeedback).where(UserFeedback.outfit_id == outfit_id)
     )
     assert feedback.rating is None
 
