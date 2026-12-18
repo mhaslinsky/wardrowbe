@@ -11,6 +11,11 @@ logger = logging.getLogger(__name__)
 
 
 IPV6_CLIENT_PREFIX = 64
+key_prefix = ""
+
+
+def build_key(key: str) -> str:
+    return f"{key_prefix}{key}"
 
 
 def _parse_address(value: str) -> IPv4Address | IPv6Address | None:
@@ -80,6 +85,7 @@ def _get_client_ip(request: Request) -> str:
 
 
 async def check_rate_limit(key: str, limit: int, window_seconds: int) -> None:
+    key = build_key(key)
     settings = get_settings()
     try:
         redis = Redis.from_url(settings.redis_url)

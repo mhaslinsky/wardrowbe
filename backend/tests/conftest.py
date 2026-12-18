@@ -1,7 +1,45 @@
+"""Backend fixtures. Each worker resets its database lazily on first async_engine use."""
+
+# ruff: noqa: E402
+
 import asyncio
 import logging
 import os
+import re
 import subprocess
+from urllib.parse import quote
+
+from sqlalchemy.engine import make_url
+
+
+def worker_database_url(database_url: str, worker: str | None) -> str:
+    url = make_url(database_url)
+    if "dbname" in url.query:
+        raise ValueError(
+            "TEST_DATABASE_URL must use a database path instead of a dbname query parameter"
+        )
+    if worker is None:
+        return database_url
+    if not re.fullmatch(r"gw[0-9]+", worker):
+        raise ValueError("PYTEST_XDIST_WORKER must be gw followed by digits")
+    if not url.database:
+        raise ValueError("TEST_DATABASE_URL must include a database name")
+    base_name = re.sub(r"_gw[0-9]+$", "", url.database)
+    database_name = f"{base_name}_{worker}"
+    if len(database_name.encode("utf-8")) > 63:
+        raise ValueError("Worker database name exceeds PostgreSQL's 63-byte limit")
+    return url.set(database=database_name).render_as_string(hide_password=False)
+
+
+def worker_rate_limit_prefix(worker: str, run_uid: str) -> str:
+    return f"xdist:{quote(run_uid, safe='')}:{worker}:"
+
+
+_WORKER = os.environ.get("PYTEST_XDIST_WORKER")
+TEST_DATABASE_URL = worker_database_url(os.environ["TEST_DATABASE_URL"], _WORKER)
+if _WORKER is not None:
+    os.environ["TEST_DATABASE_URL"] = TEST_DATABASE_URL
+    os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 
 # Set test environment — clear OIDC vars so auth tests run with a known state
 os.environ["DEBUG"] = "true"
@@ -22,7 +60,6 @@ import pytest
 import pytest_asyncio
 from httpx import URL, ASGITransport, AsyncClient, Request, Response
 from redis.asyncio import Redis
-from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.api.auth import create_access_token
@@ -31,13 +68,17 @@ from app.database import get_db
 from app.main import app
 from app.models import User, UserIdentity, UserPreference
 from app.services.weather_service import WeatherService
+from app.utils import rate_limit
 from tests.identity_helpers import add_users_with_identities
 
 # Imports before conftest can populate the settings cache.
 get_settings().fal_key = None
+if _WORKER is not None:
+    rate_limit.key_prefix = worker_rate_limit_prefix(
+        _WORKER, os.environ.get("PYTEST_XDIST_TESTRUNUID", "")
+    )
 
 # Test database URL from environment — set in docker-compose.dev.yml, never falls back to DATABASE_URL.
-TEST_DATABASE_URL = os.environ["TEST_DATABASE_URL"]
 _TEST_DB_URL = make_url(TEST_DATABASE_URL)
 _TEST_DB_NAME = _TEST_DB_URL.database
 _ADMIN_DSN = _TEST_DB_URL.set(drivername="postgresql", database="postgres").render_as_string(
@@ -47,6 +88,7 @@ _ADMIN_DSN = _TEST_DB_URL.set(drivername="postgresql", database="postgres").rend
 WINDOWS_SKIP_REASON = "Requires Linux filesystem or OS behavior"
 
 _test_db_ready = False
+_migration_error: str | None = None
 
 
 def pytest_configure(config):
@@ -61,27 +103,64 @@ def pytest_collection_modifyitems(items):
                 item.add_marker(skip)
 
 
+async def _reset_worker_database(conn: asyncpg.Connection, quoted_name: str) -> None:
+    if conn.get_server_version().major < 13:
+        raise RuntimeError("Parallel tests require PostgreSQL 13 or newer")
+    can_reset = await conn.fetchval(
+        """
+        SELECT (rolcreatedb OR rolsuper) AND (
+            rolsuper OR NOT EXISTS (
+                SELECT FROM pg_database
+                WHERE datname = $1 AND NOT pg_has_role(datdba, 'USAGE')
+            )
+        )
+        FROM pg_roles WHERE rolname = current_user
+        """,
+        _TEST_DB_NAME,
+    )
+    if not can_reset:
+        raise RuntimeError("Parallel tests require CREATEDB and ownership of the worker database")
+    await conn.execute(f"DROP DATABASE IF EXISTS {quoted_name} WITH (FORCE)")
+    await conn.execute(f"CREATE DATABASE {quoted_name}")
+
+
+def migration_environment() -> dict[str, str]:
+    return {**os.environ, "DATABASE_URL": TEST_DATABASE_URL}
+
+
 async def _ensure_test_db():
-    global _test_db_ready
+    global _test_db_ready, _migration_error
     if _test_db_ready:
         return
+    if _migration_error is not None:
+        raise RuntimeError(_migration_error)
 
     conn = await asyncpg.connect(_ADMIN_DSN)
     try:
-        exists = await conn.fetchval("SELECT 1 FROM pg_database WHERE datname = $1", _TEST_DB_NAME)
-        if not exists:
-            quoted = await conn.fetchval("SELECT quote_ident($1)", _TEST_DB_NAME)
+        quoted = await conn.fetchval("SELECT quote_ident($1)", _TEST_DB_NAME)
+        if _WORKER is not None:
+            await _reset_worker_database(conn, quoted)
+        elif not await conn.fetchval("SELECT 1 FROM pg_database WHERE datname = $1", _TEST_DB_NAME):
             await conn.execute(f"CREATE DATABASE {quoted}")
     finally:
         await conn.close()
 
-    env = {**os.environ, "DATABASE_URL": TEST_DATABASE_URL}
-    subprocess.run(
-        ["python", "-m", "alembic", "upgrade", "head"],
-        env=env,
-        check=True,
-        capture_output=True,
-    )
+    try:
+        subprocess.run(
+            ["python", "-m", "alembic", "upgrade", "head"],
+            env=migration_environment(),
+            check=True,
+            capture_output=True,
+        )
+    except subprocess.CalledProcessError as failure:
+        if _WORKER is None:
+            raise
+        stderr = failure.stderr.decode(errors="replace")
+        stderr = re.sub(r"(?:postgres(?:ql)?)[^\s'\"<>]*://[^\s'\"<>]+", "[database URL]", stderr)
+        if _TEST_DB_URL.password:
+            stderr = stderr.replace(_TEST_DB_URL.password, "[password]")
+        _migration_error = f"Alembic upgrade failed (exit {failure.returncode}):\n{stderr}"
+        raise RuntimeError(_migration_error) from None
     _test_db_ready = True
 
 
@@ -163,9 +242,22 @@ def _restore_app_logger():
     logger.handlers = saved_handlers
 
 
+async def clear_rate_limits(redis: Redis) -> None:
+    async for key in redis.scan_iter(match=rate_limit.build_key("rate_limit:*")):
+        await redis.delete(key)
+
+
 @pytest_asyncio.fixture(autouse=True)
 async def _clear_rate_limits():
     settings = get_settings()
+    if _WORKER is not None:
+        async with Redis.from_url(settings.redis_url) as redis:
+            await clear_rate_limits(redis)
+            try:
+                yield
+            finally:
+                await clear_rate_limits(redis)
+        return
     try:
         redis = Redis.from_url(settings.redis_url)
         keys = await redis.keys("rate_limit:*")
@@ -174,6 +266,7 @@ async def _clear_rate_limits():
         await redis.aclose()
     except Exception:
         pass
+    yield
 
 
 @pytest_asyncio.fixture
