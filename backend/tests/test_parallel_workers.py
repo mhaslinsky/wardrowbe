@@ -12,6 +12,7 @@ from app.utils import rate_limit
 from tests.conftest import (
     TEST_DATABASE_URL,
     clear_rate_limits,
+    migration_environment,
     worker_database_url,
     worker_rate_limit_prefix,
 )
@@ -61,6 +62,7 @@ async def test_database_matches_test_and_migration_urls(async_engine):
         assert await connection.scalar(text("SELECT current_database()")) == expected
         assert await connection.scalar(text("SELECT count(*) FROM alembic_version")) == 1
     assert make_url(os.environ["TEST_DATABASE_URL"]).database == expected
+    assert make_url(migration_environment()["DATABASE_URL"]).database == expected
     worker = os.environ.get("PYTEST_XDIST_WORKER")
     if worker is not None:
         assert expected.endswith(f"_{worker}")

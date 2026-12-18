@@ -1,3 +1,5 @@
+"""Backend fixtures. Each worker resets its database lazily on first async_engine use."""
+
 # ruff: noqa: E402
 
 import asyncio
@@ -86,6 +88,7 @@ _ADMIN_DSN = _TEST_DB_URL.set(drivername="postgresql", database="postgres").rend
 WINDOWS_SKIP_REASON = "Requires Linux filesystem or OS behavior"
 
 _test_db_ready = False
+_migration_error: str | None = None
 
 
 def pytest_configure(config):
@@ -100,27 +103,64 @@ def pytest_collection_modifyitems(items):
                 item.add_marker(skip)
 
 
+async def _reset_worker_database(conn: asyncpg.Connection, quoted_name: str) -> None:
+    if conn.get_server_version().major < 13:
+        raise RuntimeError("Parallel tests require PostgreSQL 13 or newer")
+    can_reset = await conn.fetchval(
+        """
+        SELECT (rolcreatedb OR rolsuper) AND (
+            rolsuper OR NOT EXISTS (
+                SELECT FROM pg_database
+                WHERE datname = $1 AND NOT pg_has_role(datdba, 'USAGE')
+            )
+        )
+        FROM pg_roles WHERE rolname = current_user
+        """,
+        _TEST_DB_NAME,
+    )
+    if not can_reset:
+        raise RuntimeError("Parallel tests require CREATEDB and ownership of the worker database")
+    await conn.execute(f"DROP DATABASE IF EXISTS {quoted_name} WITH (FORCE)")
+    await conn.execute(f"CREATE DATABASE {quoted_name}")
+
+
+def migration_environment() -> dict[str, str]:
+    return {**os.environ, "DATABASE_URL": TEST_DATABASE_URL}
+
+
 async def _ensure_test_db():
-    global _test_db_ready
+    global _test_db_ready, _migration_error
     if _test_db_ready:
         return
+    if _migration_error is not None:
+        raise RuntimeError(_migration_error)
 
     conn = await asyncpg.connect(_ADMIN_DSN)
     try:
-        exists = await conn.fetchval("SELECT 1 FROM pg_database WHERE datname = $1", _TEST_DB_NAME)
-        if not exists:
-            quoted = await conn.fetchval("SELECT quote_ident($1)", _TEST_DB_NAME)
+        quoted = await conn.fetchval("SELECT quote_ident($1)", _TEST_DB_NAME)
+        if _WORKER is not None:
+            await _reset_worker_database(conn, quoted)
+        elif not await conn.fetchval("SELECT 1 FROM pg_database WHERE datname = $1", _TEST_DB_NAME):
             await conn.execute(f"CREATE DATABASE {quoted}")
     finally:
         await conn.close()
 
-    env = {**os.environ, "DATABASE_URL": TEST_DATABASE_URL}
-    subprocess.run(
-        ["python", "-m", "alembic", "upgrade", "head"],
-        env=env,
-        check=True,
-        capture_output=True,
-    )
+    try:
+        subprocess.run(
+            ["python", "-m", "alembic", "upgrade", "head"],
+            env=migration_environment(),
+            check=True,
+            capture_output=True,
+        )
+    except subprocess.CalledProcessError as failure:
+        if _WORKER is None:
+            raise
+        stderr = failure.stderr.decode(errors="replace")
+        stderr = re.sub(r"(?:postgres(?:ql)?)[^\s'\"<>]*://[^\s'\"<>]+", "[database URL]", stderr)
+        if _TEST_DB_URL.password:
+            stderr = stderr.replace(_TEST_DB_URL.password, "[password]")
+        _migration_error = f"Alembic upgrade failed (exit {failure.returncode}):\n{stderr}"
+        raise RuntimeError(_migration_error) from None
     _test_db_ready = True
 
 
