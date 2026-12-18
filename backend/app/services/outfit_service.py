@@ -291,7 +291,9 @@ class OutfitService:
         await WearService(self.db).begin(user)
         outfit = await self._lock_owned_outfit(outfit_id, user.id)
         if items is not None:
-            outfit = await self._patch_items(user, outfit, items)
+            outfit, reused = await self._patch_items(user, outfit, items)
+            if reused:
+                return outfit
         if fields.get("name") is not None:
             outfit.name = fields["name"]
         if "notes" in fields:
@@ -304,7 +306,7 @@ class OutfitService:
         user: User,
         outfit: Outfit,
         item_ids: list[UUID],
-    ) -> Outfit:
+    ) -> tuple[Outfit, bool]:
         outfit = await load_full_outfit(self.db, outfit.id)
         validated = await validate_item_ownership(self.db, user.id, item_ids)
         old_links = {link.item_id: link for link in outfit.items}
@@ -330,10 +332,12 @@ class OutfitService:
                 )
 
         suggestions = SuggestionService(self.db)
-        old_key = outfit.identity_key or await suggestions.identity_key_for_items(
-            user.id, list(old_links), outfit.id
+        stored_settings = await self.db.scalar(
+            select(UserPreference.outfit_identity_types).where(UserPreference.user_id == user.id)
         )
-        new_key = await suggestions.identity_key_for_items(user.id, new_ids, outfit.id)
+        settings = stored_outfit_identity_types(stored_settings)
+        old_key = outfit_identity_key((link.item for link in outfit.items), settings, outfit.id)
+        new_key = outfit_identity_key(validated, settings, outfit.id)
         if new_key != old_key:
             record = await OutfitRatingService(self.db).record_for(outfit)
             if record.id != outfit.id:
@@ -356,9 +360,16 @@ class OutfitService:
             if frozen or match is not None:
                 if match is not None:
                     match = await self._lock_owned_outfit(match.id, user.id)
+                    match = await load_full_outfit(self.db, match.id)
+                    match_key = outfit_identity_key(
+                        (link.item for link in match.items), settings, match.id
+                    )
+                    if match_key != new_key:
+                        raise HTTPException(409, detail="Matching outfit needs regrouping")
                     if match.saved_at is None:
                         match.saved_at = datetime.now(UTC)
-                    return match
+                    await self._replace_items(match, new_ids)
+                    return match, True
                 new_outfit = Outfit(
                     user_id=user.id,
                     identity_key=new_key,
@@ -379,10 +390,15 @@ class OutfitService:
                     ],
                 )
                 self.db.add(new_outfit)
-                return new_outfit
+                return new_outfit, False
 
-        if new_key != old_key or outfit.identity_key is not None:
+        if new_key != old_key and outfit.identity_key is not None:
             outfit.identity_key = new_key
+        await self._replace_items(outfit, new_ids)
+        return outfit, False
+
+    async def _replace_items(self, outfit: Outfit, new_ids: list[UUID]) -> None:
+        old_links = {link.item_id: link for link in outfit.items}
         new_links = []
         for position, item_id in enumerate(new_ids):
             link = old_links.get(item_id) or OutfitItem(item_id=item_id)
@@ -394,7 +410,6 @@ class OutfitService:
         new_pairs = set(combinations(sorted(new_ids), 2))
         if old_pairs != new_pairs:
             await LearningService(self.db).process_item_diff(outfit, old_pairs - new_pairs)
-        return outfit
 
     async def set_status(self, outfit_id: UUID, user_id: UUID, new_status: OutfitStatus) -> Outfit:
         result = await self.db.execute(

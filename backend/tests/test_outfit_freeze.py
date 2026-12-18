@@ -7,8 +7,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from app.models.item import ClothingItem, ItemStatus
-from app.models.outfit import Outfit, OutfitItem, OutfitSource, OutfitStatus
+from app.models.outfit import Outfit, OutfitItem, OutfitSource, OutfitStatus, UserFeedback
 from app.models.outfit_record import OutfitSuggestion, OutfitWear
+from app.models.preference import UserPreference
+from app.models.trip import Trip
 from app.services.outfit_identity import outfit_identity_key
 from app.services.suggestion_service import SuggestionService
 from app.utils.timezone import get_user_today
@@ -73,7 +75,11 @@ async def test_worn_counting_swap_saves_another_outfit(
     response = await client.patch(
         f"/api/v1/outfits/{original}",
         headers=auth_headers,
-        json={"name": "Different shoes", "items": [str(piece.id) for piece in wanted]},
+        json={
+            "name": "Different shoes",
+            "notes": "New notes",
+            "items": [str(piece.id) for piece in wanted],
+        },
     )
 
     assert response.status_code == 200, response.text
@@ -82,7 +88,8 @@ async def test_worn_counting_swap_saves_another_outfit(
     if target is not None:
         assert saved_id == target
     saved = await _stored(db_session, saved_id)
-    assert saved.name == "Different shoes"
+    assert saved.name == ("Original" if existing else "Different shoes")
+    assert saved.notes == ("Original notes" if existing else "New notes")
     assert saved.saved_at is not None
     assert {link.item_id for link in saved.items} == {piece.id for piece in wanted}
     assert saved.wears == []
@@ -99,6 +106,8 @@ async def test_worn_ride_along_swap_keeps_outfit(
 ):
     shirt, shoes, _spare_shoes, socks, new_socks = pieces
     outfit_id = await _outfit(db_session, test_user, [shirt, shoes, socks], worn=True)
+    db_session.add(UserFeedback(outfit_id=outfit_id, worn_at=get_user_today(test_user)))
+    await db_session.commit()
     old_key = (await _stored(db_session, outfit_id)).identity_key
 
     response = await client.patch(
@@ -113,6 +122,101 @@ async def test_worn_ride_along_swap_keeps_outfit(
     assert {link.item_id for link in stored.items} == {shirt.id, shoes.id, new_socks.id}
     assert stored.identity_key == old_key
     assert len(stored.wears) == 1
+
+
+async def test_counting_and_ride_along_swap_updates_the_matching_outfit(
+    client, db_session, test_user, auth_headers, pieces
+):
+    shirt, shoes, new_shoes, socks, new_socks = pieces
+    original_id = await _outfit(db_session, test_user, [shirt, shoes, socks], worn=True)
+    match_id = await _outfit(db_session, test_user, [shirt, new_shoes, socks], worn=True)
+    requested = [shirt, new_shoes, new_socks]
+
+    response = await client.patch(
+        f"/api/v1/outfits/{original_id}",
+        headers=auth_headers,
+        json={"items": [str(piece.id) for piece in requested]},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["id"] == str(match_id)
+    match = await _stored(db_session, match_id)
+    assert {link.item_id for link in match.items} == {piece.id for piece in requested}
+    assert len(match.wears) == 1
+    original = await _stored(db_session, original_id)
+    assert {link.item_id for link in original.items} == {shirt.id, shoes.id, socks.id}
+
+
+async def test_rated_rename_with_full_item_list_after_identity_setting_change(
+    client, db_session, test_user, auth_headers, pieces
+):
+    shirt, shoes, _spare_shoes, socks, _spare_socks = pieces
+    selected = [shirt, shoes, socks]
+    outfit_id = await _outfit(db_session, test_user, selected, rating=4)
+    before = (await _stored(db_session, outfit_id)).identity_key
+    db_session.add(UserPreference(user_id=test_user.id, outfit_identity_types={"socks": True}))
+    await db_session.commit()
+
+    response = await client.patch(
+        f"/api/v1/outfits/{outfit_id}",
+        headers=auth_headers,
+        json={"name": "Office", "items": [str(piece.id) for piece in selected]},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["id"] == str(outfit_id)
+    assert list(
+        await db_session.scalars(select(Outfit.id).where(Outfit.user_id == test_user.id))
+    ) == [outfit_id]
+    stored = await _stored(db_session, outfit_id)
+    assert (stored.name, stored.rating, stored.identity_key) == ("Office", 4, before)
+
+
+async def test_editing_trip_outfit_keeps_it_out_of_suggestion_resolution(
+    client, db_session, test_user, auth_headers, pieces
+):
+    shirt, shoes, new_shoes, *_socks = pieces
+    day = get_user_today(test_user)
+    trip_outfit_id = await _outfit(
+        db_session, test_user, [shirt, shoes], keyed=False, scheduled_for=day
+    )
+    db_session.add(
+        Trip(
+            user_id=test_user.id,
+            destination="Boston",
+            start_date=day,
+            end_date=day,
+            occasions=["casual"],
+            days=[{"outfit_id": str(trip_outfit_id)}],
+            packing=[],
+        )
+    )
+    await db_session.commit()
+    requested = [shirt, new_shoes]
+
+    response = await client.patch(
+        f"/api/v1/outfits/{trip_outfit_id}",
+        headers=auth_headers,
+        json={"items": [str(piece.id) for piece in requested]},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["id"] == str(trip_outfit_id)
+    proposal = await SuggestionService(db_session).record(
+        test_user,
+        [
+            {"item_id": str(piece.id), "position": position, "layer_type": None}
+            for position, piece in enumerate(requested)
+        ],
+        "scheduled",
+        day,
+        None,
+        "casual",
+        None,
+        None,
+    )
+    assert proposal.outfit_id != trip_outfit_id
+    assert (await _stored(db_session, trip_outfit_id)).identity_key is None
 
 
 async def test_rated_outfit_can_be_renamed(client, db_session, test_user, auth_headers, pieces):
