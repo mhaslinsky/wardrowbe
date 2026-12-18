@@ -206,7 +206,7 @@ async def get_preview_file(
 ):
     from sqlalchemy import select
 
-    from app.models.outfit import Outfit
+    from app.models.outfit_record import OutfitPhoto
     from app.models.preview import OutfitPreview, PreviewPhoto, preview_file_paths
     from app.services.image_service import ImageService
 
@@ -217,16 +217,10 @@ async def get_preview_file(
         await db.get(PreviewPhoto, user_id),
         *(await db.scalars(select(OutfitPreview).where(OutfitPreview.user_id == user_id))).all(),
     ]
-    selfie_paths = await db.scalars(
-        select(Outfit.selfie_paths).where(
-            Outfit.user_id == user_id, Outfit.selfie_paths.is_not(None)
-        )
-    )
+    photo_paths = await db.scalars(select(OutfitPhoto.paths).where(OutfitPhoto.user_id == user_id))
     if not any(
         record is not None and path in preview_file_paths(record.paths) for record in records
-    ) and not any(
-        paths is not None and path in preview_file_paths(paths) for paths in selfie_paths
-    ):
+    ) and not any(path in preview_file_paths(paths) for paths in photo_paths):
         raise HTTPException(404, "Image not found")
     target = ImageService().get_image_path(path)
     if not target.is_file():

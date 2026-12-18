@@ -222,6 +222,9 @@ class SuggestionService:
         await self.db.execute(
             delete(OutfitSuggestion).where(OutfitSuggestion.outfit_id == outfit.id)
         )
+        from app.services.outfit_photo_service import OutfitPhotoService
+
+        await OutfitPhotoService(self.db).delete_for_outfit(outfit)
         await self.db.delete(outfit)
 
     async def owned(self, user_id: UUID, suggestion_id: UUID) -> OutfitSuggestion:

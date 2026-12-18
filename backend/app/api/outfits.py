@@ -1818,7 +1818,7 @@ async def delete_outfit_photo(
 
     service = OutfitPhotoService(db)
     outfit = await service.owned(outfit_id, current_user.id)
-    service.clear(outfit)
+    await service.clear(outfit)
     await db.commit()
 
 
