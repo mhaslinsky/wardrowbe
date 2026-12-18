@@ -51,7 +51,7 @@ Rewrite PRs merge to `deploy/home`; CT107 is not redeployed from the first secti
 - [x] 3.9 "Not today" and "Never" dismiss actions, and swapping a piece on a suggestion before wearing it
 - [x] 3.10 Outfit API read model with pieces, wears, photos, notes, rating, suggested dates and similar outfits
 - [x] 3.11 Rate, change or clear an outfit's rating with or without a wear, and clear never-suggest on 4 or 5 stars
-- [ ] 3.12 Freeze counting pieces after a wear or rating with save as new; save replaces accept
+- [x] 3.12 Freeze counting pieces after a wear or rating with save as new; save replaces accept (#201, 0a07e69)
   Owns saved_at at runtime: save on a suggestion, studio and hand-made outfits.
 - [x] 3.13 Outfit photos attach to wears or the outfit; the users.py selfie route and preview_compare_service read outfit photos (#195, 1ea38b2)
   Covers the selfie photo route in users.py and preview_compare_service.py, which read Outfit.selfie_paths today.
