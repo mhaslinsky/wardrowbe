@@ -1,9 +1,25 @@
+from dataclasses import dataclass
 from datetime import date, datetime
+from typing import Annotated, Literal
 from uuid import UUID
 
+from fastapi import Query
 from pydantic import BaseModel, computed_field
 
 from app.utils.photo_urls import optional_image_url
+
+
+@dataclass
+class OutfitRecordFilters:
+    view: Literal["collection", "to-rate", "all"] = "collection"
+    worn: bool = False
+    is_lookbook: bool = False
+    has_source_item: bool = False
+    is_replacement: bool = False
+    source: Literal["scheduled,on_demand"] | None = None
+    ready_to_wear: bool = False
+    search: Annotated[str | None, Query(max_length=50)] = None
+    occasions: Annotated[str | None, Query(max_length=500)] = None
 
 
 class OutfitPieceResponse(BaseModel):
@@ -12,6 +28,8 @@ class OutfitPieceResponse(BaseModel):
     subtype: str | None = None
     name: str | None = None
     primary_color: str | None = None
+    colors: list[str]
+    needs_wash: bool
     image_path: str | None = None
     thumbnail_path: str | None = None
     medium_path: str | None = None
@@ -82,6 +100,12 @@ class SimilarOutfitResponse(BaseModel):
     removed_item_ids: list[UUID]
 
 
+class OutfitCardFeedback(BaseModel):
+    rating: int | None
+    comment: str | None
+    worn_at: datetime
+
+
 class OutfitRecordResponse(BaseModel):
     id: UUID
     name: str | None = None
@@ -90,6 +114,15 @@ class OutfitRecordResponse(BaseModel):
     rated_at: datetime | None = None
     never_at: datetime | None = None
     saved_at: datetime | None = None
+    occasion: str
+    source: str
+    scheduled_for: date | None = None
+    reasoning: str | None = None
+    highlights: list[str] | None = None
+    is_replacement: bool
+    card_image_url: str | None = None
+    unowned_item_ids: list[UUID]
+    feedback: OutfitCardFeedback | None = None
     pieces: list[OutfitPieceResponse]
     wears: list[OutfitWearResponse]
     photos: list[OutfitPhotoResponse]

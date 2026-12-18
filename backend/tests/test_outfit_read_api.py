@@ -1,9 +1,11 @@
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
 
+from app.models.considering import ItemPurchase
 from app.models.item import ClothingItem, ItemStatus
+from app.models.outfit import Outfit
 from app.models.outfit_record import OutfitPhoto, ProposedItem
 from app.models.user import User
 from app.services.suggestion_service import SuggestionService
@@ -29,13 +31,13 @@ async def wardrobe(db, user_id, *item_types):
     return items
 
 
-async def suggest(db, user, items, day):
+async def suggest(db, user, items, day, *, origin="on_demand"):
     proposal = [
         ProposedItem(item_id=str(item.id), layer_type=None, position=position)
         for position, item in enumerate(items)
     ]
     suggestion = await SuggestionService(db).record(
-        user, proposal, "on_demand", day, None, "casual", None, None
+        user, proposal, origin, day, None, "casual", None, None
     )
     await db.commit()
     return suggestion
@@ -54,6 +56,122 @@ async def record(client, headers, outfit_id):
     response = await client.get(f"/api/v1/outfit-records/{outfit_id}", headers=headers)
     assert response.status_code == 200, response.text
     return response.json()
+
+
+async def list_records(client, headers, **params):
+    response = await client.get("/api/v1/outfit-records", headers=headers, params=params)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+async def test_unanswered_suggestion_only_appears_under_to_rate(
+    client, db_session, test_user, auth_headers
+):
+    items = await wardrobe(db_session, test_user.id, "t-shirt", "jeans")
+    suggestion = await suggest(
+        db_session, test_user, list(items.values()), get_user_today(test_user)
+    )
+    db_session.add(Outfit(user_id=test_user.id, identity_key=str(uuid4()), occasion="casual"))
+    await db_session.commit()
+
+    default = await list_records(client, auth_headers)
+    assert (default["outfits"], default["total"], default["has_more"]) == ([], 0, False)
+    to_rate = await list_records(client, auth_headers, view="to-rate", page_size=1)
+    assert [record["id"] for record in to_rate["outfits"]] == [str(suggestion.outfit_id)]
+    assert (to_rate["total"], to_rate["has_more"]) == (1, False)
+
+
+async def test_rated_unworn_outfit_appears_in_default_list(
+    client, db_session, test_user, auth_headers
+):
+    items = await wardrobe(db_session, test_user.id, "t-shirt", "jeans")
+    suggestion = await suggest(
+        db_session, test_user, list(items.values()), get_user_today(test_user)
+    )
+    outfit = await db_session.get(Outfit, suggestion.outfit_id)
+    outfit.rating = 4
+    await db_session.commit()
+
+    (listed,) = (await list_records(client, auth_headers))["outfits"]
+    assert (listed["id"], listed["rating"], listed["wears"], listed["saved_at"]) == (
+        str(outfit.id),
+        4,
+        [],
+        None,
+    )
+    assert (await list_records(client, auth_headers, view="to-rate"))["total"] == 0
+
+    outfit.rating = None
+    await db_session.commit()
+    assert (await list_records(client, auth_headers))["total"] == 0
+    assert (await list_records(client, auth_headers, view="to-rate"))["total"] == 1
+
+
+async def test_saved_unrated_outfit_appears_in_default_list(
+    client, db_session, test_user, auth_headers
+):
+    items = await wardrobe(db_session, test_user.id, "t-shirt", "jeans")
+    suggestion = await suggest(
+        db_session, test_user, list(items.values()), get_user_today(test_user)
+    )
+    outfit = await db_session.get(Outfit, suggestion.outfit_id)
+    outfit.saved_at = datetime.now(UTC)
+    await db_session.commit()
+
+    (listed,) = (await list_records(client, auth_headers))["outfits"]
+    assert (listed["id"], listed["rating"], listed["wears"]) == (str(outfit.id), None, [])
+    assert listed["saved_at"]
+    assert (await list_records(client, auth_headers, view="to-rate"))["total"] == 0
+
+
+@pytest.mark.parametrize(
+    "filters,expected",
+    [
+        ({"is_lookbook": "true"}, {"saved"}),
+        ({"worn": "true"}, {"worn"}),
+        ({"has_source_item": "true"}, {"pairing"}),
+        ({"is_replacement": "true"}, {"pairing"}),
+        ({"source": "scheduled,on_demand"}, {"worn"}),
+        ({"ready_to_wear": "true"}, {"worn", "saved"}),
+        ({"is_lookbook": "true", "search": "%"}, {"saved"}),
+        ({"search": "Casual", "occasions": "casual"}, {"pairing", "worn"}),
+        ({"search": "missing"}, set()),
+    ],
+    ids=["lookbook", "worn", "pairing", "replacement", "ai", "ready", "name", "occasion", "empty"],
+)
+async def test_list_filters_use_outfit_records(
+    client, db_session, test_user, auth_headers, filters, expected
+):
+    items = await wardrobe(db_session, test_user.id, "t-shirt", "jeans", "boots", "coat")
+    today = get_user_today(test_user)
+    worn = await suggest(db_session, test_user, [items["t-shirt"]], today)
+    await wore(client, auth_headers, worn.outfit_id, today, [items["t-shirt"]])
+    items["t-shirt"].needs_wash = False
+    pairing = await suggest(db_session, test_user, [items["jeans"]], today, origin="pairing")
+    pairing.replaces_suggestion_id = worn.id
+    pairing_outfit = await db_session.get(Outfit, pairing.outfit_id)
+    pairing_outfit.name = "Pairing"
+    items["jeans"].needs_wash = True
+    unowned = await suggest(db_session, test_user, [items["boots"]], today, origin="pairing")
+    unowned_outfit = await db_session.get(Outfit, unowned.outfit_id)
+    unowned_outfit.occasion = "formal"
+    db_session.add(ItemPurchase(item_id=items["boots"].id, state="considering"))
+    saved = Outfit(
+        user_id=test_user.id,
+        identity_key=str(items["coat"].id),
+        occasion="lounge",
+        source="manual",
+        name="100% wool",
+        saved_at=datetime.now(UTC),
+    )
+    db_session.add(saved)
+    await db_session.commit()
+
+    records = await list_records(client, auth_headers, view="all", **filters)
+    ids = {"worn": worn.outfit_id, "saved": saved.id, "pairing": pairing.outfit_id}
+    assert {record["id"] for record in records["outfits"]} == {str(ids[key]) for key in expected}
+    assert records["total"] == len(expected)
+    assert str(unowned.outfit_id) not in {record["id"] for record in records["outfits"]}
 
 
 async def test_twice_worn_outfit_lists_both_wears_with_their_exact_items(
@@ -214,5 +332,5 @@ async def test_records_stay_behind_auth_and_owner(client, db_session, test_user,
     assert (await client.get(f"/api/v1/outfit-records/{owned.outfit_id}")).status_code == 401
     missing = await client.get(f"/api/v1/outfit-records/{foreign.outfit_id}", headers=auth_headers)
     assert missing.status_code == 404
-    listed = await client.get("/api/v1/outfit-records", headers=auth_headers)
-    assert [outfit["id"] for outfit in listed.json()["outfits"]] == [str(owned.outfit_id)]
+    listed = await list_records(client, auth_headers, view="to-rate")
+    assert [outfit["id"] for outfit in listed["outfits"]] == [str(owned.outfit_id)]
