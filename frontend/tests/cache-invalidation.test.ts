@@ -69,6 +69,7 @@ const PHOTO_CHANGE = [
 ]
 const OUTFIT_LISTS = [
   ['outfits'],
+  ['day-suggestions'],
   ['calendarOutfits'],
   ['pendingOutfits'],
   ['analytics'],
@@ -78,6 +79,7 @@ const ITEM_WEAR = [['items'], ['item', 'i1'], ['wear-stats', 'i1'], ['wear-histo
 const EVERY_ITEM_WEAR = [['items'], ['item'], ['wear-stats'], ['wear-history']]
 const OUTFIT_AND_LISTS = [
   ['outfits'],
+  ['day-suggestions'],
   ['outfit', 'o1'],
   ['calendarOutfits'],
   ['pendingOutfits'],
@@ -170,7 +172,7 @@ describe('mutation cache invalidation', () => {
     [
       'useWearToday',
       () => invalidatedKeys(() => useWearToday('o1'), {}),
-      [['outfits'], ['calendarOutfits'], ...EVERY_ITEM_WEAR],
+      [['outfits'], ['day-suggestions'], ['calendarOutfits'], ...EVERY_ITEM_WEAR],
     ],
     [
       'usePatchOutfit',
