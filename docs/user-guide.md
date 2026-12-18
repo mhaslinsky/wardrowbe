@@ -141,11 +141,13 @@ On a saved lookbook outfit, choose **Wear on…**, pick the **Wear date** (today
 
 ### Use the daily view
 
-On the dashboard and Suggest page, **Your day** groups suggestions, saved outfits, and past outfits for the selected day. Move between dates and use **Get options** for suggestions.
+On the dashboard and Suggest page, **Your day** shows open suggestions for today or tomorrow. Switch dates and choose **Get options** to generate suggestions for that date. **Saved outfits** and **Past outfits** give you more choices.
+
+Choose **Not today** to pass on a suggestion for that date. **Never** also hides the suggestion from **Your day**.
 
 Choose **I wore this** to log the selected outfit, or **Swap a piece** to replace a garment before logging. The picker loads all clean, ready wardrobe items and lists matching replacements alphabetically after the current piece. Wait for **Loading...** to finish before logging. If loading fails, an error appears and logging stays disabled. You can record today or a past day. Logging the same pieces again returns the existing wear and counts laundry once. To log different pieces on that date, use **Undo** or **Replace** first. **Undo** keeps the outfit's **Overall Rating**. Check **Washed since?** when asked about laundry in between.
 
-On a suggestion, **I wore this** logs the wear for the selected day in one step. To rate a logged wear, choose **Rate** on its outfit page or on its card in **Outfits**, the daily view, or **History**. Choose **Update** to change an existing rating. Set **Overall Rating**, add optional notes, and choose **Submit**. For unworn outfits, choose **Add note** on the outfit page.
+The logged outfit appears under **Worn**. When you swap a piece that counts toward the outfit, the resulting outfit opens after logging. Swapping a piece that rides along, such as socks by default, updates the wear and keeps the same outfit. To rate a logged wear, choose **Rate** on its outfit page or on its card in **Outfits**, the daily view, or **History**. Choose **Update** to change an existing rating. Set **Overall Rating**, add optional notes, and choose **Submit**. For unworn outfits, choose **Add note** on the outfit page.
 
 On a lookbook outfit page, **Rate wear on [date]** opens the most recent wear. If you already rated it, choose **Update rating for [date]**. To rate a different wear, open it from the list of wears on the lookbook page.
 

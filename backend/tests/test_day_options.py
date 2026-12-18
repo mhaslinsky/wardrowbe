@@ -19,6 +19,7 @@ from app.models.outfit_record import OutfitSuggestion
 from app.models.user import User
 from app.services import recommendation_service
 from app.services.recommendation_service import RecommendationService
+from app.services.suggestion_service import SuggestionService
 from app.services.wear_service import WearService
 from app.services.weather_service import (
     GeocodingServiceError,
@@ -57,7 +58,7 @@ async def day_generation(monkeypatch, db_session, test_user):
                     OutfitSource.on_demand,
                     number_map,
                     scheduled_date=kwargs["scheduled_date"],
-                    origin=None,
+                    origin="on_demand",
                 )
             )
         return outfits
@@ -200,19 +201,21 @@ async def prepare(db, user):
     await db.commit()
 
 
+async def seed_day_option(db, user, day):
+    outfit = Outfit(
+        user_id=user.id, occasion="casual", scheduled_for=day, source=OutfitSource.scheduled
+    )
+    return await SuggestionService(db).record(
+        user, [], "scheduled", day, None, "casual", None, None, adopt_outfit=outfit
+    )
+
+
 async def test_topup_repeat_and_full_day(db_session, test_user, day_generation, forecast):
     await prepare(db_session, test_user)
     day = get_user_today(test_user) + timedelta(days=1)
     service = RecommendationService(db_session)
     forecast(service, day)
-    db_session.add(
-        Outfit(
-            user_id=test_user.id,
-            occasion="casual",
-            scheduled_for=day,
-            source=OutfitSource.scheduled,
-        )
-    )
+    await seed_day_option(db_session, test_user, day)
     await db_session.commit()
     first = await service.top_up_day(test_user, day, "casual")
     assert len(first) == 3
@@ -224,6 +227,50 @@ async def test_topup_repeat_and_full_day(db_session, test_user, day_generation, 
     assert day_generation[0]["time_of_day"] == "full day"
     weather = day_generation[0]["weather_override"]
     assert (weather.window_min, weather.window_max) == (10, 22)
+
+
+async def test_topup_replaces_only_the_ineligible_open_option(
+    db_session, test_user, day_generation, forecast
+):
+    await prepare(db_session, test_user)
+    day = get_user_today(test_user)
+    service = RecommendationService(db_session)
+    suggestions = SuggestionService(db_session)
+    forecast(service, day)
+    stale_item = ClothingItem(
+        user_id=test_user.id, type="shirt", image_path="test.jpg", status=ItemStatus.ready
+    )
+    db_session.add(stale_item)
+    await db_session.flush()
+    stale = Outfit(
+        user_id=test_user.id,
+        occasion="casual",
+        scheduled_for=day,
+        source=OutfitSource.scheduled,
+        items=[OutfitItem(item_id=stale_item.id, position=0)],
+    )
+    await suggestions.record(
+        test_user,
+        [{"item_id": str(stale_item.id), "layer_type": None, "position": 0}],
+        "scheduled",
+        day,
+        None,
+        "casual",
+        None,
+        None,
+        adopt_outfit=stale,
+    )
+    await db_session.commit()
+    assert len(await service.top_up_day(test_user, day, "casual")) == 3
+    dismissed = await seed_day_option(db_session, test_user, day)
+    await suggestions.dismiss(test_user, dismissed.id, never=False, comment=None)
+    await db_session.commit()
+    assert len(await suggestions.open_for_day(test_user, day)) == 3
+    stale_item.type = "underwear"
+    await db_session.commit()
+    await service.top_up_day(test_user, day, "casual")
+    assert [call["count"] for call in day_generation] == [2, 1]
+    assert len(await suggestions.open_for_day(test_user, day)) == 4
 
 
 @pytest.mark.parametrize("offset,logged", [(-1, False), (0, True)])
@@ -447,20 +494,13 @@ async def http_ai(db_session, test_user, monkeypatch):
     return state
 
 
-@pytest.mark.parametrize("missing", [1, 2])
+@pytest.mark.parametrize("missing", [1, 2, 3])
 async def test_real_generator_requests_missing_count(
-    db_session, test_user, http_ai, missing, forecast
+    db_session, test_user, http_ai, missing, forecast, client, auth_headers
 ):
     day = get_user_today(test_user)
     for _ in range(3 - missing):
-        db_session.add(
-            Outfit(
-                user_id=test_user.id,
-                occasion="casual",
-                scheduled_for=day,
-                source=OutfitSource.scheduled,
-            )
-        )
+        await seed_day_option(db_session, test_user, day)
     await db_session.commit()
     http_ai["count"] = missing
     service = RecommendationService(db_session)
@@ -468,6 +508,30 @@ async def test_real_generator_requests_missing_count(
     assert len(await service.top_up_day(test_user, day, "casual")) == 3
     assert len(http_ai["prompts"]) == 1
     assert f"exactly {missing} distinct outfit options" in http_ai["prompts"][0]
+    if missing == 3:
+        params = {"date": day.isoformat()}
+        listed = await client.get("/api/v1/suggestions", params=params, headers=auth_headers)
+        initial_ids = [row["id"] for row in listed.json()]
+        assert len(initial_ids) == 3
+        for index, suggestion_id in enumerate(initial_ids):
+            action = "not-today" if index == 0 else "never"
+            dismissed = await client.post(
+                f"/api/v1/suggestions/{suggestion_id}/{action}", headers=auth_headers
+            )
+            assert dismissed.status_code == 200
+        assert (
+            await client.get("/api/v1/suggestions", params=params, headers=auth_headers)
+        ).json() == []
+        generated = await client.post(
+            "/api/v1/outfits/suggest-options",
+            json={**params, "occasion": "casual"},
+            headers=auth_headers,
+        )
+        assert generated.status_code == 200, generated.text
+        listed = await client.get("/api/v1/suggestions", params=params, headers=auth_headers)
+        replacement_ids = {row["id"] for row in listed.json()}
+        assert len(replacement_ids) == 3
+        assert replacement_ids.isdisjoint(initial_ids)
 
 
 @pytest.mark.parametrize("geocode", [False, True])
@@ -644,7 +708,7 @@ async def test_options_per_day_topup_target(
     day = get_user_today(test_user) + timedelta(days=1)
     service = RecommendationService(db_session)
     forecast(service, day)
-    db_session.add(Outfit(user_id=test_user.id, occasion="casual", scheduled_for=day))
+    await seed_day_option(db_session, test_user, day)
     await db_session.commit()
     assert len(await service.top_up_day(test_user, day, "casual")) == target
     assert len(await service.top_up_day(test_user, day, "casual")) == target

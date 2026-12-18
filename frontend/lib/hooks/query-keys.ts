@@ -8,6 +8,7 @@ import type { PairingFilters } from '@/lib/hooks/use-pairings';
 // so a single-item or single-outfit key must never be nested under ['items'] or ['outfits'].
 const ITEMS = ['items'] as const;
 const OUTFITS = ['outfits'] as const;
+const DAY_SUGGESTIONS = ['day-suggestions'] as const;
 const CALENDAR_OUTFITS = ['calendarOutfits'] as const;
 const PENDING_OUTFITS = ['pendingOutfits'] as const;
 const FAMILY_OUTFITS = ['familyOutfits'] as const;
@@ -38,6 +39,10 @@ export const queryKeys = {
   weather: ['weather'] as const,
   preferences: ['preferences'] as const,
   family: ['family'] as const,
+  daySuggestions: {
+    all: DAY_SUGGESTIONS,
+    forDate: (date: string) => [...DAY_SUGGESTIONS, date] as const,
+  },
 
   items: {
     all: ITEMS,

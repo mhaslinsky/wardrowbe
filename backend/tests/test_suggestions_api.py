@@ -41,6 +41,7 @@ async def test_day_read_marks_only_selected_open_suggestions(
             suggested_for=day,
             origin=origin,
             status=status,
+            occasion="work" if day == tomorrow else None,
             proposed_items=[
                 {"item_id": str(UUID(int=2)), "position": 0, "layer_type": "base"},
                 {"item_id": str(UUID(int=1)), "position": 1, "layer_type": None},
@@ -66,6 +67,9 @@ async def test_day_read_marks_only_selected_open_suggestions(
     assert response.headers["cache-control"] == "no-store"
     returned = response.json()
     assert [row["id"] for row in returned] == [str(tomorrow_row.id)]
+    assert returned[0]["outfit_id"] == str(outfit.id)
+    assert returned[0]["suggested_for"] == tomorrow.isoformat()
+    assert returned[0]["occasion"] == tomorrow_row.occasion
     assert returned[0]["status"] == "viewed"
     assert returned[0]["viewed_at"]
     assert returned[0]["proposed_items"] == tomorrow_row.proposed_items

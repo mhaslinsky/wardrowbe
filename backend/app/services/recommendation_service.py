@@ -360,13 +360,23 @@ class RecommendationService:
                 else 3
             )
             existing = await self._day_suggestions(user.id, day)
+            eligible_by_pieces: dict[frozenset[str], int] = {}
+            for outfit in existing:
+                pieces = frozenset(str(link.item_id) for link in outfit.items)
+                eligible_by_pieces[pieces] = eligible_by_pieces.get(pieces, 0) + 1
+            open_count = 0
+            for suggestion in await SuggestionService(self.db).open_for_day(user, day):
+                pieces = frozenset(item["item_id"] for item in suggestion.proposed_items)
+                if eligible_by_pieces.get(pieces, 0):
+                    open_count += 1
+                    eligible_by_pieces[pieces] -= 1
             logged = await self.db.scalar(
                 select(UserFeedback.id)
                 .join(Outfit)
                 .where(Outfit.user_id == user.id, UserFeedback.worn_at == day)
                 .limit(1)
             )
-            if logged is not None or len(existing) >= target_count:
+            if logged is not None or open_count >= target_count:
                 await self.db.commit()
                 return existing
             lat, lon = user.location_lat, user.location_lon
@@ -404,7 +414,7 @@ class RecommendationService:
                 time_of_day=TimeOfDay.full_day,
                 exclude_items=exclude_items,
                 include_items=include_items,
-                count=target_count - len(existing),
+                count=target_count - open_count,
                 origin="on_demand",
             )
             await self.db.flush()
