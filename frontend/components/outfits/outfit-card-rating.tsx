@@ -13,16 +13,17 @@ export function OutfitCardRating({ outfitId, rating }: { outfitId: string; ratin
   const t = useTranslations('outfits.cards');
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const label = t(rating === null ? 'rate' : 'changeRating');
 
   return <div className="flex items-center gap-2">
     <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
       <Star className="h-3 w-3 mr-1" aria-hidden="true" />
-      {t(rating === null ? 'rate' : 'changeRating')}
+      {label}
     </Button>
     {rating !== null && <StarRatingDisplay value={rating} />}
     <Dialog open={open} onOpenChange={(next) => { if (!busy) setOpen(next); }}>
       <DialogContent>
-        <DialogHeader><DialogTitle>{t('rate')}</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>{label}</DialogTitle></DialogHeader>
         {open && <RatingForm outfitId={outfitId} rating={rating} onBusyChange={setBusy} onDone={() => setOpen(false)} />}
       </DialogContent>
     </Dialog>

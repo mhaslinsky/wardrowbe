@@ -162,6 +162,13 @@ describe('card Rate control', () => {
     )
     expect(screen.queryByRole('button', { name: /Rate|Change rating/ })).toBeNull()
   })
+
+  it('titles the dialog Change rating when the outfit has a rating', async () => {
+    record = unwornRecord(2)
+    mount()
+    fireEvent.click(await screen.findByRole('button', { name: 'Change rating' }))
+    expect(within(screen.getByRole('dialog')).getByRole('heading', { name: 'Change rating' })).toBeInTheDocument()
+  })
 })
 
 describe('card rating strings', () => {
