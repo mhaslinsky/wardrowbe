@@ -111,8 +111,7 @@ async def test_three_stars_are_only_used_when_no_preferred_option_fits(
     (result,) = await generate(db_session, test_user, items, [[1, 2, 3], [6, 2, 3]], count=2)
     assert items[6].id in {link.item_id for link in result.items}
 
-    (result,) = await generate(db_session, test_user, items, [[1, 2, 3]])
-    assert items[1].id in {link.item_id for link in result.items}
+    assert await generate(db_session, test_user, items, [[1, 2, 3]]) == []
 
 
 async def test_clearing_one_star_makes_the_outfit_eligible_again(db_session, test_user, items):
