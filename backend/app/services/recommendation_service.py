@@ -41,6 +41,7 @@ from app.services.item_scorer import (
     stays_above_hot_threshold,
     temperature_band,
 )
+from app.services.outfit_read_service import identity_pieces
 from app.services.preference_service import PreferenceService
 from app.services.suggestion_cache import pop_suggestion, push_suggestions
 from app.services.suggestion_service import SuggestionOrigin, SuggestionService
@@ -93,6 +94,7 @@ REJECTED_PAIR_MIN_REJECTIONS = 2
 # Occasions where items flagged indoor_only (sweats, loungewear) may be suggested.
 INDOOR_OCCASIONS = frozenset({"lounge"})
 REJECTED_PAIR_PROMPT_LIMIT = 15
+NEVER_SUGGEST_PROMPT_LIMIT = 15
 # A casual coat over a dressier outfit is normal, so an outer layer counts only when it is the
 # dressier piece (a blazer over joggers). Legwear, socks and accessories never count.
 _DRESSINESS_ROLES = frozenset({"base_top", "mid_layer", "suit", "full_body", "bottom", "footwear"})
@@ -860,6 +862,31 @@ class RecommendationService:
             f"Every generated outfit option MUST include all mandatory items listed above ({mandatory_refs})."
         )
 
+    async def _never_suggest_prompt_sets(
+        self, user_id: UUID, number_map: dict[int, UUID]
+    ) -> list[list[int]]:
+        if not number_map:
+            return []
+
+        outfits = await self.db.scalars(
+            select(Outfit)
+            .where(Outfit.user_id == user_id, Outfit.never_at.is_not(None), Outfit.items.any())
+            .options(selectinload(Outfit.items))
+            .order_by(Outfit.never_at.desc(), Outfit.id)
+            .limit(NEVER_SUGGEST_PROMPT_LIMIT)
+        )
+        number_by_id = {str(item_id): number for number, item_id in number_map.items()}
+        combinations = []
+        for outfit in outfits:
+            piece_ids = (
+                identity_pieces(outfit.id, outfit.identity_key)
+                if outfit.identity_key
+                else {str(link.item_id) for link in outfit.items}
+            )
+            if piece_ids and piece_ids <= number_by_id.keys():
+                combinations.append(sorted(number_by_id[item_id] for item_id in piece_ids))
+        return combinations
+
     def _format_preferences_for_prompt(
         self,
         preferences: UserPreference | None,
@@ -869,6 +896,7 @@ class RecommendationService:
         occasion: str | None = None,
         body_measurements: dict | None = None,
         rejected_pairs: list[frozenset[UUID]] | None = None,
+        never_suggest_sets: list[list[int]] | None = None,
     ) -> str:
         lines = []
         uuid_to_number = {uuid: num for num, uuid in (number_map or {}).items()}
@@ -996,6 +1024,12 @@ class RecommendationService:
         if rejected_refs:
             lines.append(
                 f"- Pairings the user rejected (do not put these together): {', '.join(rejected_refs)}"
+            )
+
+        if never_suggest_sets:
+            lines.append(
+                "- Outfits the user marked Never (avoid these combinations even when adding "
+                f"other pieces): {', '.join(map(str, never_suggest_sets))}"
             )
 
         if lines:
@@ -1636,6 +1670,7 @@ class RecommendationService:
             occasion=occasion,
             body_measurements=getattr(user, "body_measurements", None),
             rejected_pairs=await self._get_rejected_item_pairs(user.id),
+            never_suggest_sets=await self._never_suggest_prompt_sets(user.id, number_map),
         )
 
         wearer_preferences = self._format_wearer_preferences(preferences, outfit_notes)
