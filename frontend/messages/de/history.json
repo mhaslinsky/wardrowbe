@@ -1,5 +1,9 @@
 {
   "card": {
+    "outfitFallback": "Kombination",
+    "ratingError": "Bewertung konnte nicht gespeichert werden",
+    "undoError": "Trageeintrag konnte nicht rückgängig gemacht werden",
+    "clearRating": "Bewertung entfernen",
     "accept": "Annehmen",
     "acceptFailed": "Outfit konnte nicht angenommen werden",
     "didntWearThis": "Nicht getragen",
@@ -17,9 +21,9 @@
     "outfitPicture": "Outfitbild"
   },
   "empty": {
-    "description": "Dein Outfit-Empfehlungsverlauf erscheint hier, sobald du Vorschläge erhältst.",
+    "description": "Hier siehst du, welche Outfits du als getragen erfasst hast.",
     "getFirstSuggestion": "Ersten Vorschlag erhalten",
-    "title": "Kein Empfehlungsverlauf"
+    "title": "Keine getragenen Outfits erfasst"
   },
   "filters": {
     "allOccasions": "Alle Anlässe",

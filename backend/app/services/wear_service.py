@@ -328,9 +328,9 @@ class WearService:
                     OutfitSuggestion.user_id == user_id,
                     OutfitSuggestion.suggested_for == worn_on,
                     or_(
-                        OutfitSuggestion.status.in_(OPEN_STATUSES),
+                        OutfitSuggestion.status.in_((*OPEN_STATUSES, "expired")),
                         (OutfitSuggestion.outfit_id == keyed_id)
-                        & OutfitSuggestion.status.in_(("skipped", "expired")),
+                        & (OutfitSuggestion.status == "skipped"),
                         (OutfitSuggestion.id == source_suggestion_id)
                         & (OutfitSuggestion.status == "not_today"),
                     ),
@@ -395,7 +395,9 @@ class WearService:
             origin = pinned
         elif requested != source_proposal:
             open_suggestions = [
-                suggestion for suggestion in suggestions if suggestion.status in OPEN_STATUSES
+                suggestion
+                for suggestion in suggestions
+                if suggestion.status in (*OPEN_STATUSES, "expired")
             ]
             # Sock variants share one outfit_id, so the card with the source's pieces wins.
             origin = next(
@@ -418,7 +420,7 @@ class WearService:
         if (
             origin is None
             or origin.outfit_id == keyed_id
-            or origin.status not in (*OPEN_STATUSES, "not_today")
+            or origin.status not in (*OPEN_STATUSES, "not_today", "expired")
         ):
             return None
         return origin

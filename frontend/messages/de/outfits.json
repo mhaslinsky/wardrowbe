@@ -106,6 +106,7 @@
     }
   },
   "empty": {
+    "toRate": "Keine Vorschläge zu bewerten.",
     "ai": "Noch keine KI-Vorschläge.",
     "all": "Noch keine Outfits. Erstelle deinen ersten Look!",
     "myLooks": "Noch keine Lookbook-Vorlagen.",
@@ -114,6 +115,7 @@
     "worn": "Noch keine getragenen Outfits."
   },
   "filters": {
+    "toRate": "Zu bewerten",
     "ai": "KI",
     "all": "Alle",
     "lookbook": "Lookbook",
@@ -217,7 +219,8 @@
     "logged": "Gespeichert",
     "alreadyLogged": "Bereits gespeichert: {name}",
     "failed": "Speichern fehlgeschlagen",
-    "dismiss": "Verwerfen",
+    "notToday": "Heute nicht",
+    "never": "Nie",
     "generateFailed": "Optionen konnten nicht geladen werden",
     "undo": "Rückgängig",
     "replace": "Ersetzen",

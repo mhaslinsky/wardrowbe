@@ -50,7 +50,7 @@ Rewrite PRs merge to `deploy/home`; CT107 is not redeployed from the first secti
   Covers backend/app/api/ha.py: POST wore-today keeps 200 with already_logged true on a logged day; GET today and the item thumbnail route show the outfit worn today, else the newest suggestion live for Home Assistant. Its today read marks viewed only the suggestion it returns, and none when it returns a worn outfit (moved here from 3.4).
 - [x] 3.9 "Not today" and "Never" dismiss actions, and swapping a piece on a suggestion before wearing it
 - [x] 3.10 Outfit API read model with pieces, wears, photos, notes, rating, suggested dates and similar outfits
-- [ ] 3.11 Rate, change or clear an outfit's rating with or without a wear, and clear never-suggest on 4 or 5 stars
+- [x] 3.11 Rate, change or clear an outfit's rating with or without a wear, and clear never-suggest on 4 or 5 stars
 - [ ] 3.12 Freeze counting pieces after a wear or rating with save as new; save replaces accept
   Owns saved_at at runtime: save on a suggestion, studio and hand-made outfits.
 - [ ] 3.13 Outfit photos attach to wears or the outfit; the users.py selfie route and preview_compare_service read outfit photos
@@ -65,17 +65,17 @@ Rewrite PRs merge to `deploy/home`; CT107 is not redeployed from the first secti
   Stores each inspiration image path explicitly instead of deriving it from the outfit ID. Each inspiration import keeps its own inspiration_imports row (keyed by its original ID, with payload and image path); the list and image routes in api/inspiration.py read it, so an import stays findable after its outfit merges.
 - [ ] 3.19 Move selfie confirm and considering previews (considering.py) onto the outfit and wear APIs
   Selfie confirm and considering previews call studio create_from_scratch, so this follows 3.17.
-- [ ] 3.20 Move notifications and the family feed onto the outfit and suggestion APIs, with notification retry and undo by suggestion and wear IDs
+- [x] 3.20 Move notifications and the family feed onto the outfit and suggestion APIs, with notification retry and undo by suggestion and wear IDs (#197, 1249b53)
   Retry and undo use notifications.suggestion_id.
 - [ ] 3.21 Analytics and the AI call query service read ratings, wears and suggestion statuses from the new tables
-- [ ] 3.22 An item's wear history and its list of outfits (items.py and the 1.7 route) read wears and outfits
-- [ ] 3.23 Trips plan days as suggestions on outfits, and deleting a trip never deletes a worn, rated or saved outfit
+- [x] 3.22 An item's wear history and its list of outfits (items.py and the 1.7 route) read wears and outfits
+- [x] 3.23 Trips plan days as suggestions on outfits, and deleting a trip never deletes a worn, rated or saved outfit (#202, 72b34e5)
   Covers trip_service.py, including TripService.delete, which today deletes every unworn outfit on the trip.
 - [ ] 3.24 Outfit page shows pieces, wears, photos, notes, rating, suggested dates and similar outfits, with Rate on the page
 - [ ] 3.25 Rate control on every outfit card
-- [ ] 3.26 Outfits list defaults to worn, rated or saved outfits, with a "To rate" filter
-- [ ] 3.27 Day view shows the selected date's open suggestions and uses "Not today", "Never", "I wore this" and swap on the new APIs
-- [ ] 3.28 History reads wears, undoes them and rates outfits on the new APIs
+- [x] 3.26 Outfits list defaults to worn, rated or saved outfits, with a "To rate" filter (#196, 949f2e0)
+- [x] 3.27 Day view shows the selected date's open suggestions and uses "Not today", "Never", "I wore this" and swap on the new APIs (#193, 73965aa)
+- [x] 3.28 History reads wears, undoes them and rates outfits on the new APIs (#200, c86d512)
 - [ ] 3.29 Suggest page uses "Not today", "Never", save and "I wore this" on the new APIs
 - [ ] 3.30 Outfit delete rules on both delete endpoints
   Covers DELETE /outfits/{id} (outfits.py:976) and POST /outfits/bulk/delete (outfits.py:783-872): refused for an outfit with a wear; otherwise removes its suggestions and photos and deletes their files in code, never through the ORM selfie hook on a row still in use.
@@ -85,6 +85,10 @@ Rewrite PRs merge to `deploy/home`; CT107 is not redeployed from the first secti
   Ends WAR-47's interim dual write: log_worn writes only the outfit_wears row and its item rows, the day guard reads outfit_wears alone, and item_history.outfit_id points at the keyed outfit. Must land before 4.10, because 4.7 makes identity_key required and unique and an unkeyed worn copy would then fail on insert.
 - [ ] 3.33 Undo reopens the original suggestion of a swap that landed on another suggestion's pieces
   Found by the 3.7 review: when a counting swap ends on another open suggestion's exact pieces, the wear links only that suggestion, so undo cannot reach the swapped original. Record the swap source so undo can reopen it under 3.7's linked-original rule.
+- [x] 3.34 The family feed lists dated wears, and family ratings attach to the outfit (newest per person) (#198, 9d386b6)
+  Split from 3.20 before review (size): 3.20 keeps notifications; this task carries the backend family feed and outfit-level family ratings.
+- [ ] 3.35 The family page reads the wear feed and rates outfits through the new family routes
+  The frontend family page and rating form move off GET /outfits?family_member_id= and /outfits/{id}/family-rating onto the 3.34 routes, before the old outfit code paths are removed.
 
 ## 4. Migration and cutover
 
@@ -174,6 +178,8 @@ The migration is one script run in one transaction; tasks 4.1 to 4.6 are its ste
     {"task": "3.31", "ticket": "WAR-217", "noPr": null, "dependsOn": ["3.4", "3.8", "3.19", "3.20", "3.23", "3.27", "3.29"], "complexity": "standard", "gate": "mutation"},
     {"task": "3.32", "ticket": "WAR-220", "noPr": null, "dependsOn": ["3.6", "3.7", "3.8", "3.15", "3.21", "3.22", "3.26", "3.28"], "complexity": "judgment", "gate": "mutation"},
     {"task": "3.33", "ticket": "WAR-221", "noPr": null, "dependsOn": ["3.7", "3.9"], "complexity": "judgment", "gate": "mutation"},
+    {"task": "3.34", "ticket": "WAR-222", "noPr": null, "dependsOn": ["3.6", "3.10"], "complexity": "standard", "gate": "mutation"},
+    {"task": "3.35", "ticket": "WAR-223", "noPr": null, "dependsOn": ["3.34"], "complexity": "standard", "gate": "mutation"},
     {"task": "4.1", "ticket": "WAR-37", "noPr": null, "dependsOn": ["3.13", "3.18"], "complexity": "judgment", "gate": "mutation"},
     {"task": "4.2", "ticket": "WAR-13", "noPr": null, "dependsOn": ["4.1"], "complexity": "judgment", "gate": "mutation"},
     {"task": "4.3", "ticket": "WAR-12", "noPr": null, "dependsOn": ["4.2"], "complexity": "judgment", "gate": "mutation"},
@@ -183,7 +189,7 @@ The migration is one script run in one transaction; tasks 4.1 to 4.6 are its ste
     {"task": "4.7", "ticket": "WAR-8", "noPr": null, "dependsOn": ["4.6"], "complexity": "mechanical", "gate": "mutation"},
     {"task": "4.8", "ticket": "WAR-44", "noPr": null, "dependsOn": ["3.12", "3.13", "4.2", "4.4", "4.6"], "complexity": "judgment", "gate": "mutation"},
     {"task": "4.9", "ticket": "WAR-35", "noPr": null, "dependsOn": ["3.18"], "complexity": "standard", "gate": "mutation"},
-    {"task": "4.10", "ticket": "WAR-7", "noPr": "OPS", "dependsOn": ["3.32", "3.33", "3.2", "3.3", "3.4", "3.5", "3.6", "3.7", "3.8", "3.9", "3.10", "3.11", "3.12", "3.13", "3.14", "3.15", "3.16", "3.17", "3.18", "3.19", "3.20", "3.21", "3.22", "3.23", "3.24", "3.25", "3.26", "3.27", "3.28", "3.29", "3.30", "3.31", "4.1", "4.2", "4.3", "4.4", "4.5", "4.6", "4.7", "4.8"], "complexity": "judgment", "gate": "none"},
+    {"task": "4.10", "ticket": "WAR-7", "noPr": "OPS", "dependsOn": ["3.32", "3.33", "3.34", "3.35", "3.2", "3.3", "3.4", "3.5", "3.6", "3.7", "3.8", "3.9", "3.10", "3.11", "3.12", "3.13", "3.14", "3.15", "3.16", "3.17", "3.18", "3.19", "3.20", "3.21", "3.22", "3.23", "3.24", "3.25", "3.26", "3.27", "3.28", "3.29", "3.30", "3.31", "4.1", "4.2", "4.3", "4.4", "4.5", "4.6", "4.7", "4.8"], "complexity": "judgment", "gate": "none"},
     {"task": "4.11", "ticket": "WAR-34", "noPr": "OPS", "dependsOn": ["3.1", "4.10"], "complexity": "judgment", "gate": "none"},
     {"task": "4.12", "ticket": "WAR-6", "noPr": "OPS", "dependsOn": ["4.11"], "complexity": "standard", "gate": "none"},
     {"task": "4.13", "ticket": "WAR-5", "noPr": "OPS", "dependsOn": ["4.11"], "complexity": "standard", "gate": "none"},

@@ -9,6 +9,10 @@ vi.mock('@/lib/hooks/use-user', () => ({ useUserToday: () => () => '2026-12-15' 
 vi.mock('@/lib/hooks/use-outfit-title', () => ({ useOutfitTitle: () => () => 'Look' }));
 vi.mock('@/lib/hooks/use-translated-constants', () => ({ useTypeLabel: () => (value: string) => value, useOccasionLabel: () => (value: string) => value }));
 vi.mock('@/lib/hooks/use-outfits', () => ({ useRejectOutfit: () => ({ mutateAsync: vi.fn(), isPending: false }) }));
+vi.mock('@/lib/hooks/use-history', () => ({
+  useRateHistoryOutfit: () => ({ isPending: false }),
+  useUndoHistoryWear: () => ({ isPending: false }),
+}));
 vi.mock('@/lib/hooks/use-outfit-preview', async () => {
   const { outfitPreviewNetworkFake } = await import('./outfit-preview-network-fake');
   return { useOutfitPreview: () => outfitPreviewNetworkFake };
@@ -87,8 +91,19 @@ describe('outfit picture beside the pieces', () => {
     expect(screen.queryByAltText('Look')).not.toBeInTheDocument();
   });
 
+  function renderWear(photo: string | null) {
+    return render(<OutfitHistoryCard
+      outfit={{ id: 'look', name: 'Look', rating: null, wears: [] }}
+      wear={{
+        id: 'wear', local_date: '2026-12-15', note: null,
+        items: [{ id: 'shirt', name: null, type: 'shirt', thumbnail_url: null }],
+        photos: photo ? [{ urls: { medium_url: photo } }] : [],
+      }}
+    />);
+  }
+
   it('puts the history picture beside the pieces and keeps the preview control below', () => {
-    const { container } = render(<OutfitHistoryCard outfit={outfit(2, picture)} onFeedback={vi.fn()} />);
+    const { container } = renderWear(picture);
     const layout = container.querySelector('[data-layout="picture-beside"]')!;
     expect(layout.children[0]).toContainElement(screen.getAllByText('shirt')[0]);
     expect(layout.children[1]).toContainElement(screen.getByAltText('outfitPicture'));
@@ -96,7 +111,7 @@ describe('outfit picture beside the pieces', () => {
   });
 
   it('gives history pieces the full width with no picture', () => {
-    const { container } = render(<OutfitHistoryCard outfit={outfit(2, null)} onFeedback={vi.fn()} />);
+    const { container } = renderWear(null);
     expect(container.querySelector('[data-layout="picture-beside"]')).toBeNull();
     expect(screen.queryByAltText('outfitPicture')).not.toBeInTheDocument();
   });

@@ -21,22 +21,22 @@ import pytest
 
 from app.config import Settings
 from app.services.notification_providers import EXPO_PUSH_URL, EmailProvider, send_via_channel
-from app.services.notification_service import NotificationDispatcher
+from app.services.notification_service import NotificationDispatcher, OutfitCard
 
 EXPECTED = json.loads(
     (Path(__file__).parent / "fixtures" / "outfit_notifications_expected.json").read_text()
 )
 APP_URL = "https://wardrobe.example.com"
-OUTFIT = SimpleNamespace(
-    id=UUID("00000000-0000-0000-0000-0000000000aa"),
-    occasion="casual",
-    weather_data={"temperature": 20, "condition": "Partly Cloudy"},
-    reasoning="Light layers for a mild day",
-    ai_raw_response={
+OUTFIT = {
+    "outfit_id": UUID("00000000-0000-0000-0000-0000000000aa"),
+    "occasion": "casual",
+    "weather_data": {"temperature": 20, "condition": "Partly Cloudy"},
+    "reasoning": "Light layers for a mild day",
+    "ai_raw_response": {
         "highlights": ["Breathable linen", "Neutral palette", "Comfortable loafers", "Dropped"]
     },
-    style_notes="Roll the sleeves",
-)
+    "style_notes": "Roll the sleeves",
+}
 USER = SimpleNamespace(display_name="Sam", timezone="UTC", email="sam@example.com")
 OUTFIT_DATES = {"today": date(2026, 10, 6), "tomorrow": date(2026, 10, 7)}
 CHANNELS = {
@@ -68,7 +68,7 @@ async def _render(channel: str, day: str) -> dict:
 
     post_mock = AsyncMock(side_effect=post)
     send_mock = AsyncMock(return_value={"success": True})
-    outfit = SimpleNamespace(**vars(OUTFIT), scheduled_for=OUTFIT_DATES[day])
+    outfit = OutfitCard(**OUTFIT, day=OUTFIT_DATES[day])
     message = NotificationDispatcher(None)._build_outfit_message(outfit, USER)
     with (
         patch.object(httpx.AsyncClient, "post", post_mock),

@@ -11,7 +11,6 @@
     "title": "Tenues de la famille"
   },
   "feed": {
-    "lookbook": "Lookbook",
     "noFamily": {
       "description": "Créez ou rejoignez une famille pour parcourir et noter les tenues de chacun.",
       "setUpFamily": "Configurer la famille",
@@ -24,7 +23,7 @@
       "title": "Aucun autre membre pour le moment"
     },
     "noOutfits": {
-      "description": "{member} n'a pas encore reçu de recommandations de tenues. Revenez plus tard !",
+      "description": "{member} n'a pas encore enregistré de tenue portée. Revenez plus tard !",
       "title": "Aucune tenue pour le moment"
     },
     "rateOutfit": "Noter la tenue de {member}",
@@ -64,10 +63,8 @@
   },
   "ratings": {
     "addComment": "Ajouter un commentaire (optionnel)",
-    "ratingRemoved": "Note supprimée",
     "ratingSubmitted": "Note soumise !",
     "ratingUpdated": "Note mise à jour !",
-    "removeError": "Échec de la suppression de la note",
     "selectRating": "Veuillez sélectionner une note",
     "submitError": "Échec de l'envoi de la note",
     "submitRating": "Soumettre la note",

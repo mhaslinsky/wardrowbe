@@ -4,8 +4,9 @@ import { OutfitPreview } from '@/components/outfit-preview';
 import { useState, useEffect, useRef } from 'react';
 import { CalendarCheck } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
-import { useDayOutfits, useDaySelection, useGenerateDayOptions, useLogDayWear, loggedOutfitName } from '@/lib/hooks/use-day-outfits';
-import { useInfiniteOutfits, useRejectOutfit, type Outfit } from '@/lib/hooks/use-outfits';
+import { useRouter } from 'next/navigation';
+import { useDayOutfits, useDaySelection, useDaySuggestions, useDismissDaySuggestion, useGenerateDayOptions, useLogDayWear, loggedOutfitName } from '@/lib/hooks/use-day-outfits';
+import { useInfiniteOutfits, type Outfit } from '@/lib/hooks/use-outfits';
 import { useItemPages } from '@/lib/hooks/use-items';
 import { useUserToday, useUserProfile } from '@/lib/hooks/use-user';
 import { usePreferences } from '@/lib/hooks/use-preferences';
@@ -72,7 +73,8 @@ interface WearActionsProps {
   outfit: Outfit;
   date: string;
   disabled?: boolean;
-  dismissAction?: React.ReactNode;
+  suggestionId?: string;
+  dismissAction?: (pending: boolean) => React.ReactNode;
   onSuccess?: (outfit: Outfit) => void;
   onPendingChange?: (pending: boolean) => void;
 }
@@ -81,8 +83,9 @@ export function WearActions(props: WearActionsProps) {
   return <DayWearActions key={`${props.outfit.id}:${props.date}`} {...props} />;
 }
 
-function DayWearActions({ outfit, date, disabled = false, onSuccess, onPendingChange, dismissAction }: WearActionsProps) {
+function DayWearActions({ outfit, date, suggestionId, disabled = false, onSuccess, onPendingChange, dismissAction }: WearActionsProps) {
   const t = useTranslations('outfits.day');
+  const router = useRouter();
   const today = useUserToday();
   const { data: profile } = useUserProfile();
   const active = useRef(true);
@@ -99,11 +102,15 @@ function DayWearActions({ outfit, date, disabled = false, onSuccess, onPendingCh
     setNotice('');
     onPendingChange?.(true);
     try {
-      const result = await wear.mutateAsync({ outfitId: outfit.id, date, itemIds });
+      const result = await wear.mutateAsync({ outfitId: outfit.id, date, itemIds, ...(suggestionId ? { suggestionId } : {}) });
       if (!active.current) return;
       setSwap(false);
       setNotice(t('logged'));
-      onSuccess?.(result);
+      if ('outfit_id' in result) {
+        if (itemIds && result.outfit_id !== outfit.id) router.push(`/dashboard/outfits/${result.outfit_id}`);
+      } else {
+        onSuccess?.(result);
+      }
     } catch (error) {
       if (!active.current) return;
       try {
@@ -117,7 +124,7 @@ function DayWearActions({ outfit, date, disabled = false, onSuccess, onPendingCh
     <div className="flex items-center gap-1">
       <Button size="sm" className="px-2 text-xs" disabled={unavailable} onClick={() => log()}>{t('wore')}</Button>
       <Button size="sm" className="px-2 text-xs" variant="outline" disabled={unavailable} onClick={() => setSwap(true)}>{t('swap')}</Button>
-      {dismissAction}
+      {dismissAction?.(wear.isPending)}
     </div>
     {notice && <p role="status">{notice}</p>}
     <Dialog open={swap} onOpenChange={setSwap}><DialogContent>
@@ -152,56 +159,77 @@ export function DayOutfits({ date: controlledDate, onDateChange }: { date?: stri
   const day = useDayOutfits(date);
   const saved = useInfiniteOutfits({ source: 'manual', is_lookbook: true, owned_only: true });
   const past = useInfiniteOutfits({ worn: true, date_to: shiftDay(date, -1) });
-  const reject = useRejectOutfit();
+  const tomorrow = shiftDay(today, 1);
+  const canSuggest = date === today || date === tomorrow;
+  const suggestions = useDaySuggestions(date, ready && canSuggest);
+  const dismiss = useDismissDaySuggestion();
   const { data: preferences } = usePreferences();
   const generate = useGenerateDayOptions();
   const dayOutfits = day.data?.pages.flatMap((page) => page.outfits) ?? [];
   const wornOutfits = dayOutfits.filter((outfit) => outfit.feedback?.worn_at === date);
+  const replacementIds = new Set(wornOutfits.map((outfit) => outfit.id));
+  const replacements = [...dayOutfits, ...(saved.data?.pages.flatMap((page) => page.outfits) ?? [])].filter((outfit) => {
+    if (replacementIds.has(outfit.id) || outfit.status === 'rejected' || outfit.status === 'expired') return false;
+    replacementIds.add(outfit.id);
+    return true;
+  });
   const logged = wornOutfits.length > 0;
   const [year, month, dayOfMonth] = date.split('-').map(Number);
-  const dateLabel = date === today ? t('today') : date === shiftDay(today, 1) ? t('tomorrow')
+  const dateLabel = date === today ? t('today') : date === tomorrow ? t('tomorrow')
     : new Intl.DateTimeFormat(locale, { weekday: 'short', month: 'short', day: 'numeric' }).format(new Date(year, month - 1, dayOfMonth));
   const seen = new Set(wornOutfits.map((outfit) => outfit.id));
-  const sections = [
-    { title: t('options'), query: day },
+  const suggestionCards = canSuggest ? suggestions.data ?? [] : [];
+  for (const { outfit } of suggestionCards) seen.add(outfit.id);
+  const otherSections = [
     { title: t('saved'), query: saved },
     { title: t('past'), query: past },
   ].map((section) => ({
     ...section,
-    outfits: (section.query.data?.pages.flatMap((page) => page.outfits) ?? []).filter((outfit) => {
+    cards: (section.query.data?.pages.flatMap((page) => page.outfits) ?? []).filter((outfit) => {
       if (seen.has(outfit.id) || outfit.status === 'rejected' || outfit.status === 'expired') return false;
       seen.add(outfit.id);
       return true;
-    }),
+    }).map((outfit) => ({ outfit, suggestionId: undefined })),
+    empty: section.query.data?.pages[0]?.total === 0,
+    loadMore: section.query.hasNextPage && (
+      <Button variant="outline" disabled={section.query.isFetchingNextPage} onClick={() => section.query.fetchNextPage()}>{common('loadMore')}</Button>
+    ),
   }));
+  const sections = [
+    { title: t('options'), query: suggestions, cards: suggestionCards, empty: ready && !suggestions.isLoading && !suggestions.isError && !suggestionCards.length, loadMore: null },
+    ...otherSections,
+  ];
   return <section className="space-y-4">
     <div className="flex items-center gap-1 sm:gap-3">
       <h2 className="mr-auto text-base font-semibold sm:text-xl">{t('title')}</h2>
       <Button size="icon" className="h-8 w-8 shrink-0" variant="outline" disabled={!ready} onClick={() => setDate(shiftDay(date, -1))} aria-label={t('previous')}>←</Button>
       <span className="whitespace-nowrap text-sm">{dateLabel}</span>
-      <Button size="icon" className="h-8 w-8 shrink-0" variant="outline" disabled={!ready || date >= shiftDay(today, 1)} onClick={() => setDate(shiftDay(date, 1))} aria-label={t('next')}>→</Button>
+      <Button size="icon" className="h-8 w-8 shrink-0" variant="outline" disabled={!ready || date >= tomorrow} onClick={() => setDate(shiftDay(date, 1))} aria-label={t('next')}>→</Button>
       <Button size="icon" className="h-8 w-8 shrink-0" variant="ghost" disabled={!ready} onClick={() => setDate(null)} aria-label={t('today')}><CalendarCheck className="h-4 w-4" /></Button>
     </div>
     {notice.date === date && notice.message && <p role="status">{notice.message}</p>}
-    {logged && <WornOutfits key={date} outfits={wornOutfits} date={date} choices={sections.slice(0, 2).flatMap((section) => section.outfits)} disabled={!ready} onNotice={(message) => setNotice({ date, message })} />}
-    {date >= today && <Button disabled={!ready || logged || generate.isPending || day.isLoading || day.isError} onClick={() => generate.mutate({ date, occasion: preferences?.default_occasion || 'casual' })}>{t('generate')}</Button>}
+    {day.isLoading && <p role="status">{common('loading')}</p>}
+    {day.isError && <p role="alert">{t('failed')}</p>}
+    {logged && <WornOutfits key={date} outfits={wornOutfits} date={date} choices={replacements} disabled={!ready} onNotice={(message) => setNotice({ date, message })} />}
+    {day.hasNextPage && <Button variant="outline" disabled={day.isFetchingNextPage} onClick={() => day.fetchNextPage()}>{common('loadMore')}</Button>}
+    {canSuggest && <Button disabled={!ready || logged || generate.isPending || day.isLoading || day.isError || suggestions.isLoading || suggestions.isError} onClick={() => generate.mutate({ date, occasion: preferences?.default_occasion || 'casual' })}>{t('generate')}</Button>}
     {generate.isError && <p role="alert">{t('generateFailed')}</p>}
-    {sections.map(({ title, query, outfits }) => <div key={title} className="space-y-3">
+    {sections.map(({ title, query, cards, empty, loadMore }) => <div key={title} className="space-y-3">
       <h3 className="font-semibold">{title}</h3>
       {query.isLoading && <p role="status">{common('loading')}</p>}
       {query.isError && <p role="alert">{t('failed')}</p>}
-      {query.data?.pages[0]?.total === 0 && <p>{t('empty')}</p>}
+      {empty && <p>{t('empty')}</p>}
       <div className="grid gap-4 grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))]">
-        {outfits.map((outfit) => <Card key={outfit.id}><CardContent className="p-3 space-y-3">
+        {cards.map(({ outfit, suggestionId }) => <Card key={suggestionId ?? outfit.id}><CardContent className="p-3 space-y-3">
           <OutfitPreview key={outfit.id} outfitId={outfit.id} cardImageUrl={outfit.card_image_url} cardImageIsPreview={outfit.card_image_choice === 'preview'}><OutfitCard outfit={outfit} /></OutfitPreview>
-          <WearActions outfit={outfit} date={date} disabled={!ready} dismissAction={
-            !outfit.feedback?.worn_at && ['pending', 'sent', 'viewed'].includes(outfit.status)
-              ? <Button size="sm" className="px-2 text-xs" variant="ghost" disabled={reject.isPending} onClick={() => reject.mutate(outfit.id)}>{t('dismiss')}</Button> : null
-          } />
+          <WearActions outfit={outfit} date={date} suggestionId={suggestionId} disabled={!ready || (suggestionId !== undefined && dismiss.isPending)} dismissAction={suggestionId ? (wearPending) => <>
+            <Button size="sm" className="px-2 text-xs" variant="ghost" disabled={!ready || dismiss.isPending || wearPending} onClick={() => dismiss.mutate({ suggestionId, action: 'not-today' })}>{t('notToday')}</Button>
+            <Button size="sm" className="px-2 text-xs" variant="ghost" disabled={!ready || dismiss.isPending || wearPending} onClick={() => dismiss.mutate({ suggestionId, action: 'never' })}>{t('never')}</Button>
+          </> : undefined} />
         </CardContent></Card>)}
       </div>
-      {query.hasNextPage && <Button variant="outline" disabled={query.isFetchingNextPage} onClick={() => query.fetchNextPage()}>{common('loadMore')}</Button>}
+      {loadMore}
     </div>)}
-    {reject.isError && <p role="alert">{t('failed')}</p>}
+    {dismiss.isError && <p role="alert">{t('failed')}</p>}
   </section>;
 }

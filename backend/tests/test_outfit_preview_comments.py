@@ -275,6 +275,8 @@ async def test_outfit_deletion_keeps_commented_files(
         )
         assert result.status_code == 200 and result.json()["deleted"] == 1
     else:
+        outfit = await db_session.get(Outfit, saved["outfit"])
+        outfit.identity_key = str(outfit.id)
         trip = Trip(
             user_id=saved["user"],
             destination="Paris",
@@ -289,14 +291,19 @@ async def test_outfit_deletion_keeps_commented_files(
         assert (
             await client.delete(f"/api/v1/trips/{trip.id}", headers=auth_headers)
         ).status_code == 204
-    assert await db_session.get(OutfitPreview, saved["outfit"], populate_existing=True) is None
+    preview = await db_session.get(OutfitPreview, saved["outfit"], populate_existing=True)
+    if action == "trip":
+        assert await db_session.get(Outfit, saved["outfit"], populate_existing=True)
+        assert preview is not None
+    else:
+        assert preview is None
     assert all(path.is_file() for path in saved["files"])
     assert (
         await db_session.execute(
             text("SELECT outfit_id FROM preview_feedback WHERE user_id = :id"),
             {"id": saved["user"]},
         )
-    ).all() == [(None,)]
+    ).all() == [(saved["outfit"] if action == "trip" else None,)]
     await db_session.delete(await db_session.get(User, saved["user"]))
     await db_session.commit()
     assert all(not path.exists() for path in saved["files"])

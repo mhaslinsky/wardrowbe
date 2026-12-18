@@ -45,7 +45,7 @@ If you own several identical copies of a piece, such as three pairs of the same 
 
 Turn on **Indoor only** in **Edit item** for pieces you only wear at home, such as sweatpants or loungewear. Wherever Wardrowbe picks clothes for you, it uses them only for the **Lounge** occasion: outfit suggestions, scheduled outfits, trip plans, **What would I wear it with?** and inspiration matches. Two exceptions: a piece you pick under **Build around a specific piece (optional)** is always used, and Pairings ignore the setting. On the web, an occasion picker shows **Lounge** only when it's already your saved default, **Trips** never offers it, and Inspiration always plans for a casual occasion.
 
-The item dialog's **Used in** section lists the outfits and pairings that include the item, with their dates (or **Lookbook** for saved looks). Outfits and pairings that include a piece still on your **Considering** shelf are left out. Select one to open it, and use **Load More** when a list is long.
+The item dialog's **Used in** section lists the outfits and pairings that include the item, with their dates (or **Lookbook** for saved looks). Each outfit appears once, even if it was suggested or worn on several days. Outfits and pairings that include a piece still on your **Considering** shelf are left out. Select one to open it, and use **Load More** when a list is long.
 
 The item dialog also lets you rotate or replace photos, remove a background, choose a primary image, retry AI analysis, toggle a favorite, and delete an item. Deletion asks for confirmation and cannot be undone.
 
@@ -120,7 +120,7 @@ The **Pairings** page collects outfits built around source pieces. Filter by the
 1. Set your location in **Settings** first. Open **Inspiration** and choose a **Photo or screenshot** of a look you like: JPEG, PNG, or WebP up to 10 MB.
 2. Select **Recreate and save**. This requires working vision AI and current weather at your location. Wardrowbe matches the look against your clothes and saves the result.
 3. Inspect the matched pieces and match percentages. **No match** means a part of the inspiration had no match; an **Added base layer** is shown separately.
-4. Use **Open outfit** to inspect the saved outfit. You can delete a saved inspiration look after confirming.
+4. Use **Open outfit** to inspect the saved outfit. Inspiration looks that match the same pieces can open the same outfit. Confirm **Delete** to remove the inspiration look and its image. The saved outfit stays in your wardrobe.
 
 Inspiration uses what is already in your wardrobe, except pieces marked **Indoor only**. Review missing matches before using the outfit.
 
@@ -135,21 +135,29 @@ Sources: [suggest page](../frontend/app/dashboard/suggest/page.tsx), [pairings p
 3. Under **Details**, choose an occasion and give the look a name. With an occasion and at least one piece other than underwear selected, **Let AI finish this** can suggest additions.
 4. Choose **Save to Lookbook** to keep a reusable look, or **Wear Today** to save and log it as worn.
 
-Use the **Lookbook**, **Worn**, **AI**, **Pairings**, and **Replacements** filters to browse your outfits. **Ready to wear** shows outfits made of owned pieces that do not need washing. Search the lookbook by name. Switch between **List** and **Calendar** to browse by date.
+The **Outfits** list shows each worn, rated, or saved outfit once by default. **To rate** shows unanswered suggestions for outfits you haven't worn, rated, or saved.
+
+Open **Lookbook** to search saved outfits by name or occasion. Use **Worn**, **AI**, **Pairings**, and **Replacements** for other views. **Ready to wear** shows outfits made of owned pieces that don't need washing. Switch to **Calendar** to browse by date.
 
 On a saved lookbook outfit, choose **Wear on…**, pick the **Wear date** (today or a past day), then select **Log wear**. For a dated or worn outfit, **Save to lookbook** creates a reusable copy. Worn outfit details hide the edit action. **Save as new** appears only if the editor detects that the outfit has been worn.
 
 ### Use the daily view
 
-On the dashboard and Suggest page, **Your day** groups suggestions, saved outfits, and past outfits for the selected day. Move between dates and use **Get options** for suggestions.
+On the dashboard and Suggest page, **Your day** shows open suggestions for today or tomorrow. Switch dates and choose **Get options** to generate suggestions for that date. **Saved outfits** and **Past outfits** give you more choices.
+
+Choose **Not today** to pass on a suggestion for that date. **Never** also keeps that outfit out of future suggestions, even with different socks.
+
+Wardrowbe suggests unrated outfits and ones rated 4 or 5 stars. For **Get options**, scheduled suggestions, and single-outfit **Suggest**, a 3-star outfit can appear if the date has no eligible open option and no unrated or higher-rated outfit fits. An open option stops counting if you mark it **Never** or rate it 1 or 2 stars. Trip plans can use 3-star outfits when no unrated or higher-rated outfit fits, even if the date already has an eligible open option. Change or clear a low rating to make the outfit eligible again. Unanswered suggestions expire after their date in your time zone. You can still see the suggestion date and rate the outfit. If you later log a wear with different pieces from that suggestion, Wardrowbe records the swap.
 
 Choose **I wore this** to log the selected outfit, or **Swap a piece** to replace a garment before logging. The picker loads all clean, ready wardrobe items and lists matching replacements alphabetically after the current piece. Wait for **Loading...** to finish before logging. If loading fails, an error appears and logging stays disabled. You can record today or a past day. Logging the same pieces again returns the existing wear and counts laundry once. To log different pieces on that date, use **Undo** or **Replace** first. **Undo** keeps the outfit's **Overall Rating**. Check **Washed since?** when asked about laundry in between.
 
-On a suggestion, **I wore this** logs the wear for the selected day in one step. To rate a logged wear, choose **Rate** on its outfit page or on its card in **Outfits**, the daily view, or **History**. Choose **Update** to change an existing rating. Set **Overall Rating**, add optional notes, and choose **Submit**. For unworn outfits, choose **Add note** on the outfit page.
+On a suggestion, **I wore this** logs the wear for the selected day in one step. The logged outfit appears under **Worn**. When you swap a piece that counts toward the outfit, the resulting outfit opens after logging. Swapping a piece that rides along, such as socks by default, updates the wear and keeps the same outfit. To rate a logged wear, choose **Rate** on its outfit page or on its card in **Outfits** or the daily view. Choose **Update** to change an existing rating. Set **Overall Rating**, add optional notes, and choose **Submit**. For unworn outfits, choose **Add note** on the outfit page.
 
 On a lookbook outfit page, **Rate wear on [date]** opens the most recent wear. If you already rated it, choose **Update rating for [date]**. To rate a different wear, open it from the list of wears on the lookbook page.
 
-**History** provides a calendar of past recommendations with occasion and status filters. The rating dialog changes feedback, not which garments or date were logged. Use the daily view to correct a wear.
+**History** lists logged wears, newest first. Each wear shows the garments worn and a photo when available. Choose **Rate** and select a star to save the outfit's rating. Choose **Clear rating** to remove it.
+
+To remove a wear, choose **Undo** on its row. If **Washed since?** appears, leave washed items checked, then choose **Confirm**.
 
 ### Log from an outfit selfie
 
@@ -159,7 +167,7 @@ On a lookbook outfit page, **Rate wear on [date]** opens the most recent wear. I
 
 The selfie matches existing wardrobe items. If nothing matches, add or correct your wardrobe photos first. If you confirm the same pieces already logged today, Wardrowbe returns the existing wear and keeps its photo. To confirm different pieces, undo today's wear first.
 
-For just one piece, open it in Wardrobe and choose **Log wear**. Its item dialog shows wear history and total wears.
+For just one piece, open it in Wardrobe and choose **Log wear**. Its item dialog shows wear history and total wears. Each wear lists the pieces you actually wore that day, even if the outfit changed later.
 
 ### Keep a photo with an outfit
 
@@ -206,7 +214,9 @@ Sources: [item dialog](../frontend/components/item-detail-dialog.tsx), [item upd
 3. Choose **Plan trip**. Open a day's date to inspect its outfit.
 4. Review the **Packing list**, including quantities and how many days each item is worn. Open a piece to inspect it in Wardrobe.
 
-Each day identifies whether its weather comes from a forecast or a climate average. Check that source when planning far ahead. Overlapping trips are rejected. Deleting a trip preserves worn days.
+Each day has its own outfit suggestion and weather. Suggestions that use the same outfit share its wear history, rating and saved status. Check whether the weather comes from a forecast or a climate average when planning far ahead. Overlapping trips are rejected.
+
+Deleting a trip removes its suggestions. Wardrowbe keeps outfits you've worn, rated or saved, and outfits still used by another trip or suggestion.
 
 Trips leave out pieces marked **Indoor only**. Trip planning needs available clothes, working AI planning, and destination weather. If it fails, check the dates and wardrobe, then ask the operator if AI or weather is unavailable.
 
@@ -232,6 +242,8 @@ Under **Notification Channels**, choose **Add Channel** and a channel type:
 - **Email**: enter the delivery address. The operator must configure SMTP before the app can send email.
 
 Use **Test** to check delivery when you are ready to receive a notification. A saved channel alone does not prove delivery works. You can enable, disable, or delete channels. A channel marked **Invalid settings** must be deleted and added again.
+
+**View Outfit** in an outfit notification opens the suggested outfit. Integrations can undo the wear logged from a notification's suggestion with `POST /api/v1/notifications/{id}/undo-wear`.
 
 The operator must provide a reachable ntfy server for ntfy delivery. Email delivery, including family invitation emails, requires the server's `SMTP_*` configuration. Scheduled generation also depends on the server's background jobs running.
 
@@ -387,10 +399,11 @@ Family membership is optional. It enables shared outfit browsing and ratings; co
 1. Open **Family** and choose **Create Family**, or use **Join Family** with an **Invite Code** supplied by an existing family.
 2. A family admin can share the code or use **Send Invite** for an email invitation. If the invitation is saved but email cannot be sent, share the code instead.
 3. Admins can edit the family name, regenerate the invite code, manage member roles, remove members, and cancel pending invitations. Review confirmations before removing someone.
-4. Use **Open Family Feed** to browse other members' dated outfits. Undated lookbook templates are not included. Open the rating form with the member's Rate button, or **Edit** for an existing rating. Choose a rating and optional comment, then **Submit Rating** or **Update Rating**. You can also remove your rating.
+4. Use **Open Family Feed** to browse what other members wore. The feed lists one card per logged wear, newest day first, so an outfit worn twice appears twice. Open the rating form with the member's Rate button, or **Edit** for an existing rating. Choose a rating and optional comment, then **Submit Rating** or **Update Rating**. Your rating applies to the outfit, so it shows on every wear of that outfit, and each person's newest rating replaces their earlier one. A rating cannot be removed from the feed; update it instead.
+   Integrations can list a member's logged wears, one entry per logged wear, with `GET /api/v1/families/members/{id}/wears`, and rate a worn outfit with `PUT /api/v1/families/outfits/{id}/rating`. Each person keeps one rating per outfit, shown on every wear.
 5. Before choosing **Leave Family**, a sole admin with other members must make another member an admin or remove all other members. Then confirm leaving. Removing all other members and then leaving deletes the family; its old invite code cannot restore it. You can rejoin later with a valid invite code only if the family still exists.
 
-Sources: [family leave endpoint](../backend/app/api/families.py), [outfit filtering](../backend/app/services/outfit_service.py), [family management](../frontend/app/dashboard/family/page.tsx), [family feed](../frontend/app/dashboard/family/feed/page.tsx), [family labels](../frontend/messages/en/family.json).
+Sources: [family leave and feed endpoints](../backend/app/api/families.py), [family feed service](../backend/app/services/family_service.py), [family management](../frontend/app/dashboard/family/page.tsx), [family feed](../frontend/app/dashboard/family/feed/page.tsx), [family labels](../frontend/messages/en/family.json).
 
 ## Read your wardrobe statistics
 

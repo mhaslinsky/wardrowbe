@@ -37,14 +37,14 @@ afterEach(() => {
 
 describe('outfits load more', () => {
   it('keeps the first page and appends the second', async () => {
-    vi.mocked(api.get).mockImplementation(async (_path, options) => {
+    vi.mocked(api.get).mockImplementation(async (path, options) => {
       const params = (options as { params: Record<string, string> }).params
       const page = Number(params.page)
-      if (params.is_lookbook) {
+      if (path !== '/outfit-records') {
         return { outfits: [], total: 1, page: 1, page_size: 1, has_more: false }
       }
       return {
-        outfits: [{ id: `outfit-page-${page}` }],
+        outfits: [{ id: `outfit-page-${page}`, wears: [] }],
         total: 2,
         page,
         page_size: 1,
@@ -68,6 +68,9 @@ describe('bulk outfit delete', () => {
     vi.mocked(api.post).mockResolvedValue({ deleted: 1 })
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const key = queryKeys.outfits.infinite({}, 1)
+    const historyKey = queryKeys.outfitWearHistory
+    const history = [{ outfit: { id: 'b' }, wear: { id: 'wear-b' } }]
+    client.setQueryData(historyKey, history)
     client.setQueryData(key, {
       pages: [
         { outfits: [{ id: 'a' }], total: 2, page: 1, page_size: 1, has_more: true },
@@ -80,6 +83,9 @@ describe('bulk outfit delete', () => {
     })
 
     await act(() => result.current.mutateAsync({ outfit_ids: ['b'] }))
+
+    expect(api.post).toHaveBeenCalledWith('/outfits/bulk/delete', { outfit_ids: ['b'] })
+    expect(client.getQueryData(historyKey)).toEqual(history)
 
     const data = client.getQueryData<{ pages: { outfits: { id: string }[]; total: number }[] }>(key)
     expect(data?.pages.map((page) => page.outfits.map((outfit) => outfit.id))).toEqual([['a'], []])
@@ -102,7 +108,7 @@ describe('outfit search', () => {
     fireEvent.change(screen.getByPlaceholderText('search'), { target: { value: 'Lounge' } })
 
     await waitFor(() =>
-      expect(api.get).toHaveBeenCalledWith('/outfits', {
+      expect(api.get).toHaveBeenCalledWith('/outfit-records', {
         params: expect.objectContaining({ search: 'Lounge', occasions: 'lounge' }),
       }),
     )

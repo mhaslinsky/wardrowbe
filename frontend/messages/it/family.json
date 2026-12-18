@@ -11,7 +11,6 @@
     "title": "Outfit di famiglia"
   },
   "feed": {
-    "lookbook": "Lookbook",
     "noFamily": {
       "description": "Crea o unisciti a una famiglia per sfogliare e valutare gli outfit di ciascuno.",
       "setUpFamily": "Configura famiglia",
@@ -24,7 +23,7 @@
       "title": "Nessun altro membro ancora"
     },
     "noOutfits": {
-      "description": "{member} non ha ancora ricevuto suggerimenti di outfit. Torna più tardi!",
+      "description": "{member} non ha ancora registrato outfit indossati. Torna più tardi!",
       "title": "Nessun outfit ancora"
     },
     "rateOutfit": "Valuta l'outfit di {member}",
@@ -64,10 +63,8 @@
   },
   "ratings": {
     "addComment": "Aggiungi un commento (opzionale)",
-    "ratingRemoved": "Valutazione rimossa",
     "ratingSubmitted": "Valutazione inviata!",
     "ratingUpdated": "Valutazione aggiornata!",
-    "removeError": "Rimozione valutazione fallita",
     "selectRating": "Seleziona una valutazione",
     "submitError": "Invio valutazione fallito",
     "submitRating": "Invia valutazione",

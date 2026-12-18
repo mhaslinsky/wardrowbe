@@ -5,8 +5,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import FamilyPage from '@/app/dashboard/family/page'
 import FamilyFeedPage from '@/app/dashboard/family/feed/page'
 import { toast } from 'sonner'
-import { useCurrentFamilyMember, useFamily, useInviteMember } from '@/lib/hooks/use-family'
-import { useFamilyOutfits } from '@/lib/hooks/use-outfits'
+import {
+  useCurrentFamilyMember,
+  useFamily,
+  useFamilyWears,
+  useInviteMember,
+} from '@/lib/hooks/use-family'
 import { useUserProfile } from '@/lib/hooks/use-user'
 import type { Family } from '@/lib/types'
 
@@ -14,13 +18,10 @@ vi.mock('@/lib/hooks/use-user', () => ({ useUserProfile: vi.fn() }))
 vi.mock('@/lib/hooks/use-family', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/hooks/use-family')>()),
   useFamily: vi.fn(),
+  useFamilyWears: vi.fn(),
   useInviteMember: vi.fn(),
 }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }))
-vi.mock('@/lib/hooks/use-outfits', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/hooks/use-outfits')>()),
-  useFamilyOutfits: vi.fn(),
-}))
 
 const family: Family = {
   id: 'family',
@@ -71,10 +72,10 @@ beforeEach(() => {
     isLoading: false,
     isError: false,
   } as unknown as ReturnType<typeof useFamily>)
-  vi.mocked(useFamilyOutfits).mockReturnValue({
+  vi.mocked(useFamilyWears).mockReturnValue({
     data: undefined,
     isLoading: false,
-  } as unknown as ReturnType<typeof useFamilyOutfits>)
+  } as unknown as ReturnType<typeof useFamilyWears>)
   vi.mocked(useInviteMember).mockReturnValue({
     mutateAsync: vi.fn(),
     isPending: false,
@@ -134,8 +135,8 @@ describe('pages that depend on the current member', () => {
 
       for (const text of shown) expect(screen.getByText(text)).toBeInTheDocument()
       for (const text of hidden) expect(screen.queryByText(text)).not.toBeInTheDocument()
-      expect(useFamilyOutfits).not.toHaveBeenCalledWith('detached-admin')
-      expect(useFamilyOutfits).toHaveBeenLastCalledWith(activeMemberId)
+      expect(useFamilyWears).not.toHaveBeenCalledWith('detached-admin')
+      expect(useFamilyWears).toHaveBeenLastCalledWith(activeMemberId)
     }
   )
 

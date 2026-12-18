@@ -1,5 +1,9 @@
 {
   "card": {
+    "outfitFallback": "穿搭",
+    "ratingError": "无法保存评分",
+    "undoError": "无法撤销穿搭记录",
+    "clearRating": "清除评分",
     "accept": "采纳",
     "acceptFailed": "采纳穿搭失败",
     "didntWearThis": "没穿这套",
@@ -17,9 +21,9 @@
     "outfitPicture": "穿搭图片"
   },
   "empty": {
-    "description": "开始获取穿搭建议后，推荐记录将显示在这里。",
+    "description": "你记录的已穿穿搭会显示在这里。",
     "getFirstSuggestion": "获取你的第一个建议",
-    "title": "暂无推荐记录"
+    "title": "暂无穿搭记录"
   },
   "filters": {
     "allOccasions": "所有场合",

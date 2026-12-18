@@ -3,7 +3,7 @@ from pathlib import Path
 from alembic.script import ScriptDirectory
 from sqlalchemy import text
 
-from tests.migration_helpers import alembic
+from tests.migration_helpers import alembic_with_pool_reset
 
 
 async def test_migration_round_trip_at_head(async_engine):
@@ -15,11 +15,11 @@ async def test_migration_round_trip_at_head(async_engine):
         assert (await connection.execute(version)).scalar_one() == head.revision
 
     try:
-        alembic("downgrade", "-1")
+        await alembic_with_pool_reset(async_engine, "downgrade", "-1")
         async with async_engine.connect() as connection:
             assert (await connection.execute(version)).scalar_one() == head.down_revision
     finally:
-        alembic("upgrade", "head")
+        await alembic_with_pool_reset(async_engine, "upgrade", "head")
 
     async with async_engine.connect() as connection:
         assert (await connection.execute(version)).scalar_one() == head.revision

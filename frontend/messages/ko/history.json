@@ -1,5 +1,9 @@
 {
   "card": {
+    "outfitFallback": "코디",
+    "ratingError": "평가를 저장하지 못했어요",
+    "undoError": "착용 기록을 취소하지 못했어요",
+    "clearRating": "평가 지우기",
     "accept": "수락",
     "acceptFailed": "코디 수락 실패",
     "didntWearThis": "이 코디를 입지 않았어요",
@@ -17,9 +21,9 @@
     "outfitPicture": "코디 사진"
   },
   "empty": {
-    "description": "코디 추천을 받기 시작하면 여기에 기록이 표시돼요.",
+    "description": "기록한 코디 착용 내역이 여기에 표시돼요.",
     "getFirstSuggestion": "첫 추천 받기",
-    "title": "추천 기록이 없어요"
+    "title": "착용 기록이 없어요"
   },
   "filters": {
     "allOccasions": "전체 상황",

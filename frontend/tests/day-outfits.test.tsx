@@ -23,11 +23,13 @@ vi.mock('@/lib/hooks/use-day-outfits', async (original) => ({
   ...(await original<typeof import('@/lib/hooks/use-day-outfits')>()),
   useLogDayWear: () => ({ mutateAsync: state.log, isPending: false }),
   loggedOutfitName: () => state.name(),
-  useDayOutfits: (date: string) => { state.date = date; return { isError: state.fail, data: { pages: [{ total: 1, outfits: [{ ...state.outfit, feedback: state.worn ? { worn_at: date } : null }, ...state.extraOutfits] }] } } },
+  useDayOutfits: (date: string) => { state.date = date; return { isError: state.fail, data: { pages: [{ total: 1, outfits: state.worn ? [{ ...state.outfit, feedback: { worn_at: date } }, ...state.extraOutfits] : [] }] } } },
+  useDaySuggestions: (date: string) => ({
+    data: !state.worn && date >= '2026-10-24' ? [{ suggestionId: 's1', outfit: state.outfit }] : [],
+  }),
 }))
 vi.mock('@/lib/hooks/use-outfits', () => ({
   useInfiniteOutfits: (filters: unknown) => { state.savedFilters(filters); return { data: { pages: [{ total: 1, outfits: [state.outfit] }] } } },
-  useRejectOutfit: () => ({ mutate: vi.fn() }),
 }))
 vi.mock('@/lib/hooks/use-items', () => ({ useItemPages: () => ({ items: state.items, isLoading: state.loading, isFetching: state.loading, hasMore: state.more, isError: false }) }))
 vi.mock('@/components/outfits/outfit-card', () => ({ OutfitCard: ({ outfit, hideWashWarnings }: { outfit: Outfit; hideWashWarnings?: boolean }) => <div>{outfit.name}{!hideWashWarnings && <span>Wash</span>}</div> }))
@@ -216,10 +218,11 @@ it('separates the worn outfit and hides its wash warnings', () => {
   expect(within(suggestions).queryByText('Look')).not.toBeInTheDocument()
 })
 
-it('keeps dismiss beside wear and swap', () => {
+it('keeps both dismiss actions beside wear and swap', () => {
   render(<DayOutfits />, { wrapper })
   const row = screen.getByRole('button', { name: 'wore' }).parentElement
-  expect(row).toBe(screen.getByRole('button', { name: 'dismiss' }).parentElement)
+  expect(row).toBe(screen.getByRole('button', { name: 'notToday' }).parentElement)
+  expect(row).toBe(screen.getByRole('button', { name: 'never' }).parentElement)
   expect(row).toBe(screen.getByRole('button', { name: 'swap' }).parentElement)
   expect(row).not.toHaveClass('flex-wrap')
 })

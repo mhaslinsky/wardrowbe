@@ -1,15 +1,30 @@
 import secrets
 import string
+from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import select
+from fastapi import HTTPException, status
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models.family import Family, FamilyInvite, FamilyRole
+from app.models.item import ItemHistory
+from app.models.outfit import FamilyOutfitRating, Outfit
+from app.models.outfit_record import OutfitPhoto, OutfitSuggestion, OutfitWear
 from app.models.user import User
-from app.schemas.family import FamilyCreate, FamilyUpdate, InviteMemberRequest
+from app.schemas.family import (
+    FamilyCreate,
+    FamilyFeedEntry,
+    FamilyOutfitRatingResponse,
+    FamilyUpdate,
+    InviteMemberRequest,
+)
+from app.schemas.outfit_record import OutfitPhotoResponse
+from app.services.outfit_read_service import OutfitReadService
+from app.services.preview_service import urls
 
 INVITE_TTL = timedelta(days=7)
 
@@ -221,3 +236,155 @@ class FamilyService:
             )
         )
         return list(result.scalars().all())
+
+    async def _same_family_member(self, viewer: User, member_id: UUID) -> User:
+        member = (
+            await self.db.scalar(select(User).where(User.id == member_id, User.is_active.is_(True)))
+            if viewer.family_id
+            else None
+        )
+        if member is None or member.family_id != viewer.family_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={"error_code": "NOT_IN_FAMILY", "message": "User is not in your family"},
+            )
+        return member
+
+    async def member_wears(
+        self, viewer: User, member_id: UUID, *, page: int, page_size: int
+    ) -> tuple[list[FamilyFeedEntry], int]:
+        """One entry per logged wear, newest day first, with the outfit's family ratings."""
+        await self._same_family_member(viewer, member_id)
+        wears_query = select(OutfitWear).where(OutfitWear.user_id == member_id)
+        total = await self.db.scalar(select(func.count()).select_from(wears_query.subquery()))
+        rows = list(
+            await self.db.execute(
+                select(OutfitWear, Outfit)
+                .join(Outfit, Outfit.id == OutfitWear.outfit_id)
+                .where(OutfitWear.user_id == member_id)
+                .order_by(OutfitWear.local_date.desc(), OutfitWear.created_at.desc(), OutfitWear.id)
+                .offset((page - 1) * page_size)
+                .limit(page_size)
+            )
+        )
+        wear_ids = [wear.id for wear, _ in rows]
+        outfit_ids = list({outfit.id for _, outfit in rows})
+        worn_items = await OutfitReadService(self.db)._worn_items(wear_ids)
+        photos: dict[UUID, list[OutfitPhotoResponse]] = defaultdict(list)
+        # Wear photos stay private to their owner; family viewers get none.
+        for photo in await self.db.scalars(
+            select(OutfitPhoto)
+            .where(OutfitPhoto.wear_id.in_(wear_ids), OutfitPhoto.user_id == viewer.id)
+            .order_by(OutfitPhoto.created_at, OutfitPhoto.id)
+        ):
+            photos[photo.wear_id].append(
+                OutfitPhotoResponse(
+                    id=photo.id,
+                    wear_id=photo.wear_id,
+                    urls=urls(photo.paths),
+                    created_at=photo.created_at,
+                )
+            )
+        ratings = await self.outfit_ratings(outfit_ids)
+        occasions = await self._wear_occasions([wear for wear, _ in rows])
+        entries = []
+        for wear, outfit in rows:
+            outfit_ratings = ratings[outfit.id]
+            entries.append(
+                FamilyFeedEntry(
+                    wear_id=wear.id,
+                    outfit_id=outfit.id,
+                    local_date=wear.local_date,
+                    name=outfit.name,
+                    occasion=occasions.get(wear.id) or outfit.occasion,
+                    items=worn_items[wear.id],
+                    photos=photos[wear.id],
+                    family_ratings=outfit_ratings,
+                    family_rating_average=(
+                        sum(rating.rating for rating in outfit_ratings) / len(outfit_ratings)
+                        if outfit_ratings
+                        else None
+                    ),
+                )
+            )
+        return entries, total or 0
+
+    # Each day's occasion: the linked suggestion's, else the day's worn copy as its item rows record.
+    async def _wear_occasions(self, wears: list[OutfitWear]) -> dict[UUID, str | None]:
+        occasions: dict[UUID, str | None] = {}
+        for wear_id, occasion in await self.db.execute(
+            select(ItemHistory.outfit_wear_id, ItemHistory.occasion).where(
+                ItemHistory.outfit_wear_id.in_([wear.id for wear in wears]),
+                ItemHistory.occasion.is_not(None),
+            )
+        ):
+            occasions[wear_id] = occasion
+        suggestion_ids = {wear.suggestion_id: wear.id for wear in wears if wear.suggestion_id}
+        for suggestion_id, occasion in await self.db.execute(
+            select(OutfitSuggestion.id, OutfitSuggestion.occasion).where(
+                OutfitSuggestion.id.in_(suggestion_ids), OutfitSuggestion.occasion.is_not(None)
+            )
+        ):
+            occasions[suggestion_ids[suggestion_id]] = occasion
+        return occasions
+
+    async def outfit_ratings(
+        self, outfit_ids: list[UUID]
+    ) -> dict[UUID, list[FamilyOutfitRatingResponse]]:
+        """Family ratings per outfit; each person has one row per outfit, their newest."""
+        ratings: dict[UUID, list[FamilyOutfitRatingResponse]] = defaultdict(list)
+        for rating, rater in await self.db.execute(
+            select(FamilyOutfitRating, User)
+            .join(User, User.id == FamilyOutfitRating.user_id)
+            .where(FamilyOutfitRating.outfit_id.in_(outfit_ids))
+            .order_by(FamilyOutfitRating.updated_at.desc(), FamilyOutfitRating.id)
+        ):
+            ratings[rating.outfit_id].append(_rating_response(rating, rater))
+        return ratings
+
+    async def rate_outfit(
+        self, viewer: User, outfit_id: UUID, rating: int, comment: str | None
+    ) -> FamilyOutfitRatingResponse:
+        """Set the viewer's rating on a family member's worn outfit; the caller commits."""
+        outfit = await self.db.scalar(select(Outfit).where(Outfit.id == outfit_id))
+        if outfit is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Outfit not found")
+        if outfit.user_id == viewer.id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot rate your own outfit"
+            )
+        await self._same_family_member(viewer, outfit.user_id)
+        worn = await self.db.scalar(
+            select(OutfitWear.id).where(OutfitWear.outfit_id == outfit_id).limit(1)
+        )
+        if worn is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={"error_code": "OUTFIT_NOT_WORN", "message": "Outfit has no wear"},
+            )
+        values = {"rating": rating, "comment": comment, "updated_at": func.now()}
+        rating_id = await self.db.scalar(
+            insert(FamilyOutfitRating)
+            .values(outfit_id=outfit_id, user_id=viewer.id, **values)
+            .on_conflict_do_update(constraint="uq_family_outfit_rating_outfit_user", set_=values)
+            .returning(FamilyOutfitRating.id)
+        )
+        row = await self.db.scalar(
+            select(FamilyOutfitRating)
+            .where(FamilyOutfitRating.id == rating_id)
+            .execution_options(populate_existing=True)
+        )
+        return _rating_response(row, viewer)
+
+
+def _rating_response(rating: FamilyOutfitRating, rater: User) -> FamilyOutfitRatingResponse:
+    return FamilyOutfitRatingResponse(
+        id=rating.id,
+        user_id=rating.user_id,
+        user_display_name=rater.display_name or rater.email,
+        user_avatar_url=rater.avatar_url,
+        rating=rating.rating,
+        comment=rating.comment,
+        created_at=rating.created_at,
+        updated_at=rating.updated_at,
+    )

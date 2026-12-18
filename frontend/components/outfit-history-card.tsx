@@ -1,266 +1,123 @@
 'use client';
 
 import { useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
-import { ThumbsDown, Star, ArrowRight, Shirt, Users, ExternalLink } from 'lucide-react';
+import { useLocale, useTranslations } from 'next-intl';
+import { toast } from 'sonner';
+import { OutfitPictureBeside } from '@/components/outfit-picture-beside';
+import { OutfitPreview } from '@/components/outfit-preview';
+import { StarRatingDisplay, StarRatingInput } from '@/components/shared/star-rating';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { toast } from 'sonner';
-import { OutfitPreview } from '@/components/outfit-preview';
-import { OutfitPictureBeside } from '@/components/outfit-picture-beside';
-import { OutfitStatusIcon } from '@/components/outfit-status';
-import { useRejectOutfit, type Outfit, type WoreInsteadItem } from '@/lib/hooks/use-outfits';
-import { useOccasionLabel, useTypeLabel } from '@/lib/hooks/use-translated-constants';
-import { SourceBadge } from '@/components/shared/source-badge';
-import Image from 'next/image';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { garmentImageUrl } from '@/lib/garment-image';
-import { useTranslations } from 'next-intl';
-import { StarRatingDisplay } from '@/components/shared/star-rating';
+import {
+  useRateHistoryOutfit, useUndoHistoryWear, type HistoryOutfit, type HistoryWear, type WashItem,
+} from '@/lib/hooks/use-history';
+import { useTypeLabel } from '@/lib/hooks/use-translated-constants';
+import { formatDate, parseDateString } from '@/lib/utils';
 
-interface OutfitHistoryCardProps {
-  outfit: Outfit;
-  onFeedback: () => void;
-  onPreview?: () => void;
-}
-
-export function OutfitHistoryCard({ outfit, onFeedback, onPreview }: OutfitHistoryCardProps) {
-  const typeLabel = useTypeLabel();
+export function OutfitHistoryCard({ outfit, wear }: { outfit: HistoryOutfit; wear: HistoryWear }) {
   const t = useTranslations('history.card');
-  const wash = useTranslations('outfits.cards');
-  const occasionLabel = useOccasionLabel();
-  const rejectOutfit = useRejectOutfit();
-  const [previewItem, setPreviewItem] = useState<WoreInsteadItem | null>(null);
+  const day = useTranslations('outfits.day');
+  const common = useTranslations('common');
+  const wardrobe = useTranslations('wardrobe.ai.queue');
+  const locale = useLocale();
+  const typeLabel = useTypeLabel();
+  const rate = useRateHistoryOutfit(outfit.id);
+  const undo = useUndoHistoryWear(wear.id, outfit.id);
+  const [rateOpen, setRateOpen] = useState(false);
+  const [washItems, setWashItems] = useState<WashItem[]>([]);
+  const [washedIds, setWashedIds] = useState<string[]>([]);
+  const busy = rate.isPending || undo.isPending;
+  const picture = garmentImageUrl(wear.photos[0]?.urls, 'card');
 
-  const handleReject = async () => {
+  async function saveRating(rating: number | null) {
     try {
-      await rejectOutfit.mutateAsync(outfit.id);
-      toast.success(t('outfitDismissed'));
+      await rate.mutateAsync(rating);
+      setRateOpen(false);
     } catch {
-      toast.error(t('dismissFailed'));
+      toast.error(t('ratingError'));
     }
-  };
+  }
 
-  const isPending = outfit.status === 'pending' || outfit.status === 'sent' || outfit.status === 'viewed';
+  async function undoWear(confirmedIds?: string[]) {
+    try {
+      const result = await undo.mutateAsync(confirmedIds);
+      if ('washedItems' in result) {
+        setWashItems(result.washedItems);
+        setWashedIds(result.washedItems.map((item) => item.id));
+      } else {
+        toast.success(day(result.learning_stale ? 'learningStale' : 'undone'));
+      }
+    } catch {
+      toast.error(t('undoError'));
+    }
+  }
 
   return (
-    <Card className="overflow-hidden h-full flex flex-col">
-      <CardContent className="p-3 flex flex-col flex-1">
-        {/* Header with source badge and status */}
-        <div className="flex items-center justify-between mb-2">
-          <SourceBadge source={outfit.source} />
-          <div className="flex items-center gap-1.5">
-            <Badge variant="secondary" className="capitalize text-xs">
-              {occasionLabel(outfit.occasion)}
-            </Badge>
-            <OutfitStatusIcon status={outfit.status} />
-          </div>
-        </div>
-
-        <OutfitPictureBeside src={outfit.card_image_url} alt={t('outfitPicture')} pictureClassName="min-h-40">
-          <button
-            type="button"
-            onClick={onPreview}
-            className="flex flex-wrap gap-2 text-left w-full group"
-          >
-            {outfit.items.map((item) => (
-              <div
-                key={item.id}
-                className="w-16 h-16 shrink-0 rounded-lg bg-muted overflow-hidden relative border shadow-sm group-hover:shadow-md transition-shadow"
-              >
-                {garmentImageUrl(item, 'small') ? (
-                  <Image
-                    src={garmentImageUrl(item, 'small')!}
-                    alt={item.name || typeLabel(item.type)}
-                    fill
-                    className="object-contain"
-                    sizes="64px"
-                  />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center text-xs text-muted-foreground">
-                    {typeLabel(item.type)}
-                  </div>
-                )}
-                {item.needs_wash && <Badge className="absolute bottom-0 left-0 text-[10px]">{wash('inTheWash')}</Badge>}
+    <Card>
+      <CardContent className="space-y-3 p-4">
+        <header>
+          <time dateTime={wear.local_date} className="text-sm text-muted-foreground">
+            {formatDate(parseDateString(wear.local_date), locale, { dateStyle: 'full' })}
+          </time>
+          <h2 className="font-semibold">
+            <Link href={`/dashboard/outfits/${outfit.id}`}>{outfit.name || t('outfitFallback')}</Link>
+          </h2>
+          {outfit.rating !== null && <StarRatingDisplay value={outfit.rating} />}
+        </header>
+        <OutfitPictureBeside
+          src={picture}
+          alt={t('outfitPicture')}
+          pictureClassName="min-h-40"
+        >
+          <div className="flex flex-wrap gap-2">
+            {wear.items.map((item) => (
+              <div key={item.id} className="relative grid size-16 place-items-center overflow-hidden rounded-lg border bg-muted text-xs">
+                {item.thumbnail_url ? (
+                  <Image src={item.thumbnail_url} alt={item.name || typeLabel(item.type)} fill className="object-contain" sizes="64px" />
+                ) : item.name || typeLabel(item.type)}
               </div>
             ))}
-          </button>
+          </div>
         </OutfitPictureBeside>
-
-        {outfit.card_image_url && <div className="mt-2"><OutfitPreview outfitId={outfit.id} cardImageUrl={outfit.card_image_url} cardImageIsPreview={outfit.card_image_choice === 'preview'} /></div>}
-
-        {/* Inline feedback display */}
-        {outfit.feedback && (outfit.feedback.rating || outfit.feedback.comment) && (
-          <div className="mt-2 pt-2 border-t">
-            <div className="flex items-center gap-2">
-              {outfit.feedback.rating && (
-                <StarRatingDisplay value={outfit.feedback.rating} />
-              )}
-              {outfit.feedback.comment && (
-                <p className="text-xs text-muted-foreground truncate flex-1">
-                  &ldquo;{outfit.feedback.comment}&rdquo;
-                </p>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* Wore instead display */}
-        {outfit.feedback?.actually_worn === false && (
-          <div className="mt-2 pt-2 border-t">
-            <div className="flex items-center gap-2 text-xs text-muted-foreground mb-2">
-              <span>{t('didntWearThis')}</span>
-              {outfit.feedback.wore_instead_items && outfit.feedback.wore_instead_items.length > 0 && (
-                <>
-                  <ArrowRight className="h-3 w-3" />
-                  <span className="text-foreground font-medium">{t('woreInstead')}</span>
-                </>
-              )}
-            </div>
-            {outfit.feedback.wore_instead_items && outfit.feedback.wore_instead_items.length > 0 && (
-              <div className="flex gap-2 flex-wrap">
-                {outfit.feedback.wore_instead_items.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setPreviewItem(item)}
-                    className="w-14 h-14 rounded-lg bg-muted overflow-hidden relative border hover:ring-2 ring-primary transition-all"
-                    title={item.name || typeLabel(item.type)}
-                  >
-                    {garmentImageUrl(item, 'small') ? (
-                      <Image
-                        src={garmentImageUrl(item, 'small')!}
-                        alt={item.name || typeLabel(item.type)}
-                        fill
-                        className="object-contain"
-                        sizes="56px"
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center">
-                        <Shirt className="h-5 w-5 text-muted-foreground" />
-                      </div>
-                    )}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Family ratings summary */}
-        {outfit.family_rating_count != null && outfit.family_rating_count > 0 && (
-          <div className="mt-2 pt-2 border-t">
-            <div className="flex items-center gap-2 text-xs">
-              <Users className="h-3.5 w-3.5 text-muted-foreground" />
-              <span className="text-muted-foreground">{t('familyLabel')}</span>
-              <StarRatingDisplay value={Math.round(outfit.family_rating_average ?? 0)} />
-              <span className="text-muted-foreground">
-                ({outfit.family_rating_count})
-              </span>
-            </div>
-          </div>
-        )}
-
-        {/* Details section */}
-        {(outfit.reasoning || outfit.style_notes || (outfit.highlights && outfit.highlights.length > 0)) && (
-          <div className="mt-2 space-y-2 text-xs flex-1">
-            {outfit.reasoning && (
-              <p className="font-medium text-foreground">{outfit.reasoning}</p>
-            )}
-            {outfit.highlights && outfit.highlights.length > 0 && (
-              <ul className="space-y-0.5">
-                {outfit.highlights.map((highlight, index) => (
-                  <li key={index} className="flex items-start gap-1.5 text-muted-foreground">
-                    <span className="text-primary mt-0.5">•</span>
-                    <span>{highlight}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {outfit.style_notes && (
-              <div className="p-2 bg-muted rounded border">
-                <p className="text-muted-foreground">
-                  <span className="font-medium text-foreground">{t('tip')}</span> {outfit.style_notes}
-                </p>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Action buttons - pushed to bottom */}
-        <div className="mt-auto pt-3">
-          {isPending && (
-            <div className="flex gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                className="flex-1 h-8 text-xs"
-                onClick={handleReject}
-                disabled={rejectOutfit.isPending}
-              >
-                <ThumbsDown className="h-3 w-3 mr-1" />
-                {t('dismiss')}
-              </Button>
-
-            </div>
-          )}
-
-          {!!outfit.feedback?.worn_at && (
-            <Button
-              size="sm"
-              variant="outline"
-              className="w-full h-8 text-xs"
-              onClick={onFeedback}
-            >
-              <Star className="h-3 w-3 mr-1" />
-              {outfit.feedback?.rating ? t('update') : t('rate')}
-            </Button>
-          )}
+        {picture && <OutfitPreview outfitId={outfit.id} cardImageUrl={picture} cardImageIsPreview={false} />}
+        {wear.note && <p className="text-sm">{wear.note}</p>}
+        <div className="flex gap-2">
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => setRateOpen(true)}>
+            {t('rate')}
+          </Button>
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => undoWear()}>
+            {day('undo')}
+          </Button>
         </div>
       </CardContent>
-
-      {/* Wore instead item preview modal */}
-      <Dialog open={!!previewItem} onOpenChange={(open) => !open && setPreviewItem(null)}>
-        <DialogContent className="sm:max-w-md p-0 overflow-hidden [&>button]:hidden">
-          <DialogHeader className="p-4 pb-2">
-            <DialogTitle>{previewItem?.name || previewItem?.type || t('itemFallback')}</DialogTitle>
-          </DialogHeader>
-          <div className="relative bg-muted">
-            <Link href={`/dashboard/wardrobe?item=${previewItem?.id}`} className="block">
-              <div className="relative aspect-square w-full max-h-[350px]">
-                {previewItem?.thumbnail_url ? (
-                  <Image
-                    src={previewItem.thumbnail_url}
-                    alt={previewItem.name || typeLabel(previewItem.type)}
-                    fill
-                    className="object-contain"
-                    sizes="(max-width: 448px) 100vw, 448px"
-                  />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center">
-                    <Shirt className="h-16 w-16 text-muted-foreground" />
-                  </div>
-                )}
-              </div>
-            </Link>
-          </div>
-          <div className="p-4 pt-2 space-y-3">
-            <Badge variant="secondary" className="capitalize">
-              {previewItem?.type}
-            </Badge>
-            <Button variant="outline" size="sm" className="w-full h-8 text-xs gap-1.5" asChild>
-              <Link href={`/dashboard/wardrobe?item=${previewItem?.id}`}>
-                <ExternalLink className="h-3 w-3" />
-                {t('viewItemDetails')}
-              </Link>
-            </Button>
-          </div>
+      <Dialog open={rateOpen} onOpenChange={(open) => { if (!busy) setRateOpen(open); }}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>{t('rate')}</DialogTitle></DialogHeader>
+          <fieldset disabled={busy}>
+            <StarRatingInput value={outfit.rating ?? 0} onChange={saveRating} />
+            {outfit.rating !== null && (
+              <Button variant="ghost" onClick={() => saveRating(null)}>{t('clearRating')}</Button>
+            )}
+          </fieldset>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={washItems.length > 0} onOpenChange={(open) => { if (!open && !busy) setWashItems([]); }}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>{day('washedSince')}</DialogTitle></DialogHeader>
+          {washItems.map((item) => (
+            <label key={item.id} className="flex items-center gap-2">
+              <input type="checkbox" disabled={busy} checked={washedIds.includes(item.id)}
+                onChange={(event) => setWashedIds((ids) => event.target.checked
+                  ? [...ids, item.id] : ids.filter((id) => id !== item.id))}
+              />
+              {item.name || wardrobe('unnamedItem')}
+            </label>
+          ))}
+          <Button disabled={busy} onClick={() => undoWear(washedIds)}>{common('confirm')}</Button>
         </DialogContent>
       </Dialog>
     </Card>

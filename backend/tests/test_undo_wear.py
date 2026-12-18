@@ -470,7 +470,7 @@ async def test_rejected_undo_writes_nothing(db_session, studio_user, wardrobe_it
     assert await row_count(db_session, ItemHistory, [item.id for item in items]) == count
 
 
-@pytest.mark.parametrize("field", ["rating", "comfort_rating", "style_rating"])
+@pytest.mark.parametrize("field", ["comfort_rating", "style_rating"])
 async def test_rating_requires_wear(db_session, studio_user, wardrobe_items, field):
     outfit = await source(db_session, studio_user, [wardrobe_items[0].id])
     with pytest.raises(HTTPException) as error:
@@ -632,7 +632,7 @@ async def test_undo_http(client, db_session, studio_user, wardrobe_items, scenar
         patch("app.api.outfits.LearningService.recompute_learning_profile", new_callable=AsyncMock),
     ):
         suffix = "feedback" if scenario == "rating" else "undo-wear"
-        body = {"rating": 4} if scenario == "rating" else None
+        body = {"comfort_rating": 4} if scenario == "rating" else None
         response = await client.post(f"/api/v1/outfits/{outfit.id}/{suffix}", json=body)
     assert response.status_code == (200 if scenario == "undo" else 409), response.text
     if scenario == "undo":

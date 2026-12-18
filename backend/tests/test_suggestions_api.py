@@ -41,6 +41,7 @@ async def test_day_read_marks_only_selected_open_suggestions(
             suggested_for=day,
             origin=origin,
             status=status,
+            occasion="work" if day == tomorrow else None,
             proposed_items=[
                 {"item_id": str(UUID(int=2)), "position": 0, "layer_type": "base"},
                 {"item_id": str(UUID(int=1)), "position": 1, "layer_type": None},
@@ -66,6 +67,9 @@ async def test_day_read_marks_only_selected_open_suggestions(
     assert response.headers["cache-control"] == "no-store"
     returned = response.json()
     assert [row["id"] for row in returned] == [str(tomorrow_row.id)]
+    assert returned[0]["outfit_id"] == str(outfit.id)
+    assert returned[0]["suggested_for"] == tomorrow.isoformat()
+    assert returned[0]["occasion"] == tomorrow_row.occasion
     assert returned[0]["status"] == "viewed"
     assert returned[0]["viewed_at"]
     assert returned[0]["proposed_items"] == tomorrow_row.proposed_items
@@ -142,34 +146,35 @@ async def test_delete_generated_outfit_removes_suggestions(
         assert await saved_batch(reader, user_id) == ([], [])
 
 
-async def test_delete_trip_removes_seeded_suggestion(db_session, test_user, session_maker):
+async def test_delete_trip_removes_only_its_suggestion(db_session, test_user, session_maker):
     user_id = test_user.id
     today = get_user_today(test_user)
     outfit = Outfit(user_id=user_id, occasion="casual")
     db_session.add(outfit)
     await db_session.flush()
+    owned_suggestion = OutfitSuggestion(
+        id=uuid4(), user_id=user_id, outfit_id=outfit.id, origin="on_demand", suggested_for=today
+    )
+    manual_suggestion = OutfitSuggestion(
+        id=uuid4(), user_id=user_id, outfit_id=outfit.id, origin="manual", suggested_for=today
+    )
     trip = Trip(
         user_id=user_id,
         destination="Boston",
         start_date=today,
         end_date=today,
         occasions=["casual"],
-        days=[{"outfit_id": str(outfit.id)}],
+        days=[{"outfit_id": str(outfit.id), "suggestion_id": str(owned_suggestion.id)}],
         packing=[],
     )
-    db_session.add_all(
-        [
-            trip,
-            OutfitSuggestion(
-                user_id=user_id, outfit_id=outfit.id, origin="manual", suggested_for=today
-            ),
-        ]
-    )
+    db_session.add_all([trip, owned_suggestion, manual_suggestion])
     await db_session.commit()
 
     assert await TripService(db_session).delete(test_user, trip.id)
     async with session_maker() as reader:
-        assert await saved_batch(reader, user_id) == ([], [])
+        [remaining_outfit], [remaining_suggestion] = await saved_batch(reader, user_id)
+        assert remaining_outfit.id == outfit.id
+        assert remaining_suggestion.id == manual_suggestion.id
 
 
 async def test_considering_preview_does_not_record_suggestions(
@@ -195,7 +200,7 @@ async def test_considering_preview_does_not_record_suggestions(
     assert suggestions == []
 
 
-async def test_trip_plan_does_not_record_suggestions(
+async def test_trip_plan_records_suggestion_on_resolved_outfit(
     db_session, test_user, proposal_batch, monkeypatch, session_maker
 ):
     _, weather, _items = proposal_batch
@@ -217,10 +222,15 @@ async def test_trip_plan_does_not_record_suggestions(
         ),
     )
     async with session_maker() as reader:
-        [outfit], suggestions = await saved_batch(reader, test_user.id)
-        assert str(outfit.id) == trip.days[0]["outfit_id"]
-        assert outfit.identity_key is None
-        assert suggestions == []
+        [resolved], [suggestion] = await saved_batch(reader, test_user.id)
+        day = trip.days[0]
+        assert str(resolved.id) == day["outfit_id"]
+        assert "legacy_outfit_id" not in day
+        assert resolved.identity_key
+        assert resolved.scheduled_for == today
+        assert suggestion.outfit_id == resolved.id
+        assert str(suggestion.id) == day["suggestion_id"]
+        assert suggestion.suggested_for == today
 
 
 @pytest.mark.parametrize("counting_piece", [True, False], ids=["shirt", "socks"])

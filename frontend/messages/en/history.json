@@ -1,5 +1,9 @@
 {
   "card": {
+    "outfitFallback": "Outfit",
+    "ratingError": "Could not save rating",
+    "undoError": "Could not undo wear",
+    "clearRating": "Clear rating",
     "accept": "Accept",
     "acceptFailed": "Failed to accept outfit",
     "didntWearThis": "Didn't wear this",
@@ -17,9 +21,9 @@
     "outfitPicture": "Outfit picture"
   },
   "empty": {
-    "description": "Your outfit recommendation history will appear here once you start receiving suggestions.",
+    "description": "Your logged wears will appear here.",
     "getFirstSuggestion": "Get Your First Suggestion",
-    "title": "No recommendation history"
+    "title": "No logged wears"
   },
   "filters": {
     "allOccasions": "All occasions",

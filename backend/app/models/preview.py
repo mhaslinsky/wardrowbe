@@ -9,6 +9,7 @@ from sqlalchemy.orm import Mapped, Session, mapped_column, relationship
 
 from app.database import Base
 from app.models.outfit import Outfit
+from app.models.outfit_record import InspirationImport
 from app.models.user import User
 
 
@@ -119,6 +120,14 @@ def collect_deleted_preview_files(session, _context, _instances):
             for stored in saved_paths:
                 if stored is not None:
                     paths.update({path: path for path in preview_file_paths(stored)})
+    if deleted_users and inspect(session.connection()).has_table(InspirationImport.__tablename__):
+        image_paths = session.scalars(
+            select(InspirationImport.image_path).where(
+                InspirationImport.user_id.in_(deleted_user_ids),
+                InspirationImport.image_path.is_not(None),
+            )
+        )
+        paths.update({path: path for path in image_paths})
     for record in session.deleted:
         if isinstance(record, Outfit):
             if record.selfie_paths:

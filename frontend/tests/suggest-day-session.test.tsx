@@ -2,7 +2,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import SuggestPage from '@/app/dashboard/suggest/page'
-import { OutfitHistoryCard } from '@/components/outfit-history-card'
 import { api } from '@/lib/api'
 import type { Outfit } from '@/lib/types'
 
@@ -43,6 +42,7 @@ beforeEach(() => {
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   vi.clearAllMocks(); state.profileReady = true; state.worn = false
   vi.mocked(api.get).mockImplementation(async (path) => {
+    if (path === '/suggestions') return []
     if (path === '/items/types') return [{ type: 'flats', count: 1 }, { type: 'shirt', count: 2 }, { type: 'underwear', count: 3 }]
     if (path === '/outfits/suggestion') return { ...outfit, feedback: state.worn ? { worn_at: '2026-10-24' } : null }
     return { outfits: [], items: [], total: 0, has_more: false }
@@ -145,11 +145,7 @@ it('does not enable generation or result wear before profile loading completes',
   expect(vi.mocked(api.post).mock.calls.some(([path]) => path.endsWith('/wore'))).toBe(false)
 })
 
-it('pending history and Suggest results have Dismiss and no Accept', async () => {
-  const history = render(<OutfitHistoryCard outfit={outfit} onFeedback={vi.fn()} />, { wrapper })
-  expect(within(history.container).getByRole('button', { hidden: true, name: 'dismiss' })).toBeVisible()
-  expect(within(history.container).queryByRole('button', { hidden: true, name: /accept/i })).not.toBeInTheDocument()
-  history.unmount()
+it('Suggest results have Dismiss and no Accept', async () => {
   render(<SuggestPage />, { wrapper })
   await generate()
   button('dismissOutfit')

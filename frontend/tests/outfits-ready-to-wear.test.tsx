@@ -36,10 +36,10 @@ afterEach(() => {
 
 describe('ready to wear', () => {
   it('requests clean outfits and restores the full list when reset', async () => {
-    vi.mocked(api.get).mockImplementation(async (_path, options) => {
+    vi.mocked(api.get).mockImplementation(async (path, options) => {
       const params = (options as { params: Record<string, string> }).params
-      if (params.is_lookbook) return { outfits: [], total: 1, page: 1, page_size: 1, has_more: false }
-      return { outfits: params.ready_to_wear ? [{ id: 'clean' }] : [{ id: 'clean' }, { id: 'dirty' }], total: params.ready_to_wear ? 1 : 2, page: 1, page_size: 24, has_more: false }
+      const ids = path !== '/outfit-records' ? [] : params.ready_to_wear ? ['clean'] : ['clean', 'dirty']
+      return { outfits: ids.map(id => ({ id, wears: [] })), total: ids.length, page: 1, page_size: 24, has_more: false }
     })
     render(<OutfitsPage />, { wrapper })
     expect(await screen.findByText('dirty')).toBeInTheDocument()
@@ -50,18 +50,24 @@ describe('ready to wear', () => {
     expect(await screen.findByText('dirty')).toBeInTheDocument()
   })
 
-  it('selects all matching ready outfits and sends the active filter for deletion', async () => {
+  it('deletes only the record IDs resolved with the active ready-to-wear filter', async () => {
     nav.params = new URLSearchParams('filter=ai')
-    vi.mocked(api.get).mockImplementation(async (_path, options) => {
+    const matches = Array.from({ length: 25 }, (_, index) => ({
+      id: index === 0 ? 'clean' : `clean-${index}`,
+      wears: [],
+    }))
+    vi.mocked(api.get).mockImplementation(async (path, options) => {
       const params = (options as { params: Record<string, string> }).params
-      if (params.is_lookbook) return { outfits: [], total: 0, page: 1, page_size: 1, has_more: false }
-      return { outfits: Array.from({ length: 24 }, (_, index) => ({ id: index === 0 ? 'clean' : `clean-${index}` })), total: 25, page: 1, page_size: 24, has_more: true }
+      if (path !== '/outfit-records') return { outfits: [], total: 0, page: 1, page_size: 1, has_more: false }
+      const pageSize = Number(params.page_size)
+      const records = params.ready_to_wear ? matches : [...matches, { id: 'dirty', wears: [] }]
+      return { outfits: records.slice(0, pageSize), total: records.length, page: 1, page_size: pageSize, has_more: pageSize < records.length }
     })
     vi.mocked(api.post).mockResolvedValue({ deleted: 25, failed: 0, errors: [] })
     render(<OutfitsPage />, { wrapper })
     await screen.findByText('clean')
     fireEvent.click(screen.getByText('filters.readyToWear', { selector: 'button' }))
-    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/outfits', expect.objectContaining({
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/outfit-records', expect.objectContaining({
       params: expect.objectContaining({ ready_to_wear: 'true' }),
     })))
     await screen.findByText('clean')
@@ -70,10 +76,11 @@ describe('ready to wear', () => {
     fireEvent.click(screen.getByText('bulkActions.selectAllMatching', { selector: 'button' }))
     fireEvent.click(screen.getByLabelText('delete', { selector: 'button' }))
     fireEvent.click(screen.getByText('delete', { selector: 'button' }))
+    expect(api.get).toHaveBeenCalledWith('/outfit-records', {
+      params: expect.objectContaining({ source: 'scheduled,on_demand', ready_to_wear: 'true', page_size: '100' }),
+    })
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/outfits/bulk/delete', {
-      select_all: true,
-      excluded_ids: [],
-      filters: expect.objectContaining({ ready_to_wear: true }),
+      outfit_ids: matches.map(outfit => outfit.id),
     }))
   })
 })

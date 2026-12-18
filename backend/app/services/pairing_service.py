@@ -423,7 +423,7 @@ class PairingService:
             conditions.append(Outfit.source_item.has(ClothingItem.type == source_type))
 
         if item_id is not None:
-            conditions.append(outfits_using_item(item_id))
+            conditions.append(await outfits_using_item(self.db, user_id, item_id))
 
         # Count
         count_query = select(Outfit.id).where(and_(*conditions))

@@ -7,6 +7,7 @@ import logging
 import os
 import re
 import subprocess
+from pathlib import Path
 from urllib.parse import quote
 
 from sqlalchemy.engine import make_url
@@ -37,9 +38,9 @@ def worker_rate_limit_prefix(worker: str, run_uid: str) -> str:
 
 _WORKER = os.environ.get("PYTEST_XDIST_WORKER")
 TEST_DATABASE_URL = worker_database_url(os.environ["TEST_DATABASE_URL"], _WORKER)
+os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 if _WORKER is not None:
     os.environ["TEST_DATABASE_URL"] = TEST_DATABASE_URL
-    os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 
 # Set test environment — clear OIDC vars so auth tests run with a known state
 os.environ["DEBUG"] = "true"
@@ -60,8 +61,14 @@ import pytest
 import pytest_asyncio
 from httpx import URL, ASGITransport, AsyncClient, Request, Response
 from redis.asyncio import Redis
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
 
+from app import database
 from app.api.auth import create_access_token
 from app.config import get_settings
 from app.database import get_db
@@ -70,6 +77,12 @@ from app.models import User, UserIdentity, UserPreference
 from app.services.weather_service import WeatherService
 from app.utils import rate_limit
 from tests.identity_helpers import add_users_with_identities
+from tests.migration_helpers import (
+    checked_out,
+    dispose_clean_engine,
+    dispose_migrated_pools,
+    loaded_app_engine,
+)
 
 # Imports before conftest can populate the settings cache.
 get_settings().fal_key = None
@@ -84,14 +97,27 @@ _TEST_DB_NAME = _TEST_DB_URL.database
 _ADMIN_DSN = _TEST_DB_URL.set(drivername="postgresql", database="postgres").render_as_string(
     hide_password=False
 )
+_TEST_DSN = _TEST_DB_URL.set(drivername="postgresql").render_as_string(hide_password=False)
+_RESOURCE_CLEANUP_TIMEOUT = 5
 
 WINDOWS_SKIP_REASON = "Requires Linux filesystem or OS behavior"
 
-_test_db_ready = False
-_migration_error: str | None = None
+_shared_engine: AsyncEngine | None = None
 
 
 def pytest_configure(config):
+    options = ("asyncio_default_fixture_loop_scope", "asyncio_default_test_loop_scope")
+    try:
+        scopes = tuple(config.getini(option) for option in options)
+    except ValueError as error:
+        raise pytest.UsageError("Backend tests require pytest-asyncio >= 1.5.0") from error
+    if config.inipath != Path(__file__).resolve().parents[1] / "pytest.ini" or scopes != (
+        "session",
+        "session",
+    ):
+        raise pytest.UsageError(
+            "Use backend/pytest.ini with both asyncio loop scopes set to session"
+        )
     config.addinivalue_line("markers", f"windows_skip: {WINDOWS_SKIP_REASON}")
 
 
@@ -128,13 +154,8 @@ def migration_environment() -> dict[str, str]:
     return {**os.environ, "DATABASE_URL": TEST_DATABASE_URL}
 
 
+@pytest_asyncio.fixture(scope="session")
 async def _ensure_test_db():
-    global _test_db_ready, _migration_error
-    if _test_db_ready:
-        return
-    if _migration_error is not None:
-        raise RuntimeError(_migration_error)
-
     conn = await asyncpg.connect(_ADMIN_DSN)
     try:
         quoted = await conn.fetchval("SELECT quote_ident($1)", _TEST_DB_NAME)
@@ -159,9 +180,19 @@ async def _ensure_test_db():
         stderr = re.sub(r"(?:postgres(?:ql)?)[^\s'\"<>]*://[^\s'\"<>]+", "[database URL]", stderr)
         if _TEST_DB_URL.password:
             stderr = stderr.replace(_TEST_DB_URL.password, "[password]")
-        _migration_error = f"Alembic upgrade failed (exit {failure.returncode}):\n{stderr}"
-        raise RuntimeError(_migration_error) from None
-    _test_db_ready = True
+        raise RuntimeError(
+            f"Alembic upgrade failed (exit {failure.returncode}):\n{stderr}"
+        ) from None
+
+    try:
+        yield
+    finally:
+        if _WORKER is not None:
+            conn = await asyncpg.connect(_ADMIN_DSN)
+            try:
+                await conn.execute(f"DROP DATABASE IF EXISTS {quoted} WITH (FORCE)")
+            finally:
+                await conn.close()
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -173,32 +204,25 @@ def storage_root(tmp_path_factory) -> str:
     return root
 
 
-@pytest.fixture(scope="session")
-def event_loop():
-    loop = asyncio.get_event_loop_policy().new_event_loop()
-    yield loop
-    loop.close()
+@pytest_asyncio.fixture(scope="session", loop_scope="session")
+async def async_engine(_ensure_test_db):
+    global _shared_engine
+    _shared_engine = create_async_engine(TEST_DATABASE_URL, pool_size=4, max_overflow=1)
+    try:
+        yield _shared_engine
+    finally:
+        try:
+            await dispose_clean_engine(_shared_engine)
+        finally:
+            _shared_engine = None
+            app_engine = loaded_app_engine()
+            if app_engine is not None:
+                await dispose_clean_engine(app_engine)
 
 
 @pytest_asyncio.fixture(scope="function")
-async def async_engine():
-    await _ensure_test_db()
-    engine = create_async_engine(TEST_DATABASE_URL, echo=False)
-    yield engine
-    await engine.dispose()
-
-
-@pytest_asyncio.fixture(scope="function")
-async def db_session(async_engine) -> AsyncGenerator[AsyncSession, None]:
-    async_session_maker = async_sessionmaker(
-        async_engine,
-        class_=AsyncSession,
-        expire_on_commit=False,
-        autocommit=False,
-        autoflush=False,
-    )
-
-    async with async_session_maker() as session:
+async def db_session(session_maker) -> AsyncGenerator[AsyncSession, None]:
+    async with session_maker() as session:
         yield session
 
 
@@ -209,6 +233,110 @@ def session_maker(async_engine):
     )
 
 
+@pytest_asyncio.fixture
+async def export_engine(_ensure_test_db):
+    engine = create_async_engine(
+        TEST_DATABASE_URL,
+        echo=get_settings().database_echo,
+        pool_pre_ping=True,
+        pool_size=5,
+        max_overflow=10,
+    )
+    try:
+        yield engine
+    finally:
+        await dispose_clean_engine(engine)
+
+
+@pytest.fixture
+def export_session_maker(export_engine):
+    return async_sessionmaker(export_engine, expire_on_commit=False, autoflush=False)
+
+
+@pytest.fixture(autouse=True)
+def _route_app_sessions(request, monkeypatch):
+    if "async_engine" in request.fixturenames:
+        maker = request.getfixturevalue("session_maker")
+        monkeypatch.setattr(database, "async_session_maker", maker)
+
+
+def pending_tasks() -> set[asyncio.Task]:
+    current = asyncio.current_task()
+    return {task for task in asyncio.all_tasks() if task is not current and not task.done()}
+
+
+async def reclaim_database_connections(dsn: str) -> list[int]:
+    connection = await asyncpg.connect(dsn, timeout=_RESOURCE_CLEANUP_TIMEOUT)
+    try:
+        async with asyncio.timeout(_RESOURCE_CLEANUP_TIMEOUT):
+            activity = """
+                FROM pg_stat_activity
+                WHERE datname = current_database() AND pid <> pg_backend_pid()
+            """
+            idle = [
+                record["pid"]
+                for record in await connection.fetch(
+                    "SELECT pid " + activity + " AND state LIKE 'idle in transaction%'"
+                )
+            ]
+            await connection.fetch("SELECT pg_terminate_backend(pid) " + activity)
+            while await connection.fetchval("SELECT EXISTS (SELECT 1 " + activity + ")"):
+                await asyncio.sleep(0)
+            return idle
+    finally:
+        await connection.close(timeout=_RESOURCE_CLEANUP_TIMEOUT)
+
+
+async def check_test_resources(
+    node_id: str, initial_tasks: set[asyncio.Task], *engines: AsyncEngine, dsn: str | None = None
+) -> None:
+    for _ in range(3):
+        await asyncio.sleep(0)
+    leaked_tasks = pending_tasks() - initial_tasks
+    checkouts = sum(checked_out(engine) for engine in engines)
+    if not checkouts and not leaked_tasks:
+        return
+
+    names = sorted(task.get_name() for task in leaked_tasks)
+    details = f"{node_id} leaked resources (checked out: {checkouts}, tasks: {names})"
+    for task in leaked_tasks:
+        task.cancel()
+    if leaked_tasks:
+        done, _ = await asyncio.wait(leaked_tasks, timeout=_RESOURCE_CLEANUP_TIMEOUT)
+        await asyncio.gather(*done, return_exceptions=True)
+
+    idle = []
+    try:
+        if checkouts:
+            if dsn is not None:
+                try:
+                    idle = await reclaim_database_connections(dsn)
+                except asyncpg.InvalidCatalogNameError:
+                    pass
+            for engine in engines:
+                await engine.dispose()
+    except (TimeoutError, OSError, asyncpg.PostgresError) as error:
+        pytest.exit(f"{details}; database cleanup failed: {error}")
+
+    remaining = pending_tasks() - initial_tasks
+    if remaining:
+        pytest.exit(
+            f"{details}; tasks still running: {sorted(task.get_name() for task in remaining)}"
+        )
+    raise AssertionError(f"{details}; idle-in-transaction backends: {idle}")
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def _check_test_resources(request):
+    initial_tasks = pending_tasks()
+    try:
+        yield
+    finally:
+        engines = tuple(engine for engine in (_shared_engine, loaded_app_engine()) if engine)
+        await check_test_resources(request.node.nodeid, initial_tasks, *engines, dsn=_TEST_DSN)
+        await dispose_migrated_pools(_shared_engine)
+
+
 @pytest_asyncio.fixture(scope="function")
 async def client(db_session: AsyncSession) -> AsyncGenerator[AsyncClient, None]:
     async def override_get_db():
@@ -216,11 +344,12 @@ async def client(db_session: AsyncSession) -> AsyncGenerator[AsyncClient, None]:
 
     app.dependency_overrides[get_db] = override_get_db
 
-    transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as ac:
-        yield ac
-
-    app.dependency_overrides.clear()
+    try:
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            yield client
+    finally:
+        app.dependency_overrides.clear()
 
 
 @pytest.fixture(autouse=True)
@@ -259,11 +388,10 @@ async def _clear_rate_limits():
                 await clear_rate_limits(redis)
         return
     try:
-        redis = Redis.from_url(settings.redis_url)
-        keys = await redis.keys("rate_limit:*")
-        if keys:
-            await redis.delete(*keys)
-        await redis.aclose()
+        async with Redis.from_url(settings.redis_url) as redis:
+            keys = await redis.keys("rate_limit:*")
+            if keys:
+                await redis.delete(*keys)
     except Exception:
         pass
     yield
