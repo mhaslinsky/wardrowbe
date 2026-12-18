@@ -1,9 +1,9 @@
 {
   "card": {
-    "outfitFallback": "Outfit",
-    "ratingError": "Could not save rating",
-    "undoError": "Could not undo wear",
-    "clearRating": "Clear rating",
+    "outfitFallback": "Completo",
+    "ratingError": "Impossibile salvare la valutazione",
+    "undoError": "Impossibile annullare la registrazione",
+    "clearRating": "Rimuovi valutazione",
     "accept": "Accetta",
     "acceptFailed": "Accettazione outfit fallita",
     "didntWearThis": "Non indossato",
@@ -21,9 +21,9 @@
     "outfitPicture": "Immagine dell’outfit"
   },
   "empty": {
-    "description": "Your logged wears will appear here.",
+    "description": "La cronologia dei suggerimenti di outfit apparirà qui una volta che inizierai a ricevere suggerimenti.",
     "getFirstSuggestion": "Ottieni il tuo primo suggerimento",
-    "title": "No logged wears"
+    "title": "Nessuna cronologia dei suggerimenti"
   },
   "filters": {
     "allOccasions": "Tutte le occasioni",

@@ -1,9 +1,9 @@
 {
   "card": {
-    "outfitFallback": "Outfit",
-    "ratingError": "Could not save rating",
-    "undoError": "Could not undo wear",
-    "clearRating": "Clear rating",
+    "outfitFallback": "穿搭",
+    "ratingError": "無法儲存評分",
+    "undoError": "無法撤銷穿搭紀錄",
+    "clearRating": "清除評分",
     "accept": "接受",
     "acceptFailed": "接受穿搭失敗",
     "didntWearThis": "沒穿這套",
@@ -21,9 +21,9 @@
     "outfitPicture": "穿搭圖片"
   },
   "empty": {
-    "description": "Your logged wears will appear here.",
+    "description": "開始接收建議後，你的穿搭推薦紀錄將顯示在這裡。",
     "getFirstSuggestion": "取得你的第一個建議",
-    "title": "No logged wears"
+    "title": "沒有推薦紀錄"
   },
   "filters": {
     "allOccasions": "所有場合",

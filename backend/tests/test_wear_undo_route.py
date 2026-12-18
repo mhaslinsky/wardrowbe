@@ -1,5 +1,5 @@
 from datetime import timedelta
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import select
 
@@ -41,7 +41,7 @@ async def test_undo_by_wear_id_removes_only_selected_wear(
 async def test_undo_by_wear_id_hides_another_users_wear(
     client, db_session, test_user, auth_headers
 ):
-    owner = User(email="other-wear-owner@example.com", display_name="Other wear owner")
+    owner = User(email=f"{uuid4()}@example.com", display_name="Other wear owner")
     db_session.add(owner)
     await db_session.flush()
     item_ids = [UUID(item_id) for item_id in await _items(db_session, owner.id)]
@@ -53,6 +53,7 @@ async def test_undo_by_wear_id_hides_another_users_wear(
     response = await client.post(f"/api/v1/wears/{logged.wear_id}/undo", headers=auth_headers)
 
     assert response.status_code == 404, response.text
+    assert response.json()["detail"]["error_code"] == "NOT_WORN"
     assert await db_session.get(OutfitWear, logged.wear_id) is not None
 
 

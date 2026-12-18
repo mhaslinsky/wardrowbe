@@ -68,6 +68,9 @@ describe('bulk outfit delete', () => {
     vi.mocked(api.post).mockResolvedValue({ deleted: 1 })
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const key = queryKeys.outfits.infinite({}, 1)
+    const historyKey = queryKeys.outfitWearHistory
+    const history = [{ outfit: { id: 'b' }, wear: { id: 'wear-b' } }]
+    client.setQueryData(historyKey, history)
     client.setQueryData(key, {
       pages: [
         { outfits: [{ id: 'a' }], total: 2, page: 1, page_size: 1, has_more: true },
@@ -80,6 +83,9 @@ describe('bulk outfit delete', () => {
     })
 
     await act(() => result.current.mutateAsync({ outfit_ids: ['b'] }))
+
+    expect(api.post).toHaveBeenCalledWith('/outfits/bulk/delete', { outfit_ids: ['b'] })
+    expect(client.getQueryData(historyKey)).toEqual(history)
 
     const data = client.getQueryData<{ pages: { outfits: { id: string }[]; total: number }[] }>(key)
     expect(data?.pages.map((page) => page.outfits.map((outfit) => outfit.id))).toEqual([['a'], []])

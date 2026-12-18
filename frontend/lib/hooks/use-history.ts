@@ -1,4 +1,4 @@
-﻿import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSession } from 'next-auth/react';
 import { API_BASE_PATH, ApiError, api, getAccessToken } from '@/lib/api';
 import { invalidateEveryItemWearCache, invalidateOutfitCaches } from './cache-invalidation';
@@ -29,7 +29,7 @@ export function useHistory() {
   useSetTokenIfAvailable();
 
   return useQuery({
-    queryKey: queryKeys.outfits.wearHistory(),
+    queryKey: queryKeys.outfitWearHistory,
     enabled: status !== 'loading',
     meta: { toastsOwnErrors: true },
     queryFn: async ({ signal }) => {
@@ -71,7 +71,10 @@ export function useRateHistoryOutfit(outfitId: string) {
     },
     onSuccess: async () => {
       invalidateOutfitCaches(client);
-      await client.invalidateQueries({ queryKey: queryKeys.everyOutfit });
+      await Promise.all([
+        client.invalidateQueries({ queryKey: queryKeys.outfitWearHistory }),
+        client.invalidateQueries({ queryKey: queryKeys.everyOutfit }),
+      ]);
     },
   });
 }
@@ -106,10 +109,11 @@ export function useUndoHistoryWear(wearId: string, outfitId: string) {
     onSuccess: (result) => {
       if ('washedItems' in result) return;
       client.setQueryData<HistoryRow[]>(
-        queryKeys.outfits.wearHistory(),
+        queryKeys.outfitWearHistory,
         (rows) => rows?.filter(({ wear }) => wear.id !== wearId),
       );
       invalidateOutfitCaches(client, outfitId);
+      void client.invalidateQueries({ queryKey: queryKeys.outfitWearHistory });
       invalidateEveryItemWearCache(client);
       void client.invalidateQueries({ queryKey: queryKeys.everyOutfit });
       void client.invalidateQueries({ queryKey: queryKeys.learning.all });
