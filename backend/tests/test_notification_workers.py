@@ -769,14 +769,14 @@ class TestRetryFailedNotifications:
         )
         await db_session.commit()
 
-    # The lock's Redis client is module-level and would stay bound to an earlier test's closed
-    # event loop, so each test gets its own client and the real lock runs.
     @pytest_asyncio.fixture(autouse=True)
-    async def redis_on_this_loop(self, monkeypatch):
+    async def redis_for_test(self, monkeypatch):
         monkeypatch.setattr(redis_lock, "_redis_pool", None)
-        yield
-        if redis_lock._redis_pool is not None:
-            await redis_lock._redis_pool.aclose()
+        try:
+            yield
+        finally:
+            if redis_lock._redis_pool is not None:
+                await redis_lock._redis_pool.aclose()
 
     @pytest.mark.parametrize(
         (

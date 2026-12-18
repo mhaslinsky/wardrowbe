@@ -275,8 +275,8 @@ async def test_buy_check_purchase_links_are_independent_and_owner_only(
     auth_headers,
     tmp_path,
     monkeypatch,
-    session_maker,
-    async_engine,
+    export_session_maker,
+    export_engine,
     state,
     feature,
     resource,
@@ -351,7 +351,8 @@ async def test_buy_check_purchase_links_are_independent_and_owner_only(
             assert not (await query.get(call.user_id, call.id)).feedback, name
 
     path = tmp_path / "buy-checks.jsonl"
-    await export_in_process(path, monkeypatch, session_maker, async_engine)
+    await db_session.commit()
+    await export_in_process(path, monkeypatch, export_session_maker, export_engine)
     rows = {row["id"]: row for row in map(json.loads, path.read_text().splitlines())}
     assert rows[str(checks["latest"].id)]["feedback"] == feedback
     assert rows[str(prior.id)]["feedback"][0]["data"]["state"] == state
@@ -421,11 +422,11 @@ async def test_copied_outfit_preserves_only_call_link(
     assert result.ai_raw_response == expected
 
 
-async def export_in_process(path, monkeypatch, session_maker, async_engine):
+async def export_in_process(path, monkeypatch, export_session_maker, export_engine):
     from app.cli import export_ai_calls
 
-    monkeypatch.setattr(export_ai_calls, "async_session_maker", session_maker)
-    monkeypatch.setattr(export_ai_calls, "engine", async_engine)
+    monkeypatch.setattr(export_ai_calls, "async_session_maker", export_session_maker)
+    monkeypatch.setattr(export_ai_calls, "engine", export_engine)
     return await export_ai_calls.export_calls(path)
 
 
@@ -440,13 +441,14 @@ def export(path, **environment):
 
 @pytest.mark.windows_skip
 async def test_cancelled_export_removes_partial_file(
-    db_session, test_user, session_maker, async_engine, tmp_path, monkeypatch
+    db_session, test_user, export_session_maker, export_engine, tmp_path, monkeypatch
 ):
     from app.cli import export_ai_calls
     from app.services.ai_call_query_service import AICallQueryService
 
     await add_call(db_session, test_user)
     await add_call(db_session, test_user)
+    await db_session.commit()
     entered, release = asyncio.Event(), asyncio.Event()
     original = AICallQueryService.page
 
@@ -457,8 +459,8 @@ async def test_cancelled_export_removes_partial_file(
         return await original(service, user_id, 1, cursor)
 
     monkeypatch.setattr(AICallQueryService, "page", next_page)
-    monkeypatch.setattr(export_ai_calls, "async_session_maker", session_maker)
-    monkeypatch.setattr(export_ai_calls, "engine", async_engine)
+    monkeypatch.setattr(export_ai_calls, "async_session_maker", export_session_maker)
+    monkeypatch.setattr(export_ai_calls, "engine", export_engine)
     path = tmp_path / "cancelled.jsonl"
     task = asyncio.create_task(export_ai_calls.export_calls(path))
     entered_task = asyncio.create_task(entered.wait())
@@ -481,7 +483,7 @@ async def test_cancelled_export_removes_partial_file(
 
 @pytest.mark.windows_skip
 async def test_export_all_users_permissions_and_exclusive_create(
-    db_session, test_user, tmp_path, monkeypatch, session_maker, async_engine
+    db_session, test_user, tmp_path, monkeypatch, export_session_maker, export_engine
 ):
     from app.models.considering import ItemPurchase
     from tests.test_image_undo_replace import _make_item
@@ -534,8 +536,9 @@ async def test_export_all_users_permissions_and_exclusive_create(
     for _ in range(100):
         await add_call(db_session, other)
     expected = await db_session.scalar(select(func.count()).select_from(AICall))
+    await db_session.commit()
     path = tmp_path / "calls.jsonl"
-    count = await export_in_process(path, monkeypatch, session_maker, async_engine)
+    count = await export_in_process(path, monkeypatch, export_session_maker, export_engine)
     rows = [json.loads(line) for line in path.read_text().splitlines()]
     assert count == expected == len(rows)
     assert {str(own.id), str(foreign.id)} <= {row["id"] for row in rows}
@@ -556,11 +559,11 @@ async def test_export_all_users_permissions_and_exclusive_create(
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
     before = path.read_bytes()
     with pytest.raises(FileExistsError):
-        await export_in_process(path, monkeypatch, session_maker, async_engine)
+        await export_in_process(path, monkeypatch, export_session_maker, export_engine)
     assert path.read_bytes() == before
     missing = tmp_path / "missing" / "calls.jsonl"
     with pytest.raises(FileNotFoundError):
-        await export_in_process(missing, monkeypatch, session_maker, async_engine)
+        await export_in_process(missing, monkeypatch, export_session_maker, export_engine)
     assert not missing.parent.exists()
 
 
