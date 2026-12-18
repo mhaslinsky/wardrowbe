@@ -34,7 +34,10 @@ export function useDaySuggestions(date: string, enabled: boolean) {
       const suggestions = await api.get<DaySuggestion[]>('/suggestions', { params: { date }, signal });
       return Promise.all(suggestions.filter(({ status }) => status === 'suggested' || status === 'viewed')
         .map(async (suggestion) => {
-          const outfit = await api.get<Outfit>(`/outfits/${suggestion.outfit_id}`, { signal });
+          const [outfit, record] = await Promise.all([
+            api.get<Outfit>(`/outfits/${suggestion.outfit_id}`, { signal }),
+            api.get<{ rating: number | null }>(`/outfit-records/${suggestion.outfit_id}`, { signal }),
+          ]);
           const pieces = [...suggestion.proposed_items].sort((first, second) => first.position - second.position);
           const items = await Promise.all(pieces.map(async ({ item_id, layer_type, position }): Promise<OutfitItem | null> => {
             const item = outfit.items.find(({ id }) => id === item_id);
@@ -56,7 +59,7 @@ export function useDaySuggestions(date: string, enabled: boolean) {
             suggestionId: suggestion.id,
             outfit: {
               ...outfit, occasion: suggestion.occasion ?? outfit.occasion, scheduled_for: suggestion.suggested_for,
-              feedback: null, items: items.filter((item) => item !== null),
+              feedback: null, rating: record.rating, items: items.filter((item) => item !== null),
             },
           };
         }));

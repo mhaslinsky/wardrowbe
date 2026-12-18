@@ -51,6 +51,7 @@ type OutfitRecord = Pick<
   source: Outfit['source'] | 'inspiration';
   is_replacement: boolean;
   pieces: Outfit['items'];
+  rating: number | null;
   feedback: Pick<NonNullable<Outfit['feedback']>, 'worn_at' | 'rating' | 'comment'> | null;
   wears: { local_date: string }[];
 };

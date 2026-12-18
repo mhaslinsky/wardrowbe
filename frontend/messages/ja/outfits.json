@@ -46,7 +46,11 @@
     "woreInsteadFallback": "{occasion}(代わりに着用)",
     "worn": "着用済み",
     "inTheWash": "洗濯中",
-    "piecesInWash": "{count}点が洗濯中"
+    "piecesInWash": "{count}点が洗濯中",
+    "rate": "評価",
+    "changeRating": "評価を変更",
+    "clearRating": "評価を削除",
+    "ratingError": "評価を保存できませんでした"
   },
   "cloneToLookbook": {
     "defaultName": "{occasion}・{date}",
