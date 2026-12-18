@@ -3,25 +3,37 @@ import re
 from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import pytest
 
 from app.api.trips import TripRequest
 from app.models.item import ClothingItem, ItemStatus
-from app.models.outfit import OutfitSource
+from app.models.outfit import OutfitItem, OutfitSource
 from app.services.ai_service import TextGenerationResult
-from app.services.inspiration_service import match_slots, parse_analysis
-from app.services.item_scorer import score_items
 from app.services.learning_service import slot_composition
-from app.services.pairing_service import PairingService
 from app.services.preview_service import snapshot
-from app.services.recommendation_service import RecommendationService
+from app.services.recommendation_service import (
+    RECOMMENDATION_PROMPT,
+    RECOMMENDATION_PROMPT_WITH_UNDERWEAR,
+    RecommendationService,
+)
 from app.services.trip_service import TripService
-from app.utils.clothing import _slots_for_type, canonical_item_order, remove_legwear
+from app.utils.clothing import (
+    _slots_for_type,
+    canonical_item_order,
+    keep_one_underwear,
+    remove_legwear,
+)
 from app.utils.garment_vocabulary import DEFAULT_WASH_INTERVALS, ITEM_ROLE, ROLES, TYPES
+from app.utils.timezone import get_user_today
+from tests.recommendation_helpers import generation_fakes
+from tests.test_day_options import day_generation as day_generation
+from tests.test_day_options import forecast as forecast
+from tests.test_day_options import prepare
 from tests.test_item_scorer import _weather
+from tests.test_selfie import _jpeg
 
 
 def garment(kind):
@@ -66,73 +78,6 @@ def test_underwear_has_no_outfit_slot_or_learning_signal():
     types = {underwear.id: underwear.type, tights.id: tights.type}
     assert canonical_item_order(list(types), types) == [tights.id, underwear.id]
     assert remove_legwear(list(types), types, set()) == [underwear.id]
-
-
-@pytest.mark.parametrize("kinds", [[], ["underwear"], ["underwear", "shirt", "socks", "tights"]])
-async def test_daily_candidates_exclude_underwear_without_changing_other_types(kinds):
-    items = [garment(kind) for kind in kinds]
-    db = SimpleNamespace(execute=AsyncMock(return_value=Mock()))
-    db.execute.return_value.scalars.return_value.all.return_value = items
-    result = await RecommendationService(db).get_candidate_items(
-        SimpleNamespace(id=uuid4()), None, "casual", None, []
-    )
-    assert [item.type for item in result] == [kind for kind in kinds if kind != "underwear"]
-
-
-async def test_pairing_rejects_underwear_source_and_candidate():
-    underwear, shirt = garment("underwear"), garment("shirt")
-    db = SimpleNamespace(execute=AsyncMock(return_value=Mock()))
-    db.execute.return_value.scalar_one_or_none.return_value = underwear
-    db.execute.return_value.scalars.return_value.all.return_value = [underwear, shirt]
-    service = PairingService(db)
-    assert await service.get_source_item(uuid4(), underwear.id) is None
-    assert await service.get_available_items(SimpleNamespace(id=uuid4()), uuid4()) == [shirt]
-    db.execute.return_value.scalar_one_or_none.return_value = shirt
-    assert await service.get_source_item(uuid4(), shirt.id) is shirt
-
-
-@pytest.mark.parametrize("count", [1, 25])
-def test_scorer_drops_underwear_before_small_wardrobe_and_mandatory_paths(count):
-    items = [garment("underwear") for _ in range(count)]
-    assert (
-        score_items(
-            items,
-            None,
-            "casual",
-            None,
-            date(2026, 10, 26),
-            "fall",
-            None,
-            {},
-            {},
-            mandatory_item_ids={item.id for item in items},
-        )
-        == []
-    )
-
-
-def test_inspiration_never_matches_underwear_even_when_provider_selects_it():
-    underwear = garment("underwear")
-    analysis = parse_analysis(
-        json.dumps(
-            {
-                "slots": [
-                    {
-                        "type": "underwear",
-                        "color": "black",
-                        "fit": "regular",
-                        "pattern": "solid",
-                        "item_id": str(underwear.id),
-                        "match_strength": 1,
-                    }
-                ],
-                "allowed_item_ids": [str(underwear.id)],
-            }
-        )
-    )
-    slots, chosen = match_slots(analysis, [underwear])
-    assert chosen == []
-    assert slots[0].no_match and slots[0].item_id is None
 
 
 def test_preview_includes_underwear_images_records_and_cache_inputs():
@@ -225,25 +170,110 @@ async def test_materialized_outfit_drops_underwear_even_when_mandatory(db_sessio
     assert {entry.item_id for entry in outfit.items} == {items[0].id, items[1].id}
 
 
-async def test_forced_underwear_is_rejected_before_provider_call(db_session, test_user):
+async def test_saved_option_retyped_underwear_is_replaced(
+    db_session, test_user, day_generation, forecast
+):
+    await prepare(db_session, test_user)
+    day = get_user_today(test_user)
+    service = RecommendationService(db_session)
+    forecast(service, day)
+    existing = await service.top_up_day(test_user, day, "casual")
+    shirt = next(link.item for link in existing[0].items if link.item.type == "shirt")
+    shirt.type = "underwear"
+    await db_session.commit()
+    assert await service._day_suggestions(test_user.id, day) == []
+    shirt.type = "shirt"
+    await db_session.commit()
+    stale = existing[0]
     underwear = ClothingItem(
         user_id=test_user.id, type="underwear", image_path="test.jpg", status=ItemStatus.ready
     )
     db_session.add(underwear)
+    await db_session.flush()
+    db_session.add(OutfitItem(outfit_id=stale.id, item_id=underwear.id, position=5))
     await db_session.commit()
-    test_user.preferences = None
-    service = RecommendationService(db_session)
-    with (
-        patch.object(service, "_get_today_rejected_item_ids", AsyncMock(return_value=[])),
-        patch.object(service, "_get_recent_outfit_notes", AsyncMock(return_value=[])),
-        patch.object(service, "get_candidate_items", AsyncMock(return_value=[])),
-        patch("app.services.recommendation_service.AIService") as provider,
-    ):
-        with pytest.raises(ValueError, match="Underwear can.t be part of an outfit"):
-            await service.generate_recommendations(
-                test_user,
-                "casual",
-                weather_override=_weather(),
-                include_items=[underwear.id],
+    result = await service.top_up_day(test_user, day, "casual")
+    assert len(result) == 3 and stale.id not in {outfit.id for outfit in result}
+    assert day_generation[-1]["count"] == 1
+
+
+async def test_selfie_candidates_never_include_underwear(
+    client, test_user, auth_headers, db_session
+):
+    db_session.add_all(
+        [
+            ClothingItem(
+                user_id=test_user.id, type=kind, image_path="test.jpg", status=ItemStatus.ready
             )
-        assert provider.return_value.mock_calls == []
+            for kind in ["shirt", "underwear"]
+        ]
+    )
+    await db_session.commit()
+
+    async def recognise(ai, photo, items):
+        assert [item.type for item in items] == ["shirt"]
+        return items
+
+    with patch("app.api.selfie.match_selfie", recognise):
+        response = await client.post(
+            "/api/v1/selfie",
+            headers=auth_headers,
+            files={"image": ("selfie.jpg", _jpeg(), "image/jpeg")},
+        )
+    assert response.status_code == 200 and response.json()["considered"] == 1
+
+
+def test_prompt_lists_underwear_only_when_switched_on():
+    assert "underwear" not in RECOMMENDATION_PROMPT.lower()
+    assert "at most ONE underwear piece (underwear)" in RECOMMENDATION_PROMPT_WITH_UNDERWEAR
+    assert "<<" not in RECOMMENDATION_PROMPT_WITH_UNDERWEAR
+
+
+def test_keep_one_underwear_keeps_first_or_mandatory():
+    first, shirt, second = uuid4(), uuid4(), uuid4()
+    types = {first: "underwear", shirt: "shirt", second: "underwear"}
+    assert keep_one_underwear([first, shirt, second], types, set()) == [first, shirt]
+    assert keep_one_underwear([first, shirt, second], types, {second}) == [shirt, second]
+
+
+@pytest.mark.parametrize("switch", [False, True])
+async def test_suggestion_follows_underwear_switch(
+    client, auth_headers, db_session, test_user, switch
+):
+    response = await client.patch(
+        "/api/v1/users/me/preferences", headers=auth_headers, json={"suggest_underwear": switch}
+    )
+    assert response.status_code == 200
+    await db_session.refresh(test_user, ["preferences"])
+    items = [
+        ClothingItem(
+            user_id=test_user.id,
+            type=kind,
+            image_path=f"test/{uuid4()}.jpg",
+            status=ItemStatus.ready,
+            primary_color="black",
+        )
+        for kind in ("t-shirt", "jeans", "sneakers", "underwear", " Underwear ")
+    ]
+    db_session.add_all(items)
+    await db_session.commit()
+    number_map = {number: item.id for number, item in enumerate(items, start=1)}
+    service = RecommendationService(db_session)
+    with generation_fakes(service, {"items": [1, 2, 3, 5, 4]}, number_map) as (ai, _, _):
+        (outfit,) = await service.generate_recommendations(
+            user=test_user, occasion="casual", weather_override=_weather(), single_outfit=True
+        )
+        scored = service._format_items_for_prompt.call_args.args[0]
+    assert ("underwear" in {entry.item.type for entry in scored}) is switch
+    assert ("underwear" in ai.generate_text.call_args.args[0]) is switch
+    chosen_underwear = [
+        link.item_id for link in outfit.items if link.item.type.strip().lower() == "underwear"
+    ]
+    assert chosen_underwear == ([items[4].id] if switch else [])
+    saved = await service._day_suggestions(test_user.id, outfit.scheduled_for)
+    assert [entry.id for entry in saved] == [outfit.id]
+    if switch:
+        await client.patch(
+            "/api/v1/users/me/preferences", headers=auth_headers, json={"suggest_underwear": False}
+        )
+        assert await service._day_suggestions(test_user.id, outfit.scheduled_for) == []

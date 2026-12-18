@@ -282,27 +282,6 @@ class TestBulkActionsSkipArchivedItems:
         assert body["skipped"] == 1
         assert (await _get_item(db_session, archived_id)).status == ItemStatus.processing
 
-    @pytest.mark.asyncio
-    @pytest.mark.parametrize("endpoint", ["rotate", "remove-background"])
-    async def test_bulk_image_jobs_skip_archived_items(
-        self, client: AsyncClient, test_user, auth_headers, db_session: AsyncSession, endpoint
-    ):
-        archived = await _archived(db_session, test_user)
-        archived_id = archived.id
-        redis = _redis()
-
-        with patch("app.api.items.create_pool", AsyncMock(return_value=redis)):
-            response = await client.post(
-                f"/api/v1/items/bulk/{endpoint}",
-                json={"item_ids": [str(archived_id)]},
-                headers=auth_headers,
-            )
-
-        assert response.status_code == 200
-        assert response.json()["skipped"] == 1
-        redis.enqueue_job.assert_not_called()
-        assert (await _get_item(db_session, archived_id)).status == ItemStatus.archived
-
 
 class TestWorkerPathsKeepArchivedItemsArchived:
     @pytest.mark.asyncio

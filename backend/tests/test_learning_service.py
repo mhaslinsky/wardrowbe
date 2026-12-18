@@ -11,7 +11,12 @@ from app.models.item import ClothingItem, ItemStatus
 from app.models.learning import ItemPairScore, StyleInsight, UserLearningProfile
 from app.models.outfit import Outfit, OutfitItem, OutfitSource, OutfitStatus, UserFeedback
 from app.models.user import User
-from app.services.learning_service import LearningService, insight_message, score_interpretation
+from app.services.learning_service import (
+    LearningService,
+    insight_message,
+    score_interpretation,
+    slot_composition,
+)
 
 
 @pytest_asyncio.fixture
@@ -680,3 +685,29 @@ async def test_learning_api_sends_colour_interpretation_keys(
         ("navy", "strongly liked", "stronglyLiked"),
         ("orange", "disliked", "disliked"),
     ]
+
+
+@pytest.mark.parametrize("shoes", ["sneakers", "heels"])
+def test_every_wearable_type_lands_in_its_slot(shoes):
+    result = slot_composition(["polo", "jeans", shoes, "blazer", "socks", "tie"])
+    assert result == {
+        "top": "polo",
+        "bottom": "jeans",
+        "shoes": shoes,
+        "outerwear": "blazer",
+        "socks": "socks",
+        "neckwear": "tie",
+    }
+
+
+def test_hoodie_and_tank_top_are_not_dropped():
+    assert slot_composition(["Hoodie", "tank-top"]) == {"outerwear": "hoodie", "top": "tank-top"}
+
+
+def test_layers_dresses_and_suits_are_recorded_under_their_role():
+    result = slot_composition(["dress", "cardigan", "suit"])
+    assert result == {"full_body": "dress", "mid_layer": "cardigan", "suit": "suit"}
+
+
+def test_non_types_and_accessories_are_ignored():
+    assert slot_composition(["loafers", "unknown", None, "hat", "bag"]) == {}

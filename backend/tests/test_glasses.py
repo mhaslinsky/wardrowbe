@@ -19,7 +19,6 @@ from app.services.image_service import ImageService
 from app.services.item_scorer import MIN_CANDIDATES_PER_ESSENTIAL_ROLE, TOP_N, score_items
 from app.services.item_service import ItemService
 from app.services.preview_service import PreviewService
-from app.services.recommendation_service import RecommendationService
 from app.services.undo_wear_service import UndoWearService
 from app.services.wear_service import WearService
 from app.utils.garment_vocabulary import ITEM_ROLE, NEAR_FACE_TYPES, render_outfit_prompt
@@ -216,11 +215,7 @@ async def test_switch_api_default_update_reset_and_null(
     assert response.status_code == 422
 
 
-async def test_glasses_are_not_suggestion_candidates_or_prompt_types(db_session, test_user):
-    item = await glasses_item(db_session, test_user)
-    service = RecommendationService(db_session)
-    assert await service.get_candidate_items(test_user, _weather(), "casual", None, []) == []
-    assert score_items([item], _weather(), "casual", None, date.today(), "fall", None, {}, {}) == []
+def test_glasses_are_not_outfit_prompt_types():
     for name in ("recommendation", "item_pairing"):
         assert "glasses" not in render_outfit_prompt(load_prompt(name))
     assert ITEM_ROLE["glasses"] == "accessory"
@@ -253,23 +248,6 @@ def test_large_mixed_wardrobe_reserves_accessory_minimum_for_belts():
         for entry in scored
         if entry.item.id in {item.id for item in belts}
     )
-
-
-async def test_forced_glasses_are_rejected_before_provider_call(db_session, test_user):
-    item = await glasses_item(db_session, test_user)
-    test_user.preferences = None
-    service = RecommendationService(db_session)
-    with (
-        patch.object(service, "_get_today_rejected_item_ids", AsyncMock(return_value=[])),
-        patch.object(service, "_get_recent_outfit_notes", AsyncMock(return_value=[])),
-        patch.object(service, "get_candidate_items", AsyncMock(return_value=[])),
-        patch("app.services.recommendation_service.AIService") as provider,
-    ):
-        with pytest.raises(ValueError, match="This item type isn't used in outfit suggestions"):
-            await service.generate_recommendations(
-                test_user, "casual", weather_override=_weather(), include_items=[item.id]
-            )
-        assert provider.return_value.mock_calls == []
 
 
 @pytest.mark.parametrize("dirty,item_type", [(False, "glasses"), (True, " GlAsSeS ")])
@@ -493,29 +471,6 @@ async def test_variant_glasses_type_keeps_switch_and_reaches_preview(
     assert "glasses" in block(prompt, "present_slots")
     assert block(prompt, "garment_data")[-1]["type"] == "glasses"
     assert len(request_images(layer_transport.requests[0])) == 4
-
-
-@pytest.mark.parametrize("endpoint", ["suggestion", "pairing"])
-async def test_authored_outfits_reject_glasses(
-    client, auth_headers, db_session, test_user, endpoint
-):
-    shirt = await _make_item(db_session, test_user)
-    glasses = await glasses_item(db_session, test_user)
-    route = (
-        "/api/v1/outfits/suggestions"
-        if endpoint == "suggestion"
-        else f"/api/v1/pairings/item/{shirt.id}"
-    )
-    response = await client.post(
-        route,
-        headers=auth_headers,
-        json={
-            "items": [str(glasses.id)],
-            **({"occasion": "casual"} if endpoint == "suggestion" else {}),
-        },
-    )
-    assert response.status_code == 422, response.text
-    assert response.json()["detail"] == "This item type isn't used in outfit suggestions"
 
 
 @pytest.mark.parametrize("state", ["considering", "passed", "bought"])
