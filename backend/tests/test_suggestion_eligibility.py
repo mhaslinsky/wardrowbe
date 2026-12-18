@@ -1,5 +1,5 @@
 from datetime import UTC, datetime, time, timedelta
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import pytest
@@ -11,10 +11,12 @@ from app.models.outfit_record import OutfitSuggestion
 from app.services.outfit_rating_service import OutfitRatingService
 from app.services.recommendation_service import AIRecommendationError, RecommendationService
 from app.utils.timezone import get_user_today
+from app.workers.notifications import process_scheduled_notification
 from app.workers.worker import WorkerSettings, expire_old_suggestions
 from tests.recommendation_helpers import generation_fakes, weather
 from tests.test_day_options import forecast as forecast
 from tests.test_day_options import http_ai as http_ai
+from tests.test_day_options import scheduled_batch as scheduled_batch
 from tests.test_outfit_read_api import record, suggest
 
 
@@ -164,8 +166,9 @@ async def test_cached_outfit_respects_rating_bands(
         ai.generate_text.assert_awaited_once()
 
 
-async def test_top_up_does_not_save_three_stars_beside_an_open_unrated_option(
-    client, db_session, test_user, auth_headers, forecast, http_ai
+@pytest.mark.parametrize("rating", [None, 1])
+async def test_top_up_only_counts_eligible_open_options(
+    client, db_session, test_user, auth_headers, forecast, http_ai, rating
 ):
     today = get_user_today(test_user)
     user_id = test_user.id
@@ -179,6 +182,7 @@ async def test_top_up_does_not_save_three_stars_beside_an_open_unrated_option(
     preferred_outfit = await db_session.get(Outfit, preferred.outfit_id)
     preferred_outfit.scheduled_for = today
     preferred_outfit.source = OutfitSource.on_demand
+    preferred_outfit.rating = rating
     await db_session.commit()
     response = await client.post(
         "/api/v1/outfits/suggest-options",
@@ -191,7 +195,68 @@ async def test_top_up_does_not_save_three_stars_beside_an_open_unrated_option(
             OutfitSuggestion.user_id == user_id, OutfitSuggestion.suggested_for == today
         )
     )
-    assert saved.all() == [preferred.outfit_id]
+    expected = {preferred.outfit_id}
+    if rating == 1:
+        expected.add(fallback.outfit_id)
+    assert set(saved.all()) == expected
+
+
+@pytest.mark.parametrize("scheduled_count", [None, 1, 3])
+async def test_three_stars_do_not_displace_an_open_dated_option(
+    client, db_session, test_user, auth_headers, forecast, http_ai, scheduled_batch, scheduled_count
+):
+    configure, service, send = scheduled_batch
+    schedule_id = await configure(scheduled_count) if scheduled_count is not None else None
+    day = get_user_today(test_user)
+    if schedule_id is not None:
+        day += timedelta(days=1)
+    forecast(service, day)
+    http_ai["count"] = 1
+    user_id = test_user.id
+    response = await client.post(
+        "/api/v1/outfits/suggest-options",
+        json={"date": day.isoformat(), "occasion": "casual"},
+        headers=auth_headers,
+    )
+    assert response.status_code == 200, response.text
+    day_suggestions = select(OutfitSuggestion).where(
+        OutfitSuggestion.user_id == user_id, OutfitSuggestion.suggested_for == day
+    )
+    open_suggestion = (await db_session.scalars(day_suggestions)).one()
+    assert (await db_session.get(Outfit, open_suggestion.outfit_id)).rating is None
+    pants = await db_session.scalar(
+        select(ClothingItem).where(ClothingItem.user_id == user_id, ClothingItem.type == "pants")
+    )
+    shirt = ClothingItem(
+        user_id=user_id, type="shirt", image_path="fallback.jpg", status=ItemStatus.ready
+    )
+    db_session.add(shirt)
+    await db_session.flush()
+    fallback = await suggest(db_session, test_user, [shirt, pants], day - timedelta(days=2))
+    (await db_session.get(Outfit, fallback.outfit_id)).rating = 3
+    await db_session.commit()
+
+    payload = {"outfits": [{"items": [1, 2], "headline": "Fallback"}]}
+    with generation_fakes(service, payload, {1: shirt.id, 2: pants.id}):
+        if schedule_id is not None:
+            with patch(
+                "app.workers.notifications.WeatherService.get_tomorrow_weather",
+                AsyncMock(return_value=weather()),
+            ):
+                result = await process_scheduled_notification({}, schedule_id)
+            assert result == {"status": "skipped", "reason": "no_suggestion"}
+            send.assert_not_awaited()
+        else:
+            with patch("app.api.outfits.RecommendationService", return_value=service):
+                response = await client.post(
+                    "/api/v1/outfits/suggest",
+                    json={"occasion": "casual", "weather_override": {"temperature": 20}},
+                    headers=auth_headers,
+                )
+            assert response.status_code == 503, response.text
+            assert response.json()["detail"] == "No eligible outfit was found"
+
+    assert (await db_session.scalars(day_suggestions)).one().id == open_suggestion.id
 
 
 async def test_suggest_options_rejects_an_all_banned_reply(

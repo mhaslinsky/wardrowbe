@@ -691,9 +691,19 @@ async def test_wearing_other_pieces_marks_an_expired_suggestion_swapped(
     suggestion = await suggest(
         db_session, test_user, [pieces["t-shirt"], pieces["jeans"]], yesterday
     )
+    answered = await suggest(db_session, test_user, [pieces["t-shirt"], pieces["jeans"]], yesterday)
+    answered.status = "not_today"
+    other_date = await suggest(
+        db_session,
+        test_user,
+        [pieces["t-shirt"], pieces["jeans"]],
+        yesterday - timedelta(days=1),
+    )
     await expire_old_suggestions({"db_session_factory": session_maker})
     await db_session.refresh(suggestion)
+    await db_session.refresh(other_date)
     assert suggestion.status == "expired"
+    assert other_date.status == "expired"
 
     response = await client.post(
         f"/api/v1/outfits/{suggestion.outfit_id}/wore",
@@ -707,6 +717,12 @@ async def test_wearing_other_pieces_marks_an_expired_suggestion_swapped(
     await db_session.refresh(suggestion)
     assert suggestion.status == "swapped"
     assert suggestion.wore_instead_item_ids == [str(pieces["shirt"].id)]
+    await db_session.refresh(answered)
+    await db_session.refresh(other_date)
+    assert answered.status == "not_today"
+    assert answered.wore_instead_item_ids is None
+    assert other_date.status == "expired"
+    assert other_date.wore_instead_item_ids is None
 
 
 @pytest.mark.parametrize("posted", ["wear", "root", "multihop"])

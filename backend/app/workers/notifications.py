@@ -19,7 +19,7 @@ from app.services.ai_service import AIDisabledError
 from app.services.learning_service import LearningService
 from app.services.notification_providers import NotificationMessage
 from app.services.notification_service import NotificationDispatcher
-from app.services.recommendation_service import RecommendationService
+from app.services.recommendation_service import RecommendationService, ThreeStarFallbackBlockedError
 from app.services.suggestion_service import OPEN_STATUSES, proposed_ids
 from app.services.weather_service import WeatherService, wearing_hours
 from app.utils.redis_lock import distributed_lock
@@ -241,6 +241,8 @@ async def process_scheduled_notification(ctx: dict, schedule_id: str):
             outfits = await recommendation_service.generate_recommendations(
                 **generation_args, count=count
             )
+            if not outfits:
+                return {"status": "skipped", "reason": "no_suggestion"}
             outfit = outfits[0]
 
         outfit_id = str(outfit.id)
@@ -267,6 +269,8 @@ async def process_scheduled_notification(ctx: dict, schedule_id: str):
             "suggestion_id": suggestion_id,
         }
 
+    except ThreeStarFallbackBlockedError:
+        return {"status": "skipped", "reason": "no_suggestion"}
     except AIDisabledError:
         # Internal text is off — defer to the external agent; skip, don't retry.
         logger.info(f"Skipping schedule {schedule_id}: internal AI text disabled")

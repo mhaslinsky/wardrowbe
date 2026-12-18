@@ -322,6 +322,22 @@ class RecommendationService:
         )
         return outfits
 
+    @staticmethod
+    def _outfit_is_eligible(outfit: Outfit) -> bool:
+        return outfit.never_at is None and outfit.rating not in (1, 2)
+
+    async def _eligible_open_suggestions(self, user: User, day: date) -> list[OutfitSuggestion]:
+        suggestions = await SuggestionService(self.db).open_for_day(user, day)
+        if not suggestions:
+            return []
+        outfits = await self.db.scalars(
+            select(Outfit)
+            .where(Outfit.id.in_({suggestion.outfit_id for suggestion in suggestions}))
+            .execution_options(populate_existing=True)
+        )
+        eligible_ids = {outfit.id for outfit in outfits if self._outfit_is_eligible(outfit)}
+        return [suggestion for suggestion in suggestions if suggestion.outfit_id in eligible_ids]
+
     async def top_up_day(
         self,
         user: User,
@@ -366,7 +382,7 @@ class RecommendationService:
                 pieces = frozenset(str(link.item_id) for link in outfit.items)
                 eligible_by_pieces[pieces] = eligible_by_pieces.get(pieces, 0) + 1
             open_count = 0
-            for suggestion in await SuggestionService(self.db).open_for_day(user, day):
+            for suggestion in await self._eligible_open_suggestions(user, day):
                 pieces = frozenset(item["item_id"] for item in suggestion.proposed_items)
                 if eligible_by_pieces.get(pieces, 0):
                     open_count += 1
@@ -417,7 +433,6 @@ class RecommendationService:
                 include_items=include_items,
                 count=target_count - open_count,
                 origin="on_demand",
-                allow_three_star_fallback=open_count == 0,
             )
             await self.db.flush()
             outfits = await self._day_suggestions(user.id, day)
@@ -1283,7 +1298,7 @@ class RecommendationService:
         if check_eligibility:
             resolved = await suggestion_service.find_keyed_outfit(user.id, identity_key)
             if resolved is not None:
-                if resolved.never_at is not None or resolved.rating in (1, 2):
+                if not self._outfit_is_eligible(resolved):
                     raise IneligibleOutfitError("Outfit is excluded from suggestions")
                 if resolved.rating == 3 and not allow_three_stars:
                     raise ThreeStarOutfitError("Outfit is available as a fallback")
@@ -1365,7 +1380,6 @@ class RecommendationService:
         *,
         origin: SuggestionOrigin | None = "on_demand",
         check_eligibility: bool = False,
-        allow_three_star_fallback: bool = True,
     ) -> list[Outfit]:
         preferences = user.preferences
         include_underwear = suggests_underwear(preferences)
@@ -1723,7 +1737,9 @@ class RecommendationService:
                     continue
                 outfits.append(outfit)
             if not outfits and fallbacks:
-                if not allow_three_star_fallback:
+                if origin in ("on_demand", "scheduled") and await self._eligible_open_suggestions(
+                    user, scheduled_date or get_user_today(user)
+                ):
                     return []
                 for proposal, proposal_numbers in fallbacks:
                     try:
@@ -1801,6 +1817,8 @@ class RecommendationService:
             scheduled_date=scheduled_date,
             origin=origin,
         )
+        if not outfits:
+            raise ThreeStarFallbackBlockedError("No eligible outfit was found")
         return outfits[0]
 
 
@@ -1819,6 +1837,10 @@ class EmptyOutfitError(AIRecommendationError):
 
 
 class IneligibleOutfitError(AIRecommendationError):
+    pass
+
+
+class ThreeStarFallbackBlockedError(AIRecommendationError):
     pass
 
 
