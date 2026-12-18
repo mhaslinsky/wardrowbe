@@ -246,9 +246,8 @@ class TestNtfyServerValidation:
 
 class TestSharedOccasionVocabulary:
     @pytest.mark.parametrize("build", OCCASION_REQUESTS.values(), ids=OCCASION_REQUESTS.keys())
-    @pytest.mark.parametrize("occasion", ["smart-casual"])
-    def test_every_request_accepts_every_occasion(self, build, occasion):
-        assert build(occasion).occasion == occasion
+    def test_every_request_accepts_a_hyphenated_occasion(self, build):
+        assert build("smart-casual").occasion == "smart-casual"
 
     def test_request_builders_agree_with_occasion_vocabulary(self):
         assert OCCASIONS
@@ -748,10 +747,9 @@ class TestDefaultSecretKeyWithRealAuth:
     OIDC = {"oidc_issuer_url": "https://auth.example.com", "oidc_client_id": "test-client"}
     FORWARD_AUTH = {"forward_auth_secret": "p" * 32}
 
-    @pytest.mark.parametrize("debug", [True])
     @pytest.mark.parametrize("auth", [OIDC, FORWARD_AUTH])
-    def test_default_key_is_refused_when_a_real_auth_mode_is_configured(self, debug, auth):
-        settings = Settings(debug=debug, secret_key=DEFAULT_SECRET_KEY, **auth)
+    def test_default_key_is_refused_when_a_real_auth_mode_is_configured(self, auth):
+        settings = Settings(debug=True, secret_key=DEFAULT_SECRET_KEY, **auth)
         with pytest.raises(RuntimeError, match="SECRET_KEY"):
             settings.validate_security()
 
