@@ -1,11 +1,13 @@
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.family import FamilyRole
 from app.schemas.email import EmailAddress
+from app.schemas.outfit_record import OutfitPhotoResponse, WornItemResponse
 from app.schemas.text import SingleLineName
+from app.utils.scales import RATING_MAX, RATING_MIN
 
 
 class FamilyMember(BaseModel):
@@ -95,3 +97,41 @@ class UpdateMemberRoleRequest(BaseModel):
 
 class MessageResponse(BaseModel):
     message: str
+
+
+class FamilyRatingRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    rating: int = Field(ge=RATING_MIN, le=RATING_MAX)
+    comment: str | None = Field(None, max_length=500)
+
+
+class FamilyOutfitRatingResponse(BaseModel):
+    id: UUID
+    user_id: UUID
+    user_display_name: str
+    user_avatar_url: str | None = None
+    rating: int
+    comment: str | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class FamilyFeedEntry(BaseModel):
+    wear_id: UUID
+    outfit_id: UUID
+    local_date: date
+    name: str | None = None
+    occasion: str | None = None
+    items: list[WornItemResponse]
+    photos: list[OutfitPhotoResponse]
+    family_ratings: list[FamilyOutfitRatingResponse]
+    family_rating_average: float | None = None
+
+
+class FamilyFeedPage(BaseModel):
+    entries: list[FamilyFeedEntry]
+    total: int
+    page: int
+    page_size: int
+    has_more: bool
