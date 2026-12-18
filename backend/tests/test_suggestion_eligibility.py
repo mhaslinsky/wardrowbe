@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, time, timedelta
+from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
@@ -128,6 +129,72 @@ async def test_clearing_one_star_makes_the_outfit_eligible_again(db_session, tes
     assert items[1].id in {link.item_id for link in result.items}
 
 
+@pytest.mark.parametrize("rating", [1, 3])
+@pytest.mark.parametrize("fresh_eligible", [True, False])
+async def test_cached_outfit_respects_rating_bands(
+    db_session, test_user, items, rating, fresh_eligible
+):
+    cached_outfit = await previous_outfit(db_session, test_user, items, [1, 2, 3])
+    cached_outfit.rating = rating
+    await db_session.commit()
+    await db_session.refresh(test_user, ["preferences"])
+    service = RecommendationService(db_session)
+    number_map = {number: item.id for number, item in items.items()}
+    cached = {
+        "items": [1, 2, 3],
+        "headline": "Cached outfit",
+        "_number_map": {str(number): str(item_id) for number, item_id in number_map.items()},
+    }
+    fresh = {"outfits": [{"items": [6 if fresh_eligible else 1, 2, 3], "headline": "Fresh outfit"}]}
+    with (
+        generation_fakes(service, fresh, number_map, cached=cached) as (ai, pop, _),
+        patch("app.services.recommendation_service.cached_suggestion_fits", return_value=True),
+    ):
+        if rating == 1 and not fresh_eligible:
+            with pytest.raises(AIRecommendationError):
+                await service.generate_recommendations(
+                    test_user, "casual", weather_override=weather()
+                )
+        else:
+            (result,) = await service.generate_recommendations(
+                test_user, "casual", weather_override=weather()
+            )
+            assert items[6 if fresh_eligible else 1].id in {link.item_id for link in result.items}
+            assert result.reasoning == ("Fresh outfit" if fresh_eligible else "Cached outfit")
+        assert pop.await_count == 2
+        ai.generate_text.assert_awaited_once()
+
+
+async def test_top_up_does_not_save_three_stars_beside_an_open_unrated_option(
+    client, db_session, test_user, auth_headers, forecast, http_ai
+):
+    today = get_user_today(test_user)
+    user_id = test_user.id
+    forecast(RecommendationService(db_session), today)
+    pieces = list(
+        await db_session.scalars(select(ClothingItem).where(ClothingItem.user_id == test_user.id))
+    )
+    fallback = await suggest(db_session, test_user, pieces, today - timedelta(days=1))
+    (await db_session.get(Outfit, fallback.outfit_id)).rating = 3
+    preferred = await suggest(db_session, test_user, pieces[:1], today)
+    preferred_outfit = await db_session.get(Outfit, preferred.outfit_id)
+    preferred_outfit.scheduled_for = today
+    preferred_outfit.source = OutfitSource.on_demand
+    await db_session.commit()
+    response = await client.post(
+        "/api/v1/outfits/suggest-options",
+        json={"date": today.isoformat(), "occasion": "casual"},
+        headers=auth_headers,
+    )
+    assert response.status_code == 200, response.text
+    saved = await db_session.scalars(
+        select(OutfitSuggestion.outfit_id).where(
+            OutfitSuggestion.user_id == user_id, OutfitSuggestion.suggested_for == today
+        )
+    )
+    assert saved.all() == [preferred.outfit_id]
+
+
 async def test_suggest_options_rejects_an_all_banned_reply(
     client, db_session, test_user, auth_headers, forecast, http_ai
 ):
@@ -150,7 +217,7 @@ async def test_suggest_options_rejects_an_all_banned_reply(
     )
 
     assert response.status_code == 503, response.text
-    assert response.json()["detail"] == "AI did not select any valid items"
+    assert response.json()["detail"] == "No eligible outfit was found"
     assert (
         await db_session.scalar(select(func.count()).where(OutfitSuggestion.user_id == user_id))
         == 1

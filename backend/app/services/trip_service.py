@@ -428,6 +428,7 @@ class TripService:
                         count=1,
                         scheduled_date=day,
                         origin=None,
+                        check_eligibility=True,
                     )
                     outfit = generated[0]
                     types = {

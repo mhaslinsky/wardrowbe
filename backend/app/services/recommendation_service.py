@@ -417,6 +417,7 @@ class RecommendationService:
                 include_items=include_items,
                 count=target_count - open_count,
                 origin="on_demand",
+                allow_three_star_fallback=open_count == 0,
             )
             await self.db.flush()
             outfits = await self._day_suggestions(user.id, day)
@@ -1168,6 +1169,7 @@ class RecommendationService:
         *,
         origin: SuggestionOrigin | None,
         allow_three_stars: bool = False,
+        check_eligibility: bool = False,
     ) -> Outfit:
         selected_numbers = outfit_data.get("items", [])
         valid_ids = []
@@ -1272,12 +1274,13 @@ class RecommendationService:
             )
         outfit_id = uuid4()
         suggestion_service = SuggestionService(self.db)
+        check_eligibility = check_eligibility or origin in ("on_demand", "scheduled")
         identity_key = (
             await suggestion_service.identity_key(user, proposed_items, outfit_id)
-            if origin is not None
+            if origin is not None or check_eligibility
             else None
         )
-        if origin in ("on_demand", "scheduled"):
+        if check_eligibility:
             resolved = await suggestion_service.find_keyed_outfit(user.id, identity_key)
             if resolved is not None:
                 if resolved.never_at is not None or resolved.rating in (1, 2):
@@ -1361,6 +1364,8 @@ class RecommendationService:
         considering_anchor_id: UUID | None = None,
         *,
         origin: SuggestionOrigin | None = "on_demand",
+        check_eligibility: bool = False,
+        allow_three_star_fallback: bool = True,
     ) -> list[Outfit]:
         preferences = user.preferences
         include_underwear = suggests_underwear(preferences)
@@ -1389,8 +1394,7 @@ class RecommendationService:
         use_cache = (
             anchor is None and not exclude_items and not single_outfit and not self._defer_commit
         )
-        # Scheduled generation needs alternatives even when it will send just one outfit.
-        if origin == "scheduled":
+        if origin == "scheduled" or check_eligibility:
             single_outfit = False
 
         # Auto-exclude today's rejected items for this occasion
@@ -1513,8 +1517,10 @@ class RecommendationService:
             considering_anchor_id=considering_anchor_id,
             include_underwear=include_underwear,
             origin=origin,
+            check_eligibility=check_eligibility,
         )
         fallbacks: list[tuple[dict, dict[int, UUID]]] = []
+        rejected_ineligible = False
         # Check cache for pre-generated suggestions (used when count is 1)
         if use_cache and count == 1:
             candidate_ids = {item.id for item in candidates}
@@ -1557,6 +1563,7 @@ class RecommendationService:
                     fallbacks.append((cached, number_map))
                     continue
                 except IneligibleOutfitError:
+                    rejected_ineligible = True
                     continue
                 except EmptyOutfitError:
                     logger.info("Cached suggestion has nothing left to wear, skipping")
@@ -1707,6 +1714,7 @@ class RecommendationService:
                     fallbacks.append((od, number_map))
                     continue
                 except IneligibleOutfitError:
+                    rejected_ineligible = True
                     continue
                 except EmptyOutfitError:
                     if single_outfit:
@@ -1714,19 +1722,26 @@ class RecommendationService:
                     logger.warning("AI outfit option has nothing left to wear, skipping")
                     continue
                 outfits.append(outfit)
-            if not outfits:
+            if not outfits and fallbacks:
+                if not allow_three_star_fallback:
+                    return []
                 for proposal, proposal_numbers in fallbacks:
                     try:
                         outfit = await materialize(
                             proposal, number_map=proposal_numbers, allow_three_stars=True
                         )
                     except IneligibleOutfitError:
+                        rejected_ineligible = True
                         continue
                     outfits.append(outfit)
                     if len(outfits) == count:
                         break
             if not outfits:
-                raise AIRecommendationError("AI did not select any valid items")
+                raise AIRecommendationError(
+                    "No eligible outfit was found"
+                    if rejected_ineligible
+                    else "AI did not select any valid items"
+                )
             outfits.sort(key=outfit_has_dressiness_clash)
 
             # Cache remaining outfits for "Try Another"

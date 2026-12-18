@@ -150,7 +150,6 @@ class SuggestionService:
         return select(OutfitSuggestion).where(
             OutfitSuggestion.user_id == user.id,
             OutfitSuggestion.suggested_for == day,
-            OutfitSuggestion.suggested_for >= get_user_today(user),
             OutfitSuggestion.status.in_(OPEN_STATUSES),
         )
 
