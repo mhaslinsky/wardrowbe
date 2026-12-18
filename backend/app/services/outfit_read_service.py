@@ -53,9 +53,8 @@ def replacement_record():
             ItemHistory.outfit_wear_id == OutfitWear.id,
             legacy.user_id == OutfitWear.user_id,
             legacy.replaces_outfit_id.is_not(None),
-            (legacy.replaces_outfit_id != Outfit.id) | OutfitWear.worn_with_modifications,
+            OutfitWear.worn_with_modifications,
         )
-        .correlate(Outfit, OutfitWear)
         .exists()
     )
     swapped_suggestion = (

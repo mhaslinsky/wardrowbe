@@ -239,9 +239,11 @@ async def test_replacements_include_wore_instead_on_existing_outfit(
     assert [row["id"] for row in replacements["outfits"]] == [str(target.outfit_id)]
 
 
-@pytest.mark.parametrize("rewear", [True, False], ids=["rewear", "earlier-suggestion"])
+@pytest.mark.parametrize(
+    "scenario", ["rewear", "earlier-suggestion", "repeat-row", "modified-repeat-row"]
+)
 async def test_replacements_exclude_unmodified_legacy_copies(
-    client, db_session, test_user, auth_headers, rewear
+    client, db_session, test_user, auth_headers, scenario
 ):
     items = await wardrobe(db_session, test_user.id, "t-shirt", "jeans")
     pieces = list(items.values())
@@ -251,16 +253,26 @@ async def test_replacements_exclude_unmodified_legacy_copies(
     outfit = await db_session.get(Outfit, suggestion.outfit_id)
     outfit.scheduled_for = earlier
     await db_session.commit()
-    if rewear:
+    if scenario == "rewear":
         await wore(client, auth_headers, outfit.id, earlier, pieces)
-    await wore(client, auth_headers, outfit.id, today, pieces)
+    wear_source = outfit
+    if scenario in {"repeat-row", "modified-repeat-row"}:
+        wear_source = await source(db_session, test_user, [item.id for item in pieces], day=earlier)
+        repeat = await suggest(db_session, test_user, pieces, earlier)
+        assert repeat.outfit_id == outfit.id != wear_source.id
+        assert wear_source.identity_key is None
+    modified = scenario == "modified-repeat-row"
+    if modified:
+        socks = await wardrobe(db_session, test_user.id, "socks")
+        pieces.append(socks["socks"])
+    await wore(client, auth_headers, wear_source.id, today, pieces)
 
     body = await record(client, auth_headers, outfit.id)
-    assert len(body["wears"]) == (2 if rewear else 1)
-    assert body["is_replacement"] is False
-    assert (await list_records(client, auth_headers, view="all", is_replacement="true"))[
-        "outfits"
-    ] == []
+    assert len(body["wears"]) == (2 if scenario == "rewear" else 1)
+    assert body["wears"][0]["worn_with_modifications"] is modified
+    assert body["is_replacement"] is modified
+    replacements = await list_records(client, auth_headers, view="all", is_replacement="true")
+    assert [row["id"] for row in replacements["outfits"]] == ([str(outfit.id)] if modified else [])
 
 
 @pytest.mark.parametrize(
