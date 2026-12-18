@@ -16,17 +16,17 @@ import { OutfitCard } from '@/components/outfits/outfit-card';
 import { OutfitCalendar } from '@/components/outfit-calendar';
 import { BulkActionToolbar, BulkSelection } from '@/components/bulk-action-toolbar';
 import {
+  fetchOutfitRecordPage,
   useBulkDeleteOutfits,
   useCalendarOutfits,
-  useInfiniteOutfits,
-  type BulkOutfitOperationParams,
+  useInfiniteOutfitRecords,
   type Outfit,
-  type OutfitFilters,
+  type OutfitRecordFilters,
 } from '@/lib/hooks/use-outfits';
-import { cn, formatDateKey, formatShortDate, parseDateString } from '@/lib/utils';
+import { chunkArray, cn, formatDateKey, formatShortDate, parseDateString } from '@/lib/utils';
 import { useOccasionsMatching } from '@/lib/hooks/use-translated-constants';
 import { useUserToday } from '@/lib/hooks/use-user';
-import { GRID_PAGE_SIZE } from '@/lib/pagination';
+import { GRID_PAGE_SIZE, MAX_PAGE_SIZE } from '@/lib/pagination';
 
 interface MonthRef {
   year: number;
@@ -70,6 +70,7 @@ function outfitsByDate(outfits: Outfit[]): Map<string, Outfit[]> {
 
 type FilterChip =
   | 'all'
+  | 'to-rate'
   | 'my-looks'
   | 'worn'
   | 'pairings'
@@ -80,6 +81,7 @@ type ViewMode = 'list' | 'calendar';
 
 const CHIP_ORDER: FilterChip[] = [
   'all',
+  'to-rate',
   'my-looks',
   'worn',
   'pairings',
@@ -89,6 +91,7 @@ const CHIP_ORDER: FilterChip[] = [
 
 const CHIP_KEYS: Record<FilterChip, string> = {
   all: 'filters.all',
+  'to-rate': 'filters.toRate',
   'my-looks': 'filters.lookbook',
   worn: 'filters.worn',
   pairings: 'filters.pairings',
@@ -98,6 +101,7 @@ const CHIP_KEYS: Record<FilterChip, string> = {
 
 const EMPTY_KEYS: Record<FilterChip, string> = {
   all: 'empty.all',
+  'to-rate': 'empty.toRate',
   'my-looks': 'empty.myLooks',
   worn: 'empty.worn',
   pairings: 'empty.pairings',
@@ -105,32 +109,38 @@ const EMPTY_KEYS: Record<FilterChip, string> = {
   ai: 'empty.ai',
 };
 
-function chipToFilters(chip: FilterChip, search: string, occasions: string[]): OutfitFilters {
-  const filters: OutfitFilters = {};
-  if (search) filters.search = search;
-  if (search && occasions.length > 0) filters.occasions = occasions;
+function chipToFilters(chip: FilterChip, search: string, occasions: string[]): OutfitRecordFilters {
   switch (chip) {
     case 'my-looks':
-      filters.is_lookbook = true;
-      return filters;
+      return { view: 'all', is_lookbook: true, search, occasions };
     case 'worn':
-      filters.is_lookbook = false;
-      filters.worn = true;
-      return filters;
+      return { view: 'all', worn: true };
     case 'pairings':
-      filters.has_source_item = true;
-      return filters;
+      return { view: 'all', has_source_item: true };
     case 'replacements':
-      filters.is_replacement = true;
-      return filters;
+      return { view: 'all', is_replacement: true };
     case 'ai':
-      filters.source = 'scheduled,on_demand';
-      return filters;
+      return { view: 'all', source: 'scheduled,on_demand' };
+    case 'to-rate':
+      return { view: 'to-rate' };
     case 'all':
-    default:
-      filters.group = true;
-      return filters;
+      return { view: 'collection' };
   }
+}
+
+async function matchingOutfitIds(
+  filters: OutfitRecordFilters,
+  total: number,
+  excludedIds: ReadonlySet<string>,
+) {
+  const ids = new Set<string>();
+  for (let page = 1; page <= Math.ceil(total / MAX_PAGE_SIZE); page++) {
+    const result = await fetchOutfitRecordPage(filters, page, MAX_PAGE_SIZE);
+    if (result.total !== total) throw new Error('Outfit selection changed');
+    for (const outfit of result.outfits) ids.add(outfit.id);
+  }
+  if (ids.size !== total) throw new Error('Outfit selection changed');
+  return Array.from(ids).filter((id) => !excludedIds.has(id));
 }
 
 function OutfitsPageContent() {
@@ -143,9 +153,10 @@ function OutfitsPageContent() {
   const rawFilter: FilterChip = CHIP_ORDER.includes(requestedFilter) ? requestedFilter : 'all';
   const urlView: ViewMode = searchParams.get('view') === 'calendar' ? 'calendar' : 'list';
   const urlFilter: FilterChip =
-    urlView === 'calendar' && rawFilter === 'my-looks' ? 'all' : rawFilter;
+    urlView === 'calendar' && (rawFilter === 'my-looks' || rawFilter === 'to-rate') ? 'all' : rawFilter;
   const chip: FilterChip = urlFilter;
   const view: ViewMode = urlView;
+  const canSelect = view === 'list' && chip !== 'all';
   const urlMonth = parseMonthParam(searchParams.get('month'));
 
   const [readyToWear, setReadyToWear] = useState(false);
@@ -162,6 +173,7 @@ function OutfitsPageContent() {
   }, [pickedMonth, todayKey]);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [selectMode, setSelectMode] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [selection, setSelection] = useState<BulkSelection>({
     mode: 'none',
     selectedIds: new Set(),
@@ -185,7 +197,7 @@ function OutfitsPageContent() {
     [chip, debouncedSearch, occasionsMatching, readyToWear],
   );
 
-  const listQuery = useInfiniteOutfits(filters, GRID_PAGE_SIZE);
+  const listQuery = useInfiniteOutfitRecords(filters, GRID_PAGE_SIZE, view === 'list');
   const bulkDeleteOutfits = useBulkDeleteOutfits();
 
   // Clear selection when filters change, but not when another page loads, so that a selection
@@ -195,15 +207,16 @@ function OutfitsPageContent() {
   }, [chip, debouncedSearch, readyToWear]);
 
   useEffect(() => {
-    if (view === 'calendar' || filters.group) {
+    if (!canSelect) {
       setSelectMode(false);
     }
-  }, [view, filters.group]);
+  }, [canSelect]);
 
   const calendarQuery = useCalendarOutfits(
     monthRef.year,
     monthRef.month,
-    view === 'calendar' ? filters : {},
+    filters.worn ? { worn: true } : {},
+    view === 'calendar',
   );
 
   const updateQuery = useCallback(
@@ -263,7 +276,7 @@ function OutfitsPageContent() {
     const params = new URLSearchParams(searchParams.toString());
     if (next === 'calendar') {
       params.set('view', 'calendar');
-      if (params.get('filter') === 'my-looks') {
+      if (chip === 'my-looks' || chip === 'to-rate') {
         params.delete('filter');
       }
     } else {
@@ -306,7 +319,7 @@ function OutfitsPageContent() {
   const calendarError = calendarQuery.isError;
 
   const handleToggleSelectMode = () => {
-    if (filters.group) return;
+    if (!canSelect) return;
     setSelectMode((prev) => {
       if (prev) {
         setSelection({ mode: 'none', selectedIds: new Set(), excludedIds: new Set() });
@@ -316,7 +329,7 @@ function OutfitsPageContent() {
   };
 
   const handleSelect = (id: string, checked: boolean) => {
-    if (filters.group) return;
+    if (!canSelect) return;
     setSelection((prev) => {
       if (prev.mode === 'all') {
         const next = new Set(prev.excludedIds);
@@ -338,7 +351,7 @@ function OutfitsPageContent() {
   };
 
   const handleSelectPage = () => {
-    if (filters.group) return;
+    if (!canSelect) return;
     setSelection((prev) => {
       const pageFullySelected =
         (prev.mode === 'all' && prev.excludedIds.size === 0) ||
@@ -351,7 +364,7 @@ function OutfitsPageContent() {
   };
 
   const handleSelectAllMatching = () => {
-    if (filters.group) return;
+    if (!canSelect) return;
     setSelection({ mode: 'all', selectedIds: new Set(), excludedIds: new Set() });
   };
 
@@ -359,30 +372,30 @@ function OutfitsPageContent() {
     setSelection({ mode: 'none', selectedIds: new Set(), excludedIds: new Set() });
   };
 
-  const getBulkParams = (): BulkOutfitOperationParams => {
-    if (selection.mode === 'all') {
-      return {
-        select_all: true,
-        excluded_ids: Array.from(selection.excludedIds),
-        filters,
-      };
-    }
-    return { outfit_ids: Array.from(selection.selectedIds) };
-  };
-
   const handleBulkDelete = async () => {
-    if (filters.group) return;
-    const params = getBulkParams();
+    if (!canSelect || deleting) return;
+    setDeleting(true);
+    let deleted = 0;
+    let failed = 0;
     try {
-      const result = await bulkDeleteOutfits.mutateAsync(params);
-      toast.success(t('bulkActions.deleteSuccess', { count: result.deleted }));
-      if (result.failed > 0) {
-        toast.error(t('bulkActions.deletePartialFailed', { count: result.failed }));
+      // The legacy bulk route's filters can match outfits outside the record list.
+      const ids = selection.mode === 'all'
+        ? await matchingOutfitIds(filters, total, selection.excludedIds)
+        : Array.from(selection.selectedIds);
+      for (const outfitIds of chunkArray(ids, MAX_PAGE_SIZE)) {
+        const result = await bulkDeleteOutfits.mutateAsync({ outfit_ids: outfitIds });
+        deleted += result.deleted;
+        failed += result.failed;
       }
       handleClearSelection();
     } catch {
+      if (deleted > 0) handleClearSelection();
       toast.error(t('bulkActions.deleteError'));
+    } finally {
+      setDeleting(false);
     }
+    if (deleted > 0) toast.success(t('bulkActions.deleteSuccess', { count: deleted }));
+    if (failed > 0) toast.error(t('bulkActions.deletePartialFailed', { count: failed }));
   };
 
   return (
@@ -427,10 +440,11 @@ function OutfitsPageContent() {
               {t('viewCalendar')}
             </button>
           </div>
-          {view === 'list' && !filters.group && (
+          {canSelect && (
             <Button
               variant={selectMode ? 'secondary' : 'outline'}
               onClick={handleToggleSelectMode}
+              disabled={deleting}
             >
               <CheckSquare className="h-4 w-4 mr-2" />
               {selectMode ? tc('cancel') : t('bulkActions.select')}
@@ -456,19 +470,20 @@ function OutfitsPageContent() {
           >
             {t('filters.readyToWear')}
           </button>
-          {CHIP_ORDER.map((c) => (
+          {CHIP_ORDER.map((filterChip) => (
             <button
-              key={c}
+              key={filterChip}
               type="button"
-              onClick={() => handleChipClick(c)}
+              onClick={() => handleChipClick(filterChip)}
+              aria-pressed={chip === filterChip}
               className={cn(
                 'inline-flex items-center rounded-full border-2 px-4 py-1.5 text-sm font-medium transition-all',
-                chip === c
+                chip === filterChip
                   ? 'border-primary bg-primary/10 text-primary'
                   : 'border-muted bg-background hover:border-muted-foreground/50',
               )}
             >
-              {t(CHIP_KEYS[c])}
+              {t(CHIP_KEYS[filterChip])}
             </button>
           ))}
         </div>
@@ -525,8 +540,13 @@ function OutfitsPageContent() {
                   return (
                     <OutfitCard
                       key={outfit.id}
-                      outfit={outfit}
-                      selectMode={selectMode && !filters.group}
+                      outfit={{
+                        ...outfit,
+                        items: outfit.pieces,
+                        wear_count: outfit.wears.length,
+                      }}
+                      selectMode={selectMode && canSelect}
+                      showRating
                       selected={isSelected}
                       onSelect={handleSelect}
                     />
@@ -612,7 +632,7 @@ function OutfitsPageContent() {
                 )}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {(selectedDate ? selectedDayOutfits : calendarOutfits).map((outfit) => (
-                    <OutfitCard key={outfit.id} outfit={outfit} />
+                    <OutfitCard key={outfit.id} outfit={outfit} showRating />
                   ))}
                 </div>
               </>
@@ -621,7 +641,7 @@ function OutfitsPageContent() {
         </div>
       )}
 
-      {selectMode && !filters.group && (
+      {selectMode && canSelect && (
         <BulkActionToolbar
           selection={selection}
           totalItems={total}
@@ -630,7 +650,7 @@ function OutfitsPageContent() {
           onSelectAllMatching={handleSelectAllMatching}
           onClear={handleClearSelection}
           onDelete={handleBulkDelete}
-          isDeleting={bulkDeleteOutfits.isPending}
+          isDeleting={deleting}
           variant="outfits"
         />
       )}

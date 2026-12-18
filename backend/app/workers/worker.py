@@ -9,8 +9,12 @@ from app.config import get_settings
 from app.database import engine
 from app.logging_config import configure_logging
 from app.models.item import ClothingItem, ItemStatus
+from app.models.outfit_record import OutfitSuggestion
+from app.models.user import User
 from app.services.ai_service import AIService
 from app.services.ai_telemetry_service import drain_recordings
+from app.services.suggestion_service import OPEN_STATUSES
+from app.utils.timezone import resolve_timezone
 from app.workers.db import close_db, get_db_session, init_db
 from app.workers.notifications import (
     check_scheduled_notifications,
@@ -127,6 +131,27 @@ async def startup(ctx: dict) -> None:
     await recover_stale_processing_items(ctx)
 
 
+async def expire_old_suggestions(ctx: dict) -> None:
+    now = datetime.now(UTC)
+    async with get_db_session(ctx) as db:
+        timezones = (await db.scalars(select(User.timezone).distinct())).all()
+        expired = 0
+        for timezone in timezones:
+            local_today = now.astimezone(resolve_timezone(timezone)).date()
+            result = await db.execute(
+                update(OutfitSuggestion)
+                .where(
+                    OutfitSuggestion.user_id.in_(select(User.id).where(User.timezone == timezone)),
+                    OutfitSuggestion.status.in_(OPEN_STATUSES),
+                    OutfitSuggestion.suggested_for < local_today,
+                )
+                .values(status="expired", updated_at=now)
+            )
+            expired += result.rowcount
+        await db.commit()
+        logger.info("Expired %d old suggestions", expired)
+
+
 async def shutdown(ctx: dict) -> None:
     logger.info("Worker shutting down...")
     await drain_recordings()
@@ -150,6 +175,7 @@ class WorkerSettings:
         cron(check_wash_reminders, minute=15, hour={0, 6, 12, 18}),
         cron(update_learning_profiles, minute=30, hour=None),
         cron(recover_stale_processing_items, minute={0, 15, 30, 45}),
+        cron(expire_old_suggestions, hour=0, minute=15),
     ]
 
     on_startup = startup

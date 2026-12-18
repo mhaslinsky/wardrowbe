@@ -65,17 +65,17 @@ Rewrite PRs merge to `deploy/home`; CT107 is not redeployed from the first secti
   Stores each inspiration image path explicitly instead of deriving it from the outfit ID. Each inspiration import keeps its own inspiration_imports row (keyed by its original ID, with payload and image path); the list and image routes in api/inspiration.py read it, so an import stays findable after its outfit merges.
 - [ ] 3.19 Move selfie confirm and considering previews (considering.py) onto the outfit and wear APIs
   Selfie confirm and considering previews call studio create_from_scratch, so this follows 3.17.
-- [ ] 3.20 Move notifications and the family feed onto the outfit and suggestion APIs, with notification retry and undo by suggestion and wear IDs
+- [x] 3.20 Move notifications and the family feed onto the outfit and suggestion APIs, with notification retry and undo by suggestion and wear IDs (#197, 1249b53)
   Retry and undo use notifications.suggestion_id.
 - [ ] 3.21 Analytics and the AI call query service read ratings, wears and suggestion statuses from the new tables
 - [x] 3.22 An item's wear history and its list of outfits (items.py and the 1.7 route) read wears and outfits
-- [ ] 3.23 Trips plan days as suggestions on outfits, and deleting a trip never deletes a worn, rated or saved outfit
+- [x] 3.23 Trips plan days as suggestions on outfits, and deleting a trip never deletes a worn, rated or saved outfit (#202, 72b34e5)
   Covers trip_service.py, including TripService.delete, which today deletes every unworn outfit on the trip.
 - [ ] 3.24 Outfit page shows pieces, wears, photos, notes, rating, suggested dates and similar outfits, with Rate on the page
 - [ ] 3.25 Rate control on every outfit card
-- [ ] 3.26 Outfits list defaults to worn, rated or saved outfits, with a "To rate" filter
-- [ ] 3.27 Day view shows the selected date's open suggestions and uses "Not today", "Never", "I wore this" and swap on the new APIs
-- [ ] 3.28 History reads wears, undoes them and rates outfits on the new APIs
+- [x] 3.26 Outfits list defaults to worn, rated or saved outfits, with a "To rate" filter (#196, 949f2e0)
+- [x] 3.27 Day view shows the selected date's open suggestions and uses "Not today", "Never", "I wore this" and swap on the new APIs (#193, 73965aa)
+- [x] 3.28 History reads wears, undoes them and rates outfits on the new APIs (#200, c86d512)
 - [ ] 3.29 Suggest page uses "Not today", "Never", save and "I wore this" on the new APIs
 - [ ] 3.30 Outfit delete rules on both delete endpoints
   Covers DELETE /outfits/{id} (outfits.py:976) and POST /outfits/bulk/delete (outfits.py:783-872): refused for an outfit with a wear; otherwise removes its suggestions and photos and deletes their files in code, never through the ORM selfie hook on a row still in use.
@@ -85,7 +85,7 @@ Rewrite PRs merge to `deploy/home`; CT107 is not redeployed from the first secti
   Ends WAR-47's interim dual write: log_worn writes only the outfit_wears row and its item rows, the day guard reads outfit_wears alone, and item_history.outfit_id points at the keyed outfit. Must land before 4.10, because 4.7 makes identity_key required and unique and an unkeyed worn copy would then fail on insert.
 - [ ] 3.33 Undo reopens the original suggestion of a swap that landed on another suggestion's pieces
   Found by the 3.7 review: when a counting swap ends on another open suggestion's exact pieces, the wear links only that suggestion, so undo cannot reach the swapped original. Record the swap source so undo can reopen it under 3.7's linked-original rule.
-- [ ] 3.34 The family feed lists dated wears, and family ratings attach to the outfit (newest per person)
+- [x] 3.34 The family feed lists dated wears, and family ratings attach to the outfit (newest per person) (#198, 9d386b6)
   Split from 3.20 before review (size): 3.20 keeps notifications; this task carries the backend family feed and outfit-level family ratings.
 - [ ] 3.35 The family page reads the wear feed and rates outfits through the new family routes
   The frontend family page and rating form move off GET /outfits?family_member_id= and /outfits/{id}/family-rating onto the 3.34 routes, before the old outfit code paths are removed.

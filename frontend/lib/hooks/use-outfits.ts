@@ -29,13 +29,32 @@ export type Outfit = BaseOutfit & {
   hidden_member_ids?: string[];
 };
 
-export interface OutfitListResponse {
-  outfits: Outfit[];
+export interface OutfitListResponse<Entry = Outfit> {
+  outfits: Entry[];
   total: number;
   page: number;
   page_size: number;
   has_more: boolean;
 }
+
+export type OutfitRecordFilters = Pick<
+  OutfitFilters,
+  'worn' | 'is_lookbook' | 'has_source_item' | 'is_replacement' | 'source' |
+  'ready_to_wear' | 'search' | 'occasions'
+> & { view: 'collection' | 'to-rate' | 'all' };
+
+type OutfitRecord = Pick<
+  Outfit,
+  'id' | 'name' | 'occasion' | 'scheduled_for' | 'reasoning' | 'highlights' |
+  'card_image_url' | 'unowned_item_ids'
+> & {
+  source: Outfit['source'] | 'inspiration';
+  is_replacement: boolean;
+  pieces: Outfit['items'];
+  rating: number | null;
+  feedback: Pick<NonNullable<Outfit['feedback']>, 'worn_at' | 'rating' | 'comment'> | null;
+  wears: { local_date: string }[];
+};
 
 export interface OutfitFilters {
   worn?: boolean;
@@ -143,6 +162,25 @@ export function useInfiniteOutfits(filters: OutfitFilters = {}, pageSize = DEFAU
     initialPageParam: 1,
     getNextPageParam: (lastPage) => (lastPage.has_more ? lastPage.page + 1 : undefined),
     enabled: status !== 'loading',
+  });
+}
+
+export function fetchOutfitRecordPage(filters: OutfitRecordFilters, page: number, pageSize: number) {
+  return api.get<OutfitListResponse<OutfitRecord>>('/outfit-records', {
+    params: { ...outfitListParams(filters, page, pageSize), view: filters.view },
+  });
+}
+
+export function useInfiniteOutfitRecords(filters: OutfitRecordFilters, pageSize: number, enabled: boolean) {
+  const { status } = useSession();
+  useSetTokenIfAvailable();
+
+  return useInfiniteQuery({
+    queryKey: queryKeys.outfits.records(filters, pageSize),
+    queryFn: ({ pageParam }) => fetchOutfitRecordPage(filters, pageParam, pageSize),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage) => lastPage.has_more ? lastPage.page + 1 : undefined,
+    enabled: enabled && status !== 'loading',
   });
 }
 
@@ -280,7 +318,7 @@ export function useBulkDeleteOutfits() {
   });
 }
 
-export function useCalendarOutfits(year: number, month: number, filters: OutfitFilters = {}) {
+export function useCalendarOutfits(year: number, month: number, filters: OutfitFilters = {}, enabled = true) {
   const { status } = useSession();
   useSetTokenIfAvailable();
 
@@ -301,7 +339,7 @@ export function useCalendarOutfits(year: number, month: number, filters: OutfitF
   return useQuery({
     queryKey: queryKeys.calendarOutfits.month(year, month, filters),
     queryFn: () => api.get<OutfitListResponse>('/outfits', { params }),
-    enabled: status !== 'loading',
+    enabled: enabled && status !== 'loading',
   });
 }
 

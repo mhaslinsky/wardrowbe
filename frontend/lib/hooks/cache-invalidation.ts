@@ -25,6 +25,7 @@ export function invalidateEveryItemWearCache(queryClient: QueryClient) {
 // a rotate writes new file names.
 export function invalidateItemPhotoViews(queryClient: QueryClient) {
   queryClient.invalidateQueries({ queryKey: queryKeys.outfits.all });
+  queryClient.invalidateQueries({ queryKey: queryKeys.outfitWearHistory });
   queryClient.invalidateQueries({ queryKey: queryKeys.everyOutfit });
   queryClient.invalidateQueries({ queryKey: queryKeys.calendarOutfits.all });
   queryClient.invalidateQueries({ queryKey: queryKeys.pendingOutfits.all });
@@ -42,6 +43,8 @@ export function invalidatePrimaryImageQueries(queryClient: QueryClient, itemId: 
 
 export function invalidateOutfitCaches(queryClient: QueryClient, outfitId?: string) {
   queryClient.invalidateQueries({ queryKey: queryKeys.outfits.all });
+  const historyRefresh = queryClient.invalidateQueries({ queryKey: queryKeys.outfitWearHistory });
+  queryClient.invalidateQueries({ queryKey: queryKeys.daySuggestions.all });
   if (outfitId !== undefined) {
     queryClient.invalidateQueries({ queryKey: queryKeys.outfit(outfitId) });
   }
@@ -49,4 +52,5 @@ export function invalidateOutfitCaches(queryClient: QueryClient, outfitId?: stri
   queryClient.invalidateQueries({ queryKey: queryKeys.pendingOutfits.all });
   queryClient.invalidateQueries({ queryKey: queryKeys.analytics.all });
   queryClient.invalidateQueries({ queryKey: queryKeys.pairings.all });
+  return historyRefresh;
 }

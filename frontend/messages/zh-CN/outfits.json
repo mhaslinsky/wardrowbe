@@ -46,7 +46,11 @@
     "woreInsteadFallback": "{occasion}(改穿)",
     "worn": "已穿着",
     "inTheWash": "待洗",
-    "piecesInWash": "{count}件待洗"
+    "piecesInWash": "{count}件待洗",
+    "rate": "评分",
+    "changeRating": "更改评分",
+    "clearRating": "清除评分",
+    "ratingError": "无法保存评分"
   },
   "cloneToLookbook": {
     "defaultName": "{occasion} · {date}",
@@ -106,6 +110,7 @@
     }
   },
   "empty": {
+    "toRate": "暂无待评分的推荐。",
     "ai": "还没有 AI 建议。",
     "all": "还没有穿搭。创建您的第一个造型吧！",
     "myLooks": "还没有造型册模板。",
@@ -114,6 +119,7 @@
     "worn": "还没有穿着记录。"
   },
   "filters": {
+    "toRate": "待评分",
     "ai": "AI",
     "all": "全部",
     "lookbook": "造型册",
@@ -217,7 +223,8 @@
     "logged": "已记录",
     "alreadyLogged": "已记录：{name}",
     "failed": "保存失败",
-    "dismiss": "忽略",
+    "notToday": "今天不要",
+    "never": "不再推荐",
     "generateFailed": "无法获取选项",
     "undo": "撤销",
     "replace": "替换",

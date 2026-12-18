@@ -78,7 +78,9 @@ export default function InspirationPage() {
       {looks.data?.map((look) => (
         <article key={look.id} className="space-y-4 rounded-xl border bg-card p-4">
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <Link className="underline" href={`/dashboard/outfits/${look.id}`}>{t('open')}</Link>
+            {look.outfit_id !== null && (
+              <Link className="underline" href={`/dashboard/outfits/${look.outfit_id ?? look.id}`}>{t('open')}</Link>
+            )}
             <Button variant="outline" disabled={remove.isPending || create.isPending}
               onClick={() => {
                 if (create.isPending || remove.isPending) return;

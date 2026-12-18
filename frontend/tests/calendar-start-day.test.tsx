@@ -2,7 +2,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import HistoryPage from '@/app/dashboard/history/page'
 import OutfitsPage from '@/app/dashboard/outfits/page'
 import { useCalendarOutfits } from '@/lib/hooks/use-outfits'
 
@@ -22,7 +21,7 @@ vi.mock('@/lib/hooks/use-outfits', () => {
   return {
     useCalendarOutfits: vi.fn(() => empty),
     useOutfits: () => empty,
-    useInfiniteOutfits: () => ({
+    useInfiniteOutfitRecords: () => ({
       data: { pages: [empty.data], pageParams: [1] },
       isLoading: false,
       isError: false,
@@ -67,17 +66,6 @@ afterEach(() => {
 })
 
 describe("calendars start on the user's day", () => {
-  it('opens history on the profile month and selects the profile day', () => {
-    render(<HistoryPage />, { wrapper })
-
-    expect(useCalendarOutfits).toHaveBeenLastCalledWith(2026, 10, {})
-    const last = calendarProps[calendarProps.length - 1]
-    expect(last.year).toBe(2026)
-    expect(last.month).toBe(10)
-    expect(last.selectedDate?.getDate()).toBe(31)
-    expect(last.selectedDate?.getMonth()).toBe(9)
-  })
-
   it('opens the outfits calendar on the profile month', () => {
     render(<OutfitsPage />, { wrapper })
 

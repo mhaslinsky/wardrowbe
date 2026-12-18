@@ -6,7 +6,11 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from app.api.pagination import PaginationParams
 from app.database import DbSession
 from app.models.user import User
-from app.schemas.outfit_record import OutfitRecordListResponse, OutfitRecordResponse
+from app.schemas.outfit_record import (
+    OutfitRecordFilters,
+    OutfitRecordListResponse,
+    OutfitRecordResponse,
+)
 from app.services.outfit_read_service import OutfitReadService
 from app.utils.auth import get_current_user
 
@@ -18,9 +22,10 @@ async def list_outfit_records(
     db: DbSession,
     current_user: Annotated[User, Depends(get_current_user)],
     pagination: Annotated[PaginationParams, Depends()],
+    filters: Annotated[OutfitRecordFilters, Depends()],
 ) -> OutfitRecordListResponse:
     records, total = await OutfitReadService(db).get_page(
-        current_user.id, page=pagination.page, page_size=pagination.page_size
+        current_user.id, filters, page=pagination.page, page_size=pagination.page_size
     )
     return OutfitRecordListResponse(
         outfits=records,

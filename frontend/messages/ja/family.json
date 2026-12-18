@@ -11,7 +11,6 @@
     "title": "ファミリーコーデ"
   },
   "feed": {
-    "lookbook": "ルックブック",
     "noFamily": {
       "description": "ファミリーを作成または参加して、お互いのコーデを見て評価しましょう。",
       "setUpFamily": "ファミリーを設定",
@@ -24,7 +23,7 @@
       "title": "まだ他にメンバーがいません"
     },
     "noOutfits": {
-      "description": "{member}はまだコーデのおすすめを受け取っていません。しばらくしてからご確認ください。",
+      "description": "{member}さんはまだ着用したコーデを記録していません。後でもう一度確認してください。",
       "title": "コーデはまだありません"
     },
     "rateOutfit": "{member}のコーデを評価",
@@ -64,10 +63,8 @@
   },
   "ratings": {
     "addComment": "コメントを追加（任意）",
-    "ratingRemoved": "評価を削除しました",
     "ratingSubmitted": "評価を送信しました！",
     "ratingUpdated": "評価を更新しました！",
-    "removeError": "評価の削除に失敗しました",
     "selectRating": "評価を選択してください",
     "submitError": "評価の送信に失敗しました",
     "submitRating": "評価を送信",

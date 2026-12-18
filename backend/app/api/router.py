@@ -24,6 +24,7 @@ from app.api.split import router as split_router
 from app.api.suggestions import router as suggestions_router
 from app.api.trips import router as trips_router
 from app.api.users import router as users_router
+from app.api.wears import router as wears_router
 from app.api.weather import router as weather_router
 
 api_router = APIRouter()
@@ -44,6 +45,7 @@ api_router.include_router(families_router)
 api_router.include_router(weather_router)
 api_router.include_router(outfits_router)
 api_router.include_router(outfit_records_router)
+api_router.include_router(wears_router)
 api_router.include_router(suggestions_router)
 api_router.include_router(pairings_router)
 api_router.include_router(notifications_router, prefix="/notifications", tags=["notifications"])

@@ -1,11 +1,12 @@
-from datetime import date
+from datetime import UTC, date, datetime
 from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import select
 
-from app.models.outfit import Outfit, UserFeedback
+from app.models.outfit import Outfit, OutfitStatus, UserFeedback
+from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.models.trip import Trip
 from app.models.user import User
 from app.services.trip_service import TripService
@@ -27,6 +28,136 @@ async def seed_trip(db, user_id, count=4):
     db.add(trip)
     await db.commit()
     return trip.id, [outfit.id for outfit in outfits]
+
+
+async def seed_suggested_trip(db, user_id):
+    trip_id, (outfit_id, legacy_id) = await seed_trip(db, user_id, 2)
+    outfit = await db.get(Outfit, outfit_id)
+    outfit.identity_key = str(outfit_id)
+    trip = await db.get(Trip, trip_id)
+    suggestion = OutfitSuggestion(
+        user_id=user_id,
+        outfit_id=outfit_id,
+        origin="on_demand",
+        suggested_for=trip.start_date,
+    )
+    db.add(suggestion)
+    await db.flush()
+    trip.days = [
+        {
+            "date": trip.start_date.isoformat(),
+            "outfit_id": str(outfit_id),
+            "suggestion_id": str(suggestion.id),
+            "legacy_outfit_id": str(legacy_id),
+        }
+    ]
+    await db.commit()
+    return trip, outfit, legacy_id, suggestion
+
+
+async def test_trip_delete_keeps_logged_wear(db_session, test_user):
+    trip, outfit, _, suggestion = await seed_suggested_trip(db_session, test_user.id)
+    wear = OutfitWear(
+        user_id=test_user.id,
+        outfit_id=outfit.id,
+        local_date=trip.start_date,
+        suggestion_id=suggestion.id,
+    )
+    db_session.add(wear)
+    await db_session.commit()
+
+    assert await TripService(db_session).delete(test_user, trip.id)
+    assert await db_session.scalar(select(Outfit.id).where(Outfit.id == outfit.id)) == outfit.id
+    assert (
+        await db_session.scalar(
+            select(OutfitSuggestion.id).where(OutfitSuggestion.id == suggestion.id)
+        )
+        is None
+    )
+    await db_session.refresh(wear)
+    assert wear.outfit_id == outfit.id
+    assert wear.suggestion_id is None
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+async def test_trip_delete_keeps_rated_outfit(db_session, test_user, legacy):
+    if legacy:
+        trip_id, (outfit_id,) = await seed_trip(db_session, test_user.id, 1)
+        db_session.add(UserFeedback(outfit_id=outfit_id, rating=4))
+    else:
+        trip, outfit, _, _ = await seed_suggested_trip(db_session, test_user.id)
+        trip_id, outfit_id = trip.id, outfit.id
+        outfit.rating = 4
+    await db_session.commit()
+
+    assert await TripService(db_session).delete(test_user, trip_id)
+    rating = (
+        select(UserFeedback.rating).where(UserFeedback.outfit_id == outfit_id)
+        if legacy
+        else select(Outfit.rating).where(Outfit.id == outfit_id)
+    )
+    assert await db_session.scalar(rating) == 4
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+async def test_trip_delete_keeps_saved_outfit(db_session, test_user, legacy):
+    if legacy:
+        trip_id, (outfit_id,) = await seed_trip(db_session, test_user.id, 1)
+        outfit = await db_session.get(Outfit, outfit_id)
+        outfit.status = OutfitStatus.accepted
+    else:
+        trip, outfit, _, _ = await seed_suggested_trip(db_session, test_user.id)
+        trip_id, outfit_id = trip.id, outfit.id
+        outfit.saved_at = datetime.now(UTC)
+    await db_session.commit()
+
+    assert await TripService(db_session).delete(test_user, trip_id)
+    assert await db_session.scalar(select(Outfit.id).where(Outfit.id == outfit_id)) == outfit_id
+
+
+async def test_trip_delete_removes_trip_only_outfits(db_session, test_user):
+    trip, outfit, legacy_id, suggestion = await seed_suggested_trip(db_session, test_user.id)
+    outfit_ids = (outfit.id, legacy_id)
+
+    assert await TripService(db_session).delete(test_user, trip.id)
+    assert list(await db_session.scalars(select(Outfit.id).where(Outfit.id.in_(outfit_ids)))) == []
+    assert (
+        await db_session.scalar(
+            select(OutfitSuggestion.id).where(OutfitSuggestion.id == suggestion.id)
+        )
+        is None
+    )
+
+
+async def test_trip_delete_leaves_other_suggestion_on_same_outfit_and_date(db_session, test_user):
+    trip, outfit, legacy_id, _ = await seed_suggested_trip(db_session, test_user.id)
+    other = OutfitSuggestion(
+        user_id=test_user.id,
+        outfit_id=outfit.id,
+        origin="on_demand",
+        suggested_for=trip.start_date,
+    )
+    db_session.add(other)
+    await db_session.commit()
+
+    assert await TripService(db_session).delete(test_user, trip.id)
+    remaining = await db_session.scalars(
+        select(OutfitSuggestion.id).where(OutfitSuggestion.outfit_id == outfit.id)
+    )
+    assert list(remaining) == [other.id]
+    assert await db_session.scalar(select(Outfit.id).where(Outfit.id == outfit.id)) == outfit.id
+    assert await db_session.scalar(select(Outfit.id).where(Outfit.id == legacy_id)) is None
+
+
+async def test_trip_delete_keeps_outfit_referenced_by_another_trip(db_session, test_user):
+    trip, outfit, _, _ = await seed_suggested_trip(db_session, test_user.id)
+    other_id, _ = await seed_trip(db_session, test_user.id, 0)
+    other = await db_session.get(Trip, other_id)
+    other.days = [{"outfit_id": str(outfit.id)}]
+    await db_session.commit()
+
+    assert await TripService(db_session).delete(test_user, trip.id)
+    assert await db_session.scalar(select(Outfit.id).where(Outfit.id == outfit.id)) == outfit.id
 
 
 @pytest.mark.parametrize("count", [0, 4])
@@ -111,7 +242,11 @@ async def test_missing_and_foreign_links(client, db_session, test_user, auth_hea
     foreign_trip, foreign_ids = await seed_trip(db_session, other.id, 1)
     trip_id, _ = await seed_trip(db_session, test_user.id, 0)
     trip = await db_session.get(Trip, trip_id)
-    trip.days = [{"outfit_id": str(uuid4())}, {"outfit_id": str(foreign_ids[0])}]
+    trip.days = [
+        {"outfit_id": str(uuid4())},
+        {"outfit_id": str(foreign_ids[0])},
+        {"outfit_id": "malformed"},
+    ]
     await db_session.commit()
     assert (
         await client.delete(f"/api/v1/trips/{trip_id}", headers=auth_headers)

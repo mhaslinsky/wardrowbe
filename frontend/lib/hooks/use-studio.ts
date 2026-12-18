@@ -26,7 +26,11 @@ export function useCreateStudioOutfit() {
       qc.invalidateQueries({ queryKey: queryKeys.outfits.all });
       qc.invalidateQueries({ queryKey: queryKeys.analytics.all });
       qc.invalidateQueries({ queryKey: queryKeys.learning.all });
-      if (payload.mark_worn) invalidateEveryItemWearCache(qc);
+      if (payload.mark_worn) {
+        qc.invalidateQueries({ queryKey: queryKeys.daySuggestions.all });
+        qc.invalidateQueries({ queryKey: queryKeys.outfitWearHistory });
+        invalidateEveryItemWearCache(qc);
+      }
     },
   });
 }
@@ -46,6 +50,7 @@ export function useCreateWoreInstead(originalOutfitId: string) {
       api.post<Outfit>(`/outfits/${originalOutfitId}/wore-instead`, payload),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.outfits.all });
+      qc.invalidateQueries({ queryKey: queryKeys.outfitWearHistory });
       qc.invalidateQueries({ queryKey: queryKeys.outfit(originalOutfitId) });
       qc.invalidateQueries({ queryKey: queryKeys.pendingOutfits.all });
       qc.invalidateQueries({ queryKey: queryKeys.calendarOutfits.all });
@@ -76,7 +81,9 @@ export function useWearToday(templateId: string) {
       api.post<Outfit>(`/outfits/${templateId}/wear-today`, payload),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.outfits.all });
+      qc.invalidateQueries({ queryKey: queryKeys.daySuggestions.all });
       qc.invalidateQueries({ queryKey: queryKeys.calendarOutfits.all });
+      qc.invalidateQueries({ queryKey: queryKeys.outfitWearHistory });
       invalidateEveryItemWearCache(qc);
     },
   });
@@ -96,6 +103,7 @@ export function usePatchOutfit() {
     onSuccess: (_, { id }) => {
       qc.invalidateQueries({ queryKey: queryKeys.outfit(id) });
       qc.invalidateQueries({ queryKey: queryKeys.outfits.all });
+      qc.invalidateQueries({ queryKey: queryKeys.outfitWearHistory });
       qc.invalidateQueries({ queryKey: queryKeys.pairings.all });
     },
   });

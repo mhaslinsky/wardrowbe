@@ -703,20 +703,31 @@ async def test_learned_pairs_exclude_shelf_at_either_end(db_session, test_user, 
 @pytest.mark.parametrize("retry", [False, True])
 async def test_notification_delivery_rejects_shelf_outfit(db_session, test_user, retry):
     from app.models.notification import Notification
+    from app.models.outfit_record import OutfitSuggestion
     from app.services.notification_service import NotificationDispatcher
 
     item, _ = await purchase(db_session, test_user)
     outfit = await authored(db_session, test_user, item)
+    suggestion = OutfitSuggestion(
+        user_id=test_user.id,
+        outfit_id=outfit.id,
+        suggested_for=get_user_today(test_user),
+        origin="manual",
+        proposed_items=[{"item_id": str(item.id), "layer_type": None, "position": 0}],
+        occasion=outfit.occasion,
+    )
+    db_session.add(suggestion)
+    await db_session.commit()
     dispatcher = NotificationDispatcher(db_session)
     with patch.object(dispatcher, "deliver", AsyncMock(return_value=[])) as deliver:
         if retry:
             result = await dispatcher.retry_notification(
-                Notification(user_id=test_user.id, outfit_id=outfit.id, channel="ntfy")
+                Notification(user_id=test_user.id, suggestion_id=suggestion.id, channel="ntfy")
             )
             assert result.error == "Outfit not found"
         else:
             with pytest.raises(ValueError, match="Outfit not found"):
-                await dispatcher.send_outfit_notification(test_user.id, outfit.id)
+                await dispatcher.send_suggestion_notification(test_user.id, suggestion.id)
     deliver.assert_not_awaited()
 
 

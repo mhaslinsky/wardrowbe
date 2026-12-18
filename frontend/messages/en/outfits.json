@@ -46,7 +46,11 @@
     "woreInsteadFallback": "{occasion} (wore instead)",
     "worn": "Worn",
     "inTheWash": "In the wash",
-    "piecesInWash": "{count, plural, one {# piece in the wash} other {# pieces in the wash}}"
+    "piecesInWash": "{count, plural, one {# piece in the wash} other {# pieces in the wash}}",
+    "rate": "Rate",
+    "changeRating": "Change rating",
+    "clearRating": "Clear rating",
+    "ratingError": "Could not save rating"
   },
   "cloneToLookbook": {
     "defaultName": "{occasion} · {date}",
@@ -106,6 +110,7 @@
     }
   },
   "empty": {
+    "toRate": "No suggestions to rate.",
     "ai": "No AI suggestions yet.",
     "all": "No outfits yet. Create your first look!",
     "myLooks": "No lookbook templates yet.",
@@ -114,6 +119,7 @@
     "worn": "No worn outfits yet."
   },
   "filters": {
+    "toRate": "To rate",
     "ai": "AI",
     "all": "All",
     "lookbook": "Lookbook",
@@ -217,7 +223,8 @@
     "logged": "Logged",
     "alreadyLogged": "Already logged: {name}",
     "failed": "Could not save",
-    "dismiss": "Dismiss",
+    "notToday": "Not today",
+    "never": "Never",
     "generateFailed": "Could not get options",
     "undo": "Undo",
     "replace": "Replace",

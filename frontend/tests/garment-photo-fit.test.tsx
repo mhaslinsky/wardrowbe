@@ -102,7 +102,10 @@ describe('whole garment photos', () => {
   })
   const views = [
     { name: 'outfit card', src: '/medium', render: () => <OutfitCard outfit={outfit as unknown as Outfit} /> },
-    { name: 'outfit history', src: '/thumb', render: () => <OutfitHistoryCard outfit={outfit as unknown as Outfit} onFeedback={vi.fn()} /> },
+    { name: 'outfit history', src: '/thumb', render: () => <OutfitHistoryCard
+      outfit={{ id: outfit.id, name: outfit.name, rating: null, wears: [] }}
+      wear={{ id: 'wear', local_date: '2026-10-23', note: null, items: [item], photos: [] }}
+    /> },
     { name: 'outfit preview', src: '/original?signature=test', render: () => <OutfitPreviewDialog outfit={outfit as unknown as Outfit} open onClose={vi.fn()} /> },
     { name: 'outfit detail', src: '/medium', render: () => <OutfitDetailPage /> },
     { name: 'studio canvas', src: '/thumb', render: () => <CanvasPanel items={[item]} onRemove={vi.fn()} /> },

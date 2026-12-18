@@ -51,6 +51,12 @@ class SuggestionService:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
 
+    @staticmethod
+    def effective_status(suggestion: OutfitSuggestion, local_today: date) -> str:
+        if suggestion.status in OPEN_STATUSES and suggestion.suggested_for < local_today:
+            return "expired"
+        return suggestion.status
+
     async def identity_key(self, user: User, items: list[ProposedItem], outfit_id: UUID) -> str:
         item_ids = [UUID(item["item_id"]) for item in items]
         return await self.identity_key_for_items(user.id, item_ids, outfit_id)
@@ -216,6 +222,9 @@ class SuggestionService:
         await self.db.execute(
             delete(OutfitSuggestion).where(OutfitSuggestion.outfit_id == outfit.id)
         )
+        from app.services.outfit_photo_service import OutfitPhotoService
+
+        await OutfitPhotoService(self.db).delete_for_outfit(outfit)
         await self.db.delete(outfit)
 
     async def owned(self, user_id: UUID, suggestion_id: UUID) -> OutfitSuggestion:

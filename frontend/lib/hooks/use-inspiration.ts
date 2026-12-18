@@ -6,6 +6,7 @@ import { queryKeys } from '@/lib/hooks/query-keys';
 
 export interface InspirationLook {
   id: string;
+  outfit_id?: string | null;
   image_url: string;
   slots: { type: string; color: string; fit: string; pattern: string;
     item_id: string | null; match_strength: number; no_match: boolean }[];

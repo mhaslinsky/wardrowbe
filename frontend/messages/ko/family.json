@@ -11,7 +11,6 @@
     "title": "가족 코디"
   },
   "feed": {
-    "lookbook": "룩북",
     "noFamily": {
       "description": "가족을 만들거나 참여하면 서로의 코디를 보고 평가할 수 있어요.",
       "setUpFamily": "가족 설정",
@@ -24,7 +23,7 @@
       "title": "아직 다른 구성원이 없어요"
     },
     "noOutfits": {
-      "description": "{member}의 코디 추천이 아직 없어요. 나중에 다시 확인해 보세요!",
+      "description": "{member}님은 아직 착용한 코디를 기록하지 않았어요. 나중에 다시 확인해 주세요!",
       "title": "아직 코디가 없어요"
     },
     "rateOutfit": "{member}의 코디 평가하기",
@@ -64,10 +63,8 @@
   },
   "ratings": {
     "addComment": "코멘트 추가 (선택사항)",
-    "ratingRemoved": "평점이 삭제되었어요",
     "ratingSubmitted": "평점이 제출되었어요!",
     "ratingUpdated": "평점이 업데이트되었어요!",
-    "removeError": "평점 삭제 실패",
     "selectRating": "평점을 선택해 주세요",
     "submitError": "평점 제출 실패",
     "submitRating": "평점 제출",

@@ -101,7 +101,7 @@ async def test_comparison_requires_redraw_note(
     provider.assert_not_called()
 
 
-@pytest.mark.parametrize("change", [None, "preview", "photo"])
+@pytest.mark.parametrize("change", [None, "preview", "photo", "replaced"])
 async def test_comparison_releases_transaction_and_rechecks(
     comparison_setup, session_maker, change
 ):
@@ -134,8 +134,13 @@ async def test_comparison_releases_transaction_and_rechecks(
                     record.created_at += timedelta(seconds=1)
                     await second.commit()
                 else:
+                    from app.services.outfit_photo_service import OutfitPhotoService
+
                     outfit = await second.get(Outfit, comparison_setup["outfit"])
-                    outfit.selfie_paths = {}
+                    if change == "photo":
+                        await OutfitPhotoService(second).clear(outfit)
+                    else:
+                        await OutfitPhotoService(second).save(outfit, _jpeg_bytes(), "new.jpg")
                     await second.commit()
             finally:
                 release.set()

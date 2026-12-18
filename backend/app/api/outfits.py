@@ -680,6 +680,7 @@ async def create_external_suggestion(
             formality=request.formality,
             palette=request.palette,
             notes=request.notes,
+            for_response=True,
         )
     except ItemOwnershipError:
         raise HTTPException(
@@ -696,8 +697,7 @@ async def create_external_suggestion(
     # Learning fires when the user actually accepts or rates it.
     await clear_suggestions(current_user.id, request.occasion)
 
-    full = await service.get_full_outfit(outfit.id)
-    return await outfit_response(db, full, viewer_id=current_user.id)
+    return await outfit_response(db, outfit, viewer_id=current_user.id)
 
 
 @router.get("", response_model=OutfitListResponse)
@@ -1816,7 +1816,7 @@ async def delete_outfit_photo(
 
     service = OutfitPhotoService(db)
     outfit = await service.owned(outfit_id, current_user.id)
-    service.clear(outfit)
+    await service.clear(outfit)
     await db.commit()
 
 

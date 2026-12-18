@@ -30,6 +30,7 @@ from app.services.wear_service import (
 )
 from app.utils.auth import get_current_user
 from app.utils.timezone import get_user_today
+from app.workers.worker import expire_old_suggestions
 from tests.test_outfit_wear_history import _items
 
 pytest_plugins = ["tests.test_studio_service"]
@@ -678,6 +679,53 @@ async def test_feedback_swap_uses_suggestion_date(
         )
         == expected_date
     )
+
+
+async def test_wearing_other_pieces_marks_an_expired_suggestion_swapped(
+    client, db_session, session_maker, test_user, auth_headers
+):
+    from tests.test_outfit_read_api import suggest, wardrobe
+
+    pieces = await wardrobe(db_session, test_user.id, "t-shirt", "shirt", "jeans")
+    yesterday = get_user_today(test_user) - timedelta(days=1)
+    other_date = await suggest(
+        db_session,
+        test_user,
+        [pieces["t-shirt"], pieces["jeans"]],
+        yesterday - timedelta(days=1),
+    )
+    answered = await suggest(db_session, test_user, [pieces["t-shirt"], pieces["jeans"]], yesterday)
+    answered.status = "not_today"
+    await db_session.commit()
+    suggestion = await suggest(
+        db_session, test_user, [pieces["t-shirt"], pieces["jeans"]], yesterday
+    )
+    await expire_old_suggestions({"db_session_factory": session_maker})
+    await db_session.refresh(suggestion)
+    await db_session.refresh(other_date)
+    assert suggestion.status == "expired"
+    assert other_date.status == "expired"
+    await db_session.refresh(answered)
+    assert answered.status == "not_today"
+
+    response = await client.post(
+        f"/api/v1/outfits/{suggestion.outfit_id}/wore",
+        headers=auth_headers,
+        json={
+            "date": yesterday.isoformat(),
+            "item_ids": [str(pieces[kind].id) for kind in ("shirt", "jeans")],
+        },
+    )
+    assert response.status_code == 200, response.text
+    await db_session.refresh(suggestion)
+    assert suggestion.status == "swapped"
+    assert suggestion.wore_instead_item_ids == [str(pieces["shirt"].id)]
+    await db_session.refresh(answered)
+    await db_session.refresh(other_date)
+    assert answered.status == "not_today"
+    assert answered.wore_instead_item_ids is None
+    assert other_date.status == "expired"
+    assert other_date.wore_instead_item_ids is None
 
 
 @pytest.mark.parametrize("posted", ["wear", "root", "multihop"])

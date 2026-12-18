@@ -1,17 +1,27 @@
 from collections import Counter
 from datetime import date, datetime, timedelta
-from hashlib import sha256
 from math import isfinite
 from statistics import mean
 from uuid import UUID
 
 import httpx
-from sqlalchemy import func, select
+from sqlalchemy import delete, exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.considering import owned_item
-from app.models.item import ClothingItem
-from app.models.outfit import Outfit, TimeOfDay, UserFeedback
+from app.models.item import ClothingItem, ItemHistory
+from app.models.notification import Notification
+from app.models.outfit import (
+    FamilyOutfitRating,
+    Outfit,
+    OutfitSource,
+    OutfitStatus,
+    TimeOfDay,
+    UserFeedback,
+)
+from app.models.outfit_record import InspirationImport, OutfitPhoto, OutfitSuggestion
+from app.models.preview import OutfitPreview, PreviewFeedback
+from app.models.selfie_confirm import SelfieConfirm
 from app.models.trip import Trip
 from app.models.user import User
 from app.services.ai_service import require_internal_ai
@@ -230,12 +240,29 @@ class TripOverlapError(ValueError):
     pass
 
 
+def _trip_day_ids(days: list, *fields: str) -> set[UUID]:
+    ids = set()
+    if not isinstance(days, list):
+        return ids
+    for day in days:
+        if not isinstance(day, dict):
+            continue
+        for field in fields:
+            value = day.get(field)
+            if isinstance(value, str):
+                try:
+                    ids.add(UUID(value))
+                except ValueError:
+                    continue
+    return ids
+
+
 class TripService:
     def __init__(self, db: AsyncSession):
         self.db = db
 
     async def delete(self, user: User, trip_id: UUID) -> bool:
-        """Keep worn outfits and remove deleted outfits' images after commit."""
+        """Remove this trip's suggestions and unused outfits in one transaction."""
         deleted_outfits = []
         try:
             wear = WearService(self.db)
@@ -248,23 +275,37 @@ class TripService:
                 return False
             for offset in range((trip.end_date - trip.start_date).days + 1):
                 await wear.lock_day(user_id, trip.start_date + timedelta(days=offset))
-            outfit_ids = {UUID(day["outfit_id"]) for day in trip.days}
+            suggestion_ids = _trip_day_ids(trip.days, "suggestion_id")
+            outfit_ids = _trip_day_ids(trip.days, "outfit_id", "legacy_outfit_id")
+            removed_suggestions = await self.db.scalars(
+                delete(OutfitSuggestion)
+                .where(
+                    OutfitSuggestion.id.in_(suggestion_ids),
+                    OutfitSuggestion.user_id == user_id,
+                )
+                .returning(OutfitSuggestion.outfit_id)
+            )
+            outfit_ids.update(removed_suggestions)
+            other_days = await self.db.scalars(
+                select(Trip.days).where(Trip.user_id == user_id, Trip.id != trip.id)
+            )
+            for days in other_days:
+                outfit_ids -= _trip_day_ids(days, "outfit_id", "legacy_outfit_id")
             outfits = list(
                 await self.db.scalars(
                     select(Outfit)
                     .where(Outfit.id.in_(outfit_ids), Outfit.user_id == user_id)
+                    .order_by(Outfit.id)
                     .with_for_update()
                     .execution_options(populate_existing=True)
                 )
             )
+            suggestions = SuggestionService(self.db)
             for outfit in outfits:
-                feedback = await self.db.scalar(
-                    select(UserFeedback).where(UserFeedback.outfit_id == outfit.id)
-                )
-                if feedback and (feedback.worn_at is not None or feedback.actually_worn):
+                if await self._outfit_in_use(outfit):
                     continue
                 try:
-                    await SuggestionService(self.db).delete_outfit(outfit)
+                    await suggestions.delete_outfit(outfit)
                 except OutfitHasWearsError:
                     continue
                 deleted_outfits.append(outfit)
@@ -276,6 +317,56 @@ class TripService:
         for outfit in deleted_outfits:
             InspirationService(self.db).cleanup_image(outfit)
         return True
+
+    async def _outfit_in_use(self, outfit: Outfit) -> bool:
+        if (
+            outfit.saved_at is not None
+            or outfit.rating is not None
+            or outfit.rated_at is not None
+            or outfit.never_at is not None
+            or outfit.status == OutfitStatus.accepted
+            or outfit.source in (OutfitSource.manual, OutfitSource.external, OutfitSource.pairing)
+            or outfit.selfie_paths
+            or outfit.name
+            or outfit.notes
+        ):
+            return True
+        references = (
+            OutfitSuggestion.outfit_id,
+            OutfitPhoto.outfit_id,
+            FamilyOutfitRating.outfit_id,
+            InspirationImport.outfit_id,
+            OutfitPreview.outfit_id,
+            PreviewFeedback.outfit_id,
+            SelfieConfirm.outfit_id,
+            Notification.outfit_id,
+            Outfit.cloned_from_outfit_id,
+            Outfit.replaces_outfit_id,
+            ItemHistory.outfit_id,
+        )
+        return bool(
+            await self.db.scalar(
+                select(
+                    or_(
+                        *(exists().where(reference == outfit.id) for reference in references),
+                        select(UserFeedback.id)
+                        .where(
+                            UserFeedback.outfit_id == outfit.id,
+                            or_(
+                                UserFeedback.worn_at.is_not(None),
+                                UserFeedback.accepted.is_(True),
+                                UserFeedback.comment.is_not(None),
+                                UserFeedback.actually_worn.is_(True),
+                                UserFeedback.rating.is_not(None),
+                                UserFeedback.comfort_rating.is_not(None),
+                                UserFeedback.style_rating.is_not(None),
+                            ),
+                        )
+                        .exists(),
+                    )
+                )
+            )
+        )
 
     async def _check_overlap(self, session, user_id, request):
         if await session.scalar(
@@ -320,7 +411,7 @@ class TripService:
                     ).scalars()
                 )
                 uses = Counter()
-                outfits, days = [], []
+                outfits = []
                 for index, day in enumerate(dates):
                     excluded = [
                         item.id
@@ -337,6 +428,7 @@ class TripService:
                         count=1,
                         scheduled_date=day,
                         origin=None,
+                        check_eligibility=True,
                     )
                     outfit = generated[0]
                     types = {
@@ -361,15 +453,42 @@ class TripService:
                         raise ValueError("Not enough clothes for a complete trip")
                     uses.update(types.keys())
                     outfits.append(outfit)
-                    days.append(
-                        {
-                            "date": day.isoformat(),
-                            "outfit_id": str(outfit.id),
-                            "weather_source": weather[index][1],
-                            "low": weather[index][0].window_min,
-                            "high": weather[index][0].window_max,
-                        }
+                await WearService(planning).begin(user)
+                await self._check_overlap(planning, user.id, request)
+                suggestions = SuggestionService(planning)
+                days = []
+                for day, outfit, (day_weather, weather_source) in zip(
+                    dates, outfits, weather, strict=True
+                ):
+                    suggestion = await suggestions.record(
+                        user,
+                        [
+                            {
+                                "item_id": str(entry.item_id),
+                                "layer_type": entry.layer_type,
+                                "position": entry.position,
+                            }
+                            for entry in outfit.items
+                        ],
+                        origin="on_demand",
+                        suggested_for=day,
+                        weather=outfit.weather_data,
+                        occasion=outfit.occasion,
+                        reasoning=outfit.reasoning,
+                        ai_raw_response=outfit.ai_raw_response,
+                        adopt_outfit=outfit,
                     )
+                    day_plan = {
+                        "date": day.isoformat(),
+                        "outfit_id": str(suggestion.outfit_id),
+                        "suggestion_id": str(suggestion.id),
+                        "weather_source": weather_source,
+                        "low": day_weather.window_min,
+                        "high": day_weather.window_max,
+                    }
+                    if suggestion.outfit_id != outfit.id:
+                        day_plan["legacy_outfit_id"] = str(outfit.id)
+                    days.append(day_plan)
                 trip = Trip(
                     user_id=user.id,
                     destination=request.destination,
@@ -379,11 +498,6 @@ class TripService:
                     days=days,
                     packing=packing_list(outfits),
                 )
-                lock_key = int.from_bytes(
-                    sha256(b"trip:" + user.id.bytes).digest()[:8], signed=True
-                )
-                await planning.execute(select(func.pg_advisory_xact_lock(lock_key)))
-                await self._check_overlap(planning, user.id, request)
                 planning.add(trip)
                 await planning.commit()
             await self.db.commit()

@@ -4,13 +4,17 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
+from app.api.pagination import PaginationParams
 from app.database import DbSession
 from app.models.family import FamilyRole
 from app.models.user import User
 from app.schemas.family import (
     FamilyCreate,
     FamilyCreateResponse,
+    FamilyFeedPage,
     FamilyMember,
+    FamilyOutfitRatingResponse,
+    FamilyRatingRequest,
     FamilyResponse,
     FamilyUpdate,
     InviteCodeResponse,
@@ -450,3 +454,36 @@ async def remove_member(
         )
 
     await db.commit()
+
+
+@router.get("/members/{member_id}/wears", response_model=FamilyFeedPage)
+async def list_member_wears(
+    member_id: UUID,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: DbSession,
+    pagination: Annotated[PaginationParams, Depends()],
+) -> FamilyFeedPage:
+    entries, total = await FamilyService(db).member_wears(
+        current_user, member_id, page=pagination.page, page_size=pagination.page_size
+    )
+    return FamilyFeedPage(
+        entries=entries,
+        total=total,
+        page=pagination.page,
+        page_size=pagination.page_size,
+        has_more=pagination.has_more(total),
+    )
+
+
+@router.put("/outfits/{outfit_id}/rating", response_model=FamilyOutfitRatingResponse)
+async def rate_family_outfit(
+    outfit_id: UUID,
+    request: FamilyRatingRequest,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: DbSession,
+) -> FamilyOutfitRatingResponse:
+    rating = await FamilyService(db).rate_outfit(
+        current_user, outfit_id, request.rating, request.comment
+    )
+    await db.commit()
+    return rating

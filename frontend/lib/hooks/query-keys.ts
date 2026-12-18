@@ -8,6 +8,7 @@ import type { PairingFilters } from '@/lib/hooks/use-pairings';
 // so a single-item or single-outfit key must never be nested under ['items'] or ['outfits'].
 const ITEMS = ['items'] as const;
 const OUTFITS = ['outfits'] as const;
+const DAY_SUGGESTIONS = ['day-suggestions'] as const;
 const CALENDAR_OUTFITS = ['calendarOutfits'] as const;
 const PENDING_OUTFITS = ['pendingOutfits'] as const;
 const FAMILY_OUTFITS = ['familyOutfits'] as const;
@@ -38,6 +39,10 @@ export const queryKeys = {
   weather: ['weather'] as const,
   preferences: ['preferences'] as const,
   family: ['family'] as const,
+  daySuggestions: {
+    all: DAY_SUGGESTIONS,
+    forDate: (date: string) => [...DAY_SUGGESTIONS, date] as const,
+  },
 
   items: {
     all: ITEMS,
@@ -61,12 +66,15 @@ export const queryKeys = {
     list: (itemId: string, limit: number) => [...WEAR_HISTORY, itemId, limit] as const,
   },
 
+  outfitWearHistory: ['outfit-wear-history'] as const,
   outfits: {
     all: OUTFITS,
     list: (filters: OutfitFilters, page: number, pageSize: number) =>
       [...OUTFITS, filters, page, pageSize] as const,
     infinite: (filters: OutfitFilters, pageSize: number) =>
       [...OUTFITS, 'infinite', filters, pageSize] as const,
+    records: (filters: OutfitFilters & { view: string }, pageSize: number) =>
+      [...OUTFITS, 'records', filters, pageSize] as const,
   },
   everyOutfit: ['outfit'] as const,
   outfit: (outfitId: string) => ['outfit', outfitId] as const,
@@ -83,6 +91,9 @@ export const queryKeys = {
     all: FAMILY_OUTFITS,
     list: (memberId: string | undefined, page: number, pageSize: number) =>
       [...FAMILY_OUTFITS, memberId, page, pageSize] as const,
+    wearsAll: [...FAMILY_OUTFITS, 'wears'] as const,
+    wears: (memberId: string | undefined, page: number, pageSize: number) =>
+      [...FAMILY_OUTFITS, 'wears', memberId, page, pageSize] as const,
   },
   familyRatings: (outfitId: string) => ['familyRatings', outfitId] as const,
 
