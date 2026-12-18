@@ -2,7 +2,7 @@ import asyncio
 import json
 import subprocess
 import sys
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -20,6 +20,8 @@ from app.models.outfit_record import OutfitSuggestion
 from app.models.trip import Trip
 from app.services.trip_service import TripService, TripWeather, packing_list, reuse_limit
 from app.services.weather_service import WeatherService, WeatherServiceError
+from app.utils.timezone import get_user_today
+from tests.test_outfit_read_api import suggest, wardrobe
 
 
 def item(kind, wears=0, interval=None, type_setting=None):
@@ -608,6 +610,66 @@ async def test_manual_mode_pants_are_planned_past_the_interval(
     assert response.status_code == 201, response.text
     assert '"trip-pants"' in prompts[0]
     assert "trip-pants" in response.text
+
+
+@pytest.mark.parametrize("banned", ["never", "one_star"])
+async def test_trip_skips_ineligible_first_proposal(
+    client, db_session, test_user, auth_headers, banned
+):
+    user_id = test_user.id
+    pieces = await wardrobe(db_session, test_user.id, "t-shirt", "shirt", "jeans", "sneakers")
+    prior = await suggest(
+        db_session,
+        test_user,
+        [pieces[kind] for kind in ("t-shirt", "jeans", "sneakers")],
+        get_user_today(test_user) - timedelta(days=1),
+    )
+    blocked = await db_session.get(Outfit, prior.outfit_id)
+    blocked_id = blocked.id
+    if banned == "never":
+        blocked.never_at = datetime.now(UTC)
+    else:
+        blocked.rating = 1
+    for kind, garment in pieces.items():
+        garment.name = f"trip-{kind}"
+    await db_session.commit()
+
+    async def ai_reply(prompt, **kwargs):
+        numbers = {
+            kind: int(
+                next(line for line in prompt.splitlines() if f'"trip-{kind}"' in line)[1:].split(
+                    "]", 1
+                )[0]
+            )
+            for kind in pieces
+        }
+        proposals = [
+            {"items": [numbers[top], numbers["jeans"], numbers["sneakers"]]}
+            for top in ("t-shirt", "shirt")
+        ]
+        payload = {"outfits": proposals} if "exactly 3 distinct" in prompt else proposals[0]
+        return SimpleNamespace(content=json.dumps(payload), model="fixture", endpoint="fixture")
+
+    plan = request()
+    weather = TripWeather.climate_normal(plan.start_date, capture()["climate"]["daily"])
+    with (
+        patch.object(TripWeather, "for_dates", AsyncMock(return_value=[(weather, "forecast")])),
+        patch(
+            "app.services.recommendation_service.AIService.generate_text",
+            AsyncMock(side_effect=ai_reply),
+        ),
+    ):
+        response = await client.post(
+            "/api/v1/trips", headers=auth_headers, json=plan.model_dump(mode="json")
+        )
+    assert response.status_code == 201, response.text
+    (planned,) = await db_session.scalars(
+        select(OutfitSuggestion).where(
+            OutfitSuggestion.user_id == user_id, OutfitSuggestion.suggested_for == plan.start_date
+        )
+    )
+    assert planned.outfit_id != blocked_id
+    assert str(pieces["shirt"].id) in {piece["item_id"] for piece in planned.proposed_items}
 
 
 @pytest.mark.parametrize("layer", ["hoodie", "sweater"])

@@ -4,6 +4,7 @@ import logging
 import re
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
+from functools import partial
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException
@@ -321,6 +322,26 @@ class RecommendationService:
         )
         return outfits
 
+    @staticmethod
+    def _outfit_is_eligible(never_at: datetime | None, rating: int | None) -> bool:
+        return never_at is None and rating not in (1, 2)
+
+    async def _eligible_open_suggestions(self, user: User, day: date) -> list[OutfitSuggestion]:
+        suggestions = await SuggestionService(self.db).open_for_day(user, day)
+        if not suggestions:
+            return []
+        outfits = await self.db.execute(
+            select(Outfit.id, Outfit.never_at, Outfit.rating).where(
+                Outfit.id.in_({suggestion.outfit_id for suggestion in suggestions})
+            )
+        )
+        eligible_ids = {
+            outfit_id
+            for outfit_id, never_at, rating in outfits
+            if self._outfit_is_eligible(never_at, rating)
+        }
+        return [suggestion for suggestion in suggestions if suggestion.outfit_id in eligible_ids]
+
     async def top_up_day(
         self,
         user: User,
@@ -365,7 +386,7 @@ class RecommendationService:
                 pieces = frozenset(str(link.item_id) for link in outfit.items)
                 eligible_by_pieces[pieces] = eligible_by_pieces.get(pieces, 0) + 1
             open_count = 0
-            for suggestion in await SuggestionService(self.db).open_for_day(user, day):
+            for suggestion in await self._eligible_open_suggestions(user, day):
                 pieces = frozenset(item["item_id"] for item in suggestion.proposed_items)
                 if eligible_by_pieces.get(pieces, 0):
                     open_count += 1
@@ -1166,6 +1187,8 @@ class RecommendationService:
         include_underwear: bool = False,
         *,
         origin: SuggestionOrigin | None,
+        allow_three_stars: bool = False,
+        check_eligibility: bool = False,
     ) -> Outfit:
         selected_numbers = outfit_data.get("items", [])
         valid_ids = []
@@ -1270,11 +1293,19 @@ class RecommendationService:
             )
         outfit_id = uuid4()
         suggestion_service = SuggestionService(self.db)
+        check_eligibility = check_eligibility or origin in ("on_demand", "scheduled")
         identity_key = (
             await suggestion_service.identity_key(user, proposed_items, outfit_id)
-            if origin is not None
+            if origin is not None or check_eligibility
             else None
         )
+        if check_eligibility:
+            resolved = await suggestion_service.find_keyed_outfit(user.id, identity_key)
+            if resolved is not None:
+                if not self._outfit_is_eligible(resolved.never_at, resolved.rating):
+                    raise IneligibleOutfitError("Outfit is excluded from suggestions")
+                if resolved.rating == 3 and not allow_three_stars:
+                    raise ThreeStarOutfitError("Outfit is available as a fallback")
         suggested_for = scheduled_date or get_user_today(user)
         weather_data = weather.to_dict()
         outfit = Outfit(
@@ -1352,6 +1383,7 @@ class RecommendationService:
         considering_anchor_id: UUID | None = None,
         *,
         origin: SuggestionOrigin | None = "on_demand",
+        check_eligibility: bool = False,
     ) -> list[Outfit]:
         preferences = user.preferences
         include_underwear = suggests_underwear(preferences)
@@ -1380,6 +1412,8 @@ class RecommendationService:
         use_cache = (
             anchor is None and not exclude_items and not single_outfit and not self._defer_commit
         )
+        if origin == "scheduled" or check_eligibility:
+            single_outfit = False
 
         # Auto-exclude today's rejected items for this occasion
         rejected_ids = await self._get_today_rejected_item_ids(user, occasion)
@@ -1489,6 +1523,22 @@ class RecommendationService:
                 "Please add more items or adjust filters."
             )
 
+        materialize = partial(
+            self._materialize_outfit,
+            user=user,
+            weather=weather,
+            occasion=occasion,
+            source=source,
+            scheduled_date=scheduled_date,
+            mandatory_item_ids=set(include_items) if include_items else None,
+            drop_legwear=drop_legwear,
+            considering_anchor_id=considering_anchor_id,
+            include_underwear=include_underwear,
+            origin=origin,
+            check_eligibility=check_eligibility,
+        )
+        fallbacks: list[tuple[dict, dict[int, UUID]]] = []
+        rejected_ineligible = False
         # Check cache for pre-generated suggestions (used when count is 1)
         if use_cache and count == 1:
             candidate_ids = {item.id for item in candidates}
@@ -1526,19 +1576,13 @@ class RecommendationService:
 
                 logger.info(f"Using cached suggestion for user {user.id}, occasion: {occasion}")
                 try:
-                    outfit = await self._materialize_outfit(
-                        cached,
-                        user,
-                        weather,
-                        occasion,
-                        source,
-                        number_map,
-                        scheduled_date=scheduled_date,
-                        mandatory_item_ids=set(include_items) if include_items else None,
-                        drop_legwear=drop_legwear,
-                        include_underwear=include_underwear,
-                        origin=origin,
-                    )
+                    outfit = await materialize(cached, number_map=number_map)
+                except ThreeStarOutfitError:
+                    fallbacks.append((cached, number_map))
+                    continue
+                except IneligibleOutfitError:
+                    rejected_ineligible = True
+                    continue
                 except EmptyOutfitError:
                     logger.info("Cached suggestion has nothing left to wear, skipping")
                     continue
@@ -1662,27 +1706,9 @@ class RecommendationService:
                     outfit_data = outfit_data[0]
                 if not isinstance(outfit_data, dict):
                     raise ValueError(f"Expected dict, got {type(outfit_data)}")
-                outfit_data["_ai_model"] = result.model
-                outfit_data["_ai_endpoint"] = result.endpoint
-                outfit_data["_ai_call_id"] = call_id
-                outfit = await self._materialize_outfit(
-                    outfit_data,
-                    user,
-                    weather,
-                    occasion,
-                    source,
-                    number_map,
-                    scheduled_date=scheduled_date,
-                    mandatory_item_ids=set(include_items) if include_items else None,
-                    drop_legwear=drop_legwear,
-                    considering_anchor_id=considering_anchor_id,
-                    include_underwear=include_underwear,
-                    origin=origin,
-                )
-                return [outfit]
-
-            # Multi-outfit parse
-            outfit_list = self._parse_multi_outfit_response(result.content)
+                outfit_list = [outfit_data]
+            else:
+                outfit_list = self._parse_multi_outfit_response(result.content)
             # Options that mix very casual and dressy pieces go last rather than being dropped,
             # so a wardrobe that can only make such outfits still gets one. Saving can change an
             # option's pieces, so the saved outfits are ordered again below.
@@ -1701,26 +1727,41 @@ class RecommendationService:
                 od["_ai_endpoint"] = result.endpoint
                 od["_ai_call_id"] = call_id
                 try:
-                    outfit = await self._materialize_outfit(
-                        od,
-                        user,
-                        weather,
-                        occasion,
-                        source,
-                        number_map,
-                        scheduled_date=scheduled_date,
-                        mandatory_item_ids=set(include_items) if include_items else None,
-                        drop_legwear=drop_legwear,
-                        considering_anchor_id=considering_anchor_id,
-                        include_underwear=include_underwear,
-                        origin=origin,
-                    )
+                    outfit = await materialize(od, number_map=number_map)
+                except ThreeStarOutfitError:
+                    fallbacks.append((od, number_map))
+                    continue
+                except IneligibleOutfitError:
+                    rejected_ineligible = True
+                    continue
                 except EmptyOutfitError:
+                    if single_outfit:
+                        raise
                     logger.warning("AI outfit option has nothing left to wear, skipping")
                     continue
                 outfits.append(outfit)
+            if not outfits and fallbacks:
+                if origin in ("on_demand", "scheduled") and await self._eligible_open_suggestions(
+                    user, scheduled_date or get_user_today(user)
+                ):
+                    return []
+                for proposal, proposal_numbers in fallbacks:
+                    try:
+                        outfit = await materialize(
+                            proposal, number_map=proposal_numbers, allow_three_stars=True
+                        )
+                    except IneligibleOutfitError:
+                        rejected_ineligible = True
+                        continue
+                    outfits.append(outfit)
+                    if len(outfits) == count:
+                        break
             if not outfits:
-                raise AIRecommendationError("AI did not select any valid items")
+                raise AIRecommendationError(
+                    "No eligible outfit was found"
+                    if rejected_ineligible
+                    else "AI did not select any valid items"
+                )
             outfits.sort(key=outfit_has_dressiness_clash)
 
             # Cache remaining outfits for "Try Another"
@@ -1780,6 +1821,8 @@ class RecommendationService:
             scheduled_date=scheduled_date,
             origin=origin,
         )
+        if not outfits:
+            raise ThreeStarFallbackBlockedError("No eligible outfit was found")
         return outfits[0]
 
 
@@ -1794,4 +1837,16 @@ class AIRecommendationError(Exception):
 # An outfit with nothing left to wear after cleanup; one bad option among several, or a
 # stale cached one, is skipped rather than failing the whole request.
 class EmptyOutfitError(AIRecommendationError):
+    pass
+
+
+class IneligibleOutfitError(AIRecommendationError):
+    pass
+
+
+class ThreeStarFallbackBlockedError(AIRecommendationError):
+    pass
+
+
+class ThreeStarOutfitError(AIRecommendationError):
     pass

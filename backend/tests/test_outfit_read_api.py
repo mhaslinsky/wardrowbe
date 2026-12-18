@@ -450,7 +450,7 @@ async def test_unworn_outfit_lists_its_suggested_dates_and_no_wears(
     assert body["wears"] == []
     assert [
         (suggested["suggested_for"], suggested["status"]) for suggested in body["suggested_dates"]
-    ] == [(today.isoformat(), "suggested"), (yesterday.isoformat(), "suggested")]
+    ] == [(today.isoformat(), "suggested"), (yesterday.isoformat(), "expired")]
     assert {piece["type"]: piece["counts"] for piece in body["pieces"]} == {
         "t-shirt": True,
         "jeans": True,

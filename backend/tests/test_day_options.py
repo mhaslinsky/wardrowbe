@@ -469,18 +469,27 @@ async def http_ai(db_session, test_user, monkeypatch):
     )
     await db_session.commit()
     monkeypatch.setattr(get_settings(), "ai_base_url", "https://ai.test/v1")
-    state = {"count": 3, "prompts": []}
+    state = {"count": 3, "prompts": [], "replacement": None}
     original_post = httpx.AsyncClient.post
 
     async def post(client, url, **kwargs):
         if not str(url).endswith("/chat/completions"):
             return await original_post(client, url, **kwargs)
         body = json.loads(kwargs["content"]) if "content" in kwargs else kwargs["json"]
-        state["prompts"].append(body["messages"][-1]["content"])
+        prompt = body["messages"][-1]["content"]
+        state["prompts"].append(prompt)
+        numbers = [1, 2]
+        if state["replacement"]:
+            (line,) = [
+                line
+                for line in prompt.splitlines()
+                if line.startswith("[") and f'"{state["replacement"]}" |' in line
+            ]
+            numbers = [int(line.split("]", 1)[0][1:])]
         content = json.dumps(
             {
                 "outfits": [
-                    {"items": [1, 2], "headline": "Test option"} for _ in range(state["count"])
+                    {"items": numbers, "headline": "Test option"} for _ in range(state["count"])
                 ]
             }
         )
@@ -522,6 +531,17 @@ async def test_real_generator_requests_missing_count(
         assert (
             await client.get("/api/v1/suggestions", params=params, headers=auth_headers)
         ).json() == []
+        http_ai["replacement"] = "Replacement dress"
+        db_session.add(
+            ClothingItem(
+                user_id=test_user.id,
+                name=http_ai["replacement"],
+                type="dress",
+                image_path="test.jpg",
+                status=ItemStatus.ready,
+            )
+        )
+        await db_session.commit()
         generated = await client.post(
             "/api/v1/outfits/suggest-options",
             json={**params, "occasion": "casual"},
