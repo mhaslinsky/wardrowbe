@@ -487,3 +487,13 @@ async def rate_family_outfit(
     )
     await db.commit()
     return rating
+
+
+@router.delete("/outfits/{outfit_id}/rating", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_family_outfit_rating(
+    outfit_id: UUID,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: DbSession,
+) -> None:
+    await FamilyService(db).remove_rating(current_user, outfit_id)
+    await db.commit()

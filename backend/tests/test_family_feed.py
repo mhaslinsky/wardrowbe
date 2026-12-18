@@ -236,3 +236,76 @@ async def test_wear_photos_are_shown_only_to_their_owner(
         assert entry["photos"] == []
         assert str(photo_id) not in response.text
         assert "selfies/wear.jpg" not in response.text
+
+
+async def test_removing_a_family_rating_deletes_only_your_own(
+    client, db_session, studio_user, wardrobe_items
+):
+    wear = await logged_wear(
+        db_session,
+        studio_user,
+        [item.id for item in wardrobe_items[:2]],
+        get_user_today(studio_user),
+    )
+    outfit_id = wear.outfit_id
+    viewer = await family_viewer(db_session, studio_user, name="Viewer")
+    sibling = User(
+        id=uuid4(),
+        external_id=f"sibling-{uuid4()}",
+        email=f"sibling-{uuid4()}@example.com",
+        display_name="Sibling",
+        is_active=True,
+        family_id=viewer.family_id,
+    )
+    db_session.add(sibling)
+    await db_session.flush()
+    db_session.add_all(
+        [
+            FamilyOutfitRating(outfit_id=outfit_id, user_id=viewer.id, rating=2),
+            FamilyOutfitRating(outfit_id=outfit_id, user_id=sibling.id, rating=5),
+        ]
+    )
+    await db_session.commit()
+    sibling_id = sibling.id
+    app.dependency_overrides[get_current_user] = lambda: viewer
+
+    removed = await client.delete(f"/api/v1/families/outfits/{outfit_id}/rating")
+    again = await client.delete(f"/api/v1/families/outfits/{outfit_id}/rating")
+    feed = await client.get(f"/api/v1/families/members/{studio_user.id}/wears")
+
+    assert removed.status_code == 204, removed.text
+    assert again.status_code == 404
+    [entry] = feed.json()["entries"]
+    assert [(rating["user_id"], rating["rating"]) for rating in entry["family_ratings"]] == [
+        (str(sibling_id), 5)
+    ]
+    assert entry["family_rating_average"] == 5
+
+
+@pytest.mark.parametrize("case", ["outsider", "other_family", "missing_outfit"])
+async def test_removing_a_family_rating_is_refused_outside_the_family(
+    client, db_session, studio_user, wardrobe_items, case
+):
+    wear = await logged_wear(
+        db_session,
+        studio_user,
+        [item.id for item in wardrobe_items[:2]],
+        get_user_today(studio_user),
+    )
+    viewer = await family_viewer(
+        db_session, studio_user, name="Viewer", own_family=case == "other_family"
+    )
+    outfit_id = wear.outfit_id
+    db_session.add(FamilyOutfitRating(outfit_id=outfit_id, user_id=viewer.id, rating=4))
+    if case == "outsider":
+        viewer.family_id = None
+    await db_session.commit()
+    target = uuid4() if case == "missing_outfit" else outfit_id
+    app.dependency_overrides[get_current_user] = lambda: viewer
+
+    response = await client.delete(f"/api/v1/families/outfits/{target}/rating")
+
+    expected = {"outsider": 403, "other_family": 403, "missing_outfit": 404}
+    assert response.status_code == expected[case]
+    kept = select(func.count()).where(FamilyOutfitRating.outfit_id == outfit_id)
+    assert await db_session.scalar(kept) == 1
