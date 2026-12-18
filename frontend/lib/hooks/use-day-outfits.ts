@@ -8,8 +8,6 @@ import { useSetTokenIfAvailable } from '@/lib/hooks/use-session-token';
 import { invalidateEveryItemWearCache, invalidateOutfitCaches } from '@/lib/hooks/cache-invalidation';
 import { queryKeys } from '@/lib/hooks/query-keys';
 
-const daySuggestionKey = ['day-suggestions'];
-
 interface DaySuggestion {
   id: string;
   outfit_id: string;
@@ -28,7 +26,7 @@ export function useDayOutfits(date: string) {
 export function useDaySuggestions(date: string, enabled: boolean) {
   useSetTokenIfAvailable();
   return useQuery({
-    queryKey: [...daySuggestionKey, date],
+    queryKey: queryKeys.daySuggestions.forDate(date),
     enabled,
     queryFn: async ({ signal }) => {
       const suggestions = await api.get<DaySuggestion[]>('/suggestions', { params: { date }, signal });
@@ -67,7 +65,7 @@ export function useDismissDaySuggestion() {
   return useMutation({
     mutationFn: ({ suggestionId, action }: { suggestionId: string; action: 'not-today' | 'never' }) =>
       api.post<DaySuggestion>(`/suggestions/${suggestionId}/${action}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: daySuggestionKey }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.daySuggestions.all }),
   });
 }
 
@@ -82,7 +80,7 @@ export function useLogDayWear() {
     onSuccess: (outfit, { outfitId }) => {
       invalidateOutfitCaches(queryClient, outfitId);
       queryClient.invalidateQueries({ queryKey: queryKeys.outfit('outfit_id' in outfit ? outfit.outfit_id : outfit.id) });
-      queryClient.invalidateQueries({ queryKey: daySuggestionKey });
+      queryClient.invalidateQueries({ queryKey: queryKeys.daySuggestions.all });
       queryClient.invalidateQueries({ queryKey: queryKeys.learning.all });
       invalidateEveryItemWearCache(queryClient);
     },
@@ -117,7 +115,7 @@ export function useUndoDayWear() {
     onSuccess: (result, { outfitId }) => {
       if ('washedItems' in result) return;
       invalidateOutfitCaches(queryClient, outfitId);
-      queryClient.invalidateQueries({ queryKey: daySuggestionKey });
+      queryClient.invalidateQueries({ queryKey: queryKeys.daySuggestions.all });
       queryClient.invalidateQueries({ queryKey: queryKeys.learning.all });
       invalidateEveryItemWearCache(queryClient);
       queryClient.invalidateQueries({ queryKey: queryKeys.washHistory('').slice(0, 1) });
@@ -148,7 +146,7 @@ export function useGenerateDayOptions() {
       api.post<Outfit[]>('/outfits/suggest-options', request),
     onSuccess: () => {
       invalidateOutfitCaches(queryClient);
-      queryClient.invalidateQueries({ queryKey: daySuggestionKey });
+      queryClient.invalidateQueries({ queryKey: queryKeys.daySuggestions.all });
     },
   });
 }
