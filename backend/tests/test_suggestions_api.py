@@ -218,15 +218,12 @@ async def test_trip_plan_records_suggestion_on_resolved_outfit(
         ),
     )
     async with session_maker() as reader:
-        outfits, [suggestion] = await saved_batch(reader, test_user.id)
+        [resolved], [suggestion] = await saved_batch(reader, test_user.id)
         day = trip.days[0]
-        assert {str(outfit.id) for outfit in outfits} == {day["outfit_id"], day["legacy_outfit_id"]}
-        assert len(outfits) == 2
-        resolved = next(outfit for outfit in outfits if str(outfit.id) == day["outfit_id"])
-        legacy = next(outfit for outfit in outfits if str(outfit.id) == day["legacy_outfit_id"])
+        assert str(resolved.id) == day["outfit_id"]
+        assert "legacy_outfit_id" not in day
         assert resolved.identity_key
-        assert legacy.identity_key is None
-        assert legacy.scheduled_for == today
+        assert resolved.scheduled_for == today
         assert suggestion.outfit_id == resolved.id
         assert str(suggestion.id) == day["suggestion_id"]
         assert suggestion.suggested_for == today

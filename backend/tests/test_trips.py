@@ -338,7 +338,7 @@ async def test_four_day_api_plan_and_calendar(client, db_session, test_user, aut
     )
     assert calendar.status_code == 200, calendar.text
     assert {entry["id"] for entry in calendar.json()["outfits"]} == {
-        entry["legacy_outfit_id"] for entry in trip["days"]
+        entry["outfit_id"] for entry in trip["days"]
     }
     suggestions = list(
         await db_session.scalars(
@@ -353,7 +353,7 @@ async def test_four_day_api_plan_and_calendar(client, db_session, test_user, aut
     ):
         assert str(suggestion.id) == day["suggestion_id"]
         assert str(suggestion.outfit_id) == day["outfit_id"]
-        assert day["outfit_id"] != day["legacy_outfit_id"]
+        assert "legacy_outfit_id" not in day
         assert suggestion.suggested_for.isoformat() == day["date"]
         assert suggestion.origin == "on_demand"
         assert suggestion.occasion == ("casual", "work")[index % 2]
@@ -385,7 +385,8 @@ async def test_two_trip_days_with_the_same_pieces_share_one_outfit(
     first, second = response.json()["days"]
     assert first["outfit_id"] == second["outfit_id"]
     assert first["suggestion_id"] != second["suggestion_id"]
-    assert first["legacy_outfit_id"] != second["legacy_outfit_id"]
+    assert "legacy_outfit_id" not in first
+    assert second["legacy_outfit_id"] != second["outfit_id"]
     (record,) = list(
         await db_session.scalars(
             select(Outfit).where(Outfit.user_id == test_user.id, Outfit.identity_key.is_not(None))
@@ -857,7 +858,7 @@ async def test_concurrent_overlapping_plans_commit_one_trip(
                 release.set()
                 await asyncio.gather(*tasks, return_exceptions=True)
     assert sorted(response.status_code for response in responses) == [201, 409]
-    for model, expected_count in ((Trip, 1), (Outfit, 2), (OutfitSuggestion, 1)):
+    for model, expected_count in ((Trip, 1), (Outfit, 1), (OutfitSuggestion, 1)):
         assert (
             await db_session.scalar(
                 select(func.count()).select_from(model).where(model.user_id == user_id)
