@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import { beforeEach, expect, it, vi } from 'vitest'
 import OutfitDetailPage from '@/app/dashboard/outfits/[id]/page'
@@ -113,12 +114,12 @@ it('rates the latest wear from a lookbook outfit and names its date', async () =
   }))
 })
 
-it.each([[null, 'Rate'], [4, 'Update']] as const)('opens stars from a worn outfit card with rating %s', (rating, label) => {
-  renderOutfit(<OutfitCard outfit={wornOutfit('o1', '2026-10-05', rating)} />)
+it.each([[null, 'Rate'], [4, 'Change rating']] as const)('opens stars from a worn outfit card with rating %s', (rating, label) => {
+  renderOutfit(<QueryClientProvider client={new QueryClient()}><OutfitCard outfit={wornOutfit('o1', '2026-10-05', rating)} /></QueryClientProvider>)
   const action = screen.getByRole('button', { name: label })
   expect(action.closest('a')).toBeNull()
   fireEvent.click(action)
-  expect(screen.getByText('Overall Rating')).toBeVisible()
+  expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Rate 5 stars' })).toBeVisible()
 })
 
 vi.mock('@/components/outfit-preview', () => ({ OutfitPreview: ({ children }: { children: React.ReactNode }) => children }))
