@@ -1,13 +1,14 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import Text, and_, cast, func, or_, select, tuple_
+from sqlalchemy import and_, func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.ai_call import AICall
 from app.models.considering import ItemPurchase
 from app.models.item import ClothingItem
-from app.models.outfit import FamilyOutfitRating, Outfit, UserFeedback
+from app.models.outfit import FamilyOutfitRating, Outfit
+from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.models.preview import PreviewFeedback
 from app.schemas.ai_call import AICallPage, AICallRead, CallFeedback
 
@@ -70,53 +71,90 @@ class AICallQueryService:
         results = {call.id: AICallRead.model_validate(call) for call in calls}
         if not results:
             return []
-        links = (
-            select(AICall.id.label("call_id"), Outfit.id.label("outfit_id"))
+        suggestions = (
+            select(OutfitSuggestion, Outfit.rating)
+            .select_from(AICall)
             .join(
-                Outfit,
+                OutfitSuggestion,
                 and_(
-                    Outfit.user_id == AICall.user_id,
-                    Outfit.ai_raw_response["_ai_call_id"].astext == cast(AICall.id, Text),
+                    OutfitSuggestion.ai_call_id == AICall.id,
+                    OutfitSuggestion.user_id == AICall.user_id,
                 ),
             )
+            .join(
+                Outfit,
+                and_(Outfit.id == OutfitSuggestion.outfit_id, Outfit.user_id == AICall.user_id),
+            )
             .where(AICall.id.in_(results))
+        )
+        latest_wear_id = (
+            select(OutfitWear.id)
+            .where(
+                OutfitWear.suggestion_id == OutfitSuggestion.id,
+                OutfitWear.user_id == OutfitSuggestion.user_id,
+            )
+            .order_by(OutfitWear.local_date.desc(), OutfitWear.id.desc())
+            .limit(1)
+            .correlate(OutfitSuggestion)
+            .scalar_subquery()
+        )
+        outcomes = suggestions.add_columns(OutfitWear).outerjoin(
+            OutfitWear, OutfitWear.id == latest_wear_id
+        )
+        responded = {"worn": True, "not_today": False}
+        for suggestion, rating, wear in await self.db.execute(outcomes):
+            accepted = responded.get(suggestion.status)
+            comment = wear.note if wear else suggestion.dismiss_comment
+            if accepted is None and rating is None and wear is None and comment is None:
+                continue
+            results[suggestion.ai_call_id].feedback.append(
+                CallFeedback(
+                    id=suggestion.id,
+                    kind="outfit",
+                    user_id=suggestion.user_id,
+                    outfit_id=suggestion.outfit_id,
+                    created_at=suggestion.created_at,
+                    data={
+                        "accepted": accepted,
+                        "rating": rating,
+                        "comfort_rating": wear.comfort_rating if wear else None,
+                        "style_rating": wear.style_rating if wear else None,
+                        "comment": comment,
+                        "comment_updated_at": (wear.updated_at if wear else suggestion.updated_at)
+                        if comment
+                        else None,
+                        "worn_at": wear.local_date if wear else None,
+                        "worn_with_modifications": wear.worn_with_modifications if wear else False,
+                        "modification_notes": wear.modification_notes if wear else None,
+                        "actually_worn": True if wear else accepted,
+                    },
+                )
+            )
+        links = (
+            suggestions.with_only_columns(AICall.id.label("call_id"), Outfit.id.label("outfit_id"))
+            .distinct()
             .subquery()
         )
-        for model, kind, fields in (
-            (
-                UserFeedback,
-                "outfit",
-                (
-                    "accepted",
-                    "rating",
-                    "comfort_rating",
-                    "style_rating",
-                    "comment",
-                    "comment_updated_at",
-                    "worn_at",
-                    "worn_with_modifications",
-                    "modification_notes",
-                    "actually_worn",
-                ),
-            ),
-            (FamilyOutfitRating, "family_rating", ("rating", "comment", "updated_at")),
-        ):
-            query = select(links.c.call_id, model).join(model, model.outfit_id == links.c.outfit_id)
-            if model is FamilyOutfitRating and author_id is not None:
-                query = query.where(FamilyOutfitRating.user_id == author_id)
-            for call_id, feedback in await self.db.execute(query):
-                results[call_id].feedback.append(
-                    CallFeedback(
-                        id=feedback.id,
-                        kind=kind,
-                        user_id=feedback.user_id
-                        if model is FamilyOutfitRating
-                        else results[call_id].user_id,
-                        outfit_id=feedback.outfit_id,
-                        created_at=feedback.created_at,
-                        data={field: getattr(feedback, field) for field in fields},
-                    )
+        family_ratings = select(links.c.call_id, FamilyOutfitRating).join(
+            FamilyOutfitRating, FamilyOutfitRating.outfit_id == links.c.outfit_id
+        )
+        if author_id is not None:
+            family_ratings = family_ratings.where(FamilyOutfitRating.user_id == author_id)
+        for call_id, feedback in await self.db.execute(family_ratings):
+            results[call_id].feedback.append(
+                CallFeedback(
+                    id=feedback.id,
+                    kind="family_rating",
+                    user_id=feedback.user_id,
+                    outfit_id=feedback.outfit_id,
+                    created_at=feedback.created_at,
+                    data={
+                        "rating": feedback.rating,
+                        "comment": feedback.comment,
+                        "updated_at": feedback.updated_at,
+                    },
                 )
+            )
         query = (
             select(PreviewFeedback)
             .join(

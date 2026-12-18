@@ -411,7 +411,7 @@ Sources: [family leave and feed endpoints](../backend/app/api/families.py), [fam
 
 ## Read your wardrobe statistics
 
-**Analytics** shows item totals, outfits generated, acceptance rate, and total wears. Color and clothing-type charts describe your wardrobe's mix. **Most Worn**, **Least Worn**, and **Never Worn** help you find favorites and overlooked pieces. **Acceptance Rate Trend** shows how your responses change over time.
+**Analytics** shows item totals, outfits generated, acceptance rate, and total wears. Each outfit counts once toward the outfit total and average rating, even if you've worn it several times. **Total Wears** counts each logged outfit wear. **Acceptance Rate Trend** compares suggestions you wore with those you dismissed. Color and clothing-type charts describe your wardrobe's mix. **Most Worn**, **Least Worn**, and **Never Worn** help you find favorites and overlooked pieces.
 
 Wear statistics depend on logging wears, and acceptance statistics depend on responding to suggestions. Empty charts are expected before you have that activity. Use the figures to see which items get regular use.
 

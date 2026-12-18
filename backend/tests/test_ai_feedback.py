@@ -13,7 +13,8 @@ from sqlalchemy import delete, func, select
 from app.api.auth import create_access_token
 from app.models.ai_call import AICall
 from app.models.family import Family
-from app.models.outfit import FamilyOutfitRating, Outfit, UserFeedback
+from app.models.outfit import FamilyOutfitRating, Outfit
+from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.models.preview import OutfitPreview, PreviewFeedback
 from app.models.user import User
 from app.services.preview_service import PreviewService
@@ -103,14 +104,21 @@ async def test_feedback_joins_owner_and_export_authors(db_session, test_user):
 
     call = await add_call(db_session, test_user)
     other, _ = await add_other(db_session)
-    outfit = Outfit(
-        user_id=test_user.id, occasion="casual", ai_raw_response={"_ai_call_id": str(call.id)}
-    )
+    outfit = Outfit(user_id=test_user.id, occasion="casual", rating=4)
     db_session.add(outfit)
     await db_session.flush()
+    suggestion = OutfitSuggestion(
+        outfit_id=outfit.id,
+        user_id=test_user.id,
+        origin="on_demand",
+        status="not_today",
+        suggested_for=date(2026, 1, 1),
+        ai_call_id=call.id,
+        dismiss_comment="Good fit",
+    )
     db_session.add_all(
         [
-            UserFeedback(outfit_id=outfit.id, rating=4, comment="Good fit"),
+            suggestion,
             FamilyOutfitRating(
                 outfit_id=outfit.id, user_id=other.id, rating=5, comment="Family note"
             ),
@@ -135,7 +143,7 @@ async def test_feedback_joins_owner_and_export_authors(db_session, test_user):
     row = next(row for row in exported.items if row.id == call.id)
     family = next(feedback for feedback in row.feedback if feedback.kind == "family_rating")
     assert family.user_id == other.id and family.data["rating"] == 5
-    outfit.ai_raw_response = {"_ai_call_id": str(uuid4())}
+    suggestion.ai_call_id = uuid4()
     await db_session.commit()
     assert not any(
         feedback.kind == "outfit"
@@ -502,7 +510,7 @@ async def test_export_all_users_permissions_and_exclusive_create(
         user_id=test_user.id,
         occasion="casual",
         source_item_id=item.id,
-        ai_raw_response={"_ai_call_id": str(own.id)},
+        rating=4,
     )
     db_session.add(outfit)
     await db_session.flush()
@@ -514,10 +522,24 @@ async def test_export_all_users_permissions_and_exclusive_create(
         resource_id=outfit.id,
         created_at=decision_time - timedelta(minutes=30),
     )
+    suggestion = OutfitSuggestion(
+        outfit_id=outfit.id,
+        user_id=test_user.id,
+        origin="pairing",
+        status="worn",
+        suggested_for=date(2026, 1, 1),
+        ai_call_id=own.id,
+    )
+    db_session.add(suggestion)
+    await db_session.flush()
     db_session.add_all(
         [
-            UserFeedback(
-                outfit_id=outfit.id, rating=4, comment="Good fit", worn_at=date(2026, 1, 1)
+            OutfitWear(
+                outfit_id=outfit.id,
+                user_id=test_user.id,
+                suggestion_id=suggestion.id,
+                note="Good fit",
+                local_date=date(2026, 1, 1),
             ),
             PreviewFeedback(
                 user_id=test_user.id,

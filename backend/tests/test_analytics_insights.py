@@ -1,10 +1,13 @@
 from datetime import date, datetime, timedelta
+from uuid import uuid4
 
 import pytest
 from httpx import AsyncClient
 
 from app.api.analytics import Insight, composition_insights, insight_text_en
 from app.models.item import ClothingItem, ItemStatus
+from app.models.outfit import Outfit, OutfitStatus, UserFeedback
+from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.utils.clothing import count_composition
 
 LAYERS = Insight(key="insightMostlyLayers")
@@ -176,3 +179,128 @@ async def test_acceptance_trend_sends_iso_period_starts_alongside_the_old_label(
     assert starts[-1] == (datetime.utcnow() - timedelta(days=7)).date()
     assert [b - a for a, b in zip(starts, starts[1:], strict=False)] == [timedelta(days=7)] * 2
     assert [week["period"] for week in trend] == [s.strftime("%b %d") for s in starts]
+
+
+def add_outfit(db_session, user_id, *, rating=None, legacy=False):
+    outfit = Outfit(
+        id=uuid4(),
+        user_id=user_id,
+        occasion="casual",
+        identity_key=None if legacy else str(uuid4()),
+        rating=rating,
+        status=OutfitStatus.accepted,
+    )
+    db_session.add(outfit)
+    return outfit
+
+
+def add_wear(db_session, outfit, local_date):
+    db_session.add(OutfitWear(outfit_id=outfit.id, user_id=outfit.user_id, local_date=local_date))
+
+
+def add_suggestion(db_session, outfit, status, suggested_for):
+    db_session.add(
+        OutfitSuggestion(
+            user_id=outfit.user_id,
+            outfit_id=outfit.id,
+            origin="on_demand",
+            status=status,
+            suggested_for=suggested_for,
+        )
+    )
+
+
+async def analytics(client, auth_headers):
+    response = await client.get("/api/v1/analytics", headers=auth_headers)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+async def test_average_rating_counts_each_rated_outfit_once(
+    client, db_session, test_user, auth_headers
+):
+    repeated = add_outfit(db_session, test_user.id, rating=5)
+    unworn = add_outfit(db_session, test_user.id, rating=1)
+    add_outfit(db_session, test_user.id, rating=5)
+    add_outfit(db_session, test_user.id)
+    await db_session.flush()
+    for day in (1, 2, 3):
+        add_wear(db_session, repeated, date(2026, 1, day))
+    db_session.add(UserFeedback(outfit_id=unworn.id, rating=5))
+    await db_session.commit()
+
+    body = await analytics(client, auth_headers)
+
+    assert body["wardrobe"]["average_rating"] == 3.67
+
+
+async def test_total_wears_counts_wear_rows(client, db_session, test_user, auth_headers):
+    outfit = add_outfit(db_session, test_user.id)
+    db_session.add(
+        ClothingItem(user_id=test_user.id, type="shirt", image_path="test/shirt.jpg", wear_count=9)
+    )
+    await db_session.flush()
+    add_wear(db_session, outfit, date(2026, 1, 1))
+    add_wear(db_session, outfit, date(2026, 1, 2))
+    await db_session.commit()
+
+    body = await analytics(client, auth_headers)
+
+    assert body["wardrobe"]["total_wears"] == 2
+
+
+async def test_worn_as_suggested_share_uses_suggestion_statuses(
+    client, db_session, test_user, auth_headers
+):
+    outfit = add_outfit(db_session, test_user.id)
+    await db_session.flush()
+    for status in ("worn", "not_today", "skipped", "swapped", "viewed", "expired"):
+        add_suggestion(db_session, outfit, status, date(2026, 1, 1))
+    await db_session.commit()
+
+    body = await analytics(client, auth_headers)
+
+    assert body["wardrobe"]["acceptance_rate"] == 50.0
+    latest = body["acceptance_trend"][-1]
+    assert {key: latest[key] for key in ("total", "accepted", "rejected", "rate")} == {
+        "total": 6,
+        "accepted": 1,
+        "rejected": 1,
+        "rate": 50.0,
+    }
+
+
+async def test_merged_outfit_appears_once(client, db_session, test_user, auth_headers):
+    survivor = add_outfit(db_session, test_user.id)
+    for _ in range(2):
+        add_outfit(db_session, test_user.id, legacy=True)
+    await db_session.flush()
+    for day in (1, 2):
+        add_suggestion(db_session, survivor, "worn", date(2026, 1, day))
+        add_wear(db_session, survivor, date(2026, 1, day))
+    await db_session.commit()
+
+    body = await analytics(client, auth_headers)
+
+    assert body["wardrobe"]["total_outfits"] == 1
+    assert body["wardrobe"]["outfits_this_week"] == 1
+    assert body["wardrobe"]["outfits_this_month"] == 1
+
+
+async def test_empty_account_returns_zero_counts(client, test_user, auth_headers):
+    body = await analytics(client, auth_headers)
+
+    assert body["wardrobe"] == {
+        "total_items": 0,
+        "items_by_status": {"ready": 0, "processing": 0, "archived": 0, "error": 0},
+        "total_outfits": 0,
+        "outfits_this_week": 0,
+        "outfits_this_month": 0,
+        "acceptance_rate": None,
+        "average_rating": None,
+        "total_wears": 0,
+    }
+    assert all(
+        week["total"] == week["accepted"] == week["rejected"] == week["rate"] == 0
+        for week in body["acceptance_trend"]
+    )
