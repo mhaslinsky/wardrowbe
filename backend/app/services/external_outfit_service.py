@@ -1,7 +1,4 @@
-"""Write surface for externally-authored outfits (suggestions and pairings).
-
-Authored rows are regular outfits with source='external'; no separate table.
-"""
+"""Write surface for externally authored suggestions and pairings."""
 
 from datetime import date
 from uuid import UUID
@@ -10,8 +7,11 @@ from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.outfit import PAIRING_OCCASION, Outfit, OutfitItem, OutfitSource, OutfitStatus
+from app.models.outfit_record import ProposedItem
 from app.models.user import User
 from app.services.studio_service import load_full_outfit, validate_item_ownership
+from app.services.suggestion_service import SuggestionService
+from app.services.wear_service import WearService
 from app.utils.garment_vocabulary import is_suggestion_type, suggestion_rejection_message
 from app.utils.timezone import get_user_today
 
@@ -23,7 +23,7 @@ class ExternalOutfitService:
     async def get_full_outfit(self, outfit_id: UUID) -> Outfit:
         return await load_full_outfit(self.db, outfit_id)
 
-    async def _persist_outfit(
+    async def _prepare_outfit(
         self,
         user: User,
         *,
@@ -46,7 +46,8 @@ class ExternalOutfitService:
                 suggestion_rejection_message(item.type for item in items),
             )
 
-        outfit = Outfit(
+        items_by_id = {item.id: item for item in items}
+        return Outfit(
             user_id=user.id,
             occasion=occasion,
             scheduled_for=scheduled_for or get_user_today(user),
@@ -60,15 +61,11 @@ class ExternalOutfitService:
             formality=formality,
             palette=palette,
             notes=notes,
+            items=[
+                OutfitItem(item=items_by_id[item_id], item_id=item_id, position=position)
+                for position, item_id in enumerate(ordered_item_ids)
+            ],
         )
-        self.db.add(outfit)
-        await self.db.flush()
-
-        for position, item_id in enumerate(ordered_item_ids):
-            self.db.add(OutfitItem(outfit_id=outfit.id, item_id=item_id, position=position))
-
-        await self.db.flush()
-        return outfit
 
     async def create_suggestion(
         self,
@@ -84,9 +81,10 @@ class ExternalOutfitService:
         formality: str | None = None,
         palette: list[str] | None = None,
         notes: str | None = None,
+        for_response: bool = False,
     ) -> Outfit:
         """Persist an authored suggestion; item positions follow the request order."""
-        return await self._persist_outfit(
+        authored = await self._prepare_outfit(
             user,
             ordered_item_ids=list(dict.fromkeys(item_ids)),
             occasion=occasion,
@@ -99,6 +97,36 @@ class ExternalOutfitService:
             palette=palette,
             notes=notes,
         )
+        payload = {
+            "name": name,
+            "style_notes": style_notes,
+            "season": season,
+            "formality": formality,
+            "palette": palette,
+            "notes": notes,
+        }
+        authored.source_payload = payload
+        proposed = [
+            ProposedItem(item_id=str(link.item_id), layer_type=None, position=link.position)
+            for link in authored.items
+        ]
+        await WearService(self.db).begin(user)
+        suggestion = await SuggestionService(self.db).record(
+            user,
+            proposed,
+            origin="external",
+            suggested_for=authored.scheduled_for,
+            weather=None,
+            occasion=occasion,
+            reasoning=reasoning,
+            ai_raw_response=payload,
+            adopt_outfit=authored,
+        )
+        if for_response and authored.id != suggestion.outfit_id:
+            authored.id = suggestion.outfit_id
+            authored.created_at = suggestion.created_at
+            return authored
+        return await self.get_full_outfit(suggestion.outfit_id)
 
     async def create_pairing(
         self,
@@ -123,7 +151,7 @@ class ExternalOutfitService:
         if len(ordered) < 2:
             raise ValueError("A pairing needs at least one partner item")
 
-        return await self._persist_outfit(
+        outfit = await self._prepare_outfit(
             user,
             ordered_item_ids=ordered,
             occasion=PAIRING_OCCASION,
@@ -136,3 +164,6 @@ class ExternalOutfitService:
             palette=palette,
             notes=notes,
         )
+        self.db.add(outfit)
+        await self.db.flush()
+        return outfit

@@ -1,4 +1,5 @@
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -10,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import get_settings
 from app.models.item import ClothingItem
 from app.models.outfit import Outfit, OutfitItem, OutfitSource, OutfitStatus
+from app.models.outfit_record import InspirationImport, ProposedItem
 from app.models.user import User
 from app.services.ai_service import AIService, require_internal_ai
 from app.services.ai_telemetry_service import CallContext
@@ -18,6 +20,8 @@ from app.services.item_scorer import get_season, score_items
 from app.services.preference_service import PreferenceService
 from app.services.recommendation_service import RecommendationService
 from app.services.studio_service import validate_item_ownership
+from app.services.suggestion_service import SuggestionService
+from app.services.wear_service import WearService
 from app.services.weather_service import wearing_hours
 from app.utils.clothing import canonical_item_order, repair_top_layers
 from app.utils.garment_vocabulary import ITEM_ROLE, TYPES, is_suggestion_type
@@ -86,8 +90,8 @@ class InspirationService:
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    def image_path(self, user_id: UUID, outfit_id: UUID) -> Path:
-        return Path(get_settings().storage_path) / "inspiration" / str(user_id) / f"{outfit_id}.jpg"
+    def image_path(self, user_id: UUID, import_id: UUID) -> Path:
+        return ImageService().get_image_path(f"inspiration/{user_id}/{import_id}.jpg")
 
     def cleanup_image(self, outfit: Outfit) -> None:
         if (outfit.ai_raw_response or {}).get("inspiration"):
@@ -102,11 +106,43 @@ class InspirationService:
             )
         )
 
-    def response(self, outfit: Outfit) -> dict:
-        data = outfit.ai_raw_response["inspiration"]
-        photo_url = f"/photos/inspiration/{outfit.id}/image"
+    def response(self, look: InspirationImport | Outfit) -> dict:
+        if isinstance(look, InspirationImport):
+            data, outfit_id = look.payload, look.outfit_id
+        else:
+            data, outfit_id = look.ai_raw_response["inspiration"], look.id
+        photo_url = f"/photos/inspiration/{look.id}/image"
         items = [{**item, "image_url": image_url(item["image_path"])} for item in data["items"]]
-        return {"id": str(outfit.id), **data, "items": items, "image_url": photo_url}
+        return {
+            **data,
+            "id": str(look.id),
+            "outfit_id": str(outfit_id) if outfit_id else None,
+            "items": items,
+            "image_url": photo_url,
+        }
+
+    async def list_looks(self, user_id: UUID) -> list[dict]:
+        imports = await self.db.scalars(
+            select(InspirationImport)
+            .where(InspirationImport.user_id == user_id)
+            .order_by(InspirationImport.created_at.desc(), InspirationImport.id.desc())
+            .limit(50)
+        )
+        legacy = await self.db.scalars(
+            select(Outfit)
+            .where(
+                Outfit.user_id == user_id,
+                Outfit.identity_key.is_(None),
+                Outfit.ai_raw_response.has_key("inspiration"),
+                ~select(InspirationImport.id).where(InspirationImport.id == Outfit.id).exists(),
+            )
+            .order_by(Outfit.created_at.desc(), Outfit.id.desc())
+            .limit(50)
+        )
+        latest = sorted(
+            [*imports, *legacy], key=lambda look: (look.created_at, look.id), reverse=True
+        )
+        return [self.response(look) for look in latest[:50]]
 
     async def create(self, user: User, image_bytes: bytes) -> dict:
         require_internal_ai("vision")
@@ -169,10 +205,13 @@ class InspirationService:
             endpoints=preferences.ai_endpoints if preferences else None,
             telemetry=call_context,
         )
-        path = self.image_path(user.id, uuid4())
+        import_id = uuid4()
+        path = self.image_path(user.id, import_id)
+        stored_path = path.relative_to(get_settings().storage_path).as_posix()
         path.parent.mkdir(parents=True, exist_ok=True)
-        image.save(path, format="JPEG", quality=90)
+        committed = False
         try:
+            image.save(path, format="JPEG", quality=90)
             encoded = ai._preprocess_image(path)
             text, error, _ = await ai._call_with_fallback(
                 [
@@ -195,43 +234,76 @@ class InspirationService:
             slots, item_ids = match_slots(parse_analysis(text), candidates)
             if item_ids:
                 await validate_item_ownership(self.db, user.id, item_ids)
-            outfit = Outfit(
-                user_id=user.id,
-                occasion="casual",
-                name="Inspiration",
-                scheduled_for=None,
-                source=OutfitSource.external,
-                status=OutfitStatus.pending,
-            )
-            self.db.add(outfit)
-            await self.db.flush()
-            for position, item_id in enumerate(item_ids):
-                self.db.add(OutfitItem(outfit_id=outfit.id, item_id=item_id, position=position))
-            outfit.ai_raw_response = {
+            items_by_id = {item.id: item for item in candidates}
+            payload = {
+                "slots": [slot.model_dump(mode="json") for slot in slots],
+                "items": [
+                    {
+                        "id": str(item_id),
+                        "name": items_by_id[item_id].name or items_by_id[item_id].type,
+                        "image_path": items_by_id[item_id].thumbnail_path
+                        or items_by_id[item_id].image_path,
+                    }
+                    for item_id in item_ids
+                ],
+            }
+            ai_response = {
                 "_ai_call_id": str(call_context.last_call_id)
                 if call_context.last_call_id
                 else None,
-                "inspiration": {
-                    "slots": [slot.model_dump(mode="json") for slot in slots],
-                    "items": [
-                        {
-                            "id": str(item.id),
-                            "name": item.name or item.type,
-                            "image_path": item.thumbnail_path or item.image_path,
-                        }
-                        for item_id in item_ids
-                        for item in candidates
-                        if item.id == item_id
-                    ],
-                },
+                "inspiration": payload,
             }
-            target = self.image_path(user.id, outfit.id)
-            path.rename(target)
-            try:
-                await self.db.commit()
-            except Exception:
-                target.unlink(missing_ok=True)
-                raise
-            return self.response(outfit)
+            links = [
+                OutfitItem(item_id=item_id, position=position)
+                for position, item_id in enumerate(item_ids)
+            ]
+            proposed = [
+                ProposedItem(item_id=str(link.item_id), layer_type=None, position=link.position)
+                for link in links
+            ]
+            await WearService(self.db).begin(user)
+            now = datetime.now(UTC)
+            suggestion = await SuggestionService(self.db).record(
+                user,
+                proposed,
+                origin="inspiration",
+                suggested_for=today,
+                weather=weather.to_dict(),
+                occasion="casual",
+                reasoning=None,
+                ai_raw_response=ai_response,
+                adopt_outfit=Outfit(
+                    id=import_id,
+                    user_id=user.id,
+                    occasion="casual",
+                    name="Inspiration",
+                    source=OutfitSource.external,
+                    status=OutfitStatus.pending,
+                    saved_at=now,
+                    image_path=stored_path,
+                    source_payload=ai_response,
+                    items=links,
+                ),
+            )
+            outfit = await self.db.get(Outfit, suggestion.outfit_id)
+            if outfit.saved_at is None:
+                outfit.saved_at = now
+            if outfit.image_path is None:
+                outfit.image_path = stored_path
+            if outfit.source_payload is None:
+                outfit.source_payload = ai_response
+            look = InspirationImport(
+                id=import_id,
+                user_id=user.id,
+                outfit_id=outfit.id,
+                payload=payload,
+                image_path=stored_path,
+            )
+            self.db.add(look)
+            response = self.response(look)
+            await self.db.commit()
+            committed = True
+            return response
         finally:
-            path.unlink(missing_ok=True)
+            if not committed:
+                path.unlink(missing_ok=True)

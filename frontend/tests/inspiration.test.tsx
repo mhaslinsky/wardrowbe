@@ -6,11 +6,12 @@ import InspirationPage from '@/app/dashboard/inspiration/page';
 import { createQueryClient } from '@/lib/query-client';
 import { translationMock } from './setup';
 import savedLook from './fixtures/inspiration-look.json';
+import type { InspirationLook } from '@/lib/hooks/use-inspiration';
 
 // Captured inspiration response with image query strings removed.
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
 let client: ReturnType<typeof createQueryClient>;
-let looks: typeof savedLook[];
+let looks: InspirationLook[];
 let uploadStatus: number;
 let deleteStatus: number;
 beforeEach(() => {
@@ -49,6 +50,17 @@ function submit() {
   fireEvent.submit(screen.getByRole('button', { name: 'inspiration.create' }).closest('form')!);
 }
 function uploads() { return vi.mocked(fetch).mock.calls.filter(([, options]) => options?.method === 'POST'); }
+
+it('opens the resolved outfit and deletes by the import ID', async () => {
+  looks = [{ ...savedLook, outfit_id: 'shared-outfit' }];
+  await openPage();
+  expect(await screen.findByRole('link', { name: 'inspiration.open' })).toHaveAttribute(
+    'href', '/dashboard/outfits/shared-outfit',
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'common.delete' }));
+  expect(await screen.findByText('inspiration.empty')).toBeVisible();
+  expect(fetch).toHaveBeenCalledWith(`/api/v1/inspiration/${savedLook.id}`, expect.objectContaining({ method: 'DELETE' }));
+});
 
 it('uploads once, renders saved slots through translated labels, and clears the selection', async () => {
   await openPage();
