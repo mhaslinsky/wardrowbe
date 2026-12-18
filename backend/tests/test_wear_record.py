@@ -180,7 +180,7 @@ async def test_swap_records_exact_items_and_links_the_worn_key(
         original.id if riding else target.id if target is not None else legacy_id,
         today,
     )
-    assert wear.suggestion_id == (exact.id if exact is not None else None)
+    assert wear.suggestion_id == (exact.id if exact is not None else original_suggestion.id)
     assert (wear.worn_with_modifications, wear.wore_instead_item_ids) == (True, [str(items[2])])
     assert (wear.comfort_rating, wear.style_rating, wear.modification_notes) == (
         4,
@@ -192,7 +192,9 @@ async def test_swap_records_exact_items_and_links_the_worn_key(
     }
     assert dict(laundry) == {items[0]: 1, items[1]: 0, items[2]: 1}
     by_id = {row.id: row for row in statuses}
-    assert by_id[original_suggestion.id].status == "skipped"
+    assert by_id[original_suggestion.id].status == ("skipped" if riding else "swapped")
+    if not riding:
+        assert by_id[original_suggestion.id].wore_instead_item_ids == [str(items[2])]
     assert by_id[future.id].status == "suggested"
     assert by_id[future.id].responded_at is None
     await db_session.refresh(other_suggestion)
