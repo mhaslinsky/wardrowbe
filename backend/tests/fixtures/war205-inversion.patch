@@ -1,0 +1,15 @@
+# From the repository root, with the backend test dependencies installed:
+# git apply backend/tests/fixtures/war205-inversion.patch
+# python -m pytest --noconftest --strict-config -c backend/pytest.ini backend/tests/test_session_engine_guard.py::test_session_and_function_fixtures_share_test_loop
+# git apply -R backend/tests/fixtures/war205-inversion.patch
+# python -m pytest --noconftest --strict-config -c backend/pytest.ini backend/tests/test_session_engine_guard.py::test_session_and_function_fixtures_share_test_loop
+diff --git a/backend/pytest.ini b/backend/pytest.ini
+--- a/backend/pytest.ini
++++ b/backend/pytest.ini
+@@ -1,6 +1,4 @@
+ [pytest]
+ asyncio_mode = auto
+-asyncio_default_fixture_loop_scope = session
+-asyncio_default_test_loop_scope = session
+ testpaths = tests
+ python_files = test_*.py
