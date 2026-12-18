@@ -36,7 +36,10 @@ export function useDaySuggestions(date: string, enabled: boolean) {
         .map(async (suggestion) => {
           const [outfit, record] = await Promise.all([
             api.get<Outfit>(`/outfits/${suggestion.outfit_id}`, { signal }),
-            api.get<{ rating: number | null }>(`/outfit-records/${suggestion.outfit_id}`, { signal }),
+            api.get<{ rating: number | null }>(`/outfit-records/${suggestion.outfit_id}`, { signal }).catch((error) => {
+              if (error instanceof ApiError && error.status === 404) return null;
+              throw error;
+            }),
           ]);
           const pieces = [...suggestion.proposed_items].sort((first, second) => first.position - second.position);
           const items = await Promise.all(pieces.map(async ({ item_id, layer_type, position }): Promise<OutfitItem | null> => {
@@ -59,7 +62,7 @@ export function useDaySuggestions(date: string, enabled: boolean) {
             suggestionId: suggestion.id,
             outfit: {
               ...outfit, occasion: suggestion.occasion ?? outfit.occasion, scheduled_for: suggestion.suggested_for,
-              feedback: null, rating: record.rating, items: items.filter((item) => item !== null),
+              feedback: null, rating: record ? record.rating : outfit.feedback?.rating ?? null, items: items.filter((item) => item !== null),
             },
           };
         }));
