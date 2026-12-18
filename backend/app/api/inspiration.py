@@ -8,13 +8,12 @@ from pydantic import ValidationError
 from sqlalchemy import select
 
 from app.database import DbSession
-from app.models.outfit import Outfit
 from app.models.outfit_record import InspirationImport
 from app.models.user import User
 from app.services.ai_service import AIDisabledError
 from app.services.image_service import ImageService
 from app.services.inspiration_service import InspirationService
-from app.services.suggestion_service import SuggestionService
+from app.services.suggestion_service import OutfitHasWearsError, SuggestionService
 from app.services.weather_service import WeatherServiceError
 from app.utils.auth import get_current_user
 from app.utils.rate_limit import rate_limit_by_user
@@ -60,12 +59,8 @@ async def inspiration_image(
             raise HTTPException(404, "Image not found")
         path = ImageService().get_image_path(look.image_path)
     else:
-        outfit = await db.get(Outfit, import_id)
-        if (
-            outfit is None
-            or outfit.identity_key is not None
-            or not (outfit.ai_raw_response or {}).get("inspiration")
-        ):
+        outfit = await InspirationService(db).find(None, import_id)
+        if outfit is None:
             raise HTTPException(404, "Look not found")
         if user.id != outfit.user_id:
             raise HTTPException(401, "Access denied")
@@ -94,19 +89,15 @@ async def delete_inspiration(import_id: UUID, db: DbSession, user: CurrentUser):
         return
 
     service = InspirationService(db)
-    outfit = await db.scalar(
-        select(Outfit)
-        .where(
-            Outfit.id == import_id,
-            Outfit.identity_key.is_(None),
-            Outfit.user_id == user.id,
-            Outfit.ai_raw_response.has_key("inspiration"),
-        )
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )
+    outfit = await service.find(user.id, import_id, for_update=True)
     if outfit is None:
         raise HTTPException(404, "Look not found")
-    await SuggestionService(db).delete_outfit(outfit)
+    path = service.image_path(outfit.user_id, outfit.id)
+    try:
+        await SuggestionService(db).delete_outfit(outfit)
+    except OutfitHasWearsError:
+        outfit.ai_raw_response = {
+            key: value for key, value in outfit.ai_raw_response.items() if key != "inspiration"
+        }
     await db.commit()
-    service.cleanup_image(outfit)
+    path.unlink(missing_ok=True)

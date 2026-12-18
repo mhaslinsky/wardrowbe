@@ -18,6 +18,7 @@ from app.models.outfit import (
     OutfitStatus,
     UserFeedback,
 )
+from app.models.outfit_record import InspirationImport
 from app.models.user import User
 from app.utils.washing import never_washed
 
@@ -216,7 +217,15 @@ class OutfitService:
         if filters.status_filter and "pending" in [
             part.strip() for part in filters.status_filter.split(",")
         ]:
-            clauses.append(~func.coalesce(Outfit.ai_raw_response.has_key("inspiration"), False))
+            clauses.append(
+                ~or_(
+                    func.coalesce(Outfit.ai_raw_response.has_key("inspiration"), False),
+                    func.coalesce(Outfit.source_payload.has_key("inspiration"), False),
+                    select(InspirationImport.id)
+                    .where(InspirationImport.outfit_id == Outfit.id)
+                    .exists(),
+                )
+            )
 
         if (
             filters.ready_to_wear

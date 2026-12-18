@@ -30,6 +30,12 @@ from app.utils.prompts import load_prompt
 from app.utils.timezone import get_user_today
 
 
+def legacy_inspiration():
+    return Outfit.ai_raw_response.has_key("inspiration") & ~(
+        select(InspirationImport.id).where(InspirationImport.outfit_id == Outfit.id).exists()
+    )
+
+
 class InspirationSlot(BaseModel):
     model_config = ConfigDict(extra="forbid")
     type: str = Field(min_length=1, max_length=50)
@@ -97,14 +103,15 @@ class InspirationService:
         if (outfit.ai_raw_response or {}).get("inspiration"):
             self.image_path(outfit.user_id, outfit.id).unlink(missing_ok=True)
 
-    async def find(self, user_id: UUID, outfit_id: UUID) -> Outfit | None:
-        return await self.db.scalar(
-            select(Outfit).where(
-                Outfit.id == outfit_id,
-                Outfit.user_id == user_id,
-                Outfit.ai_raw_response.has_key("inspiration"),
-            )
-        )
+    async def find(
+        self, user_id: UUID | None, outfit_id: UUID, *, for_update: bool = False
+    ) -> Outfit | None:
+        query = select(Outfit).where(Outfit.id == outfit_id, legacy_inspiration())
+        if user_id is not None:
+            query = query.where(Outfit.user_id == user_id)
+        if for_update:
+            query = query.with_for_update().execution_options(populate_existing=True)
+        return await self.db.scalar(query)
 
     def response(self, look: InspirationImport | Outfit) -> dict:
         if isinstance(look, InspirationImport):
@@ -132,9 +139,7 @@ class InspirationService:
             select(Outfit)
             .where(
                 Outfit.user_id == user_id,
-                Outfit.identity_key.is_(None),
-                Outfit.ai_raw_response.has_key("inspiration"),
-                ~select(InspirationImport.id).where(InspirationImport.id == Outfit.id).exists(),
+                legacy_inspiration(),
             )
             .order_by(Outfit.created_at.desc(), Outfit.id.desc())
             .limit(50)

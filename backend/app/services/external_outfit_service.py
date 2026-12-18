@@ -122,11 +122,10 @@ class ExternalOutfitService:
             ai_raw_response=payload,
             adopt_outfit=authored,
         )
-        if for_response and authored.id != suggestion.outfit_id:
-            authored.id = suggestion.outfit_id
-            authored.created_at = suggestion.created_at
-            return authored
-        return await self.get_full_outfit(suggestion.outfit_id)
+        if authored.id != suggestion.outfit_id:
+            self.db.add(authored)
+            await self.db.flush()
+        return await self.get_full_outfit(authored.id if for_response else suggestion.outfit_id)
 
     async def create_pairing(
         self,

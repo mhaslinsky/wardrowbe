@@ -1,5 +1,5 @@
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -20,6 +20,7 @@ from app.models.user import User
 from app.services.ai_service import AIService
 from app.services.inspiration_service import InspirationService, match_slots, parse_analysis
 from app.services.weather_service import WeatherData, WeatherService, WeatherServiceError
+from app.utils.timezone import get_user_today
 from tests.identity_helpers import add_users_with_identities
 from tests.photo_helpers import backend_url
 
@@ -323,13 +324,12 @@ async def test_external_suggestion_endpoint_resolves_outfit_without_overwriting_
     )
     assert result.status_code == 201, result.text
     body = result.json()
-    assert (body["id"], body["name"], body["occasion"], body["source"]) == (
-        look["outfit_id"],
+    assert (body["name"], body["occasion"], body["source"]) == (
         "Dinner look",
         "dinner",
         "external",
     )
-    outfit = await db_session.get(Outfit, UUID(body["id"]), populate_existing=True)
+    outfit = await db_session.get(Outfit, UUID(look["outfit_id"]), populate_existing=True)
     assert outfit.name == "Inspiration"
     suggestion = await db_session.scalar(
         select(OutfitSuggestion).where(
@@ -339,6 +339,92 @@ async def test_external_suggestion_endpoint_resolves_outfit_without_overwriting_
     )
     assert suggestion.reasoning == "Light layers"
     assert suggestion.proposed_items[0]["item_id"] == str(shirt.id)
+
+
+async def test_external_suggestion_lists_on_its_date_after_resolving_existing_outfit(
+    inspiration, client, auth_headers, db_session
+):
+    shirt = await match_shirt(inspiration, db_session)
+    look = await upload_look(inspiration)
+    day = (get_user_today(inspiration.user) + timedelta(days=1)).isoformat()
+    created = await client.post(
+        "/api/v1/outfits/suggestions",
+        headers=auth_headers,
+        json={"items": [str(shirt.id)], "occasion": "dinner", "scheduled_for": day},
+    )
+    assert created.status_code == 201, created.text
+    listed = await client.get(
+        "/api/v1/outfits", headers=auth_headers, params={"date_from": day, "date_to": day}
+    )
+    assert listed.status_code == 200, listed.text
+    (dated,) = listed.json()["outfits"]
+    assert dated["id"] == created.json()["id"]
+    assert dated["id"] != look["outfit_id"]
+    assert dated["scheduled_for"] == day
+    assert dated["occasion"] == "dinner"
+
+
+async def test_import_does_not_appear_in_pending_outfits(inspiration, client, auth_headers):
+    look = await upload_look(inspiration)
+    listed = await client.get("/api/v1/outfits", headers=auth_headers, params={"status": "pending"})
+    assert listed.status_code == 200, listed.text
+    assert look["outfit_id"] not in {outfit["id"] for outfit in listed.json()["outfits"]}
+
+
+async def test_deleting_one_import_keeps_other_import_image(
+    inspiration, client, auth_headers, db_session
+):
+    await match_shirt(inspiration, db_session)
+    first = await upload_look(inspiration)
+    second = await upload_look(inspiration)
+    assert first["outfit_id"] == second["outfit_id"]
+    first_import = await db_session.get(InspirationImport, UUID(first["id"]))
+    first_path = inspiration.path / first_import.image_path
+    assert first_path.is_file()
+    second_url = backend_url(second["image_url"])
+    before = await client.get(second_url, headers=auth_headers)
+    assert before.status_code == 200
+    deleted = await client.delete(f"/api/v1/inspiration/{first['id']}", headers=auth_headers)
+    assert deleted.status_code == 204, deleted.text
+    assert not first_path.exists()
+    after = await client.get(second_url, headers=auth_headers)
+    assert after.status_code == 200
+    assert after.content == before.content
+
+
+async def test_legacy_import_remains_accessible_after_wear(
+    inspiration, client, auth_headers, db_session
+):
+    shirt = await match_shirt(inspiration, db_session)
+    legacy = Outfit(
+        user_id=inspiration.user.id,
+        occasion="casual",
+        ai_raw_response={"inspiration": {"items": [], "slots": []}},
+        items=[OutfitItem(item_id=shirt.id, position=0)],
+    )
+    db_session.add(legacy)
+    await db_session.commit()
+    path = InspirationService(db_session).image_path(inspiration.user.id, legacy.id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"legacy image")
+    worn = await client.post(
+        f"/api/v1/outfits/{legacy.id}/feedback", headers=auth_headers, json={"worn": True}
+    )
+    assert worn.status_code == 200, worn.text
+    await db_session.refresh(legacy)
+    assert legacy.identity_key == str(shirt.id)
+    listed = await client.get("/api/v1/inspiration", headers=auth_headers)
+    assert listed.status_code == 200, listed.text
+    (look,) = listed.json()
+    assert look["id"] == str(legacy.id)
+    image = await client.get(backend_url(look["image_url"]), headers=auth_headers)
+    assert image.status_code == 200
+    assert image.content == b"legacy image"
+    deleted = await client.delete(f"/api/v1/inspiration/{legacy.id}", headers=auth_headers)
+    assert deleted.status_code == 204, deleted.text
+    assert not path.exists()
+    assert await db_session.get(Outfit, legacy.id, populate_existing=True) is not None
+    assert (await client.get("/api/v1/inspiration", headers=auth_headers)).json() == []
 
 
 async def test_all_gap_look_is_saved_and_can_be_compared(
