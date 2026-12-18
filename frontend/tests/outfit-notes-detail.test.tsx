@@ -115,7 +115,7 @@ it('rates the latest wear from a lookbook outfit and names its date', async () =
 })
 
 it.each([[null, 'Rate'], [4, 'Change rating']] as const)('opens stars from a worn outfit card with rating %s', (rating, label) => {
-  renderOutfit(<QueryClientProvider client={new QueryClient()}><OutfitCard outfit={wornOutfit('o1', '2026-10-05', rating)} /></QueryClientProvider>)
+  renderOutfit(<QueryClientProvider client={new QueryClient()}><OutfitCard outfit={wornOutfit('o1', '2026-10-05', rating)} showRating /></QueryClientProvider>)
   const action = screen.getByRole('button', { name: label })
   expect(action.closest('a')).toBeNull()
   fireEvent.click(action)

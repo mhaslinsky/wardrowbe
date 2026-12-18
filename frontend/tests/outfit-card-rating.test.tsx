@@ -8,8 +8,10 @@ import { OutfitCard } from '@/components/outfits/outfit-card'
 import { api } from '@/lib/api'
 import { queryKeys } from '@/lib/hooks/query-keys'
 import type { Outfit } from '@/lib/hooks/use-outfits'
+import { toast } from 'sonner'
 
 vi.unmock('next-intl')
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
 vi.mock('@/lib/hooks/use-user', () => ({ useUserToday: () => () => '2026-12-18' }))
 vi.mock('@/lib/hooks/use-outfit-title', () => ({ useOutfitTitle: () => () => 'Blue look' }))
 vi.mock('@/lib/hooks/use-translated-constants', () => ({
@@ -40,10 +42,10 @@ function unwornRecord(rating: number | null): CardOutfit {
 
 function ListedCard() {
   const { data } = useQuery({
-    queryKey: [...queryKeys.outfits.all, 'card-rating-test'],
+    queryKey: queryKeys.outfit('outfit-one'),
     queryFn: () => api.get<CardOutfit>('/outfit-records/outfit-one'),
   })
-  return data ? <OutfitCard outfit={data} /> : null
+  return data ? <OutfitCard outfit={data} showRating /> : null
 }
 
 function mount() {
@@ -124,7 +126,8 @@ describe('card Rate control', () => {
     mount()
     fireEvent.click(await screen.findByRole('button', { name: 'Rate' }))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Rate 4 stars' }))
-    await waitFor(() => expect(requests).toHaveBeenCalledWith('/api/v1/outfits/outfit-one/rating', expect.anything()))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Could not save rating'))
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Rate 4 stars' })).toBeEnabled()
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(stars()).toBeNull()
   })
@@ -134,7 +137,7 @@ describe('card Rate control', () => {
     const en = { outfits: messages('en', 'outfits'), common: messages('en', 'common') }
     render(
       <NextIntlClientProvider locale="en" messages={en}>
-        <OutfitCard outfit={{ ...legacy, feedback: { worn_at: '2026-12-17', rating: 3, comment: null } } as CardOutfit} />
+        <OutfitCard outfit={{ ...legacy, feedback: { worn_at: '2026-12-17', rating: 3, comment: null } } as CardOutfit} showRating />
       </NextIntlClientProvider>,
     )
     expect(screen.getByRole('img', { name: 'Rated 3 stars out of 5' })).toBeInTheDocument()
@@ -144,10 +147,20 @@ describe('card Rate control', () => {
     const en = { outfits: messages('en', 'outfits'), common: messages('en', 'common') }
     render(
       <NextIntlClientProvider locale="en" messages={en}>
-        <OutfitCard outfit={unwornRecord(null)} selectMode />
+        <OutfitCard outfit={unwornRecord(null)} selectMode showRating />
       </NextIntlClientProvider>,
     )
     expect(screen.queryByRole('button', { name: 'Rate' })).toBeNull()
+  })
+
+  it('hides the control on a card that does not ask for it', () => {
+    const en = { outfits: messages('en', 'outfits'), common: messages('en', 'common') }
+    render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <OutfitCard outfit={unwornRecord(4)} />
+      </NextIntlClientProvider>,
+    )
+    expect(screen.queryByRole('button', { name: /Rate|Change rating/ })).toBeNull()
   })
 })
 

@@ -41,6 +41,8 @@ interface OutfitCardProps {
   hideWashWarnings?: boolean;
   onClick?: () => void;
   selectMode?: boolean;
+  // Only surfaces that refetch after a rating save show Rate, so the card never shows a stale rating.
+  showRating?: boolean;
   selected?: boolean;
   onSelect?: (id: string, checked: boolean) => void;
 }
@@ -112,7 +114,7 @@ function getMetaLabel(outfit: OutfitCardData, t: OutfitCardTranslator, locale: s
   }
 }
 
-export function OutfitCard({ outfit, onClick, selectMode, selected, onSelect, hideWashWarnings = false }: OutfitCardProps) {
+export function OutfitCard({ outfit, onClick, selectMode, showRating, selected, onSelect, hideWashWarnings = false }: OutfitCardProps) {
   const typeLabel = useTypeLabel();
   const t: OutfitCardTranslator = useTranslations('outfits.cards');
   const locale = useLocale();
@@ -258,7 +260,7 @@ export function OutfitCard({ outfit, onClick, selectMode, selected, onSelect, hi
   const linkedContent = selectMode || onClick || outfit.hidden_member_ids?.length
     ? content
     : <Link href={`/dashboard/outfits/${outfit.id}`} className="block">{content}</Link>;
-  if (selectMode) return linkedContent;
+  if (selectMode || !showRating) return linkedContent;
 
   return <div className="space-y-2">
     {linkedContent}
