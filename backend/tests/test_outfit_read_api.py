@@ -1,6 +1,8 @@
 from datetime import timedelta
 from uuid import uuid4
 
+import pytest
+
 from app.models.item import ClothingItem, ItemStatus
 from app.models.outfit_record import OutfitPhoto, ProposedItem
 from app.models.user import User
@@ -121,31 +123,49 @@ async def test_photo_attached_to_a_wear_is_listed_under_it(
     ]
 
 
-async def test_a_shoe_swap_outfit_appears_as_similar(client, db_session, test_user, auth_headers):
-    items = await wardrobe(
-        db_session, test_user.id, "t-shirt", "jeans", "sneakers", "boots", "shirt", "chinos"
-    )
-    today = get_user_today(test_user)
-    sneakers = await suggest(
-        db_session, test_user, [items["t-shirt"], items["jeans"], items["sneakers"]], today
-    )
-    boots = await suggest(
-        db_session, test_user, [items["t-shirt"], items["jeans"], items["boots"]], today
-    )
-    await suggest(db_session, test_user, [items["shirt"], items["chinos"], items["boots"]], today)
+SHOE_OUTFIT = ("t-shirt", "jeans", "sneakers")
 
-    body = await record(client, auth_headers, sneakers.outfit_id)
-    assert body["similar"] == [
+
+@pytest.mark.parametrize(
+    "base_types,other_types,similar",
+    [
+        pytest.param(SHOE_OUTFIT, ("t-shirt", "jeans", "boots"), True, id="shoe_swap"),
+        pytest.param(SHOE_OUTFIT, (*SHOE_OUTFIT, "shirt"), True, id="one_piece_added"),
+        pytest.param(
+            SHOE_OUTFIT, ("t-shirt", "jeans", "chinos", "boots"), False, id="two_added_one_removed"
+        ),
+        pytest.param(SHOE_OUTFIT, ("t-shirt", "boots"), False, id="one_added_two_removed"),
+        pytest.param(SHOE_OUTFIT, ("t-shirt", "chinos", "boots"), False, id="two_apart_both_sides"),
+        pytest.param(("sneakers",), ("boots",), False, id="no_shared_piece"),
+    ],
+)
+async def test_a_shoe_swap_outfit_appears_as_similar(
+    client, db_session, test_user, auth_headers, base_types, other_types, similar
+):
+    items = await wardrobe(db_session, test_user.id, *{*base_types, *other_types})
+    today = get_user_today(test_user)
+    base = await suggest(db_session, test_user, [items[kind] for kind in base_types], today)
+    other = await suggest(db_session, test_user, [items[kind] for kind in other_types], today)
+
+    body = await record(client, auth_headers, base.outfit_id)
+    expected = [
         {
-            "id": str(boots.outfit_id),
+            "id": str(other.outfit_id),
             "name": None,
             "rating": None,
-            "added_item_ids": [str(items["boots"].id)],
-            "removed_item_ids": [str(items["sneakers"].id)],
+            "added_item_ids": [
+                str(items[kind].id) for kind in other_types if kind not in base_types
+            ],
+            "removed_item_ids": [
+                str(items[kind].id) for kind in base_types if kind not in other_types
+            ],
         }
     ]
-    other = await record(client, auth_headers, boots.outfit_id)
-    assert [similar["id"] for similar in other["similar"]] == [str(sneakers.outfit_id)]
+    assert body["similar"] == (expected if similar else [])
+    reverse = await record(client, auth_headers, other.outfit_id)
+    assert [entry["id"] for entry in reverse["similar"]] == (
+        [str(base.outfit_id)] if similar else []
+    )
 
 
 async def test_unworn_outfit_lists_its_suggested_dates_and_no_wears(
