@@ -266,7 +266,12 @@ async def test_studio_item_edit_preserves_suggestion_identity(
     _, suggestions = await saved_batch(db_session, user_id)
     [repeat] = [row for row in suggestions if row.id not in before]
     assert repeat.outfit_id != original_id
-    assert original.identity_key is None
+    assert original.identity_key == ",".join(
+        sorted(
+            str(replacement.id) if piece == str(replaced.id) else piece
+            for piece in original_key.split(",")
+        )
+    )
     repeat_id = repeat.id
 
     deleted = await client.delete(f"/api/v1/outfits/{original_id}")
