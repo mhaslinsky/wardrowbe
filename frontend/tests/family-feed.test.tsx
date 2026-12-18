@@ -79,6 +79,13 @@ beforeEach(() => {
       );
       return Response.json(saved);
     }
+    if (url === ratingUrl && options.method === 'DELETE') {
+      entries = entries.map((entry) => ({
+        ...entry,
+        family_ratings: entry.family_ratings.filter((other) => other.user_id !== 'viewer'),
+      }));
+      return new Response(null, { status: 204 });
+    }
     throw new Error(`Unexpected request: ${options.method ?? 'GET'} ${url}`);
   });
   vi.stubGlobal('fetch', requests);
@@ -151,4 +158,38 @@ it('shows the empty state when the feed has no wears', async () => {
 
   expect(await screen.findByText('feed.noOutfits.title')).toBeInTheDocument();
   expect(screen.queryByTestId('family-wear')).not.toBeInTheDocument();
+});
+
+it('removes only your own rating through the family rating route and refreshes the feed', async () => {
+  const mine = rating('viewer', 2, 'my take', '2026-12-02T00:00:00Z');
+  const other = rating('sibling', 4, 'sibling take', '2026-12-03T00:00:00Z');
+  entries = [
+    wear('wear-late', 'outfit-one', '2026-12-12', [other, mine]),
+    wear('wear-early', 'outfit-one', '2026-12-01', [other, mine]),
+  ];
+
+  mount();
+
+  const [firstCard] = await screen.findAllByTestId('family-wear');
+  const removeButtons = within(firstCard).getAllByRole('button', { name: 'removeRating' });
+  expect(removeButtons).toHaveLength(1);
+  const [myRow, siblingRow] = [
+    within(firstCard).getAllByTestId('family-rating').find((row) => row.textContent?.includes('my take')),
+    within(firstCard).getAllByTestId('family-rating').find((row) => row.textContent?.includes('sibling take')),
+  ];
+  expect(within(myRow!).queryByRole('button', { name: 'removeRating' })).toBeInTheDocument();
+  expect(within(siblingRow!).queryByRole('button', { name: 'removeRating' })).not.toBeInTheDocument();
+  fireEvent.click(removeButtons[0]);
+
+  await waitFor(() => expect(screen.queryByText(/my take/)).not.toBeInTheDocument());
+  const removeCall = requests.mock.calls.find(([url]) => url === ratingUrl);
+  expect(removeCall?.[1]?.method).toBe('DELETE');
+  expect(requestedUrls().filter((url) => url === feedUrl).length).toBeGreaterThan(1);
+  for (const card of screen.getAllByTestId('family-wear')) {
+    expect(within(card).getAllByTestId('family-rating').map((row) => row.textContent)).toEqual([
+      expect.stringContaining('sibling take'),
+    ]);
+    expect(within(card).queryByRole('button', { name: 'removeRating' })).not.toBeInTheDocument();
+  }
+  expect(requestedUrls().some((url) => url.startsWith('/api/v1/outfits'))).toBe(false);
 });

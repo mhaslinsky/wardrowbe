@@ -114,7 +114,11 @@ function FeedWearCard({
         )}
 
         {/* All family ratings */}
-        <FamilyRatingsDisplay ratings={entry.family_ratings} />
+        <FamilyRatingsDisplay
+          ratings={entry.family_ratings}
+          outfitId={entry.outfit_id}
+          currentUserId={currentMemberId}
+        />
 
         {/* Rating action */}
         {!myRating ? (

@@ -63,8 +63,11 @@
   },
   "ratings": {
     "addComment": "코멘트 추가 (선택사항)",
+    "ratingRemoved": "평점이 삭제되었어요",
     "ratingSubmitted": "평점이 제출되었어요!",
     "ratingUpdated": "평점이 업데이트되었어요!",
+    "removeError": "평점 삭제 실패",
+    "removeRating": "평점 삭제",
     "selectRating": "평점을 선택해 주세요",
     "submitError": "평점 제출 실패",
     "submitRating": "평점 제출",

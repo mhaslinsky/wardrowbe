@@ -63,8 +63,11 @@
   },
   "ratings": {
     "addComment": "新增留言（選填）",
+    "ratingRemoved": "已移除評分",
     "ratingSubmitted": "評分已提交！",
     "ratingUpdated": "評分已更新！",
+    "removeError": "移除評分失敗",
+    "removeRating": "移除評分",
     "selectRating": "請選擇評分",
     "submitError": "提交評分失敗",
     "submitRating": "提交評分",
