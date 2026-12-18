@@ -569,18 +569,18 @@ async def test_usage_numeric_leaves_and_metadata_bounds(telemetry, test_user):
 
 
 async def test_top_up_resets_feature_on_early_return(db_session, test_user):
-    from app.models.outfit import Outfit
     from app.services.recommendation_service import RecommendationService
+    from app.services.suggestion_service import SuggestionService
     from app.utils.timezone import get_user_today
 
+    day = get_user_today(test_user)
+    suggestions = SuggestionService(db_session)
+    for _ in range(3):
+        await suggestions.record(test_user, [], "scheduled", day, None, "casual", None, None)
+    await db_session.commit()
     service = RecommendationService(db_session)
     service.telemetry_feature = "trip_suggestion"
-    with patch.object(
-        service,
-        "_day_suggestions",
-        AsyncMock(return_value=[Outfit(user_id=test_user.id, occasion="casual") for _ in range(3)]),
-    ):
-        await service.top_up_day(test_user, get_user_today(test_user), "casual")
+    await service.top_up_day(test_user, day, "casual")
     assert service.telemetry_feature == "outfit_suggestion"
 
 
