@@ -291,6 +291,7 @@ export function useRemoveFamilyRating() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    meta: { toastsOwnErrors: true },
     mutationFn: (outfitId: string) => api.delete<void>(`/families/outfits/${outfitId}/rating`),
     onSuccess: async (_, outfitId) => {
       await Promise.all([

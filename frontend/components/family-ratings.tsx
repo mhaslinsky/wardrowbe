@@ -80,9 +80,15 @@ interface FamilyRatingsDisplayProps {
   ratings: FamilyRating[];
   outfitId: string;
   currentUserId?: string;
+  onRemoved?: () => void;
 }
 
-export function FamilyRatingsDisplay({ ratings, outfitId, currentUserId }: FamilyRatingsDisplayProps) {
+export function FamilyRatingsDisplay({
+  ratings,
+  outfitId,
+  currentUserId,
+  onRemoved,
+}: FamilyRatingsDisplayProps) {
   const t = useTranslations('family.ratings');
   const removeRating = useRemoveFamilyRating();
 
@@ -92,6 +98,7 @@ export function FamilyRatingsDisplay({ ratings, outfitId, currentUserId }: Famil
     try {
       await removeRating.mutateAsync(outfitId);
       toast.success(t('ratingRemoved'));
+      onRemoved?.();
     } catch {
       toast.error(t('removeError'));
     }

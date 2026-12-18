@@ -118,6 +118,7 @@ function FeedWearCard({
           ratings={entry.family_ratings}
           outfitId={entry.outfit_id}
           currentUserId={currentMemberId}
+          onRemoved={() => setShowRatingForm(false)}
         />
 
         {/* Rating action */}
