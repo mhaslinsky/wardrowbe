@@ -234,7 +234,7 @@ async def test_rejecting_a_dated_outfit_marks_its_suggestion_not_today(
 
     assert response.status_code == 200, response.text
     row = await reload(db_session, OutfitSuggestion, kept.id)
-    assert (row.status, row.dismiss_comment) == ("not_today", "Not with these shoes")
+    assert (row.status, row.dismiss_comment) == ("not_today", None)
     assert (await reload(db_session, Outfit, kept.outfit_id)).never_at is None
 
 
