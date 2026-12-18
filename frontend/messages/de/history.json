@@ -21,9 +21,9 @@
     "outfitPicture": "Outfitbild"
   },
   "empty": {
-    "description": "Dein Outfit-Empfehlungsverlauf erscheint hier, sobald du Vorschläge erhältst.",
+    "description": "Hier siehst du, welche Outfits du als getragen erfasst hast.",
     "getFirstSuggestion": "Ersten Vorschlag erhalten",
-    "title": "Kein Empfehlungsverlauf"
+    "title": "Keine getragenen Outfits erfasst"
   },
   "filters": {
     "allOccasions": "Alle Anlässe",

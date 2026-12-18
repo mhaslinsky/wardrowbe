@@ -21,9 +21,9 @@
     "outfitPicture": "コーディネートの画像"
   },
   "empty": {
-    "description": "コーデの提案を受け始めると、ここに推薦履歴が表示されます。",
+    "description": "記録したコーデの着用履歴がここに表示されます。",
     "getFirstSuggestion": "最初の提案を取得",
-    "title": "推薦履歴なし"
+    "title": "着用記録はありません"
   },
   "filters": {
     "allOccasions": "すべてのシーン",

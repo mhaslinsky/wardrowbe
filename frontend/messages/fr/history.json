@@ -21,9 +21,9 @@
     "outfitPicture": "Photo de la tenue"
   },
   "empty": {
-    "description": "Votre historique de recommandations de tenues apparaîtra ici une fois que vous commencerez à recevoir des suggestions.",
+    "description": "Les tenues que vous avez portées et enregistrées apparaîtront ici.",
     "getFirstSuggestion": "Obtenir votre première suggestion",
-    "title": "Aucun historique de recommandations"
+    "title": "Aucune tenue portée enregistrée"
   },
   "filters": {
     "allOccasions": "Toutes les occasions",

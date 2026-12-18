@@ -70,9 +70,8 @@ export function useRateHistoryOutfit(outfitId: string) {
       if (!response.ok) throw new Error('Rating request failed');
     },
     onSuccess: async () => {
-      invalidateOutfitCaches(client);
       await Promise.all([
-        client.invalidateQueries({ queryKey: queryKeys.outfitWearHistory }),
+        invalidateOutfitCaches(client),
         client.invalidateQueries({ queryKey: queryKeys.everyOutfit }),
       ]);
     },
@@ -113,7 +112,6 @@ export function useUndoHistoryWear(wearId: string, outfitId: string) {
         (rows) => rows?.filter(({ wear }) => wear.id !== wearId),
       );
       invalidateOutfitCaches(client, outfitId);
-      void client.invalidateQueries({ queryKey: queryKeys.outfitWearHistory });
       invalidateEveryItemWearCache(client);
       void client.invalidateQueries({ queryKey: queryKeys.everyOutfit });
       void client.invalidateQueries({ queryKey: queryKeys.learning.all });

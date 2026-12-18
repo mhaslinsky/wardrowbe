@@ -21,9 +21,9 @@
     "outfitPicture": "Immagine dell’outfit"
   },
   "empty": {
-    "description": "La cronologia dei suggerimenti di outfit apparirà qui una volta che inizierai a ricevere suggerimenti.",
+    "description": "Qui vedrai gli outfit che hai registrato come indossati.",
     "getFirstSuggestion": "Ottieni il tuo primo suggerimento",
-    "title": "Nessuna cronologia dei suggerimenti"
+    "title": "Nessun outfit indossato registrato"
   },
   "filters": {
     "allOccasions": "Tutte le occasioni",

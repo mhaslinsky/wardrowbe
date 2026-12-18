@@ -21,9 +21,9 @@
     "outfitPicture": "코디 사진"
   },
   "empty": {
-    "description": "코디 추천을 받기 시작하면 여기에 기록이 표시돼요.",
+    "description": "기록한 코디 착용 내역이 여기에 표시돼요.",
     "getFirstSuggestion": "첫 추천 받기",
-    "title": "추천 기록이 없어요"
+    "title": "착용 기록이 없어요"
   },
   "filters": {
     "allOccasions": "전체 상황",

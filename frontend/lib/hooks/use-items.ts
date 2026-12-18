@@ -257,6 +257,9 @@ export function useUpdateItem() {
     },
     onSettled: (_data, _error, variables) => {
       invalidateItemCaches(queryClient, variables.id);
+      if (variables.data.name !== undefined || variables.data.type !== undefined) {
+        queryClient.invalidateQueries({ queryKey: queryKeys.outfitWearHistory });
+      }
       if (variables.data.needs_wash !== undefined || variables.data.quantity !== undefined) {
         queryClient.invalidateQueries({ queryKey: queryKeys.outfits.all });
         queryClient.invalidateQueries({ queryKey: queryKeys.calendarOutfits.all });
@@ -381,6 +384,7 @@ export function useDeleteItem() {
       // Refetch to ensure consistency
       queryClient.invalidateQueries({ queryKey: queryKeys.items.all });
       queryClient.invalidateQueries({ queryKey: queryKeys.itemTypes });
+      queryClient.invalidateQueries({ queryKey: queryKeys.outfitWearHistory });
     },
   });
 }
@@ -868,6 +872,7 @@ export function useBulkDeleteItems() {
       // Refetch to ensure consistency
       queryClient.invalidateQueries({ queryKey: queryKeys.items.all });
       queryClient.invalidateQueries({ queryKey: queryKeys.itemTypes });
+      queryClient.invalidateQueries({ queryKey: queryKeys.outfitWearHistory });
     },
   });
 }
