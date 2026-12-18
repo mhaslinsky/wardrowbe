@@ -11,7 +11,6 @@
     "title": "家庭穿搭"
   },
   "feed": {
-    "lookbook": "造型冊",
     "noFamily": {
       "description": "建立或加入家庭以瀏覽並評價彼此的穿搭。",
       "setUpFamily": "設定家庭",
@@ -24,7 +23,7 @@
       "title": "尚無其他成員"
     },
     "noOutfits": {
-      "description": "{member} 還沒有收到任何穿搭推薦。稍後再回來看看吧！",
+      "description": "{member} 還沒有記錄任何穿過的穿搭。請稍後再來看看！",
       "title": "尚無穿搭"
     },
     "rateOutfit": "為 {member} 的穿搭評分",
@@ -64,10 +63,8 @@
   },
   "ratings": {
     "addComment": "新增留言（選填）",
-    "ratingRemoved": "已移除評分",
     "ratingSubmitted": "評分已提交！",
     "ratingUpdated": "評分已更新！",
-    "removeError": "移除評分失敗",
     "selectRating": "請選擇評分",
     "submitError": "提交評分失敗",
     "submitRating": "提交評分",

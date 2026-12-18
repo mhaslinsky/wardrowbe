@@ -2,10 +2,17 @@
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSession } from 'next-auth/react';
-import { api } from '@/lib/api';
+import { API_BASE_PATH, api, getAccessToken } from '@/lib/api';
+import { DEFAULT_PAGE_SIZE } from '@/lib/pagination';
 import { useSetTokenIfAvailable, applySessionToken } from '@/lib/hooks/use-session-token';
 import { useUserProfile } from '@/lib/hooks/use-user';
-import { Family, FamilyCreateResponse, JoinFamilyResponse, FamilyMember } from '@/lib/types';
+import {
+  Family,
+  FamilyCreateResponse,
+  FamilyMember,
+  FamilyRating,
+  JoinFamilyResponse,
+} from '@/lib/types';
 import { queryKeys } from '@/lib/hooks/query-keys';
 
 export function useFamily() {
@@ -180,6 +187,102 @@ export function useRemoveMember() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.family });
+    },
+  });
+}
+
+export type FamilyOutfitRating = FamilyRating & { updated_at: string };
+
+export type FamilyFeedEntry = {
+  wear_id: string;
+  outfit_id: string;
+  local_date: string;
+  name: string | null;
+  occasion: string | null;
+  items: { id: string; type: string; name: string | null; thumbnail_url: string | null }[];
+  family_ratings: FamilyOutfitRating[];
+  family_rating_average: number | null;
+};
+
+export type FamilyFeedPage = {
+  entries: FamilyFeedEntry[];
+  total: number;
+  page: number;
+  page_size: number;
+  has_more: boolean;
+};
+
+export function useFamilyWears(
+  memberId: string | undefined,
+  page = 1,
+  pageSize = DEFAULT_PAGE_SIZE
+) {
+  const { status } = useSession();
+  useSetTokenIfAvailable();
+
+  return useQuery({
+    queryKey: queryKeys.familyOutfits.wears(memberId, page, pageSize),
+    queryFn: () =>
+      api.get<FamilyFeedPage>(`/families/members/${memberId}/wears`, {
+        params: { page: String(page), page_size: String(pageSize) },
+      }),
+    enabled: !!memberId && status !== 'loading',
+  });
+}
+
+// Each person keeps one rating per outfit, so the new one replaces theirs on every wear of it.
+function withRating(
+  entry: FamilyFeedEntry,
+  outfitId: string,
+  rating: FamilyOutfitRating
+): FamilyFeedEntry {
+  if (entry.outfit_id !== outfitId) return entry;
+  const ratings = [
+    rating,
+    ...entry.family_ratings.filter((other) => other.user_id !== rating.user_id),
+  ];
+  const total = ratings.reduce((sum, other) => sum + other.rating, 0);
+  return { ...entry, family_ratings: ratings, family_rating_average: total / ratings.length };
+}
+
+export function useRateFamilyOutfit() {
+  const queryClient = useQueryClient();
+  const { data: session } = useSession();
+
+  return useMutation({
+    mutationFn: async ({
+      outfitId,
+      rating,
+      comment,
+    }: {
+      outfitId: string;
+      rating: number;
+      comment?: string;
+    }) => {
+      applySessionToken(session);
+      const token = getAccessToken();
+      const response = await fetch(`${API_BASE_PATH}/families/outfits/${outfitId}/rating`, {
+        method: 'PUT',
+        body: JSON.stringify({ rating, comment: comment ?? null }),
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      });
+      if (!response.ok) throw new Error('Family rating request failed');
+      return (await response.json()) as FamilyOutfitRating;
+    },
+    onSuccess: async (saved, { outfitId }) => {
+      queryClient.setQueriesData<FamilyFeedPage>(
+        { queryKey: queryKeys.familyOutfits.wearsAll },
+        (page) =>
+          page && {
+            ...page,
+            entries: page.entries.map((entry) => withRating(entry, outfitId, saved)),
+          }
+      );
+      await queryClient.invalidateQueries({ queryKey: queryKeys.familyOutfits.wearsAll });
     },
   });
 }

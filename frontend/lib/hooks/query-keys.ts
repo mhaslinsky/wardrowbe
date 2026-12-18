@@ -91,6 +91,9 @@ export const queryKeys = {
     all: FAMILY_OUTFITS,
     list: (memberId: string | undefined, page: number, pageSize: number) =>
       [...FAMILY_OUTFITS, memberId, page, pageSize] as const,
+    wearsAll: [...FAMILY_OUTFITS, 'wears'] as const,
+    wears: (memberId: string | undefined, page: number, pageSize: number) =>
+      [...FAMILY_OUTFITS, 'wears', memberId, page, pageSize] as const,
   },
   familyRatings: (outfitId: string) => ['familyRatings', outfitId] as const,
 
