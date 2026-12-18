@@ -66,6 +66,7 @@ export const queryKeys = {
     list: (itemId: string, limit: number) => [...WEAR_HISTORY, itemId, limit] as const,
   },
 
+  outfitWearHistory: ['outfit-wear-history'] as const,
   outfits: {
     all: OUTFITS,
     list: (filters: OutfitFilters, page: number, pageSize: number) =>

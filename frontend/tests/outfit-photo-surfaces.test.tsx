@@ -2,7 +2,6 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { OutfitHistoryCard } from '@/components/outfit-history-card';
 import OutfitDetailPage from '@/app/dashboard/outfits/[id]/page';
-import type { Outfit } from '@/lib/hooks/use-outfits';
 
 const fixture = vi.hoisted(() => ({
   id: 'look', source: 'manual', occasion: 'casual', status: 'accepted', name: 'Look',
@@ -17,6 +16,10 @@ vi.mock('@/lib/hooks/use-outfits', () => ({
   useDeleteOutfit: () => ({ mutateAsync: vi.fn() }),
   useRejectOutfit: () => ({ mutateAsync: vi.fn() }),
 }));
+vi.mock('@/lib/hooks/use-history', () => ({
+  useRateHistoryOutfit: () => ({ isPending: false }),
+  useUndoHistoryWear: () => ({ isPending: false }),
+}));
 vi.mock('@/lib/hooks/use-studio', () => ({ useWearToday: () => ({ mutateAsync: vi.fn() }) }));
 vi.mock('@/lib/hooks/use-user', () => ({ useUserToday: () => () => '2026-10-28' }));
 vi.mock('@/lib/hooks/use-outfit-preview', async () => {
@@ -28,7 +31,13 @@ vi.mock('@/components/shared/clone-to-lookbook-dialog', () => ({ CloneToLookbook
 vi.mock('@/components/outfit-photo', () => ({ OutfitPhoto: () => <p>Photo controls</p> }));
 
 it('history keeps its selected picture and pieces with reachable preview controls', () => {
-  render(<OutfitHistoryCard outfit={fixture as Outfit} onFeedback={vi.fn()} />);
+  render(<OutfitHistoryCard
+    outfit={{ id: fixture.id, name: fixture.name, rating: null, wears: [] }}
+    wear={{
+      id: 'wear', local_date: '2026-10-28', note: null, items: fixture.items,
+      photos: [{ urls: { medium_url: fixture.card_image_url! } }],
+    }}
+  />);
   expect(screen.getByAltText('outfitPicture')).toHaveAttribute('src', '/photos/users/me/preview-photo/files/11111111-1111-4111-8111-111111111111/previews/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb_medium.jpg');
   expect(screen.getByAltText('Blue shirt')).toBeVisible();
   expect(screen.queryByRole('img', { name: 'see' })).not.toBeInTheDocument();
