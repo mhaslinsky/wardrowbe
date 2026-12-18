@@ -3,7 +3,7 @@ from uuid import UUID
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import aliased, selectinload
 
 from app.models.considering import owned_item, owned_outfit
 from app.models.item import ClothingItem, ItemHistory
@@ -41,6 +41,31 @@ def one_piece_apart(pieces: frozenset[str], other: frozenset[str]) -> bool:
         and (bool(added) or bool(removed))
         and len(added) <= 1
         and len(removed) <= 1
+    )
+
+
+def replacement_record():
+    legacy = aliased(Outfit)
+    legacy_replacement = (
+        select(ItemHistory.id)
+        .join(legacy, ItemHistory.outfit_id == legacy.id)
+        .where(
+            ItemHistory.outfit_wear_id == OutfitWear.id,
+            legacy.user_id == OutfitWear.user_id,
+            legacy.replaces_outfit_id.is_not(None),
+        )
+        .exists()
+    )
+    swapped_suggestion = (
+        select(OutfitSuggestion.id)
+        .where(
+            OutfitSuggestion.id == OutfitWear.suggestion_id,
+            OutfitSuggestion.status == "swapped",
+        )
+        .exists()
+    )
+    return Outfit.replaces_outfit_id.is_not(None) | Outfit.wears.any(
+        swapped_suggestion | legacy_replacement
     )
 
 
@@ -94,7 +119,12 @@ class OutfitReadService:
         if filters.view == "collection":
             records = records.where(worn | rated | saved)
         elif filters.view == "to-rate":
-            records = records.where(suggested, ~worn, ~rated, ~saved)
+            records = records.where(
+                Outfit.suggestions.any(OutfitSuggestion.responded_at.is_(None)),
+                ~worn,
+                ~rated,
+                ~saved,
+            )
         if filters.worn:
             records = records.where(worn)
         if filters.is_lookbook:
@@ -108,10 +138,7 @@ class OutfitReadService:
                 )
             )
         if filters.is_replacement:
-            records = records.where(
-                Outfit.replaces_outfit_id.is_not(None)
-                | Outfit.suggestions.any(OutfitSuggestion.replaces_suggestion_id.is_not(None))
-            )
+            records = records.where(replacement_record())
         if filters.source:
             origins = filters.source.split(",")
             records = records.where(
@@ -141,6 +168,11 @@ class OutfitReadService:
         if not outfits:
             return []
         outfit_ids = [outfit.id for outfit in outfits]
+        replacement_ids = set(
+            await self.db.scalars(
+                select(Outfit.id).where(Outfit.id.in_(outfit_ids), replacement_record())
+            )
+        )
         wears_by_outfit = await self._wears(outfit_ids)
         worn_items = await self._worn_items(
             [wear.id for wears in wears_by_outfit.values() for wear in wears]
@@ -186,6 +218,7 @@ class OutfitReadService:
                 candidates,
                 photo_fields(outfit, previews.get(outfit.id))["card_image_url"],
                 unowned_ids,
+                outfit.id in replacement_ids,
             )
             for outfit in outfits
         ]
@@ -266,6 +299,7 @@ class OutfitReadService:
         candidates: list[tuple[UUID, frozenset[str], str | None, int | None]],
         card_image_url: str | None,
         unowned_ids: set[UUID],
+        is_replacement: bool,
     ) -> OutfitRecordResponse:
         pieces = identity_pieces(outfit.id, outfit.identity_key)
         latest_suggestion = suggestions[0] if suggestions else None
@@ -302,8 +336,7 @@ class OutfitReadService:
             highlights=[value for value in raw_highlights if isinstance(value, str)]
             if isinstance(raw_highlights, list)
             else None,
-            is_replacement=outfit.replaces_outfit_id is not None
-            or any(suggestion.replaces_suggestion_id is not None for suggestion in suggestions),
+            is_replacement=is_replacement,
             card_image_url=card_image_url,
             unowned_item_ids=[link.item_id for link in outfit.items if link.item_id in unowned_ids],
             feedback=OutfitCardFeedback(

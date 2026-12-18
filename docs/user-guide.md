@@ -135,7 +135,7 @@ Sources: [suggest page](../frontend/app/dashboard/suggest/page.tsx), [pairings p
 3. Under **Details**, choose an occasion and give the look a name. With an occasion and at least one piece other than underwear selected, **Let AI finish this** can suggest additions.
 4. Choose **Save to Lookbook** to keep a reusable look, or **Wear Today** to save and log it as worn.
 
-The **Outfits** list shows each worn, rated, or saved outfit once by default. **To rate** shows suggestions you haven't worn, rated, or saved yet.
+The **Outfits** list shows each worn, rated, or saved outfit once by default. **To rate** shows unanswered suggestions for outfits you haven't worn, rated, or saved.
 
 Open **Lookbook** to search saved outfits by name or occasion. Use **Worn**, **AI**, **Pairings**, and **Replacements** for other views. **Ready to wear** shows outfits made of owned pieces that don't need washing. Switch to **Calendar** to browse by date.
 

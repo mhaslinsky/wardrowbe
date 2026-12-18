@@ -103,7 +103,7 @@ class SimilarOutfitResponse(BaseModel):
 class OutfitCardFeedback(BaseModel):
     rating: int | None
     comment: str | None
-    worn_at: datetime
+    worn_at: date
 
 
 class OutfitRecordResponse(BaseModel):

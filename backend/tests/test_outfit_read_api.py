@@ -1,7 +1,8 @@
 from datetime import UTC, datetime, timedelta
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
+from sqlalchemy import update
 
 from app.models.considering import ItemPurchase
 from app.models.item import ClothingItem, ItemStatus
@@ -124,20 +125,113 @@ async def test_saved_unrated_outfit_appears_in_default_list(
     assert (await list_records(client, auth_headers, view="to-rate"))["total"] == 0
 
 
+async def test_to_rate_skips_worn_outfit_even_with_an_unanswered_suggestion(
+    client, db_session, test_user, auth_headers
+):
+    items = await wardrobe(db_session, test_user.id, "t-shirt", "jeans")
+    today = get_user_today(test_user)
+    worn = await suggest(db_session, test_user, list(items.values()), today)
+    later = await suggest(db_session, test_user, list(items.values()), today + timedelta(days=1))
+    assert later.outfit_id == worn.outfit_id
+    outfit = await db_session.get(Outfit, worn.outfit_id)
+    outfit.scheduled_for = today
+    await db_session.commit()
+    await wore(client, auth_headers, worn.outfit_id, today, list(items.values()))
+    result = await record(client, auth_headers, worn.outfit_id)
+    assert result["rating"] is None
+    assert result["feedback"]["worn_at"] == today.isoformat()
+    assert any(
+        entry["id"] == str(later.id) and entry["status"] == "suggested"
+        for entry in result["suggested_dates"]
+    )
+    assert (await list_records(client, auth_headers, view="to-rate"))["total"] == 0
+
+
+@pytest.mark.parametrize("action", ["not-today", "never"])
+async def test_to_rate_skips_answered_suggestions(
+    client, db_session, test_user, auth_headers, action
+):
+    items = await wardrobe(db_session, test_user.id, "t-shirt")
+    suggestion = await suggest(
+        db_session, test_user, list(items.values()), get_user_today(test_user)
+    )
+    response = await client.post(
+        f"/api/v1/suggestions/{suggestion.id}/{action}", headers=auth_headers
+    )
+    assert response.status_code == 200, response.text
+    assert (await list_records(client, auth_headers, view="to-rate"))["outfits"] == []
+
+
+async def test_to_rate_paginates_matching_records_only(client, db_session, test_user, auth_headers):
+    items = await wardrobe(db_session, test_user.id, "t-shirt", "jeans", "boots")
+    today = get_user_today(test_user)
+    first = await suggest(db_session, test_user, [items["t-shirt"]], today)
+    second = await suggest(db_session, test_user, [items["jeans"]], today)
+    saved = await suggest(db_session, test_user, [items["boots"]], today)
+    saved_outfit = await db_session.get(Outfit, saved.outfit_id)
+    saved_outfit.saved_at = datetime.now(UTC)
+    await db_session.commit()
+
+    page_one = await list_records(client, auth_headers, view="to-rate", page=1, page_size=1)
+    page_two = await list_records(client, auth_headers, view="to-rate", page=2, page_size=1)
+    assert [(page["page"], page["total"], page["has_more"]) for page in (page_one, page_two)] == [
+        (1, 2, True),
+        (2, 2, False),
+    ]
+    assert [row["id"] for page in (page_one, page_two) for row in page["outfits"]] == [
+        str(second.outfit_id),
+        str(first.outfit_id),
+    ]
+
+
+@pytest.mark.parametrize("target_day_offset", [0, 1], ids=["legacy-copy", "linked-swap"])
+async def test_replacements_include_wore_instead_on_existing_outfit(
+    client, db_session, test_user, auth_headers, target_day_offset
+):
+    items = await wardrobe(db_session, test_user.id, "t-shirt", "jeans", "boots", "sneakers")
+    today = get_user_today(test_user)
+    shared = [items["t-shirt"], items["jeans"]]
+    original = await suggest(db_session, test_user, [*shared, items["boots"]], today)
+    replacement_items = [*shared, items["sneakers"]]
+    target = await suggest(
+        db_session, test_user, replacement_items, today + timedelta(days=target_day_offset)
+    )
+    response = await client.post(
+        f"/api/v1/outfits/{original.outfit_id}/wore-instead",
+        headers=auth_headers,
+        json={"items": [str(item.id) for item in replacement_items]},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["replaces_outfit_id"] == str(original.outfit_id)
+    original_record = await record(client, auth_headers, original.outfit_id)
+    assert original_record["is_replacement"] is False
+    if target_day_offset:
+        assert original_record["suggested_dates"][0]["status"] == "swapped"
+        await db_session.execute(
+            update(Outfit)
+            .where(Outfit.id == UUID(response.json()["id"]))
+            .values(replaces_outfit_id=None)
+        )
+        await db_session.commit()
+    body = await record(client, auth_headers, target.outfit_id)
+    assert body["is_replacement"] is True
+    replacements = await list_records(client, auth_headers, view="all", is_replacement="true")
+    assert [row["id"] for row in replacements["outfits"]] == [str(target.outfit_id)]
+
+
 @pytest.mark.parametrize(
     "filters,expected",
     [
         ({"is_lookbook": "true"}, {"saved"}),
         ({"worn": "true"}, {"worn"}),
         ({"has_source_item": "true"}, {"pairing"}),
-        ({"is_replacement": "true"}, {"pairing"}),
         ({"source": "scheduled,on_demand"}, {"worn"}),
         ({"ready_to_wear": "true"}, {"worn", "saved"}),
         ({"is_lookbook": "true", "search": "%"}, {"saved"}),
         ({"search": "Casual", "occasions": "casual"}, {"pairing", "worn"}),
         ({"search": "missing"}, set()),
     ],
-    ids=["lookbook", "worn", "pairing", "replacement", "ai", "ready", "name", "occasion", "empty"],
+    ids=["lookbook", "worn", "pairing", "ai", "ready", "name", "occasion", "empty"],
 )
 async def test_list_filters_use_outfit_records(
     client, db_session, test_user, auth_headers, filters, expected
@@ -148,7 +242,6 @@ async def test_list_filters_use_outfit_records(
     await wore(client, auth_headers, worn.outfit_id, today, [items["t-shirt"]])
     items["t-shirt"].needs_wash = False
     pairing = await suggest(db_session, test_user, [items["jeans"]], today, origin="pairing")
-    pairing.replaces_suggestion_id = worn.id
     pairing_outfit = await db_session.get(Outfit, pairing.outfit_id)
     pairing_outfit.name = "Pairing"
     items["jeans"].needs_wash = True
