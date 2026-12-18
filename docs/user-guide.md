@@ -141,7 +141,7 @@ Open **Lookbook** to search saved outfits by name or occasion. Use **Worn**, **A
 
 On a saved lookbook outfit, choose **Wear on…**, pick the **Wear date** (today or a past day), then select **Log wear**. For a dated or worn outfit, **Save to lookbook** creates a reusable copy.
 
-When **Edit Outfit** is available, change a counting piece on a worn or rated outfit and choose **Save Changes** to save the new combination separately in **Outfits**. The original keeps its pieces, wear history, and rating. Renaming the outfit or swapping a ride-along piece like socks keeps the same outfit.
+When **Edit Outfit** is available, change a counting piece on a worn or rated outfit and choose **Save Changes** to save the new combination separately in **Outfits**; the editor then opens the saved outfit. The original keeps its pieces, wear history, and rating. Renaming the outfit or swapping a ride-along piece like socks keeps the same outfit.
 
 ### Use the daily view
 

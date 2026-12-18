@@ -193,7 +193,8 @@ export default function StudioEditorPage() {
 
     if (isEditMode && editId) {
       try {
-        await patchMutation.mutateAsync({
+        // A worn or rated outfit's pieces are frozen, so the save can land on another outfit.
+        const saved = await patchMutation.mutateAsync({
           id: editId,
           payload: {
             name: state.name.trim() || undefined,
@@ -201,7 +202,7 @@ export default function StudioEditorPage() {
           },
         });
         toast.success(t('new.outfitUpdated'));
-        router.push(`/dashboard/outfits/${editId}`);
+        router.push(`/dashboard/outfits/${saved.id}`);
       } catch (error) {
         if (isWornImmutableError(error)) {
           setWornConflictOpen(true);
