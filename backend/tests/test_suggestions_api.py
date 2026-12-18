@@ -142,34 +142,35 @@ async def test_delete_generated_outfit_removes_suggestions(
         assert await saved_batch(reader, user_id) == ([], [])
 
 
-async def test_delete_trip_removes_seeded_suggestion(db_session, test_user, session_maker):
+async def test_delete_trip_removes_only_its_suggestion(db_session, test_user, session_maker):
     user_id = test_user.id
     today = get_user_today(test_user)
     outfit = Outfit(user_id=user_id, occasion="casual")
     db_session.add(outfit)
     await db_session.flush()
+    owned_suggestion = OutfitSuggestion(
+        id=uuid4(), user_id=user_id, outfit_id=outfit.id, origin="on_demand", suggested_for=today
+    )
+    manual_suggestion = OutfitSuggestion(
+        id=uuid4(), user_id=user_id, outfit_id=outfit.id, origin="manual", suggested_for=today
+    )
     trip = Trip(
         user_id=user_id,
         destination="Boston",
         start_date=today,
         end_date=today,
         occasions=["casual"],
-        days=[{"outfit_id": str(outfit.id)}],
+        days=[{"outfit_id": str(outfit.id), "suggestion_id": str(owned_suggestion.id)}],
         packing=[],
     )
-    db_session.add_all(
-        [
-            trip,
-            OutfitSuggestion(
-                user_id=user_id, outfit_id=outfit.id, origin="manual", suggested_for=today
-            ),
-        ]
-    )
+    db_session.add_all([trip, owned_suggestion, manual_suggestion])
     await db_session.commit()
 
     assert await TripService(db_session).delete(test_user, trip.id)
     async with session_maker() as reader:
-        assert await saved_batch(reader, user_id) == ([], [])
+        [remaining_outfit], [remaining_suggestion] = await saved_batch(reader, user_id)
+        assert remaining_outfit.id == outfit.id
+        assert remaining_suggestion.id == manual_suggestion.id
 
 
 async def test_considering_preview_does_not_record_suggestions(
