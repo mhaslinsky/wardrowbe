@@ -11,8 +11,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models.family import Family, FamilyInvite, FamilyRole
+from app.models.item import ItemHistory
 from app.models.outfit import FamilyOutfitRating, Outfit
-from app.models.outfit_record import OutfitPhoto, OutfitWear
+from app.models.outfit_record import OutfitPhoto, OutfitSuggestion, OutfitWear
 from app.models.user import User
 from app.schemas.family import (
     FamilyCreate,
@@ -270,9 +271,10 @@ class FamilyService:
         outfit_ids = list({outfit.id for _, outfit in rows})
         worn_items = await OutfitReadService(self.db)._worn_items(wear_ids)
         photos: dict[UUID, list[OutfitPhotoResponse]] = defaultdict(list)
+        # Wear photos stay private to their owner; family viewers get none.
         for photo in await self.db.scalars(
             select(OutfitPhoto)
-            .where(OutfitPhoto.wear_id.in_(wear_ids))
+            .where(OutfitPhoto.wear_id.in_(wear_ids), OutfitPhoto.user_id == viewer.id)
             .order_by(OutfitPhoto.created_at, OutfitPhoto.id)
         ):
             photos[photo.wear_id].append(
@@ -284,6 +286,7 @@ class FamilyService:
                 )
             )
         ratings = await self.outfit_ratings(outfit_ids)
+        occasions = await self._wear_occasions([wear for wear, _ in rows])
         entries = []
         for wear, outfit in rows:
             outfit_ratings = ratings[outfit.id]
@@ -293,7 +296,7 @@ class FamilyService:
                     outfit_id=outfit.id,
                     local_date=wear.local_date,
                     name=outfit.name,
-                    occasion=outfit.occasion,
+                    occasion=occasions.get(wear.id) or outfit.occasion,
                     items=worn_items[wear.id],
                     photos=photos[wear.id],
                     family_ratings=outfit_ratings,
@@ -305,6 +308,25 @@ class FamilyService:
                 )
             )
         return entries, total or 0
+
+    # Each day's occasion: the linked suggestion's, else the day's worn copy as its item rows record.
+    async def _wear_occasions(self, wears: list[OutfitWear]) -> dict[UUID, str | None]:
+        occasions: dict[UUID, str | None] = {}
+        for wear_id, occasion in await self.db.execute(
+            select(ItemHistory.outfit_wear_id, ItemHistory.occasion).where(
+                ItemHistory.outfit_wear_id.in_([wear.id for wear in wears]),
+                ItemHistory.occasion.is_not(None),
+            )
+        ):
+            occasions[wear_id] = occasion
+        suggestion_ids = {wear.suggestion_id: wear.id for wear in wears if wear.suggestion_id}
+        for suggestion_id, occasion in await self.db.execute(
+            select(OutfitSuggestion.id, OutfitSuggestion.occasion).where(
+                OutfitSuggestion.id.in_(suggestion_ids), OutfitSuggestion.occasion.is_not(None)
+            )
+        ):
+            occasions[suggestion_ids[suggestion_id]] = occasion
+        return occasions
 
     async def outfit_ratings(
         self, outfit_ids: list[UUID]
