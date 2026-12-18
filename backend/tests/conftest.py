@@ -190,7 +190,7 @@ async def _ensure_test_db():
         if _WORKER is not None:
             conn = await asyncpg.connect(_ADMIN_DSN)
             try:
-                await conn.execute(f"DROP DATABASE {quoted}")
+                await conn.execute(f"DROP DATABASE IF EXISTS {quoted} WITH (FORCE)")
             finally:
                 await conn.close()
 
@@ -307,10 +307,14 @@ async def check_test_resources(
 
     idle = []
     try:
-        if dsn is not None:
-            idle = await reclaim_database_connections(dsn)
-        for engine in engines:
-            await engine.dispose()
+        if checkouts:
+            if dsn is not None:
+                try:
+                    idle = await reclaim_database_connections(dsn)
+                except asyncpg.InvalidCatalogNameError:
+                    pass
+            for engine in engines:
+                await engine.dispose()
     except (TimeoutError, OSError, asyncpg.PostgresError) as error:
         pytest.exit(f"{details}; database cleanup failed: {error}")
 

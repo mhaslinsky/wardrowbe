@@ -89,8 +89,13 @@ async def test_guard_reclaims_checked_out_connection(guard_control_database, via
     await check_test_resources("after reclaim", pending_tasks(), engine, dsn=dsn)
 
 
-async def test_guard_cancels_and_awaits_blocked_task():
-    from tests.conftest import check_test_resources, pending_tasks
+async def test_guard_cancels_and_awaits_blocked_task(monkeypatch):
+    from tests import conftest
+
+    async def missing_database(_dsn):
+        raise asyncpg.InvalidCatalogNameError("Test database does not exist")
+
+    monkeypatch.setattr(conftest, "reclaim_database_connections", missing_database)
 
     started = asyncio.Event()
     finalized = asyncio.Event()
@@ -102,15 +107,15 @@ async def test_guard_cancels_and_awaits_blocked_task():
         finally:
             finalized.set()
 
-    initial_tasks = pending_tasks()
+    initial_tasks = conftest.pending_tasks()
     task = asyncio.create_task(stall(), name="guard-control-task")
     try:
         await started.wait()
         with pytest.raises(AssertionError, match="control.*checked out: 0.*guard-control-task"):
-            await check_test_resources("control", initial_tasks)
+            await conftest.check_test_resources("control", initial_tasks, dsn="missing")
         assert task.cancelled()
         assert finalized.is_set()
-        await check_test_resources("after reclaim", initial_tasks)
+        await conftest.check_test_resources("after reclaim", initial_tasks)
     finally:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
