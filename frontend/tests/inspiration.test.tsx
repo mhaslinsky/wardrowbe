@@ -57,7 +57,7 @@ it('uploads once, renders saved slots through translated labels, and clears the 
   expect(await screen.findByText('inspiration.saved')).toBeVisible();
   expect(screen.getByRole('button', { name: 'inspiration.create' })).toBeDisabled();
   expect(screen.getByLabelText('inspiration.photo')).toHaveValue('');
-  expect(screen.getAllByText('inspiration.noMatch')).toHaveLength(savedLook.slots.filter((slot) => slot.no_match).length);
+  expect(await screen.findAllByText('inspiration.noMatch')).toHaveLength(savedLook.slots.filter((slot) => slot.no_match).length);
   const slot = savedLook.slots[0];
   expect(screen.getByText(`constants.colors.${slot.color}, constants.types.${slot.type}, constants.fits.${slot.fit}, constants.patterns.${slot.pattern}`)).toBeVisible();
   expect(screen.getByAltText('inspiration.photoAlt')).toHaveAttribute('src', savedLook.image_url);
@@ -91,7 +91,7 @@ it('confirms deletion and clears saved and delete error states before the next u
   await openPage(); choose(); submit();
   await screen.findByText('inspiration.saved');
   vi.mocked(confirm).mockReturnValueOnce(false);
-  fireEvent.click(screen.getByRole('button', { name: 'common.delete' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'common.delete' }));
   expect(vi.mocked(fetch).mock.calls.filter(([, options]) => options?.method === 'DELETE')).toHaveLength(0);
   deleteStatus = 503;
   fireEvent.click(screen.getByRole('button', { name: 'common.delete' }));
