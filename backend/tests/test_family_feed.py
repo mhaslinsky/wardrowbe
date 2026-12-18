@@ -270,11 +270,9 @@ async def test_removing_a_family_rating_deletes_only_your_own(
     app.dependency_overrides[get_current_user] = lambda: viewer
 
     removed = await client.delete(f"/api/v1/families/outfits/{outfit_id}/rating")
-    again = await client.delete(f"/api/v1/families/outfits/{outfit_id}/rating")
     feed = await client.get(f"/api/v1/families/members/{studio_user.id}/wears")
 
     assert removed.status_code == 204, removed.text
-    assert again.status_code == 404
     [entry] = feed.json()["entries"]
     assert [(rating["user_id"], rating["rating"]) for rating in entry["family_ratings"]] == [
         (str(sibling_id), 5)
@@ -309,3 +307,21 @@ async def test_removing_a_family_rating_is_refused_outside_the_family(
     assert response.status_code == expected[case]
     kept = select(func.count()).where(FamilyOutfitRating.outfit_id == outfit_id)
     assert await db_session.scalar(kept) == 1
+
+
+async def test_removing_a_family_rating_that_does_not_exist_returns_404(
+    client, db_session, studio_user, wardrobe_items
+):
+    wear = await logged_wear(
+        db_session,
+        studio_user,
+        [item.id for item in wardrobe_items[:2]],
+        get_user_today(studio_user),
+    )
+    outfit_id = wear.outfit_id
+    viewer = await family_viewer(db_session, studio_user, name="Viewer")
+    app.dependency_overrides[get_current_user] = lambda: viewer
+
+    response = await client.delete(f"/api/v1/families/outfits/{outfit_id}/rating")
+
+    assert response.status_code == 404
