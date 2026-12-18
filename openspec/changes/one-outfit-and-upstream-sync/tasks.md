@@ -46,7 +46,7 @@ Rewrite PRs merge to `deploy/home`; CT107 is not redeployed from the first secti
   Covers wear_service.py. A different outfit on a logged day: 409 DAY_LOGGED in the app; Home Assistant's answer is 3.8's. Owns clearing never_at when a wear is logged.
 - [ ] 3.7 Undo a wear on the new tables: keep the rating and photos, restore suggestions, and still confirm washes
   Covers undo_wear_service.py: WASH_SINCE_WEAR confirmation stays; undo returns the linked suggestion and the day's skipped suggestions to suggested and keeps photos on the outfit.
-- [ ] 3.8 Move Home Assistant's wore-today, today and item thumbnail routes onto wears and suggestions with their responses unchanged
+- [x] 3.8 Move Home Assistant's wore-today, today and item thumbnail routes onto wears and suggestions with their responses unchanged
   Covers backend/app/api/ha.py: POST wore-today keeps 200 with already_logged true on a logged day; GET today and the item thumbnail route show the outfit worn today, else the newest suggestion live for Home Assistant. Its today read marks viewed only the suggestion it returns, and none when it returns a worn outfit (moved here from 3.4).
 - [ ] 3.9 "Not today" and "Never" dismiss actions, and swapping a piece on a suggestion before wearing it
 - [x] 3.10 Outfit API read model with pieces, wears, photos, notes, rating, suggested dates and similar outfits
