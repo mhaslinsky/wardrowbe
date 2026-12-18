@@ -196,3 +196,15 @@ async def test_deleting_a_keyed_outfit_keeps_a_photo_another_outfit_shows(
     served = await confirm_client.get(backend_url(card.json()["selfie_photo"]["image_url"]))
     assert served.status_code == 200
 
+
+async def test_replacing_a_worn_photo_keeps_it_on_the_wear(confirm_client, db_session, test_user):
+    ids = await _items(db_session, test_user.id)
+    data = {"request_id": str(uuid4()), "item_ids": json.dumps(ids)}
+    worn = await confirm_client.post("/api/v1/selfie/confirm-photo", data=data, files=photo())
+    assert worn.status_code == 200, worn.text
+    outfit_id = worn.json()["id"]
+    replaced = await confirm_client.put(f"/api/v1/outfits/{outfit_id}/photo", files=photo())
+    assert replaced.status_code == 200, replaced.text
+    history = await confirm_client.get(f"/api/v1/outfit-records/{outfit_id}")
+    (wear,) = history.json()["wears"]
+    assert [entry["urls"] for entry in wear["photos"]] == [replaced.json()["selfie_photo"]]

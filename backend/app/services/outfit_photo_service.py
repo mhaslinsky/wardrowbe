@@ -161,13 +161,16 @@ class OutfitPhotoService:
         paths = {}
         try:
             paths = await asyncio.shield(pending)
-            await self.clear(outfit)
+            replaced = await self.clear(outfit)
+            if wear is not None:
+                outfit_id, wear_id = wear.outfit_id, wear.id
+            else:
+                # Replacing a wear's photo keeps it on that wear in History.
+                worn = next((photo for photo in replaced if photo.wear_id is not None), None)
+                outfit_id, wear_id = (worn.outfit_id, worn.wear_id) if worn else (outfit.id, None)
             self.db.add(
                 OutfitPhoto(
-                    outfit_id=wear.outfit_id if wear is not None else outfit.id,
-                    user_id=outfit.user_id,
-                    wear_id=wear.id if wear is not None else None,
-                    paths=paths,
+                    outfit_id=outfit_id, user_id=outfit.user_id, wear_id=wear_id, paths=paths
                 )
             )
             # The legacy card reads selfie_paths until the frontend moves (3.24) and 4.15
