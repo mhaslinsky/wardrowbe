@@ -47,7 +47,7 @@ it.each([new Error('offline'), new ApiError('other', 409, {}), new ApiError('bad
   expect(api.get).not.toHaveBeenCalled()
 })
 
-it.each(['generate', 'preview', 'wearToday', 'delete'] as const)('refreshes day caches after %s', async (operation) => {
+it.each(['generate', 'preview', 'deletePreview', 'wearToday', 'delete'] as const)('refreshes day caches after %s', async (operation) => {
   vi.mocked(api.post).mockResolvedValue({ image_url: '/preview' })
   vi.mocked(api.get).mockResolvedValue(null)
   const client = new QueryClient()
@@ -65,6 +65,9 @@ it.each(['generate', 'preview', 'wearToday', 'delete'] as const)('refreshes day 
       expect(api.post).toHaveBeenCalledWith('/outfits/suggest-options', { date: '2026-10-25', occasion: 'casual' })
     } else if (operation === 'preview') {
       expect(await result.current.preview.draw(true)).toBe(true)
+    } else if (operation === 'deletePreview') {
+      expect(await result.current.preview.remove()).toBe(true)
+      expect(api.delete).toHaveBeenCalledWith('/outfits/source/preview')
     } else if (operation === 'wearToday') {
       await result.current.wearToday.mutateAsync({})
     } else {

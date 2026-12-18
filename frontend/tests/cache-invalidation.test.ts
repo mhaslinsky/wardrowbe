@@ -154,7 +154,7 @@ describe('mutation cache invalidation', () => {
           occasion: 'casual',
           mark_worn: true,
         }),
-      [['outfits'], ['analytics'], ['learning'], ...EVERY_ITEM_WEAR],
+      [['outfits'], ['analytics'], ['learning'], ['day-suggestions'], ...EVERY_ITEM_WEAR],
     ],
     [
       'useCreateWoreInstead',

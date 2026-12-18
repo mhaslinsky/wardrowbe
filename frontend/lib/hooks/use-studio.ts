@@ -26,7 +26,10 @@ export function useCreateStudioOutfit() {
       qc.invalidateQueries({ queryKey: queryKeys.outfits.all });
       qc.invalidateQueries({ queryKey: queryKeys.analytics.all });
       qc.invalidateQueries({ queryKey: queryKeys.learning.all });
-      if (payload.mark_worn) invalidateEveryItemWearCache(qc);
+      if (payload.mark_worn) {
+        qc.invalidateQueries({ queryKey: queryKeys.daySuggestions.all });
+        invalidateEveryItemWearCache(qc);
+      }
     },
   });
 }

@@ -65,7 +65,7 @@ beforeEach(() => {
     if (path === '/suggestions') return byDate[options!.params!.date] ?? []
     if (path === '/outfits') {
       const outfits = worn && options?.params?.date_from === today
-        ? [{ ...worn, feedback: { worn_at: today } }, ...datedOptions] : []
+        ? [{ ...worn, feedback: { worn_at: today } }, ...(options.params.worn === 'true' ? [] : datedOptions)] : []
       return { outfits, total: outfits.length, has_more: false }
     }
     if (path === '/items') return { items: [boots, greySocks, shoes, socks], total: 4, page: 1, has_more: false }
