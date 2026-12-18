@@ -242,6 +242,7 @@ async def process_scheduled_notification(ctx: dict, schedule_id: str):
                 **generation_args, count=count
             )
             if not outfits:
+                logger.warning(f"Schedule {schedule_id} generated no eligible outfit")
                 return {"status": "skipped", "reason": "no_suggestion"}
             outfit = outfits[0]
 
@@ -270,6 +271,7 @@ async def process_scheduled_notification(ctx: dict, schedule_id: str):
         }
 
     except ThreeStarFallbackBlockedError:
+        logger.warning(f"Schedule {schedule_id} generated no eligible outfit")
         return {"status": "skipped", "reason": "no_suggestion"}
     except AIDisabledError:
         # Internal text is off — defer to the external agent; skip, don't retry.

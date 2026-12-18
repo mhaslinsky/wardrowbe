@@ -323,19 +323,23 @@ class RecommendationService:
         return outfits
 
     @staticmethod
-    def _outfit_is_eligible(outfit: Outfit) -> bool:
-        return outfit.never_at is None and outfit.rating not in (1, 2)
+    def _outfit_is_eligible(never_at: datetime | None, rating: int | None) -> bool:
+        return never_at is None and rating not in (1, 2)
 
     async def _eligible_open_suggestions(self, user: User, day: date) -> list[OutfitSuggestion]:
         suggestions = await SuggestionService(self.db).open_for_day(user, day)
         if not suggestions:
             return []
-        outfits = await self.db.scalars(
-            select(Outfit)
-            .where(Outfit.id.in_({suggestion.outfit_id for suggestion in suggestions}))
-            .execution_options(populate_existing=True)
+        outfits = await self.db.execute(
+            select(Outfit.id, Outfit.never_at, Outfit.rating).where(
+                Outfit.id.in_({suggestion.outfit_id for suggestion in suggestions})
+            )
         )
-        eligible_ids = {outfit.id for outfit in outfits if self._outfit_is_eligible(outfit)}
+        eligible_ids = {
+            outfit_id
+            for outfit_id, never_at, rating in outfits
+            if self._outfit_is_eligible(never_at, rating)
+        }
         return [suggestion for suggestion in suggestions if suggestion.outfit_id in eligible_ids]
 
     async def top_up_day(
@@ -1298,7 +1302,7 @@ class RecommendationService:
         if check_eligibility:
             resolved = await suggestion_service.find_keyed_outfit(user.id, identity_key)
             if resolved is not None:
-                if not self._outfit_is_eligible(resolved):
+                if not self._outfit_is_eligible(resolved.never_at, resolved.rating):
                     raise IneligibleOutfitError("Outfit is excluded from suggestions")
                 if resolved.rating == 3 and not allow_three_stars:
                     raise ThreeStarOutfitError("Outfit is available as a fallback")

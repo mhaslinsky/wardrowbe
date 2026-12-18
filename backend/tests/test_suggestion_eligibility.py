@@ -17,6 +17,7 @@ from tests.recommendation_helpers import generation_fakes, weather
 from tests.test_day_options import forecast as forecast
 from tests.test_day_options import http_ai as http_ai
 from tests.test_day_options import scheduled_batch as scheduled_batch
+from tests.test_day_options import seed_day_option
 from tests.test_outfit_read_api import record, suggest
 
 
@@ -170,6 +171,10 @@ async def test_cached_outfit_respects_rating_bands(
 async def test_top_up_only_counts_eligible_open_options(
     client, db_session, test_user, auth_headers, forecast, http_ai, rating
 ):
+    preferences = await client.patch(
+        "/api/v1/users/me/preferences", headers=auth_headers, json={"options_per_day": 1}
+    )
+    assert preferences.status_code == 200, preferences.text
     today = get_user_today(test_user)
     user_id = test_user.id
     forecast(RecommendationService(db_session), today)
@@ -201,9 +206,66 @@ async def test_top_up_only_counts_eligible_open_options(
     assert set(saved.all()) == expected
 
 
+@pytest.mark.parametrize("target", [1, 3])
+async def test_suggest_options_returns_a_full_day(
+    client, db_session, test_user, auth_headers, target
+):
+    preferences = await client.patch(
+        "/api/v1/users/me/preferences", headers=auth_headers, json={"options_per_day": target}
+    )
+    assert preferences.status_code == 200, preferences.text
+    tomorrow = get_user_today(test_user) + timedelta(days=1)
+    expected = {
+        str((await seed_day_option(db_session, test_user, tomorrow)).outfit_id)
+        for _ in range(target)
+    }
+    await db_session.commit()
+
+    response = await client.post(
+        "/api/v1/outfits/suggest-options",
+        json={"date": tomorrow.isoformat(), "occasion": "casual"},
+        headers=auth_headers,
+    )
+
+    assert response.status_code == 200, response.text
+    assert len(response.json()) == target
+    assert {outfit["id"] for outfit in response.json()} == expected
+
+
+async def test_trip_keeps_three_star_fallback_with_an_open_option(db_session, test_user, items):
+    day = get_user_today(test_user) + timedelta(days=1)
+    await suggest(db_session, test_user, [items[number] for number in (6, 2, 3)], day)
+    fallback = await previous_outfit(db_session, test_user, items, [1, 2, 3])
+    fallback.rating = 3
+    await db_session.commit()
+    await db_session.refresh(test_user, ["preferences"])
+    service = RecommendationService(db_session)
+    payload = {"outfits": [{"items": [1, 2, 3]}]}
+    with generation_fakes(service, payload, {number: item.id for number, item in items.items()}):
+        (result,) = await service.generate_recommendations(
+            test_user,
+            "casual",
+            weather_override=weather(),
+            single_outfit=True,
+            count=1,
+            scheduled_date=day,
+            origin=None,
+            check_eligibility=True,
+        )
+    assert {link.item_id for link in result.items} == {items[number].id for number in (1, 2, 3)}
+
+
 @pytest.mark.parametrize("scheduled_count", [None, 1, 3])
 async def test_three_stars_do_not_displace_an_open_dated_option(
-    client, db_session, test_user, auth_headers, forecast, http_ai, scheduled_batch, scheduled_count
+    client,
+    db_session,
+    test_user,
+    auth_headers,
+    forecast,
+    http_ai,
+    scheduled_batch,
+    scheduled_count,
+    caplog,
 ):
     configure, service, send = scheduled_batch
     schedule_id = await configure(scheduled_count) if scheduled_count is not None else None
@@ -245,6 +307,7 @@ async def test_three_stars_do_not_displace_an_open_dated_option(
             ):
                 result = await process_scheduled_notification({}, schedule_id)
             assert result == {"status": "skipped", "reason": "no_suggestion"}
+            assert f"Schedule {schedule_id} generated no eligible outfit" in caplog.messages
             send.assert_not_awaited()
         else:
             with patch("app.api.outfits.RecommendationService", return_value=service):

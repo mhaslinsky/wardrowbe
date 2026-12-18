@@ -688,22 +688,25 @@ async def test_wearing_other_pieces_marks_an_expired_suggestion_swapped(
 
     pieces = await wardrobe(db_session, test_user.id, "t-shirt", "shirt", "jeans")
     yesterday = get_user_today(test_user) - timedelta(days=1)
-    suggestion = await suggest(
-        db_session, test_user, [pieces["t-shirt"], pieces["jeans"]], yesterday
-    )
-    answered = await suggest(db_session, test_user, [pieces["t-shirt"], pieces["jeans"]], yesterday)
-    answered.status = "not_today"
     other_date = await suggest(
         db_session,
         test_user,
         [pieces["t-shirt"], pieces["jeans"]],
         yesterday - timedelta(days=1),
     )
+    answered = await suggest(db_session, test_user, [pieces["t-shirt"], pieces["jeans"]], yesterday)
+    answered.status = "not_today"
+    await db_session.commit()
+    suggestion = await suggest(
+        db_session, test_user, [pieces["t-shirt"], pieces["jeans"]], yesterday
+    )
     await expire_old_suggestions({"db_session_factory": session_maker})
     await db_session.refresh(suggestion)
     await db_session.refresh(other_date)
     assert suggestion.status == "expired"
     assert other_date.status == "expired"
+    await db_session.refresh(answered)
+    assert answered.status == "not_today"
 
     response = await client.post(
         f"/api/v1/outfits/{suggestion.outfit_id}/wore",
