@@ -282,6 +282,8 @@ class InspirationService:
                     saved_at=now,
                     image_path=stored_path,
                     source_payload=ai_response,
+                    # ai_call_query_service still looks up inspiration calls on the outfit.
+                    ai_raw_response={"_ai_call_id": ai_response["_ai_call_id"]},
                     items=links,
                 ),
             )
