@@ -417,6 +417,48 @@ async def test_deleting_one_import_keeps_other_import_image(
     assert after.content == before.content
 
 
+async def test_deleting_original_import_keeps_shared_outfit_out_of_pending(
+    inspiration, client, auth_headers, db_session
+):
+    await match_shirt(inspiration, db_session)
+    original = await upload_look(inspiration)
+    second = await upload_look(inspiration)
+    outfit_id = original["outfit_id"]
+    assert original["id"] == outfit_id == second["outfit_id"]
+    assert second["id"] != original["id"]
+
+    deleted = await client.delete(f"/api/v1/inspiration/{original['id']}", headers=auth_headers)
+    assert deleted.status_code == 204, deleted.text
+    pending = await client.get(
+        "/api/v1/outfits", headers=auth_headers, params={"status": "pending"}
+    )
+    assert pending.status_code == 200, pending.text
+    assert outfit_id not in {outfit["id"] for outfit in pending.json()["outfits"]}
+
+    listed = await client.get("/api/v1/inspiration", headers=auth_headers)
+    assert listed.status_code == 200, listed.text
+    assert listed.json() == [second]
+    opened = await client.get(f"/api/v1/outfits/{second['outfit_id']}", headers=auth_headers)
+    assert opened.status_code == 200, opened.text
+    assert opened.json()["id"] == outfit_id
+
+
+async def test_unmarked_original_import_keeps_outfit_out_of_pending(
+    inspiration, client, auth_headers, db_session
+):
+    look = await upload_look(inspiration)
+    assert look["id"] == look["outfit_id"]
+    outfit = await db_session.get(Outfit, UUID(look["outfit_id"]))
+    outfit.source_payload = {"inspiration": {"items": [], "slots": []}}
+    await db_session.commit()
+
+    pending = await client.get(
+        "/api/v1/outfits", headers=auth_headers, params={"status": "pending"}
+    )
+    assert pending.status_code == 200, pending.text
+    assert look["outfit_id"] not in {outfit["id"] for outfit in pending.json()["outfits"]}
+
+
 async def test_legacy_import_remains_accessible_after_wear(
     inspiration, client, auth_headers, db_session
 ):

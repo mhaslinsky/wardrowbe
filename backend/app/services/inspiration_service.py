@@ -33,7 +33,12 @@ from app.utils.timezone import get_user_today
 def inspiration_created(*, legacy_only: bool = False):
     original_import = select(InspirationImport.id).where(InspirationImport.id == Outfit.id).exists()
     legacy_payload = func.coalesce(Outfit.ai_raw_response.has_key("inspiration"), False)
-    return legacy_payload & ~original_import if legacy_only else original_import | legacy_payload
+    if legacy_only:
+        return legacy_payload & ~original_import
+    created_by_inspiration = func.coalesce(
+        Outfit.source_payload["created_by"].astext == "inspiration", False
+    )
+    return original_import | legacy_payload | created_by_inspiration
 
 
 class InspirationSlot(BaseModel):
@@ -286,7 +291,7 @@ class InspirationService:
                     status=OutfitStatus.pending,
                     saved_at=now,
                     image_path=stored_path,
-                    source_payload=ai_response,
+                    source_payload={**ai_response, "created_by": "inspiration"},
                     # ai_call_query_service still looks up inspiration calls on the outfit.
                     ai_raw_response={"_ai_call_id": ai_response["_ai_call_id"]},
                     items=links,
