@@ -10,6 +10,7 @@ class SuggestionRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
+    outfit_id: UUID
     status: str
     viewed_at: datetime | None
     proposed_items: list[ProposedItem]

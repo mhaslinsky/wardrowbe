@@ -66,6 +66,7 @@ async def test_day_read_marks_only_selected_open_suggestions(
     assert response.headers["cache-control"] == "no-store"
     returned = response.json()
     assert [row["id"] for row in returned] == [str(tomorrow_row.id)]
+    assert returned[0]["outfit_id"] == str(outfit.id)
     assert returned[0]["status"] == "viewed"
     assert returned[0]["viewed_at"]
     assert returned[0]["proposed_items"] == tomorrow_row.proposed_items
