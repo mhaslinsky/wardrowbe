@@ -15,6 +15,7 @@ from app.config import Settings
 from app.models.item import ClothingItem
 from app.models.notification import Notification, NotificationSettings, NotificationStatus
 from app.models.outfit import Outfit, OutfitSource, OutfitStatus
+from app.models.outfit_record import OutfitSuggestion
 from app.models.preference import UserPreference
 from app.models.schedule import Schedule
 from app.models.user import User
@@ -236,6 +237,30 @@ class TestCheckScheduledNotifications:
         assert schedule.last_triggered_at is not None
 
 
+def suggested_outfit(user: User, **fields) -> tuple[Outfit, OutfitSuggestion]:
+    """A dated legacy outfit and the open suggestion it stands for, as generation writes them."""
+    outfit = Outfit(
+        id=uuid.uuid4(),
+        user_id=user.id,
+        occasion="casual",
+        scheduled_for=datetime.now(UTC).date(),
+        status=OutfitStatus.pending,
+        source=OutfitSource.scheduled,
+        **fields,
+    )
+    outfit.identity_key = str(outfit.id)
+    suggestion = OutfitSuggestion(
+        user_id=user.id,
+        outfit_id=outfit.id,
+        suggested_for=outfit.scheduled_for,
+        origin="scheduled",
+        proposed_items=[],
+        occasion=outfit.occasion,
+        reasoning=outfit.reasoning,
+    )
+    return outfit, suggestion
+
+
 # ── process_scheduled_notification ──
 
 
@@ -271,15 +296,10 @@ class TestProcessScheduledNotification:
                 )
             )
         schedule = _make_due_schedule(schedule_user, notify_day_before=notify_day_before)
-        outfit = Outfit(
-            user_id=schedule_user.id,
-            occasion="casual",
-            scheduled_for=datetime.now(UTC).date(),
-            status=OutfitStatus.pending,
-            source=OutfitSource.scheduled,
-            reasoning="Light layers",
-        )
+        outfit, suggestion = suggested_outfit(schedule_user, reasoning="Light layers")
         db_session.add_all([schedule, outfit])
+        await db_session.flush()
+        db_session.add(suggestion)
         await db_session.commit()
 
         mock_rec_service = MagicMock()
@@ -299,7 +319,11 @@ class TestProcessScheduledNotification:
             weather_service.return_value.get_tomorrow_weather = AsyncMock()
             result = await process_scheduled_notification({"job_try": 1}, str(schedule.id))
 
-        assert result == {"status": "sent", "outfit_id": str(outfit.id)}
+        assert result == {
+            "status": "sent",
+            "outfit_id": str(outfit.id),
+            "suggestion_id": str(suggestion.id),
+        }
         assert [c.args[0] for c in post.call_args_list] == ["https://ntfy.sh/test-topic"]
         forecast = weather_service.return_value.get_tomorrow_weather
         if notify_day_before:
@@ -311,13 +335,17 @@ class TestProcessScheduledNotification:
         [row] = (
             (
                 await db_session.execute(
-                    select(Notification).where(Notification.outfit_id == outfit.id)
+                    select(Notification).where(Notification.suggestion_id == suggestion.id)
                 )
             )
             .scalars()
             .all()
         )
-        assert (row.channel, row.status) == ("ntfy", NotificationStatus.sent)
+        assert (row.channel, row.status, row.outfit_id) == (
+            "ntfy",
+            NotificationStatus.sent,
+            outfit.id,
+        )
 
     @pytest.mark.asyncio
     async def test_bad_stored_timezone_targets_utc_today(
@@ -325,14 +353,10 @@ class TestProcessScheduledNotification:
     ):
         schedule_user.timezone = "Mars/Olympus_Mons"
         schedule = _make_due_schedule(schedule_user)
-        outfit = Outfit(
-            user_id=schedule_user.id,
-            occasion="casual",
-            scheduled_for=datetime.now(UTC).date(),
-            status=OutfitStatus.pending,
-            source=OutfitSource.scheduled,
-        )
+        outfit, suggestion = suggested_outfit(schedule_user)
         db_session.add_all([schedule, outfit])
+        await db_session.flush()
+        db_session.add(suggestion)
         await db_session.commit()
 
         mock_rec_service = MagicMock()
@@ -350,7 +374,11 @@ class TestProcessScheduledNotification:
         ):
             result = await process_scheduled_notification({"job_try": 1}, str(schedule.id))
 
-        assert result == {"status": "sent", "outfit_id": str(outfit.id)}
+        assert result == {
+            "status": "sent",
+            "outfit_id": str(outfit.id),
+            "suggestion_id": str(suggestion.id),
+        }
         kwargs = mock_rec_service.generate_recommendation.call_args.kwargs
         assert kwargs["scheduled_date"] == datetime.now(UTC).date()
 
@@ -745,7 +773,15 @@ class TestRetryFailedNotifications:
             await redis_lock._redis_pool.aclose()
 
     @pytest.mark.parametrize(
-        ("config", "enabled", "user_active", "with_outfit", "attempts", "http_status", "expected"),
+        (
+            "config",
+            "enabled",
+            "user_active",
+            "with_suggestion",
+            "attempts",
+            "http_status",
+            "expected",
+        ),
         [
             (
                 {"webhook_url": WEBHOOK},
@@ -791,7 +827,7 @@ class TestRetryFailedNotifications:
                 False,
                 1,
                 200,
-                (NotificationStatus.failed, 2, "Outfit not found"),
+                (NotificationStatus.failed, 2, "Suggestion not found"),
             ),
             (
                 {"webhook_url": WEBHOOK},
@@ -812,7 +848,7 @@ class TestRetryFailedNotifications:
         config,
         enabled,
         user_active,
-        with_outfit,
+        with_suggestion,
         attempts,
         http_status,
         expected,
@@ -827,18 +863,15 @@ class TestRetryFailedNotifications:
                 config=config,
             )
         )
-        outfit = Outfit(
-            user_id=schedule_user.id,
-            occasion="casual",
-            scheduled_for=datetime.now(UTC).date(),
-            status=OutfitStatus.pending,
-            source=OutfitSource.scheduled,
-        )
+        outfit, suggestion = suggested_outfit(schedule_user)
         db_session.add(outfit)
+        await db_session.flush()
+        db_session.add(suggestion)
         await db_session.flush()
         notification = Notification(
             user_id=schedule_user.id,
-            outfit_id=outfit.id if with_outfit else None,
+            outfit_id=outfit.id,
+            suggestion_id=suggestion.id if with_suggestion else None,
             channel="mattermost",
             status=NotificationStatus.retrying,
             payload={"occasion": "casual"},
@@ -887,19 +920,16 @@ class TestRetryFailedNotifications:
         )
         notifications = []
         for _ in range(2):
-            outfit = Outfit(
-                user_id=schedule_user.id,
-                occasion="casual",
-                scheduled_for=datetime.now(UTC).date(),
-                status=OutfitStatus.pending,
-                source=OutfitSource.scheduled,
-            )
+            outfit, suggestion = suggested_outfit(schedule_user)
             db_session.add(outfit)
+            await db_session.flush()
+            db_session.add(suggestion)
             await db_session.flush()
             notifications.append(
                 Notification(
                     user_id=schedule_user.id,
                     outfit_id=outfit.id,
+                    suggestion_id=suggestion.id,
                     channel="mattermost",
                     status=NotificationStatus.retrying,
                     payload={"occasion": "casual"},

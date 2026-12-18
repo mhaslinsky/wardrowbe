@@ -1,16 +1,19 @@
 import logging
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from uuid import UUID
 
-from sqlalchemy import and_, case, func, literal, select, update
+from fastapi import HTTPException
+from sqlalchemy import and_, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.attributes import set_committed_value
 
 from app.config import get_settings
 from app.models.considering import owned_outfit
+from app.models.item import ItemHistory
 from app.models.notification import Notification, NotificationSettings, NotificationStatus
-from app.models.outfit import Outfit, OutfitItem, OutfitStatus
+from app.models.outfit import Outfit
+from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.models.schedule import Schedule
 from app.models.user import User
 from app.schemas.notification import NotificationChannel
@@ -22,6 +25,7 @@ from app.services.notification_providers import (
     format_temperature,
     send_via_channel,
 )
+from app.services.undo_wear_service import UndoWearService, undo_conflict
 from app.utils.timezone import get_user_today
 
 logger = logging.getLogger(__name__)
@@ -48,6 +52,35 @@ def _outfit_day(scheduled_for: date | None, today: date) -> tuple[str, str]:
         return "Tomorrow", "tomorrow"
     weekday = scheduled_for.strftime("%A")
     return weekday, weekday
+
+
+@dataclass(frozen=True)
+class OutfitCard:
+    """What an outfit notification shows: one dated suggestion of one outfit."""
+
+    outfit_id: UUID
+    day: date | None
+    occasion: str
+    weather_data: dict | None = None
+    reasoning: str | None = None
+    ai_raw_response: dict | None = None
+    style_notes: str | None = None
+    suggestion_id: UUID | None = None
+
+
+def outfit_card(suggestion: OutfitSuggestion, outfit: Outfit) -> OutfitCard:
+    response = suggestion.ai_raw_response if isinstance(suggestion.ai_raw_response, dict) else {}
+    tip = response.get("styling_tip") or response.get("style_notes") or outfit.style_notes
+    return OutfitCard(
+        outfit_id=outfit.id,
+        suggestion_id=suggestion.id,
+        day=suggestion.suggested_for,
+        occasion=suggestion.occasion or outfit.occasion,
+        weather_data=suggestion.weather_data,
+        reasoning=suggestion.reasoning,
+        ai_raw_response=response or None,
+        style_notes=str(tip) if tip else None,
+    )
 
 
 class NotificationService:
@@ -231,6 +264,54 @@ class NotificationService:
         await self.db.flush()
         return True
 
+    async def undo_wear(
+        self, user: User, notification_id: UUID, washed_item_ids: list[UUID] | None
+    ) -> tuple[UUID, UUID, Outfit]:
+        """Undo the wear logged from a notification's suggestion; the caller commits.
+
+        Returns the undone wear's ID, its outfit's ID and the legacy row the undo reset.
+        """
+        notification = await self.db.scalar(
+            select(Notification).where(
+                Notification.id == notification_id, Notification.user_id == user.id
+            )
+        )
+        if notification is None:
+            raise HTTPException(404, detail="Notification not found")
+        if notification.suggestion_id is None:
+            raise undo_conflict("NO_SUGGESTION", "Notification has no suggestion")
+        wear = await self.db.scalar(
+            select(OutfitWear)
+            .where(
+                OutfitWear.user_id == user.id,
+                OutfitWear.suggestion_id == notification.suggestion_id,
+            )
+            .order_by(OutfitWear.local_date.desc(), OutfitWear.created_at.desc())
+            .limit(1)
+        )
+        if wear is None:
+            raise undo_conflict("NOT_WORN", "Outfit is not worn")
+        wear_id, outfit_id = wear.id, wear.outfit_id
+        return wear_id, outfit_id, await undo_wear_by_id(self.db, user, wear_id, washed_item_ids)
+
+
+# Until legacy worn copies stop (task 3.32), undo runs on the copy whose item rows carry the wear.
+async def undo_wear_by_id(
+    db: AsyncSession, user: User, wear_id: UUID, washed_item_ids: list[UUID] | None
+) -> Outfit:
+    owned = select(OutfitWear.id).where(OutfitWear.id == wear_id, OutfitWear.user_id == user.id)
+    if await db.scalar(owned) is None:
+        raise undo_conflict("NOT_WORN", "Outfit is not worn")
+    legacy_ids = set(
+        await db.scalars(select(ItemHistory.outfit_id).where(ItemHistory.outfit_wear_id == wear_id))
+    )
+    if len(legacy_ids) != 1 or None in legacy_ids:
+        raise undo_conflict("UNDO_INCONSISTENT", "Wear history is inconsistent")
+    outfit = await UndoWearService(db).undo(user, legacy_ids.pop(), washed_item_ids)
+    if await db.scalar(owned) is not None:
+        raise undo_conflict("UNDO_INCONSISTENT", "Wear history is inconsistent")
+    return outfit
+
 
 class NotificationDispatcher:
     def __init__(self, db: AsyncSession):
@@ -270,12 +351,14 @@ class NotificationDispatcher:
         results: list[NotificationResult],
         payload: dict,
         outfit_id: UUID | None = None,
+        suggestion_id: UUID | None = None,
     ) -> list[Notification]:
         now = datetime.now(UTC)
         rows = [
             Notification(
                 user_id=user_id,
                 outfit_id=outfit_id,
+                suggestion_id=suggestion_id,
                 channel=result.channel,
                 status=result.status,
                 payload=payload,
@@ -287,26 +370,46 @@ class NotificationDispatcher:
         self.db.add_all(rows)
         return rows
 
-    async def send_outfit_notification(
-        self, user_id: UUID, outfit_id: UUID
-    ) -> list[NotificationResult]:
-        user_result = await self.db.execute(
+    async def _active_user(self, user_id: UUID | str) -> User | None:
+        return await self.db.scalar(
             select(User).where(User.id == user_id, User.is_active.is_(True))
         )
-        user = user_result.scalar_one_or_none()
+
+    # The outfit filter keeps an outfit holding a piece still under consideration from being sent.
+    async def _suggestion_card(
+        self, user_id: UUID | str, suggestion_id: UUID | str | None
+    ) -> OutfitCard | str:
+        suggestion = (
+            await self.db.scalar(
+                select(OutfitSuggestion).where(
+                    OutfitSuggestion.id == suggestion_id, OutfitSuggestion.user_id == user_id
+                )
+            )
+            if suggestion_id is not None
+            else None
+        )
+        if suggestion is None:
+            return "Suggestion not found"
+        outfit = await self.db.scalar(
+            select(Outfit).where(
+                owned_outfit(), Outfit.id == suggestion.outfit_id, Outfit.user_id == user_id
+            )
+        )
+        if outfit is None:
+            return "Outfit not found"
+        return outfit_card(suggestion, outfit)
+
+    async def send_suggestion_notification(
+        self, user_id: UUID | str, suggestion_id: UUID | str
+    ) -> list[NotificationResult]:
+        user = await self._active_user(user_id)
         if not user:
             raise ValueError("User not found")
+        card = await self._suggestion_card(user_id, suggestion_id)
+        if isinstance(card, str):
+            raise ValueError(card)
 
-        outfit_result = await self.db.execute(
-            select(Outfit)
-            .where(owned_outfit(), Outfit.id == outfit_id, Outfit.user_id == user_id)
-            .options(selectinload(Outfit.items).selectinload(OutfitItem.item))
-        )
-        outfit = outfit_result.scalar_one_or_none()
-        if not outfit:
-            raise ValueError("Outfit not found")
-
-        results = await self.deliver(user_id, self._build_outfit_message(outfit, user))
+        results = await self.deliver(user_id, self._build_outfit_message(card, user))
         if not results:
             return [
                 NotificationResult(
@@ -317,10 +420,14 @@ class NotificationDispatcher:
             ]
 
         rows = self.record_attempts(
-            user_id, results, {"occasion": outfit.occasion}, outfit_id=outfit_id
+            user_id,
+            results,
+            {"occasion": card.occasion},
+            outfit_id=card.outfit_id,
+            suggestion_id=card.suggestion_id,
         )
         if results[-1].status == NotificationStatus.sent:
-            await self._mark_outfit_sent(outfit, rows[-1].sent_at)
+            await self._mark_suggestion_sent(card.suggestion_id, rows[-1].sent_at)
         else:
             # Only one row is retried, so that the retry job sends the outfit at most once rather
             # than once per failed channel.
@@ -333,37 +440,23 @@ class NotificationDispatcher:
 
         return results
 
-    # A send can land after the user accepted, rejected or skipped the outfit, also while it was in
-    # flight, so the row decides rather than the loaded object, which may be stale: only a pending
-    # outfit moves to sent, because overwriting the verdict would drop it from learning and
-    # analytics. The loaded object takes the row's values so a later flush cannot write it back.
-    async def _mark_outfit_sent(self, outfit: Outfit, sent_at: datetime) -> None:
+    # A send can land while the user answers the suggestion, so only sent_at is written, and only
+    # when empty: the user's answer is never overwritten and the first delivery time is kept.
+    async def _mark_suggestion_sent(self, suggestion_id: UUID, sent_at: datetime) -> None:
         result = await self.db.execute(
-            update(Outfit)
-            .where(Outfit.id == outfit.id)
-            .values(
-                status=case(
-                    (
-                        Outfit.status == OutfitStatus.pending,
-                        literal(OutfitStatus.sent, Outfit.status.type),
-                    ),
-                    else_=Outfit.status,
-                ),
-                sent_at=func.coalesce(Outfit.sent_at, sent_at),
-            )
-            .returning(Outfit.status, Outfit.sent_at)
+            update(OutfitSuggestion)
+            .where(OutfitSuggestion.id == suggestion_id)
+            .values(sent_at=func.coalesce(OutfitSuggestion.sent_at, sent_at))
+            .returning(OutfitSuggestion.sent_at)
             .execution_options(synchronize_session=False)
         )
-        stored = result.one_or_none()
-        if stored is not None:
-            set_committed_value(outfit, "status", stored.status)
-            set_committed_value(outfit, "sent_at", stored.sent_at)
+        stored = result.scalar_one_or_none()
+        loaded = self.db.identity_map.get(self.db.identity_key(OutfitSuggestion, suggestion_id))
+        if stored is not None and loaded is not None:
+            set_committed_value(loaded, "sent_at", stored)
 
     async def retry_notification(self, notification: Notification) -> NotificationResult:
-        user_result = await self.db.execute(
-            select(User).where(User.id == notification.user_id, User.is_active.is_(True))
-        )
-        user = user_result.scalar_one_or_none()
+        user = await self._active_user(notification.user_id)
         if not user:
             return NotificationResult(
                 channel=notification.channel,
@@ -372,21 +465,12 @@ class NotificationDispatcher:
                 retryable=False,
             )
 
-        outfit_result = await self.db.execute(
-            select(Outfit)
-            .where(
-                owned_outfit(),
-                Outfit.id == notification.outfit_id,
-                Outfit.user_id == notification.user_id,
-            )
-            .options(selectinload(Outfit.items).selectinload(OutfitItem.item))
-        )
-        outfit = outfit_result.scalar_one_or_none()
-        if not outfit:
+        card = await self._suggestion_card(notification.user_id, notification.suggestion_id)
+        if isinstance(card, str):
             return NotificationResult(
                 channel=notification.channel,
                 status=NotificationStatus.failed,
-                error="Outfit not found",
+                error=card,
                 retryable=False,
             )
 
@@ -408,17 +492,17 @@ class NotificationDispatcher:
                 retryable=False,
             )
 
-        result = await send_via_channel(channel_config, self._build_outfit_message(outfit, user))
+        result = await send_via_channel(channel_config, self._build_outfit_message(card, user))
         if result.status == NotificationStatus.sent:
-            await self._mark_outfit_sent(outfit, datetime.now(UTC))
+            await self._mark_suggestion_sent(card.suggestion_id, datetime.now(UTC))
         return result
 
-    # The day is derived at send time from the outfit's date rather than stored, so a retry that
-    # lands after the user's midnight still names the outfit's day correctly.
-    def _build_outfit_message(self, outfit: Outfit, user: User) -> NotificationMessage:
+    # The day is derived at send time from the suggestion's date rather than stored, so a retry
+    # that lands after the user's midnight still names the outfit's day correctly.
+    def _build_outfit_message(self, outfit: OutfitCard, user: User) -> NotificationMessage:
         today = get_user_today(user)
-        for_tomorrow = outfit.scheduled_for == today + timedelta(days=1)
-        day_label, day_phrase = _outfit_day(outfit.scheduled_for, today)
+        for_tomorrow = outfit.day == today + timedelta(days=1)
+        day_label, day_phrase = _outfit_day(outfit.day, today)
         weather = outfit.weather_data or {}
         temp = weather.get("temperature")
         condition = weather.get("condition")
@@ -467,8 +551,12 @@ class NotificationDispatcher:
             lead=outfit.reasoning,
             highlights=highlights,
             tip=outfit.style_notes,
-            url=self.settings.app_link(f"/dashboard/outfits/{outfit.id}", email=user.email),
+            url=self.settings.app_link(f"/dashboard/outfits/{outfit.outfit_id}", email=user.email),
             url_label="View Outfit",
             tags=[tag],
-            data={"outfit_id": str(outfit.id), "screen": "history"},
+            data={
+                "outfit_id": str(outfit.outfit_id),
+                **({"suggestion_id": str(outfit.suggestion_id)} if outfit.suggestion_id else {}),
+                "screen": "history",
+            },
         )

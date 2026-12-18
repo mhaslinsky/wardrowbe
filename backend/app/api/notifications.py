@@ -4,7 +4,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy import and_, select
 
 from app.api.pagination import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE
@@ -25,8 +25,11 @@ from app.schemas.notification import (
     ScheduleUpdate,
     TestNotificationResponse,
 )
+from app.services.learning_service import LearningService
 from app.services.notification_providers import channel_config_error
 from app.services.notification_service import NotificationService
+from app.services.suggestion_cache import clear_suggestions
+from app.services.wear_service import wear_http
 from app.utils.auth import get_current_user
 
 logger = logging.getLogger(__name__)
@@ -333,3 +336,44 @@ async def list_notification_history(
         .limit(limit)
     )
     return list(result.scalars().all())
+
+
+class NotificationUndoWearRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    washed_item_ids: list[UUID] | None = None
+
+
+class NotificationUndoWearResponse(BaseModel):
+    wear_id: UUID
+    outfit_id: UUID
+    learning_stale: bool
+
+
+@router.post("/{notification_id}/undo-wear", response_model=NotificationUndoWearResponse)
+@wear_http()
+async def undo_notification_wear(
+    notification_id: UUID,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: DbSession,
+    request: NotificationUndoWearRequest | None = None,
+) -> NotificationUndoWearResponse:
+    wear_id, outfit_id, legacy = await NotificationService(db).undo_wear(
+        current_user, notification_id, request.washed_item_ids if request else None
+    )
+    user_id, occasion = current_user.id, legacy.occasion
+    await db.commit()
+    learning_stale = False
+    try:
+        await LearningService(db).recompute_learning_profile(user_id)
+    except Exception:
+        learning_stale = True
+        await db.rollback()
+        logger.exception("Learning rebuild failed after undo of wear %s", wear_id)
+    try:
+        await clear_suggestions(user_id, occasion)
+    except Exception:
+        logger.exception("Suggestion clearing failed after undo of wear %s", wear_id)
+    return NotificationUndoWearResponse(
+        wear_id=wear_id, outfit_id=outfit_id, learning_stale=learning_stale
+    )

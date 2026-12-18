@@ -19,6 +19,7 @@ from app.services.learning_service import LearningService
 from app.services.notification_providers import NotificationMessage
 from app.services.notification_service import NotificationDispatcher
 from app.services.recommendation_service import RecommendationService
+from app.services.suggestion_service import SuggestionService
 from app.services.weather_service import WeatherService, wearing_hours
 from app.utils.redis_lock import distributed_lock
 from app.utils.timezone import get_user_timezone, get_user_today
@@ -218,18 +219,29 @@ async def process_scheduled_notification(ctx: dict, schedule_id: str):
             )
             outfit = outfits[0]
 
-        if schedule.notify:
-            await dispatcher.send_outfit_notification(
-                user_id=str(user.id), outfit_id=str(outfit.id)
+        outfit_id = str(outfit.id)
+        suggestions = await SuggestionService(db).open_for_legacy_outfit(user.id, outfit)
+        suggestion_id = str(suggestions[0].id) if suggestions else None
+        if schedule.notify and suggestion_id is not None:
+            await dispatcher.send_suggestion_notification(
+                user_id=str(user.id), suggestion_id=suggestion_id
             )
 
         await db.commit()
 
         logger.info(
             f"Processed schedule {schedule_id} for user {schedule.user_id} "
-            f"(occasion={schedule.occasion}, outfit={outfit.id}, for_tomorrow={is_for_tomorrow})"
+            f"(occasion={schedule.occasion}, outfit={outfit_id}, suggestion={suggestion_id}, "
+            f"for_tomorrow={is_for_tomorrow})"
         )
-        return {"status": "sent" if schedule.notify else "generated", "outfit_id": str(outfit.id)}
+        if schedule.notify and suggestion_id is None:
+            logger.warning(f"Schedule {schedule_id} generated no open suggestion to send")
+            return {"status": "skipped", "reason": "no_suggestion", "outfit_id": outfit_id}
+        return {
+            "status": "sent" if schedule.notify else "generated",
+            "outfit_id": outfit_id,
+            "suggestion_id": suggestion_id,
+        }
 
     except AIDisabledError:
         # Internal text is off — defer to the external agent; skip, don't retry.
