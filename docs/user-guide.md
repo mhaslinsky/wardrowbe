@@ -120,7 +120,7 @@ The **Pairings** page collects outfits built around source pieces. Filter by the
 1. Set your location in **Settings** first. Open **Inspiration** and choose a **Photo or screenshot** of a look you like: JPEG, PNG, or WebP up to 10 MB.
 2. Select **Recreate and save**. This requires working vision AI and current weather at your location. Wardrowbe matches the look against your clothes and saves the result.
 3. Inspect the matched pieces and match percentages. **No match** means a part of the inspiration had no match; an **Added base layer** is shown separately.
-4. Use **Open outfit** to inspect the saved outfit. You can delete a saved inspiration look after confirming.
+4. Use **Open outfit** to inspect the saved outfit. Inspiration looks that match the same pieces can open the same outfit. Confirm **Delete** to remove the inspiration look and its image. The saved outfit stays in your wardrobe.
 
 Inspiration uses what is already in your wardrobe, except pieces marked **Indoor only**. Review missing matches before using the outfit.
 

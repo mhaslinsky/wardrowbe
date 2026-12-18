@@ -21,6 +21,7 @@ from app.models.outfit import (
 from app.models.preference import UserPreference
 from app.models.user import User
 from app.schemas.preference import stored_outfit_identity_types
+from app.services.inspiration_service import inspiration_created
 from app.services.outfit_identity import outfit_identity_key
 from app.utils.washing import never_washed
 
@@ -269,7 +270,7 @@ class OutfitService:
         if filters.status_filter and "pending" in [
             part.strip() for part in filters.status_filter.split(",")
         ]:
-            clauses.append(~func.coalesce(Outfit.ai_raw_response.has_key("inspiration"), False))
+            clauses.append(~inspiration_created())
 
         if (
             filters.ready_to_wear

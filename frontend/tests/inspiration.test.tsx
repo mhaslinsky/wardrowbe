@@ -6,11 +6,12 @@ import InspirationPage from '@/app/dashboard/inspiration/page';
 import { createQueryClient } from '@/lib/query-client';
 import { translationMock } from './setup';
 import savedLook from './fixtures/inspiration-look.json';
+import type { InspirationLook } from '@/lib/hooks/use-inspiration';
 
 // Captured inspiration response with image query strings removed.
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
 let client: ReturnType<typeof createQueryClient>;
-let looks: typeof savedLook[];
+let looks: InspirationLook[];
 let uploadStatus: number;
 let deleteStatus: number;
 beforeEach(() => {
@@ -50,6 +51,17 @@ function submit() {
 }
 function uploads() { return vi.mocked(fetch).mock.calls.filter(([, options]) => options?.method === 'POST'); }
 
+it('opens the resolved outfit and deletes by the import ID', async () => {
+  looks = [{ ...savedLook, outfit_id: 'shared-outfit' }];
+  await openPage();
+  expect(await screen.findByRole('link', { name: 'inspiration.open' })).toHaveAttribute(
+    'href', '/dashboard/outfits/shared-outfit',
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'common.delete' }));
+  expect(await screen.findByText('inspiration.empty')).toBeVisible();
+  expect(fetch).toHaveBeenCalledWith(`/api/v1/inspiration/${savedLook.id}`, expect.objectContaining({ method: 'DELETE' }));
+});
+
 it('uploads once, renders saved slots through translated labels, and clears the selection', async () => {
   await openPage();
   expect(screen.getByRole('button', { name: 'inspiration.create' })).toBeDisabled();
@@ -57,7 +69,7 @@ it('uploads once, renders saved slots through translated labels, and clears the 
   expect(await screen.findByText('inspiration.saved')).toBeVisible();
   expect(screen.getByRole('button', { name: 'inspiration.create' })).toBeDisabled();
   expect(screen.getByLabelText('inspiration.photo')).toHaveValue('');
-  expect(screen.getAllByText('inspiration.noMatch')).toHaveLength(savedLook.slots.filter((slot) => slot.no_match).length);
+  expect(await screen.findAllByText('inspiration.noMatch')).toHaveLength(savedLook.slots.filter((slot) => slot.no_match).length);
   const slot = savedLook.slots[0];
   expect(screen.getByText(`constants.colors.${slot.color}, constants.types.${slot.type}, constants.fits.${slot.fit}, constants.patterns.${slot.pattern}`)).toBeVisible();
   expect(screen.getByAltText('inspiration.photoAlt')).toHaveAttribute('src', savedLook.image_url);
@@ -91,7 +103,7 @@ it('confirms deletion and clears saved and delete error states before the next u
   await openPage(); choose(); submit();
   await screen.findByText('inspiration.saved');
   vi.mocked(confirm).mockReturnValueOnce(false);
-  fireEvent.click(screen.getByRole('button', { name: 'common.delete' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'common.delete' }));
   expect(vi.mocked(fetch).mock.calls.filter(([, options]) => options?.method === 'DELETE')).toHaveLength(0);
   deleteStatus = 503;
   fireEvent.click(screen.getByRole('button', { name: 'common.delete' }));
