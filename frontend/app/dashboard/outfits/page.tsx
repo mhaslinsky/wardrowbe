@@ -546,6 +546,7 @@ function OutfitsPageContent() {
                         wear_count: outfit.wears.length,
                       }}
                       selectMode={selectMode && canSelect}
+                      showRating
                       selected={isSelected}
                       onSelect={handleSelect}
                     />
@@ -631,7 +632,7 @@ function OutfitsPageContent() {
                 )}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {(selectedDate ? selectedDayOutfits : calendarOutfits).map((outfit) => (
-                    <OutfitCard key={outfit.id} outfit={outfit} />
+                    <OutfitCard key={outfit.id} outfit={outfit} showRating />
                   ))}
                 </div>
               </>

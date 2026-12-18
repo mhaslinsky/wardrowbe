@@ -46,7 +46,11 @@
     "woreInsteadFallback": "{occasion} (porté à la place)",
     "worn": "Portées",
     "inTheWash": "Au lavage",
-    "piecesInWash": "{count, plural, one {# pièce au lavage} other {# pièces au lavage}}"
+    "piecesInWash": "{count, plural, one {# pièce au lavage} other {# pièces au lavage}}",
+    "rate": "Noter",
+    "changeRating": "Modifier la note",
+    "clearRating": "Supprimer la note",
+    "ratingError": "Impossible d’enregistrer la note"
   },
   "cloneToLookbook": {
     "defaultName": "{occasion} · {date}",

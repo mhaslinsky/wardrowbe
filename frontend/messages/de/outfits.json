@@ -46,7 +46,11 @@
     "woreInsteadFallback": "{occasion} (stattdessen getragen)",
     "worn": "Getragen",
     "inTheWash": "In der Wäsche",
-    "piecesInWash": "{count, plural, one {# Teil in der Wäsche} other {# Teile in der Wäsche}}"
+    "piecesInWash": "{count, plural, one {# Teil in der Wäsche} other {# Teile in der Wäsche}}",
+    "rate": "Bewerten",
+    "changeRating": "Bewertung ändern",
+    "clearRating": "Bewertung entfernen",
+    "ratingError": "Bewertung konnte nicht gespeichert werden"
   },
   "cloneToLookbook": {
     "defaultName": "{occasion} · {date}",

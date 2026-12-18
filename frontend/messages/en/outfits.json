@@ -46,7 +46,11 @@
     "woreInsteadFallback": "{occasion} (wore instead)",
     "worn": "Worn",
     "inTheWash": "In the wash",
-    "piecesInWash": "{count, plural, one {# piece in the wash} other {# pieces in the wash}}"
+    "piecesInWash": "{count, plural, one {# piece in the wash} other {# pieces in the wash}}",
+    "rate": "Rate",
+    "changeRating": "Change rating",
+    "clearRating": "Clear rating",
+    "ratingError": "Could not save rating"
   },
   "cloneToLookbook": {
     "defaultName": "{occasion} · {date}",

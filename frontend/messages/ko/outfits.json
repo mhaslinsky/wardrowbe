@@ -46,7 +46,11 @@
     "woreInsteadFallback": "{occasion} (대신 착용)",
     "worn": "착용함",
     "inTheWash": "세탁 중",
-    "piecesInWash": "{count}개 세탁 중"
+    "piecesInWash": "{count}개 세탁 중",
+    "rate": "평가",
+    "changeRating": "평가 변경",
+    "clearRating": "평가 지우기",
+    "ratingError": "평가를 저장하지 못했어요"
   },
   "cloneToLookbook": {
     "defaultName": "{occasion} · {date}",

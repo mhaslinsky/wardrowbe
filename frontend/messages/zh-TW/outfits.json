@@ -46,7 +46,11 @@
     "woreInsteadFallback": "{occasion}(改穿)",
     "worn": "已穿過",
     "inTheWash": "待洗",
-    "piecesInWash": "{count}件待洗"
+    "piecesInWash": "{count}件待洗",
+    "rate": "評分",
+    "changeRating": "更改評分",
+    "clearRating": "清除評分",
+    "ratingError": "無法儲存評分"
   },
   "cloneToLookbook": {
     "defaultName": "{occasion} · {date}",

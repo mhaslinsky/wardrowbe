@@ -46,7 +46,11 @@
     "woreInsteadFallback": "{occasion} (indossato al posto)",
     "worn": "Indossati",
     "inTheWash": "Da lavare",
-    "piecesInWash": "{count, plural, one {# capo da lavare} other {# capi da lavare}}"
+    "piecesInWash": "{count, plural, one {# capo da lavare} other {# capi da lavare}}",
+    "rate": "Valuta",
+    "changeRating": "Modifica valutazione",
+    "clearRating": "Rimuovi valutazione",
+    "ratingError": "Impossibile salvare la valutazione"
   },
   "cloneToLookbook": {
     "defaultName": "{occasion} · {date}",

@@ -17,8 +17,8 @@ vi.mock('@/lib/hooks/use-user', () => ({
 }))
 vi.mock('@/lib/hooks/use-preferences', () => ({ usePreferences: () => ({ data: { default_occasion: 'casual' } }) }))
 vi.mock('@/components/outfits/outfit-card', () => ({
-  OutfitCard: ({ outfit }: { outfit: Outfit }) => (
-    <a href={`/dashboard/outfits/${outfit.id}`} data-date={outfit.scheduled_for} data-occasion={outfit.occasion}>{outfit.name}: {outfit.items.map(({ name }) => name).join(', ')}</a>
+  OutfitCard: ({ outfit }: { outfit: Outfit & { rating?: number | null } }) => (
+    <a href={`/dashboard/outfits/${outfit.id}`} data-rating={outfit.rating ?? undefined} data-date={outfit.scheduled_for} data-occasion={outfit.occasion}>{outfit.name}: {outfit.items.map(({ name }) => name).join(', ')}</a>
   ),
 }))
 
@@ -47,6 +47,8 @@ function suggestion(id: string, outfit: typeof current, status = 'viewed', items
 let byDate: Record<string, ReturnType<typeof suggestion>[]>
 let worn: typeof current | undefined
 let datedOptions: (typeof current)[]
+let recordRatings: Record<string, number | null>
+let unkeyedRecord: boolean
 
 function renderDay() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -61,6 +63,8 @@ beforeEach(() => {
   }
   worn = undefined
   datedOptions = []
+  recordRatings = {}
+  unkeyedRecord = false
   vi.mocked(api.get).mockImplementation(async (path, options) => {
     if (path === '/suggestions') return byDate[options!.params!.date] ?? []
     if (path === '/outfits') {
@@ -70,6 +74,8 @@ beforeEach(() => {
     }
     if (path === '/items') return { items: [boots, greySocks, shoes, socks], total: 4, page: 1, has_more: false }
     if (path === '/items/grey-socks') return greySocks
+    if (path === '/outfit-records/next-outfit' && unkeyedRecord) throw new ApiError('Not found', 404, {})
+    if (path.startsWith('/outfit-records/')) return { rating: recordRatings[path.replace('/outfit-records/', '')] ?? null }
     const outfit = outfitById.get(path.replace('/outfits/', ''))
     if (outfit) return outfit
     throw new ApiError('Not found', 404, {})
@@ -108,6 +114,21 @@ it.each([['notToday', 'not-today'], ['never', 'never']])('uses the suggestion’
   fireEvent.click(await screen.findByRole('button', { name: label }))
   await waitFor(() => expect(screen.queryByRole('link', { name: /Today look/ })).not.toBeInTheDocument())
   expect(api.post).toHaveBeenCalledExactlyOnceWith(`/suggestions/today-row/${route}`)
+})
+
+it('gives a suggestion card the outfit record rating', async () => {
+  recordRatings = { 'current-outfit': 4 }
+  renderDay()
+  expect(await screen.findByRole('link', { name: /Today look/ })).toHaveAttribute('data-rating', '4')
+})
+
+it('lists every suggestion card when one outfit has no record', async () => {
+  unkeyedRecord = true
+  recordRatings = { 'current-outfit': 4 }
+  byDate[today].push(suggestion('unkeyed-row', next))
+  renderDay()
+  expect(await screen.findByRole('link', { name: /Today look/ })).toHaveAttribute('data-rating', '4')
+  expect(screen.getByRole('link', { name: /Tomorrow look/ })).not.toHaveAttribute('data-rating')
 })
 
 it('logs one wear by suggestion ID', async () => {

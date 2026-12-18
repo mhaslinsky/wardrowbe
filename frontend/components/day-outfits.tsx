@@ -140,7 +140,7 @@ function WornOutfits({ outfits, date, choices, disabled, onNotice }: { outfits: 
     <h3 className="font-semibold">{t('worn')}</h3>
     <div className="grid gap-4 grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))]">
       {outfits.map((outfit) => <Card key={outfit.id}><CardContent className="p-3 space-y-3">
-        <OutfitPreview key={outfit.id} outfitId={outfit.id} cardImageUrl={outfit.card_image_url} cardImageIsPreview={outfit.card_image_choice === 'preview'}><OutfitCard outfit={outfit} hideWashWarnings /></OutfitPreview>
+        <OutfitPreview key={outfit.id} outfitId={outfit.id} cardImageUrl={outfit.card_image_url} cardImageIsPreview={outfit.card_image_choice === 'preview'}><OutfitCard outfit={outfit} hideWashWarnings showRating /></OutfitPreview>
         <UndoWearActions outfit={outfit} date={date} choices={choices} disabled={disabled} onNotice={onNotice} />
       </CardContent></Card>)}
     </div>
@@ -221,7 +221,7 @@ export function DayOutfits({ date: controlledDate, onDateChange }: { date?: stri
       {empty && <p>{t('empty')}</p>}
       <div className="grid gap-4 grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))]">
         {cards.map(({ outfit, suggestionId }) => <Card key={suggestionId ?? outfit.id}><CardContent className="p-3 space-y-3">
-          <OutfitPreview key={outfit.id} outfitId={outfit.id} cardImageUrl={outfit.card_image_url} cardImageIsPreview={outfit.card_image_choice === 'preview'}><OutfitCard outfit={outfit} /></OutfitPreview>
+          <OutfitPreview key={outfit.id} outfitId={outfit.id} cardImageUrl={outfit.card_image_url} cardImageIsPreview={outfit.card_image_choice === 'preview'}><OutfitCard outfit={outfit} showRating /></OutfitPreview>
           <WearActions outfit={outfit} date={date} suggestionId={suggestionId} disabled={!ready || (suggestionId !== undefined && dismiss.isPending)} dismissAction={suggestionId ? (wearPending) => <>
             <Button size="sm" className="px-2 text-xs" variant="ghost" disabled={!ready || dismiss.isPending || wearPending} onClick={() => dismiss.mutate({ suggestionId, action: 'not-today' })}>{t('notToday')}</Button>
             <Button size="sm" className="px-2 text-xs" variant="ghost" disabled={!ready || dismiss.isPending || wearPending} onClick={() => dismiss.mutate({ suggestionId, action: 'never' })}>{t('never')}</Button>

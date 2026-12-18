@@ -15,7 +15,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
-import { RateOutfitAction } from '@/components/outfits/rate-outfit-action';
+import { OutfitCardRating } from '@/components/outfits/outfit-card-rating';
 import type { FeedbackTarget } from '@/components/feedback-dialog';
 import { cn, formatRelativeDate } from '@/lib/utils';
 import type { Outfit } from '@/lib/hooks/use-outfits';
@@ -32,6 +32,8 @@ type OutfitCardData = FeedbackTarget & Pick<
 > & Partial<Pick<Outfit, 'cloned_from_outfit_id' | 'replaces_outfit_id'>> & {
   source: Outfit['source'] | 'inspiration';
   is_replacement?: boolean;
+  // Outfit records carry the outfit's own rating; legacy outfit payloads only echo it on feedback.
+  rating?: number | null;
 };
 
 interface OutfitCardProps {
@@ -39,6 +41,8 @@ interface OutfitCardProps {
   hideWashWarnings?: boolean;
   onClick?: () => void;
   selectMode?: boolean;
+  // Only surfaces that refetch after a rating save show Rate, so the card never shows a stale rating.
+  showRating?: boolean;
   selected?: boolean;
   onSelect?: (id: string, checked: boolean) => void;
 }
@@ -110,7 +114,7 @@ function getMetaLabel(outfit: OutfitCardData, t: OutfitCardTranslator, locale: s
   }
 }
 
-export function OutfitCard({ outfit, onClick, selectMode, selected, onSelect, hideWashWarnings = false }: OutfitCardProps) {
+export function OutfitCard({ outfit, onClick, selectMode, showRating, selected, onSelect, hideWashWarnings = false }: OutfitCardProps) {
   const typeLabel = useTypeLabel();
   const t: OutfitCardTranslator = useTranslations('outfits.cards');
   const locale = useLocale();
@@ -256,10 +260,10 @@ export function OutfitCard({ outfit, onClick, selectMode, selected, onSelect, hi
   const linkedContent = selectMode || onClick || outfit.hidden_member_ids?.length
     ? content
     : <Link href={`/dashboard/outfits/${outfit.id}`} className="block">{content}</Link>;
-  if (selectMode || !outfit.feedback?.worn_at) return linkedContent;
+  if (selectMode || !showRating) return linkedContent;
 
   return <div className="space-y-2">
     {linkedContent}
-    <RateOutfitAction key={outfit.id} outfit={outfit} />
+    <OutfitCardRating key={outfit.id} outfitId={outfit.id} rating={outfit.rating !== undefined ? outfit.rating : outfit.feedback?.rating ?? null} />
   </div>;
 }
