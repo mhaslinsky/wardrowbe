@@ -89,6 +89,18 @@ Rewrite PRs merge to `deploy/home`; CT107 is not redeployed from the first secti
   Split from 3.20 before review (size): 3.20 keeps notifications; this task carries the backend family feed and outfit-level family ratings.
 - [x] 3.35 The family page reads the wear feed and rates outfits through the new family routes (#204, affaecf)
   The frontend family page and rating form move off GET /outfits?family_member_id= and /outfits/{id}/family-rating onto the 3.34 routes, before the old outfit code paths are removed.
+- [ ] 3.36 Deleting a trip clears its date from the calendar when another date reuses the day's outfit
+  Found after 3.23: a trip day that adopted its own dated row keeps scheduled_for on the deleted trip's date when another record still uses the outfit.
+- [ ] 3.37 Remove your own family rating through DELETE /families/outfits/{outfit_id}/rating, with the remove button restored
+  Follow-up to 3.35, which dropped the button because 3.34 had no DELETE route. Lands before the cutover redeploy.
+- [ ] 3.38 The day view refreshes its suggestions after outfit, item, photo, wear and wash changes made elsewhere
+  Found by the 3.27 review: seven hooks invalidate the outfit keys but not the day-suggestions key.
+- [ ] 3.39 After editing a worn or rated outfit, the editor opens the outfit the save landed on
+  Found by the 3.12 review: PATCH can return another outfit ID, and the editor routes to the one it started from.
+- [ ] 3.40 The suggestion prompt lists the user's never-suggest outfits as outfits to avoid
+  Found by the 3.5 review: the filter after generation stays the guarantee; the prompt saves wasted calls.
+- [ ] 3.41 A family feed card shows the occasion the wear was logged for, not an open suggestion's occasion
+  Found by the 3.34 review (low priority).
 
 ## 4. Migration and cutover
 
@@ -180,6 +192,12 @@ The migration is one script run in one transaction; tasks 4.1 to 4.6 are its ste
     {"task": "3.33", "ticket": "WAR-221", "noPr": null, "dependsOn": ["3.7", "3.9"], "complexity": "judgment", "gate": "mutation"},
     {"task": "3.34", "ticket": "WAR-222", "noPr": null, "dependsOn": ["3.6", "3.10"], "complexity": "standard", "gate": "mutation"},
     {"task": "3.35", "ticket": "WAR-223", "noPr": null, "dependsOn": ["3.34"], "complexity": "standard", "gate": "mutation"},
+    {"task": "3.36", "ticket": "WAR-225", "noPr": null, "dependsOn": ["3.23"], "complexity": "standard", "gate": "mutation"},
+    {"task": "3.37", "ticket": "WAR-227", "noPr": null, "dependsOn": ["3.35"], "complexity": "standard", "gate": "mutation"},
+    {"task": "3.38", "ticket": "WAR-228", "noPr": null, "dependsOn": ["3.27"], "complexity": "standard", "gate": "mutation"},
+    {"task": "3.39", "ticket": "WAR-229", "noPr": null, "dependsOn": ["3.12"], "complexity": "standard", "gate": "mutation"},
+    {"task": "3.40", "ticket": "WAR-230", "noPr": null, "dependsOn": ["3.5"], "complexity": "standard", "gate": "mutation"},
+    {"task": "3.41", "ticket": "WAR-231", "noPr": null, "dependsOn": ["3.34"], "complexity": "standard", "gate": "mutation"},
     {"task": "4.1", "ticket": "WAR-37", "noPr": null, "dependsOn": ["3.13", "3.18"], "complexity": "judgment", "gate": "mutation"},
     {"task": "4.2", "ticket": "WAR-13", "noPr": null, "dependsOn": ["4.1"], "complexity": "judgment", "gate": "mutation"},
     {"task": "4.3", "ticket": "WAR-12", "noPr": null, "dependsOn": ["4.2"], "complexity": "judgment", "gate": "mutation"},
