@@ -6,7 +6,7 @@ from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -392,6 +392,49 @@ async def test_two_trip_days_with_the_same_pieces_share_one_outfit(
         )
     )
     assert str(record.id) == first["outfit_id"]
+
+
+async def test_trip_plan_stays_out_of_my_looks_and_deletion_keeps_shared_outfit(
+    client, db_session, test_user, auth_headers
+):
+    await seed_trip_wardrobe(db_session, test_user)
+    weather = TripWeather.climate_normal(date(2030, 10, 24), capture()["climate"]["daily"])
+    lookbook_url = "/api/v1/outfits?is_lookbook=true"
+    before = await client.get(lookbook_url, headers=auth_headers)
+    assert before.status_code == 200, before.text
+    with (
+        patch.object(TripWeather, "for_dates", AsyncMock(return_value=[(weather, "forecast")])),
+        patch(
+            "app.services.recommendation_service.AIService.generate_text",
+            AsyncMock(side_effect=ai_reply),
+        ),
+    ):
+        planned = await client.post(
+            "/api/v1/trips", headers=auth_headers, json=request().model_dump(mode="json")
+        )
+    assert planned.status_code == 201, planned.text
+    trip = planned.json()
+    (day,) = trip["days"]
+    after = await client.get(lookbook_url, headers=auth_headers)
+    assert after.status_code == 200, after.text
+    assert after.json()["outfits"] == before.json()["outfits"]
+
+    shared_outfit_id = UUID(day["outfit_id"])
+    other = OutfitSuggestion(
+        user_id=test_user.id,
+        outfit_id=shared_outfit_id,
+        origin="on_demand",
+        suggested_for=date.fromisoformat(day["date"]),
+    )
+    db_session.add(other)
+    await db_session.commit()
+    deleted = await client.delete(f"/api/v1/trips/{trip['id']}", headers=auth_headers)
+    assert deleted.status_code == 204, deleted.text
+    assert await db_session.scalar(select(Outfit.id).where(Outfit.id == shared_outfit_id))
+    remaining = await db_session.scalars(
+        select(OutfitSuggestion.id).where(OutfitSuggestion.outfit_id == shared_outfit_id)
+    )
+    assert list(remaining) == [other.id]
 
 
 def request(days=1):

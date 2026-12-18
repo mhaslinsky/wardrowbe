@@ -475,19 +475,19 @@ class TripService:
                         occasion=outfit.occasion,
                         reasoning=outfit.reasoning,
                         ai_raw_response=outfit.ai_raw_response,
+                        adopt_outfit=outfit,
                     )
-                    # Keep the dated outfit available to the legacy calendar during the freeze.
-                    days.append(
-                        {
-                            "date": day.isoformat(),
-                            "outfit_id": str(suggestion.outfit_id),
-                            "suggestion_id": str(suggestion.id),
-                            "legacy_outfit_id": str(outfit.id),
-                            "weather_source": weather_source,
-                            "low": day_weather.window_min,
-                            "high": day_weather.window_max,
-                        }
-                    )
+                    day_plan = {
+                        "date": day.isoformat(),
+                        "outfit_id": str(suggestion.outfit_id),
+                        "suggestion_id": str(suggestion.id),
+                        "weather_source": weather_source,
+                        "low": day_weather.window_min,
+                        "high": day_weather.window_max,
+                    }
+                    if suggestion.outfit_id != outfit.id:
+                        day_plan["legacy_outfit_id"] = str(outfit.id)
+                    days.append(day_plan)
                 trip = Trip(
                     user_id=user.id,
                     destination=request.destination,
