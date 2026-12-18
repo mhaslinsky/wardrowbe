@@ -44,7 +44,7 @@ Rewrite PRs merge to `deploy/home`; CT107 is not redeployed from the first secti
   Covers recommendation_service.py's eligibility. Expiry: reads treat an unanswered past suggestion as expired; a nightly worker job writes the status. It starts after 3.9 and 3.11, the first writers of never_at and outfits.rating; before them both columns are always empty and the filter would read nothing.
 - [x] 3.6 Log and replace wears on the new tables: exact items, the per-user day guard with its server-side retry key, and skipping the day's other suggestions (PR #176, merge badfbbf)
   Covers wear_service.py. A different outfit on a logged day: 409 DAY_LOGGED in the app; Home Assistant's answer is 3.8's. Owns clearing never_at when a wear is logged.
-- [ ] 3.7 Undo a wear on the new tables: keep the rating and photos, restore suggestions, and still confirm washes
+- [x] 3.7 Undo a wear on the new tables: keep the rating and photos, restore suggestions, and still confirm washes
   Covers undo_wear_service.py: WASH_SINCE_WEAR confirmation stays; undo returns the linked suggestion and the day's skipped suggestions to suggested and keeps photos on the outfit.
 - [x] 3.8 Move Home Assistant's wore-today, today and item thumbnail routes onto wears and suggestions with their responses unchanged
   Covers backend/app/api/ha.py: POST wore-today keeps 200 with already_logged true on a logged day; GET today and the item thumbnail route show the outfit worn today, else the newest suggestion live for Home Assistant. Its today read marks viewed only the suggestion it returns, and none when it returns a worn outfit (moved here from 3.4).
@@ -83,6 +83,8 @@ Rewrite PRs merge to `deploy/home`; CT107 is not redeployed from the first secti
   Ends the interim legacy write that 3.4 keeps during the freeze (option B). With the 4.7 revision applied, generating the same pieces twice succeeds and writes two suggestions on one outfit.
 - [ ] 3.32 Stop writing legacy worn copies and user_feedback.worn_at once the last reader has moved, before the rehearsal
   Ends WAR-47's interim dual write: log_worn writes only the outfit_wears row and its item rows, the day guard reads outfit_wears alone, and item_history.outfit_id points at the keyed outfit. Must land before 4.10, because 4.7 makes identity_key required and unique and an unkeyed worn copy would then fail on insert.
+- [ ] 3.33 Undo reopens the original suggestion of a swap that landed on another suggestion's pieces
+  Found by the 3.7 review: when a counting swap ends on another open suggestion's exact pieces, the wear links only that suggestion, so undo cannot reach the swapped original. Record the swap source so undo can reopen it under 3.7's linked-original rule.
 
 ## 4. Migration and cutover
 
@@ -171,6 +173,7 @@ The migration is one script run in one transaction; tasks 4.1 to 4.6 are its ste
     {"task": "3.30", "ticket": "WAR-14", "noPr": null, "dependsOn": ["3.12", "3.13"], "complexity": "standard", "gate": "mutation"},
     {"task": "3.31", "ticket": "WAR-217", "noPr": null, "dependsOn": ["3.4", "3.8", "3.19", "3.20", "3.23", "3.27", "3.29"], "complexity": "standard", "gate": "mutation"},
     {"task": "3.32", "ticket": "WAR-220", "noPr": null, "dependsOn": ["3.6", "3.7", "3.8", "3.15", "3.21", "3.22", "3.26", "3.28"], "complexity": "judgment", "gate": "mutation"},
+    {"task": "3.33", "ticket": "WAR-221", "noPr": null, "dependsOn": ["3.7", "3.9"], "complexity": "judgment", "gate": "mutation"},
     {"task": "4.1", "ticket": "WAR-37", "noPr": null, "dependsOn": ["3.13", "3.18"], "complexity": "judgment", "gate": "mutation"},
     {"task": "4.2", "ticket": "WAR-13", "noPr": null, "dependsOn": ["4.1"], "complexity": "judgment", "gate": "mutation"},
     {"task": "4.3", "ticket": "WAR-12", "noPr": null, "dependsOn": ["4.2"], "complexity": "judgment", "gate": "mutation"},
@@ -180,7 +183,7 @@ The migration is one script run in one transaction; tasks 4.1 to 4.6 are its ste
     {"task": "4.7", "ticket": "WAR-8", "noPr": null, "dependsOn": ["4.6"], "complexity": "mechanical", "gate": "mutation"},
     {"task": "4.8", "ticket": "WAR-44", "noPr": null, "dependsOn": ["3.12", "3.13", "4.2", "4.4", "4.6"], "complexity": "judgment", "gate": "mutation"},
     {"task": "4.9", "ticket": "WAR-35", "noPr": null, "dependsOn": ["3.18"], "complexity": "standard", "gate": "mutation"},
-    {"task": "4.10", "ticket": "WAR-7", "noPr": "OPS", "dependsOn": ["3.32", "3.2", "3.3", "3.4", "3.5", "3.6", "3.7", "3.8", "3.9", "3.10", "3.11", "3.12", "3.13", "3.14", "3.15", "3.16", "3.17", "3.18", "3.19", "3.20", "3.21", "3.22", "3.23", "3.24", "3.25", "3.26", "3.27", "3.28", "3.29", "3.30", "3.31", "4.1", "4.2", "4.3", "4.4", "4.5", "4.6", "4.7", "4.8"], "complexity": "judgment", "gate": "none"},
+    {"task": "4.10", "ticket": "WAR-7", "noPr": "OPS", "dependsOn": ["3.32", "3.33", "3.2", "3.3", "3.4", "3.5", "3.6", "3.7", "3.8", "3.9", "3.10", "3.11", "3.12", "3.13", "3.14", "3.15", "3.16", "3.17", "3.18", "3.19", "3.20", "3.21", "3.22", "3.23", "3.24", "3.25", "3.26", "3.27", "3.28", "3.29", "3.30", "3.31", "4.1", "4.2", "4.3", "4.4", "4.5", "4.6", "4.7", "4.8"], "complexity": "judgment", "gate": "none"},
     {"task": "4.11", "ticket": "WAR-34", "noPr": "OPS", "dependsOn": ["3.1", "4.10"], "complexity": "judgment", "gate": "none"},
     {"task": "4.12", "ticket": "WAR-6", "noPr": "OPS", "dependsOn": ["4.11"], "complexity": "standard", "gate": "none"},
     {"task": "4.13", "ticket": "WAR-5", "noPr": "OPS", "dependsOn": ["4.11"], "complexity": "standard", "gate": "none"},
