@@ -1,8 +1,9 @@
 WAR-216 Redis worker isolation inversion
 From the repository root in Git Bash, with the lane Redis URL and a dedicated probe TEST_DATABASE_URL:
   git apply --unidiff-zero backend/tests/fixtures/war216-inversion.patch
-  (cd backend && .venv/Scripts/python.exe -m pytest -q tests/test_parallel_workers.py::test_clearing_one_worker_leaves_other_counters_intact)
-Expected red: exit 1 and only the named node fails. Repeat with the final lane worker flags for parallel red.
+  (cd backend && .venv/Scripts/python.exe -m pytest -q -p no:cacheprovider tests/test_parallel_workers.py::test_clearing_one_worker_leaves_other_counters_intact)
+  (cd backend && .venv/Scripts/python.exe -m pytest -n 8 --dist loadfile --max-worker-restart=0 -q -p no:cacheprovider tests/test_parallel_workers.py::test_clearing_one_worker_leaves_other_counters_intact)
+Expected red for both runs: exit 1 and only the named node fails.
   git apply -R --unidiff-zero backend/tests/fixtures/war216-inversion.patch
 Repeat the pytest commands for green: exit 0 and the named node passes.
 
