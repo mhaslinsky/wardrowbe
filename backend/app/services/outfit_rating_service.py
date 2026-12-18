@@ -4,6 +4,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.considering import owned_outfit
 from app.models.item import ItemHistory
 from app.models.outfit import Outfit, OutfitItem, UserFeedback
 from app.models.outfit_record import OutfitWear
@@ -40,11 +41,16 @@ class OutfitRatingService:
         )
         if record_id is not None:
             return outfit if record_id == outfit.id else await self.db.get(Outfit, record_id)
+        # A preview holding an unowned piece keeps its own rating, as WearService refuses it.
         item_ids = list(
             await self.db.scalars(
-                select(OutfitItem.item_id).where(OutfitItem.outfit_id == outfit.id)
+                select(OutfitItem.item_id)
+                .join(Outfit, Outfit.id == OutfitItem.outfit_id)
+                .where(OutfitItem.outfit_id == outfit.id, owned_outfit())
             )
         )
+        if not item_ids:
+            return outfit
         suggestions = SuggestionService(self.db)
         key = await suggestions.identity_key_for_items(outfit.user_id, item_ids, outfit.id)
         keyed = await suggestions.find_keyed_outfit(outfit.user_id, key)

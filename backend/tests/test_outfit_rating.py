@@ -157,6 +157,56 @@ async def test_rating_an_unkeyed_copy_rates_the_keyed_outfit_with_its_pieces(
     assert (await stored(db_session, copy_id)).rating is None
 
 
+async def test_rating_a_preview_with_an_unowned_belt_leaves_the_owned_outfit_alone(
+    client, db_session, signed_in, wardrobe_items, no_learning
+):
+    from app.models.considering import ItemPurchase
+    from app.models.item import ClothingItem, ItemStatus
+
+    record_id = await keyed_outfit(db_session, signed_in, wardrobe_items)
+    banned_at = datetime.now(UTC) - timedelta(days=1)
+    await db_session.execute(
+        update(Outfit).where(Outfit.id == record_id).values(rating=3, never_at=banned_at)
+    )
+    belt = ClothingItem(
+        user_id=signed_in.id, type="belt", image_path="belt.png", status=ItemStatus.ready
+    )
+    db_session.add(belt)
+    await db_session.flush()
+    db_session.add(ItemPurchase(item_id=belt.id, state="considering"))
+    preview = await source(
+        db_session, signed_in, [wardrobe_items[0].id, wardrobe_items[1].id, belt.id]
+    )
+    preview_id = preview.id
+    await db_session.commit()
+
+    response = await put_rating(client, preview_id, 5)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["outfit_id"] == str(preview_id)
+    record = await stored(db_session, record_id)
+    assert (record.rating, record.never_at) == (3, banned_at)
+    assert (await stored(db_session, preview_id)).rating == 5
+
+
+async def test_rating_after_a_committed_wear_is_undone_lands_on_the_keyed_outfit(
+    client, db_session, signed_in, wardrobe_items, no_learning
+):
+    from app.services.undo_wear_service import UndoWearService
+
+    copy_id, _, record_id = await worn_copy(db_session, signed_in, wardrobe_items)
+    copy = await db_session.get(Outfit, copy_id)
+    await UndoWearService(db_session).undo(signed_in, copy.id, None)
+    await db_session.commit()
+
+    response = await put_rating(client, copy_id, 4)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["outfit_id"] == str(record_id)
+    record = await stored(db_session, record_id)
+    assert (record.rating, record.rated_at is not None) == (4, True)
+
+
 async def test_wore_instead_rating_lands_on_the_outfit_record(
     client, db_session, signed_in, wardrobe_items, no_learning
 ):
