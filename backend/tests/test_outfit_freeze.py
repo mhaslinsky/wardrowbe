@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock
 from uuid import UUID
 
 import pytest
@@ -6,14 +7,18 @@ import pytest_asyncio
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
+from app.models.considering import ItemPurchase
 from app.models.item import ClothingItem, ItemStatus
 from app.models.outfit import Outfit, OutfitItem, OutfitSource, OutfitStatus, UserFeedback
 from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.models.preference import UserPreference
 from app.models.trip import Trip
 from app.services.outfit_identity import outfit_identity_key
+from app.services.recommendation_service import RecommendationService
 from app.services.suggestion_service import SuggestionService
+from app.services.weather_service import WeatherService
 from app.utils.timezone import get_user_today
+from tests.test_suggestion_service import proposal_batch as proposal_batch
 
 
 @pytest_asyncio.fixture
@@ -32,8 +37,8 @@ async def pieces(db_session, test_user):
 async def _outfit(db, user, pieces, *, worn=False, rating=None, keyed=True, saved_at=None, **extra):
     outfit = Outfit(
         user_id=user.id,
-        name="Original",
-        notes="Original notes",
+        name=extra.pop("name", "Original"),
+        notes=extra.pop("notes", "Original notes"),
         occasion="casual",
         rating=rating,
         saved_at=saved_at,
@@ -70,7 +75,11 @@ async def test_worn_counting_swap_saves_another_outfit(
     shirt, old_shoes, new_shoes, socks, _spare_socks = pieces
     original = await _outfit(db_session, test_user, [shirt, old_shoes, socks], worn=True)
     wanted = [shirt, new_shoes, socks]
-    target = await _outfit(db_session, test_user, wanted) if existing else None
+    target = (
+        await _outfit(db_session, test_user, wanted, name="Matching outfit", notes="Match notes")
+        if existing
+        else None
+    )
 
     response = await client.patch(
         f"/api/v1/outfits/{original}",
@@ -88,14 +97,15 @@ async def test_worn_counting_swap_saves_another_outfit(
     if target is not None:
         assert saved_id == target
     saved = await _stored(db_session, saved_id)
-    assert saved.name == ("Original" if existing else "Different shoes")
-    assert saved.notes == ("Original notes" if existing else "New notes")
+    assert saved.name == ("Matching outfit" if existing else "Different shoes")
+    assert saved.notes == ("Match notes" if existing else "New notes")
     assert saved.saved_at is not None
     assert {link.item_id for link in saved.items} == {piece.id for piece in wanted}
     assert saved.wears == []
     kept = await _stored(db_session, original)
     assert {link.item_id for link in kept.items} == {shirt.id, old_shoes.id, socks.id}
     assert kept.name == "Original"
+    assert kept.notes == "Original notes"
     assert kept.saved_at is None
     assert kept.feedback is None
     assert len(kept.wears) == 1
@@ -217,6 +227,115 @@ async def test_editing_trip_outfit_keeps_it_out_of_suggestion_resolution(
     )
     assert proposal.outfit_id != trip_outfit_id
     assert (await _stored(db_session, trip_outfit_id)).identity_key is None
+
+
+async def test_considering_edit_cannot_copy_unowned_piece_to_match(
+    client, db_session, test_user, auth_headers, pieces, proposal_batch, monkeypatch
+):
+    _, weather, proposed = proposal_batch
+    shirt, old_shoes, new_shoes, shelf_socks, _spare_socks = pieces
+    pants = proposed[1]
+    db_session.add(ItemPurchase(item_id=shelf_socks.id))
+    test_user.location_lat = 42
+    test_user.location_lon = -71
+    match_id = await _outfit(
+        db_session, test_user, [shirt, pants, new_shoes], source=OutfitSource.manual
+    )
+    number_map = dict(
+        enumerate(
+            (piece.id for piece in [shelf_socks, shirt, pants, old_shoes, old_shoes]), start=1
+        )
+    )
+    monkeypatch.setattr(
+        RecommendationService, "_format_items_for_prompt", lambda *args, **kwargs: ("", number_map)
+    )
+    monkeypatch.setattr(WeatherService, "get_current_weather", AsyncMock(return_value=weather))
+    preview = await client.post(
+        f"/api/v1/considering/{shelf_socks.id}/suggestions", headers=auth_headers, json={}
+    )
+    assert preview.status_code == 201, preview.text
+    preview_id = preview.json()[0]["id"]
+    assert preview.json()[0]["unowned_item_ids"] == [str(shelf_socks.id)]
+    assert {item["id"] for item in preview.json()[0]["items"]} == {
+        str(piece.id) for piece in [shirt, pants, old_shoes, shelf_socks]
+    }
+
+    response = await client.patch(
+        f"/api/v1/outfits/{preview_id}",
+        headers=auth_headers,
+        json={"items": [str(piece.id) for piece in [shirt, pants, new_shoes, shelf_socks]]},
+    )
+
+    match = await _stored(db_session, match_id)
+    assert {link.item_id for link in match.items} == {shirt.id, pants.id, new_shoes.id}
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"]["error_code"] == "OUTFIT_WORN_IMMUTABLE"
+    worn = await client.post(
+        f"/api/v1/outfits/{match_id}/wear-today", headers=auth_headers, json={}
+    )
+    assert worn.status_code == 200, worn.text
+
+
+@pytest.mark.parametrize("worn", [False, True], ids=["unworn", "worn"])
+async def test_removing_newly_counting_piece_does_not_match_self(
+    client, db_session, test_user, auth_headers, pieces, worn
+):
+    shirt, shoes, _spare_shoes, socks, _spare_socks = pieces
+    selected = [shirt, shoes, socks]
+    outfit_id = await _outfit(db_session, test_user, selected, worn=worn)
+    stale_key = (await _stored(db_session, outfit_id)).identity_key
+    db_session.add(UserPreference(user_id=test_user.id, outfit_identity_types={"socks": True}))
+    await db_session.commit()
+
+    response = await client.patch(
+        f"/api/v1/outfits/{outfit_id}",
+        headers=auth_headers,
+        json={"items": [str(shirt.id), str(shoes.id)]},
+    )
+
+    assert response.status_code == 200, response.text
+    edited_id = UUID(response.json()["id"])
+    assert (edited_id != outfit_id) is worn
+    edited = await _stored(db_session, edited_id)
+    assert edited.identity_key == stale_key
+    assert {link.item_id for link in edited.items} == {shirt.id, shoes.id}
+    assert list(
+        await db_session.scalars(
+            select(Outfit.id).where(
+                Outfit.user_id == test_user.id, Outfit.identity_key == stale_key
+            )
+        )
+    ) == [edited_id]
+    if worn:
+        original = await _stored(db_session, outfit_id)
+        assert original.identity_key == outfit_identity_key(selected, {"socks": True}, outfit_id)
+        assert {link.item_id for link in original.items} == {shirt.id, shoes.id, socks.id}
+        assert len(original.wears) == 1
+        assert edited.saved_at is not None
+
+
+async def test_stale_key_on_another_outfit_returns_structured_conflict(
+    client, db_session, test_user, auth_headers, pieces
+):
+    shirt, shoes, new_shoes, socks, _spare_socks = pieces
+    original_id = await _outfit(db_session, test_user, [shirt, shoes])
+    match_id = await _outfit(db_session, test_user, [shirt, new_shoes, socks])
+    db_session.add(UserPreference(user_id=test_user.id, outfit_identity_types={"socks": True}))
+    await db_session.commit()
+
+    response = await client.patch(
+        f"/api/v1/outfits/{original_id}",
+        headers=auth_headers,
+        json={"items": [str(shirt.id), str(new_shoes.id)]},
+    )
+
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"] == {
+        "error_code": "OUTFIT_NEEDS_REGROUPING",
+        "message": "Matching outfit needs regrouping",
+    }
+    match = await _stored(db_session, match_id)
+    assert {link.item_id for link in match.items} == {shirt.id, new_shoes.id, socks.id}
 
 
 async def test_rated_outfit_can_be_renamed(client, db_session, test_user, auth_headers, pieces):

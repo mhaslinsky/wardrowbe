@@ -313,9 +313,23 @@ class OutfitService:
         new_ids = canonical_item_order(
             list(dict.fromkeys(item_ids)), {item.id: item.type or "" for item in validated}
         )
-        if outfit.feedback is not None or outfit.status in (
-            OutfitStatus.accepted,
-            OutfitStatus.rejected,
+        suggestions = SuggestionService(self.db)
+        stored_settings = await self.db.scalar(
+            select(UserPreference.outfit_identity_types).where(UserPreference.user_id == user.id)
+        )
+        settings = stored_outfit_identity_types(stored_settings)
+        old_key = outfit_identity_key((link.item for link in outfit.items), settings, outfit.id)
+        new_key = outfit_identity_key(validated, settings, outfit.id)
+        match = None
+        if new_key != old_key:
+            match = await suggestions.find_keyed_outfit(user.id, new_key)
+            if match is not None and match.id == outfit.id:
+                match = None
+
+        if (
+            match is not None
+            or outfit.feedback is not None
+            or outfit.status in (OutfitStatus.accepted, OutfitStatus.rejected)
         ):
             owned_ids = set(
                 await self.db.scalars(
@@ -331,13 +345,6 @@ class OutfitService:
                     },
                 )
 
-        suggestions = SuggestionService(self.db)
-        stored_settings = await self.db.scalar(
-            select(UserPreference.outfit_identity_types).where(UserPreference.user_id == user.id)
-        )
-        settings = stored_outfit_identity_types(stored_settings)
-        old_key = outfit_identity_key((link.item for link in outfit.items), settings, outfit.id)
-        new_key = outfit_identity_key(validated, settings, outfit.id)
         if new_key != old_key:
             record = await OutfitRatingService(self.db).record_for(outfit)
             if record.id != outfit.id:
@@ -356,7 +363,6 @@ class OutfitService:
                     and (outfit.feedback.worn_at is not None or outfit.feedback.rating is not None)
                 )
             )
-            match = await suggestions.find_keyed_outfit(user.id, new_key)
             if frozen or match is not None:
                 if match is not None:
                     match = await self._lock_owned_outfit(match.id, user.id)
@@ -365,11 +371,19 @@ class OutfitService:
                         (link.item for link in match.items), settings, match.id
                     )
                     if match_key != new_key:
-                        raise HTTPException(409, detail="Matching outfit needs regrouping")
+                        raise HTTPException(
+                            409,
+                            detail={
+                                "error_code": "OUTFIT_NEEDS_REGROUPING",
+                                "message": "Matching outfit needs regrouping",
+                            },
+                        )
                     if match.saved_at is None:
                         match.saved_at = datetime.now(UTC)
                     await self._replace_items(match, new_ids)
                     return match, True
+                if outfit.identity_key == new_key:
+                    outfit.identity_key = old_key
                 new_outfit = Outfit(
                     user_id=user.id,
                     identity_key=new_key,
