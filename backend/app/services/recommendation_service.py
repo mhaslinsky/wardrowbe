@@ -270,6 +270,8 @@ class RecommendationService:
         self.weather_service = WeatherService()
         self._defer_commit = False
         self.telemetry_feature = "outfit_suggestion"
+        # Lets a caller act on the exact suggestion written for each outfit it was handed.
+        self.recorded_suggestion_ids: dict[UUID, UUID] = {}
 
     async def _day_suggestions(self, user_id: UUID, day: date) -> list[Outfit]:
         include_underwear = suggests_underwear(
@@ -1288,7 +1290,7 @@ class RecommendationService:
         self.db.add(outfit)
         if origin is not None:
             try:
-                await suggestion_service.record(
+                recorded = await suggestion_service.record(
                     user,
                     proposed_items,
                     origin,
@@ -1300,6 +1302,7 @@ class RecommendationService:
                     adopt_outfit=outfit,
                     identity_key=identity_key,
                 )
+                self.recorded_suggestion_ids[outfit_id] = recorded.id
             except DBAPIError:
                 logger.exception("Could not write suggestion for outfit %s", outfit_id)
                 raise

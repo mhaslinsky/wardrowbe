@@ -2,6 +2,7 @@ import asyncio
 import json
 from datetime import UTC, date, datetime, timedelta
 from unittest.mock import AsyncMock, patch
+from uuid import UUID
 
 import httpx
 import pytest
@@ -14,6 +15,7 @@ from app.database import get_db
 from app.main import app
 from app.models.item import ClothingItem, ItemStatus
 from app.models.outfit import Outfit, OutfitItem, OutfitSource, OutfitStatus, UserFeedback
+from app.models.outfit_record import OutfitSuggestion
 from app.models.user import User
 from app.services import recommendation_service
 from app.services.recommendation_service import RecommendationService
@@ -695,7 +697,7 @@ async def test_scheduled_options_saved_with_one_notification(
         patch.object(db_session, "close", new_callable=AsyncMock),
         patch("app.workers.notifications.RecommendationService", return_value=service),
         patch.object(NotificationDispatcher, "enabled_channels", AsyncMock(return_value=["ntfy"])),
-        patch.object(NotificationDispatcher, "send_outfit_notification", AsyncMock()) as send,
+        patch.object(NotificationDispatcher, "send_suggestion_notification", AsyncMock()) as send,
     ):
         result = await process_scheduled_notification({}, str(schedule.id))
     assert result["status"] == "sent"
@@ -706,7 +708,9 @@ async def test_scheduled_options_saved_with_one_notification(
         outfit.scheduled_for == day and outfit.source == OutfitSource.scheduled
         for outfit in outfits
     )
-    send.assert_awaited_once_with(user_id=str(test_user.id), outfit_id=result["outfit_id"])
+    suggestion = await db_session.get(OutfitSuggestion, UUID(result["suggestion_id"]))
+    assert suggestion.suggested_for == day and suggestion.origin == "scheduled"
+    send.assert_awaited_once_with(user_id=str(test_user.id), suggestion_id=result["suggestion_id"])
     ai.generate_text.assert_awaited_once()
     pop.assert_not_awaited()
     push.assert_not_awaited()
@@ -745,7 +749,7 @@ async def scheduled_batch(db_session, test_user, client, auth_headers, http_ai):
         patch.object(db_session, "close", new_callable=AsyncMock),
         patch("app.workers.notifications.RecommendationService", return_value=service),
         patch.object(NotificationDispatcher, "enabled_channels", AsyncMock(return_value=["ntfy"])),
-        patch.object(NotificationDispatcher, "send_outfit_notification", AsyncMock()) as send,
+        patch.object(NotificationDispatcher, "send_suggestion_notification", AsyncMock()) as send,
     ):
         yield configure, service, send
 

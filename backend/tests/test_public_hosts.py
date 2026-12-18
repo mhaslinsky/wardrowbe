@@ -14,7 +14,7 @@ from app.services.notification_providers import (
     build_family_invite_email,
     build_notification_email,
 )
-from app.services.notification_service import NotificationDispatcher
+from app.services.notification_service import NotificationDispatcher, OutfitCard
 from app.workers.notifications import wash_reminder_message
 
 HOSTS = "wardrobe.haslinsky.net,christina.haslinsky.net"
@@ -97,18 +97,12 @@ def test_outfit_and_laundry_links_use_the_owners_email():
         patch("app.services.notification_service.get_settings", return_value=configured()),
         patch("app.workers.notifications.get_settings", return_value=configured()),
     ):
-        outfit = SimpleNamespace(
-            id=uuid4(),
-            scheduled_for=None,
-            occasion="casual",
-            weather_data=None,
-            reasoning=None,
-            ai_raw_response=None,
-            style_notes=None,
-        )
+        outfit = OutfitCard(outfit_id=uuid4(), day=None, occasion="casual")
         user = SimpleNamespace(display_name="Test", timezone="UTC", email=EMAIL)
         message = NotificationDispatcher(None)._build_outfit_message(outfit, user)
-        assert message.url == f"https://christina.haslinsky.net/dashboard/outfits/{outfit.id}"
+        assert (
+            message.url == f"https://christina.haslinsky.net/dashboard/outfits/{outfit.outfit_id}"
+        )
         laundry = wash_reminder_message([ClothingItem(type="shirt", name="Test shirt")], EMAIL)
         assert laundry.url == "https://christina.haslinsky.net/dashboard/wardrobe"
 

@@ -183,6 +183,7 @@ class NotificationResponse(BaseModel):
     id: UUID
     user_id: UUID
     outfit_id: UUID | None
+    suggestion_id: UUID | None = None
     channel: str
     status: str
     attempts: int
