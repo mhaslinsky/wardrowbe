@@ -5,11 +5,10 @@ from uuid import UUID, uuid4
 from fastapi import HTTPException
 from sqlalchemy import delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.attributes import set_committed_value
 
 from app.models.item import ClothingItem, ItemHistory
-from app.models.outfit import Outfit, OutfitItem, UserFeedback
+from app.models.outfit import Outfit, OutfitItem
 from app.models.outfit_record import OutfitSuggestion, OutfitWear, ProposedItem
 from app.models.preference import UserPreference
 from app.models.user import User
@@ -241,24 +240,14 @@ class SuggestionService:
         now = datetime.now(UTC)
         note = (comment or "").strip()
         self.mark_not_today([suggestion], note, now)
-        if not never and not note:
-            return suggestion
-        outfit = await self.db.scalar(
-            select(Outfit)
-            .where(Outfit.id == suggestion.outfit_id)
-            .options(selectinload(Outfit.feedback))
-            .with_for_update(of=Outfit)
-            .execution_options(populate_existing=True)
-        )
         if never:
+            outfit = await self.db.scalar(
+                select(Outfit)
+                .where(Outfit.id == suggestion.outfit_id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
             outfit.never_at = now
-        if note:
-            # The AI reads outfit notes from feedback, so a dismiss note must land there too.
-            if outfit.feedback is None:
-                outfit.feedback = UserFeedback(outfit_id=outfit.id)
-                self.db.add(outfit.feedback)
-            outfit.feedback.accepted = False
-            outfit.feedback.comment = note
         return suggestion
 
     @staticmethod
@@ -291,8 +280,10 @@ class SuggestionService:
                 select(OutfitItem.item_id).where(OutfitItem.outfit_id == outfit.id)
             )
         }
-        return [
-            suggestion
-            for suggestion in rows
-            if suggestion.outfit_id == outfit.id or (pieces and proposed_ids(suggestion) == pieces)
-        ]
+        # Sock variants share one outfit_id, so the card with these exact pieces wins.
+        rows = list(rows)
+        match = next(
+            (suggestion for suggestion in rows if pieces and proposed_ids(suggestion) == pieces),
+            next((suggestion for suggestion in rows if suggestion.outfit_id == outfit.id), None),
+        )
+        return [match] if match is not None else []

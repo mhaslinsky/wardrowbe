@@ -213,9 +213,16 @@ class WearService:
         return outfit
 
     async def _validate(
-        self, user: User, outfit: Outfit, item_ids: list[UUID], *, availability: bool = True
+        self,
+        user: User,
+        outfit: Outfit,
+        item_ids: list[UUID],
+        *,
+        availability: bool = True,
+        outfit_status: bool = True,
     ) -> None:
-        if outfit.status in (OutfitStatus.rejected, OutfitStatus.expired):
+        # A suggestion wear is banned by never_at, not by the shared row's legacy status.
+        if outfit_status and outfit.status in (OutfitStatus.rejected, OutfitStatus.expired):
             raise HTTPException(422, detail="Outfit cannot be worn")
         if not item_ids or len(item_ids) != len(set(item_ids)):
             raise HTTPException(422, detail="Choose unique items")
@@ -323,6 +330,8 @@ class WearService:
                         OutfitSuggestion.status.in_(OPEN_STATUSES),
                         (OutfitSuggestion.outfit_id == keyed_id)
                         & OutfitSuggestion.status.in_(("skipped", "expired")),
+                        (OutfitSuggestion.id == source_suggestion_id)
+                        & (OutfitSuggestion.status == "not_today"),
                     ),
                 )
                 .order_by(OutfitSuggestion.created_at, OutfitSuggestion.id)
@@ -342,6 +351,9 @@ class WearService:
         chosen = (
             pinned
             if pinned in candidates
+            or (
+                pinned is not None and pinned.status == "not_today" and pinned.outfit_id == keyed_id
+            )
             else next(
                 (suggestion for suggestion in candidates if proposed_ids(suggestion) == requested),
                 candidates[0] if candidates else None,
@@ -381,21 +393,32 @@ class WearService:
         if pinned is not None:
             origin = pinned
         elif requested != source_proposal:
+            open_suggestions = [
+                suggestion for suggestion in suggestions if suggestion.status in OPEN_STATUSES
+            ]
+            # Sock variants share one outfit_id, so the card with the source's pieces wins.
             origin = next(
                 (
                     suggestion
-                    for suggestion in suggestions
-                    if suggestion.status in OPEN_STATUSES
-                    and (
-                        suggestion.outfit_id == source.id
-                        or proposed_ids(suggestion) == source_proposal
-                    )
+                    for suggestion in open_suggestions
+                    if proposed_ids(suggestion) == source_proposal
                 ),
-                None,
+                next(
+                    (
+                        suggestion
+                        for suggestion in open_suggestions
+                        if suggestion.outfit_id == source.id
+                    ),
+                    None,
+                ),
             )
         else:
             origin = None
-        if origin is None or origin.outfit_id == keyed_id or origin.status not in OPEN_STATUSES:
+        if (
+            origin is None
+            or origin.outfit_id == keyed_id
+            or origin.status not in (*OPEN_STATUSES, "not_today")
+        ):
             return None
         return origin
 
@@ -408,8 +431,12 @@ class WearService:
         *,
         caller: str,
         source_suggestion_id: UUID | None = None,
+        baseline_item_ids: list[UUID] | None = None,
     ) -> Created | AlreadyThis | DayLogged:
-        """Return Created, unchanged AlreadyThis, or DayLogged; the caller commits."""
+        """Return Created, unchanged AlreadyThis, or DayLogged; the caller commits.
+
+        baseline_item_ids defines what counts as unmodified instead of the source row's pieces.
+        """
         if worn_on > get_user_today(user):
             raise HTTPException(422, detail="Wear date cannot be in the future")
         await self.lock_day(user.id, worn_on)
@@ -417,7 +444,10 @@ class WearService:
         effective_ids = (
             item_ids if item_ids is not None else [item.item_id for item in source.items]
         )
-        await self._validate(user, source, effective_ids, availability=False)
+        outfit_status = baseline_item_ids is None
+        await self._validate(
+            user, source, effective_ids, availability=False, outfit_status=outfit_status
+        )
         was_worn = source.feedback is not None and source.feedback.worn_at is not None
         is_child = source.scheduled_for is not None and source.cloned_from_outfit_id is not None
         root = await self._root(user.id, source) if was_worn or is_child else source
@@ -428,7 +458,7 @@ class WearService:
         result = await self._logged_day(user.id, worn_on, keyed, effective_ids)
         if result is not None:
             return result
-        await self._validate(user, source, effective_ids)
+        await self._validate(user, source, effective_ids, outfit_status=outfit_status)
 
         inspiration = "inspiration" in (source.ai_raw_response or {})
         was_worn = source.feedback is not None and source.feedback.worn_at is not None
@@ -487,10 +517,11 @@ class WearService:
         wear.feedback.accepted = True
         wear.feedback.actually_worn = True
         wear.feedback.worn_at = worn_on
-        if source_ids != set(effective_ids):
+        baseline_ids = set(baseline_item_ids) if baseline_item_ids is not None else source_ids
+        if baseline_ids != set(effective_ids):
             wear.feedback.worn_with_modifications = True
             wear.feedback.wore_instead_items = [
-                str(item_id) for item_id in effective_ids if item_id not in source_ids
+                str(item_id) for item_id in effective_ids if item_id not in baseline_ids
             ]
         if keyed is None:
             source_key = await suggestions.identity_key_for_items(

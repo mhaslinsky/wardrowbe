@@ -8,6 +8,8 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import select
 
 from app.database import DbSession
+from app.models.considering import owned_item
+from app.models.item import ClothingItem
 from app.models.outfit_record import OutfitWear
 from app.models.user import User
 from app.schemas.suggestion import (
@@ -97,17 +99,30 @@ async def wear_suggestion(
     await rate_limit_by_user(str(user.id), "wore", max_requests=10, window_seconds=60)
     suggestion = await SuggestionService(db).owned(user.id, suggestion_id)
     worn_on = suggestion.suggested_for
+    proposal = [
+        UUID(item["item_id"])
+        for item in sorted(suggestion.proposed_items, key=lambda item: item["position"])
+    ]
+    still_owned = set(
+        await db.scalars(
+            select(ClothingItem.id).where(
+                ClothingItem.user_id == user.id, ClothingItem.id.in_(proposal), owned_item()
+            )
+        )
+    )
+    baseline = [item_id for item_id in proposal if item_id in still_owned]
     item_ids = (
-        request.item_ids
-        if request is not None and request.item_ids is not None
-        else [
-            UUID(item["item_id"])
-            for item in sorted(suggestion.proposed_items, key=lambda item: item["position"])
-        ]
+        request.item_ids if request is not None and request.item_ids is not None else baseline
     )
     source = await wears._load(user.id, suggestion.outfit_id)
     result = await wears.log_worn(
-        user, source, worn_on, item_ids, caller="suggestion", source_suggestion_id=suggestion.id
+        user,
+        source,
+        worn_on,
+        item_ids,
+        caller="suggestion",
+        source_suggestion_id=suggestion.id,
+        baseline_item_ids=baseline,
     )
     outfit = require_wear(result)
     wear_outfit_id = (

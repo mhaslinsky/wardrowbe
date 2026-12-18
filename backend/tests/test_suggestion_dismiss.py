@@ -4,11 +4,12 @@ from uuid import uuid4
 from sqlalchemy import select
 
 from app.models.item import ClothingItem, ItemHistory, ItemStatus
-from app.models.outfit import Outfit, UserFeedback
+from app.models.outfit import Outfit, OutfitStatus, UserFeedback
 from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.models.user import User
 from app.services.recommendation_service import RecommendationService
 from app.services.suggestion_service import SuggestionService
+from app.services.wear_service import WearService
 from app.utils.timezone import get_user_today
 from tests.test_wear_service import source
 
@@ -252,3 +253,148 @@ async def test_dismissing_another_users_suggestion_is_not_found(
     assert response.json()["detail"]["error_code"] == "SUGGESTION_NOT_FOUND"
     assert (await reload(db_session, OutfitSuggestion, theirs.id)).status == "suggested"
     assert (await reload(db_session, Outfit, theirs.outfit_id)).never_at is None
+
+
+SOCKED = ["shirt", "jeans", "sneakers"]
+
+
+async def sock_variants(db, user, items):
+    """Two open cards that share one outfit; the grey one sorts first by created_at."""
+    white = await suggest(db, user, items, [*SOCKED, "white_socks"])
+    grey = await suggest(db, user, items, [*SOCKED, "grey_socks"])
+    assert grey.outfit_id == white.outfit_id
+    grey.created_at = white.created_at - timedelta(minutes=1)
+    await db.commit()
+    return white, grey
+
+
+async def test_dismissing_a_past_day_suggestion_is_closed(
+    client, db_session, test_user, auth_headers
+):
+    items = await closet(db_session, test_user)
+    yesterday = get_user_today(test_user) - timedelta(days=1)
+    stale = await suggest(db_session, test_user, items, SOCKED, yesterday)
+
+    response = await client.post(f"{SUGGESTIONS}/{stale.id}/not-today", headers=auth_headers)
+
+    assert response.status_code == 409
+    assert response.json()["detail"]["error_code"] == "SUGGESTION_CLOSED"
+    assert (await reload(db_session, OutfitSuggestion, stale.id)).status == "suggested"
+
+
+async def test_a_not_today_note_leaves_the_outfit_feedback_alone(
+    client, db_session, test_user, auth_headers
+):
+    items = await closet(db_session, test_user)
+    dismissed = await suggest(db_session, test_user, items, SOCKED)
+    db_session.add(
+        UserFeedback(outfit_id=dismissed.outfit_id, accepted=True, comment="Great with a jacket")
+    )
+    await db_session.commit()
+
+    response = await client.post(
+        f"{SUGGESTIONS}/{dismissed.id}/not-today",
+        json={"comment": "Too warm today"},
+        headers=auth_headers,
+    )
+
+    assert response.status_code == 200, response.text
+    feedback = await db_session.scalar(
+        select(UserFeedback)
+        .where(UserFeedback.outfit_id == dismissed.outfit_id)
+        .execution_options(populate_existing=True)
+    )
+    assert (feedback.accepted, feedback.comment) == (True, "Great with a jacket")
+    notes = await RecommendationService(db_session)._get_recent_outfit_notes(test_user)
+    assert {note["comment"] for note in notes} == {"Too warm today", "Great with a jacket"}
+    dismiss_note = next(note for note in notes if note["comment"] == "Too warm today")
+    assert [item["type"] for item in dismiss_note["items"]] == ["t-shirt", "jeans", "sneakers"]
+
+
+async def test_a_counting_swap_marks_the_acted_on_card_swapped_and_its_sibling_skipped(
+    db_session, test_user
+):
+    items = await closet(db_session, test_user)
+    white, grey = await sock_variants(db_session, test_user, items)
+    canonical = await WearService(db_session)._load(test_user.id, white.outfit_id)
+    worn_ids = [items[name].id for name in ("shirt", "jeans", "boots", "white_socks")]
+
+    await WearService(db_session).log_worn(
+        test_user, canonical, get_user_today(test_user), worn_ids, caller="wore_instead"
+    )
+    await db_session.commit()
+
+    assert (await reload(db_session, OutfitSuggestion, white.id)).status == "swapped"
+    assert (await reload(db_session, OutfitSuggestion, grey.id)).status == "skipped"
+
+
+async def test_rejecting_one_sock_variant_leaves_the_other_open(
+    client, db_session, test_user, auth_headers
+):
+    items = await closet(db_session, test_user)
+    today = get_user_today(test_user)
+    legacy = await source(
+        db_session, test_user, [items[name].id for name in [*SOCKED, "white_socks"]], day=today
+    )
+    proposed = [
+        {"item_id": str(items[name].id), "layer_type": None, "position": position}
+        for position, name in enumerate([*SOCKED, "white_socks"])
+    ]
+    service = SuggestionService(db_session)
+    white = await service.record(
+        test_user, proposed, "on_demand", today, None, "casual", None, None, adopt_outfit=legacy
+    )
+    await db_session.commit()
+    grey = await suggest(db_session, test_user, items, [*SOCKED, "grey_socks"])
+    assert grey.outfit_id == white.outfit_id == legacy.id
+
+    response = await client.post(f"/api/v1/outfits/{legacy.id}/reject", headers=auth_headers)
+
+    assert response.status_code == 200, response.text
+    assert (await reload(db_session, OutfitSuggestion, white.id)).status == "not_today"
+    assert (await reload(db_session, OutfitSuggestion, grey.id)).status == "suggested"
+
+
+async def test_a_once_rejected_outfit_can_still_be_worn_from_its_suggestion(
+    client, db_session, test_user, auth_headers
+):
+    items = await closet(db_session, test_user)
+    suggestion = await suggest(db_session, test_user, items, SOCKED)
+    outfit = await reload(db_session, Outfit, suggestion.outfit_id)
+    outfit.status = OutfitStatus.rejected
+    await db_session.commit()
+
+    response = await client.post(f"{SUGGESTIONS}/{suggestion.id}/wear", headers=auth_headers)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["suggestion"]["status"] == "worn"
+
+
+async def test_wearing_the_second_sock_variant_as_proposed_is_unmodified(
+    client, db_session, test_user, auth_headers
+):
+    items = await closet(db_session, test_user)
+    white, grey = await sock_variants(db_session, test_user, items)
+
+    response = await client.post(f"{SUGGESTIONS}/{grey.id}/wear", headers=auth_headers)
+
+    assert response.status_code == 200, response.text
+    wear = await reload(db_session, OutfitWear, response.json()["wear_id"])
+    assert (wear.suggestion_id, wear.worn_with_modifications) == (grey.id, False)
+    assert (await reload(db_session, OutfitSuggestion, white.id)).status == "skipped"
+
+
+async def test_wearing_a_not_today_suggestion_marks_it_worn(
+    client, db_session, test_user, auth_headers
+):
+    items = await closet(db_session, test_user)
+    suggestion = await suggest(db_session, test_user, items, SOCKED)
+    dismissed = await client.post(f"{SUGGESTIONS}/{suggestion.id}/not-today", headers=auth_headers)
+    assert dismissed.status_code == 200, dismissed.text
+
+    response = await client.post(f"{SUGGESTIONS}/{suggestion.id}/wear", headers=auth_headers)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["suggestion"]["status"] == "worn"
+    wear = await reload(db_session, OutfitWear, response.json()["wear_id"])
+    assert wear.suggestion_id == suggestion.id
