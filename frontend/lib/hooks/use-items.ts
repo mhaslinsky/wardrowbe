@@ -257,6 +257,7 @@ export function useUpdateItem() {
     },
     onSettled: (_data, _error, variables) => {
       invalidateItemCaches(queryClient, variables.id);
+      queryClient.invalidateQueries({ queryKey: queryKeys.daySuggestions.all });
       if (variables.data.name !== undefined || variables.data.type !== undefined) {
         queryClient.invalidateQueries({ queryKey: queryKeys.outfitWearHistory });
       }
@@ -424,6 +425,7 @@ export function useLogWear() {
     onSuccess: (_, variables) => {
       invalidateItemWearCaches(queryClient, variables.id);
       queryClient.invalidateQueries({ queryKey: queryKeys.outfits.all });
+      queryClient.invalidateQueries({ queryKey: queryKeys.daySuggestions.all });
       queryClient.invalidateQueries({ queryKey: queryKeys.calendarOutfits.all });
     },
   });
@@ -442,6 +444,7 @@ export function usePutInWash() {
       queryClient.invalidateQueries({ queryKey: queryKeys.items.all });
       queryClient.invalidateQueries({ queryKey: queryKeys.item(id) });
       queryClient.invalidateQueries({ queryKey: queryKeys.outfits.all });
+      queryClient.invalidateQueries({ queryKey: queryKeys.daySuggestions.all });
       queryClient.invalidateQueries({ queryKey: queryKeys.calendarOutfits.all });
     },
   });
@@ -471,6 +474,7 @@ export function useLogWash() {
       queryClient.invalidateQueries({ queryKey: queryKeys.item(variables.id) });
       queryClient.invalidateQueries({ queryKey: queryKeys.washHistory(variables.id) });
       queryClient.invalidateQueries({ queryKey: queryKeys.outfits.all });
+      queryClient.invalidateQueries({ queryKey: queryKeys.daySuggestions.all });
       queryClient.invalidateQueries({ queryKey: queryKeys.calendarOutfits.all });
     },
   });
@@ -1434,6 +1438,7 @@ export function useBulkRedrawPhotos() {
       queryClient.invalidateQueries({ queryKey: queryKeys.items.all });
       queryClient.invalidateQueries({ queryKey: queryKeys.everyItem });
       queryClient.invalidateQueries({ queryKey: queryKeys.outfits.all });
+      queryClient.invalidateQueries({ queryKey: queryKeys.daySuggestions.all });
       queryClient.invalidateQueries({ queryKey: queryKeys.calendarOutfits.all });
     },
   });
