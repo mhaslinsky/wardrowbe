@@ -36,6 +36,7 @@ from app.services.external_outfit_service import ExternalOutfitService
 from app.services.inspiration_service import InspirationService
 from app.services.item_service import ItemService
 from app.services.learning_service import LearningService
+from app.services.outfit_rating_service import OutfitRatingService
 from app.services.outfit_service import OutfitListFilters, OutfitService
 from app.services.recommendation_service import (
     AIRecommendationError,
@@ -1070,12 +1071,8 @@ async def submit_feedback(
     is_worn = wear_id is not None or (
         outfit.feedback is not None and outfit.feedback.worn_at is not None
     )
-    if (
-        any(
-            value is not None
-            for value in (request.rating, request.comfort_rating, request.style_rating)
-        )
-        and not is_worn
+    if any(value is not None for value in (request.comfort_rating, request.style_rating)) and (
+        not is_worn
     ):
         raise undo_conflict("NOT_WORN", "Outfit is not worn")
 
@@ -1092,7 +1089,7 @@ async def submit_feedback(
         outfit.responded_at = datetime.now(UTC)
 
     if request.rating is not None:
-        feedback.rating = request.rating
+        await OutfitRatingService(db).set_rating(outfit, request.rating)
     if request.comfort_rating is not None:
         feedback.comfort_rating = request.comfort_rating
     if request.style_rating is not None:
@@ -1201,6 +1198,45 @@ async def get_feedback(
         wore_instead_items=[UUID(item_id) for item_id in (feedback.wore_instead_items or [])],
         created_at=feedback.created_at,
     )
+
+
+class OutfitRatingRequest(BaseModel):
+    rating: int | None = Field(
+        ..., ge=RATING_MIN, le=RATING_MAX, description=f"Rating {_RATING_RANGE}, or null to clear"
+    )
+
+
+class OutfitRatingResponse(BaseModel):
+    outfit_id: UUID
+    rating: int | None
+    rated_at: datetime | None
+    never_at: datetime | None
+
+
+@router.put("/{outfit_id}/rating", response_model=OutfitRatingResponse)
+async def set_outfit_rating(
+    outfit_id: UUID,
+    request: OutfitRatingRequest,
+    db: DbSession,
+    current_user: Annotated[User, Depends(get_current_user)],
+) -> OutfitRatingResponse:
+    service = OutfitRatingService(db)
+    outfit = await service.owned(outfit_id, current_user.id)
+    if outfit is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"message": "Outfit not found", "error_code": "OUTFIT_NOT_FOUND"},
+        )
+    record = await service.set_rating(outfit, request.rating)
+    await db.commit()
+    response = OutfitRatingResponse(
+        outfit_id=record.id,
+        rating=record.rating,
+        rated_at=record.rated_at,
+        never_at=record.never_at,
+    )
+    await _run_learning_safely(db, outfit.id, current_user.id)
+    return response
 
 
 @router.post("/{outfit_id}/family-rating", response_model=FamilyRatingResponse)
@@ -1522,6 +1558,8 @@ async def create_wore_instead_outfit(
         comment=request.comment,
         scheduled_for=request.scheduled_for,
     )
+    if request.rating is not None:
+        await OutfitRatingService(db).set_rating(replacement, request.rating)
 
     await db.commit()
     await _run_learning_safely(db, replacement.id, current_user.id)
