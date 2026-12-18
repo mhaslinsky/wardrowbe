@@ -51,6 +51,12 @@ class SuggestionService:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
 
+    @staticmethod
+    def effective_status(suggestion: OutfitSuggestion, local_today: date) -> str:
+        if suggestion.status in OPEN_STATUSES and suggestion.suggested_for < local_today:
+            return "expired"
+        return suggestion.status
+
     async def identity_key(self, user: User, items: list[ProposedItem], outfit_id: UUID) -> str:
         item_ids = [UUID(item["item_id"]) for item in items]
         return await self.identity_key_for_items(user.id, item_ids, outfit_id)
@@ -144,6 +150,7 @@ class SuggestionService:
         return select(OutfitSuggestion).where(
             OutfitSuggestion.user_id == user.id,
             OutfitSuggestion.suggested_for == day,
+            OutfitSuggestion.suggested_for >= get_user_today(user),
             OutfitSuggestion.status.in_(OPEN_STATUSES),
         )
 

@@ -145,7 +145,9 @@ On a saved lookbook outfit, choose **Wear on…**, pick the **Wear date** (today
 
 On the dashboard and Suggest page, **Your day** shows open suggestions for today or tomorrow. Switch dates and choose **Get options** to generate suggestions for that date. **Saved outfits** and **Past outfits** give you more choices.
 
-Choose **Not today** to pass on a suggestion for that date. **Never** also hides the suggestion from **Your day**.
+Choose **Not today** to pass on a suggestion for that date. **Never** also keeps that outfit out of future suggestions, even with different socks.
+
+Wardrowbe suggests unrated outfits and those rated 4 or 5 stars. A 3-star outfit can appear if none of those fit the day. Outfits rated 1 or 2 stars stay out of suggestions until you change or clear the rating. Unanswered suggestions expire after their date in your time zone. You can still see that date on the outfit and rate it.
 
 Choose **I wore this** to log the selected outfit, or **Swap a piece** to replace a garment before logging. The picker loads all clean, ready wardrobe items and lists matching replacements alphabetically after the current piece. Wait for **Loading...** to finish before logging. If loading fails, an error appears and logging stays disabled. You can record today or a past day. Logging the same pieces again returns the existing wear and counts laundry once. To log different pieces on that date, use **Undo** or **Replace** first. **Undo** keeps the outfit's **Overall Rating**. Check **Washed since?** when asked about laundry in between.
 

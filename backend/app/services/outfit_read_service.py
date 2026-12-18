@@ -1,4 +1,5 @@
 from collections import defaultdict
+from datetime import UTC, date, datetime
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -10,6 +11,7 @@ from app.models.item import ClothingItem, ItemHistory
 from app.models.outfit import Outfit, OutfitItem
 from app.models.outfit_record import OutfitPhoto, OutfitSuggestion, OutfitWear
 from app.models.preview import OutfitPreview
+from app.models.user import User
 from app.schemas.outfit_record import (
     OutfitCardFeedback,
     OutfitPhotoResponse,
@@ -23,6 +25,8 @@ from app.schemas.outfit_record import (
 )
 from app.services.outfit_photo_service import photo_fields
 from app.services.preview_service import urls
+from app.services.suggestion_service import SuggestionService
+from app.utils.timezone import resolve_timezone
 from app.utils.washing import never_washed
 
 
@@ -183,6 +187,8 @@ class OutfitReadService:
         )
         wear_photos, outfit_photos = await self._photos(outfit_ids)
         suggestions = await self._suggestions(outfit_ids)
+        timezone = await self.db.scalar(select(User.timezone).where(User.id == user_id))
+        local_today = datetime.now(UTC).astimezone(resolve_timezone(timezone)).date()
         preview_ids = [outfit.id for outfit in outfits if outfit.card_image_choice == "preview"]
         previews = (
             dict(
@@ -223,6 +229,7 @@ class OutfitReadService:
                 photo_fields(outfit, previews.get(outfit.id))["card_image_url"],
                 unowned_ids,
                 outfit.id in replacement_ids,
+                local_today,
             )
             for outfit in outfits
         ]
@@ -304,6 +311,7 @@ class OutfitReadService:
         card_image_url: str | None,
         unowned_ids: set[UUID],
         is_replacement: bool,
+        local_today: date,
     ) -> OutfitRecordResponse:
         pieces = identity_pieces(outfit.id, outfit.identity_key)
         latest_suggestion = suggestions[0] if suggestions else None
@@ -387,7 +395,7 @@ class OutfitReadService:
                     id=suggestion.id,
                     suggested_for=suggestion.suggested_for,
                     origin=suggestion.origin,
-                    status=suggestion.status,
+                    status=SuggestionService.effective_status(suggestion, local_today),
                 )
                 for suggestion in suggestions
             ],
