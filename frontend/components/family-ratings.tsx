@@ -1,12 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import { Loader2, Trash2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { toast } from 'sonner';
-import { useSubmitFamilyRating, useDeleteFamilyRating } from '@/lib/hooks/use-outfits';
+import { useRateFamilyOutfit } from '@/lib/hooks/use-family';
 import { FamilyRating } from '@/lib/types';
 import { useTranslations } from 'next-intl';
 import { StarRatingDisplay, StarRatingInput } from '@/components/shared/star-rating';
@@ -21,7 +21,7 @@ export function FamilyRatingForm({ outfitId, existingRating, onSuccess }: Family
   const t = useTranslations('family.ratings');
   const [rating, setRating] = useState(existingRating?.rating ?? 0);
   const [comment, setComment] = useState(existingRating?.comment ?? '');
-  const submitRating = useSubmitFamilyRating();
+  const submitRating = useRateFamilyOutfit();
 
   const handleSubmit = async () => {
     if (rating === 0) {
@@ -70,7 +70,7 @@ export function FamilyRatingForm({ outfitId, existingRating, onSuccess }: Family
 function getInitials(name: string) {
   return name
     .split(' ')
-    .map((n) => n[0])
+    .map((word) => word[0])
     .join('')
     .toUpperCase()
     .slice(0, 2);
@@ -78,59 +78,37 @@ function getInitials(name: string) {
 
 interface FamilyRatingsDisplayProps {
   ratings: FamilyRating[];
-  outfitId: string;
+  // Still passed by the outfit preview dialog; the family routes have no rating delete.
+  outfitId?: string;
   currentUserId?: string;
 }
 
-export function FamilyRatingsDisplay({ ratings, outfitId, currentUserId }: FamilyRatingsDisplayProps) {
-  const t = useTranslations('family.ratings');
-  const deleteRating = useDeleteFamilyRating();
-
+export function FamilyRatingsDisplay({ ratings }: FamilyRatingsDisplayProps) {
   if (ratings.length === 0) return null;
-
-  const handleDelete = async () => {
-    try {
-      await deleteRating.mutateAsync(outfitId);
-      toast.success(t('ratingRemoved'));
-    } catch {
-      toast.error(t('removeError'));
-    }
-  };
 
   return (
     <div className="space-y-3">
-      {ratings.map((r) => (
-        <div key={r.id} className="flex items-start gap-3 p-2 rounded-lg bg-muted/50">
+      {ratings.map((rating) => (
+        <div
+          key={rating.id}
+          data-testid="family-rating"
+          className="flex items-start gap-3 p-2 rounded-lg bg-muted/50"
+        >
           <Avatar className="h-8 w-8">
-            <AvatarImage src={r.user_avatar_url ?? undefined} />
+            <AvatarImage src={rating.user_avatar_url ?? undefined} />
             <AvatarFallback className="text-xs">
-              {getInitials(r.user_display_name)}
+              {getInitials(rating.user_display_name)}
             </AvatarFallback>
           </Avatar>
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2">
-              <span className="text-sm font-medium truncate">{r.user_display_name}</span>
-              <StarRatingDisplay value={r.rating} />
+              <span className="text-sm font-medium truncate">{rating.user_display_name}</span>
+              <StarRatingDisplay value={rating.rating} />
             </div>
-            {r.comment && (
-              <p className="text-xs text-muted-foreground mt-0.5">&ldquo;{r.comment}&rdquo;</p>
+            {rating.comment && (
+              <p className="text-xs text-muted-foreground mt-0.5">&ldquo;{rating.comment}&rdquo;</p>
             )}
           </div>
-          {currentUserId && r.user_id === currentUserId && (
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7 text-muted-foreground hover:text-destructive"
-              onClick={handleDelete}
-              disabled={deleteRating.isPending}
-            >
-              {deleteRating.isPending ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Trash2 className="h-3.5 w-3.5" />
-              )}
-            </Button>
-          )}
         </div>
       ))}
     </div>

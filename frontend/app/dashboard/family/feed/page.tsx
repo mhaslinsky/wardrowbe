@@ -6,7 +6,6 @@ import {
   Users,
   Star,
   Shirt,
-  ChevronRight,
   Settings,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -14,12 +13,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useCurrentFamilyMember, useFamily } from '@/lib/hooks/use-family';
-import { useFamilyOutfits, type Outfit } from '@/lib/hooks/use-outfits';
+import {
+  useCurrentFamilyMember,
+  useFamily,
+  useFamilyWears,
+  type FamilyFeedEntry,
+} from '@/lib/hooks/use-family';
 import { useOccasionLabel, useTypeLabel } from '@/lib/hooks/use-translated-constants';
-import { SourceBadge } from '@/components/shared/source-badge';
 import { FamilyRatingForm, FamilyRatingsDisplay } from '@/components/family-ratings';
-import { OutfitPreviewDialog } from '@/components/outfit-preview-dialog';
 import Image from 'next/image';
 import { garmentImageUrl } from '@/lib/garment-image';
 import Link from 'next/link';
@@ -30,22 +31,20 @@ import { StarRatingDisplay } from '@/components/shared/star-rating';
 function getInitials(name: string) {
   return name
     .split(' ')
-    .map((n) => n[0])
+    .map((word) => word[0])
     .join('')
     .toUpperCase()
     .slice(0, 2);
 }
 
-function FeedOutfitCard({
-  outfit,
+function FeedWearCard({
+  entry,
   currentMemberId,
   memberName,
-  onPreview,
 }: {
-  outfit: Outfit;
+  entry: FamilyFeedEntry;
   currentMemberId?: string;
   memberName: string;
-  onPreview: () => void;
 }) {
   const typeLabel = useTypeLabel();
   const t = useTranslations('family');
@@ -53,40 +52,35 @@ function FeedOutfitCard({
   const occasionLabel = useOccasionLabel();
   const locale = useLocale();
   const [showRatingForm, setShowRatingForm] = useState(false);
-  const myRating = outfit.family_ratings?.find((r) => r.user_id === currentMemberId);
+  const myRating = entry.family_ratings.find((rating) => rating.user_id === currentMemberId);
+  const ratingCount = entry.family_ratings.length;
 
   return (
-    <Card className="overflow-hidden">
+    <Card className="overflow-hidden" data-testid="family-wear">
       <CardContent className="p-4 space-y-3">
-        {/* Header */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <SourceBadge source={outfit.source} />
-            <Badge variant="secondary" className="capitalize text-xs">
-              {occasionLabel(outfit.occasion)}
-            </Badge>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            {entry.name && <span className="text-sm font-medium truncate">{entry.name}</span>}
+            {entry.occasion && (
+              <Badge variant="secondary" className="capitalize text-xs">
+                {occasionLabel(entry.occasion)}
+              </Badge>
+            )}
           </div>
-          <span className="text-xs text-muted-foreground">
-            {outfit.scheduled_for
-              ? formatDate(outfit.scheduled_for, locale, {
-                  month: 'short',
-                  day: 'numeric',
-                  year: 'numeric',
-                })
-              : t('feed.lookbook')}
+          <span className="text-xs text-muted-foreground flex-shrink-0">
+            {formatDate(entry.local_date, locale, {
+              month: 'short',
+              day: 'numeric',
+              year: 'numeric',
+            })}
           </span>
         </div>
 
-        {/* Item thumbnails - clickable */}
-        <button
-          type="button"
-          onClick={onPreview}
-          className="flex gap-2 text-left w-full group"
-        >
-          {outfit.items.map((item) => (
+        <div className="flex gap-2">
+          {entry.items.map((item) => (
             <div
               key={item.id}
-              className="w-20 h-20 rounded-lg bg-muted overflow-hidden relative border shadow-sm group-hover:shadow-md transition-shadow"
+              className="w-20 h-20 rounded-lg bg-muted overflow-hidden relative border shadow-sm"
             >
               {garmentImageUrl(item, 'small') ? (
                 <Image
@@ -103,42 +97,31 @@ function FeedOutfitCard({
               )}
             </div>
           ))}
-        </button>
-
-        {/* AI reasoning */}
-        {outfit.reasoning && (
-          <p className="text-sm text-muted-foreground">{outfit.reasoning}</p>
-        )}
+        </div>
 
         {/* Family ratings summary */}
-        {outfit.family_rating_count != null && outfit.family_rating_count > 0 && (
+        {ratingCount > 0 && (
           <div className="flex items-center gap-2 text-sm">
             <Users className="h-4 w-4 text-muted-foreground" />
             <StarRatingDisplay
-              value={Math.round(outfit.family_rating_average ?? 0)}
+              value={Math.round(entry.family_rating_average ?? 0)}
               starClassName="h-4 w-4"
             />
             <span className="text-muted-foreground text-xs">
-              {t('feed.ratingCount', { count: outfit.family_rating_count })}
+              {t('feed.ratingCount', { count: ratingCount })}
             </span>
           </div>
         )}
 
         {/* All family ratings */}
-        {outfit.family_ratings && outfit.family_ratings.length > 0 && (
-          <FamilyRatingsDisplay
-            ratings={outfit.family_ratings}
-            outfitId={outfit.id}
-            currentUserId={currentMemberId}
-          />
-        )}
+        <FamilyRatingsDisplay ratings={entry.family_ratings} />
 
         {/* Rating action */}
         {!myRating ? (
           showRatingForm ? (
             <div className="pt-2 border-t">
               <FamilyRatingForm
-                outfitId={outfit.id}
+                outfitId={entry.outfit_id}
                 onSuccess={() => setShowRatingForm(false)}
               />
             </div>
@@ -179,7 +162,7 @@ function FeedOutfitCard({
         {myRating && showRatingForm && (
           <div className="pt-2 border-t">
             <FamilyRatingForm
-              outfitId={outfit.id}
+              outfitId={entry.outfit_id}
               existingRating={myRating}
               onSuccess={() => setShowRatingForm(false)}
             />
@@ -237,11 +220,10 @@ function FeedContent() {
       : (family?.members.filter((m) => m.id !== currentMember?.id) ?? []);
 
   const [selectedMember, setSelectedMember] = useState<string | undefined>(undefined);
-  const [previewOutfit, setPreviewOutfit] = useState<Outfit | null>(null);
 
   // Auto-select first member when family loads
   const activeMemberId = selectedMember ?? (otherMembers.length > 0 ? otherMembers[0].id : undefined);
-  const { data, isLoading } = useFamilyOutfits(activeMemberId);
+  const { data, isLoading } = useFamilyWears(activeMemberId);
 
   const selectedMemberInfo = otherMembers.find((m) => m.id === activeMemberId);
 
@@ -344,8 +326,8 @@ function FeedContent() {
       {/* Outfits feed */}
       {isLoading ? (
         <div className="grid gap-4 md:grid-cols-2">
-          {[1, 2, 3, 4].map((i) => (
-            <Card key={i}>
+          {[1, 2, 3, 4].map((placeholder) => (
+            <Card key={placeholder}>
               <CardContent className="p-4 space-y-3">
                 <div className="flex gap-2">
                   <Skeleton className="h-5 w-20" />
@@ -361,7 +343,7 @@ function FeedContent() {
             </Card>
           ))}
         </div>
-      ) : !data || data.outfits.length === 0 ? (
+      ) : !data || data.entries.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-12 px-4 text-center">
           <Shirt className="h-10 w-10 text-muted-foreground mb-3" />
           <h3 className="text-base font-semibold mb-1">{t('feed.noOutfits.title')}</h3>
@@ -371,27 +353,17 @@ function FeedContent() {
         </div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
-          {data.outfits.map((outfit) => (
-            <FeedOutfitCard
-              key={outfit.id}
-              outfit={outfit}
+          {data.entries.map((entry) => (
+            <FeedWearCard
+              key={entry.wear_id}
+              entry={entry}
               currentMemberId={currentMember?.id}
               memberName={selectedMemberInfo?.display_name.split(' ')[0] ?? t('feed.unknownMemberShort')}
-              onPreview={() => setPreviewOutfit(outfit)}
             />
           ))}
         </div>
       )}
 
-      {/* Preview dialog */}
-      {previewOutfit && (
-        <OutfitPreviewDialog
-          outfit={previewOutfit}
-          open={!!previewOutfit}
-          onClose={() => setPreviewOutfit(null)}
-          isOwner={false}
-        />
-      )}
     </div>
   );
 }

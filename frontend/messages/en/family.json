@@ -11,7 +11,6 @@
     "title": "Family Outfits"
   },
   "feed": {
-    "lookbook": "Lookbook",
     "noFamily": {
       "description": "Create or join a family to browse and rate each other's outfits.",
       "setUpFamily": "Set Up Family",
@@ -24,7 +23,7 @@
       "title": "No other members yet"
     },
     "noOutfits": {
-      "description": "{member} hasn't received any outfit recommendations yet. Check back later!",
+      "description": "{member} hasn't logged any worn outfits yet. Check back later!",
       "title": "No outfits yet"
     },
     "rateOutfit": "Rate {member}'s outfit",
@@ -64,10 +63,8 @@
   },
   "ratings": {
     "addComment": "Add a comment (optional)",
-    "ratingRemoved": "Rating removed",
     "ratingSubmitted": "Rating submitted!",
     "ratingUpdated": "Rating updated!",
-    "removeError": "Failed to remove rating",
     "selectRating": "Please select a rating",
     "submitError": "Failed to submit rating",
     "submitRating": "Submit Rating",
