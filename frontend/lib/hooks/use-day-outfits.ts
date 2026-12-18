@@ -1,28 +1,88 @@
 import { useState } from 'react';
 import { useUserProfile, useUserToday } from '@/lib/hooks/use-user';
-import type { SuggestRequest } from '@/lib/types';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import type { Item, OutfitItem, SuggestRequest } from '@/lib/types';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/api';
 import { useInfiniteOutfits, type Outfit } from '@/lib/hooks/use-outfits';
 import { useSetTokenIfAvailable } from '@/lib/hooks/use-session-token';
 import { invalidateEveryItemWearCache, invalidateOutfitCaches } from '@/lib/hooks/cache-invalidation';
 import { queryKeys } from '@/lib/hooks/query-keys';
 
+const daySuggestionKey = ['day-suggestions'];
+
+interface DaySuggestion {
+  id: string;
+  outfit_id: string;
+  status: string;
+  proposed_items: { item_id: string; layer_type: string | null; position: number }[];
+}
+
+interface SuggestionWear {
+  outfit_id: string;
+}
+
 export function useDayOutfits(date: string) {
-  return useInfiniteOutfits({ date_from: date, date_to: date });
+  return useInfiniteOutfits({ date_from: date, date_to: date, worn: true });
+}
+
+export function useDaySuggestions(date: string, enabled: boolean) {
+  useSetTokenIfAvailable();
+  return useQuery({
+    queryKey: [...daySuggestionKey, date],
+    enabled,
+    queryFn: async ({ signal }) => {
+      const suggestions = await api.get<DaySuggestion[]>('/suggestions', { params: { date }, signal });
+      return Promise.all(suggestions.filter(({ status }) => status === 'suggested' || status === 'viewed')
+        .map(async (suggestion) => {
+          const outfit = await api.get<Outfit>(`/outfits/${suggestion.outfit_id}`, { signal });
+          const pieces = [...suggestion.proposed_items].sort((first, second) => first.position - second.position);
+          const items = await Promise.all(pieces.map(async ({ item_id, layer_type, position }): Promise<OutfitItem | null> => {
+            const item = outfit.items.find(({ id }) => id === item_id);
+            if (item) return { ...item, layer_type, position };
+            try {
+              const proposed = await api.get<Item>(`/items/${item_id}`, { signal });
+              return {
+                id: proposed.id, type: proposed.type, subtype: proposed.subtype ?? null, name: proposed.name ?? null,
+                primary_color: proposed.primary_color ?? null, colors: proposed.colors, needs_wash: proposed.needs_wash,
+                image_path: proposed.image_path, thumbnail_path: proposed.thumbnail_path ?? null, image_url: proposed.image_url ?? null,
+                thumbnail_url: proposed.thumbnail_url ?? null, medium_url: proposed.medium_url, layer_type, position,
+              };
+            } catch (error) {
+              if (error instanceof ApiError && error.status === 404) return null;
+              throw error;
+            }
+          }));
+          return {
+            suggestionId: suggestion.id,
+            outfit: { ...outfit, feedback: null, items: items.filter((item) => item !== null) },
+          };
+        }));
+    },
+  });
+}
+
+export function useDismissDaySuggestion() {
+  useSetTokenIfAvailable();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ suggestionId, action }: { suggestionId: string; action: 'not-today' | 'never' }) =>
+      api.post<DaySuggestion>(`/suggestions/${suggestionId}/${action}`),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: daySuggestionKey }),
+  });
 }
 
 export function useLogDayWear() {
   useSetTokenIfAvailable();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ outfitId, date, itemIds }: { outfitId: string; date: string; itemIds?: string[] }) =>
-      api.post<Outfit & { already_logged: boolean }>(`/outfits/${outfitId}/wore`, {
-        date, ...(itemIds ? { item_ids: itemIds } : {}),
-      }),
+    mutationFn: async ({ outfitId, date, itemIds, suggestionId }: { outfitId: string; date: string; itemIds?: string[]; suggestionId?: string }) =>
+      suggestionId
+        ? api.post<SuggestionWear>(`/suggestions/${suggestionId}/wear`, itemIds ? { item_ids: itemIds } : undefined)
+        : api.post<Outfit>(`/outfits/${outfitId}/wore`, { date, ...(itemIds ? { item_ids: itemIds } : {}) }),
     onSuccess: (outfit, { outfitId }) => {
       invalidateOutfitCaches(queryClient, outfitId);
-      queryClient.invalidateQueries({ queryKey: queryKeys.outfit(outfit.id) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.outfit('outfit_id' in outfit ? outfit.outfit_id : outfit.id) });
+      queryClient.invalidateQueries({ queryKey: daySuggestionKey });
       queryClient.invalidateQueries({ queryKey: queryKeys.learning.all });
       invalidateEveryItemWearCache(queryClient);
     },
@@ -57,6 +117,7 @@ export function useUndoDayWear() {
     onSuccess: (result, { outfitId }) => {
       if ('washedItems' in result) return;
       invalidateOutfitCaches(queryClient, outfitId);
+      queryClient.invalidateQueries({ queryKey: daySuggestionKey });
       queryClient.invalidateQueries({ queryKey: queryKeys.learning.all });
       invalidateEveryItemWearCache(queryClient);
       queryClient.invalidateQueries({ queryKey: queryKeys.washHistory('').slice(0, 1) });
@@ -85,6 +146,9 @@ export function useGenerateDayOptions() {
   return useMutation({
     mutationFn: (request: SuggestRequest & { date: string }) =>
       api.post<Outfit[]>('/outfits/suggest-options', request),
-    onSuccess: () => invalidateOutfitCaches(queryClient),
+    onSuccess: () => {
+      invalidateOutfitCaches(queryClient);
+      queryClient.invalidateQueries({ queryKey: daySuggestionKey });
+    },
   });
 }

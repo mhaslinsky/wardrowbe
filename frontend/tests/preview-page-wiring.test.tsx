@@ -13,9 +13,10 @@ const outfit = { id: 'one', name: 'Layers', source: 'manual', status: 'pending',
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), useParams: () => ({ id: 'one' }) }));
 vi.mock('@/lib/hooks/use-user', () => ({ useUserToday: () => () => '2026-10-24', useUserProfile: () => ({ data: profile }), useUpdateUserProfile: () => ({ mutateAsync: vi.fn() }) }));
 vi.mock('@/lib/hooks/use-preferences', () => ({ usePreferences: () => ({ data: preferences }), useUpdatePreferences: () => ({ mutateAsync: vi.fn() }), useResetPreferences: () => ({}), useTestAIEndpoint: () => ({}) }));
-vi.mock('@/lib/hooks/use-day-outfits', () => ({
+vi.mock('@/lib/hooks/use-day-outfits', async (original) => ({
+  ...await original<typeof import('@/lib/hooks/use-day-outfits')>(),
   useDaySelection: () => ({ today: '2026-10-24', date: '2026-10-24', ready: true, setDate: vi.fn() }),
-  useDayOutfits: () => ({ data: { pages: [{ total: 1, outfits: [{ ...outfit, feedback: state.worn ? { worn_at: '2026-10-24' } : null }] }] } }),
+  useDayOutfits: () => ({ data: { pages: [{ total: 1, outfits: state.worn ? [{ ...outfit, feedback: { worn_at: '2026-10-24' } }] : [] }] } }),
   useGenerateDayOptions: () => ({}), useLogDayWear: () => ({}),
 }));
 vi.mock('@/lib/hooks/use-outfits', () => ({
@@ -33,13 +34,18 @@ function wrapper({ children }: { children: React.ReactNode }) {
 beforeEach(() => {
   vi.stubGlobal('localStorage', { getItem: vi.fn(), setItem: vi.fn() });
   state.worn = false;
-  vi.mocked(fetch).mockReset().mockResolvedValue({ ok: true, status: 200, json: async () => ({ image_url: '/preview', medium_url: '/medium', stale: false }) } as Response);
+  vi.mocked(fetch).mockReset().mockImplementation(async (input) => {
+    const payload = String(input).startsWith('/api/v1/suggestions?')
+      ? state.worn ? [] : [{ id: 'suggestion', outfit_id: outfit.id, status: 'viewed', proposed_items: [{ item_id: 'shirt', position: 0, layer_type: null }] }]
+      : input === '/api/v1/outfits/one' ? outfit : { image_url: '/preview', medium_url: '/medium', stale: false };
+    return { ok: true, status: 200, json: async () => payload } as Response;
+  });
 });
 
 it.each([false, true])('wires the preview on a day card with worn=%s', async (worn) => {
   state.worn = worn;
   render(<DayOutfits />, { wrapper });
-  fireEvent.click(screen.getByRole('button', { name: 'see' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'see' }));
   const image = await screen.findByRole('img', { name: 'see' });
   const preview = image.parentElement!.parentElement!.parentElement!;
   expect(preview).toHaveClass('space-y-3');
