@@ -7,9 +7,11 @@ from sqlalchemy import text
 
 from app.models.item import ClothingItem, ItemStatus
 from app.models.outfit import Outfit
+from app.models.outfit_record import OutfitPhoto
 from app.models.preview import OutfitPreview
 from app.models.user import User
 from app.services.image_service import ImageService
+from app.services.preview_service import store_photo
 from tests.photo_helpers import backend_url
 from tests.test_image_undo_replace import _jpeg_bytes
 from tests.test_outfit_preview import preview_setup as preview_setup
@@ -173,6 +175,19 @@ async def test_user_deletion_removes_photo(
     await db_session.commit()
     assert (await client.get(backend_url(url), headers=auth_headers)).status_code == 401
     assert list(preview_setup["folder"].glob("*.jpg")) == []
+
+
+async def test_user_deletion_removes_photo_row_files(db_session, preview_setup, test_user):
+    paths = store_photo(test_user.id, _jpeg_bytes(), "worn.jpg")
+    db_session.add(
+        OutfitPhoto(outfit_id=preview_setup["outfit"], user_id=test_user.id, paths=paths)
+    )
+    await db_session.commit()
+    stored = ImageService().get_image_path(paths["image_path"])
+    assert stored.is_file()
+    await db_session.delete(test_user)
+    await db_session.commit()
+    assert not stored.is_file()
 
 
 async def test_failed_commit_removes_new_files(
