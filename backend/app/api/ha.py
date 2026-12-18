@@ -14,12 +14,13 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Request, Response, status
 from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import or_, select
+from sqlalchemy.orm import selectinload
 
 from app.config import get_settings
 from app.database import DbSession
 from app.models.considering import owned_item
 from app.models.item import ClothingItem, ItemHistory
-from app.models.outfit import Outfit, OutfitItem
+from app.models.outfit import LIVE_OUTFIT_STATUSES, Outfit, OutfitItem, OutfitSource
 from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.models.user import User
 from app.services.image_service import IMAGE_MIME_TYPES, ImageService
@@ -112,14 +113,34 @@ async def wore_today(request: Request, db: DbSession) -> JSONResponse:
         return map_wear_error(DayLogged([record.outfit_id]), ha=True, worn_on=today)
     if record is None:
         return _error(status.HTTP_404_NOT_FOUND, "no_outfit_today")
-    outfit = await db.scalar(
-        select(Outfit).where(Outfit.id == record.outfit_id, Outfit.user_id == user.id)
+    remaining_ids = set(
+        await db.scalars(
+            select(ClothingItem.id).where(ClothingItem.id.in_(_proposed_item_ids(record)))
+        )
+    )
+    scheduled = await db.scalars(
+        select(Outfit)
+        .where(
+            Outfit.user_id == user.id,
+            Outfit.source == OutfitSource.scheduled,
+            Outfit.scheduled_for == today,
+            Outfit.status.in_(LIVE_OUTFIT_STATUSES),
+        )
+        .options(selectinload(Outfit.items))
+        .execution_options(populate_existing=True)
+        .order_by(Outfit.created_at.desc(), Outfit.id.desc())
+    )
+    outfit = next(
+        (
+            candidate
+            for candidate in scheduled
+            if {item.item_id for item in candidate.items} == remaining_ids
+        ),
+        None,
     )
     if outfit is None:
-        raise LookupError("Outfit not found")
-    result = await wear_service.log_worn(
-        user, outfit, today, _proposed_item_ids(record), caller="ha"
-    )
+        return _error(status.HTTP_404_NOT_FOUND, "no_outfit_today")
+    result = await wear_service.log_worn(user, outfit, today, caller="ha")
     if isinstance(result, DayLogged):
         await db.commit()
         return map_wear_error(result, ha=True, worn_on=today)

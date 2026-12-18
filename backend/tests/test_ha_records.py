@@ -4,6 +4,7 @@ from unittest.mock import patch
 from sqlalchemy import select
 
 from app.models.item import ItemHistory
+from app.models.outfit import Outfit, OutfitItem, OutfitSource, OutfitStatus
 from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.services.image_service import ImageService
 from app.services.suggestion_service import SuggestionService
@@ -28,6 +29,22 @@ async def _suggestion(db, user, items, *, origin="scheduled", day=TODAY):
         occasion="casual",
         reasoning=None,
         ai_raw_response=None,
+    )
+
+
+def _scheduled_copy(db, user, items):
+    db.add(
+        Outfit(
+            user_id=user.id,
+            occasion="casual",
+            scheduled_for=TODAY,
+            source=OutfitSource.scheduled,
+            status=OutfitStatus.sent,
+            items=[
+                OutfitItem(item_id=item.id, position=position)
+                for position, item in enumerate(items)
+            ],
+        )
     )
 
 
@@ -108,6 +125,7 @@ async def test_wore_today_logs_proposed_items_and_updates_open_suggestions(
     await _suggestion(db_session, test_user, [shirt], day=TODAY - timedelta(days=1))
     other = await _suggestion(db_session, test_user, [jeans])
     selected = await _suggestion(db_session, test_user, [shirt, socks])
+    _scheduled_copy(db_session, test_user, [shirt, socks])
     other.created_at = NOW - timedelta(minutes=1)
     selected.created_at = NOW
     await db_session.commit()
@@ -130,6 +148,8 @@ async def test_wore_today_logs_proposed_items_and_updates_open_suggestions(
         )
     ).one()
     assert wear.outfit_id == selected.outfit_id
+    assert wear.worn_with_modifications is False
+    assert wear.wore_instead_item_ids is None
     assert set(
         await db_session.scalars(
             select(ItemHistory.item_id).where(ItemHistory.outfit_wear_id == wear.id)
@@ -138,6 +158,57 @@ async def test_wore_today_logs_proposed_items_and_updates_open_suggestions(
     await db_session.refresh(selected)
     await db_session.refresh(other)
     assert (selected.status, other.status) == ("worn", "skipped")
+
+
+async def test_wore_today_logs_a_fresh_proposal_of_a_previously_rejected_outfit(
+    client, db_session, test_user
+):
+    shirt = await _item(db_session, test_user, "shirt")
+    prior = await _suggestion(db_session, test_user, [shirt], day=TODAY - timedelta(days=1))
+    keyed = await db_session.get(Outfit, prior.outfit_id)
+    keyed.status = OutfitStatus.rejected
+    selected = await _suggestion(db_session, test_user, [shirt])
+    assert selected.outfit_id == prior.outfit_id
+    _scheduled_copy(db_session, test_user, [shirt])
+    await db_session.commit()
+
+    with _ha_settings(test_user), _clock(NOW):
+        response = await client.post(WORE_TODAY, headers=HEADERS)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["outfit_id"] == str(selected.outfit_id)
+    assert (
+        await db_session.scalar(
+            select(OutfitWear.id).where(
+                OutfitWear.outfit_id == selected.outfit_id, OutfitWear.local_date == TODAY
+            )
+        )
+        is not None
+    )
+
+
+async def test_wore_today_logs_remaining_pieces_after_a_proposed_item_is_deleted(
+    client, db_session, test_user
+):
+    shirt = await _item(db_session, test_user, "shirt")
+    socks = await _item(db_session, test_user, "socks")
+    selected = await _suggestion(db_session, test_user, [shirt, socks])
+    _scheduled_copy(db_session, test_user, [shirt, socks])
+    await db_session.commit()
+    await db_session.delete(socks)
+    await db_session.commit()
+
+    with _ha_settings(test_user), _clock(NOW):
+        response = await client.post(WORE_TODAY, headers=HEADERS)
+
+    assert response.status_code == 200, response.text
+    assert list(
+        await db_session.scalars(
+            select(ItemHistory.item_id)
+            .join(OutfitWear, OutfitWear.id == ItemHistory.outfit_wear_id)
+            .where(OutfitWear.outfit_id == selected.outfit_id, OutfitWear.local_date == TODAY)
+        )
+    ) == [shirt.id]
 
 
 async def test_thumbnail_follows_the_live_suggestion_then_the_recorded_wear(
