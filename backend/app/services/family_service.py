@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -375,6 +375,23 @@ class FamilyService:
             .execution_options(populate_existing=True)
         )
         return _rating_response(row, viewer)
+
+    async def remove_rating(self, viewer: User, outfit_id: UUID) -> None:
+        """Delete the viewer's own family rating on a member's outfit; the caller commits."""
+        outfit = await self.db.scalar(select(Outfit).where(Outfit.id == outfit_id))
+        if outfit is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Outfit not found")
+        await self._same_family_member(viewer, outfit.user_id)
+        removed = await self.db.scalar(
+            delete(FamilyOutfitRating)
+            .where(
+                FamilyOutfitRating.outfit_id == outfit_id,
+                FamilyOutfitRating.user_id == viewer.id,
+            )
+            .returning(FamilyOutfitRating.id)
+        )
+        if removed is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Rating not found")
 
 
 def _rating_response(rating: FamilyOutfitRating, rater: User) -> FamilyOutfitRatingResponse:

@@ -63,8 +63,11 @@
   },
   "ratings": {
     "addComment": "Add a comment (optional)",
+    "ratingRemoved": "Rating removed",
     "ratingSubmitted": "Rating submitted!",
     "ratingUpdated": "Rating updated!",
+    "removeError": "Failed to remove rating",
+    "removeRating": "Remove rating",
     "selectRating": "Please select a rating",
     "submitError": "Failed to submit rating",
     "submitRating": "Submit Rating",

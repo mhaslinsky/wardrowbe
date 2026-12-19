@@ -63,8 +63,11 @@
   },
   "ratings": {
     "addComment": "Ajouter un commentaire (optionnel)",
+    "ratingRemoved": "Note supprimée",
     "ratingSubmitted": "Note soumise !",
     "ratingUpdated": "Note mise à jour !",
+    "removeError": "Échec de la suppression de la note",
+    "removeRating": "Supprimer la note",
     "selectRating": "Veuillez sélectionner une note",
     "submitError": "Échec de l'envoi de la note",
     "submitRating": "Soumettre la note",
