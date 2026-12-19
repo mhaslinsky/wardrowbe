@@ -208,7 +208,10 @@ async def test_delete_trip_keeps_key_when_no_heir_matches(db_session, adopted, c
     if candidate != "missing":
         heir = await adopted.dated_outfit(adopted.next_date)
         if candidate == "different_pieces":
-            await db_session.delete(heir.items[0])
+            other_item = ClothingItem(user_id=heir.user_id, type="shirt", image_path="other-shirt")
+            db_session.add(other_item)
+            await db_session.flush()
+            heir.items[0].item_id = other_item.id
         else:
             from app.models.user import User
 

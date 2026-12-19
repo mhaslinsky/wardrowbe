@@ -424,7 +424,13 @@ class TripService:
             ),
             None,
         )
-        if heir is None:
+        if (
+            heir is None
+            or await SuggestionService(self.db).identity_key_for_items(
+                heir.user_id, [item.item_id for item in heir.items], heir.id
+            )
+            != key
+        ):
             return False
 
         outfit.identity_key = None
