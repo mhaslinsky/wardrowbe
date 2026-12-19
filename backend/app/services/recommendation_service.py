@@ -870,10 +870,14 @@ class RecommendationService:
 
         outfits = await self.db.scalars(
             select(Outfit)
-            .where(Outfit.user_id == user_id, Outfit.never_at.is_not(None), Outfit.items.any())
+            .where(
+                Outfit.user_id == user_id,
+                Outfit.never_at.is_not(None),
+                Outfit.items.any(),
+                owned_outfit(),
+            )
             .options(selectinload(Outfit.items))
             .order_by(Outfit.never_at.desc(), Outfit.id)
-            .limit(NEVER_SUGGEST_PROMPT_LIMIT)
         )
         number_by_id = {str(item_id): number for number, item_id in number_map.items()}
         combinations = []
@@ -885,6 +889,8 @@ class RecommendationService:
             )
             if piece_ids and piece_ids <= number_by_id.keys():
                 combinations.append(sorted(number_by_id[item_id] for item_id in piece_ids))
+                if len(combinations) == NEVER_SUGGEST_PROMPT_LIMIT:
+                    break
         return combinations
 
     def _format_preferences_for_prompt(
@@ -1028,8 +1034,8 @@ class RecommendationService:
 
         if never_suggest_sets:
             lines.append(
-                "- Outfits the user marked Never (avoid these combinations even when adding "
-                f"other pieces): {', '.join(map(str, never_suggest_sets))}"
+                "- Outfits the user marked Never (avoid these exact combinations of defining "
+                f"pieces, even with different ride-along pieces): {', '.join(map(str, never_suggest_sets))}"
             )
 
         if lines:
