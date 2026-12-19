@@ -286,17 +286,24 @@ async def test_merged_outfit_appears_once(client, db_session, test_user, auth_he
     assert body["wardrobe"]["total_outfits"] == 1
 
 
-async def test_rated_unkeyed_pairing_counts_in_outfit_total_and_average(
+async def test_outfit_total_counts_keyed_records_and_average_keeps_unkeyed_ratings(
     client, db_session, test_user, auth_headers
 ):
+    """Pairings and lookbook clones stay out of the total until WAR-41 keys them."""
     pairing = add_outfit(db_session, test_user.id, rating=3, legacy=True)
     pairing.source = OutfitSource.pairing
+    pairing.scheduled_for = date(2026, 1, 1)
+    lookbook = add_outfit(db_session, test_user.id, legacy=True)
+    lookbook.source = OutfitSource.manual
+    lookbook.cloned_from_outfit_id = pairing.id
+    unkeyed_external = add_outfit(db_session, test_user.id, legacy=True)
+    unkeyed_external.source = OutfitSource.external
     add_outfit(db_session, test_user.id, rating=5)
     await db_session.commit()
 
     body = await analytics(client, auth_headers)
 
-    assert body["wardrobe"]["total_outfits"] == 2
+    assert body["wardrobe"]["total_outfits"] == 1
     assert body["wardrobe"]["average_rating"] == 4.0
 
 
@@ -342,6 +349,7 @@ async def test_legacy_worn_copy_does_not_add_a_second_wear(
     body = await analytics(client, auth_headers)
 
     assert body["wardrobe"]["total_wears"] == 1
+    assert body["wardrobe"]["total_outfits"] == 1
 
 
 async def test_empty_account_returns_zero_counts(client, test_user, auth_headers):

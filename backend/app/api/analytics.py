@@ -12,6 +12,7 @@ from app.models.item import ClothingItem, ItemStatus
 from app.models.outfit import Outfit
 from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.models.user import User
+from app.services.outfit_read_service import has_outfit_identity
 from app.utils.auth import get_current_user
 from app.utils.clothing import WardrobeComposition, count_composition
 from app.utils.photo_urls import optional_image_url
@@ -182,12 +183,7 @@ async def get_analytics(
 
     # Outfit stats
     outfits_query = select(
-        func.count(Outfit.id)
-        .filter(
-            Outfit.identity_key.is_not(None)
-            | and_(Outfit.scheduled_for.is_(None), Outfit.cloned_from_outfit_id.is_(None))
-        )
-        .label("total"),
+        func.count(Outfit.id).filter(has_outfit_identity()).label("total"),
         func.avg(Outfit.rating).label("average_rating"),
     ).where(owned_outfit(), Outfit.user_id == current_user.id)
 
