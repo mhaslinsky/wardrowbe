@@ -7,11 +7,13 @@ from uuid import UUID
 import httpx
 from sqlalchemy import delete, exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.models.considering import owned_item
 from app.models.item import ClothingItem, ItemHistory
 from app.models.notification import Notification
 from app.models.outfit import (
+    PAIRING_SOURCE_CLAUSE,
     FamilyOutfitRating,
     Outfit,
     OutfitSource,
@@ -19,7 +21,7 @@ from app.models.outfit import (
     TimeOfDay,
     UserFeedback,
 )
-from app.models.outfit_record import InspirationImport, OutfitPhoto, OutfitSuggestion
+from app.models.outfit_record import InspirationImport, OutfitPhoto, OutfitSuggestion, OutfitWear
 from app.models.preview import OutfitPreview, PreviewFeedback
 from app.models.selfie_confirm import SelfieConfirm
 from app.models.trip import Trip
@@ -28,7 +30,7 @@ from app.services.ai_service import require_internal_ai
 from app.services.inspiration_service import InspirationService
 from app.services.preference_service import PreferenceService
 from app.services.recommendation_service import RecommendationService
-from app.services.suggestion_service import OutfitHasWearsError, SuggestionService
+from app.services.suggestion_service import OutfitHasWearsError, SuggestionService, proposed_ids
 from app.services.wear_service import WearService
 from app.services.weather_service import (
     WeatherData,
@@ -276,7 +278,16 @@ class TripService:
             for offset in range((trip.end_date - trip.start_date).days + 1):
                 await wear.lock_day(user_id, trip.start_date + timedelta(days=offset))
             suggestion_ids = _trip_day_ids(trip.days, "suggestion_id")
-            outfit_ids = _trip_day_ids(trip.days, "outfit_id", "legacy_outfit_id")
+            departing_ids = _trip_day_ids(trip.days, "outfit_id", "legacy_outfit_id")
+            adopted_dates = {
+                (outfit_id, day.get("date"))
+                for day in (trip.days if isinstance(trip.days, list) else [])
+                if isinstance(day, dict)
+                and not day.get("legacy_outfit_id")
+                and isinstance(day.get("date"), str)
+                for outfit_id in _trip_day_ids([day], "outfit_id")
+            }
+            adopted_ids = {outfit_id for outfit_id, _ in adopted_dates}
             removed_suggestions = await self.db.scalars(
                 delete(OutfitSuggestion)
                 .where(
@@ -285,28 +296,73 @@ class TripService:
                 )
                 .returning(OutfitSuggestion.outfit_id)
             )
-            outfit_ids.update(removed_suggestions)
-            other_days = await self.db.scalars(
-                select(Trip.days).where(Trip.user_id == user_id, Trip.id != trip.id)
-            )
-            for days in other_days:
-                outfit_ids -= _trip_day_ids(days, "outfit_id", "legacy_outfit_id")
-            outfits = list(
+            outfit_ids = departing_ids.union(removed_suggestions)
+            other_trips = list(
                 await self.db.scalars(
-                    select(Outfit)
-                    .where(Outfit.id.in_(outfit_ids), Outfit.user_id == user_id)
-                    .order_by(Outfit.id)
-                    .with_for_update()
+                    select(Trip)
+                    .where(Trip.user_id == user_id, Trip.id != trip.id)
                     .execution_options(populate_existing=True)
                 )
             )
+            for other_trip in other_trips:
+                outfit_ids -= _trip_day_ids(other_trip.days, "outfit_id", "legacy_outfit_id")
+            remaining_dates = select(OutfitSuggestion.suggested_for).where(
+                OutfitSuggestion.user_id == user_id, OutfitSuggestion.outfit_id.in_(adopted_ids)
+            )
+            heir_ids = select(Outfit.id).where(
+                Outfit.user_id == user_id,
+                Outfit.id.not_in(departing_ids),
+                Outfit.identity_key.is_(None),
+                Outfit.scheduled_for.in_(remaining_dates),
+                Outfit.source.in_((OutfitSource.scheduled, OutfitSource.on_demand)),
+                ~PAIRING_SOURCE_CLAUSE,
+                Outfit.cloned_from_outfit_id.is_(None),
+                Outfit.replaces_outfit_id.is_(None),
+            )
+            outfits = list(
+                await self.db.scalars(
+                    select(Outfit)
+                    .where(
+                        Outfit.user_id == user_id,
+                        or_(Outfit.id.in_(outfit_ids | adopted_ids), Outfit.id.in_(heir_ids)),
+                    )
+                    .order_by(Outfit.id)
+                    .with_for_update()
+                    .options(selectinload(Outfit.items))
+                    .execution_options(populate_existing=True)
+                )
+            )
+            heirs = sorted(
+                (outfit for outfit in outfits if outfit.id not in departing_ids),
+                key=lambda outfit: (outfit.created_at, outfit.id),
+            )
             suggestions = SuggestionService(self.db)
-            for outfit in outfits:
-                if await self._outfit_in_use(outfit):
+            for outfit in sorted(outfits, key=lambda outfit: outfit.id not in adopted_ids):
+                if outfit.id not in outfit_ids | adopted_ids:
+                    continue
+                if await self._has_independent_outfit_references(outfit):
+                    continue
+                remaining = list(
+                    await self.db.scalars(
+                        select(OutfitSuggestion).where(OutfitSuggestion.outfit_id == outfit.id)
+                    )
+                )
+                if remaining:
+                    if (
+                        outfit.scheduled_for is None
+                        or (outfit.id, outfit.scheduled_for.isoformat()) not in adopted_dates
+                        or not await self._move_adopted_outfit(
+                            outfit, remaining, heirs, other_trips
+                        )
+                    ):
+                        continue
+                elif outfit.id not in outfit_ids:
                     continue
                 try:
                     await suggestions.delete_outfit(outfit)
                 except OutfitHasWearsError:
+                    if remaining:
+                        raise
                     continue
                 deleted_outfits.append(outfit)
             await self.db.delete(trip)
@@ -318,7 +374,83 @@ class TripService:
             InspirationService(self.db).cleanup_image(outfit)
         return True
 
-    async def _outfit_in_use(self, outfit: Outfit) -> bool:
+    async def _move_adopted_outfit(
+        self,
+        outfit: Outfit,
+        remaining: list[OutfitSuggestion],
+        heirs: list[Outfit],
+        other_trips: list[Trip],
+    ) -> bool:
+        key = outfit.identity_key
+        if not key or key == str(outfit.id):
+            return False
+        if any(
+            suggestion.user_id != outfit.user_id or suggestion.suggested_for == outfit.scheduled_for
+            for suggestion in remaining
+        ):
+            return False
+        references = []
+        for trip in other_trips:
+            if outfit.id in _trip_day_ids(trip.days, "legacy_outfit_id"):
+                return False
+            if outfit.id not in _trip_day_ids(trip.days, "outfit_id"):
+                continue
+            if any(
+                outfit.id in _trip_day_ids([day], "outfit_id")
+                and not _trip_day_ids([day], "legacy_outfit_id")
+                for day in trip.days
+            ):
+                return False
+            references.append(trip)
+
+        pieces_by_date = {
+            (suggestion.suggested_for, frozenset(proposed_ids(suggestion)))
+            for suggestion in remaining
+        }
+        heir = next(
+            (
+                candidate
+                for candidate in heirs
+                if candidate.identity_key is None
+                and candidate.source in (OutfitSource.scheduled, OutfitSource.on_demand)
+                and candidate.cloned_from_outfit_id is None
+                and candidate.replaces_outfit_id is None
+                and candidate.items
+                and (
+                    candidate.scheduled_for,
+                    frozenset(str(item.item_id) for item in candidate.items),
+                )
+                in pieces_by_date
+            ),
+            None,
+        )
+        if (
+            heir is None
+            or await SuggestionService(self.db).identity_key_for_items(
+                heir.user_id, [item.item_id for item in heir.items], heir.id
+            )
+            != key
+        ):
+            return False
+
+        outfit.identity_key = None
+        await self.db.flush()
+        heir.identity_key = key
+        for suggestion in remaining:
+            suggestion.outfit_id = heir.id
+        for trip in references:
+            days = []
+            for day in trip.days:
+                if outfit.id in _trip_day_ids([day], "outfit_id"):
+                    day = {**day, "outfit_id": str(heir.id)}
+                    if heir.id in _trip_day_ids([day], "legacy_outfit_id"):
+                        del day["legacy_outfit_id"]
+                days.append(day)
+            trip.days = days
+        await self.db.flush()
+        return True
+
+    async def _has_independent_outfit_references(self, outfit: Outfit) -> bool:
         if (
             outfit.saved_at is not None
             or outfit.rating is not None
@@ -332,7 +464,7 @@ class TripService:
         ):
             return True
         references = (
-            OutfitSuggestion.outfit_id,
+            OutfitWear.outfit_id,
             OutfitPhoto.outfit_id,
             FamilyOutfitRating.outfit_id,
             InspirationImport.outfit_id,
