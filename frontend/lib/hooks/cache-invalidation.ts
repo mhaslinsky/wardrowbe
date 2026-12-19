@@ -25,6 +25,7 @@ export function invalidateEveryItemWearCache(queryClient: QueryClient) {
 // a rotate writes new file names.
 export function invalidateItemPhotoViews(queryClient: QueryClient) {
   queryClient.invalidateQueries({ queryKey: queryKeys.outfits.all });
+  queryClient.invalidateQueries({ queryKey: queryKeys.daySuggestions.all });
   queryClient.invalidateQueries({ queryKey: queryKeys.outfitWearHistory });
   queryClient.invalidateQueries({ queryKey: queryKeys.everyOutfit });
   queryClient.invalidateQueries({ queryKey: queryKeys.calendarOutfits.all });
