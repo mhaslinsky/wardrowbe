@@ -9,8 +9,10 @@ from sqlalchemy import and_, case, func, select
 from app.database import DbSession
 from app.models.considering import owned_item, owned_outfit
 from app.models.item import ClothingItem, ItemStatus
-from app.models.outfit import Outfit, OutfitStatus, UserFeedback
+from app.models.outfit import Outfit
+from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.models.user import User
+from app.services.outfit_read_service import has_outfit_identity
 from app.utils.auth import get_current_user
 from app.utils.clothing import WardrobeComposition, count_composition
 from app.utils.photo_urls import optional_image_url
@@ -159,7 +161,6 @@ async def get_analytics(
         ),
         func.sum(case((ClothingItem.status == ItemStatus.archived, 1), else_=0)).label("archived"),
         func.sum(case((ClothingItem.status == ItemStatus.error, 1), else_=0)).label("error"),
-        func.sum(ClothingItem.wear_count).label("total_wears"),
     ).where(owned_item(), ClothingItem.user_id == current_user.id)
 
     items_result = await db.execute(items_query)
@@ -172,39 +173,54 @@ async def get_analytics(
         "archived": items_row.archived or 0,
         "error": items_row.error or 0,
     }
-    total_wears = items_row.total_wears or 0
+    total_wears = await db.scalar(
+        select(func.count(OutfitWear.id))
+        .join(Outfit, Outfit.id == OutfitWear.outfit_id)
+        .where(
+            owned_outfit(), Outfit.user_id == current_user.id, OutfitWear.user_id == current_user.id
+        )
+    )
 
     # Outfit stats
     outfits_query = select(
-        func.count(Outfit.id).label("total"),
-        func.sum(case((Outfit.created_at >= week_ago, 1), else_=0)).label("this_week"),
-        func.sum(case((Outfit.created_at >= month_ago, 1), else_=0)).label("this_month"),
-        func.sum(case((Outfit.status == OutfitStatus.accepted, 1), else_=0)).label("accepted"),
-        func.sum(case((Outfit.status == OutfitStatus.rejected, 1), else_=0)).label("rejected"),
+        func.count(Outfit.id).filter(has_outfit_identity()).label("total"),
+        func.avg(Outfit.rating).label("average_rating"),
     ).where(owned_outfit(), Outfit.user_id == current_user.id)
 
     outfits_result = await db.execute(outfits_query)
     outfits_row = outfits_result.one()
 
     total_outfits = outfits_row.total or 0
-    outfits_this_week = outfits_row.this_week or 0
-    outfits_this_month = outfits_row.this_month or 0
-    accepted = outfits_row.accepted or 0
-    rejected = outfits_row.rejected or 0
+    suggestion_counts = (
+        select(
+            func.count(OutfitSuggestion.id).label("total"),
+            func.count().filter(OutfitSuggestion.status == "worn").label("accepted"),
+            func.count().filter(OutfitSuggestion.status == "not_today").label("rejected"),
+        )
+        .join(Outfit, Outfit.id == OutfitSuggestion.outfit_id)
+        .where(
+            owned_outfit(),
+            Outfit.user_id == current_user.id,
+            OutfitSuggestion.user_id == current_user.id,
+        )
+    )
+    suggestion_totals = (
+        await db.execute(
+            suggestion_counts.add_columns(
+                func.count().filter(OutfitSuggestion.created_at >= week_ago).label("this_week"),
+                func.count().filter(OutfitSuggestion.created_at >= month_ago).label("this_month"),
+            )
+        )
+    ).one()
+    outfits_this_week = suggestion_totals.this_week
+    outfits_this_month = suggestion_totals.this_month
+    accepted = suggestion_totals.accepted
+    rejected = suggestion_totals.rejected
 
     responded = accepted + rejected
     acceptance_rate = (accepted / responded * 100) if responded > 0 else None
 
-    # Average rating from feedback table
-    rating_query = (
-        select(func.avg(UserFeedback.rating))
-        .join(Outfit)
-        .where(
-            and_(owned_outfit(), Outfit.user_id == current_user.id, UserFeedback.rating.isnot(None))
-        )
-    )
-    rating_result = await db.execute(rating_query)
-    avg_rating_raw = rating_result.scalar()
+    avg_rating_raw = outfits_row.average_rating
     average_rating = round(float(avg_rating_raw), 2) if avg_rating_raw is not None else None
 
     wardrobe_stats = WardrobeStats(
@@ -356,21 +372,13 @@ async def get_analytics(
     acceptance_trend = []
     weeks = min(days // 7, 12)  # Max 12 weeks
 
-    for i in range(weeks):
-        week_end = now - timedelta(days=i * 7)
+    for week_index in range(weeks):
+        week_end = now - timedelta(days=week_index * 7)
         week_start = week_end - timedelta(days=7)
 
-        week_query = select(
-            func.count(Outfit.id).label("total"),
-            func.sum(case((Outfit.status == OutfitStatus.accepted, 1), else_=0)).label("accepted"),
-            func.sum(case((Outfit.status == OutfitStatus.rejected, 1), else_=0)).label("rejected"),
-        ).where(
-            and_(
-                Outfit.user_id == current_user.id,
-                owned_outfit(),
-                Outfit.created_at >= week_start,
-                Outfit.created_at < week_end,
-            )
+        week_query = suggestion_counts.where(
+            OutfitSuggestion.created_at >= week_start,
+            OutfitSuggestion.created_at < week_end,
         )
 
         week_result = await db.execute(week_query)

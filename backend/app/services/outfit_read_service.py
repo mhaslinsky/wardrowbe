@@ -74,6 +74,10 @@ def replacement_record():
     )
 
 
+def has_outfit_identity():
+    return Outfit.identity_key.is_not(None)
+
+
 class OutfitReadService:
     """Read outfit records (outfits with an identity key) with their wears, photos and suggestions."""
 
@@ -81,7 +85,7 @@ class OutfitReadService:
         self.db = db
 
     def _records(self, user_id: UUID):
-        return select(Outfit).where(Outfit.user_id == user_id, Outfit.identity_key.is_not(None))
+        return select(Outfit).where(Outfit.user_id == user_id, has_outfit_identity())
 
     async def get_one(self, user_id: UUID, outfit_id: UUID) -> OutfitRecordResponse | None:
         outfit = await self.db.scalar(

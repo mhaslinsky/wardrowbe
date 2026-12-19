@@ -402,10 +402,22 @@ class TestAcceptanceRateOfZero:
         learning_rate,
         analytics_rate,
     ):
+        from app.models.outfit_record import OutfitSuggestion
+
         for day in (1, 2, 3):
-            await _seed_outfit(
+            outfit_id = await _seed_outfit(
                 db_session, test_user_with_preferences.id, ["navy"], day=day, accepted=accepted
             )
+            db_session.add(
+                OutfitSuggestion(
+                    user_id=test_user_with_preferences.id,
+                    outfit_id=outfit_id,
+                    suggested_for=date(2026, 3, day),
+                    origin="on_demand",
+                    status="worn" if accepted else "not_today",
+                )
+            )
+        await db_session.commit()
 
         learning = await client.post("/api/v1/learning/recompute", headers=auth_headers)
         insights = await client.get("/api/v1/learning", headers=auth_headers)

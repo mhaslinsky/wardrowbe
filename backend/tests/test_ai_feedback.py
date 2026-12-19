@@ -13,7 +13,9 @@ from sqlalchemy import delete, func, select
 from app.api.auth import create_access_token
 from app.models.ai_call import AICall
 from app.models.family import Family
+from app.models.item import ClothingItem, ItemHistory
 from app.models.outfit import FamilyOutfitRating, Outfit, UserFeedback
+from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.models.preview import OutfitPreview, PreviewFeedback
 from app.models.user import User
 from app.services.preview_service import PreviewService
@@ -99,18 +101,28 @@ async def test_owner_api_pagination_auth_and_family_isolation(
 
 
 async def test_feedback_joins_owner_and_export_authors(db_session, test_user):
-    from app.services.ai_call_query_service import AICallQueryService
+    from app.services.ai_call_query_service import AICallQueryService, parse_cursor
 
-    call = await add_call(db_session, test_user)
     other, _ = await add_other(db_session)
-    outfit = Outfit(
-        user_id=test_user.id, occasion="casual", ai_raw_response={"_ai_call_id": str(call.id)}
-    )
+    earlier = datetime(2026, 1, 1, tzinfo=UTC)
+    for _ in range(100):
+        await add_call(db_session, other, created_at=earlier)
+    call = await add_call(db_session, test_user)
+    outfit = Outfit(user_id=test_user.id, occasion="casual", rating=4)
     db_session.add(outfit)
     await db_session.flush()
+    suggestion = OutfitSuggestion(
+        outfit_id=outfit.id,
+        user_id=test_user.id,
+        origin="on_demand",
+        status="not_today",
+        suggested_for=date(2026, 1, 1),
+        ai_call_id=call.id,
+        dismiss_comment="Good fit",
+    )
     db_session.add_all(
         [
-            UserFeedback(outfit_id=outfit.id, rating=4, comment="Good fit"),
+            suggestion,
             FamilyOutfitRating(
                 outfit_id=outfit.id, user_id=other.id, rating=5, comment="Family note"
             ),
@@ -131,16 +143,109 @@ async def test_feedback_joins_owner_and_export_authors(db_session, test_user):
         next(feedback.data for feedback in own.feedback if feedback.kind == "outfit")["comment"]
         == "Good fit"
     )
-    exported = await service.page(None, 100)
-    row = next(row for row in exported.items if row.id == call.id)
+    cursor = None
+    while True:
+        exported = await service.page(None, 100, cursor)
+        row = next((row for row in exported.items if row.id == call.id), None)
+        if row is not None:
+            break
+        assert exported.next_cursor is not None
+        cursor = parse_cursor(exported.next_cursor)
     family = next(feedback for feedback in row.feedback if feedback.kind == "family_rating")
     assert family.user_id == other.id and family.data["rating"] == 5
-    outfit.ai_raw_response = {"_ai_call_id": str(uuid4())}
+    suggestion.ai_call_id = uuid4()
     await db_session.commit()
     assert not any(
         feedback.kind == "outfit"
         for feedback in (await service.get(test_user.id, call.id)).feedback
     )
+
+
+async def test_comment_on_worn_suggestion_is_visible_on_ai_call(
+    client, auth_headers, db_session, test_user
+):
+    from app.services.ai_call_query_service import AICallQueryService
+
+    call = await add_call(db_session, test_user)
+    worn_on = get_user_today(test_user)
+    outfit = Outfit(user_id=test_user.id, occasion="casual", scheduled_for=worn_on)
+    item = ClothingItem(user_id=test_user.id, type="shirt", image_path="test/shirt.jpg")
+    db_session.add_all([outfit, item])
+    await db_session.flush()
+    suggestion = OutfitSuggestion(
+        user_id=test_user.id,
+        outfit_id=outfit.id,
+        origin="on_demand",
+        status="worn",
+        suggested_for=worn_on,
+        ai_call_id=call.id,
+    )
+    db_session.add(suggestion)
+    await db_session.flush()
+    wear = OutfitWear(
+        user_id=test_user.id, outfit_id=outfit.id, suggestion_id=suggestion.id, local_date=worn_on
+    )
+    db_session.add(wear)
+    await db_session.flush()
+    db_session.add_all(
+        [
+            UserFeedback(outfit_id=outfit.id, worn_at=worn_on, actually_worn=True),
+            ItemHistory(
+                item_id=item.id, outfit_id=outfit.id, outfit_wear_id=wear.id, worn_at=worn_on
+            ),
+        ]
+    )
+    await db_session.commit()
+
+    response = await client.post(
+        f"/api/v1/outfits/{outfit.id}/feedback",
+        headers=auth_headers,
+        json={"comment": "Good in the rain"},
+    )
+
+    assert response.status_code == 200, response.text
+    result = await AICallQueryService(db_session).get(test_user.id, call.id)
+    (feedback,) = result.feedback
+    assert feedback.data["comment"] == "Good in the rain"
+
+
+async def test_swapped_suggestion_does_not_inherit_replacement_wear(db_session, test_user):
+    from app.services.ai_call_query_service import AICallQueryService
+
+    call = await add_call(db_session, test_user)
+    worn_on = date(2026, 1, 1)
+    original = Outfit(user_id=test_user.id, occasion="casual")
+    replacement = Outfit(user_id=test_user.id, occasion="casual")
+    db_session.add_all([original, replacement])
+    await db_session.flush()
+    suggestion = OutfitSuggestion(
+        user_id=test_user.id,
+        outfit_id=original.id,
+        origin="on_demand",
+        status="swapped",
+        suggested_for=worn_on,
+        ai_call_id=call.id,
+    )
+    db_session.add(suggestion)
+    await db_session.flush()
+    db_session.add(
+        OutfitWear(
+            user_id=test_user.id,
+            outfit_id=replacement.id,
+            suggestion_id=suggestion.id,
+            local_date=worn_on,
+            note="Replacement was warmer",
+        )
+    )
+    await db_session.commit()
+
+    result = await AICallQueryService(db_session).get(test_user.id, call.id)
+
+    (feedback,) = result.feedback
+    assert feedback.outfit_id == original.id
+    assert feedback.data["actually_worn"] is False
+    assert feedback.data["worn_at"] is None
+    assert feedback.data["comment"] is None
 
 
 async def test_overflow_cursor_returns_422(client, auth_headers):
@@ -502,7 +607,7 @@ async def test_export_all_users_permissions_and_exclusive_create(
         user_id=test_user.id,
         occasion="casual",
         source_item_id=item.id,
-        ai_raw_response={"_ai_call_id": str(own.id)},
+        rating=4,
     )
     db_session.add(outfit)
     await db_session.flush()
@@ -514,10 +619,24 @@ async def test_export_all_users_permissions_and_exclusive_create(
         resource_id=outfit.id,
         created_at=decision_time - timedelta(minutes=30),
     )
+    suggestion = OutfitSuggestion(
+        outfit_id=outfit.id,
+        user_id=test_user.id,
+        origin="pairing",
+        status="worn",
+        suggested_for=date(2026, 1, 1),
+        ai_call_id=own.id,
+    )
+    db_session.add(suggestion)
+    await db_session.flush()
     db_session.add_all(
         [
-            UserFeedback(
-                outfit_id=outfit.id, rating=4, comment="Good fit", worn_at=date(2026, 1, 1)
+            OutfitWear(
+                outfit_id=outfit.id,
+                user_id=test_user.id,
+                suggestion_id=suggestion.id,
+                note="Good fit",
+                local_date=date(2026, 1, 1),
             ),
             PreviewFeedback(
                 user_id=test_user.id,
