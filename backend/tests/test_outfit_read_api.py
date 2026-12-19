@@ -7,7 +7,7 @@ from sqlalchemy import update
 from app.models.considering import ItemPurchase
 from app.models.item import ClothingItem, ItemStatus
 from app.models.outfit import Outfit
-from app.models.outfit_record import OutfitPhoto, ProposedItem
+from app.models.outfit_record import OutfitPhoto, OutfitSuggestion, OutfitWear, ProposedItem
 from app.models.user import User
 from app.services.suggestion_service import SuggestionService
 from app.utils.timezone import get_user_today
@@ -237,6 +237,56 @@ async def test_replacements_include_wore_instead_on_existing_outfit(
     assert body["is_replacement"] is True
     replacements = await list_records(client, auth_headers, view="all", is_replacement="true")
     assert [row["id"] for row in replacements["outfits"]] == [str(target.outfit_id)]
+
+
+@pytest.mark.parametrize("scenario", ["template-swap", "plain-wear"])
+async def test_replacements_flag_swap_onto_another_suggestions_pieces(
+    client, db_session, test_user, auth_headers, scenario
+):
+    items = await wardrobe(db_session, test_user.id, "t-shirt", "jeans", "sneakers")
+    today = get_user_today(test_user)
+    original_items = [items["t-shirt"], items["jeans"]]
+    destination_items = [items["t-shirt"], items["sneakers"]]
+    original = await source(
+        db_session, test_user, [item.id for item in original_items], kind="manual"
+    )
+    destination = await source(
+        db_session, test_user, [item.id for item in destination_items], day=today
+    )
+    original.identity_key = ",".join(sorted(str(item.id) for item in original_items))
+    destination.identity_key = ",".join(sorted(str(item.id) for item in destination_items))
+    original_suggestion, destination_suggestion = (
+        OutfitSuggestion(
+            user_id=test_user.id,
+            outfit_id=outfit.id,
+            suggested_for=today,
+            origin="on_demand",
+            proposed_items=[
+                {"item_id": str(item.id), "position": position, "layer_type": None}
+                for position, item in enumerate(pieces)
+            ],
+        )
+        for outfit, pieces in ((original, original_items), (destination, destination_items))
+    )
+    db_session.add_all([original_suggestion, destination_suggestion])
+    await db_session.commit()
+
+    worn_suggestion = original_suggestion if scenario == "template-swap" else destination_suggestion
+    response = await client.post(
+        f"/api/v1/suggestions/{worn_suggestion.id}/wear",
+        json={"item_ids": [str(item.id) for item in destination_items]},
+        headers=auth_headers,
+    )
+    assert response.status_code == 200, response.text
+    wear = await db_session.get(OutfitWear, UUID(response.json()["wear_id"]))
+    swapped = scenario == "template-swap"
+    assert (wear.outfit_id, wear.suggestion_id) == (destination.id, destination_suggestion.id)
+    assert wear.swapped_suggestion_id == (original_suggestion.id if swapped else None)
+    assert (await record(client, auth_headers, destination.id))["is_replacement"] is swapped
+    replacements = await list_records(client, auth_headers, view="all", is_replacement="true")
+    assert [row["id"] for row in replacements["outfits"]] == (
+        [str(destination.id)] if swapped else []
+    )
 
 
 @pytest.mark.parametrize(
