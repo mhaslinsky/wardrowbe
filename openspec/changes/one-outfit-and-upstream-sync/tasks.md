@@ -95,12 +95,20 @@ Rewrite PRs merge to `deploy/home`; CT107 is not redeployed from the first secti
   Follow-up to 3.35, which dropped the button because 3.34 had no DELETE route. Lands before the cutover redeploy.
 - [x] 3.38 The day view refreshes its suggestions after outfit, item, photo, wear and wash changes made elsewhere (#212, 51999a2)
   Found by the 3.27 review: seven hooks invalidate the outfit keys but not the day-suggestions key.
-- [ ] 3.39 After editing a worn or rated outfit, the editor opens the outfit the save landed on
+- [x] 3.39 After editing a worn or rated outfit, the editor opens the outfit the save landed on (#213, 94f5264)
   Found by the 3.12 review: PATCH can return another outfit ID, and the editor routes to the one it started from.
-- [ ] 3.40 The suggestion prompt lists the user's never-suggest outfits as outfits to avoid
+- [x] 3.40 The suggestion prompt lists the user's never-suggest outfits as outfits to avoid (#214, 8ed2597)
   Found by the 3.5 review: the filter after generation stays the guarantee; the prompt saves wasted calls.
-- [ ] 3.41 A family feed card shows the occasion the wear was logged for, not an open suggestion's occasion
+- [x] 3.41 A family feed card shows the occasion the wear was logged for, not an open suggestion's occasion (#215, 8c65b2e)
   Found by the 3.34 review (low priority).
+- [ ] 3.42 Undo from the original suggestion's notification works after a swap onto another suggestion's pieces
+  Found by the 3.33 lane: the notification lookup reads only suggestion_id; it also reads the swap source column.
+- [ ] 3.43 A wear that swapped onto another suggestion's pieces is flagged as a replacement
+  Found by the 3.33 lane: replacement_record reads only suggestion_id (low priority).
+- [ ] 3.44 Rating a pairing that now matches a keyed outfit clears the old rating left on the pairing
+  Found by the 3.21 review: set_rating leaves the earlier holder's rating (low priority; may be covered by 3.17).
+- [ ] 3.45 Each wear records the occasion it was logged for, and the family feed reads it
+  Follow-up to 3.41: replaces the lineage walk before 3.32 removes legacy worn copies.
 
 ## 4. Migration and cutover
 
@@ -198,6 +206,10 @@ The migration is one script run in one transaction; tasks 4.1 to 4.6 are its ste
     {"task": "3.39", "ticket": "WAR-229", "noPr": null, "dependsOn": ["3.12"], "complexity": "standard", "gate": "mutation"},
     {"task": "3.40", "ticket": "WAR-230", "noPr": null, "dependsOn": ["3.5"], "complexity": "standard", "gate": "mutation"},
     {"task": "3.41", "ticket": "WAR-231", "noPr": null, "dependsOn": ["3.34"], "complexity": "standard", "gate": "mutation"},
+    {"task": "3.42", "ticket": "WAR-232", "noPr": null, "dependsOn": ["3.33"], "complexity": "standard", "gate": "mutation"},
+    {"task": "3.43", "ticket": "WAR-233", "noPr": null, "dependsOn": ["3.33"], "complexity": "standard", "gate": "mutation"},
+    {"task": "3.44", "ticket": "WAR-234", "noPr": null, "dependsOn": ["3.11"], "complexity": "standard", "gate": "mutation"},
+    {"task": "3.45", "ticket": "WAR-235", "noPr": null, "dependsOn": ["3.41"], "complexity": "judgment", "gate": "mutation"},
     {"task": "4.1", "ticket": "WAR-37", "noPr": null, "dependsOn": ["3.13", "3.18"], "complexity": "judgment", "gate": "mutation"},
     {"task": "4.2", "ticket": "WAR-13", "noPr": null, "dependsOn": ["4.1"], "complexity": "judgment", "gate": "mutation"},
     {"task": "4.3", "ticket": "WAR-12", "noPr": null, "dependsOn": ["4.2"], "complexity": "judgment", "gate": "mutation"},
