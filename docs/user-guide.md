@@ -222,7 +222,7 @@ Sources: [item dialog](../frontend/components/item-detail-dialog.tsx), [item upd
 
 Each day has its own outfit suggestion and weather. Suggestions that use the same outfit share its wear history, rating and saved status. Check whether the weather comes from a forecast or a climate average when planning far ahead. Overlapping trips are rejected.
 
-Deleting a trip removes its suggestions. Wardrowbe keeps outfits you've worn, rated or saved, and outfits still used by another trip or suggestion.
+Deleting a trip removes its suggestions. When the same outfit is already suggested on another date, Wardrowbe can clear the trip date and keep the other date on the calendar. Worn, rated or saved outfits can stay on the trip date.
 
 Trips leave out pieces marked **Indoor only**. Trip planning needs available clothes, working AI planning, and destination weather. If it fails, check the dates and wardrobe, then ask the operator if AI or weather is unavailable.
 

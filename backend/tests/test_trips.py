@@ -440,6 +440,66 @@ async def test_trip_plan_stays_out_of_my_looks_and_deletion_keeps_shared_outfit(
     assert list(remaining) == [other.id]
 
 
+async def test_delete_trip_clears_calendar_when_another_date_reuses_its_outfit(
+    client, db_session, test_user, auth_headers
+):
+    from app.services.recommendation_service import RecommendationService
+
+    await seed_trip_wardrobe(db_session, test_user)
+    plan = request()
+    other_date = plan.start_date + timedelta(days=1)
+    weather = TripWeather.climate_normal(date(2030, 10, 24), capture()["climate"]["daily"])
+    service = RecommendationService(db_session)
+
+    async def suggest_on(day):
+        (outfit,) = await service.generate_recommendations(
+            test_user, "casual", weather_override=weather, scheduled_date=day
+        )
+        suggestion = await db_session.get(
+            OutfitSuggestion, service.recorded_suggestion_ids[outfit.id]
+        )
+        return outfit, suggestion
+
+    async def calendar(day):
+        response = await client.get(
+            "/api/v1/outfits",
+            headers=auth_headers,
+            params={"date_from": day.isoformat(), "date_to": day.isoformat()},
+        )
+        assert response.status_code == 200, response.text
+        return [outfit["id"] for outfit in response.json()["outfits"]]
+
+    with (
+        patch.object(TripWeather, "for_dates", AsyncMock(return_value=[(weather, "forecast")])),
+        patch(
+            "app.services.recommendation_service.AIService.generate_text",
+            AsyncMock(side_effect=ai_reply),
+        ),
+    ):
+        planned = await client.post(
+            "/api/v1/trips", headers=auth_headers, json=plan.model_dump(mode="json")
+        )
+        assert planned.status_code == 201, planned.text
+        trip = planned.json()
+        (trip_day,) = trip["days"]
+        assert "legacy_outfit_id" not in trip_day
+        heir, other_suggestion = await suggest_on(other_date)
+        assert heir.identity_key is None
+        assert str(other_suggestion.outfit_id) == trip_day["outfit_id"]
+        assert await calendar(plan.start_date) == [trip_day["outfit_id"]]
+
+        deleted = await client.delete(f"/api/v1/trips/{trip['id']}", headers=auth_headers)
+        assert deleted.status_code == 204, deleted.text
+        assert await calendar(plan.start_date) == []
+        assert await calendar(other_date) == [str(heir.id)]
+        lookbook = await client.get("/api/v1/outfits?is_lookbook=true", headers=auth_headers)
+        assert lookbook.status_code == 200, lookbook.text
+        assert lookbook.json()["outfits"] == []
+
+        _, later = await suggest_on(other_date + timedelta(days=1))
+        assert later.outfit_id == heir.id
+
+
 def request(days=1):
     return TripRequest(
         destination="Paris",
