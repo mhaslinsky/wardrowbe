@@ -63,8 +63,11 @@
   },
   "ratings": {
     "addComment": "Kommentar hinzufügen (optional)",
+    "ratingRemoved": "Bewertung entfernt",
     "ratingSubmitted": "Bewertung abgesendet!",
     "ratingUpdated": "Bewertung aktualisiert!",
+    "removeError": "Bewertung konnte nicht entfernt werden",
+    "removeRating": "Bewertung entfernen",
     "selectRating": "Bitte wähle eine Bewertung",
     "submitError": "Bewertung konnte nicht abgesendet werden",
     "submitRating": "Bewertung absenden",

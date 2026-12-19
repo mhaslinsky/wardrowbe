@@ -63,8 +63,11 @@
   },
   "ratings": {
     "addComment": "コメントを追加（任意）",
+    "ratingRemoved": "評価を削除しました",
     "ratingSubmitted": "評価を送信しました！",
     "ratingUpdated": "評価を更新しました！",
+    "removeError": "評価の削除に失敗しました",
+    "removeRating": "評価を削除",
     "selectRating": "評価を選択してください",
     "submitError": "評価の送信に失敗しました",
     "submitRating": "評価を送信",

@@ -3,6 +3,7 @@ import { act, renderHook } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import React from 'react'
 import { queryKeys } from '@/lib/hooks/query-keys'
+import { api } from '@/lib/api'
 import {
   useAddItemImage,
   useBulkCancelAnalysis,
@@ -65,6 +66,7 @@ const PHOTO_CHANGE = [
   ['items'],
   ['item', 'i1'],
   ['outfits'],
+  queryKeys.daySuggestions.all,
   queryKeys.outfitWearHistory,
   ['outfit'],
   ['calendarOutfits'],
@@ -105,11 +107,11 @@ describe('mutation cache invalidation', () => {
   })
 
   it.each([
-    ['useUpdateItem', () => invalidatedKeys(useUpdateItem, { id: 'i1', data: {} }), ITEM_ONLY],
+    ['useUpdateItem', () => invalidatedKeys(useUpdateItem, { id: 'i1', data: {} }), [...ITEM_ONLY, queryKeys.daySuggestions.all]],
     [
       'useUpdateItem (name)',
       () => invalidatedKeys(useUpdateItem, { id: 'i1', data: { name: 'Renamed shirt' } }),
-      [...ITEM_ONLY, queryKeys.outfitWearHistory],
+      [...ITEM_ONLY, queryKeys.daySuggestions.all, queryKeys.outfitWearHistory],
     ],
     ['useDeleteItem', () => invalidatedKeys(useDeleteItem, 'i1'), [['items'], ['item-types'], queryKeys.outfitWearHistory]],
     [
@@ -117,7 +119,11 @@ describe('mutation cache invalidation', () => {
       () => invalidatedKeys(useBulkDeleteItems, { item_ids: ['i1'] }),
       [['items'], ['item-types'], queryKeys.outfitWearHistory],
     ],
-    ['useLogWear', () => invalidatedKeys(useLogWear, { id: 'i1' }), [...ITEM_WEAR, ['outfits'], ['calendarOutfits']]],
+    [
+      'useLogWear',
+      () => invalidatedKeys(useLogWear, { id: 'i1' }),
+      [...ITEM_WEAR, ['outfits'], queryKeys.daySuggestions.all, ['calendarOutfits']],
+    ],
     ['useAddItemImage', () => invalidatedKeys(useAddItemImage, { itemId: 'i1', file }), ITEM_ONLY],
     [
       'useDeleteItemImage',
@@ -132,7 +138,7 @@ describe('mutation cache invalidation', () => {
     [
       'useLogWash',
       () => invalidatedKeys(useLogWash, { id: 'i1' }),
-      [['items'], ['item', 'i1'], ['wash-history', 'i1'], ['outfits'], ['calendarOutfits']],
+      [['items'], ['item', 'i1'], ['wash-history', 'i1'], ['outfits'], queryKeys.daySuggestions.all, ['calendarOutfits']],
     ],
     [
       'useRemoveBackground',
@@ -198,8 +204,19 @@ describe('mutation cache invalidation', () => {
     ],
     [
       'usePatchOutfit',
-      () => invalidatedKeys(usePatchOutfit, { id: 'o1', payload: { name: 'New outfit name', items: ['i1', 'i2'] } }),
-      [['outfit', 'o1'], ['outfits'], queryKeys.outfitWearHistory, ['pairings']],
+      () => {
+        vi.mocked(api.patch).mockResolvedValueOnce({ id: 'o1' })
+        return invalidatedKeys(usePatchOutfit, { id: 'o1', payload: { name: 'New outfit name', items: ['i1', 'i2'] } })
+      },
+      [['outfit', 'o1'], ['outfits'], queryKeys.daySuggestions.all, queryKeys.outfitWearHistory, ['pairings']],
+    ],
+    [
+      'usePatchOutfit (saved as another outfit)',
+      () => {
+        vi.mocked(api.patch).mockResolvedValueOnce({ id: 'o2' })
+        return invalidatedKeys(usePatchOutfit, { id: 'o1', payload: { items: ['i1', 'i3'] } })
+      },
+      [['outfit', 'o1'], ['outfit', 'o2'], ['outfits'], queryKeys.daySuggestions.all, queryKeys.outfitWearHistory, ['pairings']],
     ],
     ['useDeleteOutfit', () => invalidatedKeys(useDeleteOutfit, 'o1'), OUTFIT_LISTS],
     [

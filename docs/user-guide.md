@@ -141,11 +141,13 @@ Open **Lookbook** to search saved outfits by name or occasion. Use **Worn**, **A
 
 On a saved lookbook outfit, choose **Wear on…**, pick the **Wear date** (today or a past day), then select **Log wear**. For a dated or worn outfit, **Save to lookbook** creates a reusable copy.
 
-When **Edit Outfit** is available, change a counting piece on a worn or rated outfit and choose **Save Changes** to save the new combination separately in **Outfits**. The original keeps its pieces, wear history, and rating. Renaming the outfit or swapping a ride-along piece like socks keeps the same outfit.
+When **Edit Outfit** is available, change a counting piece on a worn or rated outfit and choose **Save Changes** to save the new combination separately in **Outfits**; the editor then opens the saved outfit. On any outfit, if the new pieces match an outfit you already have, the save lands on that outfit instead. The original keeps its pieces, wear history, and rating. Renaming the outfit or swapping a ride-along piece like socks keeps the same outfit.
 
 ### Use the daily view
 
 On the dashboard and Suggest page, **Your day** shows open suggestions for today or tomorrow. Switch dates and choose **Get options** to generate suggestions for that date. **Saved outfits** and **Past outfits** give you more choices.
+
+**Your day** refreshes automatically when you edit an outfit or item, change an item photo, log an item wear, or update an item's wash status elsewhere in Wardrowbe.
 
 Choose **Not today** to pass on a suggestion for that date. **Never** also keeps that outfit out of future suggestions, even with different socks. Wardrowbe tells the AI to avoid combinations you've recently marked **Never** when it generates new options.
 
@@ -403,8 +405,8 @@ Family membership is optional. It enables shared outfit browsing and ratings; co
 1. Open **Family** and choose **Create Family**, or use **Join Family** with an **Invite Code** supplied by an existing family.
 2. A family admin can share the code or use **Send Invite** for an email invitation. If the invitation is saved but email cannot be sent, share the code instead.
 3. Admins can edit the family name, regenerate the invite code, manage member roles, remove members, and cancel pending invitations. Review confirmations before removing someone.
-4. Use **Open Family Feed** to browse what other members wore. The feed lists one card per logged wear, newest day first, so an outfit worn twice appears twice. Open the rating form with the member's Rate button, or **Edit** for an existing rating. Choose a rating and optional comment, then **Submit Rating** or **Update Rating**. Your rating applies to the outfit, so it shows on every wear of that outfit, and each person's newest rating replaces their earlier one. A rating cannot be removed from the feed; update it instead.
-   Integrations can list a member's logged wears, one entry per logged wear, with `GET /api/v1/families/members/{id}/wears`, and rate a worn outfit with `PUT /api/v1/families/outfits/{id}/rating`. Each person keeps one rating per outfit, shown on every wear.
+4. Use **Open Family Feed** to browse what other members wore. The feed lists one card per logged wear, newest day first, so an outfit worn twice appears twice. Open the rating form with the member's Rate button, or **Edit** for an existing rating. Choose a rating and optional comment, then **Submit Rating** or **Update Rating**. Your rating applies to the outfit, so it shows on every wear of that outfit, and each person's newest rating replaces their earlier one. To remove your rating, select the trash icon (**Remove rating**) beside it; it disappears from every wear of that outfit, and other members' ratings stay.
+   Integrations can list a member's logged wears, one entry per logged wear, with `GET /api/v1/families/members/{id}/wears`, rate a worn outfit with `PUT /api/v1/families/outfits/{id}/rating`, and remove your own rating with `DELETE /api/v1/families/outfits/{id}/rating`. Each person keeps one rating per outfit, shown on every wear.
 5. Before choosing **Leave Family**, a sole admin with other members must make another member an admin or remove all other members. Then confirm leaving. Removing all other members and then leaving deletes the family; its old invite code cannot restore it. You can rejoin later with a valid invite code only if the family still exists.
 
 Sources: [family leave and feed endpoints](../backend/app/api/families.py), [family feed service](../backend/app/services/family_service.py), [family management](../frontend/app/dashboard/family/page.tsx), [family feed](../frontend/app/dashboard/family/feed/page.tsx), [family labels](../frontend/messages/en/family.json).

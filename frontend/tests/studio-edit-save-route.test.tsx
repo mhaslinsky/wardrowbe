@@ -1,0 +1,60 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import StudioEditorPage from '@/app/dashboard/outfits/new/page';
+
+const state = vi.hoisted(() => ({
+  push: vi.fn(),
+  patch: vi.fn(),
+  outfit: {
+    id: 'rated-outfit',
+    name: 'Office look',
+    occasion: 'office',
+    feedback: { rating: 4, worn_at: null },
+    items: [{ id: 'shirt', type: 'shirt', name: 'Blue shirt' }],
+  },
+}));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: state.push }),
+  useSearchParams: () => new URLSearchParams('edit=rated-outfit'),
+}));
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock('@/lib/hooks/use-outfits', () => ({
+  useOutfit: () => ({ data: state.outfit, isLoading: false, isError: false, error: null, refetch: vi.fn() }),
+}));
+vi.mock('@/lib/hooks/use-studio', () => ({
+  useCreateStudioOutfit: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  usePatchOutfit: () => ({ mutateAsync: state.patch, isPending: false }),
+}));
+vi.mock('@/lib/hooks/use-items', () => ({ useItems: () => ({ data: { items: [] } }) }));
+vi.mock('@/lib/hooks/use-user', () => ({ useUserToday: () => () => '2026-12-18' }));
+vi.mock('@/components/studio/canvas-panel', () => ({ CanvasPanel: () => null }));
+vi.mock('@/components/studio/details-panel', () => ({ DetailsPanel: () => null }));
+vi.mock('@/components/shared/item-picker', () => ({ ItemPicker: () => null }));
+vi.mock('@/components/shared/clone-to-lookbook-dialog', () => ({ CloneToLookbookDialog: () => null }));
+
+afterEach(cleanup);
+beforeEach(() => {
+  state.push.mockReset();
+  state.patch.mockReset();
+});
+
+async function saveChanges() {
+  render(<StudioEditorPage />);
+  const save = await screen.findByRole('button', { name: 'new.saveChanges' });
+  await waitFor(() => expect(save).toBeEnabled());
+  fireEvent.click(save);
+  await waitFor(() => expect(state.push).toHaveBeenCalledTimes(1));
+}
+
+it('opens the outfit the save landed on when the edit saves as new', async () => {
+  state.patch.mockResolvedValue({ ...state.outfit, id: 'saved-as-new' });
+  await saveChanges();
+  expect(state.patch).toHaveBeenCalledWith(expect.objectContaining({ id: 'rated-outfit' }));
+  expect(state.push).toHaveBeenCalledWith('/dashboard/outfits/saved-as-new');
+});
+
+it('opens the same outfit after a plain edit', async () => {
+  state.patch.mockResolvedValue(state.outfit);
+  await saveChanges();
+  expect(state.push).toHaveBeenCalledWith('/dashboard/outfits/rated-outfit');
+});

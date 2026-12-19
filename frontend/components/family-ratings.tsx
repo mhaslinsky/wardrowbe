@@ -1,12 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { toast } from 'sonner';
-import { useRateFamilyOutfit } from '@/lib/hooks/use-family';
+import { useRateFamilyOutfit, useRemoveFamilyRating } from '@/lib/hooks/use-family';
 import { FamilyRating } from '@/lib/types';
 import { useTranslations } from 'next-intl';
 import { StarRatingDisplay, StarRatingInput } from '@/components/shared/star-rating';
@@ -78,13 +78,31 @@ function getInitials(name: string) {
 
 interface FamilyRatingsDisplayProps {
   ratings: FamilyRating[];
-  // Still passed by the outfit preview dialog; the family routes have no rating delete.
-  outfitId?: string;
+  outfitId: string;
   currentUserId?: string;
+  onRemoved?: () => void;
 }
 
-export function FamilyRatingsDisplay({ ratings }: FamilyRatingsDisplayProps) {
+export function FamilyRatingsDisplay({
+  ratings,
+  outfitId,
+  currentUserId,
+  onRemoved,
+}: FamilyRatingsDisplayProps) {
+  const t = useTranslations('family.ratings');
+  const removeRating = useRemoveFamilyRating();
+
   if (ratings.length === 0) return null;
+
+  const handleRemove = async () => {
+    try {
+      await removeRating.mutateAsync(outfitId);
+      toast.success(t('ratingRemoved'));
+      onRemoved?.();
+    } catch {
+      toast.error(t('removeError'));
+    }
+  };
 
   return (
     <div className="space-y-3">
@@ -109,6 +127,22 @@ export function FamilyRatingsDisplay({ ratings }: FamilyRatingsDisplayProps) {
               <p className="text-xs text-muted-foreground mt-0.5">&ldquo;{rating.comment}&rdquo;</p>
             )}
           </div>
+          {currentUserId && rating.user_id === currentUserId && (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={t('removeRating')}
+              className="h-7 w-7 text-muted-foreground hover:text-destructive"
+              onClick={handleRemove}
+              disabled={removeRating.isPending}
+            >
+              {removeRating.isPending ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Trash2 className="h-3.5 w-3.5" />
+              )}
+            </Button>
+          )}
         </div>
       ))}
     </div>
