@@ -249,7 +249,7 @@ Under **Notification Channels**, choose **Add Channel** and a channel type:
 
 Use **Test** to check delivery when you are ready to receive a notification. A saved channel alone does not prove delivery works. You can enable, disable, or delete channels. A channel marked **Invalid settings** must be deleted and added again.
 
-**View Outfit** in an outfit notification opens the suggested outfit. Integrations can undo the wear logged from a notification's suggestion with `POST /api/v1/notifications/{id}/undo-wear`.
+**View Outfit** in an outfit notification opens the suggested outfit. Integrations can undo the wear logged from a notification's suggestion with `POST /api/v1/notifications/{id}/undo-wear`. After swapping to another suggested outfit, undo from either suggestion's notification returns both suggestions to the day view.
 
 The operator must provide a reachable ntfy server for ntfy delivery. Email delivery, including family invitation emails, requires the server's `SMTP_*` configuration. Scheduled generation also depends on the server's background jobs running.
 
