@@ -35,7 +35,7 @@ Rewrite PRs merge to `deploy/home`; CT107 is not redeployed from the first secti
 - [x] 3.1 Record the learning baseline: distinct outfits rated, and the share of suggestion slates worn as suggested (ops, no PR) (WAR-50 done in Linear, no PR)
   Measured over at least 14 days of production data, which may include dates before 2.3. Done: both numbers and the window's dates recorded on the ticket before 4.11 starts.
 - [x] 3.2 Add the new tables and columns in one additive Alembic revision (no data moved) (PR #157, merge c1b881c; revision ac1070000001)
-  Contents (design Decision 1): outfit_wears, outfit_suggestions, outfit_photos, outfit_id_map, outfit_migration_runs (rerun marker and conflict report), inspiration_imports, notifications.suggestion_id (nullable), item_history.outfit_wear_id, the new outfit columns including a nullable identity_key, and per-type identity settings. No other section 3 task adds an Alembic revision. Done includes recording the revision ID on the ticket for the cutover.
+  Contents (design Decision 1): outfit_wears, outfit_suggestions, outfit_photos, outfit_id_map, outfit_migration_runs (rerun marker and conflict report), inspiration_imports, notifications.suggestion_id (nullable), item_history.outfit_wear_id, the new outfit columns including a nullable identity_key, and per-type identity settings. Task 3.33 adds the swap source in revision `ac1070000002`. Done includes recording the revision ID on the ticket for the cutover.
 - [x] 3.3 Identity resolution for a set of pieces, and the per-type "counts toward the outfit" setting in Settings with role defaults and the new clothing types (PR #159, merge a977357)
   Every outfit written from here on gets an identity key; an outfit with no pieces is keyed by its own ID.
 - [x] 3.4 Suggestion records: resolve each proposal to an outfit and write a dated suggestion with origin, proposed pieces, the status set, the viewed transition and the day view and Home Assistant open rules (PR #165, merge 9cc8468)
@@ -119,7 +119,7 @@ The migration is one script run in one transaction; tasks 4.1 to 4.6 are its ste
 - [ ] 4.6 Migration step 5: delete merged outfit rows with SQL Core after the reference check, then re-run the invariants before commit
   Design Decision 9, step 5. Never deletes an Outfit through the ORM (preview.py:122-125 would delete its selfie files).
 - [ ] 4.7 Alembic revision that makes the identity key NOT NULL and adds the unique (user, identity key) index, applied at cutover
-  Fails on any NULL or duplicate key, so it runs only after 4.6's commit.
+  Chains after `ac1070000002`. Fails on any NULL or duplicate key, so it runs only after 4.6's commit.
 - [ ] 4.8 Changing which types count regroups the user's outfits from their wear records and reports merges and splits
   Design Decision 10: the split keeps the outfit's own data on the original; merges use current fields and the never-merge rule. Regroups use the shared re-point-then-SQL-delete routine from 4.4 and 4.6. Updates docs/user-guide.md and all 8 locale files under frontend/messages in the same PR.
 - [ ] 4.9 Move the agent-config `wardrowbe` skill's suggest helper to the new suggestion API (agent-config repository; approve, do not merge)
@@ -127,7 +127,7 @@ The migration is one script run in one transaction; tasks 4.1 to 4.6 are its ste
 - [ ] 4.10 Rehearse the cutover on a restored CT107 dump (ops, no PR)
   Same steps as 4.11 on a scratch database restored from the latest nightly dump, with the matching media (selfies, photos, inspiration images) restored beside it. A failure becomes a fix in 4.1 to 4.7 and the rehearsal repeats. Done: one clean run on a dump no older than 2 days, with the conflict report reviewed by Mike.
 - [ ] 4.11 Cutover on CT107 (ops, no PR)
-  Mike runs it. Requires 4.9 approved and unmerged. Order: build the new image without starting it; stop the app, worker, image worker and Home Assistant calls; take a fresh pg_dump; from the new image, alembic upgrade to the 3.2 revision ID (not head) and run the migration; review its report; alembic upgrade head (4.7); start the new image; merge 4.9; resume. Recovery before resume: restore the dump and restart the last deployed commit. After resume: fix forward with the ID map; restore the dump only after exporting wears, ratings and suggestions written since resume. Done: CT107 on the new code with writes resumed, checks passing and 4.9 merged.
+  Mike runs it. Requires 4.9 approved and unmerged. Order: build the new image without starting it; stop the app, worker, image worker and Home Assistant calls; take a fresh pg_dump; from the new image, `alembic upgrade ac1070000002` and run the migration; review its report; alembic upgrade head (4.7); start the new image; merge 4.9; resume. Recovery before resume: restore the dump and restart the last deployed commit. After resume: fix forward with the ID map; restore the dump only after exporting wears, ratings and suggestions written since resume. Done: CT107 on the new code with writes resumed, checks passing and 4.9 merged.
 - [ ] 4.12 Soak: 7 days on the new model before legacy removal (ops, no PR)
   Done: 7 days after resume with no restore and no open migration defect, confirmed by Mike on the ticket.
 - [ ] 4.13 Compare learning against the baseline one month after cutover (ops, no PR)

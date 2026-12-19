@@ -320,7 +320,7 @@ class WearService:
         item_ids: list[UUID],
         source: Outfit,
         source_suggestion_id: UUID | None,
-    ) -> UUID | None:
+    ) -> tuple[UUID | None, UUID | None]:
         suggestions = list(
             await self.db.scalars(
                 select(OutfitSuggestion)
@@ -377,9 +377,11 @@ class WearService:
                 continue
             suggestion.responded_at = now
             suggestion.updated_at = now
-        # Linking the swapped suggestion lets undo return it to suggested.
-        linked = chosen or swapped
-        return linked.id if linked is not None else None
+        # Undo needs the swap source even when the wear links to a destination.
+        linked_suggestion = chosen or swapped
+        suggestion_id = linked_suggestion.id if linked_suggestion is not None else None
+        swapped_suggestion_id = swapped.id if chosen is not None and swapped is not None else None
+        return suggestion_id, swapped_suggestion_id
 
     @staticmethod
     def _swapped_source(
@@ -543,15 +545,17 @@ class WearService:
             is None
         ):
             raise LookupError("Outfit not found")
+        suggestion_id, swapped_suggestion_id = await self._record_suggestions(
+            user.id, keyed.id, worn_on, effective_ids, source, source_suggestion_id
+        )
         wear_row = OutfitWear(
             outfit_id=keyed.id,
             user_id=user.id,
             local_date=worn_on,
             worn_with_modifications=bool(wear.feedback.worn_with_modifications),
             wore_instead_item_ids=wear.feedback.wore_instead_items,
-            suggestion_id=await self._record_suggestions(
-                user.id, keyed.id, worn_on, effective_ids, source, source_suggestion_id
-            ),
+            suggestion_id=suggestion_id,
+            swapped_suggestion_id=swapped_suggestion_id,
         )
         self.db.add(wear_row)
         await self.db.flush()

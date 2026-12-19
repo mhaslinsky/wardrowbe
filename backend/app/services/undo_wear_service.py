@@ -145,13 +145,23 @@ class UndoWearService:
                         .where(ItemHistory.outfit_wear_id == OutfitWear.id)
                         .exists(),
                     )
-                    .returning(OutfitWear.id, OutfitWear.suggestion_id, OutfitWear.local_date)
+                    .returning(
+                        OutfitWear.id,
+                        OutfitWear.suggestion_id,
+                        OutfitWear.swapped_suggestion_id,
+                        OutfitWear.local_date,
+                    )
                 )
             ).all()
             if deleted:
                 await self._restore_suggestions(
                     outfit,
-                    {row.suggestion_id for row in deleted if row.suggestion_id is not None},
+                    {
+                        suggestion_id
+                        for row in deleted
+                        for suggestion_id in (row.suggestion_id, row.swapped_suggestion_id)
+                        if suggestion_id is not None
+                    },
                     {row.local_date for row in deleted},
                 )
         outfit.status = OutfitStatus.skipped
@@ -207,7 +217,14 @@ class UndoWearService:
             .exists()
         )
         linked_wear = (
-            select(OutfitWear.id).where(OutfitWear.suggestion_id == OutfitSuggestion.id).exists()
+            select(OutfitWear.id)
+            .where(
+                or_(
+                    OutfitWear.suggestion_id == OutfitSuggestion.id,
+                    OutfitWear.swapped_suggestion_id == OutfitSuggestion.id,
+                )
+            )
+            .exists()
         )
         await self.db.execute(
             update(OutfitSuggestion)

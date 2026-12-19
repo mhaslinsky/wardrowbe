@@ -16,6 +16,7 @@ from tests.migration_helpers import alembic, insert_at_revision
 DAY = date(2026, 12, 1)
 PREVIOUS = "ac1056000001"
 REVISION = "ac1070000001"
+SWAP_SOURCE_REVISION = "ac1070000002"
 NEW_TABLES = {
     "outfit_suggestions",
     "outfit_wears",
@@ -215,8 +216,15 @@ async def _catalog(session):
 
 async def test_catalog_round_trip_and_upgrade_by_revision(db_session, committed_user):
     user_id = committed_user
-    fresh = await _catalog(db_session)
+    head = await _catalog(db_session)
     try:
+        alembic("downgrade", REVISION)
+        fresh = await _catalog(db_session)
+        alembic("upgrade", SWAP_SOURCE_REVISION)
+        assert await _catalog(db_session) == head
+        alembic("downgrade", REVISION)
+        assert await _catalog(db_session) == fresh
+
         alembic("downgrade", PREVIOUS)
         previous = await _catalog(db_session)
         outfit_id, item_id, history_id, notification_id = (uuid4() for _ in range(4))
@@ -344,6 +352,10 @@ async def test_named_checks_and_core_defaults(db_session, committed_user):
         (wear_update.values(comfort_rating=0), "ck_outfit_wears_comfort_rating"),
         (wear_update.values(comfort_rating=6), "ck_outfit_wears_comfort_rating"),
         (wear_update.values(style_rating=0), "ck_outfit_wears_style_rating"),
+        (
+            wear_update.values(suggestion_id=suggestion_id, swapped_suggestion_id=suggestion_id),
+            "ck_outfit_wears_distinct_suggestions",
+        ),
         (wear_update.values(style_rating=6), "ck_outfit_wears_style_rating"),
         (preference.values(outfit_identity_types=[]), "ck_user_preferences_outfit_identity_types"),
     ):
