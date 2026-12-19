@@ -115,6 +115,8 @@ Open a wardrobe item and choose **Find matching outfits**. Set **Number of outfi
 
 The **Pairings** page collects outfits built around source pieces. Filter by the source item's type to narrow the list, and tap its garment thumbnails to inspect the outfit. Accepted pairings show **Rate This Pairing** or **Update Rating**. The feedback dialog offers notes; a rating is available only when the outfit has a logged wear. You can also delete a pairing you no longer need.
 
+If a later suggestion uses the same outfit pieces, updating the pairing's stars replaces its old rating with the rating shown on the pairing card.
+
 ### Recreate an inspiration photo
 
 1. Set your location in **Settings** first. Open **Inspiration** and choose a **Photo or screenshot** of a look you like: JPEG, PNG, or WebP up to 10 MB.
