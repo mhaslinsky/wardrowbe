@@ -102,8 +102,12 @@ class OutfitWear(Base):
         sa.PrimaryKeyConstraint("id", name="pk_outfit_wears"),
         sa.CheckConstraint("comfort_rating BETWEEN 1 AND 5", name="ck_outfit_wears_comfort_rating"),
         sa.CheckConstraint("style_rating BETWEEN 1 AND 5", name="ck_outfit_wears_style_rating"),
+        sa.CheckConstraint(
+            "swapped_suggestion_id <> suggestion_id", name="ck_outfit_wears_distinct_suggestions"
+        ),
         sa.UniqueConstraint("outfit_id", "local_date", name="uq_outfit_wears_outfit_id_local_date"),
         sa.Index("ix_outfit_wears_suggestion_id", "suggestion_id"),
+        sa.Index("ix_outfit_wears_swapped_suggestion_id", "swapped_suggestion_id"),
         # Legacy data can contain two wears on the same day.
         sa.Index("ix_outfit_wears_user_id_local_date", "user_id", "local_date"),
     )
@@ -134,6 +138,14 @@ class OutfitWear(Base):
         UUID(as_uuid=True),
         sa.ForeignKey(
             "outfit_suggestions.id", name="fk_outfit_wears_suggestion_id", ondelete="SET NULL"
+        ),
+    )
+    swapped_suggestion_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        sa.ForeignKey(
+            "outfit_suggestions.id",
+            name="fk_outfit_wears_swapped_suggestion_id",
+            ondelete="SET NULL",
         ),
     )
     created_at: Mapped[datetime] = mapped_column(

@@ -131,6 +131,81 @@ def suggestion(outfit, day, items, **fields):
     )
 
 
+@pytest.mark.parametrize("scenario", ["both", "no-swap", "source-only", "destination-deleted"])
+async def test_suggestion_swap_undo_reopens_cards(
+    client, db_session, test_user, auth_headers, scenario
+):
+    items = [UUID(value) for value in await _items(db_session, test_user.id)]
+    today = get_user_today(test_user)
+    original = await source(db_session, test_user, items[:2], kind="manual")
+    destination = await source(db_session, test_user, items[::2], day=today)
+    original.identity_key = ",".join(sorted(map(str, items[:2])))
+    destination.identity_key = ",".join(sorted(map(str, items[::2])))
+    original_suggestion = suggestion(original, today, items[:2])
+    destination_suggestion = suggestion(destination, today, items[::2])
+    db_session.add(original_suggestion)
+    if scenario != "source-only":
+        db_session.add(destination_suggestion)
+    await db_session.commit()
+
+    selected_items = items[:2] if scenario == "no-swap" else items[::2]
+    logged = await client.post(
+        f"/api/v1/suggestions/{original_suggestion.id}/wear",
+        json={"item_ids": list(map(str, selected_items))},
+        headers=auth_headers,
+    )
+    assert logged.status_code == 200, logged.text
+    wear = await db_session.get(OutfitWear, UUID(logged.json()["wear_id"]))
+    has_both_links = scenario in {"both", "destination-deleted"}
+    assert wear.suggestion_id == (
+        destination_suggestion.id if has_both_links else original_suggestion.id
+    )
+    assert wear.swapped_suggestion_id == (original_suggestion.id if has_both_links else None)
+    assert original_suggestion.status == ("worn" if scenario == "no-swap" else "swapped")
+    if scenario != "source-only":
+        assert destination_suggestion.status == ("worn" if has_both_links else "skipped")
+    if scenario == "destination-deleted":
+        await db_session.delete(destination_suggestion)
+        await db_session.commit()
+        await db_session.refresh(wear)
+        assert wear.suggestion_id is None
+        assert wear.swapped_suggestion_id == original_suggestion.id
+
+    worn_outfit_id = await db_session.scalar(
+        select(ItemHistory.outfit_id).where(ItemHistory.outfit_wear_id == wear.id).distinct()
+    )
+    undone = await client.post(
+        f"/api/v1/outfits/{worn_outfit_id}/undo-wear",
+        json={},
+        headers=auth_headers,
+    )
+    assert undone.status_code == 200, undone.text
+    assert original_suggestion.status == "suggested"
+    expected_cards = {str(original_suggestion.id)}
+    if scenario in {"both", "no-swap"}:
+        assert destination_suggestion.status == "suggested"
+        expected_cards.add(str(destination_suggestion.id))
+    response = await client.get(
+        "/api/v1/suggestions", params={"date": str(today)}, headers=auth_headers
+    )
+    assert response.status_code == 200, response.text
+    assert {row["id"] for row in response.json()} == expected_cards
+    if scenario == "both":
+        reopened = next(row for row in response.json() if row["id"] == str(original_suggestion.id))
+        assert [piece["item_id"] for piece in reopened["proposed_items"]] == list(
+            map(str, items[:2])
+        )
+        assert "wore_instead_item_ids" not in reopened
+        assert original_suggestion.wore_instead_item_ids == [str(items[2])]
+        later = await client.post(
+            f"/api/v1/suggestions/{original_suggestion.id}/wear", headers=auth_headers
+        )
+        assert later.status_code == 200, later.text
+        later_wear = await db_session.get(OutfitWear, UUID(later.json()["wear_id"]))
+        assert later_wear.suggestion_id == original_suggestion.id
+        assert later_wear.wore_instead_item_ids is None
+
+
 @pytest.mark.parametrize("scenario", ["ride-along", "counting", "counting-with-suggestion"])
 async def test_swap_records_exact_items_and_links_the_worn_key(
     client, db_session, test_user, auth_headers, scenario
@@ -181,6 +256,9 @@ async def test_swap_records_exact_items_and_links_the_worn_key(
         today,
     )
     assert wear.suggestion_id == (exact.id if exact is not None else original_suggestion.id)
+    assert wear.swapped_suggestion_id == (
+        original_suggestion.id if scenario == "counting-with-suggestion" else None
+    )
     assert (wear.worn_with_modifications, wear.wore_instead_item_ids) == (True, [str(items[2])])
     assert (wear.comfort_rating, wear.style_rating, wear.modification_notes) == (
         4,
@@ -202,6 +280,12 @@ async def test_swap_records_exact_items_and_links_the_worn_key(
     if exact is not None:
         assert by_id[exact.id].status == "worn"
         assert by_id[exact.id].responded_at == by_id[exact.id].updated_at
+    if scenario == "counting-with-suggestion":
+        undone = await client.post(
+            f"/api/v1/outfits/{legacy_id}/undo-wear", json={}, headers=auth_headers
+        )
+        assert undone.status_code == 200, undone.text
+        assert (original_suggestion.status, exact.status) == ("suggested", "suggested")
 
 
 @pytest.mark.parametrize("store", ["legacy", "legacy-two", "wear-only"])

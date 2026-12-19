@@ -207,6 +207,54 @@ async def test_undo_restores_only_the_linked_original_swap(
         assert acted_on.updated_at == previous
 
 
+@pytest.mark.parametrize("scenario", ["unlinked", "derived", "surviving-wear"])
+async def test_undo_keeps_ineligible_swap_sources_closed(
+    db_session, studio_user, wardrobe_items, scenario
+):
+    day = get_user_today(studio_user)
+    original_outfit = await source(db_session, studio_user, [wardrobe_items[0].id], day=day)
+    destination = await source(db_session, studio_user, [wardrobe_items[1].id], day=day)
+    parent = OutfitSuggestion(
+        user_id=studio_user.id,
+        outfit_id=original_outfit.id,
+        suggested_for=day,
+        origin="on_demand",
+    )
+    db_session.add(parent)
+    await db_session.flush()
+    swapped = OutfitSuggestion(
+        user_id=studio_user.id,
+        outfit_id=original_outfit.id,
+        suggested_for=day,
+        origin="on_demand",
+        status="swapped",
+        replaces_suggestion_id=parent.id if scenario == "derived" else None,
+        responded_at=datetime.now(UTC),
+    )
+    db_session.add(swapped)
+    await db_session.flush()
+    result = await WearService(db_session).log_worn(studio_user, destination, day, caller="test")
+    wear = await db_session.get(OutfitWear, result.wear_id)
+    if scenario != "unlinked":
+        wear.swapped_suggestion_id = swapped.id
+    if scenario == "surviving-wear":
+        db_session.add(
+            OutfitWear(
+                user_id=studio_user.id,
+                outfit_id=destination.id,
+                local_date=day - timedelta(days=1),
+                swapped_suggestion_id=swapped.id,
+            )
+        )
+    await db_session.commit()
+
+    await UndoWearService(db_session).undo(studio_user, result.outfit.id, None)
+    await db_session.commit()
+    assert await db_session.get(OutfitWear, result.wear_id) is None
+    assert swapped.status == "swapped"
+    assert swapped.responded_at is not None
+
+
 @pytest.mark.parametrize("prior_link_status", [None, "expired", "skipped"])
 async def test_undo_restores_only_the_stored_wear_day(
     db_session, studio_user, wardrobe_items, prior_link_status
