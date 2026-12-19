@@ -1,6 +1,6 @@
 from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
-from uuid import UUID
+from uuid import uuid4
 
 import pytest
 
@@ -186,8 +186,9 @@ async def test_delete_trip_uses_oldest_heir_across_two_remaining_dates(db_sessio
     earliest_date = await adopted.dated_outfit(
         adopted.next_date, created_at=created_at + timedelta(days=1)
     )
-    later_id = await adopted.dated_outfit(later_date, created_at=created_at, id=UUID(int=2))
-    heir = await adopted.dated_outfit(later_date, created_at=created_at, id=UUID(int=1))
+    lower_id, higher_id = sorted((uuid4(), uuid4()))
+    later_id = await adopted.dated_outfit(later_date, created_at=created_at, id=higher_id)
+    heir = await adopted.dated_outfit(later_date, created_at=created_at, id=lower_id)
     first = await adopted.suggest(adopted.next_date)
     second = await adopted.suggest(later_date)
 
@@ -211,7 +212,7 @@ async def test_delete_trip_keeps_key_when_no_heir_matches(db_session, adopted, c
         else:
             from app.models.user import User
 
-            other = User(email="other-heir@example.com", display_name="Other")
+            other = User(email=f"{uuid4()}@example.com", display_name="Other")
             db_session.add(other)
             await db_session.flush()
             heir.user_id = other.id
