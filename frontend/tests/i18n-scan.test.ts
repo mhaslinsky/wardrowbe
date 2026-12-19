@@ -1,12 +1,14 @@
 // @vitest-environment node
+import { createRequire } from 'node:module'
 import { describe, expect, it } from 'vitest'
-import { scanSource } from '../scripts/i18n-scan.mjs'
+
+// Vite's SSR transform leaves the CLI shebang in the function body it evaluates.
+const { scanSource } = createRequire(import.meta.url)('../scripts/i18n-scan.mjs') as {
+  scanSource: (source: string, fileName: string) => { kind: string; value: string }[]
+}
 
 function kinds(source: string) {
-  return scanSource(source, 'component.tsx').map((f: { kind: string; value: string }) => [
-    f.kind,
-    f.value,
-  ])
+  return scanSource(source, 'component.tsx').map(({ kind, value }) => [kind, value])
 }
 
 describe('i18n scan', () => {

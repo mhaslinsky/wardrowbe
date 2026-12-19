@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative, resolve } from 'node:path'
+import { join, relative, resolve, sep } from 'node:path'
 
 export const FRONTEND_ROOT = resolve(__dirname, '..')
 
@@ -18,7 +18,7 @@ function walk(dir: string, acc: string[]): string[] {
 
 export function sourceFiles(): { path: string; text: string }[] {
   return SCAN_DIRS.flatMap((dir) => walk(join(FRONTEND_ROOT, dir), [])).map((full) => ({
-    path: relative(FRONTEND_ROOT, full),
+    path: relative(FRONTEND_ROOT, full).split(sep).join('/'),
     text: readFileSync(full, 'utf8'),
   }))
 }
