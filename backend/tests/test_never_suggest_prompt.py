@@ -162,7 +162,7 @@ async def test_never_prompt_skips_missing_counting_piece(db_session, test_user, 
 
 
 async def test_never_prompt_skips_another_users_ban(db_session, test_user, wardrobe):
-    other_user = User(email="other-never@example.test", display_name="Other")
+    other_user = User(email=f"{uuid4()}@example.test", display_name="Other")
     db_session.add(other_user)
     await db_session.flush()
     await seed_outfit(db_session, test_user, wardrobe, 4, datetime.now(UTC))
