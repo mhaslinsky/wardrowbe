@@ -91,9 +91,9 @@ Rewrite PRs merge to `deploy/home`; CT107 is not redeployed from the first secti
   The frontend family page and rating form move off GET /outfits?family_member_id= and /outfits/{id}/family-rating onto the 3.34 routes, before the old outfit code paths are removed.
 - [ ] 3.36 Deleting a trip clears its date from the calendar when another date reuses the day's outfit
   Found after 3.23: a trip day that adopted its own dated row keeps scheduled_for on the deleted trip's date when another record still uses the outfit.
-- [ ] 3.37 Remove your own family rating through DELETE /families/outfits/{outfit_id}/rating, with the remove button restored
+- [x] 3.37 Remove your own family rating through DELETE /families/outfits/{outfit_id}/rating, with the remove button restored (#210, eadaab0)
   Follow-up to 3.35, which dropped the button because 3.34 had no DELETE route. Lands before the cutover redeploy.
-- [ ] 3.38 The day view refreshes its suggestions after outfit, item, photo, wear and wash changes made elsewhere
+- [x] 3.38 The day view refreshes its suggestions after outfit, item, photo, wear and wash changes made elsewhere (#212, 51999a2)
   Found by the 3.27 review: seven hooks invalidate the outfit keys but not the day-suggestions key.
 - [ ] 3.39 After editing a worn or rated outfit, the editor opens the outfit the save landed on
   Found by the 3.12 review: PATCH can return another outfit ID, and the editor routes to the one it started from.
