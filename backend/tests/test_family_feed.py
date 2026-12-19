@@ -9,6 +9,8 @@ from app.models.family import Family
 from app.models.outfit import FamilyOutfitRating, Outfit
 from app.models.outfit_record import OutfitPhoto, OutfitSuggestion, OutfitWear
 from app.models.user import User
+from app.services.studio_service import StudioService
+from app.services.suggestion_service import SuggestionService
 from app.services.wear_service import WearService
 from app.utils.auth import get_current_user
 from app.utils.timezone import get_user_today
@@ -207,6 +209,64 @@ async def test_family_feed_shows_each_wears_own_occasion(
     entries = response.json()["entries"]
     assert len({entry["outfit_id"] for entry in entries}) == 1
     assert [entry["occasion"] for entry in entries] == ["date", "work"]
+
+
+async def open_suggestion(db, user, item_ids: list[UUID], occasion: str) -> OutfitSuggestion:
+    proposed = [
+        {"item_id": str(item_id), "layer_type": None, "position": position}
+        for position, item_id in enumerate(item_ids)
+    ]
+    suggestion = await SuggestionService(db).record(
+        user, proposed, "on_demand", get_user_today(user), None, occasion, None, None
+    )
+    await db.commit()
+    return suggestion
+
+
+async def feed_occasions(client, db, member: User) -> list[str]:
+    viewer = await family_viewer(db, member, name="Viewer")
+    app.dependency_overrides[get_current_user] = lambda: viewer
+    response = await client.get(f"/api/v1/families/members/{member.id}/wears")
+    assert response.status_code == 200, response.text
+    return [entry["occasion"] for entry in response.json()["entries"]]
+
+
+async def test_a_studio_wear_shows_its_own_occasion_over_a_linked_suggestions(
+    client, db_session, studio_user, wardrobe_items
+):
+    pieces = [item.id for item in wardrobe_items[:2]]
+    suggestion = await open_suggestion(db_session, studio_user, pieces, "casual")
+    await StudioService(db_session).create_from_scratch(
+        user=studio_user,
+        item_ids=pieces,
+        occasion="date",
+        name=None,
+        scheduled_for=get_user_today(studio_user),
+        mark_worn=True,
+        source_item_id=None,
+    )
+    await db_session.commit()
+    wear = await db_session.scalar(select(OutfitWear).where(OutfitWear.user_id == studio_user.id))
+    assert wear.suggestion_id == suggestion.id
+
+    assert await feed_occasions(client, db_session, studio_user) == ["date"]
+
+
+async def test_wearing_a_suggestion_shows_the_suggestions_occasion(
+    client, db_session, studio_user, wardrobe_items
+):
+    pieces = [item.id for item in wardrobe_items[:2]]
+    earlier = await open_suggestion(db_session, studio_user, pieces, "casual")
+    suggestion = await open_suggestion(db_session, studio_user, pieces, "work")
+    # The second suggestion reuses the first one's outfit, which keeps the casual occasion.
+    assert suggestion.outfit_id == earlier.outfit_id
+    app.dependency_overrides[get_current_user] = lambda: studio_user
+    worn = await client.post(f"/api/v1/suggestions/{suggestion.id}/wear")
+    assert worn.status_code == 200, worn.text
+    wear = await db_session.get(OutfitWear, UUID(worn.json()["wear_id"]))
+    assert wear.suggestion_id == suggestion.id
+
+    assert await feed_occasions(client, db_session, studio_user) == ["work"]
 
 
 @pytest.mark.parametrize("viewer_is_member", [False, True])
