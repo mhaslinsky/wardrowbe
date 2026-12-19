@@ -69,6 +69,10 @@ class OutfitRatingService:
         record.rated_at = datetime.now(UTC)
         if rating is not None and rating >= CLEARS_NEVER_FROM:
             record.never_at = None
+        if record.id != outfit.id and outfit.rating is not None:
+            # Keep the old rating out of analytics once the keyed outfit takes over.
+            outfit.rating = None
+            outfit.rated_at = None
         # Sessions run without autoflush, so a feedback row the caller just added must reach the
         # database before the lookup, or a second row would be inserted.
         await self.db.flush()

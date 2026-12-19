@@ -157,6 +157,44 @@ async def test_rating_an_unkeyed_copy_rates_the_keyed_outfit_with_its_pieces(
     assert (await stored(db_session, copy_id)).rating is None
 
 
+async def test_rerating_a_pairing_clears_its_old_rating_once_a_keyed_outfit_exists(
+    client, db_session, signed_in, wardrobe_items, no_learning
+):
+    pairing = await source(
+        db_session,
+        signed_in,
+        [item.id for item in wardrobe_items[:2]],
+        day=get_user_today(signed_in),
+        kind="pairing",
+        status="accepted",
+    )
+    never_at = datetime.now(UTC) - timedelta(days=1)
+    pairing.never_at = never_at
+    pairing_id = pairing.id
+    await db_session.commit()
+
+    initial = await put_rating(client, pairing_id, 2)
+    assert initial.status_code == 200, initial.text
+    assert initial.json()["outfit_id"] == str(pairing_id)
+    await db_session.refresh(pairing)
+    assert (pairing.rating, pairing.rated_at is not None) == (2, True)
+
+    record_id = await keyed_outfit(db_session, signed_in, wardrobe_items)
+    response = await put_rating(client, pairing_id, 5)
+    assert response.status_code == 200, response.text
+    assert response.json()["outfit_id"] == str(record_id)
+
+    pairings = await client.get("/api/v1/pairings")
+    assert pairings.status_code == 200, pairings.text
+    card = next(card for card in pairings.json()["pairings"] if card["id"] == str(pairing_id))
+    assert card["feedback"]["rating"] == 5
+
+    record = await stored(db_session, record_id)
+    assert (record.rating, record.rated_at is not None) == (5, True)
+    pairing = await stored(db_session, pairing_id)
+    assert (pairing.rating, pairing.rated_at, pairing.never_at) == (None, None, never_at)
+
+
 async def test_rating_a_preview_with_an_unowned_belt_leaves_the_owned_outfit_alone(
     client, db_session, signed_in, wardrobe_items, no_learning
 ):
