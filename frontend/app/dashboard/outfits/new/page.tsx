@@ -193,7 +193,7 @@ export default function StudioEditorPage() {
 
     if (isEditMode && editId) {
       try {
-        // A worn or rated outfit's pieces are frozen, so the save can land on another outfit.
+        // The save lands on another outfit when the new pieces match one or this outfit's pieces are frozen.
         const saved = await patchMutation.mutateAsync({
           id: editId,
           payload: {
