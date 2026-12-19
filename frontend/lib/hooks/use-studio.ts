@@ -100,8 +100,9 @@ export function usePatchOutfit() {
   return useMutation({
     mutationFn: ({ id, payload }: { id: string; payload: PatchOutfitPayload }) =>
       api.patch<Outfit>(`/outfits/${id}`, payload),
-    onSuccess: (_, { id }) => {
+    onSuccess: (saved, { id }) => {
       qc.invalidateQueries({ queryKey: queryKeys.outfit(id) });
+      if (saved.id !== id) qc.invalidateQueries({ queryKey: queryKeys.outfit(saved.id) });
       qc.invalidateQueries({ queryKey: queryKeys.outfits.all });
       qc.invalidateQueries({ queryKey: queryKeys.daySuggestions.all });
       qc.invalidateQueries({ queryKey: queryKeys.outfitWearHistory });

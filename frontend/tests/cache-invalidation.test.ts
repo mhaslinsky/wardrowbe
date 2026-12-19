@@ -210,6 +210,14 @@ describe('mutation cache invalidation', () => {
       },
       [['outfit', 'o1'], ['outfits'], queryKeys.daySuggestions.all, queryKeys.outfitWearHistory, ['pairings']],
     ],
+    [
+      'usePatchOutfit (saved as another outfit)',
+      () => {
+        vi.mocked(api.patch).mockResolvedValueOnce({ id: 'o2' })
+        return invalidatedKeys(usePatchOutfit, { id: 'o1', payload: { items: ['i1', 'i3'] } })
+      },
+      [['outfit', 'o1'], ['outfit', 'o2'], ['outfits'], queryKeys.daySuggestions.all, queryKeys.outfitWearHistory, ['pairings']],
+    ],
     ['useDeleteOutfit', () => invalidatedKeys(useDeleteOutfit, 'o1'), OUTFIT_LISTS],
     [
       'useBulkCancelAnalysis',
