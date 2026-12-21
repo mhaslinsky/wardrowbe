@@ -9,7 +9,7 @@ from sqlalchemy import select
 
 from app.models.item import ClothingItem, ItemStatus
 from app.models.learning import ItemPairScore, StyleInsight, UserLearningProfile
-from app.models.outfit import Outfit, OutfitItem, OutfitSource, OutfitStatus, UserFeedback
+from app.models.outfit import Outfit, OutfitSource, OutfitStatus
 from app.models.user import User
 from app.services.learning_service import (
     LearningService,
@@ -17,6 +17,7 @@ from app.services.learning_service import (
     score_interpretation,
     slot_composition,
 )
+from tests.learning_records import pair_snapshot, seed_items, seed_record
 
 
 @pytest_asyncio.fixture
@@ -44,18 +45,15 @@ async def _profile(db_session, user_id) -> UserLearningProfile:
 class TestProcessFeedbackProfile:
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
-        "status",
-        [
-            pytest.param(OutfitStatus.accepted, id="accepted-suggestion"),
-            pytest.param(OutfitStatus.pending, id="studio-outfit"),
-        ],
+        ("accepted", "acceptance"),
+        [pytest.param(True, 1.0, id="worn"), pytest.param(False, None, id="never-worn")],
     )
     async def test_one_rated_outfit_fills_the_profile_without_a_recompute(
-        self, db_session, test_user_for_learning, status
+        self, db_session, test_user_for_learning, accepted, acceptance
     ):
         user_id = test_user_for_learning.id
         outfit_id = await _seed_outfit(
-            db_session, user_id, ["navy", " \u200b"], status=status, rating=4
+            db_session, user_id, ["navy", " \u200b"], accepted=accepted, rating=4
         )
 
         await LearningService(db_session).process_feedback(outfit_id, user_id)
@@ -63,7 +61,7 @@ class TestProcessFeedbackProfile:
         profile = await _profile(db_session, user_id)
         assert (profile.feedback_count, profile.outfits_rated) == (1, 1)
         assert float(profile.average_overall_rating) == 4.0
-        assert float(profile.overall_acceptance_rate) == 1.0
+        assert profile.overall_acceptance_rate == acceptance
         assert list(profile.learned_color_scores) == ["navy"]
         assert profile.learned_color_scores["navy"] > 0
         assert profile.learned_occasion_patterns["work"]["preferred_colors"] == ["navy"]
@@ -148,7 +146,7 @@ class TestProcessFeedbackProfile:
 
 
 class TestItemPairScores:
-    async def _seed_two_item_outfit(self, db_session, user_id, *, accepted, rating):
+    async def _seed_two_item_outfit(self, db_session, user_id, *, rating):
         items = []
         for color in ("blue", "black"):
             item = ClothingItem(
@@ -162,31 +160,17 @@ class TestItemPairScores:
             db_session.add(item)
             items.append(item)
 
-        outfit = Outfit(
-            id=uuid4(),
-            user_id=user_id,
-            occasion="casual",
-            status=OutfitStatus.accepted if accepted else OutfitStatus.rejected,
-            source=OutfitSource.on_demand,
-            weather_data={"temperature": 20, "condition": "clear"},
+        outfit = await seed_record(
+            db_session, user_id, items, wears=[{"day": 1}], rating=rating, occasion="casual"
         )
-        db_session.add(outfit)
-        await db_session.flush()
-
-        for pos, item in enumerate(items):
-            db_session.add(OutfitItem(outfit_id=outfit.id, item_id=item.id, position=pos))
-        db_session.add(UserFeedback(outfit_id=outfit.id, accepted=accepted, rating=rating))
-        await db_session.commit()
         return outfit.id
 
     @pytest.mark.asyncio
-    async def test_accept_without_rating_creates_pair_and_context(
+    async def test_an_unrated_wear_creates_pair_and_context(
         self, db_session, test_user_for_learning
     ):
         user_id = test_user_for_learning.id
-        outfit_id = await self._seed_two_item_outfit(
-            db_session, user_id, accepted=True, rating=None
-        )
+        outfit_id = await self._seed_two_item_outfit(db_session, user_id, rating=None)
 
         await LearningService(db_session).process_feedback(outfit_id, user_id)
 
@@ -215,16 +199,12 @@ class TestItemPairScores:
         self, db_session, test_user_for_learning, first_rating, second_rating
     ):
         user_id = test_user_for_learning.id
-        outfit_id = await self._seed_two_item_outfit(
-            db_session, user_id, accepted=True, rating=first_rating
-        )
+        outfit_id = await self._seed_two_item_outfit(db_session, user_id, rating=first_rating)
         service = LearningService(db_session)
         await service.process_feedback(outfit_id, user_id)
 
-        feedback = await db_session.scalar(
-            select(UserFeedback).where(UserFeedback.outfit_id == outfit_id)
-        )
-        feedback.rating = second_rating
+        outfit = await db_session.get(Outfit, outfit_id)
+        outfit.rating = second_rating
         await db_session.commit()
         await service.process_feedback(outfit_id, user_id)
 
@@ -271,33 +251,28 @@ class TestItemPairScores:
 
     @pytest.mark.asyncio
     async def test_changing_outfit_items_moves_the_counts_to_the_new_pair(
-        self, client, db_session, test_user, auth_headers
+        self, db_session, test_user_for_learning
     ):
-        shirt, jeans, chinos = await _ready_items(
-            db_session, test_user.id, ("t-shirt", "jeans", "chinos")
-        )
-        created = await client.post(
-            "/api/v1/outfits/studio",
-            json={"items": [shirt, jeans], "occasion": "casual"},
-            headers=auth_headers,
-        )
-        assert created.status_code == 201
+        user_id = test_user_for_learning.id
+        items = await seed_items(db_session, user_id, ("navy", "black", "tan"))
+        outfit = await seed_record(db_session, user_id, [items["navy"], items["black"]], rating=4)
+        service = LearningService(db_session)
+        await service.recompute_learning_profile(user_id)
+        removed = tuple(sorted((items["navy"].id, items["black"].id)))
+        await db_session.refresh(outfit, ["items"])
+        link = next(link for link in outfit.items if link.item_id == items["black"].id)
+        link.item_id = items["tan"].id
+        await db_session.commit()
+        await db_session.refresh(outfit, ["items"])
 
-        patched = await client.patch(
-            f"/api/v1/outfits/{created.json()['id']}",
-            json={"items": [shirt, chinos]},
-            headers=auth_headers,
-        )
+        await service.process_item_diff(outfit, {removed})
 
-        assert patched.status_code == 200
-        [pair] = await _pair_rows(db_session, test_user.id)
-        assert {str(pair.item1_id), str(pair.item2_id)} == {shirt, chinos}
-        assert (pair.times_paired, pair.times_accepted) == (1, 1)
+        assert list(await pair_snapshot(db_session, user_id)) == ["navy+tan"]
 
     @pytest.mark.asyncio
     async def test_full_recompute_heals_drifted_pair_rows(self, db_session, test_user_for_learning):
         user_id = test_user_for_learning.id
-        outfit_id = await self._seed_two_item_outfit(db_session, user_id, accepted=True, rating=4)
+        outfit_id = await self._seed_two_item_outfit(db_session, user_id, rating=4)
         service = LearningService(db_session)
         await service.process_feedback(outfit_id, user_id)
         [pair] = await _pair_rows(db_session, user_id)
@@ -360,26 +335,26 @@ async def _ready_items(db_session, user_id, item_types) -> list[str]:
 
 
 async def _seed_outfit(
-    db_session, user_id, colors, *, occasion="work", day=1, accepted=True, status=None, rating=5
+    db_session, user_id, colors, *, occasion="work", day=1, accepted=True, rating=5
 ):
-    outfit = Outfit(
-        id=uuid4(),
-        user_id=user_id,
-        occasion=occasion,
-        scheduled_for=date(2026, 3, day),
-        status=status or (OutfitStatus.accepted if accepted else OutfitStatus.rejected),
-        source=OutfitSource.on_demand,
-    )
-    db_session.add(outfit)
-    for position, color in enumerate(colors):
+    """An outfit worn on the given day, or only rated when not accepted."""
+    items = []
+    for color in colors:
         item = ClothingItem(
             id=uuid4(), user_id=user_id, type="shirt", image_path="t.jpg", primary_color=color
         )
         db_session.add(item)
-        await db_session.flush()
-        db_session.add(OutfitItem(outfit_id=outfit.id, item_id=item.id, position=position))
-    db_session.add(UserFeedback(outfit_id=outfit.id, accepted=accepted, rating=rating))
-    await db_session.commit()
+        items.append(item)
+    await db_session.flush()
+    outfit = await seed_record(
+        db_session,
+        user_id,
+        items,
+        wears=[{"day": day}] if accepted else (),
+        rating=rating,
+        occasion=occasion,
+        temperature=None,
+    )
     return outfit.id
 
 
@@ -389,7 +364,7 @@ class TestAcceptanceRateOfZero:
         ("accepted", "learning_rate", "analytics_rate"),
         [
             pytest.param(True, 1.0, 100.0, id="all-accepted"),
-            pytest.param(False, 0.0, 0.0, id="all-rejected"),
+            pytest.param(False, None, 0.0, id="all-dismissed"),
         ],
     )
     async def test_is_reported_as_zero_not_missing(
@@ -423,12 +398,29 @@ class TestAcceptanceRateOfZero:
         insights = await client.get("/api/v1/learning", headers=auth_headers)
         analytics = await client.get("/api/v1/analytics", headers=auth_headers)
 
-        assert learning.json()["overall_acceptance_rate"] == pytest.approx(learning_rate)
-        assert insights.json()["profile"]["overall_acceptance_rate"] == pytest.approx(learning_rate)
-        assert insights.json()["preference_suggestions"]["confidence"] == pytest.approx(
-            learning_rate
-        )
+        assert learning.json()["overall_acceptance_rate"] == learning_rate
+        assert insights.json()["profile"]["overall_acceptance_rate"] == learning_rate
+        assert insights.json()["preference_suggestions"]["confidence"] == learning_rate
         assert analytics.json()["wardrobe"]["acceptance_rate"] == pytest.approx(analytics_rate)
+
+
+@pytest.mark.asyncio
+async def test_a_stored_rate_of_zero_is_reported_as_zero_not_missing(
+    client, db_session, test_user_with_preferences, auth_headers
+):
+    db_session.add(
+        UserLearningProfile(
+            user_id=test_user_with_preferences.id,
+            overall_acceptance_rate=0,
+            last_computed_at=datetime.now(UTC),
+        )
+    )
+    await db_session.commit()
+
+    response = await client.get("/api/v1/learning", headers=auth_headers)
+
+    assert response.json()["profile"]["overall_acceptance_rate"] == 0.0
+    assert response.json()["preference_suggestions"]["confidence"] == 0.0
 
 
 class TestLearnedColoursAreCanonical:

@@ -659,6 +659,8 @@ async def test_shelf_feedback_is_not_owned_learning_or_recommendation_input(
         profile = await learning._recompute_profile(test_user.id)
         assert profile.feedback_count == 0
     elif query == "count":
+        outfit.rating = 3
+        await db_session.commit()
         assert await learning._get_feedback_count(test_user.id) == 0
     elif query == "rebuild":
         await learning.rebuild_all_pair_scores(test_user.id)

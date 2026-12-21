@@ -21,17 +21,20 @@ from sqlalchemy import and_, delete, func, or_, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
+from sqlalchemy.sql.elements import ColumnElement
 
 from app.models.considering import owned_item, owned_outfit
-from app.models.item import ClothingItem
+from app.models.item import ClothingItem, ItemHistory
 from app.models.learning import (
     ItemPairScore,
     OutfitPerformance,
     StyleInsight,
     UserLearningProfile,
 )
-from app.models.outfit import Outfit, OutfitItem, OutfitStatus, UserFeedback
+from app.models.outfit import Outfit, OutfitItem, UserFeedback
+from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.models.preference import UserPreference
+from app.services.outfit_rating_service import OutfitRatingService
 from app.utils.clothing import ITEM_ROLE
 from app.utils.garment_vocabulary import canonical_primary_color
 from app.utils.photo_urls import optional_image_url
@@ -63,38 +66,6 @@ def _top_occasion_colors(counts: dict[str, int]) -> list[str]:
     return [color for color, _ in ranked[:3]]
 
 
-# Studio outfits stay pending with feedback.accepted set, so they must match on feedback too.
-_HAS_PROFILE_SIGNAL = or_(
-    Outfit.status.in_([OutfitStatus.accepted, OutfitStatus.rejected]),
-    Outfit.feedback.has(UserFeedback.accepted.is_not(None)),
-)
-
-
-def verdict_of(status: OutfitStatus | None, feedback: UserFeedback | None) -> bool | None:
-    """The user's verdict on an outfit: its status when answered, else the feedback flag."""
-    if status in (OutfitStatus.accepted, OutfitStatus.rejected):
-        return status == OutfitStatus.accepted
-    return feedback.accepted if feedback else None
-
-
-def _outfit_verdict(outfit: Outfit) -> bool | None:
-    return verdict_of(outfit.status, outfit.feedback)
-
-
-def _outfit_accepted(outfit: Outfit) -> bool:
-    return _outfit_verdict(outfit) is True
-
-
-# The thumbs up and down buttons set only the status, so a status counts as a verdict even with
-# no feedback row; queries using this must outer-join the feedback.
-_HAS_PAIR_SIGNAL = or_(
-    Outfit.status.in_([OutfitStatus.accepted, OutfitStatus.rejected]),
-    UserFeedback.accepted.is_not(None),
-    UserFeedback.worn_at.is_not(None),
-    UserFeedback.rating.is_not(None),
-)
-
-
 # Postgres binds at most 32767 parameters per statement; a pair row binds 12, and a pair key 2.
 _PAIR_WRITE_BATCH = 1000
 
@@ -103,13 +74,43 @@ def _item_pairs(item_ids: Iterable[UUID]) -> set[tuple[UUID, UUID]]:
     return {tuple(sorted(pair)) for pair in combinations(set(item_ids), 2)}
 
 
-def _is_positive_pair_signal(verdict: bool | None, feedback: UserFeedback | None) -> bool:
-    if feedback is not None and feedback.worn_at is not None:
-        return True
-    if feedback is not None and feedback.rating is not None:
-        intent = {True: 0.3, False: -0.3}.get(verdict, 0.0)
-        return intent + rating_to_signed(feedback.rating) * 0.3 > 0
-    return verdict is True
+def _has_signal(user_id: UUID) -> ColumnElement[bool]:
+    """Outfits that carry a rating or a wear."""
+    worn = select(OutfitWear.outfit_id).where(OutfitWear.user_id == user_id)
+    return and_(
+        Outfit.user_id == user_id,
+        owned_outfit(),
+        or_(Outfit.rating.is_not(None), Outfit.id.in_(worn)),
+    )
+
+
+@dataclass
+class _Observation:
+    """One wear, or a rated outfit that was never worn."""
+
+    wear: OutfitWear | None
+    items: list[ClothingItem]
+    occasion: str
+    weather: dict | None
+
+    @property
+    def item_ids(self) -> list[UUID]:
+        return [item.id for item in self.items]
+
+
+@dataclass
+class _Record:
+    outfit: Outfit
+    # Wears oldest first, ties broken by id.
+    observations: list[_Observation]
+
+    @property
+    def pairs(self) -> set[tuple[UUID, UUID]]:
+        return _item_pairs(link.item_id for link in self.outfit.items)
+
+    @property
+    def all_pairs(self) -> set[tuple[UUID, UUID]]:
+        return self.pairs.union(*(_item_pairs(seen.item_ids) for seen in self.observations))
 
 
 @dataclass
@@ -123,22 +124,11 @@ class _PairTally:
     occasion_performance: dict[str, dict[str, int]] = field(default_factory=dict)
     weather_performance: dict[str, dict[str, int]] = field(default_factory=dict)
 
-    def add(self, outfit: Outfit, temp_bucket: str | None) -> None:
-        feedback = outfit.feedback
-        verdict = _outfit_verdict(outfit)
-        occasion = outfit.occasion
+    def observe(self, occasion: str, temp_bucket: str | None, *, worn: bool, positive: bool):
         self.times_paired += 1
-        if verdict is True:
+        if worn:
             self.times_accepted += 1
-        elif verdict is False:
-            self.times_rejected += 1
-        if feedback is not None and feedback.rating is not None:
-            self.total_rating_sum += feedback.rating
-            self.rating_count += 1
-        if feedback is not None and feedback.worn_at is not None:
             self.times_worn += 1
-
-        positive = int(_is_positive_pair_signal(verdict, feedback))
         for performance, key in (
             (self.occasion_performance, occasion),
             (self.weather_performance, temp_bucket),
@@ -146,7 +136,11 @@ class _PairTally:
             if key is not None:
                 entry = performance.setdefault(key, {"count": 0, "positive": 0})
                 entry["count"] += 1
-                entry["positive"] += positive
+                entry["positive"] += int(positive)
+
+    def rate(self, rating: int) -> None:
+        self.total_rating_sum += rating
+        self.rating_count += 1
 
 
 def score_interpretation(score: float) -> str:
@@ -225,47 +219,132 @@ class LearningService:
         result = await self.db.execute(
             select(Outfit)
             .where(owned_outfit(), Outfit.id == outfit_id)
-            .options(
-                selectinload(Outfit.feedback),
-                selectinload(Outfit.items).selectinload(OutfitItem.item),
-            )
+            .options(selectinload(Outfit.items))
         )
-        outfit = result.scalar_one_or_none()
+        posted = result.scalar_one_or_none()
 
-        if not outfit:
+        if not posted:
             return
 
-        if outfit.feedback:
-            await self._update_outfit_performance(outfit)
-        await self.rebuild_pair_scores(
-            outfit.user_id, _item_pairs(oi.item_id for oi in outfit.items)
-        )
+        record = await OutfitRatingService(self.db).record_for(posted)
+        outfit_ids = {posted.id, record.id}
+        # A copy whose record is another outfit loses any performance row of its own.
+        for each_id in sorted(outfit_ids):
+            await self.refresh_outfit_performance(posted.user_id, each_id)
+        pairs = _item_pairs(link.item_id for link in posted.items)
+        for loaded in await self._load_records(posted.user_id, Outfit.id.in_(outfit_ids)):
+            pairs |= loaded.all_pairs
+        await self.rebuild_pair_scores(posted.user_id, pairs)
         await self.db.commit()
 
         await self._recompute_profile(user_id)
 
-    async def _update_outfit_performance(self, outfit: Outfit) -> None:
-        """Compute and store outfit performance metrics."""
-        feedback = outfit.feedback
-        if not feedback:
+    async def _load_records(self, user_id: UUID, *where: ColumnElement[bool]) -> list[_Record]:
+        outfits = list(
+            await self.db.scalars(
+                select(Outfit)
+                .where(_has_signal(user_id), *where)
+                .options(selectinload(Outfit.items).selectinload(OutfitItem.item))
+                .order_by(Outfit.id)
+            )
+        )
+        if not outfits:
+            return []
+        in_records = and_(
+            OutfitWear.user_id == user_id,
+            OutfitWear.outfit_id.in_([outfit.id for outfit in outfits]),
+        )
+        wears = list(
+            await self.db.scalars(
+                select(OutfitWear).where(in_records).order_by(OutfitWear.local_date, OutfitWear.id)
+            )
+        )
+        history = await self.db.execute(
+            select(ItemHistory.outfit_wear_id, ItemHistory.item_id, ItemHistory.occasion)
+            .join(OutfitWear, OutfitWear.id == ItemHistory.outfit_wear_id)
+            .where(in_records)
+            .order_by(ItemHistory.created_at, ItemHistory.item_id)
+        )
+        worn_ids: dict[UUID, set[UUID]] = {}
+        worn_occasions: dict[UUID, str] = {}
+        for wear_id, item_id, occasion in history.all():
+            worn_ids.setdefault(wear_id, set()).add(item_id)
+            if occasion:
+                worn_occasions.setdefault(wear_id, occasion)
+        suggestions = {
+            suggestion.id: suggestion
+            for suggestion in await self.db.scalars(
+                select(OutfitSuggestion).where(
+                    OutfitSuggestion.user_id == user_id,
+                    OutfitSuggestion.id.in_(
+                        [wear.suggestion_id for wear in wears if wear.suggestion_id]
+                    ),
+                )
+            )
+        }
+        items = {
+            item.id: item
+            for item in await self.db.scalars(
+                select(ClothingItem).where(
+                    ClothingItem.id.in_(set().union(*worn_ids.values())), owned_item()
+                )
+            )
+        }
+
+        records = []
+        for outfit in outfits:
+            stored = [link.item for link in sorted(outfit.items, key=lambda link: link.position)]
+            position = {item.id: index for index, item in enumerate(stored)}
+            observations = []
+            for wear in (wear for wear in wears if wear.outfit_id == outfit.id):
+                # The linked suggestion gives context only: a swap links another outfit's card.
+                suggestion = suggestions.get(wear.suggestion_id)
+                worn = sorted(
+                    (items[item_id] for item_id in worn_ids.get(wear.id, ()) if item_id in items),
+                    key=lambda item: (position.get(item.id, len(position)), item.id),
+                )
+                observations.append(
+                    _Observation(
+                        wear=wear,
+                        items=worn if wear.id in worn_ids else stored,
+                        occasion=(suggestion and suggestion.occasion)
+                        or worn_occasions.get(wear.id)
+                        or outfit.occasion,
+                        weather=(suggestion and suggestion.weather_data) or outfit.weather_data,
+                    )
+                )
+            if not observations:
+                observations.append(
+                    _Observation(None, stored, outfit.occasion, outfit.weather_data)
+                )
+            records.append(_Record(outfit, observations))
+        return records
+
+    async def refresh_outfit_performance(self, user_id: UUID, outfit_id: UUID) -> None:
+        """Recompute one outfit's metrics, or drop them once it has no wear and no rating."""
+        records = await self._load_records(user_id, Outfit.id == outfit_id)
+        if not records:
+            await self.db.execute(
+                delete(OutfitPerformance).where(
+                    OutfitPerformance.outfit_id == outfit_id,
+                    OutfitPerformance.user_id == user_id,
+                )
+            )
             return
+        outfit, latest = records[0].outfit, records[0].observations[-1]
+        wear = latest.wear
 
         # Compute component scores
-        acceptance_score = None
-        if feedback.accepted is not None:
-            acceptance_score = Decimal("1.0") if feedback.accepted else Decimal("0.0")
+        acceptance_score = Decimal("1.0") if wear else None
 
         rating_score = None
-        if feedback.rating is not None:
-            rating_score = Decimal(str(rating_to_unit(feedback.rating)))
+        if outfit.rating is not None:
+            rating_score = Decimal(str(rating_to_unit(outfit.rating)))
 
         wear_score = None
-        if feedback.worn_at is not None:
-            # Item was worn - good signal
-            wear_score = Decimal("1.0")
-            if feedback.worn_with_modifications:
-                # Modifications suggest not perfect match
-                wear_score = Decimal("0.7")
+        if wear:
+            # Modifications suggest not perfect match
+            wear_score = Decimal("0.7") if wear.worn_with_modifications else Decimal("1.0")
 
         # Compute overall performance score
         scores = []
@@ -283,29 +362,21 @@ class LearningService:
             scores.append(float(wear_score))
             weights.append(self.WEAR_WEIGHT)
 
-        if scores:
-            total_weight = sum(weights)
-            performance_score = (
-                sum(s * w for s, w in zip(scores, weights, strict=False)) / total_weight
-            )
-        else:
-            performance_score = 0.5  # Neutral score if no data
+        total_weight = sum(weights)
+        performance_score = sum(s * w for s, w in zip(scores, weights, strict=False)) / total_weight
 
         # Extract context
         weather_temp = None
         weather_condition = None
-        if outfit.weather_data:
-            weather_temp = int(outfit.weather_data.get("temperature", 0))
-            weather_condition = outfit.weather_data.get("condition")
+        if latest.weather:
+            weather_temp = int(latest.weather.get("temperature") or 0)
+            weather_condition = latest.weather.get("condition")
 
         # Build item composition
-        item_composition = slot_composition(oi.item.type for oi in outfit.items)
-        color_composition = {"primary_colors": []}
-
-        for outfit_item in outfit.items:
-            item = outfit_item.item
-            if item.primary_color:
-                color_composition["primary_colors"].append(item.primary_color)
+        item_composition = slot_composition(item.type for item in latest.items)
+        color_composition = {
+            "primary_colors": [item.primary_color for item in latest.items if item.primary_color]
+        }
 
         # Upsert outfit performance
         stmt = insert(OutfitPerformance).values(
@@ -315,26 +386,34 @@ class LearningService:
             acceptance_score=acceptance_score,
             rating_score=rating_score,
             wear_score=wear_score,
-            occasion=outfit.occasion,
+            occasion=latest.occasion,
             weather_temp=weather_temp,
             weather_condition=weather_condition,
             item_composition=item_composition,
             color_composition=color_composition,
-            was_modified=feedback.worn_with_modifications,
-            modification_notes=feedback.modification_notes,
+            was_modified=bool(wear and wear.worn_with_modifications),
+            modification_notes=wear.modification_notes if wear else None,
             computed_at=datetime.now(UTC),
         )
 
         stmt = stmt.on_conflict_do_update(
             index_elements=["outfit_id"],
             set_={
-                "performance_score": stmt.excluded.performance_score,
-                "acceptance_score": stmt.excluded.acceptance_score,
-                "rating_score": stmt.excluded.rating_score,
-                "wear_score": stmt.excluded.wear_score,
-                "was_modified": stmt.excluded.was_modified,
-                "modification_notes": stmt.excluded.modification_notes,
-                "computed_at": stmt.excluded.computed_at,
+                column: stmt.excluded[column]
+                for column in (
+                    "performance_score",
+                    "acceptance_score",
+                    "rating_score",
+                    "wear_score",
+                    "occasion",
+                    "weather_temp",
+                    "weather_condition",
+                    "item_composition",
+                    "color_composition",
+                    "was_modified",
+                    "modification_notes",
+                    "computed_at",
+                )
             },
         )
 
@@ -346,25 +425,37 @@ class LearningService:
             return
         item_ids = {item_id for pair in tallies for item_id in pair}
 
-        result = await self.db.execute(
-            select(Outfit)
-            .outerjoin(Outfit.feedback)
-            .where(
-                Outfit.user_id == user_id,
-                owned_outfit(),
-                _HAS_PAIR_SIGNAL,
-                Outfit.items.any(OutfitItem.item_id.in_(item_ids)),
-            )
-            .options(selectinload(Outfit.feedback), selectinload(Outfit.items))
+        worn_with = (
+            select(OutfitWear.outfit_id)
+            .join(ItemHistory, ItemHistory.outfit_wear_id == OutfitWear.id)
+            .where(OutfitWear.user_id == user_id, ItemHistory.item_id.in_(item_ids))
         )
-        for outfit in result.scalars().all():
-            outfit_item_ids = {oi.item_id for oi in outfit.items}
-            temp = (outfit.weather_data or {}).get("temperature")
-            bucket = self._get_temp_bucket(temp) if temp is not None else None
-            for pair in _item_pairs(outfit_item_ids) & tallies.keys():
-                tallies[pair].add(outfit, bucket)
+        records = await self._load_records(
+            user_id,
+            or_(
+                Outfit.items.any(OutfitItem.item_id.in_(item_ids)),
+                Outfit.id.in_(worn_with),
+            ),
+        )
+        for record in records:
+            rating = record.outfit.rating
+            liked = rating is not None and rating_to_signed(rating) > 0
+            for seen in record.observations:
+                temp = (seen.weather or {}).get("temperature")
+                bucket = self._get_temp_bucket(temp) if temp is not None else None
+                worn = seen.wear is not None
+                for pair in _item_pairs(seen.item_ids) & tallies.keys():
+                    tallies[pair].observe(seen.occasion, bucket, worn=worn, positive=worn or liked)
+            # The rating counts once however many wears there are.
+            if rating is not None:
+                for pair in record.pairs & tallies.keys():
+                    tallies[pair].rate(rating)
 
-        empty = [pair for pair, tally in tallies.items() if tally.times_paired == 0]
+        empty = [
+            pair
+            for pair, tally in tallies.items()
+            if not (tally.times_paired or tally.rating_count)
+        ]
         for start in range(0, len(empty), _PAIR_WRITE_BATCH):
             await self.db.execute(
                 delete(ItemPairScore).where(
@@ -394,7 +485,7 @@ class LearningService:
             }
             # Sorted so that concurrent upserts lock shared rows in the same order.
             for (item1_id, item2_id), tally in sorted(tallies.items(), key=lambda kv: kv[0])
-            if tally.times_paired > 0
+            if tally.times_paired or tally.rating_count
         ]
         for start in range(0, len(rows), _PAIR_WRITE_BATCH):
             stmt = insert(ItemPairScore).values(rows[start : start + _PAIR_WRITE_BATCH])
@@ -418,14 +509,8 @@ class LearningService:
         )
         pairs = {tuple(row) for row in stored.all()}
 
-        result = await self.db.execute(
-            select(Outfit)
-            .outerjoin(Outfit.feedback)
-            .where(owned_outfit(), Outfit.user_id == user_id, _HAS_PAIR_SIGNAL)
-            .options(selectinload(Outfit.items))
-        )
-        for outfit in result.scalars().all():
-            pairs.update(_item_pairs(oi.item_id for oi in outfit.items))
+        for record in await self._load_records(user_id):
+            pairs.update(record.all_pairs)
 
         await self.rebuild_pair_scores(user_id, pairs)
 
@@ -470,12 +555,8 @@ class LearningService:
         return Decimal(str(round(score, 4)))
 
     async def _get_feedback_count(self, user_id: UUID) -> int:
-        """Get total feedback count for a user."""
-        result = await self.db.execute(
-            select(func.count(UserFeedback.id))
-            .join(Outfit)
-            .where(owned_outfit(), Outfit.user_id == user_id)
-        )
+        """Count the outfits that carry a rating or a wear."""
+        result = await self.db.execute(select(func.count(Outfit.id)).where(_has_signal(user_id)))
         return result.scalar() or 0
 
     async def recompute_learning_profile(self, user_id: UUID) -> UserLearningProfile:
@@ -494,15 +575,7 @@ class LearningService:
         return await self._recompute_profile(user_id)
 
     async def _recompute_profile(self, user_id: UUID) -> UserLearningProfile:
-        result = await self.db.execute(
-            select(Outfit)
-            .where(owned_outfit(), Outfit.user_id == user_id, _HAS_PROFILE_SIGNAL)
-            .options(
-                selectinload(Outfit.feedback),
-                selectinload(Outfit.items).selectinload(OutfitItem.item),
-            )
-        )
-        outfits = list(result.scalars().all())
+        records = await self._load_records(user_id)
 
         # Initialize accumulators
         color_scores: dict[str, list[float]] = {}
@@ -510,23 +583,13 @@ class LearningService:
         occasion_patterns: dict[str, dict] = {}
         weather_prefs: dict[str, dict] = {}
 
-        total_accepted = 0
-        total_rejected = 0
-        rating_sum = 0
-        rating_count = 0
-        comfort_sum = 0
-        comfort_count = 0
-        style_sum = 0
-        style_count = 0
-
-        for outfit in outfits:
-            # Determine signal from this outfit
-            signal = self._get_outfit_signal(outfit)
+        # One observation per wear, plus one for each rated outfit that was never worn.
+        observations = [(record, seen) for record in records for seen in record.observations]
+        for record, seen in observations:
+            signal = self._get_observation_signal(record.outfit.rating, seen.wear)
 
             # Extract features
-            for oi in outfit.items:
-                item = oi.item
-
+            for item in seen.items:
                 # Color signals
                 color = canonical_primary_color(item.primary_color or "")
                 if color:
@@ -539,7 +602,7 @@ class LearningService:
                     style_scores[style].append(signal)
 
             # Occasion patterns
-            occasion = outfit.occasion
+            occasion = seen.occasion
             if occasion not in occasion_patterns:
                 occasion_patterns[occasion] = {
                     "colors": {},
@@ -552,8 +615,8 @@ class LearningService:
                 occasion_patterns[occasion]["positive"] += 1
 
             # Track colors per occasion
-            for oi in outfit.items:
-                color = canonical_primary_color(oi.item.primary_color or "")
+            for item in seen.items:
+                color = canonical_primary_color(item.primary_color or "")
                 if color:
                     if color not in occasion_patterns[occasion]["colors"]:
                         occasion_patterns[occasion]["colors"][color] = 0
@@ -561,8 +624,8 @@ class LearningService:
                         occasion_patterns[occasion]["colors"][color] += 1
 
             # Weather preferences
-            if outfit.weather_data:
-                temp = outfit.weather_data.get("temperature")
+            if seen.weather:
+                temp = seen.weather.get("temperature")
                 if temp is not None:
                     bucket = self._get_temp_bucket(temp)
                     if bucket not in weather_prefs:
@@ -570,23 +633,7 @@ class LearningService:
                     weather_prefs[bucket]["count"] += 1
                     if signal > 0:
                         weather_prefs[bucket]["positive"] += 1
-                    weather_prefs[bucket]["layers"].append(len(outfit.items))
-
-            if _outfit_accepted(outfit):
-                total_accepted += 1
-            else:
-                total_rejected += 1
-
-            if outfit.feedback:
-                if outfit.feedback.rating is not None:
-                    rating_sum += outfit.feedback.rating
-                    rating_count += 1
-                if outfit.feedback.comfort_rating is not None:
-                    comfort_sum += outfit.feedback.comfort_rating
-                    comfort_count += 1
-                if outfit.feedback.style_rating is not None:
-                    style_sum += outfit.feedback.style_rating
-                    style_count += 1
+                    weather_prefs[bucket]["layers"].append(len(seen.items))
 
         # Compute final scores
         # Lower threshold (1) to show data early; quality improves with more feedback
@@ -621,17 +668,21 @@ class LearningService:
                 }
 
         # Compute rates
-        total_responded = total_accepted + total_rejected
-        acceptance_rate = total_accepted / total_responded if total_responded > 0 else None
-        avg_rating = rating_sum / rating_count if rating_count > 0 else None
-        avg_comfort = comfort_sum / comfort_count if comfort_count > 0 else None
-        avg_style = style_sum / style_count if style_count > 0 else None
+        ratings = [record.outfit.rating for record in records if record.outfit.rating is not None]
+        wears = [seen.wear for _, seen in observations if seen.wear]
+        comforts = [wear.comfort_rating for wear in wears if wear.comfort_rating is not None]
+        styles = [wear.style_rating for wear in wears if wear.style_rating is not None]
+        # A wear is the only verdict until dismissals are read (WAR-23), so any wear gives 1.0.
+        acceptance_rate = 1.0 if wears else None
+        avg_rating = sum(ratings) / len(ratings) if ratings else None
+        avg_comfort = sum(comforts) / len(comforts) if comforts else None
+        avg_style = sum(styles) / len(styles) if styles else None
 
         # Update or create profile
         profile = await self._get_or_create_profile(user_id)
 
         # An empty history must replace preferences learned from outfits that no longer qualify.
-        if not outfits:
+        if not records:
             profile.learned_temporal_patterns = {}
         profile.learned_color_scores = learned_color_scores
         profile.learned_style_scores = learned_style_scores
@@ -649,8 +700,8 @@ class LearningService:
         profile.average_style_rating = (
             Decimal(str(round(avg_style, 2))) if avg_style is not None else None
         )
-        profile.feedback_count = len(outfits)
-        profile.outfits_rated = rating_count
+        profile.feedback_count = len(records)
+        profile.outfits_rated = len(ratings)
         profile.last_computed_at = datetime.now(UTC)
 
         await self.db.commit()
@@ -660,30 +711,20 @@ class LearningService:
 
         return profile
 
-    def _get_outfit_signal(self, outfit: Outfit) -> float:
-        """Get a normalized signal (-1 to 1) from outfit feedback."""
+    def _get_observation_signal(self, rating: int | None, wear: OutfitWear | None) -> float:
+        """A signal from -1 to 1; a wear carries both the acceptance and the worn weight."""
         signal = 0.0
 
-        if outfit.status == OutfitStatus.accepted:
+        if wear:
             signal += 0.3
-        elif outfit.status == OutfitStatus.rejected:
-            signal -= 0.5
 
-        if outfit.feedback:
-            if outfit.feedback.rating is not None:
-                signal += rating_to_signed(outfit.feedback.rating) * 0.4
+        if rating is not None:
+            signal += rating_to_signed(rating) * 0.4
 
-            if outfit.feedback.worn_at is not None:
-                signal += 0.3
-                if outfit.feedback.worn_with_modifications:
-                    signal -= 0.1
-
-            # Strong negative signal if user explicitly said they didn't wear it
-            if outfit.feedback.actually_worn is False:
-                signal -= 0.4
-                # Even stronger negative if they told us what they wore instead
-                if outfit.feedback.wore_instead_items:
-                    signal -= 0.2
+        if wear:
+            signal += 0.3
+            if wear.worn_with_modifications:
+                signal -= 0.1
 
         return max(-1.0, min(1.0, signal))
 

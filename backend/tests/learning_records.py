@@ -55,7 +55,9 @@ async def seed_record(
         occasion=occasion,
         status=OutfitStatus.accepted if wears else OutfitStatus.pending,
         source=OutfitSource.on_demand,
-        weather_data={"temperature": temperature, "condition": "clear"},
+        weather_data=None
+        if temperature is None
+        else {"temperature": temperature, "condition": "clear"},
         rating=rating,
         rated_at=datetime.now(UTC) if rating is not None else None,
     )
