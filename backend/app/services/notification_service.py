@@ -4,7 +4,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import and_, func, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import set_committed_value
 
@@ -284,7 +284,10 @@ class NotificationService:
             select(OutfitWear)
             .where(
                 OutfitWear.user_id == user.id,
-                OutfitWear.suggestion_id == notification.suggestion_id,
+                or_(
+                    OutfitWear.suggestion_id == notification.suggestion_id,
+                    OutfitWear.swapped_suggestion_id == notification.suggestion_id,
+                ),
             )
             .order_by(OutfitWear.local_date.desc(), OutfitWear.created_at.desc())
             .limit(1)
