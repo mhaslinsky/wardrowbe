@@ -12,8 +12,8 @@ from sqlalchemy.orm import selectinload
 
 from app.models.family import Family, FamilyInvite, FamilyRole
 from app.models.item import ItemHistory
-from app.models.outfit import FamilyOutfitRating, Outfit, OutfitSource
-from app.models.outfit_record import OutfitPhoto, OutfitSuggestion, OutfitWear
+from app.models.outfit import FamilyOutfitRating, Outfit
+from app.models.outfit_record import OutfitPhoto, OutfitWear
 from app.models.user import User
 from app.schemas.family import (
     FamilyCreate,
@@ -296,6 +296,8 @@ class FamilyService:
                     outfit_id=outfit.id,
                     local_date=wear.local_date,
                     name=outfit.name,
+                    # Deleting an item cascades its history rows, so a wear can have none left.
+                    # The outfit fallback ends at task 4.15 of one-outfit-and-upstream-sync.
                     occasion=occasions.get(wear.id) or outfit.occasion,
                     items=worn_items[wear.id],
                     photos=photos[wear.id],
@@ -309,85 +311,18 @@ class FamilyService:
             )
         return entries, total or 0
 
-    # A wear logged elsewhere (Studio) still links a matching open suggestion, so the suggestion's
-    # occasion wins only when the worn copy shares the suggestion outfit's lineage root.
-    async def _wear_occasions(self, wears: list[OutfitWear]) -> dict[UUID, str | None]:
-        worn_copies: dict[UUID, tuple[UUID | None, str | None]] = {}
-        for wear_id, copy_id, occasion in await self.db.execute(
-            select(ItemHistory.outfit_wear_id, ItemHistory.outfit_id, ItemHistory.occasion).where(
-                ItemHistory.outfit_wear_id.in_([wear.id for wear in wears])
+    async def _wear_occasions(self, wears: list[OutfitWear]) -> dict[UUID, str]:
+        occasions: dict[UUID, str] = {}
+        for wear_id, occasion in await self.db.execute(
+            select(ItemHistory.outfit_wear_id, ItemHistory.occasion)
+            .where(
+                ItemHistory.outfit_wear_id.in_([wear.id for wear in wears]),
+                ItemHistory.occasion.is_not(None),
             )
+            .order_by(ItemHistory.created_at.desc(), ItemHistory.id.desc())
         ):
-            if worn_copies.get(wear_id, (None, None))[1] is None:
-                worn_copies[wear_id] = (copy_id, occasion)
-        suggestions = {
-            suggestion_id: (outfit_id, occasion)
-            for suggestion_id, outfit_id, occasion in await self.db.execute(
-                select(
-                    OutfitSuggestion.id, OutfitSuggestion.outfit_id, OutfitSuggestion.occasion
-                ).where(
-                    OutfitSuggestion.id.in_(
-                        {wear.suggestion_id for wear in wears if wear.suggestion_id}
-                    )
-                )
-            )
-        }
-        roots = await self._lineage_roots(
-            {copy_id for copy_id, _ in worn_copies.values() if copy_id}
-            | {outfit_id for outfit_id, _ in suggestions.values() if outfit_id}
-        )
-        occasions: dict[UUID, str | None] = {}
-        for wear in wears:
-            copy_id, own_occasion = worn_copies.get(wear.id, (None, None))
-            suggestion_outfit_id, suggestion_occasion = suggestions.get(
-                wear.suggestion_id, (None, None)
-            )
-            from_suggestion = copy_id is None or (
-                suggestion_outfit_id is not None
-                and roots.get(copy_id) == roots.get(suggestion_outfit_id)
-            )
-            occasions[wear.id] = (
-                suggestion_occasion or own_occasion
-                if from_suggestion
-                else own_occasion or suggestion_occasion
-            )
+            occasions.setdefault(wear_id, occasion)
         return occasions
-
-    async def _lineage_roots(self, outfit_ids: set[UUID]) -> dict[UUID, UUID]:
-        """Each outfit's lineage root, walked the way WearService._root walks it."""
-        roots: dict[UUID, UUID] = {}
-        walking = {outfit_id: outfit_id for outfit_id in outfit_ids}
-        for _ in range(64):
-            if not walking:
-                break
-            rows = {
-                row.id: row
-                for row in await self.db.execute(
-                    select(
-                        Outfit.id,
-                        Outfit.cloned_from_outfit_id,
-                        Outfit.replaces_outfit_id,
-                        Outfit.source,
-                        Outfit.scheduled_for,
-                    ).where(Outfit.id.in_(set(walking.values())))
-                )
-            }
-            next_walking = {}
-            for start, current in walking.items():
-                row = rows.get(current)
-                parent = row and (row.cloned_from_outfit_id or row.replaces_outfit_id)
-                template = (
-                    row is not None
-                    and row.source == OutfitSource.manual
-                    and row.scheduled_for is None
-                )
-                if parent is None or template:
-                    roots[start] = current
-                else:
-                    next_walking[start] = parent
-            walking = next_walking
-        roots.update(walking)
-        return roots
 
     async def outfit_ratings(
         self, outfit_ids: list[UUID]

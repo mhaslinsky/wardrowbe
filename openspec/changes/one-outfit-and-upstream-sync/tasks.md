@@ -118,6 +118,7 @@ The migration is one script run in one transaction; tasks 4.1 to 4.6 are its ste
   Design Decision 9, step 1. Item-less outfits are their own group. Writes identity_key for every surviving and ungrouped outfit, so 4.7 can make it NOT NULL.
 - [ ] 4.2 Migration step 2a: move suggestions (with status mapping), wears (with same-day collapse) and photos
   Design Decision 9, step 2a and its field rules.
+  In step 2a, before step 3 and before task 4.4 repoints item_history.outfit_id, fill each migrated wear's null item_history.occasion from its own worn copy's outfits.occasion. Same-day collapse keeps the newest non-null value, ordered `created_at DESC, id DESC`.
 - [ ] 4.3 Migration step 2b: move rating, display fields, notes, never, saved and family ratings
   Design Decision 9, step 2b and its field rules. Sets rated_at from the winning feedback row's created_at and never_at from the newest rejection's responded_at (else its updated_at).
 - [ ] 4.4 Migration step 3: re-point notifications, selfie confirms, preview feedback, previews, item history, outfit performances and trip days, and redirect old outfit IDs
@@ -196,7 +197,7 @@ The migration is one script run in one transaction; tasks 4.1 to 4.6 are its ste
     {"task": "3.29", "ticket": "WAR-15", "noPr": null, "dependsOn": ["3.10", "3.12", "3.9"], "complexity": "standard", "gate": "mutation"},
     {"task": "3.30", "ticket": "WAR-14", "noPr": null, "dependsOn": ["3.12", "3.13"], "complexity": "standard", "gate": "mutation"},
     {"task": "3.31", "ticket": "WAR-217", "noPr": null, "dependsOn": ["3.4", "3.8", "3.19", "3.20", "3.23", "3.27", "3.29"], "complexity": "standard", "gate": "mutation"},
-    {"task": "3.32", "ticket": "WAR-220", "noPr": null, "dependsOn": ["3.6", "3.7", "3.8", "3.15", "3.21", "3.22", "3.26", "3.28"], "complexity": "judgment", "gate": "mutation"},
+    {"task": "3.32", "ticket": "WAR-220", "noPr": null, "dependsOn": ["3.6", "3.7", "3.8", "3.15", "3.21", "3.22", "3.26", "3.28", "3.45"], "complexity": "judgment", "gate": "mutation"},
     {"task": "3.33", "ticket": "WAR-221", "noPr": null, "dependsOn": ["3.7", "3.9"], "complexity": "judgment", "gate": "mutation"},
     {"task": "3.34", "ticket": "WAR-222", "noPr": null, "dependsOn": ["3.6", "3.10"], "complexity": "standard", "gate": "mutation"},
     {"task": "3.35", "ticket": "WAR-223", "noPr": null, "dependsOn": ["3.34"], "complexity": "standard", "gate": "mutation"},

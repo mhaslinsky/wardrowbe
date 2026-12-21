@@ -1,14 +1,16 @@
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select, update
 
 from app.main import app
 from app.models.family import Family
-from app.models.outfit import FamilyOutfitRating, Outfit
+from app.models.item import ItemHistory
+from app.models.outfit import FamilyOutfitRating, Outfit, OutfitSource
 from app.models.outfit_record import OutfitPhoto, OutfitSuggestion, OutfitWear
 from app.models.user import User
+from app.services.item_service import ItemService
 from app.services.studio_service import StudioService
 from app.services.suggestion_service import SuggestionService
 from app.services.wear_service import WearService
@@ -398,3 +400,248 @@ async def test_removing_a_family_rating_that_does_not_exist_returns_404(
     response = await client.delete(f"/api/v1/families/outfits/{outfit_id}/rating")
 
     assert response.status_code == 404
+
+
+async def outfit_occasion(db, outfit_id: UUID, occasion: str) -> None:
+    outfit = await db.get(Outfit, outfit_id)
+    outfit.occasion = occasion
+    await db.commit()
+
+
+async def wear_route(client, db, user, suggestion_id: UUID, item_ids: list[UUID]) -> UUID:
+    app.dependency_overrides[get_current_user] = lambda: user
+    response = await client.post(
+        f"/api/v1/suggestions/{suggestion_id}/wear",
+        json={"item_ids": [str(item_id) for item_id in item_ids]},
+    )
+    assert response.status_code == 200, response.text
+    return UUID(response.json()["wear_id"])
+
+
+async def history_occasions(db, wear_id: UUID) -> list[str | None]:
+    return list(
+        await db.scalars(select(ItemHistory.occasion).where(ItemHistory.outfit_wear_id == wear_id))
+    )
+
+
+async def test_a_swap_onto_another_suggestion_keeps_the_started_from_occasion(
+    client, db_session, studio_user, wardrobe_items
+):
+    first_pieces = [item.id for item in wardrobe_items[:2]]
+    second_pieces = [item.id for item in wardrobe_items[2:4]]
+    started = await open_suggestion(db_session, studio_user, first_pieces, "work")
+    destination = await open_suggestion(db_session, studio_user, second_pieces, "date")
+    started_id, destination_id = started.id, destination.id
+    await outfit_occasion(db_session, started.outfit_id, "sporty")
+    await outfit_occasion(db_session, destination.outfit_id, "formal")
+
+    wear_id = await wear_route(client, db_session, studio_user, started_id, second_pieces)
+
+    wear = await db_session.get(OutfitWear, wear_id)
+    assert (wear.suggestion_id, wear.swapped_suggestion_id) == (destination_id, started_id)
+    assert await feed_occasions(client, db_session, studio_user) == ["work"]
+    assert await history_occasions(db_session, wear_id) == ["work", "work"]
+    app.dependency_overrides[get_current_user] = lambda: studio_user
+    timeline = await client.get(f"/api/v1/items/{second_pieces[0]}/history")
+    [entry] = timeline.json()
+    # The timeline shows what was logged; its nested outfit still reads outfits.occasion.
+    assert (entry["occasion"], entry["outfit"]["occasion"]) == ("work", "formal")
+    stats = await client.get(f"/api/v1/items/{second_pieces[0]}/wear-stats")
+    assert stats.json()["most_common_occasion"] == "work"
+
+
+async def outfit_route(client, user, outfit_id: UUID, day, item_ids: list[UUID]) -> UUID:
+    app.dependency_overrides[get_current_user] = lambda: user
+    response = await client.post(
+        f"/api/v1/outfits/{outfit_id}/wore",
+        json={"date": str(day), "item_ids": [str(item_id) for item_id in item_ids]},
+    )
+    assert response.status_code == 200, response.text
+    return UUID(response.json()["id"])
+
+
+async def only_wear(db, user) -> OutfitWear:
+    return await db.scalar(
+        select(OutfitWear)
+        .where(OutfitWear.user_id == user.id)
+        .execution_options(populate_existing=True)
+    )
+
+
+@pytest.mark.parametrize("status", ["open", "skipped"])
+async def test_a_pinned_counting_swap_keeps_the_suggestions_occasion(
+    client, db_session, studio_user, wardrobe_items, status
+):
+    ids = [item.id for item in wardrobe_items]
+    started = await open_suggestion(db_session, studio_user, ids[:2], "work")
+    if status == "skipped":
+        started.status = status
+    started_id = started.id
+    await outfit_occasion(db_session, started.outfit_id, "sporty")
+
+    await wear_route(client, db_session, studio_user, started_id, ids[2:4])
+
+    assert await feed_occasions(client, db_session, studio_user) == ["work"]
+
+
+async def test_an_unpinned_counting_swap_keeps_the_suggestions_occasion(
+    client, db_session, studio_user, wardrobe_items
+):
+    ids = [item.id for item in wardrobe_items]
+    started = await open_suggestion(db_session, studio_user, ids[:2], "work")
+    started_id, outfit_id = started.id, started.outfit_id
+    await outfit_occasion(db_session, outfit_id, "sporty")
+
+    await outfit_route(client, studio_user, outfit_id, get_user_today(studio_user), ids[2:4])
+
+    assert (await only_wear(db_session, studio_user)).suggestion_id == started_id
+    assert await feed_occasions(client, db_session, studio_user) == ["work"]
+
+
+async def test_an_unpinned_swap_from_an_unrelated_outfit_keeps_its_own_occasion(
+    client, db_session, studio_user, wardrobe_items
+):
+    today = get_user_today(studio_user)
+    ids = [item.id for item in wardrobe_items]
+    suggestion = await open_suggestion(db_session, studio_user, ids[:2], "work")
+    suggestion_id = suggestion.id
+    unrelated = await source(db_session, studio_user, ids[:2], day=today)
+    unrelated_id = unrelated.id
+    assert unrelated_id != suggestion.outfit_id
+    await outfit_occasion(db_session, unrelated_id, "sporty")
+
+    await outfit_route(client, studio_user, unrelated_id, today, ids[2:4])
+
+    assert (await only_wear(db_session, studio_user)).suggestion_id == suggestion_id
+    assert await feed_occasions(client, db_session, studio_user) == ["sporty"]
+
+
+async def test_an_unpinned_wear_of_a_suggestions_outfit_shows_the_suggestions_occasion(
+    client, db_session, studio_user, wardrobe_items
+):
+    pieces = [item.id for item in wardrobe_items[:2]]
+    suggestion = await open_suggestion(db_session, studio_user, pieces, "work")
+    outfit_id = suggestion.outfit_id
+    await outfit_occasion(db_session, outfit_id, "sporty")
+
+    await outfit_route(client, studio_user, outfit_id, get_user_today(studio_user), pieces)
+
+    assert await feed_occasions(client, db_session, studio_user) == ["work"]
+
+
+async def test_a_lookbook_wear_of_a_suggestions_outfit_keeps_its_own_occasion(
+    client, db_session, studio_user, wardrobe_items
+):
+    pieces = [item.id for item in wardrobe_items[:2]]
+    suggestion = await open_suggestion(db_session, studio_user, pieces, "work")
+    suggestion_id, outfit_id = suggestion.id, suggestion.outfit_id
+    template = await db_session.get(Outfit, outfit_id)
+    template.source, template.scheduled_for = OutfitSource.manual, None
+    template.occasion = "sporty"
+    await db_session.commit()
+
+    await StudioService(db_session).wear_today(studio_user, outfit_id, None)
+    await db_session.commit()
+
+    assert (await only_wear(db_session, studio_user)).suggestion_id == suggestion_id
+    assert await feed_occasions(client, db_session, studio_user) == ["sporty"]
+
+
+@pytest.mark.parametrize("swapped", [False, True])
+async def test_a_suggestion_without_an_occasion_falls_through_to_the_wears_own(
+    client, db_session, studio_user, wardrobe_items, swapped
+):
+    ids = [item.id for item in wardrobe_items]
+    started = await open_suggestion(db_session, studio_user, ids[:2], "work")
+    if swapped:
+        await open_suggestion(db_session, studio_user, ids[2:4], "date")
+    started.occasion = None
+    started_id = started.id
+    await outfit_occasion(db_session, started.outfit_id, "sporty")
+
+    await wear_route(client, db_session, studio_user, started_id, ids[2:4] if swapped else ids[:2])
+
+    assert await feed_occasions(client, db_session, studio_user) == ["sporty"]
+
+
+async def test_deleting_the_source_template_after_a_swap_keeps_the_logged_occasion(
+    client, db_session, studio_user, wardrobe_items
+):
+    ids = [item.id for item in wardrobe_items]
+    started = await open_suggestion(db_session, studio_user, ids[:2], "work")
+    started_id, template_id = started.id, started.outfit_id
+    template = await db_session.get(Outfit, template_id)
+    template.source, template.scheduled_for = OutfitSource.manual, None
+    template.occasion = "sporty"
+    await db_session.commit()
+    wear_id = await wear_route(client, db_session, studio_user, started_id, ids[2:4])
+    wear = await db_session.get(OutfitWear, wear_id)
+    assert wear.outfit_id != template_id
+
+    deleted = await client.delete(f"/api/v1/outfits/{template_id}")
+
+    assert deleted.status_code == 204, deleted.text
+    assert await feed_occasions(client, db_session, studio_user) == ["work"]
+
+
+async def test_a_wear_with_no_worn_copy_shows_the_history_rows_occasion(
+    client, db_session, studio_user, wardrobe_items
+):
+    pieces = [item.id for item in wardrobe_items[:2]]
+    suggestion = await open_suggestion(db_session, studio_user, pieces, "work")
+    wear = OutfitWear(
+        outfit_id=suggestion.outfit_id,
+        user_id=studio_user.id,
+        local_date=get_user_today(studio_user),
+        suggestion_id=suggestion.id,
+    )
+    db_session.add(wear)
+    await db_session.flush()
+    await ItemService(db_session).record_wears(
+        studio_user.id,
+        pieces,
+        wear.local_date,
+        occasion="date",
+        outfit_id=wear.outfit_id,
+        outfit_wear_id=wear.id,
+    )
+    await outfit_occasion(db_session, wear.outfit_id, "sporty")
+
+    assert await feed_occasions(client, db_session, studio_user) == ["date"]
+
+
+async def test_a_wear_with_no_history_rows_shows_the_outfits_occasion(
+    client, db_session, studio_user, wardrobe_items
+):
+    pieces = [item.id for item in wardrobe_items[:2]]
+    wear = await logged_wear(db_session, studio_user, pieces, get_user_today(studio_user), "work")
+    await db_session.execute(delete(ItemHistory).where(ItemHistory.outfit_wear_id == wear.id))
+    await outfit_occasion(db_session, wear.outfit_id, "sporty")
+
+    assert await feed_occasions(client, db_session, studio_user) == ["sporty"]
+
+
+async def test_the_feed_reads_the_newest_non_null_occasion_and_breaks_ties_by_id(
+    client, db_session, studio_user, wardrobe_items
+):
+    pieces = [item.id for item in wardrobe_items[:4]]
+    wear = await logged_wear(db_session, studio_user, pieces, get_user_today(studio_user))
+    rows = list(
+        await db_session.scalars(
+            select(ItemHistory.id).where(ItemHistory.outfit_wear_id == wear.id)
+        )
+    )
+    older = datetime(2026, 1, 1, tzinfo=UTC)
+    tied = older + timedelta(hours=1)
+    # Ids ascend in this order, so the oldest row has the highest id of the non-null ones.
+    values = [("work", tied), ("date", tied), ("formal", older), (None, tied + timedelta(hours=1))]
+    new_ids = sorted(uuid4() for _ in rows)
+    for row_id, new_id, (occasion, created_at) in zip(rows, new_ids, values, strict=True):
+        await db_session.execute(
+            update(ItemHistory)
+            .where(ItemHistory.id == row_id)
+            .values(id=new_id, occasion=occasion, created_at=created_at)
+        )
+    await db_session.commit()
+
+    assert await feed_occasions(client, db_session, studio_user) == ["date"]
