@@ -75,8 +75,21 @@ async def test_notification_undo_without_linked_wear_returns_not_worn(
     today = get_user_today(test_user)
     outfit = await source(db_session, test_user, items[:2], day=today)
     unworn = suggestion(outfit, today, items[:2])
-    db_session.add(unworn)
+    swapped = suggestion(outfit, today, items[:2])
+    worn = suggestion(outfit, today, items[:2])
+    swapped.status, worn.status = "swapped", "worn"
+    db_session.add_all([unworn, swapped, worn])
     await db_session.flush()
+    other_wear = OutfitWear(
+        outfit_id=outfit.id,
+        user_id=test_user.id,
+        local_date=today,
+        suggestion_id=worn.id,
+        swapped_suggestion_id=swapped.id,
+    )
+    db_session.add(other_wear)
+    await db_session.flush()
+    other_wear_id = other_wear.id
     notification = Notification(
         user_id=test_user.id,
         suggestion_id=unworn.id,
@@ -93,3 +106,4 @@ async def test_notification_undo_without_linked_wear_returns_not_worn(
     )
     assert undone.status_code == 409, undone.text
     assert undone.json()["detail"]["error_code"] == "NOT_WORN"
+    assert await db_session.get(OutfitWear, other_wear_id) is not None
