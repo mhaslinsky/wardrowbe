@@ -69,8 +69,11 @@ def replacement_record():
         )
         .exists()
     )
+    # A swap onto another suggestion's pieces links the destination suggestion,
+    # so only swapped_suggestion_id records that the wear was a swap.
+    landed_swap = OutfitWear.swapped_suggestion_id.is_not(None)
     return Outfit.replaces_outfit_id.is_not(None) | Outfit.wears.any(
-        swapped_suggestion | legacy_replacement
+        swapped_suggestion | landed_swap | legacy_replacement
     )
 
 
