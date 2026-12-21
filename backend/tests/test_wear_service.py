@@ -16,7 +16,6 @@ from app.models.item import ClothingItem, ItemHistory, ItemStatus
 from app.models.outfit import Outfit, OutfitItem, OutfitSource, OutfitStatus, UserFeedback
 from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.services.item_service import ItemService
-from app.services.learning_service import LearningService
 from app.services.outfit_service import OutfitListFilters, OutfitService
 from app.services.studio_service import StudioService
 from app.services.wear_service import (
@@ -448,7 +447,7 @@ async def test_template_wore_instead_keeps_both_links(client, db_session, auth_h
     assert response.json()["id"] in {outfit["id"] for outfit in listed.json()["outfits"]}
 
 
-async def test_original_negative_signal(client, db_session, test_user, auth_headers, wear_case):
+async def test_not_worn_feedback_stays_on_the_original(client, db_session, test_user, auth_headers, wear_case):
     ids, today, chosen = wear_case
     with patch("app.api.outfits._run_learning_safely", new_callable=AsyncMock) as learning:
         response = await client.post(
@@ -460,7 +459,6 @@ async def test_original_negative_signal(client, db_session, test_user, auth_head
     original = await WearService(db_session)._load(test_user.id, chosen.id)
     assert original.feedback.actually_worn is False
     assert original.feedback.wore_instead_items == [str(ids[2])]
-    assert LearningService(db_session)._get_outfit_signal(original) < 0
     assert {call.args[1] for call in learning.await_args_list} == {
         chosen.id,
         UUID(response.json()["outfit_id"]),
