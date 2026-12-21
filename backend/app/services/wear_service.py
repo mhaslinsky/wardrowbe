@@ -388,7 +388,7 @@ class WearService:
         linked_suggestion = chosen or swapped
         suggestion_id = linked_suggestion.id if linked_suggestion is not None else None
         swapped_suggestion_id = swapped.id if chosen is not None and swapped is not None else None
-        # A pinned card names the occasion outright; an inferred one only for its own outfit.
+        # A pinned card names the occasion outright; an inferred one does so only for its own outfit.
         started = swapped or chosen
         if pinned_row is not None:
             occasion = pinned_row.occasion

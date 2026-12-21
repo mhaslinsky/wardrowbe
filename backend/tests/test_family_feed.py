@@ -633,7 +633,7 @@ async def test_the_feed_reads_the_newest_non_null_occasion_and_breaks_ties_by_id
     )
     older = datetime(2026, 1, 1, tzinfo=UTC)
     tied = older + timedelta(hours=1)
-    # Ids ascend in this order, so the oldest row has the highest id of the non-null ones.
+    # Ids ascend in this order, so the oldest non-null row has the highest id.
     values = [("work", tied), ("date", tied), ("formal", older), (None, tied + timedelta(hours=1))]
     new_ids = sorted(uuid4() for _ in rows)
     for row_id, new_id, (occasion, created_at) in zip(rows, new_ids, values, strict=True):

@@ -296,7 +296,7 @@ class FamilyService:
                     outfit_id=outfit.id,
                     local_date=wear.local_date,
                     name=outfit.name,
-                    # Deleting an item cascades its history rows, so a wear can have none left.
+                    # Deleting an item cascades to its history rows, so a wear can have none left.
                     # The outfit fallback ends at task 4.15 of one-outfit-and-upstream-sync.
                     occasion=occasions.get(wear.id) or outfit.occasion,
                     items=worn_items[wear.id],
