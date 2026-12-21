@@ -447,7 +447,9 @@ async def test_template_wore_instead_keeps_both_links(client, db_session, auth_h
     assert response.json()["id"] in {outfit["id"] for outfit in listed.json()["outfits"]}
 
 
-async def test_not_worn_feedback_stays_on_the_original(client, db_session, test_user, auth_headers, wear_case):
+async def test_not_worn_feedback_stays_on_the_original(
+    client, db_session, test_user, auth_headers, wear_case
+):
     ids, today, chosen = wear_case
     with patch("app.api.outfits._run_learning_safely", new_callable=AsyncMock) as learning:
         response = await client.post(
