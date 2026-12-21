@@ -128,11 +128,11 @@ When the user swaps a counting piece on a suggestion before wearing it, the syst
 
 ### Requirement: Learning reads each outfit's rating once
 
-The learner SHALL take each outfit's rating once, count each wear as a weaker positive, treat not today and skipped suggestions as weak negatives with their weather and occasion, and treat a never-suggest mark as a rejection.
+The learner SHALL take each outfit's rating once, count each wear with the existing weights so that a low rating balances an unliked wear, treat not today and skipped suggestions as weak negatives with their weather and occasion, and treat a never-suggest mark as a rejection.
 
 #### Scenario: A rating is not counted per wear
 
 - **GIVEN** an outfit rated 5 and worn three times
 - **WHEN** the learner updates item-pair scores
 - **THEN** the rating contributes once
-- **AND** each of the three wears adds a weaker positive
+- **AND** each of the three wears counts with the existing weights

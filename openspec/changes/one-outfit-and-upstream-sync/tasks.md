@@ -57,7 +57,7 @@ Rewrite PRs merge to `deploy/home`; CT107 is not redeployed from the first secti
   Covers the selfie photo route in users.py and preview_compare_service.py, which read Outfit.selfie_paths today.
 - [ ] 3.14 Item deletion: archive-only for items in any wear or any worn or rated outfit; hard delete re-keys or folds only unworn, unrated outfits
   Enforced in the item delete code path; the outfit_items.item_id and item_history.item_id cascades stay. Fold rule and never-merge rule: design Decisions 4 and 10. Folds use the shared re-point-then-SQL-delete routine from 4.4 and 4.6 and record old IDs in outfit_id_map.
-- [ ] 3.15 Learning reads ratings once per outfit and wears as a weaker positive
+- [ ] 3.15 Learning reads ratings once per outfit and each wear with the existing weights
 - [ ] 3.16 Learning reads suggestion dismissals as weak signals and never-suggest as a rejection, including the hourly learning job in workers/notifications.py
 - [ ] 3.17 Move pairings and studio onto the outfit API
   Follows 3.12, not the dismiss task: studio edits check accepted or rejected status (studio_service.py:312) to decide whether pieces may change, which becomes the freeze rule.
@@ -135,7 +135,7 @@ The migration is one script run in one transaction; tasks 4.1 to 4.6 are its ste
 - [ ] 4.10 Rehearse the cutover on a restored CT107 dump (ops, no PR)
   Same steps as 4.11 on a scratch database restored from the latest nightly dump, with the matching media (selfies, photos, inspiration images) restored beside it. A failure becomes a fix in 4.1 to 4.7 and the rehearsal repeats. Done: one clean run on a dump no older than 2 days, with the conflict report reviewed by Mike.
 - [ ] 4.11 Cutover on CT107 (ops, no PR)
-  Mike runs it. Requires 4.9 approved and unmerged. Order: build the new image without starting it; stop the app, worker, image worker and Home Assistant calls; take a fresh pg_dump; from the new image, `alembic upgrade ac1070000002` and run the migration; review its report; alembic upgrade head (4.7); start the new image; merge 4.9; resume. Recovery before resume: restore the dump and restart the last deployed commit. After resume: fix forward with the ID map; restore the dump only after exporting wears, ratings and suggestions written since resume. Done: CT107 on the new code with writes resumed, checks passing and 4.9 merged.
+  Mike runs it. Requires 4.9 approved and unmerged. Order: build the new image without starting it; stop the app, worker, image worker and Home Assistant calls; take a fresh pg_dump; from the new image, `alembic upgrade ac1070000002` and run the migration; review its report; alembic upgrade head (4.7); start the new image; run `recompute_learning_profile` once for every user, because stored pair and profile rows keep legacy counts until rebuilt; merge 4.9; resume. Recovery before resume: restore the dump and restart the last deployed commit. After resume: fix forward with the ID map; restore the dump only after exporting wears, ratings and suggestions written since resume. Done: CT107 on the new code with writes resumed, checks passing and 4.9 merged.
 - [ ] 4.12 Soak: 7 days on the new model before legacy removal (ops, no PR)
   Done: 7 days after resume with no restore and no open migration defect, confirmed by Mike on the ticket.
 - [ ] 4.13 Compare learning against the baseline one month after cutover (ops, no PR)
