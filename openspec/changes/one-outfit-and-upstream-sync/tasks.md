@@ -67,7 +67,7 @@ Rewrite PRs merge to `deploy/home`; CT107 is not redeployed from the first secti
   Selfie confirm and considering previews call studio create_from_scratch, so this follows 3.17.
 - [x] 3.20 Move notifications and the family feed onto the outfit and suggestion APIs, with notification retry and undo by suggestion and wear IDs (#197, 1249b53)
   Retry and undo use notifications.suggestion_id.
-- [ ] 3.21 Analytics and the AI call query service read ratings, wears and suggestion statuses from the new tables
+- [x] 3.21 Analytics and the AI call query service read ratings, wears and suggestion statuses from the new tables (#209, f6956fc)
 - [x] 3.22 An item's wear history and its list of outfits (items.py and the 1.7 route) read wears and outfits
 - [x] 3.23 Trips plan days as suggestions on outfits, and deleting a trip never deletes a worn, rated or saved outfit (#202, 72b34e5)
   Covers trip_service.py, including TripService.delete, which today deletes every unworn outfit on the trip.
@@ -83,13 +83,13 @@ Rewrite PRs merge to `deploy/home`; CT107 is not redeployed from the first secti
   Ends the interim legacy write that 3.4 keeps during the freeze (option B). With the 4.7 revision applied, generating the same pieces twice succeeds and writes two suggestions on one outfit.
 - [ ] 3.32 Stop writing legacy worn copies and user_feedback.worn_at once the last reader has moved, before the rehearsal
   Ends WAR-47's interim dual write: log_worn writes only the outfit_wears row and its item rows, the day guard reads outfit_wears alone, and item_history.outfit_id points at the keyed outfit. Must land before 4.10, because 4.7 makes identity_key required and unique and an unkeyed worn copy would then fail on insert.
-- [ ] 3.33 Undo reopens the original suggestion of a swap that landed on another suggestion's pieces
+- [x] 3.33 Undo reopens the original suggestion of a swap that landed on another suggestion's pieces (#217, a53f2e9)
   Found by the 3.7 review: when a counting swap ends on another open suggestion's exact pieces, the wear links only that suggestion, so undo cannot reach the swapped original. Record the swap source so undo can reopen it under 3.7's linked-original rule.
 - [x] 3.34 The family feed lists dated wears, and family ratings attach to the outfit (newest per person) (#198, 9d386b6)
   Split from 3.20 before review (size): 3.20 keeps notifications; this task carries the backend family feed and outfit-level family ratings.
 - [x] 3.35 The family page reads the wear feed and rates outfits through the new family routes (#204, affaecf)
   The frontend family page and rating form move off GET /outfits?family_member_id= and /outfits/{id}/family-rating onto the 3.34 routes, before the old outfit code paths are removed.
-- [ ] 3.36 Deleting a trip clears its date from the calendar when another date reuses the day's outfit
+- [x] 3.36 Deleting a trip clears its date from the calendar when another date reuses the day's outfit (#218, 2d614a9)
   Found after 3.23: a trip day that adopted its own dated row keeps scheduled_for on the deleted trip's date when another record still uses the outfit.
 - [x] 3.37 Remove your own family rating through DELETE /families/outfits/{outfit_id}/rating, with the remove button restored (#210, eadaab0)
   Follow-up to 3.35, which dropped the button because 3.34 had no DELETE route. Lands before the cutover redeploy.
@@ -105,7 +105,7 @@ Rewrite PRs merge to `deploy/home`; CT107 is not redeployed from the first secti
   Found by the 3.33 lane: the notification lookup reads only suggestion_id; it also reads the swap source column.
 - [ ] 3.43 A wear that swapped onto another suggestion's pieces is flagged as a replacement
   Found by the 3.33 lane: replacement_record reads only suggestion_id (low priority).
-- [ ] 3.44 Rating a pairing that now matches a keyed outfit clears the old rating left on the pairing
+- [x] 3.44 Rating a pairing that now matches a keyed outfit clears the old rating left on the pairing (#221, d0a7789)
   Found by the 3.21 review: set_rating leaves the earlier holder's rating (low priority; may be covered by 3.17).
 - [ ] 3.45 Each wear records the occasion it was logged for, and the family feed reads it
   Follow-up to 3.41: replaces the lineage walk before 3.32 removes legacy worn copies.
