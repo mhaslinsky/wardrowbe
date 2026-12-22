@@ -1,4 +1,26 @@
 {
+  "archive": {
+    "refusedTitle": "このアイテムは削除できません",
+    "refusedWorn": "着用記録があるため、アーカイブのみ可能です。",
+    "refusedRated": "評価済みコーデに含まれるため、アーカイブのみ可能です。",
+    "staysArchived": "履歴があるため、アーカイブに残ります。",
+    "action": "アーカイブ",
+    "done": "アーカイブしました",
+    "error": "アーカイブできませんでした",
+    "restore": "復元",
+    "restored": "復元しました",
+    "restoreError": "復元できませんでした",
+    "filter": "アーカイブ済み",
+    "empty": "アーカイブ済みのアイテムはありません",
+    "resultTitle": "一部のアイテムは削除されませんでした",
+    "deleted": "{count, plural, one {#件を削除しました} other {#件を削除しました}}",
+    "archiveOnly": "{count, plural, one {#件はアーカイブのみ可能です} other {#件はアーカイブのみ可能です}}",
+    "failed": "{count, plural, one {#件が失敗しました} other {#件が失敗しました}}",
+    "all": "すべてアーカイブ",
+    "doneMany": "{count, plural, one {#件をアーカイブしました} other {#件をアーカイブしました}}",
+    "errorMany": "{count, plural, one {#件をアーカイブできませんでした} other {#件をアーカイブできませんでした}}",
+    "close": "閉じる"
+  },
   "actions": {
     "addItem": "アイテムを追加",
     "export": "エクスポート"

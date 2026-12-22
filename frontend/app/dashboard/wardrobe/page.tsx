@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import Image from 'next/image';
 import { garmentImageUrl } from '@/lib/garment-image';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { Plus, Search, Heart, Grid3X3, Loader2, AlertCircle, RefreshCw, Droplets, ArrowUpDown, SlidersHorizontal, X, Download } from 'lucide-react';
+import { Plus, Search, Heart, Grid3X3, Loader2, AlertCircle, RefreshCw, Droplets, ArrowUpDown, SlidersHorizontal, X, Download, Archive, ArchiveRestore } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
@@ -28,8 +28,9 @@ import { AddItemDialog } from '@/components/add-item-dialog';
 import { ExportDialog } from '@/components/export-dialog';
 import { AnalysisQueuePanel } from '@/components/analysis-queue-panel';
 import { ItemDetailDialog } from '@/components/item-detail-dialog';
+import { BulkDeleteResultDialog, BulkDeleteResult } from '@/components/bulk-delete-result-dialog';
 import { BulkActionToolbar, BulkSelection } from '@/components/bulk-action-toolbar';
-import { useBulkRedrawPhotos, useItems, useItem, useItemTypes, useReanalyzeItem, useCancelAnalysis, useBulkDeleteItems, useBulkReanalyzeItems, useBulkCancelAnalysis, useBulkRotateItems, useBulkRemoveBackgroundItems, useRemoveBackground, useTaggingProgress, usePhotoJobRefresh, BulkOperationParams, tagProcessingLabel, formatAnalyzingElapsed, deriveQueueSummary } from '@/lib/hooks/use-items';
+import { useBulkRedrawPhotos, useItems, useItem, useItemTypes, useReanalyzeItem, useCancelAnalysis, useBulkDeleteItems, useArchiveItems, useRestoreItem, useBulkReanalyzeItems, useBulkCancelAnalysis, useBulkRotateItems, useBulkRemoveBackgroundItems, useRemoveBackground, useTaggingProgress, usePhotoJobRefresh, BulkOperationParams, tagProcessingLabel, formatAnalyzingElapsed, deriveQueueSummary } from '@/lib/hooks/use-items';
 import { useFeatures } from '@/lib/hooks/use-features';
 import { useUserTimezone } from '@/lib/hooks/use-user';
 import { colorSwatch, normalizeColor } from '@/lib/colors';
@@ -69,6 +70,7 @@ function ItemCard({
   onDismissError,
   errorDismissed,
   userTimezone,
+  onRestore,
 }: {
   item: Item;
   selected: boolean;
@@ -80,6 +82,7 @@ function ItemCard({
   onDismissError?: (id: string) => void;
   errorDismissed?: boolean;
   userTimezone: string;
+  onRestore?: (id: string) => void;
 }) {
   const typeLabel = useTypeLabel();
   const t = useTranslations('wardrobe');
@@ -293,6 +296,20 @@ function ItemCard({
             {t('ai.completeness', { percent: Math.round(item.ai_confidence * 100) })}
           </p>
         )}
+        {onRestore && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="w-full mt-2"
+            onClick={(e) => {
+              e.stopPropagation();
+              onRestore(item.id);
+            }}
+          >
+            <ArchiveRestore className="h-3.5 w-3.5 mr-1.5" />
+            {t('archive.restore')}
+          </Button>
+        )}
       </CardContent>
     </Card>
   );
@@ -358,6 +375,7 @@ export default function WardrobePage() {
   const [favoriteFilter, setFavoriteFilter] = useState<boolean | undefined>(() =>
     searchParams.get('favorite') === 'true' ? true : undefined
   );
+  const [archived, setArchived] = useState(() => searchParams.get('archived') === 'true');
   const [showFilters, setShowFilters] = useState(false);
   const [page, setPage] = useState(() => {
     const raw = Number(searchParams.get('page'));
@@ -405,6 +423,7 @@ export default function WardrobePage() {
     if (sortIndex !== 0) params.set('sort', String(sortIndex)); else params.delete('sort');
     if (needsWash) params.set('needsWash', 'true'); else params.delete('needsWash');
     if (favoriteFilter) params.set('favorite', 'true'); else params.delete('favorite');
+    if (archived) params.set('archived', 'true'); else params.delete('archived');
     if (page !== 1) params.set('page', String(page)); else params.delete('page');
     if (pageSize !== DEFAULT_PAGE_SIZE) params.set('pageSize', String(pageSize)); else params.delete('pageSize');
 
@@ -412,7 +431,7 @@ export default function WardrobePage() {
     if (next !== searchParams.toString()) {
       router.replace(next ? `/dashboard/wardrobe?${next}` : '/dashboard/wardrobe', { scroll: false });
     }
-  }, [search, typeFilter, sortIndex, needsWash, favoriteFilter, page, pageSize, searchParams, router]);
+  }, [search, typeFilter, sortIndex, needsWash, favoriteFilter, archived, page, pageSize, searchParams, router]);
 
   const sortOption = SORT_OPTIONS[sortIndex];
 
@@ -421,7 +440,7 @@ export default function WardrobePage() {
     type: typeFilter !== 'all' ? typeFilter : undefined,
     needs_wash: needsWash,
     favorite: favoriteFilter,
-    is_archived: false,
+    is_archived: archived,
     sort_by: sortOption.value,
     sort_order: sortOption.order,
   };
@@ -430,6 +449,7 @@ export default function WardrobePage() {
     needsWash !== undefined,
     favoriteFilter !== undefined,
     typeFilter !== 'all',
+    archived,
   ].filter(Boolean).length;
 
   // Fetch items with automatic polling (faster when items are processing)
@@ -441,6 +461,9 @@ export default function WardrobePage() {
   const bulkRedraw = useBulkRedrawPhotos();
   const { data: features } = useFeatures();
   const bulkDelete = useBulkDeleteItems();
+  const archiveItems = useArchiveItems();
+  const restoreItem = useRestoreItem();
+  const [deleteResult, setDeleteResult] = useState<BulkDeleteResult | null>(null);
   const bulkReanalyze = useBulkReanalyzeItems();
   const bulkCancelAnalysis = useBulkCancelAnalysis();
   const bulkRotate = useBulkRotateItems();
@@ -477,7 +500,7 @@ export default function WardrobePage() {
   // Clear selection when filters change (but not page - allow cross-page selection)
   useEffect(() => {
     setSelection({ mode: 'none', selectedIds: new Set(), excludedIds: new Set() });
-  }, [search, typeFilter, needsWash, favoriteFilter, sortIndex]);
+  }, [search, typeFilter, needsWash, favoriteFilter, archived, sortIndex]);
 
   const handleRetry = (itemId: string) => {
     reanalyze.mutate(itemId, {
@@ -559,7 +582,7 @@ export default function WardrobePage() {
           search: search || undefined,
           needs_wash: needsWash,
           favorite: favoriteFilter,
-          is_archived: false,
+          is_archived: archived,
         },
       };
     } else {
@@ -585,14 +608,37 @@ export default function WardrobePage() {
     const params = getBulkParams();
     try {
       const result = await bulkDelete.mutateAsync(params);
-      toast.success(t('bulkActions.deleteSuccess', { count: result.deleted }));
-      if (result.failed > 0) {
-        toast.error(t('bulkActions.deletePartialFailed', { count: result.failed }));
+      const archiveOnly = result.archive_only ?? [];
+      if (archiveOnly.length > 0) {
+        setDeleteResult({
+          deleted: result.deleted,
+          failed: result.failed,
+          archiveIds: archiveOnly.map((entry) => entry.id),
+          alreadyArchived: archived,
+        });
+      } else {
+        toast.success(t('bulkActions.deleteSuccess', { count: result.deleted }));
+        if (result.failed > 0) {
+          toast.error(t('bulkActions.deletePartialFailed', { count: result.failed }));
+        }
       }
       handleClearSelection();
     } catch {
       toast.error(t('bulkActions.deleteError'));
     }
+  };
+
+  const handleArchiveAll = async (ids: string[]) => {
+    const result = await archiveItems.mutateAsync(ids);
+    if (result.archived > 0) toast.success(t('archive.doneMany', { count: result.archived }));
+    if (result.failed > 0) toast.error(t('archive.errorMany', { count: result.failed }));
+  };
+
+  const handleRestore = (itemId: string) => {
+    restoreItem.mutate(itemId, {
+      onSuccess: () => toast.success(t('archive.restored')),
+      onError: () => toast.error(t('archive.restoreError')),
+    });
   };
 
   const handleBulkReanalyze = async () => {
@@ -886,6 +932,19 @@ export default function WardrobePage() {
               {t('favorites')}
             </Button>
 
+            <Button
+              variant={archived ? 'default' : 'outline'}
+              size="sm"
+              className="h-8 text-xs gap-1.5"
+              onClick={() => {
+                setArchived(!archived);
+                setPage(1);
+              }}
+            >
+              <Archive className="h-3.5 w-3.5" />
+              {t('archive.filter')}
+            </Button>
+
             {activeFilterCount > 0 && (
               <Button
                 variant="ghost"
@@ -895,6 +954,7 @@ export default function WardrobePage() {
                   setTypeFilter('all');
                   setNeedsWash(undefined);
                   setFavoriteFilter(undefined);
+                  setArchived(false);
                   setPage(1);
                 }}
               >
@@ -945,6 +1005,8 @@ export default function WardrobePage() {
               {t('errors.clearFilters')}
             </Button>
           </div>
+        ) : archived ? (
+          <p className="text-center py-8 text-muted-foreground">{t('archive.empty')}</p>
         ) : (
           <EmptyWardrobe onAddClick={() => setAddDialogOpen(true)} />
         )
@@ -968,6 +1030,7 @@ export default function WardrobePage() {
                 onDismissError={handleDismissError}
                 errorDismissed={dismissedErrors.has(`${item.id}:${item.updated_at}`)}
                 userTimezone={userTimezone}
+                onRestore={archived ? handleRestore : undefined}
               />
             );
           })}
@@ -982,10 +1045,10 @@ export default function WardrobePage() {
         onSelectAllMatching={handleSelectAllMatching}
         onClear={handleClearSelection}
         onDelete={handleBulkDelete}
-        onReanalyze={handleBulkReanalyze}
-        onRotate={handleBulkRotate}
-        onRemoveBackground={handleBulkRemoveBackground}
-        onRedraw={features?.photo_redraw === true ? handleBulkRedraw : undefined}
+        onReanalyze={archived ? undefined : handleBulkReanalyze}
+        onRotate={archived ? undefined : handleBulkRotate}
+        onRemoveBackground={archived ? undefined : handleBulkRemoveBackground}
+        onRedraw={!archived && features?.photo_redraw === true ? handleBulkRedraw : undefined}
         isRedrawing={bulkRedraw.isPending}
         onExport={() => setExportDialogOpen(true)}
         isDeleting={bulkDelete.isPending}
@@ -994,6 +1057,12 @@ export default function WardrobePage() {
         isRemovingBackground={bulkRemoveBackground.isPending}
         variant="items"
         pagination={{ page, pageSize, onPageChange: handlePageChange }}
+      />
+
+      <BulkDeleteResultDialog
+        result={deleteResult}
+        onClose={() => setDeleteResult(null)}
+        onArchiveAll={handleArchiveAll}
       />
 
       <ExportDialog

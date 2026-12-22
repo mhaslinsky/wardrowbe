@@ -1,4 +1,26 @@
 {
+  "archive": {
+    "refusedTitle": "無法刪除此單品",
+    "refusedWorn": "已穿過，只能封存。",
+    "refusedRated": "在已評分的穿搭中，只能封存。",
+    "staysArchived": "它有歷史紀錄，保持封存。",
+    "action": "封存",
+    "done": "已封存",
+    "error": "封存失敗",
+    "restore": "還原",
+    "restored": "已還原",
+    "restoreError": "還原失敗",
+    "filter": "已封存",
+    "empty": "沒有已封存的單品",
+    "resultTitle": "部分單品未刪除",
+    "deleted": "{count, plural, one {已刪除 # 件} other {已刪除 # 件}}",
+    "archiveOnly": "{count, plural, one {# 件只能封存} other {# 件只能封存}}",
+    "failed": "{count, plural, one {# 件失敗} other {# 件失敗}}",
+    "all": "全部封存",
+    "doneMany": "{count, plural, one {已封存 # 件} other {已封存 # 件}}",
+    "errorMany": "{count, plural, one {# 件封存失敗} other {# 件封存失敗}}",
+    "close": "關閉"
+  },
   "actions": {
     "addItem": "新增單品",
     "export": "匯出"
