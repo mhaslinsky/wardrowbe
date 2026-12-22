@@ -2,12 +2,13 @@
 
 import json
 from datetime import UTC, date, datetime, timedelta
+from uuid import uuid4
 
 from sqlalchemy import select, text
 
 from app.models.item import ItemHistory
 from app.models.outfit import OutfitSource, UserFeedback
-from app.models.outfit_record import OutfitIdMap, OutfitPhoto, OutfitWear
+from app.models.outfit_record import InspirationImport, OutfitIdMap, OutfitPhoto, OutfitWear
 from app.services.outfit_migration import STEPS, run_migration
 from tests.outfit_migration_helpers import (
     CREATED,
@@ -115,20 +116,21 @@ async def test_an_out_of_range_rating_is_dropped_before_the_newest_is_picked(
 ):
     wardrobe = await _wardrobe(db_session)
     pieces = [await wardrobe.item()]
-    older = await wardrobe.copy("older", "template", DAY, pieces)
-    newer = await wardrobe.copy("newer", "template", DAY, pieces)
-    older.feedback.comfort_rating, older.feedback.style_rating = 3, 0
-    newer.feedback.comfort_rating, newer.feedback.style_rating = 6, 5
-    older.feedback.created_at = CREATED
-    newer.feedback.created_at = CREATED + timedelta(days=1)
+    values = {"first": (2, 3, 1), "second": (6, 0, 2), "third": (5, 4, 0)}
+    copies = {}
+    for name, (comfort, style, age) in values.items():
+        row = await wardrobe.copy(name, "template", DAY, pieces)
+        row.feedback.comfort_rating, row.feedback.style_rating = comfort, style
+        row.feedback.created_at = CREATED + timedelta(days=age)
+        copies[name] = row
     alone = await wardrobe.copy("alone", "template", LATER, pieces)
     alone.feedback.comfort_rating, alone.feedback.style_rating = 0, 6
-    older_id, alone_id = older.id, alone.id
+    first_id, alone_id = copies["first"].id, alone.id
 
     report = await _migrate(async_engine, db_session)
 
     wears = await _wears(db_session)
-    assert (wears[older_id].comfort_rating, wears[older_id].style_rating) == (3, 5)
+    assert (wears[first_id].comfort_rating, wears[first_id].style_rating) == (2, 3)
     assert (wears[alone_id].comfort_rating, wears[alone_id].style_rating) == (None, None)
     dropped = [(entry["field"], entry["value"]) for entry in report["wears"]["rating_out_of_range"]]
     assert sorted(dropped) == [
@@ -192,13 +194,15 @@ async def test_disagreeing_copies_keep_the_newest_links_and_report_the_rest(
     # A copy with no link of its own does not disagree with the others.
     await wardrobe.copy("third", "template", DAY, pieces)
     first_id, older_id, newer_id = first.id, older.id, newer.id
+    user_id = str(wardrobe.user.id)
 
     report = await _migrate(async_engine, db_session)
 
     wear = (await _wears(db_session))[first_id]
     assert (wear.suggestion_id, wear.swapped_suggestion_id) == (newer_id, None)
     [dropped] = report["wears"]["dropped_links"]
-    assert (dropped["wear_id"], dropped["suggestion_id"]) == (str(first_id), str(older_id))
+    assert (dropped["user_id"], dropped["wear_id"]) == (user_id, str(first_id))
+    assert (dropped["suggestion_id"], dropped["member_ids"]) == (str(older_id), [str(first_id)])
 
 
 async def test_different_outfits_worn_on_one_day_are_kept_and_reported(async_engine, db_session):
@@ -279,12 +283,13 @@ async def test_a_photo_of_a_worn_copy_lands_on_its_wear_on_the_survivor(async_en
 async def test_shared_files_are_written_once_on_the_oldest_wear(async_engine, db_session):
     wardrobe = await _wardrobe(db_session)
     pieces = [await wardrobe.item()]
-    await wardrobe.row("unworn", pieces, selfie_paths=SELFIE)
-    await wardrobe.copy("later", "template", LATER, pieces, selfie_paths=SELFIE)
+    unworn = await wardrobe.row("unworn", pieces, selfie_paths=SELFIE)
+    later = await wardrobe.copy("later", "template", LATER, pieces, selfie_paths=SELFIE)
     early = await wardrobe.copy("early", "template", DAY, pieces, selfie_paths=SELFIE)
     taken = "2026-02-03T04:05:00+00:00"
     early.selfie_paths = {**SELFIE, "created_at": taken}
-    early_id = early.id
+    early_id, user_id = early.id, str(wardrobe.user.id)
+    holder_ids = _ids(unworn, later, early)
 
     report = await _migrate(async_engine, db_session)
 
@@ -293,6 +298,8 @@ async def test_shared_files_are_written_once_on_the_oldest_wear(async_engine, db
     assert photo.created_at == datetime.fromisoformat(taken)
     [shared] = report["wears"]["photo_on_two_days"]
     assert shared["local_dates"] == ["2026-03-10", "2026-03-12"]
+    assert (shared["user_id"], shared["wear_id"]) == (user_id, str(early_id))
+    assert shared["member_ids"] == holder_ids
 
 
 async def _merged_payloads(db_session) -> dict:
@@ -358,6 +365,37 @@ async def test_only_what_no_other_row_holds_is_kept_from_a_merged_row(async_engi
         None,
         {"ai_raw_response": {"inspiration": "text"}, "image_path": malformed_image},
     ]
+
+
+async def test_another_outfits_import_does_not_hide_a_merged_rows_own(async_engine, db_session):
+    wardrobe = await _wardrobe(db_session)
+    pieces = [await wardrobe.item()]
+    await wardrobe.row("ai", pieces)
+    merged = await wardrobe.row(
+        "merged",
+        pieces,
+        scheduled_for=None,
+        ai_raw_response={"inspiration": {"from": "web"}},
+        image_path="only/here.jpg",
+    )
+    stranger = await seed_user(db_session)
+    for import_id, owner, payload, image_path in (
+        (merged.id, wardrobe.user, {"from": "newer"}, "newer.jpg"),
+        (uuid4(), stranger, {"from": "web"}, "only/here.jpg"),
+    ):
+        db_session.add(
+            InspirationImport(
+                id=import_id, user_id=owner.id, payload=payload, image_path=image_path
+            )
+        )
+    merged_id = merged.id
+
+    await _migrate(async_engine, db_session)
+
+    assert (await _merged_payloads(db_session))[merged_id] == {
+        "ai_raw_response": {"inspiration": {"from": "web"}},
+        "image_path": "only/here.jpg",
+    }
 
 
 async def test_a_dry_run_reports_the_wears_and_changes_nothing(async_engine, db_session):
