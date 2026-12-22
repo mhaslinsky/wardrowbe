@@ -37,9 +37,9 @@ async def seed_user(db_session) -> User:
 async def seed_outfit(db_session, user, items=(), *, day=0, **fields) -> Outfit:
     fields.setdefault("id", uuid4())
     fields.setdefault("source", OutfitSource.manual)
+    fields.setdefault("occasion", "casual")
     outfit = Outfit(
         user_id=user.id,
-        occasion="casual",
         created_at=CREATED + timedelta(days=day),
         items=[
             OutfitItem(item_id=item.id, position=position) for position, item in enumerate(items)

@@ -2,6 +2,7 @@
 
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from itertools import takewhile
 from pathlib import Path
 
@@ -11,10 +12,16 @@ from sqlalchemy.orm import Session, object_session
 
 from app.config import get_settings
 from app.models.outfit import Outfit
-from app.models.outfit_record import OutfitIdMap, OutfitMigrationRun
+from app.models.outfit_record import (
+    OutfitIdMap,
+    OutfitMigrationRun,
+    OutfitPhoto,
+    OutfitSuggestion,
+    OutfitWear,
+)
 from app.models.preview import OutfitPreview, PreviewFeedback, PreviewPhoto
 from app.models.user import User
-from app.services.outfit_migration import group_and_map
+from app.services.outfit_migration import group_and_map, suggestions, wears
 from app.services.outfit_migration.context import MigrationContext
 from app.services.outfit_migration.report import build_report
 
@@ -28,7 +35,8 @@ class Step:
 
 STEPS = (
     Step("4.1", "group outfits and write the ID map", group_and_map.run),
-    Step("4.2", "move suggestions, wears and photos"),
+    Step("4.2a", "move suggestions", suggestions.run),
+    Step("4.2b", "move wears and photos", wears.run),
     Step("4.3", "move rating, display fields, notes, never and saved"),
     Step("4.4", "re-point references"),
     Step("4.5", "check references and invariants"),
@@ -66,6 +74,7 @@ async def run_migration(
     apply: bool = False,
     steps: Sequence[Step] = STEPS,
     storage_root: Path | None = None,
+    now: datetime | None = None,
 ) -> dict:
     """Run the steps and return the report; without apply, every change is rolled back."""
     missing = [f"{step.task} ({step.name})" for step in steps if step.run is None]
@@ -82,6 +91,7 @@ async def run_migration(
             context = MigrationContext(
                 session=session,
                 storage_root=Path(storage_root or get_settings().storage_path),
+                now=now or datetime.now(UTC),
             )
             for step in ready:
                 await step.run(context)
@@ -110,3 +120,6 @@ async def _preflight(session: AsyncSession) -> None:
         )
     if await session.scalar(select(func.count()).select_from(OutfitIdMap)):
         raise MigrationRefusedError("outfit_id_map is not empty, so outfits were already mapped")
+    for model in (OutfitSuggestion, OutfitWear, OutfitPhoto):
+        if count := await session.scalar(select(func.count()).select_from(model)):
+            raise MigrationRefusedError(f"{model.__tablename__} is not empty: {count} rows")
