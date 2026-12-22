@@ -2,14 +2,15 @@ from collections import defaultdict
 from datetime import UTC, date, datetime
 from uuid import UUID
 
-from sqlalchemy import Integer, and_, cast, func, literal, or_, select
+from sqlalchemy import Integer, String, and_, cast, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import aliased, selectinload
+from sqlalchemy.orm import selectinload
 
 from app.models.considering import owned_item, owned_outfit
 from app.models.item import ClothingItem, ItemHistory
 from app.models.outfit import Outfit, OutfitItem
 from app.models.outfit_record import OutfitPhoto, OutfitSuggestion, OutfitWear
+from app.models.preference import UserPreference
 from app.models.preview import OutfitPreview
 from app.models.user import User
 from app.schemas.outfit_record import (
@@ -23,6 +24,7 @@ from app.schemas.outfit_record import (
     SuggestedDateResponse,
     WornItemResponse,
 )
+from app.services.outfit_identity import default_ride_along_types
 from app.services.outfit_photo_service import OutfitPhotoService, photo_fields
 from app.services.outfit_rating_service import OutfitRatingService
 from app.services.preview_service import urls
@@ -60,18 +62,6 @@ def near_identity(pieces: frozenset[str]):
 
 
 def replacement_record():
-    legacy = aliased(Outfit)
-    legacy_replacement = (
-        select(ItemHistory.id)
-        .join(legacy, ItemHistory.outfit_id == legacy.id)
-        .where(
-            ItemHistory.outfit_wear_id == OutfitWear.id,
-            legacy.user_id == OutfitWear.user_id,
-            legacy.replaces_outfit_id.is_not(None),
-            OutfitWear.worn_with_modifications,
-        )
-        .exists()
-    )
     swapped_suggestion = (
         select(OutfitSuggestion.id)
         .where(
@@ -83,8 +73,50 @@ def replacement_record():
     # A swap onto another suggestion's pieces links the destination suggestion,
     # so only swapped_suggestion_id records that the wear was a swap.
     landed_swap = OutfitWear.swapped_suggestion_id.is_not(None)
-    return Outfit.replaces_outfit_id.is_not(None) | Outfit.wears.any(
-        swapped_suggestion | landed_swap | legacy_replacement
+    wore_counting_piece = (
+        select(ClothingItem.id)
+        .outerjoin(UserPreference, UserPreference.user_id == ClothingItem.user_id)
+        .where(
+            ClothingItem.user_id == OutfitWear.user_id,
+            OutfitWear.wore_instead_item_ids.has_key(cast(ClothingItem.id, String)),
+            func.coalesce(
+                UserPreference.outfit_identity_types[ClothingItem.type].as_boolean(),
+                ClothingItem.type.not_in(default_ride_along_types()),
+            ),
+        )
+        .correlate(OutfitWear)
+        .exists()
+    )
+    # With nothing added, a piece the outfit lacks on the wear is how a swap moved outfits; a
+    # left-out ride-along stays on the same outfit, which still holds it.
+    worn_piece = (
+        select(ItemHistory.id)
+        .where(
+            ItemHistory.outfit_wear_id == OutfitWear.id, ItemHistory.item_id == OutfitItem.item_id
+        )
+        .correlate(OutfitWear, OutfitItem)
+        .exists()
+    )
+    unworn_outfit_piece = (
+        select(OutfitItem.item_id)
+        .where(OutfitItem.outfit_id == OutfitWear.outfit_id, ~worn_piece)
+        .correlate(OutfitWear)
+        .exists()
+    )
+    nothing_added = OutfitWear.wore_instead_item_ids.is_(None) | cast(
+        OutfitWear.wore_instead_item_ids, String
+    ).in_(["null", "[]"])
+    return Outfit.wears.any(
+        swapped_suggestion
+        | landed_swap
+        | wore_counting_piece
+        | (
+            # A suggestion says itself, by its swapped status, that a counting piece was left out.
+            OutfitWear.suggestion_id.is_(None)
+            & OutfitWear.worn_with_modifications
+            & nothing_added
+            & ~unworn_outfit_piece
+        )
     )
 
 
@@ -127,7 +159,6 @@ class OutfitReadService:
             .where(Outfit.id == outfit_id)
             .options(
                 selectinload(Outfit.items).selectinload(OutfitItem.item),
-                selectinload(Outfit.feedback),
             )
         )
 
@@ -149,7 +180,6 @@ class OutfitReadService:
             await self.db.scalars(
                 records.options(
                     selectinload(Outfit.items).selectinload(OutfitItem.item),
-                    selectinload(Outfit.feedback),
                 )
                 .order_by(Outfit.created_at.desc(), Outfit.id.desc())
                 .offset((page - 1) * page_size)
@@ -162,7 +192,6 @@ class OutfitReadService:
         worn = Outfit.wears.any()
         rated = Outfit.rating.is_not(None)
         saved = Outfit.saved_at.is_not(None)
-        suggested = Outfit.suggestions.any()
         records = self._records(user_id)
         if filters.view == "collection":
             records = records.where(worn | rated | saved)
@@ -192,10 +221,7 @@ class OutfitReadService:
             records = records.where(replacement_record())
         if filters.source:
             origins = filters.source.split(",")
-            records = records.where(
-                Outfit.suggestions.any(OutfitSuggestion.origin.in_(origins))
-                | (~suggested & Outfit.source.in_(origins))
-            )
+            records = records.where(Outfit.suggestions.any(OutfitSuggestion.origin.in_(origins)))
         if filters.ready_to_wear or filters.has_source_item:
             records = records.where(owned_outfit())
         if filters.ready_to_wear:
@@ -417,7 +443,6 @@ class OutfitReadService:
         latest_suggestion = suggestions[0] if suggestions else None
         raw = latest_suggestion.ai_raw_response if latest_suggestion else outfit.ai_raw_response
         raw_highlights = raw.get("highlights") if isinstance(raw, dict) else None
-        feedback = outfit.feedback
         if not card_image_url and outfit.card_image_choice != "preview":
             latest_photo = max(
                 [
@@ -452,9 +477,9 @@ class OutfitReadService:
             card_image_url=card_image_url,
             unowned_item_ids=[link.item_id for link in outfit.items if link.item_id in unowned_ids],
             feedback=OutfitCardFeedback(
-                rating=feedback.rating, comment=feedback.comment, worn_at=feedback.worn_at
+                rating=outfit.rating, comment=wears[0].note, worn_at=wears[0].local_date
             )
-            if feedback and feedback.worn_at
+            if wears
             else None,
             ride_along_item_ids=[
                 link.item_id

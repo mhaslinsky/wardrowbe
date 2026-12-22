@@ -5,6 +5,7 @@ import pytest
 
 from app.models.item import ClothingItem, ItemStatus
 from app.models.outfit import Outfit, OutfitItem, OutfitSource, OutfitStatus, UserFeedback
+from app.models.outfit_record import OutfitWear
 
 
 async def seed(db_session, user_id, entries):
@@ -46,6 +47,7 @@ async def seed(db_session, user_id, entries):
         await db_session.flush()
         if worn:
             db_session.add(UserFeedback(outfit_id=outfit.id, worn_at=worn_at, actually_worn=True))
+            db_session.add(OutfitWear(outfit_id=outfit.id, user_id=user_id, local_date=worn_at))
         db_session.add_all(
             [
                 OutfitItem(outfit_id=outfit.id, item_id=garments[item_index].id, position=position)
@@ -62,7 +64,7 @@ async def listed(client, auth_headers, **params):
     return response.json()
 
 
-async def test_worn_template_copies_are_paginated_by_wear_date(
+async def test_worn_template_copies_are_paginated_newest_first(
     client, db_session, test_user, auth_headers
 ):
     ids = await seed(
@@ -81,8 +83,8 @@ async def test_worn_template_copies_are_paginated_by_wear_date(
 
     assert first["total"] == 2
     assert first["has_more"]
-    assert first["outfits"][0]["id"] == ids["latest"]
-    assert second["outfits"][0]["id"] == ids["backdated"]
+    assert first["outfits"][0]["id"] == ids["backdated"]
+    assert second["outfits"][0]["id"] == ids["latest"]
     assert not second["has_more"]
 
 

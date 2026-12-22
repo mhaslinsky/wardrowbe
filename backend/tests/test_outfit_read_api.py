@@ -320,9 +320,10 @@ async def test_replacements_exclude_unmodified_legacy_copies(
     body = await record(client, auth_headers, outfit.id)
     assert len(body["wears"]) == (2 if scenario == "rewear" else 1)
     assert body["wears"][0]["worn_with_modifications"] is modified
-    assert body["is_replacement"] is modified
+    # Adding only socks does not make a replacement.
+    assert body["is_replacement"] is False
     replacements = await list_records(client, auth_headers, view="all", is_replacement="true")
-    assert [row["id"] for row in replacements["outfits"]] == ([str(outfit.id)] if modified else [])
+    assert replacements["outfits"] == []
 
 
 @pytest.mark.parametrize(
