@@ -82,7 +82,6 @@ class PairingItemResponse(BaseModel):
 
 class FeedbackSummary(BaseModel):
     rating: int | None = None
-    comment: str | None = None
     worn_at: date | None = None
 
 
@@ -148,36 +147,41 @@ STATUSES = {
 ANSWERS = ("worn", "not_today", "swapped", "skipped", "expired")
 
 
-def _own_record(pairing: Pairing) -> dict | None:
+def _as_record(value) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
+def _text(value) -> str | None:
+    return value if isinstance(value, str) else None
+
+
+def _texts(value) -> list[str] | None:
+    if isinstance(value, list) and value and all(isinstance(entry, str) for entry in value):
+        return value
+    return None
+
+
+def _own_record(pairing: Pairing) -> dict:
     """What was written for this pairing, never for another one on the same outfit."""
-    if pairing.suggestion.ai_raw_response:
-        return pairing.suggestion.ai_raw_response
+    if record := _as_record(pairing.suggestion.ai_raw_response):
+        return record
     merged = pairing.merged_payload or {}
-    if kept := merged.get("source_payload") or merged.get("ai_raw_response"):
+    if kept := _as_record(merged.get("source_payload") or merged.get("ai_raw_response")):
         return kept
     # The migration fills this before it folds other rows' fields into the columns.
     if pairing.outfit.id == pairing.suggestion.id:
-        return pairing.outfit.source_payload or None
-    return None
+        return _as_record(pairing.outfit.source_payload)
+    return {}
 
 
 def _authored_fields(pairing: Pairing) -> dict:
     # A card never shows the outfit's text, which may be another pairing's.
-    record = _own_record(pairing) or {}
+    record = _own_record(pairing)
     return {
-        "style_notes": record.get("style_notes") or record.get("styling_tip"),
-        **{name: record.get(name) for name in ("season", "formality", "palette", "notes")},
+        "style_notes": _text(record.get("style_notes") or record.get("styling_tip")),
+        **{name: _text(record.get(name)) for name in ("season", "formality", "notes")},
+        "palette": _texts(record.get("palette")),
     }
-
-
-def _comment(pairing: Pairing) -> str | None:
-    """This pairing's own note; the outfit's comment only on the pairing's own row."""
-    suggestion, outfit = pairing.suggestion, pairing.outfit
-    if suggestion.dismiss_comment:
-        return suggestion.dismiss_comment
-    if outfit.id == suggestion.id and outfit.feedback:
-        return outfit.feedback.comment
-    return None
 
 
 def _status(pairing: Pairing) -> OutfitStatus:
@@ -212,19 +216,15 @@ def pairing_to_response(pairing: Pairing) -> PairingResponse:
         )
 
     feedback = outfit.feedback
-    comment = _comment(pairing)
     feedback_summary = None
-    if feedback or comment is not None or outfit.rating is not None:
+    if feedback or outfit.rating is not None:
         feedback_summary = FeedbackSummary(
             rating=outfit.rating,
-            comment=comment,
             worn_at=feedback.worn_at if feedback else None,
         )
 
-    response = suggestion.ai_raw_response or {}
-    highlights = response.get("highlights")
-    if not isinstance(highlights, list) or not highlights:
-        highlights = None
+    response = _as_record(suggestion.ai_raw_response)
+    highlights = _texts(response.get("highlights"))
     # An outside agent's pairing is marked, or predates the marker and has no response.
     external = not response or response.get("source") == "external"
 

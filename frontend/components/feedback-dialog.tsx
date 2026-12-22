@@ -15,14 +15,12 @@ export type FeedbackTarget = Pick<Outfit, 'id' | 'items'> & {
 
 interface FeedbackDialogProps {
   noteOnly?: boolean;
-  // For a note that is appended, where an empty one would mean nothing.
-  requireNote?: boolean;
   outfit: FeedbackTarget;
   open: boolean;
   onClose: () => void;
 }
 
-export function FeedbackDialog({ outfit, open, onClose, noteOnly = false, requireNote = false }: FeedbackDialogProps) {
+export function FeedbackDialog({ outfit, open, onClose, noteOnly = false }: FeedbackDialogProps) {
   const t = useTranslations('suggest.feedback');
   const tc = useTranslations('common');
   const [rating, setRating] = useState(0);
@@ -60,7 +58,7 @@ export function FeedbackDialog({ outfit, open, onClose, noteOnly = false, requir
       </div>
       <div className="flex justify-end gap-2">
         <Button variant="outline" onClick={onClose}>{tc('cancel')}</Button>
-        <Button onClick={handleSubmit} disabled={submitFeedback.isPending || (requireNote && !comment.trim())}>{submitFeedback.isPending ? t('submitting') : tc('submit')}</Button>
+        <Button onClick={handleSubmit} disabled={submitFeedback.isPending}>{submitFeedback.isPending ? t('submitting') : tc('submit')}</Button>
       </div>
     </DialogContent>
   </Dialog>;

@@ -379,38 +379,48 @@ async def comment_on(client, auth_headers, look, comment):
     )
 
 
-async def shown_comment(client, auth_headers):
-    (card,) = await listed(client, auth_headers)
-    return (card["feedback"] or {}).get("comment")
-
-
 @pytest.mark.asyncio
-async def test_a_matched_pairing_shows_only_its_own_note(
-    client, auth_headers, db_session, test_user, pieces
-):
+@pytest.mark.parametrize("own_row", [False, True], ids=["matched", "own-row"])
+async def test_a_card_carries_no_note(client, auth_headers, db_session, test_user, pieces, own_row):
     look = await make_look(client, auth_headers, pieces)
     await comment_on(client, auth_headers, look, "The outfit's")
-    suggestion = await migrated_pairing(db_session, test_user, look, pieces)
-    assert await shown_comment(client, auth_headers) is None
-
-    suggestion.dismiss_comment = "Its own"
+    suggestion = await migrated_pairing(
+        db_session, test_user, look, pieces, **({"id": UUID(look)} if own_row else {})
+    )
+    suggestion.dismiss_comment = "The suggestion's"
     await db_session.commit()
 
-    assert await shown_comment(client, auth_headers) == "Its own"
+    (card,) = await listed(client, auth_headers)
+
+    assert "comment" not in (card["feedback"] or {})
 
 
 @pytest.mark.asyncio
-async def test_a_pairing_on_its_own_row_shows_the_outfits_comment_until_cleared(
+@pytest.mark.parametrize("stored", [{"text": "no"}, ["no", 1], 7], ids=["object", "list", "number"])
+async def test_a_card_ignores_stored_fields_that_are_not_text(
+    client, auth_headers, db_session, test_user, pieces, stored
+):
+    look = await make_look(client, auth_headers, pieces)
+    record = dict.fromkeys(("style_notes", "season", "formality", "notes", "palette"), stored)
+    record["highlights"] = stored
+    await migrated_pairing(db_session, test_user, look, pieces, ai_raw_response=record)
+
+    (card,) = await listed(client, auth_headers)
+
+    shown = ("style_notes", "season", "formality", "notes", "palette", "highlights")
+    assert [card[name] for name in shown] == [None] * len(shown)
+
+
+@pytest.mark.asyncio
+async def test_a_card_survives_a_stored_record_that_is_not_an_object(
     client, auth_headers, db_session, test_user, pieces
 ):
     look = await make_look(client, auth_headers, pieces)
-    await migrated_pairing(db_session, test_user, look, pieces, id=UUID(look))
-    await comment_on(client, auth_headers, look, "New note")
-    assert await shown_comment(client, auth_headers) == "New note"
+    await migrated_pairing(db_session, test_user, look, pieces, ai_raw_response=["no"])
 
-    await comment_on(client, auth_headers, look, "")
+    (card,) = await listed(client, auth_headers)
 
-    assert not await shown_comment(client, auth_headers)
+    assert (card["style_notes"], card["highlights"]) == (None, None)
 
 
 @pytest.mark.asyncio

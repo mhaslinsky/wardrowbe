@@ -455,7 +455,7 @@ export interface Pairing
   scheduled_for: string;
   source_item: SourceItem | null;
   items: PairingItem[];
-  feedback: Pick<FeedbackSummary, 'rating' | 'comment' | 'worn_at'> | null;
+  feedback: Pick<FeedbackSummary, 'rating' | 'worn_at'> | null;
 }
 
 export interface PairingListResponse {

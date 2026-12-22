@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { useDeletePairing } from '@/lib/hooks/use-pairings';
 import { Pairing } from '@/lib/types';
 import Image from 'next/image';
+import Link from 'next/link';
 import { garmentImageUrl } from '@/lib/garment-image';
 import { useTranslations } from 'next-intl';
 import { OutfitCardRating } from '@/components/outfits/outfit-card-rating';
@@ -15,11 +16,10 @@ import { useTypeLabel } from '@/lib/hooks/use-translated-constants';
 
 interface PairingCardProps {
   pairing: Pairing;
-  onFeedback?: () => void;
   onPreview?: () => void;
 }
 
-export function PairingCard({ pairing, onFeedback, onPreview }: PairingCardProps) {
+export function PairingCard({ pairing, onPreview }: PairingCardProps) {
   const typeLabel = useTypeLabel();
   const t = useTranslations('pairings.card');
   const tNote = useTranslations('suggest.feedback');
@@ -134,13 +134,6 @@ export function PairingCard({ pairing, onFeedback, onPreview }: PairingCardProps
           ))}
         </button>
 
-        {/* Feedback display */}
-        {pairing.feedback?.comment && (
-          <p className="mt-2 pt-2 border-t text-xs text-muted-foreground truncate">
-            &ldquo;{pairing.feedback.comment}&rdquo;
-          </p>
-        )}
-
         {/* AI reasoning */}
         {(pairing.reasoning || pairing.highlights) && (
           <div className="mt-2 space-y-1.5 text-xs flex-1">
@@ -171,12 +164,12 @@ export function PairingCard({ pairing, onFeedback, onPreview }: PairingCardProps
 
         <div className="mt-auto pt-3 flex flex-wrap items-center gap-2">
           <OutfitCardRating outfitId={pairing.outfit_id} rating={pairing.feedback?.rating ?? null} />
-          {onFeedback && (
-            <Button type="button" size="sm" variant="ghost" onClick={onFeedback}>
+          <Button asChild size="sm" variant="ghost">
+            <Link href={`/dashboard/outfits/${pairing.outfit_id}`}>
               <MessageSquare className="h-3 w-3 mr-1" aria-hidden="true" />
               {tNote('addNote')}
-            </Button>
-          )}
+            </Link>
+          </Button>
         </div>
       </CardContent>
     </Card>

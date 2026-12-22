@@ -23,13 +23,6 @@ vi.mock('next-intl', () => ({
       { has: () => true },
     ),
 }))
-vi.mock('@/components/feedback-dialog', () => ({
-  FeedbackDialog: ({ outfit }: { outfit: { id: string; feedback: unknown } }) => (
-    <div>
-      note {outfit.id} {outfit.feedback === null ? 'empty' : 'prefilled'}
-    </div>
-  ),
-}))
 vi.mock('@/components/outfit-preview-dialog', () => ({
   OutfitPreviewDialog: ({ outfit }: { outfit: { id: string } }) => <div>preview {outfit.id}</div>,
 }))
@@ -43,7 +36,7 @@ const matched = {
   source_item: null,
   items: [{ id: 'item-1', type: 'shirt', name: 'Shirt', position: 0 }],
   // Rated on the outfit: no feedback row, so no wear date either.
-  feedback: { rating: 4, comment: null, worn_at: null },
+  feedback: { rating: 4, worn_at: null },
 }
 
 function pageOf(feedback: typeof matched.feedback) {
@@ -72,8 +65,10 @@ describe('a pairing matched to an existing outfit', () => {
   it('rates and previews the matched outfit', async () => {
     await renderPage()
 
-    fireEvent.click(screen.getByRole('button', { name: 'addNote' }))
-    expect(screen.getByText('note outfit-1 empty')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'addNote' })).toHaveAttribute(
+      'href',
+      '/dashboard/outfits/outfit-1',
+    )
 
     fireEvent.click(screen.getByRole('button', { name: 'shirt' }))
     expect(screen.getByText('preview outfit-1')).toBeInTheDocument()
@@ -84,7 +79,7 @@ describe('a pairing matched to an existing outfit', () => {
     expect(screen.getByRole('img', { name: 'ratedStars 4' })).toBeInTheDocument()
     vi.mocked(global.fetch).mockImplementation(async () => {
       // The refetch after rating returns what the server now holds.
-      vi.mocked(api.get).mockResolvedValue(pageOf({ rating: 2, comment: null, worn_at: null }))
+      vi.mocked(api.get).mockResolvedValue(pageOf({ rating: 2, worn_at: null }))
       return new Response('{}', { status: 200 })
     })
 

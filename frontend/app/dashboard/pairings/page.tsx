@@ -16,7 +16,6 @@ import {
 import { usePairings } from '@/lib/hooks/use-pairings';
 import { useItemTypes } from '@/lib/hooks/use-items';
 import { PairingCard } from '@/components/pairing-card';
-import { FeedbackDialog } from '@/components/feedback-dialog';
 import { OutfitPreviewDialog } from '@/components/outfit-preview-dialog';
 import { Pairing } from '@/lib/types';
 import { DEFAULT_PAGE_SIZE } from '@/lib/pagination';
@@ -73,7 +72,6 @@ export default function PairingsPage() {
   const tc = useTranslations('common');
   const typeLabel = useTypeLabel();
   const [sourceType, setSourceType] = useState<string | undefined>(undefined);
-  const [feedbackOutfit, setFeedbackOutfit] = useState<Pairing | null>(null);
   const [previewOutfit, setPreviewOutfit] = useState<Pairing | null>(null);
 
   const { data, isLoading, isError, hasNextPage, fetchNextPage, isFetchingNextPage } =
@@ -143,8 +141,6 @@ export default function PairingsPage() {
               <PairingCard
                 key={pairing.id}
                 pairing={pairing}
-                // A note is added to the outfit's notes, so the field starts empty.
-                onFeedback={() => setFeedbackOutfit({ ...pairing, id: pairing.outfit_id, feedback: null })}
                 onPreview={() => setPreviewOutfit({ ...pairing, id: pairing.outfit_id })}
               />
             ))}
@@ -163,17 +159,6 @@ export default function PairingsPage() {
             </div>
           )}
         </>
-      )}
-
-      {/* Feedback dialog */}
-      {feedbackOutfit && (
-        <FeedbackDialog
-          noteOnly
-          requireNote
-          outfit={feedbackOutfit}
-          open={!!feedbackOutfit}
-          onClose={() => setFeedbackOutfit(null)}
-        />
       )}
 
       {/* Preview dialog */}
