@@ -1,0 +1,465 @@
+"""merge_outfits: outfits that end up with the same main pieces become one."""
+
+from datetime import UTC, date, datetime, timedelta
+from unittest.mock import patch
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import select
+
+from app.models.item import ClothingItem, ItemHistory, ItemStatus
+from app.models.outfit import FamilyOutfitRating, Outfit, OutfitItem, OutfitSource
+from app.models.outfit_record import OutfitIdMap, OutfitPhoto, OutfitSuggestion, OutfitWear
+from app.models.preview import OutfitPreview
+from app.models.user import User
+from app.services import outfit_merge_service
+from app.services.outfit_merge_service import MergeGroup, merge_outfits
+from tests.outfit_migration_helpers import seed_user, write_file
+
+pytestmark = pytest.mark.asyncio
+
+EARLY = datetime(2026, 2, 1, 12, tzinfo=UTC)
+DAY = date(2026, 3, 10)
+
+
+async def outfit(db, user, items, day=0, **fields):
+    """One keyed outfit, the only shape an outfit has after the cutover."""
+    row = Outfit(
+        user_id=user.id,
+        occasion="casual",
+        source=fields.pop("source", OutfitSource.manual),
+        identity_key=str(uuid4()),
+        created_at=EARLY + timedelta(days=day),
+        updated_at=EARLY + timedelta(days=day),
+        items=[OutfitItem(item_id=item.id, position=place) for place, item in enumerate(items)],
+        **fields,
+    )
+    db.add(row)
+    await db.flush()
+    return row.id
+
+
+async def closet(db, user, *kinds):
+    items = [
+        ClothingItem(user_id=user.id, type=kind, image_path="x.jpg", status=ItemStatus.ready)
+        for kind in kinds or ("shirt", "pants")
+    ]
+    db.add_all(items)
+    await db.flush()
+    return items
+
+
+async def wear(db, user, outfit_id, items, day=DAY, **fields):
+    row = OutfitWear(outfit_id=outfit_id, user_id=user.id, local_date=day, **fields)
+    db.add(row)
+    await db.flush()
+    db.add_all(
+        ItemHistory(item_id=item.id, outfit_id=outfit_id, outfit_wear_id=row.id, worn_at=day)
+        for item in items
+    )
+    await db.flush()
+    return row.id
+
+
+async def suggestion(db, user, outfit_id, day=DAY):
+    row = OutfitSuggestion(
+        user_id=user.id,
+        outfit_id=outfit_id,
+        origin="on_demand",
+        suggested_for=day,
+        occasion="casual",
+        proposed_items=[],
+    )
+    db.add(row)
+    await db.flush()
+    return row.id
+
+
+async def rows(db, model, user):
+    return list(
+        await db.scalars(
+            select(model).where(model.user_id == user.id).execution_options(populate_existing=True)
+        )
+    )
+
+
+async def merge(db, user, survivor, *merged, root=None, key="final-key", reason="item_deleted"):
+    report = await merge_outfits(
+        db, user.id, [MergeGroup(survivor, merged, key, reason)], storage_root=root
+    )
+    db.expire_all()
+    await db.refresh(user)
+    return report
+
+
+async def test_three_outfits_merge_and_keep_every_wear_photo_note_and_suggestion(
+    db_session, tmp_path
+):
+    user = await seed_user(db_session)
+    items = await closet(db_session, user)
+    ids = [
+        await outfit(db_session, user, items, day, notes=f"note {day}", saved_at=saved)
+        for day, saved in enumerate((None, EARLY + timedelta(days=9), EARLY))
+    ]
+    wears, suggestions = [], []
+    for day, outfit_id in enumerate(ids):
+        wears.append(await wear(db_session, user, outfit_id, items, DAY + timedelta(days=day)))
+        suggestions.append(await suggestion(db_session, user, outfit_id))
+        db_session.add(
+            OutfitPhoto(
+                outfit_id=outfit_id,
+                user_id=user.id,
+                wear_id=wears[-1],
+                paths={"image_path": f"{day}.jpg"},
+            )
+        )
+    await db_session.flush()
+
+    report = await merge(db_session, user, *ids, root=tmp_path)
+
+    [kept] = await rows(db_session, Outfit, user)
+    assert (kept.id, kept.identity_key, kept.saved_at) == (ids[0], "final-key", EARLY)
+    assert kept.notes == "2026-02-01: note 0\n2026-02-02: note 1\n2026-02-03: note 2"
+    for model, expected in ((OutfitWear, wears), (OutfitSuggestion, suggestions)):
+        held = await rows(db_session, model, user)
+        assert {row.id for row in held} == set(expected)
+        assert {row.outfit_id for row in held} == {ids[0]}
+    photos = await rows(db_session, OutfitPhoto, user)
+    assert [photo.outfit_id for photo in photos] == [ids[0]] * 3
+    mapped = await rows(db_session, OutfitIdMap, user)
+    assert {(row.old_outfit_id, row.new_outfit_id, row.reason) for row in mapped} == {
+        (merged, ids[0], "item_deleted") for merged in ids[1:]
+    }
+    assert [(lost.outfit_id, lost.merged) for lost in report.outfits] == [
+        (merged, True) for merged in ids[1:]
+    ]
+
+
+async def test_an_existing_map_row_is_updated_and_keeps_its_payload(db_session, tmp_path):
+    user = await seed_user(db_session)
+    items = await closet(db_session, user)
+    survivor = await outfit(db_session, user, items)
+    merged = await outfit(db_session, user, items, 1)
+    db_session.add(
+        OutfitIdMap(
+            old_outfit_id=merged,
+            new_outfit_id=merged,
+            user_id=user.id,
+            reason="single",
+            merged_payload={"image_path": "kept.jpg"},
+        )
+    )
+    await db_session.flush()
+
+    await merge(db_session, user, survivor, merged, root=tmp_path)
+
+    [row] = await rows(db_session, OutfitIdMap, user)
+    assert (row.new_outfit_id, row.reason) == (survivor, "item_deleted")
+    assert row.merged_payload == {"image_path": "kept.jpg"}
+
+
+@pytest.mark.parametrize("held", [False, True], ids=["only-the-loser", "survivor-holds-it"])
+async def test_a_payload_the_survivor_does_not_hold_is_kept(db_session, tmp_path, held):
+    user = await seed_user(db_session)
+    items = await closet(db_session, user)
+    payload = {"notes": "agent words"}
+    survivor = await outfit(db_session, user, items, source_payload=payload if held else None)
+    merged = await outfit(
+        db_session, user, items, 1, source=OutfitSource.external, source_payload=payload
+    )
+
+    await merge(db_session, user, survivor, merged, root=tmp_path)
+
+    [row] = await rows(db_session, OutfitIdMap, user)
+    assert row.merged_payload == (None if held else {"source_payload": payload})
+
+
+async def test_a_cleared_newer_rating_does_not_beat_an_older_five(db_session, tmp_path):
+    user = await seed_user(db_session)
+    items = await closet(db_session, user)
+    survivor = await outfit(db_session, user, items, rating=None, rated_at=EARLY + timedelta(9))
+    merged = await outfit(db_session, user, items, 1, rating=5, rated_at=EARLY)
+
+    await merge(db_session, user, survivor, merged, root=tmp_path)
+
+    [kept] = await rows(db_session, Outfit, user)
+    assert (kept.rating, kept.rated_at) == (5, EARLY)
+
+
+async def test_the_newest_rating_wins_and_the_other_is_reported(db_session, tmp_path):
+    user = await seed_user(db_session)
+    items = await closet(db_session, user)
+    survivor = await outfit(db_session, user, items, rating=2, rated_at=EARLY)
+    merged = await outfit(db_session, user, items, 1, rating=4, rated_at=EARLY + timedelta(1))
+
+    report = await merge(db_session, user, survivor, merged, root=tmp_path)
+
+    [kept] = await rows(db_session, Outfit, user)
+    assert kept.rating == 4
+    assert ("rating", 2) in [value for lost in report.outfits for value in lost.values]
+
+
+@pytest.mark.parametrize(
+    ("reason", "expected"), [("item_deleted", "Mine"), ("types_changed", "Newer")]
+)
+async def test_display_fields_are_picked_one_by_one(db_session, tmp_path, reason, expected):
+    user = await seed_user(db_session)
+    items = await closet(db_session, user)
+    survivor = await outfit(db_session, user, items, name="Mine")
+    merged = await outfit(db_session, user, items, 1, name="Newer", season="winter")
+
+    report = await merge(db_session, user, survivor, merged, root=tmp_path, reason=reason)
+
+    [kept] = await rows(db_session, Outfit, user)
+    assert (kept.name, kept.season) == (expected, "winter")
+    lost = "Newer" if expected == "Mine" else "Mine"
+    assert ("name", lost) in [value for entry in report.outfits for value in entry.values]
+
+
+@pytest.mark.parametrize("usable", [False, True], ids=["no-files", "with-files"])
+async def test_a_preview_choice_survives_only_with_a_usable_preview(db_session, tmp_path, usable):
+    user = await seed_user(db_session)
+    items = await closet(db_session, user)
+    survivor = await outfit(db_session, user, items)
+    merged = await outfit(db_session, user, items, 1, card_image_choice="preview")
+    db_session.add(OutfitPreview(outfit_id=merged, user_id=user.id, paths={"front": "preview.jpg"}))
+    await db_session.flush()
+    if usable:
+        write_file(tmp_path, "preview.jpg")
+
+    await merge(db_session, user, survivor, merged, root=tmp_path)
+
+    [kept] = await rows(db_session, Outfit, user)
+    assert kept.card_image_choice == ("preview" if usable else "automatic")
+
+
+async def test_two_same_day_wears_become_one_and_wear_counts_are_unchanged(db_session, tmp_path):
+    user = await seed_user(db_session)
+    items = await closet(db_session, user)
+    for item in items:
+        item.wear_count = 2
+    survivor = await outfit(db_session, user, items)
+    merged = await outfit(db_session, user, items, 1)
+    first_suggestion = await suggestion(db_session, user, survivor)
+    second_suggestion = await suggestion(db_session, user, merged)
+    first = await wear(
+        db_session,
+        user,
+        survivor,
+        items,
+        note="Morning",
+        comfort_rating=2,
+        suggestion_id=first_suggestion,
+        created_at=EARLY,
+    )
+    second = await wear(
+        db_session,
+        user,
+        merged,
+        items,
+        note="Evening",
+        comfort_rating=5,
+        worn_with_modifications=True,
+        suggestion_id=second_suggestion,
+        created_at=EARLY + timedelta(hours=1),
+    )
+    db_session.add(
+        OutfitPhoto(outfit_id=merged, user_id=user.id, wear_id=second, paths={"image_path": "a"})
+    )
+    await db_session.flush()
+    item_ids = [item.id for item in items]
+
+    report = await merge(db_session, user, survivor, merged, root=tmp_path)
+
+    [kept] = await rows(db_session, OutfitWear, user)
+    assert (kept.id, kept.note, kept.comfort_rating) == (first, "Morning\nEvening", 5)
+    assert kept.worn_with_modifications is True
+    assert kept.suggestion_id == second_suggestion
+    history = list(
+        await db_session.scalars(select(ItemHistory).where(ItemHistory.item_id.in_(item_ids)))
+    )
+    assert [row.outfit_wear_id for row in history] == [first] * 4
+    [photo] = await rows(db_session, OutfitPhoto, user)
+    assert photo.wear_id == first
+    counts = await db_session.scalars(
+        select(ClothingItem.wear_count).where(ClothingItem.user_id == user.id)
+    )
+    assert list(counts) == [2, 2]
+    assert [link for lost in report.outfits for link in lost.suggestion_links] == [first_suggestion]
+
+
+async def test_two_losers_with_ratings_from_one_family_member_keep_the_newest(db_session, tmp_path):
+    user = await seed_user(db_session)
+    relative = await seed_user(db_session)
+    items = await closet(db_session, user)
+    survivor = await outfit(db_session, user, items)
+    losers = [await outfit(db_session, user, items, day) for day in (1, 2)]
+    for day, (outfit_id, rating) in enumerate(zip(losers, (5, 3), strict=True)):
+        db_session.add(
+            FamilyOutfitRating(
+                outfit_id=outfit_id,
+                user_id=relative.id,
+                rating=rating,
+                updated_at=EARLY + timedelta(days=day),
+            )
+        )
+    await db_session.flush()
+    relative_id = relative.id
+
+    report = await merge(db_session, user, survivor, *losers, root=tmp_path)
+
+    [kept] = list(
+        await db_session.scalars(
+            select(FamilyOutfitRating).where(FamilyOutfitRating.user_id == relative_id)
+        )
+    )
+    assert (kept.outfit_id, kept.rating) == (survivor, 3)
+    [lost] = [entry for entry in report.outfits if entry.family_ratings]
+    assert (lost.outfit_id, lost.family_ratings) == (losers[0], [(relative_id, 5, None)])
+
+
+@pytest.mark.parametrize("evidence", ["wear", "four", "none"])
+async def test_never_suggest_is_dropped_when_the_result_has_a_wear_or_a_good_rating(
+    db_session, tmp_path, evidence
+):
+    user = await seed_user(db_session)
+    items = await closet(db_session, user)
+    survivor = await outfit(db_session, user, items)
+    fields = {"rating": 4, "rated_at": EARLY} if evidence == "four" else {}
+    merged = await outfit(db_session, user, items, 1, never_at=EARLY, **fields)
+    if evidence == "wear":
+        await wear(db_session, user, survivor, items)
+
+    report = await merge(db_session, user, survivor, merged, root=tmp_path)
+
+    [kept] = await rows(db_session, Outfit, user)
+    assert kept.never_at == (EARLY if evidence == "none" else None)
+    assert [entry.never_mark for entry in report.outfits] == [evidence != "none"]
+
+
+async def test_a_file_two_outfits_share_is_not_listed_for_removal(db_session, tmp_path):
+    user = await seed_user(db_session)
+    items = await closet(db_session, user)
+    survivor = await outfit(db_session, user, items, image_path="shared.jpg")
+    merged = await outfit(
+        db_session,
+        user,
+        items,
+        1,
+        image_path="only-merged.jpg",
+        selfie_paths={"image_path": "shared.jpg", "thumbnail_path": "loser-thumb.jpg"},
+    )
+    db_session.add(OutfitPreview(outfit_id=survivor, user_id=user.id, paths={"front": "new.jpg"}))
+    db_session.add(
+        OutfitPreview(
+            outfit_id=merged,
+            user_id=user.id,
+            paths={"front": "old.jpg"},
+            created_at=EARLY - timedelta(days=9),
+        )
+    )
+    await db_session.flush()
+
+    report = await merge(db_session, user, survivor, merged, root=tmp_path)
+
+    [kept] = await rows(db_session, Outfit, user)
+    assert kept.selfie_paths["thumbnail_path"] == "loser-thumb.jpg"
+    # The merged row's image path is kept on its map row, so that file is still named.
+    assert report.unused_paths == ["old.jpg"]
+
+
+async def test_an_error_rolls_everything_back(db_session, tmp_path):
+    user = await seed_user(db_session)
+    items = await closet(db_session, user)
+    survivor = await outfit(db_session, user, items, notes="mine")
+    merged = await outfit(db_session, user, items, 1, notes="theirs")
+    await wear(db_session, user, survivor, items)
+    await wear(db_session, user, merged, items)
+    await db_session.commit()
+    user_id = user.id
+
+    with (
+        patch.object(
+            outfit_merge_service, "delete_merged_outfits", side_effect=RuntimeError("boom")
+        ),
+        pytest.raises(RuntimeError, match="boom"),
+    ):
+        await merge_outfits(
+            db_session,
+            user_id,
+            [MergeGroup(survivor, (merged,), "final-key", "item_deleted")],
+            storage_root=tmp_path,
+        )
+    await db_session.rollback()
+    db_session.expire_all()
+
+    held = await db_session.execute(
+        select(Outfit.id, Outfit.notes).where(Outfit.user_id == user_id)
+    )
+    assert dict(held.all()) == {survivor: "mine", merged: "theirs"}
+    owners = await db_session.scalars(
+        select(OutfitWear.outfit_id).where(OutfitWear.user_id == user_id)
+    )
+    assert sorted(owners, key=str) == sorted([survivor, merged], key=str)
+    await db_session.execute(User.__table__.delete().where(User.id == user_id))
+    await db_session.commit()
+
+
+@pytest.mark.parametrize(
+    "case",
+    ["another-owner", "missing", "twice-in-a-group", "two-groups", "key-taken", "key-twice"],
+)
+async def test_a_group_that_cannot_merge_is_refused_before_any_write(db_session, tmp_path, case):
+    user = await seed_user(db_session)
+    stranger = await seed_user(db_session)
+    items = await closet(db_session, user)
+    first, second, third, fourth = [
+        await outfit(db_session, user, items, day, notes=str(day)) for day in range(4)
+    ]
+    theirs = await outfit(db_session, stranger, await closet(db_session, stranger))
+    taken = await db_session.scalar(select(Outfit.identity_key).where(Outfit.id == fourth))
+    good = MergeGroup(first, (second,), "final-key", "item_deleted")
+    bad = {
+        "another-owner": MergeGroup(third, (theirs,), "other", "item_deleted"),
+        "missing": MergeGroup(third, (uuid4(),), "other", "item_deleted"),
+        "twice-in-a-group": MergeGroup(third, (third,), "other", "item_deleted"),
+        "two-groups": MergeGroup(third, (second,), "other", "item_deleted"),
+        "key-taken": MergeGroup(third, (), taken, "item_deleted"),
+        "key-twice": MergeGroup(third, (), "final-key", "item_deleted"),
+    }[case]
+    await db_session.flush()
+    before = [(row.id, row.notes, row.identity_key) for row in await rows(db_session, Outfit, user)]
+
+    with pytest.raises(ValueError):
+        await merge_outfits(db_session, user.id, [good, bad], storage_root=tmp_path)
+
+    after = [(row.id, row.notes, row.identity_key) for row in await rows(db_session, Outfit, user)]
+    assert sorted(after, key=str) == sorted(before, key=str)
+
+
+async def test_two_groups_can_swap_keys(db_session, tmp_path):
+    user = await seed_user(db_session)
+    items = await closet(db_session, user)
+    first, second = [await outfit(db_session, user, items, day) for day in (0, 1)]
+    keys = dict(
+        (
+            await db_session.execute(
+                select(Outfit.id, Outfit.identity_key).where(Outfit.user_id == user.id)
+            )
+        ).all()
+    )
+
+    await merge_outfits(
+        db_session,
+        user.id,
+        [
+            MergeGroup(first, (), keys[second], "types_changed"),
+            MergeGroup(second, (), keys[first], "types_changed"),
+        ],
+        storage_root=tmp_path,
+    )
+    db_session.expire_all()
+    await db_session.refresh(user)
+
+    held = {row.id: row.identity_key for row in await rows(db_session, Outfit, user)}
+    assert held == {first: keys[second], second: keys[first]}

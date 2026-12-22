@@ -112,8 +112,8 @@ async def _write_wears(context: MigrationContext, outfits, wears: list[Wear]) ->
                 outfit_id=wear.outfit_id,
                 user_id=wear.user_id,
                 local_date=wear.local_date,
-                note=_joined(row.comment for row in rows),
-                modification_notes=_joined(row.modification_notes for row in rows),
+                note=joined_text(row.comment for row in rows),
+                modification_notes=joined_text(row.modification_notes for row in rows),
                 worn_with_modifications=any(row.worn_with_modifications for row in rows),
                 comfort_rating=_rating(context, wear, newest_first, "comfort_rating"),
                 style_rating=_rating(context, wear, newest_first, "style_rating"),
@@ -136,30 +136,52 @@ def _entry(wear: Wear) -> dict:
     }
 
 
-def _joined(texts) -> str | None:
+def joined_text(texts) -> str | None:
     return "\n".join(dict.fromkeys(filter(None, texts))) or None
 
 
-def _rating(context: MigrationContext, wear: Wear, newest_first, field: str) -> int | None:
-    valid = []
-    kept_over = []
-    for row in newest_first:
-        value = getattr(row, field)
+def newest_valid_rating(newest_first: list[tuple]) -> tuple[int | None, list, list]:
+    """From (id, value) pairs: the winner, the ratings it replaces and the unusable ones."""
+    valid, replaced, unusable = [], [], []
+    for row_id, value in newest_first:
         if value is None:
             continue
         if 1 <= value <= 5:
             valid.append(value)
             if value != valid[0]:
-                kept_over.append((row.id, value))
+                replaced.append((row_id, value))
         else:
-            context.wear_findings["rating_out_of_range"].append(
-                {**_entry(wear), "feedback_id": str(row.id), "field": field, "value": value}
-            )
-    context.wear_findings["rating_dropped"].extend(
-        {**_entry(wear), "feedback_id": str(feedback_id), "field": field, "value": value}
-        for feedback_id, value in kept_over
+            unusable.append((row_id, value))
+    return (valid[0] if valid else None), replaced, unusable
+
+
+def chosen_links(pairs: list[tuple]) -> tuple:
+    """From (suggestion, swapped suggestion, member) oldest first: the links one wear keeps.
+
+    Also returns the suggestions left out, each with the members that named it.
+    """
+    destinations = {destination for destination, _source, _member in pairs if destination}
+    sources = {source for _destination, source, _member in pairs if source}
+    lost = {}
+    if len(destinations) > 1 or len(sources) > 1:
+        destination, source, _member = pairs[-1]
+        for dropped in sorted((destinations | sources) - {destination, source}):
+            lost[dropped] = [member for *links, member in pairs if dropped in links]
+    else:
+        destination, source = next(iter(destinations), None), next(iter(sources), None)
+    return destination or source, source if destination else None, lost
+
+
+def _rating(context: MigrationContext, wear: Wear, newest_first, field: str) -> int | None:
+    rating, replaced, unusable = newest_valid_rating(
+        [(row.id, getattr(row, field)) for row in newest_first]
     )
-    return valid[0] if valid else None
+    for kind, found in (("rating_out_of_range", unusable), ("rating_dropped", replaced)):
+        context.wear_findings[kind].extend(
+            {**_entry(wear), "feedback_id": str(feedback_id), "field": field, "value": value}
+            for feedback_id, value in found
+        )
+    return rating
 
 
 def _links(context: MigrationContext, wear: Wear, outfits, suggestions):
@@ -178,18 +200,16 @@ def _links(context: MigrationContext, wear: Wear, outfits, suggestions):
         if destination or source:
             pairs.append((destination, source, member.id))
 
-    destinations = {destination for destination, _source, _member in pairs if destination}
-    sources = {source for _destination, source, _member in pairs if source}
-    if len(destinations) > 1 or len(sources) > 1:
-        destination, source, _member = pairs[-1]
-        for dropped in sorted((destinations | sources) - {destination, source}):
-            named_by = [str(member) for *links, member in pairs if dropped in links]
-            context.wear_findings["dropped_links"].append(
-                {**_entry(wear), "suggestion_id": str(dropped), "member_ids": named_by}
-            )
-    else:
-        destination, source = next(iter(destinations), None), next(iter(sources), None)
-    return destination or source, source if destination else None
+    destination, source, lost = chosen_links(pairs)
+    for dropped, members in lost.items():
+        context.wear_findings["dropped_links"].append(
+            {
+                **_entry(wear),
+                "suggestion_id": str(dropped),
+                "member_ids": [str(member) for member in members],
+            }
+        )
+    return destination, source
 
 
 async def _link_history(context: MigrationContext, wears: list[Wear], wear_of) -> None:

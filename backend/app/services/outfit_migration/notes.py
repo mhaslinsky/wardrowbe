@@ -1,6 +1,9 @@
 """Joins a group's notes and unmoved comments, for step 4.3."""
 
+import re
 from zoneinfo import ZoneInfo
+
+_DATED = re.compile(r"\s*\d{4}-\d{2}-\d{2}: (.*)")
 
 
 def joined_notes(survivor_id, members, feedback, moved, zone: ZoneInfo) -> str | None:
@@ -21,7 +24,28 @@ def joined_notes(survivor_id, members, feedback, moved, zone: ZoneInfo) -> str |
         return None
     if len(lines) == 1:
         return next(iter(lines.values()))[1]
-    return "\n".join(
-        f"{written_at.astimezone(zone).date().isoformat()}: {text}"
-        for text, (written_at, _raw) in lines.items()
+    return "\n".join(_dated(written_at, text, zone) for text, (written_at, _raw) in lines.items())
+
+
+def _dated(written_at, text: str, zone: ZoneInfo) -> str:
+    return f"{written_at.astimezone(zone).date().isoformat()}: {text}"
+
+
+def joined_lines(members, zone: ZoneInfo) -> str | None:
+    """Join notes that may already be joined: each line once, in the order of the members."""
+    lines: dict[str, tuple] = {}
+    for row in members:
+        for line in (row.notes or "").splitlines():
+            if dated := _DATED.match(line):
+                lines.setdefault(dated[1].strip(), (None, line))
+            elif line.strip():
+                lines.setdefault(line.strip(), (row.created_at, line.strip()))
+    if len(lines) == 1:
+        return next(iter(lines.values()))[1]
+    return (
+        "\n".join(
+            line if written_at is None else _dated(written_at, line, zone)
+            for written_at, line in lines.values()
+        )
+        or None
     )

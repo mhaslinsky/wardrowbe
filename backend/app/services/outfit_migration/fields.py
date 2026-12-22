@@ -1,6 +1,7 @@
 """Step 4.3: fold what is left on each group's old rows into its survivor."""
 
 from collections import defaultdict
+from pathlib import Path
 from uuid import UUID
 
 from sqlalchemy import delete, insert, null, or_, select, update
@@ -12,7 +13,7 @@ from app.models.outfit import (
     UserFeedback,
 )
 from app.models.outfit_record import InspirationImport, OutfitIdMap, OutfitSuggestion
-from app.models.preview import OutfitPreview
+from app.models.preview import OutfitPreview, preview_file_paths
 from app.models.user import User
 from app.schemas.outfit import MAX_AUTHORING_TEXT_LENGTH
 from app.services.outfit_migration.authorship import (
@@ -185,10 +186,19 @@ async def _refuse_filled_columns(context: MigrationContext) -> None:
 async def _usable_previews(context: MigrationContext) -> set[UUID]:
     rows = await context.session.execute(select(OutfitPreview.outfit_id, OutfitPreview.paths))
     return {
-        outfit_id
-        for outfit_id, paths in rows
-        if paths and all((context.storage_root / path).is_file() for path in paths.values())
+        outfit_id for outfit_id, paths in rows if preview_has_files(paths, context.storage_root)
     }
+
+
+def preview_has_files(paths: dict | None, storage_root: Path) -> bool:
+    return bool(paths) and all(
+        (storage_root / path).is_file() for path in preview_file_paths(paths)
+    )
+
+
+def newest_rating_first(candidates: list[tuple]) -> list[tuple]:
+    """Order (rated_at, created_at, outfit_id, value) so the winning rating leads."""
+    return sorted(candidates, reverse=True)
 
 
 def _rating(context: MigrationContext, survivor_id, members, feedback):
@@ -206,7 +216,7 @@ def _rating(context: MigrationContext, survivor_id, members, feedback):
             )
     if not candidates:
         return None, None
-    candidates.sort(reverse=True)
+    candidates = newest_rating_first(candidates)
     if len({candidate[3] for candidate in candidates}) > 1:
         context.field_findings["ratings_differ"].append(
             {
@@ -229,14 +239,14 @@ def _is_set(name: str, value, has_preview: bool) -> bool:
     return value not in (None, [])
 
 
-def _display(
-    context: MigrationContext, survivor, members, tiers, has_preview, suggested_from
-) -> dict:
-    ordered = sorted(
-        members, key=lambda row: (row.updated_at, row.created_at, row.id), reverse=True
-    )
-    ordered.sort(key=lambda row: tiers[row.id])
-    values = {}
+def pick_display(
+    ordered: list, survivor, has_preview: bool, held_sources: set[tuple]
+) -> tuple[dict, list[tuple]]:
+    """Take each display field from the first row that set it; return the values that lost.
+
+    held_sources are the (row ID, source item) pairs a suggestion keeps, so they are not lost.
+    """
+    values, lost = {}, []
     for name in DISPLAY_FIELDS:
         held = [(row, getattr(row, name)) for row in ordered]
         winner = next((value for _row, value in held if _is_set(name, value, has_preview)), None)
@@ -246,12 +256,10 @@ def _display(
                 continue
             # A pairing's source item stays on its own suggestion.
             if name == "source_item_id":
-                if suggested_from.get(row.id) == value:
+                if (row.id, value) in held_sources:
                     continue
                 value = str(value)
-            context.field_findings["value_lost"].append(
-                {**_entry(row), "field": name, "value": value}
-            )
+            lost.append((row, name, value))
         if winner is None:
             # A blank text stays as it was; the other columns get their empty value.
             winner = getattr(survivor, name)
@@ -260,6 +268,20 @@ def _display(
             elif name == "palette":
                 winner = None
         values[name] = winner
+    return values, lost
+
+
+def _display(
+    context: MigrationContext, survivor, members, tiers, has_preview, suggested_from
+) -> dict:
+    ordered = sorted(
+        members, key=lambda row: (row.updated_at, row.created_at, row.id), reverse=True
+    )
+    ordered.sort(key=lambda row: tiers[row.id])
+    values, lost = pick_display(ordered, survivor, has_preview, set(suggested_from.items()))
+    context.field_findings["value_lost"].extend(
+        {**_entry(row), "field": name, "value": value} for row, name, value in lost
+    )
     return values
 
 
@@ -318,6 +340,16 @@ async def _report_homeless_values(
             context.field_findings["value_without_home"].append({**_entry(row), "field": name})
 
 
+def newest_family_rating(ratings: list) -> tuple:
+    """One person's ratings of a group: the newest, and the ones it replaces."""
+    ordered = sorted(
+        ratings,
+        key=lambda row: (row.updated_at or row.created_at, row.created_at, row.id),
+        reverse=True,
+    )
+    return ordered[0], ordered[1:]
+
+
 async def _fold_family_ratings(context: MigrationContext, survivors) -> None:
     session = context.session
     table = FamilyOutfitRating.__table__
@@ -326,11 +358,7 @@ async def _fold_family_ratings(context: MigrationContext, survivors) -> None:
         held[survivors[row.outfit_id], row.user_id].append(row)
 
     for (survivor_id, _user_id), ratings in held.items():
-        ratings.sort(
-            key=lambda row: (row.updated_at or row.created_at, row.created_at, row.id),
-            reverse=True,
-        )
-        winner, *losers = ratings
+        winner, losers = newest_family_rating(ratings)
         for loser in losers:
             context.field_findings["family_rating_dropped"].append(
                 {
