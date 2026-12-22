@@ -259,5 +259,33 @@
     "saving": "正在保存...",
     "error": "无法保存"
   },
-  "confirmLeave": "离开而不保存更改？"
+  "confirmLeave": "离开而不保存更改？",
+  "counting": {
+    "review": "查看更改",
+    "cancel": "取消",
+    "confirm": "更改穿搭的计算方式？",
+    "apply": "应用",
+    "done": "穿搭已更新",
+    "combined": "已合并",
+    "split": "已拆分",
+    "saved": "已保存",
+    "busy": "未更改。请稍后重试。",
+    "changed": "未更改。请重新查看。",
+    "failed": "未更改。保存失败。",
+    "fixed": "始终计入：它是穿搭的基础",
+    "cannotRestore": "改回后无法恢复：",
+    "lost": {
+      "ratings": "部分评分",
+      "notes": "备注原文",
+      "never_marks": "部分“不再推荐”标记",
+      "family_ratings": "部分家人评分",
+      "same_day_wears": "同一天的多次穿着记录"
+    },
+    "unsure": "无法确认是否已保存",
+    "previewFailed": "无法加载预览",
+    "madeOf": "组成来源",
+    "sameDay": "合并为一次的穿着记录",
+    "willBeNever": "将标记为“不再推荐”",
+    "markedNever": "已标记为“不再推荐”"
+  }
 }
