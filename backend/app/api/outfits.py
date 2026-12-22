@@ -801,6 +801,7 @@ async def bulk_delete_outfits(
     failed = 0
     errors: list[str] = []
     deleted_ids: list[UUID] = []
+    taught_pairs: set[tuple[UUID, UUID]] = set()
     refused_ids: list[UUID] = []
     limit = get_settings().max_bulk_action_count
     next_cursor: UUID | None = None
@@ -863,7 +864,9 @@ async def bulk_delete_outfits(
                 failed += 1
                 continue
 
+            pairs = await LearningService(db).pairs_touched(current_user.id, {outfit_id})
             await SuggestionService(db).delete_outfit(outfit)
+            taught_pairs |= pairs
             deleted_ids.append(outfit_id)
             deleted += 1
         except OutfitHasWearsError as refusal:
@@ -877,7 +880,10 @@ async def bulk_delete_outfits(
             errors.append(f"Failed to delete outfit {outfit_id}")
             failed += 1
 
+    user_id = current_user.id
     await db.commit()
+    if deleted_ids:
+        await _relearn_safely(db, user_id, taught_pairs)
 
     return BulkDeleteOutfitsResponse(
         deleted=deleted,
@@ -1032,8 +1038,11 @@ async def delete_outfit(
             detail={"message": "Outfit not found", "error_code": "OUTFIT_NOT_FOUND"},
         )
 
+    user_id = current_user.id
+    pairs = await LearningService(db).pairs_touched(user_id, {outfit.id})
     await SuggestionService(db).delete_outfit(outfit)
     await db.commit()
+    await _relearn_safely(db, user_id, pairs)
 
 
 @router.post("/{outfit_id}/feedback", response_model=FeedbackResponse)
@@ -1111,7 +1120,6 @@ async def submit_feedback(
     if request.style_rating is not None:
         feedback.style_rating = request.style_rating
     if request.comment is not None:
-        # A new note counts as an answer, so the hourly learning job regenerates insights for it.
         if request.comment.strip() and request.comment != feedback.comment:
             outfit.responded_at = datetime.now(UTC)
         feedback.comment = request.comment
@@ -1518,6 +1526,14 @@ async def _run_learning_safely(db: AsyncSession, outfit_id: UUID, user_id: UUID)
         await LearningService(db).process_feedback(outfit_id, user_id)
     except Exception as e:
         logger.exception("learning process_feedback failed for outfit %s: %s", outfit_id, e)
+
+
+async def _relearn_safely(db: AsyncSession, user_id: UUID, pairs: set[tuple[UUID, UUID]]) -> None:
+    try:
+        await LearningService(db).relearn(user_id, pairs)
+    except Exception:
+        await db.rollback()
+        logger.exception("learning rebuild failed after an outfit delete for user %s", user_id)
 
 
 @router.post("/studio", response_model=OutfitResponse, status_code=status.HTTP_201_CREATED)
