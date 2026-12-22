@@ -57,6 +57,7 @@ beforeEach(() => {
   vi.mocked(api.get).mockImplementation(async (path) => {
     if (path === '/suggestions') return open.map((pieceId) => record(pieceId === 'blue' ? 'first' : 'second', pieceId))
     if (path === '/items/types') return []
+    if (path === '/wears') return { wears: [], total: 0, page: 1, has_more: false }
     if (path.startsWith('/outfits/record-')) return look(path.slice('/outfits/'.length), path.slice('/outfits/record-'.length))
     if (path.startsWith('/outfit-records/')) return { rating: null }
     return { outfits: [], items: [], total: 0, has_more: false }
@@ -97,6 +98,19 @@ async function dismiss(action: 'notToday' | 'never', note?: string) {
 it('Not today answers only that suggestion record', async () => {
   await generate()
   await dismiss('notToday')
+  expect(posted()).toEqual([['/suggestions/first/not-today']])
+})
+
+it('Not today never answers a pairing with the same date and pieces', async () => {
+  const fallback = vi.mocked(api.get).getMockImplementation()!
+  vi.mocked(api.get).mockImplementation(async (path, options) => {
+    if (path !== '/suggestions') return fallback(path, options)
+    return open.length ? [{ ...record('pairing', 'blue'), origin: 'pairing' }, record('first', 'blue')] : []
+  })
+
+  await generate()
+  await dismiss('notToday')
+
   expect(posted()).toEqual([['/suggestions/first/not-today']])
 })
 

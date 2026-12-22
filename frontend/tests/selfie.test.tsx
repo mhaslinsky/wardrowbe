@@ -113,7 +113,7 @@ describe('selfie confirmation', () => {
     requestMock.mockResolvedValueOnce(reply({ matches: [wardrobe[0]], considered: 3 }))
       .mockResolvedValueOnce(reply({ id: 'logged-outfit' }));
     const client = createQueryClient();
-    const caches = [queryKeys.outfits.all, queryKeys.calendarOutfits.all, queryKeys.pendingOutfits.all, queryKeys.analytics.all, queryKeys.learning.all, queryKeys.everyItem, queryKeys.wearHistory.all, queryKeys.wearStats.all];
+    const caches = [queryKeys.outfits.all, queryKeys.pendingOutfits.all, queryKeys.analytics.all, queryKeys.learning.all, queryKeys.everyItem, queryKeys.wearHistory.all, queryKeys.wearStats.all];
     for (const key of caches) client.setQueryData(key, { sentinel: true });
     mount(client); choose();
     await screen.findByText('Blue shirt');

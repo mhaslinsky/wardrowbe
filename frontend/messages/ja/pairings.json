@@ -6,9 +6,7 @@
     "deleteError": "ペアリングの削除に失敗しました",
     "deleted": "ペアリングを削除しました",
     "externalBadge": "外部",
-    "rateThisPairing": "このペアリングを評価",
-    "tip": "ヒント：",
-    "updateRating": "評価を更新"
+    "tip": "ヒント："
   },
   "empty": {
     "description": "ワードローブからアイテムを選んで「ペアリングを探す」で組み合わせを発見しましょう。",

@@ -1,4 +1,30 @@
 {
+  "filtersButton": "Filters",
+  "archive": {
+    "skipped": "{count, plural, one {# item is no longer in this view} other {# items are no longer in this view}}",
+    "restoreNamed": "Restore {name}",
+    "stays": "{count, plural, one {# item stays archived} other {# items stay archived}}",
+    "refusedTitle": "Can't delete this item",
+    "refusedWorn": "You've worn this or its outfit, so it can only be archived.",
+    "refusedRated": "It's in a rated outfit, so it can only be archived.",
+    "staysArchived": "It has history, so it stays archived.",
+    "action": "Archive",
+    "done": "Item archived",
+    "error": "Couldn't archive the item",
+    "restore": "Restore",
+    "restored": "Item restored",
+    "restoreError": "Couldn't restore the item",
+    "filter": "Archived",
+    "empty": "No archived items",
+    "resultTitle": "Some items weren't deleted",
+    "deleted": "{count, plural, one {# item deleted} other {# items deleted}}",
+    "archiveOnly": "{count, plural, one {# item can only be archived} other {# items can only be archived}}",
+    "failed": "{count, plural, one {Couldn't delete # item} other {Couldn't delete # items}}",
+    "all": "Archive all",
+    "doneMany": "{count, plural, one {# item archived} other {# items archived}}",
+    "errorMany": "{count, plural, one {Couldn't archive # item} other {Couldn't archive # items}}",
+    "close": "Close"
+  },
   "actions": {
     "addItem": "Add Item",
     "export": "Export"

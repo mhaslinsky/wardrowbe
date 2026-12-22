@@ -177,7 +177,7 @@ def day_generation(monkeypatch):
     return calls
 
 
-async def create_generated(client, auth_headers, pieces):
+async def create_generated(client, auth_headers, pieces, expected=1):
     source_id, *partners = [UUID(piece) for piece in pieces]
     number_map = dict(enumerate([source_id, *partners], start=1))
     answer = json.dumps([{"items": list(number_map), "headline": "Look"}])
@@ -194,7 +194,9 @@ async def create_generated(client, auth_headers, pieces):
             json={"num_pairings": 1},
             headers=auth_headers,
         )
-    assert response.json()["generated"] == 1, response.text
+    body = response.json()
+    assert body["generated"] == expected, response.text
+    return body["pairings"][0]["id"] if expected else None
 
 
 @pytest.mark.asyncio

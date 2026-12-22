@@ -21,8 +21,9 @@ from app.models.preview import OutfitPreview
 from app.models.selfie_confirm import SelfieConfirm
 from app.models.trip import Trip
 from app.services import outfit_repoint
+from app.utils.timezone import get_user_today
 from tests.outfit_migration_helpers import seed_user, write_file
-from tests.test_outfit_merge_service import DAY, closet, outfit, suggestion
+from tests.test_outfit_merge_service import DAY, closet, outfit, suggestion, wear
 from tests.test_outfit_merge_service import keys_required as keys_required
 from tests.test_outfit_regroup_apply import apply, belt_history, state
 from tests.test_outfit_regroup_preview import keyed, preview, set_types, sock_pair
@@ -388,3 +389,47 @@ async def test_learning_is_rebuilt_for_both_outfits_of_a_moved_suggestion(
         assert (await apply(client, auth_headers, {"belt": True})).status_code == 200
 
     assert {tuple(sorted(pair)) for pair in relearn.call_args.args[1]} == pairs
+
+
+async def open_today(db, user, outfit_id, pieces=()):
+    """An option still on offer, proposing these pieces."""
+    row = await db.get(OutfitSuggestion, await suggestion(db, user, outfit_id))
+    row.suggested_for = get_user_today(user)
+    row.proposed_items = [
+        {"item_id": str(item.id), "layer_type": None, "position": place}
+        for place, item in enumerate(pieces)
+    ]
+    await db.flush()
+    return row.id
+
+
+@pytest.mark.parametrize("worn", [False, True], ids=["outside-any-group", "mark-put-back"])
+async def test_a_suggestion_moved_onto_a_never_outfit_is_closed(
+    client, auth_headers, db_session, test_user, worn
+):
+    shirt, pants, shorts, brown, black = await closet(
+        db_session, test_user, "shirt", "pants", "shorts", "belt", "belt"
+    )
+    marked_at = datetime(2026, 3, 1, tzinfo=UTC)
+    # Belts count already, or start counting now so that the marked outfit takes a new key.
+    await set_types(db_session, test_user, {} if worn else {"belt": True})
+    # Where the suggestion sits now; other trousers, so its key never meets the other one.
+    lost = await keyed(db_session, test_user, [shirt, shorts, brown])
+    never = await keyed(db_session, test_user, [shirt, pants, black], day=1, never_at=marked_at)
+    if worn:
+        # Logged after the mark, which a merge would clear and apply puts back.
+        await wear(db_session, test_user, never, [shirt, pants, black])
+    moved = await open_today(db_session, test_user, lost, [shirt, pants, black])
+    await db_session.commit()
+
+    assert (await apply(client, auth_headers, {"belt": True})).status_code == 200
+
+    row = (
+        await db_session.execute(
+            select(OutfitSuggestion.outfit_id, OutfitSuggestion.status).where(
+                OutfitSuggestion.id == moved
+            )
+        )
+    ).one()
+    assert tuple(row) == (never, "skipped")
+    assert await db_session.scalar(select(Outfit.never_at).where(Outfit.id == never)) == marked_at

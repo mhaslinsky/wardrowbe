@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.item import ClothingItem, ItemStatus
 from app.models.outfit import PAIRING_OCCASION, Outfit, OutfitItem, OutfitSource, OutfitStatus
 from app.models.user import User
+from tests.pairing_helpers import suggest_pairing
 from tests.test_considering import purchase
 
 
@@ -69,6 +70,9 @@ async def _seed(db_session: AsyncSession, user_id) -> tuple[dict[str, ClothingIt
             source_item_id=jeans.id,
         ),
     }
+    for key, outfit in outfits.items():
+        if key.startswith("pairing-"):
+            suggest_pairing(outfit)
     db_session.add_all(outfits.values())
     await db_session.commit()
     return items, {str(outfit.id): key for key, outfit in outfits.items()}
@@ -229,6 +233,8 @@ async def test_item_usage_lists_leave_out_outfits_with_a_considering_item(
         source=OutfitSource.pairing,
         source_item_id=shirt.id,
     )
+    suggest_pairing(owned_pairing)
+    suggest_pairing(shelf_pairing)
     db_session.add_all([owned_outfit, shelf_outfit, owned_pairing, shelf_pairing])
     await db_session.commit()
 

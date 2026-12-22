@@ -186,7 +186,7 @@ it('focuses the page heading when passing removes the dialog opener', async () =
   await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus());
 });
 it('invalidates wardrobe item and outfit caches after buying', async () => {
-  const keys = [['items'], ['item', 'shirt1'], ['outfits'], ['calendarOutfits'], ['pendingOutfits'], ['analytics']];
+  const keys = [['items'], ['item', 'shirt1'], ['outfits'], ['outfit-wear-history'], ['pendingOutfits'], ['analytics']];
   for (const key of keys) client.setQueryData(key, []);
   openPage(); await screen.findByText('Linen shirt'); fireEvent.click(button('bought'));
   await screen.findByRole('link', { name: label('inWardrobe') });

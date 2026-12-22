@@ -11,7 +11,7 @@ import {
   GeneratePairingsResponse,
 } from '@/lib/types';
 import { queryKeys } from '@/lib/hooks/query-keys';
-import { invalidateOutfitCaches } from '@/lib/hooks/cache-invalidation';
+import { invalidateOutfitCaches, invalidateOutfitViews } from '@/lib/hooks/cache-invalidation';
 import { DEFAULT_PAGE_SIZE } from '@/lib/pagination';
 
 export interface PairingFilters {
@@ -82,11 +82,12 @@ export function useGeneratePairings() {
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.pairings.all });
       queryClient.invalidateQueries({ queryKey: queryKeys.pairings.forItem(variables.itemId) });
+      invalidateOutfitViews(queryClient);
     },
   });
 }
 
-export function useDeletePairing() {
+export function useDeletePairing(outfitId?: string) {
   const queryClient = useQueryClient();
   const { data: session } = useSession();
 
@@ -96,7 +97,7 @@ export function useDeletePairing() {
       return api.delete(`/pairings/${pairingId}`);
     },
     onSuccess: (_, pairingId) => {
-      invalidateOutfitCaches(queryClient, pairingId);
+      invalidateOutfitCaches(queryClient, outfitId ?? pairingId);
     },
   });
 }

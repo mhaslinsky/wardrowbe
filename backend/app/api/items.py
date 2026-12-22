@@ -51,6 +51,7 @@ from app.schemas.item import (
     BulkCancelAnalysisResponse,
     BulkDeleteRequest,
     BulkDeleteResponse,
+    BulkFilters,
     BulkPhotoRedrawRequest,
     BulkPhotoRedrawResponse,
     BulkRemoveBackgroundRequest,
@@ -122,6 +123,9 @@ async def _resolve_bulk_item_ids(
     rejected with the limit in the message. A select_all cannot be chunked by
     the client, which holds filters rather than ids, so it is walked here: one
     row beyond the cap is fetched to decide has_more without a second query.
+
+    An explicit list sent with filters keeps only what still matches them. IDs that are not
+    the person's stay in it, so the action reports them as failed.
     """
     limit = settings.max_bulk_action_count if limit is None else limit
 
@@ -132,14 +136,16 @@ async def _resolve_bulk_item_ids(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Maximum {limit} items per bulk action",
             )
+        if request.filters:
+            left = await item_service.ids_outside_filter(
+                user_id, item_ids, _bulk_filter(request.filters)
+            )
+            item_ids = [item_id for item_id in item_ids if item_id not in left]
         return item_ids, None, False
 
-    filters = request.filters
     item_ids = await item_service.get_ids_by_filter(
         user_id=user_id,
-        filters=ItemFilter.model_validate(
-            {**filters.model_dump(), "is_archived": filters.is_archived or False} if filters else {}
-        ),
+        filters=_bulk_filter(request.filters),
         excluded_ids=list(request.excluded_ids) if request.excluded_ids else None,
         after_id=request.after_id,
         limit=limit + 1,
@@ -150,6 +156,12 @@ async def _resolve_bulk_item_ids(
     next_cursor = item_ids[-1] if has_more and item_ids else None
     logger.info(f"Bulk {action} select_all: {len(item_ids)} items, has_more={has_more}")
     return item_ids, next_cursor, has_more
+
+
+def _bulk_filter(filters: BulkFilters | None) -> ItemFilter:
+    return ItemFilter.model_validate(
+        {**filters.model_dump(), "is_archived": filters.is_archived or False} if filters else {}
+    )
 
 
 def _refuse_archived(item: ClothingItem) -> None:
@@ -632,6 +644,10 @@ async def bulk_delete_items(
         item_service, user_id, request, "delete"
     )
 
+    kept = set(item_ids)
+    sent = [] if request.select_all else dict.fromkeys(request.item_ids or [])
+    skipped_ids = [item_id for item_id in sent if item_id not in kept]
+
     for item_id in dict.fromkeys(item_ids):
         # One transaction per item, so a refusal or an error undoes only its own item.
         try:
@@ -665,6 +681,7 @@ async def bulk_delete_items(
         deleted_ids=deleted_ids,
         archive_only=archive_only,
         failed_ids=failed_ids,
+        skipped_ids=skipped_ids,
         next_cursor=next_cursor,
         has_more=has_more,
     )

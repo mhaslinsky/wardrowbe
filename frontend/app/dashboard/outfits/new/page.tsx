@@ -71,11 +71,9 @@ export default function StudioEditorPage() {
 
   const editErrorStatus =
     editError instanceof ApiError ? editError.status : null;
-  const editOutfitIsWorn = !!editOutfit?.feedback?.worn_at;
 
   useEffect(() => {
     if (!isEditMode || editLoaded || !editOutfit) return;
-    if (editOutfit.feedback?.worn_at) return;
     const items: StudioItem[] = editOutfit.items.map((item) => ({
       id: item.id,
       type: item.type,
@@ -248,7 +246,6 @@ export default function StudioEditorPage() {
         isError: editIsError,
         errorStatus: editErrorStatus,
         hasData: !!editOutfit,
-        isWorn: editOutfitIsWorn,
         editLoaded,
       })
     : 'ready';
@@ -300,33 +297,6 @@ export default function StudioEditorPage() {
           </Button>
         </div>
       </div>
-    );
-  }
-
-  if (isEditMode && editPhase === 'wornImmutable' && editOutfit && editId) {
-    return (
-      <>
-        <div className="flex flex-col items-center justify-center h-[60vh] px-4 text-center">
-          <AlertCircle className="h-10 w-10 text-muted-foreground mb-3" />
-          <h2 className="text-lg font-semibold mb-1">{t('new.worn.title')}</h2>
-          <p className="text-sm text-muted-foreground mb-4 max-w-md">
-            {t('new.worn.description')}
-          </p>
-          <div className="flex gap-2">
-            <Button variant="outline" asChild>
-              <Link href={`/dashboard/outfits/${editId}`}>{t('new.worn.backToOutfit')}</Link>
-            </Button>
-            <Button onClick={() => setCloneDialogOpen(true)}>{t('new.worn.saveAsNew')}</Button>
-          </div>
-        </div>
-        <CloneToLookbookDialog
-          open={cloneDialogOpen}
-          sourceOutfitId={editId}
-          sourceOccasion={editOutfit.occasion}
-          onClose={() => setCloneDialogOpen(false)}
-          onSuccess={(newId) => router.push(`/dashboard/outfits/${newId}`)}
-        />
-      </>
     );
   }
 

@@ -34,7 +34,7 @@ const PRIMARY_IMAGE_KEYS = [
   ['item', 'item-1'],
   ['outfits'],
   ['outfit'],
-  ['calendarOutfits'],
+  ['outfit-wear-history'],
   ['pendingOutfits'],
   ['familyOutfits'],
   ['pairings'],

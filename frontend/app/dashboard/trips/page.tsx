@@ -98,7 +98,9 @@ export default function TripsPage() {
             }}>{common('delete')}</Button>
           </div>
           <ul className="space-y-2">{trip.days.map((day) => <li key={day.date}>
-            <Link className="underline" href={`/dashboard/outfits/${day.outfit_id}`}>{day.date}</Link>
+            {day.outfit_id
+              ? <Link className="underline" href={`/dashboard/outfits/${day.outfit_id}`}>{day.date}</Link>
+              : <span>{day.date} · {t('noOutfit')}</span>}
             {' · '}{t(day.weather_source)}{' · '}{t('temperature', { low: Math.round(day.low), high: Math.round(day.high) })}
           </li>)}</ul>
           <h3 className="font-semibold">{t('packing')}</h3>

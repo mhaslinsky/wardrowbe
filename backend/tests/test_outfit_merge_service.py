@@ -18,10 +18,13 @@ from app.models.outfit_record import (
     OutfitWear,
 )
 from app.models.preview import OutfitPreview
+from app.models.trip import Trip
 from app.models.user import User
 from app.services import outfit_merge_service
 from app.services.outfit_merge_service import MergeGroup, merge_outfits
 from app.services.outfit_notes import authored_note_lines
+from app.services.recommendation_service import RecommendationService
+from app.utils.timezone import get_user_today
 from tests.outfit_migration_helpers import seed_user, write_file
 
 pytestmark = pytest.mark.asyncio
@@ -42,12 +45,10 @@ AUTHORED = {
 @pytest_asyncio.fixture(autouse=True)
 async def keys_required(db_session):
     """The cutover's rule (WAR-8): every outfit has a key, unique per person."""
-    # The test database keeps rows from earlier tests, so key those first.
-    await db_session.execute(
-        text("UPDATE outfits SET identity_key = id::text WHERE identity_key IS NULL")
-    )
+    # The test database keeps rows from earlier tests, whose keys may be missing or repeated.
+    await db_session.execute(text("UPDATE outfits SET identity_key = id::text"))
     await db_session.execute(text("ALTER TABLE outfits ALTER COLUMN identity_key SET NOT NULL"))
-    await db_session.commit()
+    # One commit with the index, so a failed setup leaves no constraint behind.
     await db_session.execute(
         text("CREATE UNIQUE INDEX uq_test_outfit_key ON outfits (user_id, identity_key)")
     )
@@ -374,6 +375,94 @@ async def test_never_suggest_is_dropped_when_the_result_has_a_wear_or_a_good_rat
     [kept] = await rows(db_session, Outfit, user)
     assert kept.never_at == (EARLY if evidence == "none" else None)
     assert [entry.never_mark for entry in report.outfits] == [evidence != "none"]
+
+
+# Each case: what the surviving outfit held, what the merged one held, and the day of the mark
+# that stays (None when it goes). Days count from EARLY.
+NEVER_CASES = {
+    "worn-then-never": ({"worn": 1, "never": 2}, {}, 2),
+    "never-then-worn": ({"never": 1, "worn": 2}, {}, None),
+    "never-then-rated-five": ({"rated": (5, 2)}, {"never": 1}, None),
+    "rated-five-then-never": ({"rated": (5, 1)}, {"never": 2}, 2),
+    "other-outfit-worn-before-the-mark": ({"worn": 1}, {"never": 2}, 2),
+    "other-outfit-worn-after-the-mark": ({"worn": 3}, {"never": 2}, None),
+    "one-of-two-wears-after-the-mark": ({"worn": 1}, {"never": 2, "worn": 3}, None),
+    "two-marks": ({"never": 2, "worn": 1}, {"never": 3}, 3),
+    "a-newer-low-rating-wins": ({"rated": (5, 1)}, {"rated": (3, 4), "never": 2}, 2),
+}
+
+
+@pytest.mark.parametrize(
+    ("survivor_held", "merged_held", "kept_day"), NEVER_CASES.values(), ids=NEVER_CASES
+)
+async def test_never_suggest_stays_when_it_is_the_latest_decision(
+    db_session, tmp_path, survivor_held, merged_held, kept_day
+):
+    user = await seed_user(db_session)
+    items = await closet(db_session, user)
+    ids = []
+    for place, held in enumerate((survivor_held, merged_held)):
+        fields = {}
+        if "never" in held:
+            fields["never_at"] = EARLY + timedelta(days=held["never"])
+        if "rated" in held:
+            rating, day = held["rated"]
+            fields.update(rating=rating, rated_at=EARLY + timedelta(days=day))
+        ids.append(await outfit(db_session, user, items, place, **fields))
+        if "worn" in held:
+            # Both wears share a local day, so the merge also collapses them.
+            logged = EARLY + timedelta(days=held["worn"])
+            await wear(db_session, user, ids[place], items, created_at=logged)
+
+    report = await merge(db_session, user, *ids, root=tmp_path)
+
+    [kept] = await rows(db_session, Outfit, user)
+    expected = None if kept_day is None else EARLY + timedelta(days=kept_day)
+    assert kept.never_at == expected
+    marked = {
+        outfit_id
+        for outfit_id, held in zip(ids, (survivor_held, merged_held), strict=True)
+        if "never" in held
+    }
+    lost = {entry.outfit_id for entry in report.outfits if entry.never_mark}
+    assert lost == (marked if kept_day is None else set())
+
+
+@pytest.mark.parametrize("kept", [True, False], ids=["never-stays", "never-goes"])
+async def test_a_combined_never_outfit_offers_nothing_from_either_side(db_session, tmp_path, kept):
+    user = await seed_user(db_session)
+    items = await closet(db_session, user)
+    today = get_user_today(user)
+    survivor = await outfit(db_session, user, items)
+    marked = await outfit(db_session, user, items, 1, never_at=EARLY + timedelta(days=2))
+    logged = EARLY + timedelta(days=1 if kept else 3)
+    await wear(db_session, user, survivor, items, created_at=logged)
+    open_one = await suggestion(db_session, user, survivor, today)
+    db_session.add(
+        Trip(
+            user_id=user.id,
+            destination="Boston",
+            start_date=today,
+            end_date=today,
+            occasions=["casual"],
+            days=[
+                {
+                    "date": today.isoformat(),
+                    "outfit_id": str(survivor),
+                    "suggestion_id": str(open_one),
+                }
+            ],
+            packing=[],
+        )
+    )
+    await db_session.flush()
+
+    await merge(db_session, user, survivor, marked, root=tmp_path)
+
+    [row] = await rows(db_session, OutfitSuggestion, user)
+    [trip] = await rows(db_session, Trip, user)
+    assert row.status == ("skipped" if kept else "suggested")
+    assert ("outfit_id" in trip.days[0]) is not kept
 
 
 async def test_a_file_two_outfits_share_is_not_listed_for_removal(db_session, tmp_path):
@@ -776,6 +865,36 @@ async def test_a_merged_agent_outfit_keeps_its_notes_marked_as_the_agents(db_ses
     assert kept.notes == "Agent tip"
     authored = await authored_note_lines(db_session, user.id, [kept])
     assert authored[kept.id] == {"Agent tip"}
+
+
+async def test_a_merged_legacy_inspiration_keeps_its_note_as_the_wearers(db_session, tmp_path):
+    user = await seed_user(db_session)
+    items = await closet(db_session, user)
+    survivor = await outfit(db_session, user, items)
+    inspiration = {"title": "Look"}
+    merged = await outfit(
+        db_session,
+        user,
+        items,
+        1,
+        source=OutfitSource.external,
+        name="Inspiration",
+        notes="Runs warm",
+        ai_raw_response={"inspiration": inspiration},
+    )
+    db_session.add(
+        InspirationImport(id=merged, user_id=user.id, outfit_id=merged, payload=inspiration)
+    )
+    await db_session.flush()
+
+    await merge(db_session, user, survivor, merged, root=tmp_path)
+
+    [kept] = await rows(db_session, Outfit, user)
+    assert kept.notes == "Runs warm"
+    authored = await authored_note_lines(db_session, user.id, [kept])
+    assert authored[kept.id] == set()
+    recent = await RecommendationService(db_session)._get_recent_outfit_notes(user)
+    assert [note["comment"] for note in recent] == ["Runs warm"]
 
 
 @pytest.mark.parametrize(("length", "counted"), [(900, 0), (1500, 1)], ids=["short", "long"])

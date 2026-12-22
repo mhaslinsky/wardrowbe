@@ -246,7 +246,7 @@ describe('counting switches', () => {
     await applyFailingWith(error)
 
     expect(toast.error).toHaveBeenCalledWith('counting.unsure')
-    for (const queryKey of [queryKeys.preferences, queryKeys.outfits.all]) {
+    for (const queryKey of [queryKeys.preferences, queryKeys.outfits.all, queryKeys.everyOutfit, queryKeys.analytics.all]) {
       expect(client.invalidateQueries).toHaveBeenCalledWith({ queryKey })
     }
   })

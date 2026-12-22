@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { FeedbackDialog } from '@/components/feedback-dialog';
 import { StarRatingDisplay } from '@/components/shared/star-rating';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -61,6 +62,8 @@ export function OutfitRecordSections({ record, outfitId, shownPhotoUrl }: {
   const photoText = useTranslations('outfits.photo');
   const client = useQueryClient();
   const [removing, setRemoving] = useState(false);
+  // The dialog resets its text when this object changes, so it is made once per opening.
+  const [noted, setNoted] = useState<{ id: string; feedback: { rating: null; comment: string | null } }>();
   const removePhoto = async (photoId: string) => {
     setRemoving(true);
     try {
@@ -108,6 +111,7 @@ export function OutfitRecordSections({ record, outfitId, shownPhotoUrl }: {
                   ))}
                 </ul>
                 {wear.note && <p className="text-sm whitespace-pre-line">{wear.note}</p>}
+                <Button variant="ghost" size="sm" aria-label={t('addNoteFor', { date: day(wear.local_date) })} onClick={() => setNoted({ id: wear.id, feedback: { rating: null, comment: wear.note } })}>{detail('addNote')}</Button>
                 {wear.modification_notes && (
                   <p className="text-sm text-muted-foreground whitespace-pre-line">{wear.modification_notes}</p>
                 )}
@@ -117,6 +121,8 @@ export function OutfitRecordSections({ record, outfitId, shownPhotoUrl }: {
           </ul>
         </Section>
       )}
+
+      {noted && <FeedbackDialog outfit={{ id: outfitId, items: [], feedback: noted.feedback }} wearId={noted.id} open noteOnly onClose={() => setNoted(undefined)} />}
 
       {record.suggested_dates.length > 0 && (
         <Section title={t('suggested')}>

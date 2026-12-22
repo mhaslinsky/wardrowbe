@@ -103,15 +103,21 @@ When regrouping splits an outfit, the outfit whose identity matches its own stor
 - **THEN** the brown-belt outfit keeps the rating of 5
 - **AND** the black-belt wear and its photo move to an unrated outfit
 
-### Requirement: A merge keeps the newest rating and drops Never on a worn or well-rated outfit
+### Requirement: A merge keeps the newest rating and the latest decision on Never
 
-When regrouping merges outfits, the system SHALL keep the rating with the newest rating time, join notes with their dates, take display fields from the most recently updated member, and move photos, suggestions, previews and family ratings to the merged outfit. A member's never-suggest mark SHALL carry over only when the merged outfit has no wear and no 4 or 5 rating.
+When regrouping merges outfits, the system SHALL keep the rating with the newest rating time, join notes with their dates, take display fields from the most recently updated member, and move photos, suggestions, previews and family ratings to the merged outfit. The newest never-suggest mark among the members SHALL carry over only when it was set after every wear of the merged outfit was logged, and after the winning rating was set if that rating is 4 or 5.
 
 #### Scenario: Never on one member, a later wear on another
 
-- **GIVEN** an unworn outfit marked never-suggest and a worn, unrated outfit, which merge when belts stop counting
+- **GIVEN** an unworn outfit marked never-suggest and a worn, unrated outfit whose wear was logged after that mark, which merge when belts stop counting
 - **WHEN** the regroup runs
 - **THEN** the merged outfit is not marked never-suggest
+
+#### Scenario: Never set after the last wear
+
+- **GIVEN** a worn outfit and another outfit marked never-suggest after that wear was logged, which merge when belts stop counting
+- **WHEN** the regroup runs
+- **THEN** the merged outfit is marked never-suggest
 
 ### Requirement: Same-day wears collapse when outfits merge
 

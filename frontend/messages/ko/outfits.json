@@ -12,6 +12,8 @@
     "confirmTitleAll": "{count, plural, other {코디 #개 전체를 삭제하시겠어요?}}"
   },
   "calendar": {
+    "suggestedError": "추천을 불러오지 못했습니다",
+    "wornError": "착용한 코디를 불러오지 못했습니다",
     "legendOnDemand": "즉시",
     "legendScheduled": "예약됨",
     "monthlyCount": "이번 달 {count, plural, other {코디 #개}}",
@@ -189,7 +191,6 @@
     },
     "wearToday": "오늘 입기",
     "worn": {
-      "backToOutfit": "코디로 돌아가기",
       "description": "착용한 코디는 착용 기록의 일부라서 편집할 수 없어요.",
       "saveAsNew": "새로 저장",
       "title": "이미 착용한 코디예요"
@@ -204,6 +205,8 @@
   "viewList": "목록",
   "viewToggle": "보기 전환",
   "day": {
+    "choiceWithPieces": "{name}: {pieces}",
+    "choiceNumbered": "{label} ({number})",
     "tomorrow": "내일",
     "worn": "착용함",
     "title": "하루 코디",
@@ -270,6 +273,7 @@
     "failed": "사진을 업데이트하지 못했습니다"
   },
   "record": {
+    "addNoteFor": "{date} 메모 추가",
     "rideAlong": "보조 아이템",
     "photos": "사진",
     "wearPhoto": "{date} 사진",

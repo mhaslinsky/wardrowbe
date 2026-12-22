@@ -7,8 +7,9 @@ from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.outfit import PAIRING_OCCASION, Outfit, OutfitItem, OutfitSource, OutfitStatus
-from app.models.outfit_record import ProposedItem
+from app.models.outfit_record import OutfitSuggestion, ProposedItem
 from app.models.user import User
+from app.services.pairing_service import PairingService
 from app.services.studio_service import load_full_outfit, validate_item_ownership
 from app.services.suggested_outfit import SuggestedOutfit, suggested_outfits
 from app.services.suggestion_service import SuggestionService
@@ -23,6 +24,19 @@ class ExternalOutfitService:
 
     async def get_full_outfit(self, outfit_id: UUID) -> Outfit:
         return await load_full_outfit(self.db, outfit_id)
+
+    async def refuse_never(self, user: User, item_ids: list[UUID]) -> None:
+        """Raise 409 when the counting pieces are an outfit this person marked Never."""
+        outfit = await SuggestionService(self.db).never_outfit(user.id, item_ids)
+        if outfit is not None:
+            label = f'"{outfit.name}"' if outfit.name else f"outfit {outfit.id}"
+            raise HTTPException(
+                409,
+                detail={
+                    "error_code": "OUTFIT_MARKED_NEVER",
+                    "message": f"These pieces are {label}, which is marked Never",
+                },
+            )
 
     async def _prepare_outfit(
         self,
@@ -112,6 +126,7 @@ class ExternalOutfitService:
             for link in authored.items
         ]
         await WearService(self.db).begin(user)
+        await self.refuse_never(user, [link.item_id for link in authored.items])
         suggestion = await SuggestionService(self.db).record(
             user,
             proposed,
@@ -142,8 +157,8 @@ class ExternalOutfitService:
         formality: str | None = None,
         palette: list[str] | None = None,
         notes: str | None = None,
-    ) -> Outfit:
-        """Persist an authored pairing; the source item leads when absent from item_ids."""
+    ) -> OutfitSuggestion | None:
+        """Suggest an authored pairing; the source item leads when absent from item_ids."""
         ordered = (
             list(dict.fromkeys(item_ids))
             if source_item_id in item_ids
@@ -165,6 +180,14 @@ class ExternalOutfitService:
             palette=palette,
             notes=notes,
         )
-        self.db.add(outfit)
-        await self.db.flush()
-        return outfit
+        # Kept on the suggestion, because a matched outfit's own fields are not overwritten.
+        authored = {
+            "source": "external",
+            "style_notes": style_notes,
+            "season": season,
+            "formality": formality,
+            "palette": palette,
+            "notes": notes,
+        }
+        await self.refuse_never(user, ordered)
+        return await PairingService(self.db).record_pairing(user, outfit, authored)

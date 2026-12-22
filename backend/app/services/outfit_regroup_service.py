@@ -25,7 +25,7 @@ from app.services.outfit_regroup_plan import RegroupPlan, plan_regroup
 from app.services.preference_service import PreferenceService
 from app.services.suggestion_service import SuggestionService
 from app.services.wear_service import WearService
-from app.utils.timezone import resolve_timezone
+from app.utils.timezone import get_user_today, resolve_timezone
 
 logger = logging.getLogger(__name__)
 
@@ -146,9 +146,24 @@ async def _regroup(
     await db.flush()
     changed = touched | {group.survivor_id for group in groups}
     remaining = set(await db.scalars(select(Outfit.id).where(Outfit.id.in_(changed))))
+    await _withdraw_never(db, user_id, remaining)
     if remaining:
         result.pairs |= await learning.pairs_touched(user_id, remaining)
     return result
+
+
+async def _withdraw_never(db: AsyncSession, user_id: UUID, outfit_ids: set[UUID]) -> None:
+    """Close the options left on a Never outfit, once the marks are final.
+
+    The merge misses one that moved outside its groups, or onto a mark that apply put back.
+    """
+    today = get_user_today(await db.get(User, user_id))
+    never = await db.scalars(
+        select(Outfit.id).where(Outfit.id.in_(outfit_ids), Outfit.never_at.is_not(None))
+    )
+    suggestions = SuggestionService(db)
+    for outfit_id in list(never):
+        await suggestions.withdraw(user_id, outfit_id, today)
 
 
 async def _hold_moved_wears(

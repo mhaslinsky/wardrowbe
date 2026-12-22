@@ -2,6 +2,7 @@ from collections import Counter
 from datetime import date, datetime, timedelta
 from math import isfinite
 from statistics import mean
+from types import SimpleNamespace
 from uuid import UUID
 
 import httpx
@@ -14,6 +15,7 @@ from app.models.item import ClothingItem
 from app.models.outfit import (
     PAIRING_SOURCE_CLAUSE,
     Outfit,
+    OutfitItem,
     OutfitSource,
     OutfitStatus,
     TimeOfDay,
@@ -25,6 +27,7 @@ from app.models.user import User
 from app.services.ai_service import require_internal_ai
 from app.services.inspiration_service import InspirationService
 from app.services.outfit_references import OUTFIT_REFERENCES, is_referenced, trip_day_ids
+from app.services.outfit_text import own_text
 from app.services.preference_service import PreferenceService
 from app.services.recommendation_service import RecommendationService
 from app.services.suggestion_service import OutfitHasWearsError, SuggestionService, proposed_ids
@@ -68,6 +71,36 @@ def packing_list(outfits) -> list[dict]:
                 packing[key] = {"item_id": key, "name": entry.item.name, "count": 1, "days_worn": 0}
             packing[key]["days_worn"] += 1
     return list(packing.values())
+
+
+async def repack(db: AsyncSession, trip: Trip) -> None:
+    """Work the packing list out again from the days that still hold an outfit."""
+    planned = []
+    for day in trip.days:
+        if not day.get("outfit_id"):
+            continue
+        suggestion = (
+            await db.get(OutfitSuggestion, UUID(day["suggestion_id"]))
+            if day.get("suggestion_id")
+            else None
+        )
+        if suggestion is not None:
+            ids = [UUID(item["item_id"]) for item in suggestion.proposed_items]
+        else:
+            ids = list(
+                await db.scalars(
+                    select(OutfitItem.item_id)
+                    .where(OutfitItem.outfit_id == UUID(day["outfit_id"]))
+                    .order_by(OutfitItem.position)
+                )
+            )
+        items = {
+            item.id: item
+            for item in await db.scalars(select(ClothingItem).where(ClothingItem.id.in_(ids)))
+        }
+        entries = [SimpleNamespace(item_id=one, item=items[one]) for one in ids if one in items]
+        planned.append(SimpleNamespace(items=entries))
+    trip.packing = packing_list(planned)
 
 
 class TripWeather:
@@ -273,6 +306,8 @@ class TripService:
                 .where(
                     OutfitSuggestion.id.in_(suggestion_ids),
                     OutfitSuggestion.user_id == user_id,
+                    # A pairing lives on the Pairings page too, so the trip does not take it.
+                    OutfitSuggestion.origin != "pairing",
                 )
                 .returning(OutfitSuggestion.outfit_id)
             )
@@ -553,9 +588,23 @@ class TripService:
                 await self._check_overlap(planning, user.id, request)
                 suggestions = SuggestionService(planning)
                 days = []
+                offered = []
                 for day, outfit, (day_weather, weather_source) in zip(
                     dates, outfits, weather, strict=True
                 ):
+                    day_plan = {
+                        "date": day.isoformat(),
+                        "weather_source": weather_source,
+                        "low": day_weather.window_min,
+                        "high": day_weather.window_max,
+                    }
+                    days.append(day_plan)
+                    # Asked again under the lock: Never can be pressed while the days generate.
+                    if await suggestions.never_outfit(
+                        user.id, [entry.item_id for entry in outfit.items]
+                    ):
+                        continue
+                    offered.append(outfit)
                     suggestion = await suggestions.record(
                         user,
                         [
@@ -568,20 +617,13 @@ class TripService:
                         ],
                         origin="on_demand",
                         suggested_for=day,
-                        weather=outfit.weather_data,
+                        weather=own_text(outfit).weather,
                         occasion=outfit.occasion,
-                        reasoning=outfit.reasoning,
+                        reasoning=own_text(outfit).reasoning,
                         ai_raw_response=outfit.ai_raw_response,
                     )
-                    day_plan = {
-                        "date": day.isoformat(),
-                        "outfit_id": str(suggestion.outfit_id),
-                        "suggestion_id": str(suggestion.id),
-                        "weather_source": weather_source,
-                        "low": day_weather.window_min,
-                        "high": day_weather.window_max,
-                    }
-                    days.append(day_plan)
+                    day_plan["outfit_id"] = str(suggestion.outfit_id)
+                    day_plan["suggestion_id"] = str(suggestion.id)
                 trip = Trip(
                     user_id=user.id,
                     destination=request.destination,
@@ -589,7 +631,7 @@ class TripService:
                     end_date=request.end_date,
                     occasions=request.occasions,
                     days=days,
-                    packing=packing_list(outfits),
+                    packing=packing_list(offered),
                 )
                 planning.add(trip)
                 await planning.commit()

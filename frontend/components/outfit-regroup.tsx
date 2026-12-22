@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { api, ApiError } from '@/lib/api';
 import { garmentImageUrl } from '@/lib/garment-image';
-import { invalidateOutfitCaches } from '@/lib/hooks/cache-invalidation';
+import { invalidateOutfitViews } from '@/lib/hooks/cache-invalidation';
 import { queryKeys } from '@/lib/hooks/query-keys';
 import type { Outfit } from '@/lib/hooks/use-outfits';
 import { useSetTokenIfAvailable } from '@/lib/hooks/use-session-token';
@@ -21,13 +21,17 @@ import { formatShortDate } from '@/lib/utils';
 interface RegroupResult {
   outfit_id: string | null;
   item_ids: string[];
+  occasion: string;
+  rating: number | null;
+  never_at: string | null;
   made_of: { id: string; name: string | null; item_ids: string[] }[];
-  wears_moved_in: { from_outfit_id: string }[];
+  wears_moved_in: { from_outfit_id: string; wear_ids: string[] }[];
 }
 
 const LOSSES = ['ratings', 'notes', 'never_marks', 'family_ratings', 'same_day_wears'] as const;
 
 interface SharedDay {
+  outfit_id: string | null;
   item_ids: string[];
   date: string;
 }
@@ -35,7 +39,15 @@ interface SharedDay {
 interface RegroupReport {
   token: string;
   results: RegroupResult[];
-  lost: Record<Exclude<(typeof LOSSES)[number], 'same_day_wears'>, unknown[]> & { same_day_wears: SharedDay[] };
+  lost: {
+    ratings: { outfit_id: string; rating: number }[];
+    notes: { outfit_id: string; notes: string }[];
+    never_marks: string[];
+    family_ratings: { outfit_id: string; user_id: string; rating: number }[];
+    same_day_wears: SharedDay[];
+    gained_ratings: { outfit_id: string; rating: number }[];
+    gained_never_marks: string[];
+  };
 }
 
 type Switches = Record<string, boolean>;
@@ -219,7 +231,8 @@ export function OutfitCountingSettings({ saved, ...washing }: Props) {
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: queryKeys.preferences });
     queryClient.invalidateQueries({ queryKey: queryKeys.learning.all });
-    invalidateOutfitCaches(queryClient);
+    invalidateOutfitViews(queryClient);
+    queryClient.invalidateQueries({ queryKey: queryKeys.analytics.all });
   };
 
   const failPreview = () => {

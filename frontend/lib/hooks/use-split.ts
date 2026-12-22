@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSession } from 'next-auth/react';
 import { api } from '@/lib/api';
-import { invalidateItemCaches } from '@/lib/hooks/cache-invalidation';
+import { invalidateItemCaches, invalidateOutfitViews } from '@/lib/hooks/cache-invalidation';
 import { queryKeys } from '@/lib/hooks/query-keys';
 import { applySessionToken, useSetTokenIfAvailable } from '@/lib/hooks/use-session-token';
 import type { Box } from '@/lib/split-boxes';
@@ -53,6 +53,7 @@ export function useSplitItem() {
     },
     onSuccess: (_, variables) => {
       invalidateItemCaches(queryClient, variables.itemId);
+      invalidateOutfitViews(queryClient);
       queryClient.invalidateQueries({ queryKey: queryKeys.taggingProgress });
     },
   });

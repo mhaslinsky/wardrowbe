@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useTranslations } from 'next-intl';
+import { PAIRINGS_ENABLED } from '@/lib/feature-switches';
 
 export function Sidebar() {
   const pathname = usePathname();
@@ -34,7 +35,7 @@ export function Sidebar() {
     { name: t('suggestOutfit'), href: '/dashboard/suggest', icon: Sparkles },
     { name: t('inspiration'), href: '/dashboard/inspiration', icon: ImageIcon },
     { name: t('outfits'), href: '/dashboard/outfits', icon: LayoutGrid },
-    { name: t('pairings'), href: '/dashboard/pairings', icon: Layers },
+    ...(PAIRINGS_ENABLED ? [{ name: t('pairings'), href: '/dashboard/pairings', icon: Layers }] : []),
     { name: t('history'), href: '/dashboard/history', icon: History },
     { name: t('familyFeed'), href: '/dashboard/family/feed', icon: HeartHandshake },
     { name: t('analytics'), href: '/dashboard/analytics', icon: BarChart3 },
