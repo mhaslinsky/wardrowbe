@@ -150,16 +150,20 @@ async def test_a_rekeyed_outfit_that_matches_another_merges_into_it(
 ):
     shirt, pants = await closet(db_session, test_user)
     mark = datetime(2026, 3, 1, tzinfo=UTC)
-    kept = await keyed(db_session, test_user, [pants], name="Kept", day=5)
+    own_mark = datetime(2026, 2, 1, tzinfo=UTC)
+    kept = await keyed(db_session, test_user, [pants], name="Kept", day=5, never_at=own_mark)
     shrunk = await keyed(db_session, test_user, [shirt, pants], name="Old", never_at=mark)
+    # It draws the shirt, so it must not move to the outfit that survives.
+    db_session.add(OutfitPreview(outfit_id=shrunk, user_id=test_user.id, paths={}))
     shirt_id, pants_id, user_id = shirt.id, pants.id, test_user.id
     await db_session.commit()
 
     await delete(client, auth_headers, shirt_id)
 
     assert await current_keys(db_session, user_id) == {kept: str(pants_id)}
+    assert await db_session.get(OutfitPreview, kept, populate_existing=True) is None
     row = await db_session.get(Outfit, kept, populate_existing=True)
-    assert (row.name, row.never_at) == ("Kept", None)
+    assert (row.name, row.never_at) == ("Kept", own_mark)
     redirect = await db_session.get(OutfitIdMap, shrunk, populate_existing=True)
     assert redirect.new_outfit_id == kept
 
@@ -305,3 +309,15 @@ async def test_files_stay_when_the_transaction_fails_and_go_when_it_commits(
 
     assert not _exists(own)
     assert _exists(shared)
+
+
+async def test_a_piece_left_out_of_a_worn_outfits_wear_is_refused(
+    client, auth_headers, db_session, test_user
+):
+    shirt, socks = await closet(db_session, test_user, "shirt", "socks")
+    outfit_id = await keyed(db_session, test_user, [shirt, socks])
+    await wear(db_session, test_user, outfit_id, [shirt])
+    socks_id = socks.id
+    await db_session.commit()
+
+    await refused(client, auth_headers, db_session, test_user, socks_id, ["worn"])

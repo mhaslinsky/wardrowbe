@@ -7,7 +7,7 @@ from sqlalchemy import delete, func, select
 from app.models.considering import ItemPurchase
 from app.models.item import ClothingItem, ItemStatus
 from app.models.outfit import Outfit, OutfitItem, OutfitSource, OutfitStatus, UserFeedback
-from app.models.outfit_record import OutfitSuggestion, OutfitWear
+from app.models.outfit_record import OutfitIdMap, OutfitSuggestion, OutfitWear
 from app.services.studio_service import StudioService
 from app.services.suggestion_service import SuggestionService
 from app.utils.timezone import get_user_today
@@ -766,8 +766,16 @@ async def test_saving_an_agents_outfit_after_buying_keeps_one_saved_outfit_of_it
 
     response = await client.post(f"/api/v1/outfits/{authored_id}/save", headers=auth_headers)
 
-    assert response.status_code == 200, response.text
-    assert response.json()["id"] == str(twin_id)
+    if deleted:
+        # The delete merged the two at once, and only reading follows an old ID.
+        assert response.status_code == 404, response.text
+        redirect = await db_session.get(OutfitIdMap, UUID(authored_id), populate_existing=True)
+        assert redirect.new_outfit_id == twin_id
+        followed = await client.get(f"/api/v1/outfits/{authored_id}", headers=auth_headers)
+        assert followed.json()["id"] == str(twin_id)
+    else:
+        assert response.status_code == 200, response.text
+        assert response.json()["id"] == str(twin_id)
     assert list(await saved_outfits(db_session, test_user.id)) == [twin_id]
 
 
