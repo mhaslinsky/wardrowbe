@@ -1,17 +1,19 @@
 """Step 4.4 of the one-outfit data migration: references move to the surviving outfits."""
 
-from datetime import date
+from datetime import UTC, date, datetime
 
 from sqlalchemy import select
 
+from app.models.learning import OutfitPerformance
 from app.models.notification import Notification
+from app.models.outfit import OutfitSource
 from app.models.trip import Trip
 from app.services.outfit_migration import STEPS, run_migration
 from tests.outfit_migration_helpers import (
     empty_database,  # noqa: F401
     seed_user,
 )
-from tests.test_outfit_migration_suggestions import DAY, NOW, Wardrobe
+from tests.test_outfit_migration_suggestions import DAY, LATER, NOW, Wardrobe
 
 
 async def _duplicates(db_session) -> tuple[Wardrobe, object, object]:
@@ -61,3 +63,77 @@ async def test_a_notification_and_a_trip_day_get_the_old_suggestion_then_move(
     assert (moved.suggestion_id, moved.outfit_id) == (merged_id, survivor_id)
     [day] = await db_session.scalar(select(Trip.days).where(Trip.id == trip_id))
     assert (day["suggestion_id"], day["outfit_id"]) == (str(merged_id), str(survivor_id))
+
+
+async def test_only_the_same_users_missing_links_are_filled(async_engine, db_session):
+    wardrobe, survivor, merged = await _duplicates(db_session)
+    other = await seed_user(db_session)
+    unsuggested = await wardrobe.row(
+        "unsuggested", [await wardrobe.item()], source=OutfitSource.manual, scheduled_for=None
+    )
+    mine = wardrobe.user.id
+    empty, theirs, already = (
+        Notification(user_id=mine, outfit_id=unsuggested.id, channel="ntfy", payload={}),
+        Notification(user_id=other.id, outfit_id=merged.id, channel="ntfy", payload={}),
+        Notification(user_id=mine, outfit_id=survivor.id, channel="ntfy", payload={}),
+    )
+    trip = _trip(
+        wardrobe.user,
+        [
+            {"outfit_id": str(unsuggested.id)},
+            {"outfit_id": str(merged.id), "suggestion_id": "kept"},
+        ],
+    )
+    their_trip = _trip(other, [{"outfit_id": str(merged.id)}])
+    db_session.add_all([empty, theirs, already, trip, their_trip])
+    await db_session.flush()
+    ids = [row.id for row in (empty, theirs, already)]
+    survivor_id, merged_id, trip_id, their_trip_id = survivor.id, merged.id, trip.id, their_trip.id
+    unsuggested_id = unsuggested.id
+
+    report = await _migrate(async_engine, db_session)
+
+    links = {
+        row.id: (row.suggestion_id, row.outfit_id)
+        for row in await db_session.scalars(select(Notification))
+    }
+    assert [links[row_id][0] for row_id in ids] == [None, None, survivor_id]
+    assert links[ids[0]][1] == unsuggested_id
+    days = dict((await db_session.execute(select(Trip.id, Trip.days))).tuples().all())
+    assert days[trip_id] == [
+        {"outfit_id": str(unsuggested_id)},
+        {"outfit_id": str(survivor_id), "suggestion_id": "kept"},
+    ]
+    # Another user's rows are never moved, so their day keeps the ID it had.
+    assert days[their_trip_id] == [{"outfit_id": str(merged_id)}]
+    assert report["counts"]["notification_suggestions_filled"] == 1
+    assert report["counts"]["trip_day_suggestions_filled"] == 0
+
+
+async def test_the_report_counts_moved_rows_and_lists_dropped_ones(async_engine, db_session):
+    wardrobe, survivor, merged = await _duplicates(db_session)
+    for outfit, age in ((survivor, DAY), (merged, LATER)):
+        db_session.add(
+            OutfitPerformance(
+                outfit_id=outfit.id,
+                user_id=wardrobe.user.id,
+                occasion="casual",
+                computed_at=datetime.combine(age, datetime.min.time(), UTC),
+            )
+        )
+    survivor_id, user_id = str(survivor.id), str(wardrobe.user.id)
+
+    dry_run = await _migrate(async_engine, db_session, apply=False)
+    report = await _migrate(async_engine, db_session)
+
+    assert report["repoint"] == dry_run["repoint"]
+    assert report["repoint"]["moved"]["outfit_performances.outfit_id"] == 1
+    assert report["repoint"]["moved"]["trips.days"] == 0
+    assert report["repoint"]["dropped"] == [
+        {
+            "table": "outfit_performances",
+            "outfit_id": survivor_id,
+            "survivor_id": survivor_id,
+            "user_id": user_id,
+        }
+    ]
