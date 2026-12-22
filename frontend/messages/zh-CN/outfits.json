@@ -189,7 +189,6 @@
     },
     "wearToday": "今天穿",
     "worn": {
-      "backToOutfit": "返回穿搭",
       "description": "已穿着的穿搭无法编辑，因为它们是您穿着历史的一部分。",
       "saveAsNew": "另存为新穿搭",
       "title": "这套穿搭已穿过"

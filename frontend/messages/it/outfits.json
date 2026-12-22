@@ -189,7 +189,6 @@
     },
     "wearToday": "Indossa oggi",
     "worn": {
-      "backToOutfit": "Torna all'outfit",
       "description": "Gli outfit indossati non possono essere modificati perché fanno parte della tua cronologia.",
       "saveAsNew": "Salva come nuovo",
       "title": "Questo outfit è stato indossato"

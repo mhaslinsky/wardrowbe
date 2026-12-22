@@ -189,7 +189,6 @@
     },
     "wearToday": "오늘 입기",
     "worn": {
-      "backToOutfit": "코디로 돌아가기",
       "description": "착용한 코디는 착용 기록의 일부라서 편집할 수 없어요.",
       "saveAsNew": "새로 저장",
       "title": "이미 착용한 코디예요"

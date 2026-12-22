@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import OutfitsPage from '@/app/dashboard/outfits/page'
 import { api } from '@/lib/api'
 import { queryKeys } from '@/lib/hooks/query-keys'
-import { useCalendarOutfits, useInfiniteOutfits } from '@/lib/hooks/use-outfits'
+import { useInfiniteOutfits } from '@/lib/hooks/use-outfits'
 import { useLogWash, useLogWear, useUpdateItem } from '@/lib/hooks/use-items'
 
 const nav = vi.hoisted(() => ({ params: new URLSearchParams() }))
@@ -52,15 +52,11 @@ describe('wash outfit caches', () => {
     expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.outfits.all })
     expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.calendarOutfits.all })
   })
-  it('keeps ready-to-wear in list requests and omits it from calendar requests', async () => {
+  it('keeps ready-to-wear in list requests', async () => {
     vi.mocked(api.get).mockResolvedValue({ outfits: [], total: 0, page: 1, has_more: false })
-    renderHook(() => {
-      useInfiniteOutfits({ ready_to_wear: true })
-      useCalendarOutfits(2026, 10, { ready_to_wear: true })
-    }, { wrapper })
-    await waitFor(() => expect(vi.mocked(api.get).mock.calls.filter(([path]) => path === '/outfits')).toHaveLength(2))
-    const params = vi.mocked(api.get).mock.calls.map(([, options]) => (options as { params: Record<string, string> }).params)
-    expect(params.find(value => !value.date_from)?.ready_to_wear).toBe('true')
-    expect(params.find(value => value.date_from)).not.toHaveProperty('ready_to_wear')
+    renderHook(() => useInfiniteOutfits({ ready_to_wear: true }), { wrapper })
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/outfits', expect.objectContaining({
+      params: expect.objectContaining({ ready_to_wear: 'true' }),
+    })))
   })
 })

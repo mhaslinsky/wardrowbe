@@ -189,7 +189,6 @@
     },
     "wearToday": "Heute tragen",
     "worn": {
-      "backToOutfit": "Zurück zum Outfit",
       "description": "Getragene Outfits können nicht bearbeitet werden, weil sie zu deinem Trageverlauf gehören.",
       "saveAsNew": "Als neues speichern",
       "title": "Dieses Outfit wurde bereits getragen"

@@ -189,7 +189,6 @@
     },
     "wearToday": "Wear Today",
     "worn": {
-      "backToOutfit": "Back to outfit",
       "description": "Worn outfits can't be edited because they're part of your wear history.",
       "saveAsNew": "Save as new",
       "title": "This outfit has been worn"

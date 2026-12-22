@@ -25,7 +25,6 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/lib/hooks/use-outfits', () => {
   const empty = { data: { outfits: [], total: 0, has_more: false }, isLoading: false, isError: false }
   return {
-    useCalendarOutfits: vi.fn(() => empty),
     useOutfits: () => empty,
     useInfiniteOutfitRecords: () => ({
       data: { pages: [empty.data], pageParams: [1] },

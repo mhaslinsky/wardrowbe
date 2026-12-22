@@ -189,7 +189,6 @@
     },
     "wearToday": "今日着る",
     "worn": {
-      "backToOutfit": "コーデに戻る",
       "description": "着用済みのコーデは着用履歴の一部のため編集できません。",
       "saveAsNew": "新規として保存",
       "title": "このコーデは着用済みです"

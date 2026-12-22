@@ -189,7 +189,6 @@
     },
     "wearToday": "Porter aujourd'hui",
     "worn": {
-      "backToOutfit": "Retour à la tenue",
       "description": "Les tenues portées ne peuvent pas être modifiées car elles font partie de votre historique.",
       "saveAsNew": "Enregistrer comme nouvelle",
       "title": "Cette tenue a été portée"
