@@ -12,6 +12,8 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 
 const rideAlongRoles = new Set(['socks', 'neckwear', 'accessory', 'underwear']);
+/** What a switch shows for a type with no stored value. */
+export const countsByDefault = (type: string) => !rideAlongRoles.has(ITEM_ROLE[type]);
 // The server's minimum: no setting stops these counting.
 const fixedRoles = new Set(['base_top', 'bottom', 'suit', 'full_body', 'footwear']);
 
@@ -87,7 +89,7 @@ export function WashingSettings({
                   <Switch
                     id={`outfit-identity-${type}`}
                     aria-label={translate('washing.countsTowardOutfitForType', { type: typeLabel(type) })}
-                    checked={fixedRoles.has(ITEM_ROLE[type]) || (identityTypes[type] ?? !rideAlongRoles.has(ITEM_ROLE[type]))}
+                    checked={fixedRoles.has(ITEM_ROLE[type]) || (identityTypes[type] ?? countsByDefault(type))}
                     disabled={switchesLocked || fixedRoles.has(ITEM_ROLE[type])}
                     onCheckedChange={(counts) => onIdentityTypeChange({ ...identityTypes, [type]: counts })}
                   />

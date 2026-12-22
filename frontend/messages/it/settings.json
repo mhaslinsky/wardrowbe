@@ -281,6 +281,9 @@
       "family_ratings": "Alcune valutazioni della famiglia",
       "same_day_wears": "Gli utilizzi separati di un giorno"
     },
-    "unsure": "Non è chiaro se sia stato salvato"
+    "unsure": "Non è chiaro se sia stato salvato",
+    "previewFailed": "Impossibile caricare l'anteprima",
+    "madeOf": "Composto da",
+    "sameDay": "Utilizzi riuniti in uno"
   }
 }

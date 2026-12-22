@@ -281,6 +281,9 @@
       "family_ratings": "Certaines notes de la famille",
       "same_day_wears": "Les ports distincts d'un même jour"
     },
-    "unsure": "Enregistrement incertain"
+    "unsure": "Enregistrement incertain",
+    "previewFailed": "Aperçu indisponible",
+    "madeOf": "Composée de",
+    "sameDay": "Ports réunis en un seul"
   }
 }

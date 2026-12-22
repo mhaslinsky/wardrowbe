@@ -277,10 +277,13 @@
     "lost": {
       "ratings": "部分评分",
       "notes": "备注原文",
-      "never_marks": "部分“永不”标记",
+      "never_marks": "部分“不再推荐”标记",
       "family_ratings": "部分家人评分",
       "same_day_wears": "同一天的多次穿着记录"
     },
-    "unsure": "无法确认是否已保存"
+    "unsure": "无法确认是否已保存",
+    "previewFailed": "无法加载预览",
+    "madeOf": "组成来源",
+    "sameDay": "合并为一次的穿着记录"
   }
 }

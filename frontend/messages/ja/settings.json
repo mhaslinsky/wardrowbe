@@ -277,10 +277,13 @@
     "lost": {
       "ratings": "一部の評価",
       "notes": "メモの書き方",
-      "never_marks": "一部の「二度と着ない」",
+      "never_marks": "一部の「今後は提案しない」",
       "family_ratings": "一部の家族の評価",
       "same_day_wears": "同じ日の別々の着用記録"
     },
-    "unsure": "保存されたか確認できませんでした"
+    "unsure": "保存されたか確認できませんでした",
+    "previewFailed": "プレビューを読み込めませんでした",
+    "madeOf": "元のコーデ",
+    "sameDay": "1件にまとめた着用記録"
   }
 }

@@ -281,6 +281,9 @@
       "family_ratings": "Einige Familienbewertungen",
       "same_day_wears": "Getrennte Trageeinträge eines Tages"
     },
-    "unsure": "Unklar, ob gespeichert wurde"
+    "unsure": "Unklar, ob gespeichert wurde",
+    "previewFailed": "Vorschau konnte nicht geladen werden",
+    "madeOf": "Besteht aus",
+    "sameDay": "Zusammengefasste Trageeinträge"
   }
 }

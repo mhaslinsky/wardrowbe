@@ -277,10 +277,13 @@
     "lost": {
       "ratings": "일부 평점",
       "notes": "메모 원문",
-      "never_marks": "일부 '절대 안 입음' 표시",
+      "never_marks": "일부 '다시 추천 안 함' 표시",
       "family_ratings": "일부 가족 평점",
       "same_day_wears": "같은 날의 개별 착용 기록"
     },
-    "unsure": "저장됐는지 확인할 수 없어요"
+    "unsure": "저장됐는지 확인할 수 없어요",
+    "previewFailed": "미리보기를 불러오지 못했어요",
+    "madeOf": "구성",
+    "sameDay": "하나로 합친 착용 기록"
   }
 }

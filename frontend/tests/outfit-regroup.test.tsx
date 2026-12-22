@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -23,14 +23,12 @@ vi.mock('@/lib/hooks/use-items', () => ({
     isLoading: false,
     isError: false,
   }),
-  useItem: (id: string) => ({ data: { id, type: 'shirt', name: `piece ${id}`, thumbnail_url: `/${id}.webp` } }),
-}))
-vi.mock('@/lib/hooks/use-outfits', () => ({
-  useOutfit: (id: string) => ({ data: { id, name: 'Gym look', items: [] } }),
 }))
 vi.mock('next/image', () => ({ default: ({ fill, ...props }: any) => <img {...props} /> }))
 
+const row = { occasion: 'casual', rating: null, never_at: null }
 const combined = {
+  ...row,
   outfit_id: 'o1',
   item_ids: ['i1'],
   made_of: [
@@ -40,11 +38,40 @@ const combined = {
   wears_moved_in: [],
 }
 const split = {
+  ...row,
   outfit_id: null,
   item_ids: ['i3'],
   made_of: [],
   wears_moved_in: [{ from_outfit_id: 'o3', wear_ids: ['w1'] }],
 }
+const twoSourcesOneNew = {
+  ...row,
+  outfit_id: null,
+  item_ids: ['i4'],
+  made_of: [],
+  wears_moved_in: [
+    { from_outfit_id: 'o3', wear_ids: ['w1'] },
+    { from_outfit_id: 'unnamed', wear_ids: ['w2'] },
+  ],
+}
+const holderPlusMoved = {
+  ...row,
+  outfit_id: 'o1',
+  item_ids: ['i1'],
+  made_of: [{ id: 'o1', name: 'Work look', item_ids: ['i1'] }],
+  wears_moved_in: [{ from_outfit_id: 'unnamed', wear_ids: ['w2'] }],
+}
+const outfits: Record<string, unknown> = {
+  o3: { id: 'o3', name: 'Gym look', items: [{ id: 'i9' }] },
+  unnamed: { id: 'unnamed', name: null, items: [{ id: 'i5' }] },
+}
+
+async function lookUp(path: string) {
+  const [, kind, id] = path.split('/')
+  if (kind === 'outfits') return outfits[id]
+  return { id, type: 'shirt', name: `piece ${id}`, thumbnail_url: `/${id}.webp` }
+}
+
 const nothingLost = {
   ratings: [], notes: [], never_marks: [], family_ratings: [], same_day_wears: [],
 }
@@ -52,7 +79,8 @@ const report = {
   token: 'token-1',
   results: [combined, split],
   lost: {
-    ratings: [{}], notes: [{}], never_marks: ['o2'], family_ratings: [{}], same_day_wears: [{}],
+    ratings: [{}], notes: [{}], never_marks: ['o2'], family_ratings: [{}],
+    same_day_wears: [{ outfit_id: 'o1', item_ids: ['i1'], date: '2026-03-04' }],
   },
 }
 
@@ -62,22 +90,36 @@ function wrapper({ children }: { children: ReactNode }) {
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>
 }
 
-function renderSettings() {
-  client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  vi.spyOn(client, 'invalidateQueries')
-  render(
+const preferences = vi.fn(async () => ({ outfit_identity_types: {} as Record<string, boolean> }))
+
+function Harness() {
+  const { data } = useQuery({ queryKey: queryKeys.preferences, queryFn: preferences })
+  return (
     <OutfitCountingSettings
-      saved={{}}
+      saved={data?.outfit_identity_types ?? {}}
       values={{}}
       defaults={{ socks: 1, hat: 1, shirt: 1 }}
       modes={{}}
       onChange={vi.fn()}
       onModeChange={vi.fn()}
-    />,
-    { wrapper },
+    />
   )
+}
+
+async function renderSettings() {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  vi.spyOn(client, 'invalidateQueries')
+  vi.mocked(api.get).mockImplementation(lookUp)
+  render(<Harness />, { wrapper })
+  await waitFor(() => expect(client.getQueryData(queryKeys.preferences)).toBeDefined())
   const [socks, hat, shirt] = screen.getAllByRole('switch')
   return { socks, hat, shirt }
+}
+
+async function tapApply() {
+  const button = within(await screen.findByRole('dialog')).getByRole('button', { name: 'counting.apply' })
+  await waitFor(() => expect(button).toBeEnabled())
+  fireEvent.click(button)
 }
 
 function review() {
@@ -85,6 +127,9 @@ function review() {
 }
 
 afterEach(() => {
+  preferences.mockClear()
+  vi.mocked(api.get).mockReset()
+  vi.mocked(toast.success).mockReset()
   vi.mocked(api.post).mockReset()
   vi.mocked(api.patch).mockReset()
   vi.mocked(toast.error).mockReset()
@@ -93,7 +138,7 @@ afterEach(() => {
 describe('counting switches', () => {
   it('asks for one preview of every changed switch', async () => {
     vi.mocked(api.post).mockResolvedValue(report)
-    const { socks, hat } = renderSettings()
+    const { socks, hat } = await renderSettings()
     fireEvent.click(socks)
     fireEvent.click(hat)
     expect(api.post).not.toHaveBeenCalled()
@@ -110,7 +155,7 @@ describe('counting switches', () => {
 
   it('names what switching back cannot restore, and cancelling changes nothing', async () => {
     vi.mocked(api.post).mockResolvedValue(report)
-    const { socks } = renderSettings()
+    const { socks } = await renderSettings()
     fireEvent.click(socks)
     review()
     const dialog = within(await screen.findByRole('dialog'))
@@ -126,10 +171,10 @@ describe('counting switches', () => {
 
   it('applies the previewed change and lists combined and split outfits', async () => {
     vi.mocked(api.post).mockResolvedValue(report)
-    const { socks } = renderSettings()
+    const { socks } = await renderSettings()
     fireEvent.click(socks)
     review()
-    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'counting.apply' }))
+    await tapApply()
 
     const done = within(await screen.findByRole('dialog', { name: 'counting.done' }))
     expect(api.post).toHaveBeenLastCalledWith('/users/me/preferences/outfit-types/apply', {
@@ -140,12 +185,14 @@ describe('counting switches', () => {
     expect(done.getByText('Friday look')).toBeInTheDocument()
     expect(done.getByText('counting.split')).toBeInTheDocument()
     expect(done.getByText('Gym look')).toBeInTheDocument()
+    expect(done.getByText('counting.sameDay')).toBeInTheDocument()
+    expect(done.getByText(/Mar 4|3\/4/)).toBeInTheDocument()
     expect(done.getByRole('img', { name: 'piece i3' })).toBeInTheDocument()
   })
 
   it('asks before applying a regroup that loses nothing', async () => {
     vi.mocked(api.post).mockResolvedValue({ token: 't', results: [combined], lost: nothingLost })
-    const { socks } = renderSettings()
+    const { socks } = await renderSettings()
     fireEvent.click(socks)
     review()
 
@@ -157,20 +204,21 @@ describe('counting switches', () => {
 
   it('applies a change that regroups nothing without a dialog', async () => {
     vi.mocked(api.post).mockResolvedValue({ token: 't', results: [], lost: nothingLost })
-    const { socks } = renderSettings()
+    const { socks } = await renderSettings()
     fireEvent.click(socks)
     review()
 
-    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('counting.saved'))
+    expect(api.post).toHaveBeenCalledTimes(2)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   async function applyFailingWith(error: unknown) {
     vi.mocked(api.post).mockResolvedValueOnce(report).mockRejectedValueOnce(error)
-    const { socks } = renderSettings()
+    const { socks } = await renderSettings()
     fireEvent.click(socks)
     review()
-    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'counting.apply' }))
+    await tapApply()
     await waitFor(() => expect(toast.error).toHaveBeenCalled())
     expect(socks).not.toBeChecked()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -200,17 +248,17 @@ describe('counting switches', () => {
 
   it('says nothing changed when the preview fails', async () => {
     vi.mocked(api.post).mockRejectedValueOnce(new TypeError('Failed to fetch'))
-    const { socks } = renderSettings()
+    const { socks } = await renderSettings()
     fireEvent.click(socks)
     review()
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('counting.failed'))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('counting.previewFailed'))
     expect(socks).not.toBeChecked()
   })
 
   it('disables the switches while a preview runs', async () => {
     vi.mocked(api.post).mockReturnValue(new Promise(() => {}))
-    const { socks, hat } = renderSettings()
+    const { socks, hat } = await renderSettings()
     fireEvent.click(socks)
     review()
 
@@ -220,16 +268,84 @@ describe('counting switches', () => {
 
   it('disables the switches while an apply runs', async () => {
     vi.mocked(api.post).mockResolvedValueOnce(report).mockReturnValueOnce(new Promise(() => {}))
-    const { socks, hat } = renderSettings()
+    const { socks, hat } = await renderSettings()
     fireEvent.click(socks)
     review()
-    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'counting.apply' }))
+    await tapApply()
 
     await waitFor(() => expect(hat).toBeDisabled())
   })
 
-  it('shows a type that always counts as on and fixed', () => {
-    const { shirt } = renderSettings()
+  it.each([
+    ['two sources land on one new key', twoSourcesOneNew, ['i4', 'i5'], ['Gym look']],
+    ['moved wears join one holder', holderPlusMoved, ['i1', 'i5'], ['Work look']],
+  ])('draws the result and what it is made of when %s', async (_name, result, pieces, names) => {
+    vi.mocked(api.post).mockResolvedValue({ token: 't', results: [result], lost: nothingLost })
+    const { socks } = await renderSettings()
+    fireEvent.click(socks)
+    review()
+
+    const dialog = within(await screen.findByRole('dialog'))
+    for (const piece of pieces) {
+      expect((await dialog.findAllByRole('img', { name: `piece ${piece}` })).length).toBeGreaterThan(0)
+    }
+    for (const name of names) expect(dialog.getByText(name)).toBeInTheDocument()
+  })
+
+  it('offers Apply only once the pictures are there', async () => {
+    vi.mocked(api.post).mockResolvedValue(report)
+    const { socks } = await renderSettings()
+    vi.mocked(api.get).mockImplementation(() => new Promise(() => {}))
+    fireEvent.click(socks)
+    review()
+
+    const dialog = within(await screen.findByRole('dialog'))
+    expect(dialog.getByRole('button', { name: 'counting.apply' })).toBeDisabled()
+  })
+
+  it.each([
+    ['a saved', () => vi.mocked(api.post).mockResolvedValueOnce(report).mockResolvedValueOnce(report)],
+    ['an unanswered', () => vi.mocked(api.post).mockResolvedValueOnce(report).mockRejectedValueOnce(new TypeError('gone'))],
+  ])('keeps the switches locked until preferences come back after %s apply', async (_name, answer) => {
+    answer()
+    const { socks, hat } = await renderSettings()
+    let arrive = () => {}
+    preferences.mockImplementationOnce(
+      () => new Promise((resolve) => { arrive = () => resolve({ outfit_identity_types: {} }) }),
+    )
+    fireEvent.click(socks)
+    review()
+    await tapApply()
+
+    await waitFor(() => expect(preferences).toHaveBeenCalledTimes(2))
+    expect(hat).toBeDisabled()
+    arrive()
+    await waitFor(() => expect(hat).toBeEnabled())
+  })
+
+  it('asks before the page is left while an apply runs', async () => {
+    vi.mocked(api.post).mockResolvedValueOnce(report).mockReturnValueOnce(new Promise(() => {}))
+    const { socks, hat } = await renderSettings()
+    fireEvent.click(socks)
+    review()
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true)
+    await tapApply()
+
+    await waitFor(() => expect(hat).toBeDisabled())
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
+  })
+
+  it('takes a switch flipped and flipped back as no change', async () => {
+    const { hat } = await renderSettings()
+    fireEvent.click(hat)
+    expect(screen.getByRole('button', { name: 'counting.review' })).toBeInTheDocument()
+    fireEvent.click(hat)
+
+    expect(screen.queryByRole('button', { name: 'counting.review' })).not.toBeInTheDocument()
+  })
+
+  it('shows a type that always counts as on and fixed', async () => {
+    const { shirt } = await renderSettings()
     expect(shirt).toBeChecked()
     expect(shirt).toBeDisabled()
     expect(screen.getByText('counting.fixed')).toBeInTheDocument()
