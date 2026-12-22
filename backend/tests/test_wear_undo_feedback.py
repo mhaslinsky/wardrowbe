@@ -251,7 +251,7 @@ async def test_undo_reopens_skipped_suggestions_after_the_last_wear_of_the_day(
         outfit_id=rival.id,
         suggested_for=today,
         origin="on_demand",
-        status="skipped",
+        status="suggested",
     )
     db_session.add(skipped)
     await worn(db_session, outfit, today, wardrobe_items[:1])
