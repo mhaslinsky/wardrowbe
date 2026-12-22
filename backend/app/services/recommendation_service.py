@@ -43,6 +43,7 @@ from app.services.item_scorer import (
 )
 from app.services.outfit_read_service import identity_pieces
 from app.services.preference_service import PreferenceService
+from app.services.studio_service import preview_identity_key
 from app.services.suggestion_cache import pop_suggestion, push_suggestions
 from app.services.suggestion_service import SuggestionOrigin, SuggestionService
 from app.services.wear_service import WearService
@@ -1346,6 +1347,8 @@ class RecommendationService:
             if origin is not None or check_eligibility or preview
             else None
         )
+        if preview:
+            identity_key = preview_identity_key(identity_key, considering_anchor_id)
         if check_eligibility:
             resolved = await suggestion_service.find_keyed_outfit(user.id, identity_key)
             if resolved is not None:

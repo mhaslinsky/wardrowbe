@@ -524,7 +524,7 @@ async def test_selfie_wears_a_matched_outfit_that_was_rejected(
     assert wear.worn_with_modifications is False
 
 
-async def test_selfie_drops_a_considering_ride_along_from_the_match(
+async def test_selfie_leaves_a_match_with_a_considering_ride_along_as_it_is(
     confirm_client, db_session, test_user
 ):
     ids = await _items(db_session, test_user.id)
@@ -540,5 +540,10 @@ async def test_selfie_drops_a_considering_ride_along_from_the_match(
     response = await confirm_client.post(URL, json=payload(ids))
     assert response.status_code == 200, response.text
     assert {item["id"] for item in response.json()["items"]} == set(ids)
-    _outfits, [wear] = await stored(db_session, test_user.id)
+    outfits, [wear] = await stored(db_session, test_user.id)
     assert wear.outfit_id == record_id
+    held = await db_session.scalars(
+        select(OutfitItem.item_id).where(OutfitItem.outfit_id == record_id)
+    )
+    assert set(held) == {shelf.id, *(UUID(item_id) for item_id in ids)}
+    assert set(outfits) == {record_id, UUID(response.json()["id"])}

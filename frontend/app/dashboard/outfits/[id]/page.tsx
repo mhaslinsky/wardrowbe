@@ -249,8 +249,8 @@ export default function OutfitDetailPage() {
             {t('detail.wearOn')}
           </Button>
         )}
-        {!isTemplate && (
-          <Button variant="outline" onClick={() => setCloneDialogOpen(true)}>
+        {!outfit.saved_at && (
+          <Button variant="outline" onClick={() => setCloneDialogOpen(true)} disabled={!!outfit.unowned_item_ids?.length}>
             <BookmarkPlus className="h-4 w-4 mr-2" />
             {t('detail.saveToLookbook')}
           </Button>
@@ -286,7 +286,7 @@ export default function OutfitDetailPage() {
       {/* An unworn note is appended, so its field starts empty. */}
       {feedbackOpen && <FeedbackDialog outfit={{ id: outfit.id, items: outfit.items, feedback: isWorn ? outfit.feedback : null }} open noteOnly onClose={() => setFeedbackOpen(false)} />}
 
-      {!isTemplate && (
+      {!outfit.saved_at && (
         <CloneToLookbookDialog
           open={cloneDialogOpen}
           sourceOutfitId={outfit.id}

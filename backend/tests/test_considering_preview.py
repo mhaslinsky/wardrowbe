@@ -1,5 +1,5 @@
 from datetime import date
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import delete, func, select
@@ -7,8 +7,10 @@ from sqlalchemy import delete, func, select
 from app.models.considering import ItemPurchase
 from app.models.item import ClothingItem, ItemStatus
 from app.models.outfit import Outfit, OutfitItem, OutfitSource, OutfitStatus, UserFeedback
-from app.models.outfit_record import OutfitWear
+from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.services.studio_service import StudioService
+from app.services.suggestion_service import SuggestionService
+from app.utils.timezone import get_user_today
 
 pytestmark = pytest.mark.asyncio
 PATH = "/api/v1/considering"
@@ -509,3 +511,85 @@ async def test_bought_preview_stays_unsaved_until_the_same_row_is_used(
         assert response.status_code == 201, response.text
         wear = await db_session.scalar(select(OutfitWear).where(OutfitWear.user_id == test_user.id))
         assert str(wear.outfit_id) == preview_id
+
+
+async def considering(db, user, *kinds):
+    """One new item per kind, each on the Considering shelf."""
+    items = [
+        ClothingItem(user_id=user.id, type=kind, image_path="fixture.png", status=ItemStatus.ready)
+        for kind in kinds
+    ]
+    db.add_all(items)
+    await db.flush()
+    db.add_all([ItemPurchase(item_id=item.id) for item in items])
+    await db.commit()
+    return items
+
+
+async def test_owned_pieces_stay_wearable_after_a_ride_along_preview(
+    client, auth_headers, db_session, test_user
+):
+    _, _, pants, shoes, _ = await fixture_items(db_session, test_user)
+    [socks] = await considering(db_session, test_user, "socks")
+    preview_id = (await preview(client, auth_headers, socks, pants, shoes))["id"]
+
+    async def snapshot():
+        row = await db_session.scalar(
+            select(Outfit)
+            .where(Outfit.id == UUID(preview_id))
+            .execution_options(populate_existing=True)
+        )
+        return {column.name: getattr(row, column.name) for column in Outfit.__table__.columns}
+
+    before = await snapshot()
+    await db_session.refresh(test_user)
+    suggestion = await SuggestionService(db_session).record(
+        test_user,
+        [
+            {"item_id": str(item.id), "layer_type": None, "position": position}
+            for position, item in enumerate((pants, shoes))
+        ],
+        "on_demand",
+        get_user_today(test_user),
+        None,
+        "casual",
+        None,
+        None,
+    )
+    suggestion_id = suggestion.id
+    await db_session.commit()
+
+    worn = await client.post(
+        f"/api/v1/suggestions/{suggestion_id}/wear", headers=auth_headers, json={}
+    )
+    assert worn.status_code == 200, worn.text
+    wear = await db_session.scalar(select(OutfitWear).where(OutfitWear.user_id == test_user.id))
+    assert str(wear.outfit_id) != preview_id
+    stored = await db_session.get(OutfitSuggestion, suggestion_id, populate_existing=True)
+    assert stored.outfit_id == wear.outfit_id
+    assert await snapshot() == before
+
+
+async def test_a_belt_preview_always_holds_its_belt(client, auth_headers, db_session, test_user):
+    _, _, pants, shoes, _ = await fixture_items(db_session, test_user)
+    brown, black = await considering(db_session, test_user, "belt", "belt")
+    db_session.add(
+        Outfit(
+            user_id=test_user.id,
+            occasion="work",
+            identity_key=key_of(pants, shoes),
+            items=[OutfitItem(item_id=item.id, position=0) for item in (pants, shoes)],
+        )
+    )
+    await db_session.commit()
+
+    first = await preview(client, auth_headers, brown, pants, shoes)
+    again = await preview(client, auth_headers, brown, pants, shoes)
+    other = await preview(client, auth_headers, black, pants, shoes)
+
+    assert first["id"] == again["id"] != other["id"]
+    for reply, belt in ((first, brown), (other, black)):
+        assert {item["id"] for item in reply["items"]} == {
+            str(item.id) for item in (belt, pants, shoes)
+        }
+    assert len(await outfit_rows(db_session, test_user.id)) == 3

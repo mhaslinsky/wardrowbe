@@ -402,3 +402,34 @@ async def test_suggestions_return_one_matching_outfit_for_equal_options(
     assert [outfit["id"] for outfit in response.json()] == [str(record.id)]
     rows = list(await db_session.scalars(select(Outfit).where(Outfit.user_id == test_user.id)))
     assert [row.id for row in rows] == [record.id]
+
+
+async def test_suggestions_for_a_ride_along_piece_always_hold_it(
+    client, auth_headers, db_session, test_user, provider
+):
+    anchor, _shelf, pants, shoes, _dirty = await fixture_items(db_session, test_user)
+    anchor.type = "socks"
+    record = Outfit(
+        user_id=test_user.id,
+        occasion="work",
+        identity_key=",".join(sorted(str(item.id) for item in (pants, shoes))),
+        items=[OutfitItem(item_id=item.id, position=0) for item in (pants, shoes)],
+    )
+    db_session.add(record)
+    await db_session.commit()
+
+    async def choose(prompt, **_kwargs):
+        lines = re.findall(r"^\[(\d+)\] (.*)$", prompt, re.MULTILINE)
+        numbers = [int(number) for number, line in lines if "pants" in line or "shoes" in line]
+        return MagicMock(
+            content=json.dumps({"outfits": [{"items": numbers}]}), model="stub", endpoint="stub"
+        )
+
+    provider[0].generate_text.side_effect = choose
+    response = await client.post(
+        f"/api/v1/considering/{anchor.id}/suggestions", headers=auth_headers, json={}
+    )
+    assert response.status_code == 201, response.text
+    [outfit] = response.json()
+    assert outfit["id"] != str(record.id)
+    assert str(anchor.id) in {item["id"] for item in outfit["items"]}

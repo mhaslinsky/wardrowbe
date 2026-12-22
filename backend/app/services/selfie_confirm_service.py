@@ -1,4 +1,5 @@
 import hashlib
+from functools import partial
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException
@@ -11,7 +12,6 @@ from app.models.item import ClothingItem, ItemStatus
 from app.models.outfit import Outfit
 from app.models.selfie_confirm import SelfieConfirm
 from app.models.user import User
-from app.services.outfit_service import OutfitService
 from app.services.studio_service import StudioService, load_full_outfit
 from app.services.wear_service import (
     Created,
@@ -71,7 +71,8 @@ class SelfieConfirmService:
             raise ItemOwnershipError("Items are unavailable")
         worn_on = get_user_today(user)
         new_outfit_id = uuid4()
-        source = await StudioService(self.db).create_from_scratch(
+        create_source = partial(
+            StudioService(self.db).create_from_scratch,
             user=user,
             item_ids=item_ids,
             occasion="casual",
@@ -80,13 +81,14 @@ class SelfieConfirmService:
             mark_worn=False,
             source_item_id=None,
             outfit_id=new_outfit_id,
-            keyed=True,
         )
-        # A match can carry ride-along pieces still being considered, which cannot be worn.
+        source = await create_source(keyed=True)
+        # A match holding a piece that is not owned cannot be copied from. It keeps its
+        # pieces, and the wear reaches it through a row of what was worn.
         if not await self.db.scalar(
             select(Outfit.id).where(Outfit.id == source.id, owned_outfit())
         ):
-            source = await OutfitService(self.db).patch_outfit(user, source.id, item_ids, {})
+            source = await create_source()
         result = await WearService(self.db).log_worn(
             user,
             source,
