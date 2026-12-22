@@ -158,6 +158,7 @@ async def test_rating_an_unkeyed_copy_rates_the_keyed_outfit_with_its_pieces(
     assert (await stored(db_session, copy_id)).rating is None
 
 
+@pytest.mark.usefixtures("before_cutover")
 async def test_rerating_a_pairing_clears_its_old_rating_once_a_keyed_outfit_exists(
     client, db_session, signed_in, wardrobe_items, no_learning
 ):
