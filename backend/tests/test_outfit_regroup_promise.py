@@ -302,7 +302,8 @@ def built(before, after):
                 lost["gained_never_marks"].append(str(outfit_id))
         noted = [row for row in members if (row["notes"] or "").strip()]
         kept = (now["notes"] or "").strip()
-        if len(members) > 1 and kept and kept not in {row["notes"].strip() for row in noted}:
+        # Rewritten when what the database now shows is none of the old texts.
+        if kept and noted and kept not in {row["notes"].strip() for row in noted}:
             lost["notes"] += [{"outfit_id": str(row["id"]), "notes": row["notes"]} for row in noted]
         lost["family_ratings"] += [
             {"outfit_id": str(row.outfit_id), "user_id": str(row.user_id), "rating": row.rating}
@@ -461,9 +462,21 @@ async def typed_two_sources(db, user):
     return [navy.id]
 
 
+async def typed_back_with_agent_lines(db, user):
+    """Split once already, so the change back joins two sides holding the same words."""
+    changed = await sock_becomes_shoe(
+        db, user, notes="Agent tip\nMine", source_payload={"notes": "Agent tip"}
+    )
+    await regroup_items(db, user, changed, split_keeps_values=True)
+    (await db.get(ClothingItem, changed[0])).type = "socks"
+    await db.flush()
+    return changed
+
+
 @pytest.mark.parametrize(
     "setup",
     [
+        typed_back_with_agent_lines,
         typed_split,
         typed_split_mark_before_a_good_rating,
         typed_split_into_older_rating,
