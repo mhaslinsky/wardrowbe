@@ -149,7 +149,12 @@ async def _seed(db_session, root: Path, *, inspiration_file=True) -> dict:
     await db_session.commit()
 
     ids = {name: row.id for name, row in wardrobe.rows.items()}
-    return ids | {"user": user_id, "selfie": selfie["full"], "inspiration": inspiration_path}
+    return ids | {
+        "user": user_id,
+        "selfie": selfie["full"],
+        "inspiration": inspiration_path,
+        "dropped_preview": preview["survivor"],
+    }
 
 
 async def test_a_clean_run_passes_both_phases(async_engine, db_session, storage_root):
@@ -230,6 +235,11 @@ async def _lose_selfie_file(context, ids):
     (context.storage_root / ids["selfie"]).unlink()
 
 
+async def _lose_dropped_preview_file(context, ids):
+    # Step 4.4 dropped the older preview, so only the snapshot still names this file.
+    (context.storage_root / ids["dropped_preview"]).unlink()
+
+
 BREAKS = {
     "lost_note": ("text", "outfits/{survivor}", _set(Outfit, "id", "survivor", notes=None)),
     "note_only_inside_another": (
@@ -251,6 +261,11 @@ BREAKS = {
     "lost_photo": ("photos", "outfits/{worn}", _remove(OutfitPhoto, "outfit_id", "survivor")),
     "extra_photo": ("photos", "outfit_photos/", _extra_photo),
     "missing_selfie_file": ("files", "outfits/{worn}", _lose_selfie_file),
+    "missing_file_no_row_names": (
+        "files",
+        "outfit_previews/{survivor}",
+        _lose_dropped_preview_file,
+    ),
     "path_to_no_file": (
         "files",
         "outfits/{survivor}",
