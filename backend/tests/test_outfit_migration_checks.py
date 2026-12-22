@@ -431,3 +431,39 @@ async def test_a_loop_that_was_there_before_passes(async_engine, db_session):
     await db_session.commit()
 
     await run_migration(async_engine, apply=True, steps=TO_4_5A, now=NOW)
+
+
+async def _chain_through_a_saved_look(db_session) -> dict:
+    """A dated outfit and a saved look, each cloned from the other."""
+    wardrobe = Wardrobe(db_session, await seed_user(db_session))
+    saved = await wardrobe.row("saved", source=OutfitSource.manual, scheduled_for=None)
+    dated = await wardrobe.row("dated")
+    saved.cloned_from_outfit_id, dated.cloned_from_outfit_id = dated.id, saved.id
+    ids = {name: row.id for name, row in wardrobe.rows.items()}
+    await db_session.commit()
+    return ids
+
+
+async def test_a_chain_through_a_saved_look_keeps_its_links(async_engine, db_session):
+    ids = await _chain_through_a_saved_look(db_session)
+
+    await run_migration(async_engine, apply=True, steps=TO_4_5A, now=NOW)
+
+    links = dict(
+        (await db_session.execute(select(Outfit.id, Outfit.cloned_from_outfit_id))).tuples().all()
+    )
+    assert links == {ids["saved"]: ids["dated"], ids["dated"]: ids["saved"]}
+
+
+@pytest.mark.parametrize("name", ["saved", "dated"])
+async def test_a_link_cut_from_a_chain_through_a_saved_look_fails(async_engine, db_session, name):
+    ids = await _chain_through_a_saved_look(db_session)
+
+    async def cut(context):
+        await context.session.execute(
+            update(Outfit).where(Outfit.id == ids[name]).values(cloned_from_outfit_id=None)
+        )
+
+    failure = await _fail(async_engine, cut)
+
+    assert failure.failures == {"references": [f"outfits/{ids[name]}"]}
