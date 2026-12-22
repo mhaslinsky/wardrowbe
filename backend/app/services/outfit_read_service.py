@@ -24,6 +24,7 @@ from app.schemas.outfit_record import (
     WornItemResponse,
 )
 from app.services.outfit_photo_service import photo_fields
+from app.services.outfit_rating_service import OutfitRatingService
 from app.services.preview_service import urls
 from app.services.suggestion_service import SuggestionService
 from app.utils.timezone import resolve_timezone
@@ -101,7 +102,16 @@ class OutfitReadService:
         return select(Outfit).where(Outfit.user_id == user_id, has_outfit_identity())
 
     async def get_one(self, user_id: UUID, outfit_id: UUID) -> OutfitRecordResponse | None:
-        outfit = await self.db.scalar(
+        outfit = await self._load(user_id, outfit_id)
+        if outfit is None:
+            outfit = await self._record_of_copy(user_id, outfit_id)
+        if outfit is None:
+            return None
+        (record,) = await self._build(user_id, [outfit])
+        return record
+
+    async def _load(self, user_id: UUID, outfit_id: UUID) -> Outfit | None:
+        return await self.db.scalar(
             self._records(user_id)
             .where(Outfit.id == outfit_id)
             .options(
@@ -109,10 +119,16 @@ class OutfitReadService:
                 selectinload(Outfit.feedback),
             )
         )
-        if outfit is None:
+
+    async def _record_of_copy(self, user_id: UUID, outfit_id: UUID) -> Outfit | None:
+        """The record that an unkeyed worn or planned copy belongs to."""
+        copy = await self.db.scalar(
+            select(Outfit).where(Outfit.id == outfit_id, Outfit.user_id == user_id)
+        )
+        if copy is None:
             return None
-        (record,) = await self._build(user_id, [outfit])
-        return record
+        owner = await OutfitRatingService(self.db).record_for(copy)
+        return await self._load(user_id, owner.id)
 
     async def get_page(
         self, user_id: UUID, filters: OutfitRecordFilters, *, page: int, page_size: int

@@ -50,6 +50,10 @@ const WEATHER_CONDITIONS = ['clear', 'cloudy', 'rain', 'snow'] as const;
 
 const AUTOSAVE_STATUSES = ['saving', 'saved', 'error'] as const;
 
+const SUGGESTION_STATUSES = [
+  'suggested', 'viewed', 'worn', 'not_today', 'skipped', 'swapped', 'expired',
+] as const;
+
 const DYNAMIC_KEYS: Array<[string, readonly string[]]> = [
   ['constants.types', CLOTHING_TYPES.map((t) => t.value)],
   ['constants.colors', CLOTHING_COLORS.map((c) => c.value)],
@@ -58,6 +62,7 @@ const DYNAMIC_KEYS: Array<[string, readonly string[]]> = [
   ['constants.styles', STYLE_VALUES],
   ['constants.weatherConditions', WEATHER_CONDITIONS],
   ['history.status', OUTFIT_STATUSES],
+  ['outfits.record.status', SUGGESTION_STATUSES],
   ['notifications.days', NOTIFICATION_DAYS],
   ['outfits.calendar.weekDays', CALENDAR_WEEKDAYS],
   ['wardrobe.sort', WARDROBE_SORTS],

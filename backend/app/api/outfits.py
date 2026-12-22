@@ -1127,7 +1127,9 @@ async def submit_feedback(
             # An unworn outfit has no wear to hold the note, so it joins the outfit's notes.
             if not is_worn:
                 record = await OutfitRatingService(db).record_for(outfit)
-                record.notes = "\n".join(filter(None, [record.notes, request.comment.strip()]))
+                note = request.comment.strip()
+                if f"\n{note}\n" not in f"\n{record.notes or ''}\n":
+                    record.notes = "\n".join(filter(None, [record.notes, note]))
         feedback.comment = request.comment
     if request.worn_with_modifications is not None:
         feedback.worn_with_modifications = request.worn_with_modifications

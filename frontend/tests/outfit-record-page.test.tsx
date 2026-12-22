@@ -8,6 +8,7 @@ import OutfitDetailPage from '@/app/dashboard/outfits/[id]/page'
 
 const get = vi.hoisted(() => vi.fn())
 const post = vi.hoisted(() => vi.fn())
+const route = vi.hoisted(() => ({ id: 'o1' }))
 
 vi.unmock('next-intl')
 vi.mock('@/lib/api', async (original) => ({
@@ -15,8 +16,8 @@ vi.mock('@/lib/api', async (original) => ({
   api: { get, post, put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
 }))
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: vi.fn() }),
-  useParams: () => ({ id: 'o1' }),
+  useRouter: () => ({ push: (path: string) => { route.id = path.split('/').pop()! } }),
+  useParams: () => ({ id: route.id }),
 }))
 vi.mock('@/components/outfit-photo', () => ({ OutfitPhoto: () => null }))
 vi.mock('@/components/outfit-preview', () => ({ OutfitPreview: ({ children }: { children: React.ReactNode }) => children }))
@@ -45,17 +46,20 @@ function renderPage(client = new QueryClient({ defaultOptions: { queries: { retr
       JSON.parse(readFileSync(resolve(__dirname, '..', 'messages', 'en', `${namespace}.json`), 'utf8')),
     ]),
   )
-  return render(
+  const tree = () => (
     <NextIntlClientProvider locale="en" messages={messages}>
       <QueryClientProvider client={client}>
         <OutfitDetailPage />
       </QueryClientProvider>
-    </NextIntlClientProvider>,
+    </NextIntlClientProvider>
   )
+  const view = render(tree())
+  return { ...view, followRoute: () => view.rerender(tree()) }
 }
 
 beforeEach(() => {
   record = emptyRecord
+  route.id = 'o1'
   post.mockReset().mockResolvedValue({})
   get.mockReset().mockImplementation(async (path: string) => {
     if (path === '/outfits/o1') return outfit
@@ -131,6 +135,7 @@ it('shows the outfit notes and starts Add note empty', async () => {
   renderPage()
   expect(await screen.findByText(/First line/)).toHaveTextContent('First line Second line')
   fireEvent.click(screen.getByRole('button', { name: 'Add note' }))
+  expect(screen.getByRole('textbox')).toHaveValue('')
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Third line' } })
   fireEvent.click(screen.getByRole('button', { name: 'Submit' }))
   await waitFor(() => expect(post).toHaveBeenCalledWith('/outfits/o1/feedback', { comment: 'Third line' }))
@@ -148,7 +153,7 @@ it('says so when the record cannot be loaded', async () => {
 it('lists the new wear after Wear on', async () => {
   post.mockImplementation(async () => {
     record = { ...emptyRecord, wears: [wear('new', '2026-10-05')] }
-    return { id: 'o9' }
+    return { id: 'o1' }
   })
   renderPage()
   await screen.findByText('Not worn yet')
@@ -165,4 +170,41 @@ it('reloads a cached record when the page opens again', async () => {
   record = { ...emptyRecord, wears: [wear('elsewhere', '2026-10-05')] }
   renderPage(client)
   expect(await screen.findByText('Shirt elsewhere')).toBeInTheDocument()
+})
+
+it('lists the new wear on the copy that Wear on opens', async () => {
+  get.mockImplementation(async (path: string) => {
+    if (path === '/outfits/o1') return outfit
+    if (path === '/outfits/o9') return { ...outfit, id: 'o9', scheduled_for: '2026-10-05' }
+    // The copy answers with the record it belongs to.
+    if (path === '/outfit-records/o1' || path === '/outfit-records/o9') return record
+    throw new Error(`Unexpected request ${path}`)
+  })
+  post.mockImplementation(async () => {
+    record = { ...emptyRecord, wears: [wear('new', '2026-10-05')] }
+    return { id: 'o9' }
+  })
+  const view = renderPage()
+  await screen.findByText('Not worn yet')
+  fireEvent.click(screen.getByRole('button', { name: 'Wear on…' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Log wear' }))
+  await waitFor(() => expect(route.id).toBe('o9'))
+  view.followRoute()
+  expect(await screen.findByText('Shirt new')).toBeInTheDocument()
+  expect(screen.getByText('Wool socks')).toBeInTheDocument()
+})
+
+it('shows a selfie look photo once', async () => {
+  const url = '/photos/selfie.jpg'
+  get.mockImplementation(async (path: string) => {
+    if (path === '/outfits/o1') return { ...outfit, selfie_photo: { image_url: url } }
+    return record
+  })
+  record = {
+    ...emptyRecord,
+    wears: [wear('w1', '2026-10-01', [{ id: 'p1', urls: { image_url: url } }])],
+  }
+  renderPage()
+  await screen.findByText('Shirt w1')
+  expect(screen.queryByRole('img', { name: 'Photo from Oct 1, 2026' })).not.toBeInTheDocument()
 })

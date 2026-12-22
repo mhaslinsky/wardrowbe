@@ -44,7 +44,8 @@ export function OutfitRecordSections({ record, shownPhotoUrl }: {
   const day = (value: string) =>
     formatDate(value, locale, { month: 'short', day: 'numeric', year: 'numeric' });
   const nameOf = (item: { type: string; name: string | null }) => item.name || typeLabel(item.type);
-  const otherPhotos = record.photos.filter((photo) => photo.urls.image_url !== shownPhotoUrl);
+  const notShownAbove = (photo: RecordPhoto) => photo.urls.image_url !== shownPhotoUrl;
+  const otherPhotos = record.photos.filter(notShownAbove);
 
   return (
     <>
@@ -77,7 +78,7 @@ export function OutfitRecordSections({ record, shownPhotoUrl }: {
                 {wear.modification_notes && (
                   <p className="text-sm text-muted-foreground whitespace-pre-line">{wear.modification_notes}</p>
                 )}
-                <Photos photos={wear.photos} alt={t('wearPhoto', { date: day(wear.local_date) })} />
+                <Photos photos={wear.photos.filter(notShownAbove)} alt={t('wearPhoto', { date: day(wear.local_date) })} />
               </li>
             ))}
           </ul>
