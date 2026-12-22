@@ -549,3 +549,21 @@ async def test_a_merged_rows_unhomed_reasoning_and_weather_are_reported(async_en
         (str(merged_id), "reasoning"),
         (str(merged_id), "weather_data"),
     ]
+
+
+async def test_a_named_copy_of_a_preview_stays_saved_after_its_original_is_deleted(
+    async_engine, db_session
+):
+    wardrobe = await _wardrobe(db_session)
+    piece = await wardrobe.item(shelved="considering")
+    copy = await wardrobe.row("copy", [piece], **TEMPLATE, source_item_id=piece.id, name="Kept")
+    copy_id, made_at = copy.id, copy.created_at
+
+    report = await _migrate(async_engine, db_session)
+
+    [copy] = await _outfits(db_session, copy_id)
+    assert (copy.saved_at, copy.source) == (made_at, OutfitSource.manual)
+    doubtful = report["fields"]["hand_made_uncertain"]
+    assert [(entry["outfit_id"], entry["reason"]) for entry in doubtful] == [
+        (str(copy_id), "shelf_piece")
+    ]

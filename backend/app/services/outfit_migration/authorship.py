@@ -21,30 +21,30 @@ async def considering_previews(
     context: MigrationContext, outfits: dict[UUID, OldOutfit], pieces: dict[UUID, Pieces]
 ) -> set[UUID]:
     """Rows that only tried on a piece the person did not own yet."""
-    # A manual preview names the considered piece as its source item; a saved copy has a link.
-    anchored = set(
-        await context.session.scalars(
-            select(Outfit.id)
-            .join(
-                OutfitItem,
+    # A manual preview names the considered piece as its source item. A saved copy has a link,
+    # or once that is cleared, still has the name a preview never gets.
+    anchored_rows = await context.session.execute(
+        select(Outfit.id, Outfit.name)
+        .join(
+            OutfitItem,
+            and_(
+                OutfitItem.outfit_id == Outfit.id,
+                OutfitItem.item_id == Outfit.source_item_id,
+            ),
+        )
+        .join(ItemPurchase, ItemPurchase.item_id == OutfitItem.item_id)
+        .where(
+            or_(
+                ItemPurchase.state.in_(("considering", "passed")),
                 and_(
-                    OutfitItem.outfit_id == Outfit.id,
-                    OutfitItem.item_id == Outfit.source_item_id,
+                    ItemPurchase.state == "bought",
+                    ItemPurchase.created_at < Outfit.created_at,
+                    ItemPurchase.updated_at > Outfit.created_at,
                 ),
-            )
-            .join(ItemPurchase, ItemPurchase.item_id == OutfitItem.item_id)
-            .where(
-                or_(
-                    ItemPurchase.state.in_(("considering", "passed")),
-                    and_(
-                        ItemPurchase.state == "bought",
-                        ItemPurchase.created_at < Outfit.created_at,
-                        ItemPurchase.updated_at > Outfit.created_at,
-                    ),
-                )
             )
         )
     )
+    anchored = {row.id for row in anchored_rows if not (row.name or "").strip()}
     previews = set()
     for outfit in outfits.values():
         held = pieces.get(outfit.id, Pieces())
