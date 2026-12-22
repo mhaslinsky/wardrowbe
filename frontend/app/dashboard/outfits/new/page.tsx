@@ -443,7 +443,7 @@ export default function StudioEditorPage() {
       {isEditMode && editId && editOutfit && (
         <CloneToLookbookDialog
           open={cloneDialogOpen}
-          sourceOutfitId={editId}
+          sourceOutfitId={editOutfit.id}
           sourceOccasion={editOutfit.occasion}
           onClose={() => setCloneDialogOpen(false)}
           onSuccess={(newId) => router.push(`/dashboard/outfits/${newId}`)}
