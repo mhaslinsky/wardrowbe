@@ -10,6 +10,7 @@ from sqlalchemy import event, select, text
 from app.models.outfit import Outfit, OutfitStatus
 from app.models.outfit_record import OutfitSuggestion
 from app.services.recommendation_service import RecommendationService
+from app.services.suggestion_service import SuggestionService
 from app.utils.timezone import get_user_today
 from tests.test_outfit_read_api import suggest
 from tests.test_outfit_read_api import wardrobe as wardrobe_of
@@ -352,3 +353,36 @@ async def test_a_suggestion_range_is_at_most_366_days(
     )
 
     assert response.status_code == expected, response.text
+
+
+async def test_two_requests_recording_the_same_new_pieces_share_one_outfit(
+    db_session, session_maker, test_user, items, keys_required
+):
+    proposal = [
+        {"item_id": str(items[number].id), "layer_type": None, "position": number}
+        for number in (1, 2, 3)
+    ]
+    find = SuggestionService.find_keyed_outfit
+    looked = []
+
+    async def before_the_other_committed(service, user_id, identity_key):
+        looked.append(identity_key)
+        return None if len(looked) == 2 else await find(service, user_id, identity_key)
+
+    with patch.object(SuggestionService, "find_keyed_outfit", before_the_other_committed):
+        for _ in range(2):
+            async with session_maker() as session:
+                await SuggestionService(session).record(
+                    test_user,
+                    proposal,
+                    "on_demand",
+                    get_user_today(test_user),
+                    None,
+                    "casual",
+                    None,
+                    None,
+                )
+                await session.commit()
+
+    (outfit,), suggestions = await rows(db_session, test_user)
+    assert [suggestion.outfit_id for suggestion in suggestions] == [outfit.id] * 2
