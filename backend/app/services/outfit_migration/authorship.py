@@ -20,9 +20,10 @@ async def hand_made(
     made = set()
     for outfit in outfits.values():
         held = pieces.get(outfit.id, Pieces())
-        dated = outfit.scheduled_for is not None
-        if dated and (held.on_shelf or held.bought_after):
+        # A considering preview can be saved undated, which would otherwise read as a template.
+        if held.on_shelf or held.bought_after:
             continue
+        dated = outfit.scheduled_for is not None
         manual = outfit.source == OutfitSource.manual
         unlinked = outfit.replaces_outfit_id is None and outfit.cloned_from_outfit_id is None
         reason = None

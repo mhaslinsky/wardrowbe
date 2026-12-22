@@ -465,3 +465,20 @@ async def test_a_dry_run_reports_the_fields_and_changes_nothing(async_engine, db
     assert (report["counts"]["rated"], report["counts"]["saved"]) == (1, 1)
     assert json.dumps(report)
     assert await table_contents(async_engine) == before
+
+
+async def test_an_undated_considering_preview_is_not_saved(async_engine, db_session):
+    wardrobe = await _wardrobe(db_session)
+    shelved = await wardrobe.item(shelved="considering")
+    bought = await wardrobe.item(shelved="bought", answered=_at(365))
+    await wardrobe.row("on_shelf", [shelved], **TEMPLATE)
+    await wardrobe.row("bought_later", [bought], **TEMPLATE)
+    await wardrobe.row("template", **TEMPLATE)
+    ids = {name: row.id for name, row in wardrobe.rows.items()}
+
+    await _migrate(async_engine, db_session)
+
+    assert await _saved_outfit_ids(db_session) == {ids["template"]}
+    on_shelf, bought_later, template = await _outfits(db_session, *ids.values())
+    assert (on_shelf.saved_at, bought_later.saved_at) == (None, None)
+    assert template.saved_at is not None

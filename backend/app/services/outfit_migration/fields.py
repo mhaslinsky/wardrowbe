@@ -16,7 +16,7 @@ from app.models.preview import OutfitPreview
 from app.models.user import User
 from app.schemas.outfit import MAX_AUTHORING_TEXT_LENGTH
 from app.services.outfit_migration.authorship import hand_made, saved_times
-from app.services.outfit_migration.classify import Bucket, _pieces, classify_outfits
+from app.services.outfit_migration.classify import Bucket, classify_outfits, outfit_pieces
 from app.services.outfit_migration.context import MigrationContext
 from app.services.outfit_migration.external_payload import external_payload
 from app.services.outfit_migration.notes import joined_notes
@@ -51,7 +51,7 @@ async def run(context: MigrationContext) -> None:
     session = context.session
     await _refuse_filled_columns(context)
     outfits = await classify_outfits(session)
-    pieces = await _pieces(session)
+    pieces = await outfit_pieces(session)
     survivors = dict(
         (await session.execute(select(OutfitIdMap.old_outfit_id, OutfitIdMap.new_outfit_id)))
         .tuples()
