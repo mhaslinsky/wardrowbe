@@ -288,9 +288,9 @@ async def test_unowned_source_refuses_wear_overrides_and_acceptance(
     outfit_id = created.json()["id"]
     await db_session.commit()
     payload = {
-        "wore": {"date": get_user_today(test_user).isoformat(), "item_ids": [str(companion.id)]},
-        "wore-instead": {"items": [str(companion.id)]},
-        "feedback": {"actually_worn": False, "wore_instead_items": [str(companion.id)]},
+        "wore": {"date": get_user_today(test_user).isoformat(), "item_ids": [str(anchor.id)]},
+        "wore-instead": {"items": [str(anchor.id)]},
+        "feedback": {"actually_worn": False, "wore_instead_items": [str(anchor.id)]},
         "feedback-accept": {"accepted": True},
         "wear-today": {},
         "selfie": {"request_id": str(uuid4()), "item_ids": [str(anchor.id)]},
@@ -593,3 +593,107 @@ async def test_a_belt_preview_always_holds_its_belt(client, auth_headers, db_ses
             str(item.id) for item in (belt, pants, shoes)
         }
     assert len(await outfit_rows(db_session, test_user.id)) == 3
+
+
+async def keyed(db, user, pieces, key_pieces=None):
+    row = Outfit(
+        user_id=user.id,
+        occasion="casual",
+        identity_key=key_of(*(key_pieces or pieces)),
+        items=[OutfitItem(item_id=item.id, position=place) for place, item in enumerate(pieces)],
+    )
+    db.add(row)
+    await db.commit()
+    return row
+
+
+async def held(db, outfit_id):
+    return set(
+        await db.scalars(select(OutfitItem.item_id).where(OutfitItem.outfit_id == outfit_id))
+    )
+
+
+async def test_a_suggestion_on_an_outfit_with_unowned_socks_is_worn_without_them(
+    client, auth_headers, db_session, test_user
+):
+    _, _, pants, shoes, _ = await fixture_items(db_session, test_user)
+    [socks] = await considering(db_session, test_user, "socks")
+    record = await keyed(db_session, test_user, [pants, shoes, socks], [pants, shoes])
+    record_id, everything = record.id, {pants.id, shoes.id, socks.id}
+    await db_session.refresh(test_user)
+    suggestion = await SuggestionService(db_session).record(
+        test_user,
+        [
+            {"item_id": str(item.id), "layer_type": None, "position": place}
+            for place, item in enumerate((pants, shoes))
+        ],
+        "on_demand",
+        get_user_today(test_user),
+        None,
+        "casual",
+        None,
+        None,
+    )
+    assert suggestion.outfit_id == record_id
+    suggestion_id = suggestion.id
+    worn_socks = {"item_ids": [str(pants.id), str(shoes.id), str(socks.id)]}
+    await db_session.commit()
+    url = f"/api/v1/suggestions/{suggestion_id}/wear"
+
+    refused = await client.post(url, headers=auth_headers, json=worn_socks)
+    assert refused.status_code == 403, refused.text
+    refused = await client.post(
+        f"/api/v1/outfits/{record_id}/wear-today", headers=auth_headers, json={}
+    )
+    assert refused.status_code == 403, refused.text
+
+    worn = await client.post(url, headers=auth_headers, json={})
+    assert worn.status_code == 200, worn.text
+    wear = await db_session.scalar(select(OutfitWear).where(OutfitWear.user_id == test_user.id))
+    assert wear.outfit_id == record_id
+    assert await held(db_session, record_id) == everything
+
+
+@pytest.mark.parametrize("existing", [True, False], ids=["outfit-exists", "no-outfit"])
+async def test_saving_a_bought_preview_never_makes_a_second_outfit_of_its_pieces(
+    client, auth_headers, db_session, test_user, existing
+):
+    _, _, pants, shoes, _ = await fixture_items(db_session, test_user)
+    [socks] = await considering(db_session, test_user, "socks")
+    preview_id = UUID((await preview(client, auth_headers, socks, pants, shoes))["id"])
+    other_id = (await keyed(db_session, test_user, [pants, shoes])).id if existing else None
+    normal_key = key_of(pants, shoes)
+    bought = await client.post(f"{PATH}/{socks.id}/bought", headers=auth_headers)
+    assert bought.status_code == 200, bought.text
+
+    response = await client.post(
+        f"/api/v1/outfits/{preview_id}/clone-to-lookbook",
+        headers=auth_headers,
+        json={"name": "Kept"},
+    )
+
+    assert response.status_code in (200, 201), response.text
+    target = other_id if existing else preview_id
+    assert response.json()["id"] == str(target)
+    saved = [row for row in await outfit_rows(db_session, test_user.id) if row.saved_at is not None]
+    assert [(row.id, row.identity_key) for row in saved] == [(target, normal_key)]
+
+
+async def test_similar_outfits_leave_out_outfits_with_unowned_pieces(
+    client, auth_headers, db_session, test_user
+):
+    _, _, pants, shoes, shirt = await fixture_items(db_session, test_user)
+    boots = ClothingItem(
+        user_id=test_user.id, type="shoes", image_path="fixture.png", status=ItemStatus.ready
+    )
+    db_session.add(boots)
+    [unowned] = await considering(db_session, test_user, "shoes")
+    viewed = await keyed(db_session, test_user, [shirt, pants, shoes])
+    viewed_id = viewed.id
+    owned_id = (await keyed(db_session, test_user, [shirt, pants, boots])).id
+    await keyed(db_session, test_user, [shirt, pants, unowned])
+
+    response = await client.get(f"/api/v1/outfit-records/{viewed_id}", headers=auth_headers)
+
+    assert response.status_code == 200, response.text
+    assert [row["id"] for row in response.json()["similar"]] == [str(owned_id)]

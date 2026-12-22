@@ -239,7 +239,11 @@ async def test_considering_edit_cannot_copy_unowned_piece_to_match(
     test_user.location_lat = 42
     test_user.location_lon = -71
     match_id = await _outfit(
-        db_session, test_user, [shirt, pants, new_shoes], source=OutfitSource.manual
+        db_session, test_user, [shirt, pants, new_shoes, shelf_socks], source=OutfitSource.manual
+    )
+    match = await db_session.get(Outfit, match_id)
+    match.identity_key = ",".join(
+        sorted(str(piece.id) for piece in [shirt, pants, new_shoes, shelf_socks])
     )
     number_map = dict(
         enumerate(
@@ -267,16 +271,17 @@ async def test_considering_edit_cannot_copy_unowned_piece_to_match(
     )
 
     match = await _stored(db_session, match_id)
-    assert {link.item_id for link in match.items} == {shirt.id, pants.id, new_shoes.id}
+    assert {link.item_id for link in match.items} == {
+        shirt.id,
+        pants.id,
+        new_shoes.id,
+        shelf_socks.id,
+    }
     assert response.status_code == 409, response.text
     assert response.json()["detail"] == {
         "error_code": "OUTFIT_MATCH_UNOWNED_ITEMS",
         "message": "Remove unowned items before saving to an existing outfit.",
     }
-    worn = await client.post(
-        f"/api/v1/outfits/{match_id}/wear-today", headers=auth_headers, json={}
-    )
-    assert worn.status_code == 200, worn.text
 
 
 @pytest.mark.parametrize("worn", [False, True], ids=["unworn", "worn"])

@@ -67,11 +67,6 @@ async def validate_item_ownership(
     return items
 
 
-def preview_identity_key(key: str, considered_id: UUID) -> str:
-    """Count the considered piece whatever its type, so no outfit without it can match."""
-    return ",".join(sorted({*key.split(","), str(considered_id)}))
-
-
 class StudioService:
     def __init__(self, db: AsyncSession):
         self.db = db
@@ -142,8 +137,6 @@ class StudioService:
         suggestions = SuggestionService(self.db)
         new_id = outfit_id or uuid4()
         key = await suggestions.identity_key_for_items(user.id, item_ids, new_id)
-        if keyed and source_item_id is not None:
-            key = preview_identity_key(key, source_item_id)
         display = {
             "name": name,
             "season": season,

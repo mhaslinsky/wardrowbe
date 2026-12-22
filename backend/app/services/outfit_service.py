@@ -261,6 +261,9 @@ class OutfitService:
             record = await self._lock_owned_outfit(record.id, user.id)
         now = datetime.now(UTC)
         if record.saved_at is None:
+            if record.source == OutfitSource.manual and record.source_item_id is not None:
+                record = await self._leave_preview_key(user.id, record)
+        if record.saved_at is None:
             if record.identity_key is None:
                 item_ids = list(
                     await self.db.scalars(
@@ -281,6 +284,23 @@ class OutfitService:
                 feedback.accepted = True
         await self.db.flush()
         return await load_full_outfit(self.db, posted.id if legacy_accept else record.id)
+
+    async def _leave_preview_key(self, user_id: UUID, preview: Outfit) -> Outfit:
+        """Once its piece is owned, a preview is saved as the outfit of its main pieces."""
+        suggestions = SuggestionService(self.db)
+        item_ids = list(
+            await self.db.scalars(
+                select(OutfitItem.item_id).where(OutfitItem.outfit_id == preview.id)
+            )
+        )
+        key = await suggestions.identity_key_for_items(user_id, item_ids, preview.id)
+        if key == preview.identity_key:
+            return preview
+        existing = await suggestions.find_keyed_outfit(user_id, key)
+        if existing is not None:
+            return await self._lock_owned_outfit(existing.id, user_id)
+        preview.identity_key = key
+        return preview
 
     async def patch_outfit(
         self,
@@ -315,12 +335,8 @@ class OutfitService:
             list(dict.fromkeys(item_ids)), {item.id: item.type or "" for item in validated}
         )
         suggestions = SuggestionService(self.db)
-        stored_settings = await self.db.scalar(
-            select(UserPreference.outfit_identity_types).where(UserPreference.user_id == user.id)
-        )
-        settings = stored_outfit_identity_types(stored_settings)
-        old_key = outfit_identity_key((link.item for link in outfit.items), settings, outfit.id)
-        new_key = outfit_identity_key(validated, settings, outfit.id)
+        old_key = await suggestions.identity_key_for_items(user.id, list(old_links), outfit.id)
+        new_key = await suggestions.identity_key_for_items(user.id, new_ids, outfit.id)
         match = None
         if new_key != old_key:
             match = await suggestions.find_keyed_outfit(user.id, new_key)
@@ -376,8 +392,8 @@ class OutfitService:
                 if match is not None:
                     match = await self._lock_owned_outfit(match.id, user.id)
                     match = await load_full_outfit(self.db, match.id)
-                    match_key = outfit_identity_key(
-                        (link.item for link in match.items), settings, match.id
+                    match_key = await suggestions.identity_key_for_items(
+                        user.id, [link.item_id for link in match.items], match.id
                     )
                     if match_key != new_key:
                         raise self._needs_regrouping()

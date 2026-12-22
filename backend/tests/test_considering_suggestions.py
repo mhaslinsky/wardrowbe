@@ -2,7 +2,7 @@ import json
 import re
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import select, text
@@ -433,3 +433,42 @@ async def test_suggestions_for_a_ride_along_piece_always_hold_it(
     [outfit] = response.json()
     assert outfit["id"] != str(record.id)
     assert str(anchor.id) in {item["id"] for item in outfit["items"]}
+
+
+async def test_editing_a_preview_keeps_the_unowned_piece_in_its_key_while_it_holds_it(
+    client, auth_headers, db_session, test_user, provider
+):
+    anchor, _shelf, pants, shoes, spare = await fixture_items(db_session, test_user)
+    anchor.type = "socks"
+    await db_session.commit()
+
+    async def choose(prompt, **_kwargs):
+        lines = re.findall(r"^\[(\d+)\] (.*)$", prompt, re.MULTILINE)
+        numbers = [int(number) for number, line in lines if "pants" in line or "shoes" in line]
+        return MagicMock(
+            content=json.dumps({"outfits": [{"items": numbers}]}), model="stub", endpoint="stub"
+        )
+
+    provider[0].generate_text.side_effect = choose
+    path = f"/api/v1/considering/{anchor.id}/suggestions"
+    ids = {name: str(item.id) for name, item in (("socks", anchor), ("pants", pants))}
+    ids |= {"shoes": str(shoes.id), "shirt": str(spare.id)}
+    made = await client.post(path, headers=auth_headers, json={})
+    assert made.status_code == 201, made.text
+    preview_id = made.json()[0]["id"]
+
+    async def edit(*names):
+        response = await client.patch(
+            f"/api/v1/outfits/{preview_id}",
+            headers=auth_headers,
+            json={"items": [ids[name] for name in names]},
+        )
+        assert response.status_code == 200, response.text
+        row = await db_session.get(Outfit, UUID(response.json()["id"]), populate_existing=True)
+        return set(row.identity_key.split(","))
+
+    assert await edit("socks", "shirt", "shoes") == {ids["socks"], ids["shirt"], ids["shoes"]}
+    assert await edit("shirt", "shoes") == {ids["shirt"], ids["shoes"]}
+    again = await client.post(path, headers=auth_headers, json={})
+    assert again.status_code == 201, again.text
+    assert again.json()[0]["id"] != preview_id
