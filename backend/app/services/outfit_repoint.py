@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.item import ItemHistory
 from app.models.learning import OutfitPerformance
 from app.models.notification import Notification
-from app.models.outfit import FamilyOutfitRating, Outfit
+from app.models.outfit import FamilyOutfitRating, Outfit, OutfitSource
 from app.models.outfit_record import (
     InspirationImport,
     OutfitIdMap,
@@ -43,6 +43,7 @@ MOVED_COLUMNS = (
     OutfitPerformance.outfit_id,
 )
 LINK_COLUMNS = ("replaces_outfit_id", "cloned_from_outfit_id")
+LINK_CHANGES = ("set", "cleared", "inherited")
 # The rows of a merged outfit that are deleted with it.
 EXEMPT = ("user_feedback.outfit_id", "outfit_items.outfit_id")
 
@@ -61,7 +62,15 @@ REPOINTED = (
 class Repointed:
     moved: Counter = field(
         default_factory=lambda: Counter(
-            dict.fromkeys((*REPOINTED, "trips.days", "outfit_id_map.new_outfit_id"), 0)
+            dict.fromkeys(
+                (
+                    *(_name(column) for column in MOVED_COLUMNS),
+                    *(f"outfits.{name}.{kind}" for name in LINK_COLUMNS for kind in LINK_CHANGES),
+                    "trip_days",
+                    "outfit_id_map.new_outfit_id",
+                ),
+                0,
+            )
         )
     )
     dropped: list[dict] = field(default_factory=list)
@@ -264,7 +273,7 @@ async def _move_links(
     touched = set(merged_into)
 
     for name in LINK_COLUMNS:
-        changes = {}
+        changes, inherited = {}, set()
         for row in rows:
             link = getattr(row, name)
             if link in merges:
@@ -278,9 +287,13 @@ async def _move_links(
                 # A link into the survivor's own group would only point at itself.
                 if row.id in merged and target not in (None, survivor):
                     changes[survivor] = target
+                    inherited.add(survivor)
                     break
         await update_outfits(session, name, changes)
-        result.moved[f"outfits.{name}"] += len(changes)
+        for outfit_id, target in changes.items():
+            kind = "cleared" if target is None else "set"
+            kind = "inherited" if outfit_id in inherited else kind
+            result.moved[f"outfits.{name}.{kind}"] += 1
         touched.update(changes)
     await _cut_loops(session, user_id, touched, result)
 
@@ -289,7 +302,11 @@ async def _cut_loops(session: AsyncSession, user_id: UUID, touched, result: Repo
     """Break each lineage loop through a touched outfit at its youngest outfit's link."""
     rows = await session.execute(
         select(
-            Outfit.id, Outfit.created_at, *(getattr(Outfit, name) for name in LINK_COLUMNS)
+            Outfit.id,
+            Outfit.created_at,
+            Outfit.source,
+            Outfit.scheduled_for,
+            *(getattr(Outfit, name) for name in LINK_COLUMNS),
         ).where(Outfit.user_id == user_id)
     )
     outfits = {row.id: row._asdict() for row in rows}
@@ -297,8 +314,10 @@ async def _cut_loops(session: AsyncSession, user_id: UUID, touched, result: Repo
     cuts = defaultdict(dict)
 
     def followed(outfit_id):
-        # The wear service follows the cloned-from link, else the replaces link.
+        # As the wear service walks: a saved template ends it, else cloned-from before replaces.
         row = outfits[outfit_id]
+        if row["source"] == OutfitSource.manual and row["scheduled_for"] is None:
+            return None
         return next((name for name in reversed(LINK_COLUMNS) if row[name] is not None), None)
 
     for start in sorted(touched):
@@ -356,4 +375,4 @@ async def _move_trip_days(session: AsyncSession, user_id: UUID, merges, result: 
             new_days.append(day)
         if changed:
             await session.execute(update(Trip).where(Trip.id == trip_id).values(days=new_days))
-            result.moved["trips.days"] += changed
+            result.moved["trip_days"] += changed

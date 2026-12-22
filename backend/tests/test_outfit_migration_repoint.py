@@ -2,16 +2,19 @@
 
 from datetime import UTC, date, datetime
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.models.learning import OutfitPerformance
 from app.models.notification import Notification
 from app.models.outfit import OutfitSource
 from app.models.trip import Trip
 from app.services.outfit_migration import STEPS, run_migration
+from app.services.outfit_repoint import keep_updated_at
 from tests.outfit_migration_helpers import (
+    CREATED,
     empty_database,  # noqa: F401
     seed_user,
+    step,
 )
 from tests.test_outfit_migration_suggestions import DAY, LATER, NOW, Wardrobe
 
@@ -72,11 +75,15 @@ async def test_only_the_same_users_missing_links_are_filled(async_engine, db_ses
         "unsuggested", [await wardrobe.item()], source=OutfitSource.manual, scheduled_for=None
     )
     mine = wardrobe.user.id
-    empty, theirs, already = (
+    empty, theirs, of_survivor, preset = (
         Notification(user_id=mine, outfit_id=unsuggested.id, channel="ntfy", payload={}),
         Notification(user_id=other.id, outfit_id=merged.id, channel="ntfy", payload={}),
         Notification(user_id=mine, outfit_id=survivor.id, channel="ntfy", payload={}),
+        Notification(user_id=mine, outfit_id=merged.id, channel="ntfy", payload={}),
     )
+    rows = (empty, theirs, of_survivor, preset)
+    for row in rows:
+        row.updated_at = CREATED
     trip = _trip(
         wardrobe.user,
         [
@@ -85,19 +92,31 @@ async def test_only_the_same_users_missing_links_are_filled(async_engine, db_ses
         ],
     )
     their_trip = _trip(other, [{"outfit_id": str(merged.id)}])
-    db_session.add_all([empty, theirs, already, trip, their_trip])
+    db_session.add_all([*rows, trip, their_trip])
     await db_session.flush()
-    ids = [row.id for row in (empty, theirs, already)]
+    ids, preset_id = [row.id for row in rows], preset.id
     survivor_id, merged_id, trip_id, their_trip_id = survivor.id, merged.id, trip.id, their_trip.id
     unsuggested_id = unsuggested.id
 
-    report = await _migrate(async_engine, db_session)
+    async def link_one(context):
+        # Suggestions only exist mid-run, so the preset link is written between the steps.
+        async with keep_updated_at(context.session, "notifications"):
+            await context.session.execute(
+                update(Notification)
+                .where(Notification.id == preset_id)
+                .values(suggestion_id=survivor_id, updated_at=Notification.updated_at)
+            )
+
+    await db_session.commit()
+    steps = (*STEPS[:4], step(link_one), STEPS[4])
+    report = await run_migration(async_engine, apply=True, steps=steps, now=NOW)
+    db_session.expire_all()
 
     links = {
         row.id: (row.suggestion_id, row.outfit_id)
         for row in await db_session.scalars(select(Notification))
     }
-    assert [links[row_id][0] for row_id in ids] == [None, None, survivor_id]
+    assert [links[row_id][0] for row_id in ids] == [None, None, survivor_id, survivor_id]
     assert links[ids[0]][1] == unsuggested_id
     days = dict((await db_session.execute(select(Trip.id, Trip.days))).tuples().all())
     assert days[trip_id] == [
@@ -106,6 +125,8 @@ async def test_only_the_same_users_missing_links_are_filled(async_engine, db_ses
     ]
     # Another user's rows are never moved, so their day keeps the ID it had.
     assert days[their_trip_id] == [{"outfit_id": str(merged_id)}]
+    stamps = await db_session.scalars(select(Notification.updated_at))
+    assert set(stamps) == {CREATED}
     assert report["counts"]["notification_suggestions_filled"] == 1
     assert report["counts"]["trip_day_suggestions_filled"] == 0
 
@@ -131,7 +152,7 @@ async def test_the_report_counts_moved_rows_and_lists_dropped_ones(async_engine,
 
     assert report["repoint"] == dry_run["repoint"]
     assert report["repoint"]["moved"]["outfit_performances.outfit_id"] == 1
-    assert report["repoint"]["moved"]["trips.days"] == 0
+    assert report["repoint"]["moved"]["trip_days"] == 0
     assert report["repoint"]["dropped"] == [
         {
             "table": "outfit_performances",
