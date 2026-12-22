@@ -12,15 +12,21 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import func, inspect, select, text
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.cli import migrate_outfits
 from app.models.outfit import Outfit
-from app.models.outfit_record import OutfitIdMap, OutfitMigrationRun, OutfitWear
+from app.models.outfit_record import (
+    InspirationImport,
+    OutfitIdMap,
+    OutfitMigrationRun,
+    OutfitWear,
+)
 from app.models.preference import UserPreference
 from app.models.preview import OutfitPreview, PreviewFeedback, PreviewPhoto
 from app.models.user import User
 from app.services.outfit_migration import MigrationRefusedError, Step, run_migration
-from tests.conftest import migration_environment
+from tests.conftest import TEST_DATABASE_URL, migration_environment
 from tests.outfit_migration_helpers import (
     CREATED,
     empty_database,  # noqa: F401
@@ -100,15 +106,23 @@ async def test_apply_refuses_and_names_every_missing_step(async_engine):
     assert "4.4" not in str(refusal.value)
 
 
-async def test_a_step_runs_under_a_lock_timeout(async_engine):
+@pytest.mark.parametrize("apply", [False, True], ids=["dry_run", "apply"])
+async def test_a_step_runs_under_a_lock_timeout_that_ends_with_the_run(apply):
+    engine = create_async_engine(TEST_DATABASE_URL, pool_size=1, max_overflow=0)
     seen = []
 
     async def look(context):
         seen.append(await context.session.scalar(text("SHOW lock_timeout")))
 
-    await run_migration(async_engine, apply=True, steps=(step(look),))
+    try:
+        await run_migration(engine, apply=apply, steps=(step(look),))
+        # The pool holds one connection, so this is the one the run used.
+        async with engine.connect() as connection:
+            seen.append(await connection.scalar(text("SHOW lock_timeout")))
+    finally:
+        await engine.dispose()
 
-    assert seen == ["10s"]
+    assert seen == ["10s", "0"]
 
 
 @pytest.mark.parametrize(
@@ -139,12 +153,15 @@ async def test_a_run_is_refused_after_an_earlier_one(async_engine, db_session, a
 async def test_a_broken_deferred_reference_fails_the_run(async_engine, db_session, apply):
     user = await seed_user(db_session)
     await db_session.commit()
+    before = await table_contents(async_engine)
 
     async def break_reference(context):
         context.session.add(OutfitWear(outfit_id=uuid4(), user_id=user.id, local_date=date.min))
 
     with pytest.raises(IntegrityError, match="fk_outfit_wears_outfit_id"):
         await run_migration(async_engine, apply=apply, steps=(step(break_reference),))
+
+    assert await table_contents(async_engine) == before
 
 
 @pytest.mark.parametrize("ending", ["commit", "rollback"])
@@ -169,31 +186,39 @@ async def test_a_step_cannot_end_the_transaction(async_engine, db_session, endin
 )
 async def test_a_step_cannot_delete_through_the_orm(async_engine, db_session, storage_root, model):
     user = await seed_user(db_session)
-    selfie = write_file(Path(storage_root), f"{user.id}/selfie.jpg")
-    paths = {"front": f"{user.id}/selfie.jpg"}
-    outfit = await seed_outfit(db_session, user, selfie_paths=paths)
-    records = {
-        Outfit: outfit,
-        User: user,
-        OutfitPreview: OutfitPreview(outfit_id=outfit.id, user_id=user.id, paths=paths),
-        PreviewPhoto: PreviewPhoto(user_id=user.id, paths=paths),
-        PreviewFeedback: PreviewFeedback(
-            user_id=user.id, outfit_id=outfit.id, kind="comment", note="kept", paths=paths
-        ),
-    }
-    db_session.add_all(records.values())
+    path = f"{user.id}/only.jpg"
+    photo = write_file(Path(storage_root), path)
+    paths = {"front": path}
+    # Only the deleted record names the file, so nothing else keeps or removes it.
+    if model is Outfit:
+        record = await seed_outfit(db_session, user, selfie_paths=paths)
+    elif model is User:
+        record = user
+        db_session.add(InspirationImport(user_id=user.id, payload={}, image_path=path))
+    elif model is PreviewPhoto:
+        record = PreviewPhoto(user_id=user.id, paths=paths)
+    else:
+        outfit = await seed_outfit(db_session, user)
+        fields = {"kind": "comment", "note": "kept"} if model is PreviewFeedback else {}
+        record = model(outfit_id=outfit.id, user_id=user.id, paths=paths, **fields)
+    db_session.add(record)
     await db_session.commit()
     before = await table_contents(async_engine)
-    identity = inspect(records[model]).identity
+    identity = inspect(record).identity
 
     async def delete(context):
         await context.session.delete(await context.session.get(model, identity))
 
-    with pytest.raises(RuntimeError, match="must not delete"):
+    with pytest.raises(RuntimeError, match=f"must not delete a {model.__name__}"):
         await run_migration(async_engine, apply=True, steps=(step(delete),))
 
     assert await table_contents(async_engine) == before
-    assert selfie.is_file()
+    assert photo.is_file()
+
+    # The control: the same delete in a session allowed to make it does remove the file.
+    await db_session.delete(record)
+    await db_session.commit()
+    assert not photo.is_file()
 
 
 def test_the_command_refuses_to_apply_before_opening_a_session(monkeypatch, capsys):
@@ -201,7 +226,7 @@ def test_the_command_refuses_to_apply_before_opening_a_session(monkeypatch, caps
     monkeypatch.setattr(migrate_outfits, "engine", engine)
     monkeypatch.setattr(sys, "argv", ["migrate_outfits", "--apply"])
 
-    assert migrate_outfits.main() == 1
+    assert migrate_outfits.main() == 3
 
     assert "4.6" in capsys.readouterr().err
     assert engine.connect.call_count == 0

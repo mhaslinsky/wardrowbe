@@ -118,9 +118,10 @@ export function useUndoDayWear() {
   useSetTokenIfAvailable();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ outfitId, washedItemIds }: { outfitId: string; washedItemIds?: string[] }) => {
+    mutationFn: async ({ outfitId, date, washedItemIds }: { outfitId: string; date: string; washedItemIds?: string[] }) => {
       try {
         return await api.post<Outfit & { learning_stale: boolean }>(`/outfits/${outfitId}/undo-wear`, {
+          date,
           ...(washedItemIds !== undefined ? { washed_item_ids: washedItemIds } : {}),
         });
       } catch (error) {
