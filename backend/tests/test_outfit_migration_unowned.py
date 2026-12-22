@@ -5,7 +5,7 @@ from sqlalchemy import select
 
 from app.models.considering import ItemPurchase
 from app.models.item import ClothingItem
-from app.models.outfit import Outfit
+from app.models.outfit import Outfit, OutfitItem, UserFeedback
 from app.models.outfit_record import OutfitIdMap
 from app.services.outfit_identity import outfit_identity_key
 from app.services.outfit_migration import STEPS, run_migration
@@ -31,7 +31,11 @@ async def _seed(db_session, state, *, preview_day):
     shirt, pants, belt = pieces
     db_session.add(ItemPurchase(item_id=belt.id, state=state))
     real = await seed_outfit(db_session, user, [shirt, pants], day=1)
-    preview = await seed_outfit(db_session, user, [shirt, pants, belt], day=preview_day)
+    # As the app's own preview is written: anchored on the shelf piece, with accepted feedback.
+    preview = await seed_outfit(
+        db_session, user, [shirt, pants, belt], day=preview_day, source_item_id=belt.id
+    )
+    db_session.add(UserFeedback(outfit_id=preview.id, accepted=True))
     await db_session.commit()
     return user, pieces, real.id, preview.id
 
@@ -57,6 +61,12 @@ async def test_an_outfit_with_an_unowned_belt_stays_apart(
         user.id, [piece.id for piece in pieces], preview
     )
     assert keys[real] != keys[preview]
+    kept = await db_session.get(Outfit, preview, populate_existing=True)
+    assert kept.saved_at is None
+    held = await db_session.scalars(
+        select(OutfitItem.item_id).where(OutfitItem.outfit_id == preview)
+    )
+    assert pieces[2].id in set(held)
     assert report["conflicts"]["different_ride_along_pieces"] == []
 
 
