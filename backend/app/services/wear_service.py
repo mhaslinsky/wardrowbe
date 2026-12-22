@@ -320,8 +320,8 @@ class WearService:
         item_ids: list[UUID],
         source: Outfit,
         source_suggestion_id: UUID | None,
-    ) -> tuple[UUID | None, UUID | None]:
-        suggestions = list(
+    ) -> tuple[UUID | None, UUID | None, str | None]:
+        loaded = list(
             await self.db.scalars(
                 select(OutfitSuggestion)
                 .where(
@@ -331,8 +331,7 @@ class WearService:
                         OutfitSuggestion.status.in_((*OPEN_STATUSES, "expired")),
                         (OutfitSuggestion.outfit_id == keyed_id)
                         & (OutfitSuggestion.status == "skipped"),
-                        (OutfitSuggestion.id == source_suggestion_id)
-                        & (OutfitSuggestion.status == "not_today"),
+                        OutfitSuggestion.id == source_suggestion_id,
                     ),
                 )
                 .order_by(OutfitSuggestion.created_at, OutfitSuggestion.id)
@@ -340,15 +339,23 @@ class WearService:
                 .execution_options(populate_existing=True)
             )
         )
+        pinned_row = next(
+            (suggestion for suggestion in loaded if suggestion.id == source_suggestion_id), None
+        )
+        # The pinned row is loaded in any status for its occasion; only these statuses can change.
+        suggestions = [
+            suggestion
+            for suggestion in loaded
+            if suggestion is not pinned_row
+            or suggestion.status in (*OPEN_STATUSES, "expired", "not_today")
+            or (suggestion.status == "skipped" and suggestion.outfit_id == keyed_id)
+        ]
         candidates = [suggestion for suggestion in suggestions if suggestion.outfit_id == keyed_id]
         candidates = [
             suggestion for suggestion in candidates if suggestion.status in OPEN_STATUSES
         ] or candidates
         requested = {str(item_id) for item_id in item_ids}
-        pinned = next(
-            (suggestion for suggestion in suggestions if suggestion.id == source_suggestion_id),
-            None,
-        )
+        pinned = pinned_row if pinned_row in suggestions else None
         chosen = (
             pinned
             if pinned in candidates
@@ -381,7 +388,15 @@ class WearService:
         linked_suggestion = chosen or swapped
         suggestion_id = linked_suggestion.id if linked_suggestion is not None else None
         swapped_suggestion_id = swapped.id if chosen is not None and swapped is not None else None
-        return suggestion_id, swapped_suggestion_id
+        # A pinned card names the occasion outright; an inferred one does so only for its own outfit.
+        started = swapped or chosen
+        if pinned_row is not None:
+            occasion = pinned_row.occasion
+        elif started is not None and started.outfit_id == source.id:
+            occasion = started.occasion
+        else:
+            occasion = None
+        return suggestion_id, swapped_suggestion_id, occasion
 
     @staticmethod
     def _swapped_source(
@@ -545,9 +560,12 @@ class WearService:
             is None
         ):
             raise LookupError("Outfit not found")
-        suggestion_id, swapped_suggestion_id = await self._record_suggestions(
+        suggestion_id, swapped_suggestion_id, suggestion_occasion = await self._record_suggestions(
             user.id, keyed.id, worn_on, effective_ids, source, source_suggestion_id
         )
+        # Studio and Lookbook wears are independent of any suggestion they happen to match.
+        if caller in ("studio", "wear_today"):
+            suggestion_occasion = None
         wear_row = OutfitWear(
             outfit_id=keyed.id,
             user_id=user.id,
@@ -563,7 +581,7 @@ class WearService:
             user.id,
             effective_ids,
             worn_on,
-            occasion=wear.occasion,
+            occasion=suggestion_occasion or source.occasion,
             outfit_id=wear.id,
             outfit_wear_id=wear_row.id,
         )
