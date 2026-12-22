@@ -259,5 +259,27 @@
     "saving": "Salvataggio...",
     "error": "Salvataggio non riuscito"
   },
-  "confirmLeave": "Uscire con modifiche non salvate?"
+  "confirmLeave": "Uscire con modifiche non salvate?",
+  "counting": {
+    "review": "Controlla le modifiche",
+    "cancel": "Annulla",
+    "confirm": "Cambiare il conteggio dei completi?",
+    "apply": "Applica",
+    "done": "Completi aggiornati",
+    "combined": "Uniti",
+    "split": "Separato",
+    "saved": "Salvato",
+    "busy": "Nessuna modifica. Riprova tra poco.",
+    "changed": "Nessuna modifica. Controlla di nuovo.",
+    "failed": "Nessuna modifica. Salvataggio non riuscito.",
+    "fixed": "Conta sempre: è la base del completo",
+    "cannotRestore": "Tornare indietro non ripristina:",
+    "lost": {
+      "ratings": "Alcune valutazioni",
+      "notes": "La stesura delle note",
+      "never_marks": "Alcuni segni Mai",
+      "family_ratings": "Alcune valutazioni della famiglia",
+      "same_day_wears": "Gli utilizzi separati di un giorno"
+    }
+  }
 }

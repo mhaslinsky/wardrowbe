@@ -259,5 +259,27 @@
     "saving": "Wird gespeichert...",
     "error": "Speichern fehlgeschlagen"
   },
-  "confirmLeave": "Mit ungespeicherten Änderungen verlassen?"
+  "confirmLeave": "Mit ungespeicherten Änderungen verlassen?",
+  "counting": {
+    "review": "Änderungen prüfen",
+    "cancel": "Abbrechen",
+    "confirm": "Zählweise der Outfits ändern?",
+    "apply": "Anwenden",
+    "done": "Outfits aktualisiert",
+    "combined": "Zusammengelegt",
+    "split": "Abgetrennt",
+    "saved": "Gespeichert",
+    "busy": "Nichts geändert. Gleich noch einmal versuchen.",
+    "changed": "Nichts geändert. Änderung erneut prüfen.",
+    "failed": "Nichts geändert. Speichern fehlgeschlagen.",
+    "fixed": "Zählt immer: darauf bauen Outfits auf",
+    "cannotRestore": "Zurückschalten stellt nicht wieder her:",
+    "lost": {
+      "ratings": "Einige Bewertungen",
+      "notes": "Wortlaut der Notizen",
+      "never_marks": "Einige Nie-Markierungen",
+      "family_ratings": "Einige Familienbewertungen",
+      "same_day_wears": "Getrennte Trageeinträge eines Tages"
+    }
+  }
 }
