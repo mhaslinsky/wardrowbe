@@ -17,7 +17,7 @@ from app.services.learning_service import (
     score_interpretation,
     slot_composition,
 )
-from tests.learning_records import pair_snapshot, seed_items, seed_record
+from tests.learning_records import seed_record
 
 
 @pytest_asyncio.fixture
@@ -251,23 +251,40 @@ class TestItemPairScores:
 
     @pytest.mark.asyncio
     async def test_changing_outfit_items_moves_the_counts_to_the_new_pair(
-        self, db_session, test_user_for_learning
+        self, client, db_session, test_user, auth_headers
     ):
-        user_id = test_user_for_learning.id
-        items = await seed_items(db_session, user_id, ("navy", "black", "tan"))
-        outfit = await seed_record(db_session, user_id, [items["navy"], items["black"]], rating=4)
-        service = LearningService(db_session)
-        await service.recompute_learning_profile(user_id)
-        removed = tuple(sorted((items["navy"].id, items["black"].id)))
-        await db_session.refresh(outfit, ["items"])
-        link = next(link for link in outfit.items if link.item_id == items["black"].id)
-        link.item_id = items["tan"].id
-        await db_session.commit()
-        await db_session.refresh(outfit, ["items"])
+        user_id = test_user.id
+        shirt, jeans, socks, other_socks = await _ready_items(
+            db_session, user_id, ("t-shirt", "jeans", "socks", "socks")
+        )
+        created = await client.post(
+            "/api/v1/outfits/studio",
+            json={"items": [shirt, jeans, socks], "occasion": "casual"},
+            headers=auth_headers,
+        )
+        assert created.status_code == 201
+        outfit_id = created.json()["id"]
+        rated = await client.put(
+            f"/api/v1/outfits/{outfit_id}/rating", json={"rating": 4}, headers=auth_headers
+        )
+        assert rated.status_code == 200
 
-        await service.process_item_diff(outfit, {removed})
+        # Socks ride along, so the edit stays on the rated outfit.
+        patched = await client.patch(
+            f"/api/v1/outfits/{outfit_id}",
+            json={"items": [shirt, jeans, other_socks]},
+            headers=auth_headers,
+        )
 
-        assert list(await pair_snapshot(db_session, user_id)) == ["navy+tan"]
+        assert patched.status_code == 200
+        assert patched.json()["id"] == outfit_id
+        rows = await _pair_rows(db_session, user_id)
+        assert {frozenset((str(row.item1_id), str(row.item2_id))) for row in rows} == {
+            frozenset(pair) for pair in ((shirt, jeans), (shirt, other_socks), (jeans, other_socks))
+        }
+        assert {(row.times_paired, row.times_accepted, row.rating_count) for row in rows} == {
+            (1, 0, 1)
+        }
 
     @pytest.mark.asyncio
     async def test_full_recompute_heals_drifted_pair_rows(self, db_session, test_user_for_learning):
