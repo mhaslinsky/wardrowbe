@@ -10,6 +10,7 @@ from app.database import DbSession
 from app.models.user import User
 from app.schemas.fit_profile import FitProfile
 from app.schemas.outfit import stored_occasion_or_default
+from app.schemas.outfit_regroup import RegroupReport, RegroupRequest
 from app.schemas.preference import (
     ColorSeasonPalette,
     PreferenceResponse,
@@ -21,6 +22,8 @@ from app.schemas.preference import (
     stored_wash_intervals,
 )
 from app.services.fit_profile_service import FitProfileService
+from app.services.outfit_identity import counting_rule
+from app.services.outfit_regroup_plan import plan_regroup
 from app.services.preference_service import PreferenceService
 from app.utils.auth import get_current_user
 from app.utils.preference_defaults import (
@@ -130,6 +133,18 @@ async def reset_preferences(
     return _build_preference_response(
         preferences, await service.preview_preferences(current_user.id)
     )
+
+
+@router.post("/outfit-types/preview", response_model=RegroupReport)
+async def preview_outfit_types(
+    data: RegroupRequest,
+    db: DbSession,
+    current_user: Annotated[User, Depends(get_current_user)],
+) -> RegroupReport:
+    """What counting these clothing types would merge and split. Reads only."""
+    settings = data.outfit_identity_types
+    plan = await plan_regroup(db, current_user.id, counting_rule(settings))
+    return RegroupReport.of(plan, settings)
 
 
 @router.post("/excluded-items/{item_id}", response_model=dict)
