@@ -39,7 +39,7 @@ class Row:
             "2026-01-05: Too warm\nIn the sun\n2026-01-09: Too warm",
         ),
         (("2026-01-05: ", "Runs tight"), "Runs tight"),
-        (("2026-01-05: ",), None),
+        (("2026-01-05: ",), "2026-01-05: "),
         (
             ("2026-13-45: Not a day", "Runs tight"),
             "2026-02-01: 2026-13-45: Not a day\n2026-02-01: Runs tight",
@@ -54,7 +54,7 @@ class Row:
         "same-long-note-once",
         "shorter-note-is-another",
         "empty-body-beside-another",
-        "empty-body-alone",
+        "one-note-as-written",
         "impossible-date-is-text",
     ],
 )

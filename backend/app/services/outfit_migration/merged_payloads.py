@@ -48,7 +48,7 @@ async def keep(context: MigrationContext) -> None:
         row, survivor = outfits[old_id], outfits[new_id]
         # Another outfit's import does not hold this row's copy.
         own = [entry for entry in imports if entry.id == old_id or entry.outfit_id == new_id]
-        kept = kept_payload(row, survivor, suggested.get(old_id), own)
+        kept = kept_payload(row, survivor, (suggested.get(old_id),), own)
         if kept:
             await session.execute(
                 update(OutfitIdMap)
@@ -57,9 +57,9 @@ async def keep(context: MigrationContext) -> None:
             )
 
 
-def kept_payload(row, survivor, suggested: dict | None, own_imports: list) -> dict:
-    """What only the merged row holds: nothing its suggestion, survivor or imports keep."""
-    holders = (suggested, survivor.ai_raw_response, survivor.source_payload)
+def kept_payload(row, survivor, moved: tuple, own_imports: list) -> dict:
+    """What only the merged row holds: nothing a moved row, the survivor or imports keep."""
+    holders = (*moved, survivor.ai_raw_response, survivor.source_payload)
     kept = {}
     imported = [entry.payload for entry in own_imports]
     imported_images = {entry.image_path for entry in own_imports}

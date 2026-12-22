@@ -21,6 +21,15 @@ pytestmark = pytest.mark.asyncio
 
 EARLY = datetime(2026, 2, 1, 12, tzinfo=UTC)
 DAY = date(2026, 3, 10)
+# The shape external_outfit_service.create_suggestion stores.
+AUTHORED = {
+    "name": None,
+    "style_notes": None,
+    "season": None,
+    "formality": None,
+    "palette": None,
+    "notes": "agent words",
+}
 
 
 @pytest_asyncio.fixture(autouse=True)
@@ -183,7 +192,7 @@ async def test_an_existing_map_row_is_updated_and_keeps_its_payload(db_session, 
 async def test_a_payload_the_survivor_does_not_hold_is_kept(db_session, tmp_path, held):
     user = await seed_user(db_session)
     items = await closet(db_session, user)
-    payload = {"notes": "agent words"}
+    payload = AUTHORED
     survivor = await outfit(db_session, user, items, source_payload=payload if held else None)
     merged = await outfit(
         db_session, user, items, 1, source=OutfitSource.external, source_payload=payload
@@ -484,3 +493,208 @@ async def test_two_groups_can_swap_keys(db_session, tmp_path):
 
     held = {row.id: row.identity_key for row in await rows(db_session, Outfit, user)}
     assert held == {first: keys[second], second: keys[first]}
+
+
+@pytest.mark.parametrize("twice", [False, True], ids=["one-outfit", "both-outfits"])
+async def test_one_distinct_note_stays_exactly_as_written(db_session, tmp_path, twice):
+    user = await seed_user(db_session)
+    items = await closet(db_session, user)
+    written = "Runs tight\n\nRuns tight\nroll the sleeves"
+    survivor = await outfit(db_session, user, items, notes=written)
+    merged = await outfit(db_session, user, items, 1, notes=written if twice else None)
+
+    await merge(db_session, user, survivor, merged, root=tmp_path)
+
+    [kept] = await rows(db_session, Outfit, user)
+    assert kept.notes == written
+
+
+async def test_notes_are_in_age_order_whatever_order_the_caller_passes(db_session, tmp_path):
+    user = await seed_user(db_session)
+    items = await closet(db_session, user)
+    ids = [await outfit(db_session, user, items, day, notes=f"note {day}") for day in range(3)]
+
+    await merge(db_session, user, ids[2], ids[1], ids[0], root=tmp_path)
+
+    [kept] = await rows(db_session, Outfit, user)
+    assert kept.notes == "2026-02-01: note 0\n2026-02-02: note 1\n2026-02-03: note 2"
+
+
+async def test_the_report_holds_every_removed_row_as_it_was(db_session, tmp_path):
+    user = await seed_user(db_session)
+    items = await closet(db_session, user)
+    survivor = await outfit(db_session, user, items)
+    merged = await outfit(db_session, user, items, 1)
+    # A chain through a third outfit, which the merge closes into a loop.
+    other = await outfit(db_session, user, items, 2, replaces_outfit_id=merged)
+    await db_session.execute(
+        Outfit.__table__.update().where(Outfit.id == survivor).values(replaces_outfit_id=other)
+    )
+    await db_session.execute(
+        Outfit.__table__.update().where(Outfit.id == merged).values(occasion="office")
+    )
+    await wear(db_session, user, survivor, items, created_at=EARLY)
+    second = await wear(
+        db_session, user, merged, items, note="Gone", created_at=EARLY + timedelta(1)
+    )
+    db_session.add(OutfitPreview(outfit_id=survivor, user_id=user.id, paths={"front": "new.jpg"}))
+    db_session.add(
+        OutfitPreview(
+            outfit_id=merged,
+            user_id=user.id,
+            paths={"front": "old.jpg"},
+            created_at=EARLY - timedelta(days=9),
+        )
+    )
+    await db_session.flush()
+
+    report = await merge(db_session, user, survivor, merged, root=tmp_path)
+
+    assert report.removed["outfits"][str(merged)]["row"]["occasion"] == "office"
+    assert report.removed["outfit_wears"][str(second)]["row"]["note"] == "Gone"
+    assert report.removed["outfit_previews"][str(merged)]["row"]["paths"] == {"front": "old.jpg"}
+    assert len(report.removed["outfit_items"]) == len(items)
+    assert report.cut_links
+    assert ("occasion", "office") in [value for lost in report.outfits for value in lost.values]
+
+
+async def test_a_removed_row_missing_from_the_report_stops_the_merge(db_session, tmp_path):
+    user = await seed_user(db_session)
+    items = await closet(db_session, user)
+    survivor = await outfit(db_session, user, items)
+    merged = await outfit(db_session, user, items, 1)
+
+    with (
+        patch.object(outfit_merge_service, "removed", return_value={}),
+        pytest.raises(RuntimeError, match=f"outfits/{merged}"),
+    ):
+        await merge(db_session, user, survivor, merged, root=tmp_path)
+
+
+async def test_the_newest_unlinked_wear_does_not_lose_the_links(db_session, tmp_path):
+    user = await seed_user(db_session)
+    items = await closet(db_session, user)
+    ids = [await outfit(db_session, user, items, day) for day in range(3)]
+    links = [await suggestion(db_session, user, outfit_id) for outfit_id in ids[:2]]
+    for day, (outfit_id, link) in enumerate(zip(ids, [*links, None], strict=True)):
+        await wear(
+            db_session,
+            user,
+            outfit_id,
+            items,
+            suggestion_id=link,
+            created_at=EARLY + timedelta(hours=day),
+        )
+
+    report = await merge(db_session, user, *ids, root=tmp_path)
+
+    [kept] = await rows(db_session, OutfitWear, user)
+    assert kept.suggestion_id == links[1]
+    assert [link for lost in report.outfits for link in lost.suggestion_links] == [links[0]]
+
+
+@pytest.mark.parametrize("linked", [False, True], ids=["swap-only", "beside-a-suggestion"])
+async def test_a_swap_only_wear_is_not_read_as_a_suggestion(db_session, tmp_path, linked):
+    user = await seed_user(db_session)
+    items = await closet(db_session, user)
+    ids = [await outfit(db_session, user, items, day) for day in range(3)]
+    worn, swapped, other = [await suggestion(db_session, user, outfit_id) for outfit_id in ids]
+    await wear(
+        db_session,
+        user,
+        ids[0],
+        items,
+        suggestion_id=worn if linked else None,
+        created_at=EARLY,
+    )
+    for hour, (outfit_id, source) in enumerate(zip(ids[1:], (other, swapped), strict=True), 1):
+        await wear(
+            db_session,
+            user,
+            outfit_id,
+            items,
+            swapped_suggestion_id=source,
+            created_at=EARLY + timedelta(hours=hour),
+        )
+
+    await merge(db_session, user, *ids, root=tmp_path)
+
+    [kept] = await rows(db_session, OutfitWear, user)
+    assert (kept.suggestion_id, kept.swapped_suggestion_id) == (worn if linked else None, swapped)
+
+
+async def test_times_and_ratings_follow_the_last_edit(db_session, tmp_path):
+    user = await seed_user(db_session)
+    items = await closet(db_session, user)
+    unchanged = await outfit(db_session, user, items)
+    key = await db_session.scalar(select(Outfit.identity_key).where(Outfit.id == unchanged))
+    survivor = await outfit(db_session, user, items, 1)
+    merged = await outfit(db_session, user, items, 2)
+    edited = EARLY + timedelta(days=30)
+    await wear(
+        db_session,
+        user,
+        survivor,
+        items,
+        comfort_rating=5,
+        created_at=EARLY,
+        updated_at=edited,
+    )
+    await wear(
+        db_session,
+        user,
+        merged,
+        items,
+        comfort_rating=1,
+        created_at=EARLY + timedelta(1),
+        updated_at=EARLY + timedelta(1),
+    )
+
+    await merge_outfits(
+        db_session,
+        user.id,
+        [
+            MergeGroup(unchanged, (), key, "types_changed"),
+            MergeGroup(survivor, (merged,), "final-key", "item_deleted"),
+        ],
+        storage_root=tmp_path,
+    )
+    db_session.expire_all()
+    await db_session.refresh(user)
+
+    stamped = {row.id: row.updated_at for row in await rows(db_session, Outfit, user)}
+    assert stamped[unchanged] == EARLY
+    assert stamped[survivor] > EARLY + timedelta(days=1)
+    [kept] = await rows(db_session, OutfitWear, user)
+    assert (kept.comfort_rating, kept.updated_at) == (5, edited)
+
+
+async def test_an_empty_palette_is_stored_as_sql_null(db_session, tmp_path):
+    user = await seed_user(db_session)
+    items = await closet(db_session, user)
+    survivor = await outfit(db_session, user, items, palette=[])
+    merged = await outfit(db_session, user, items, 1)
+
+    await merge(db_session, user, survivor, merged, root=tmp_path)
+
+    assert await db_session.scalar(select(Outfit.palette.is_(None)).where(Outfit.id == survivor))
+
+
+async def test_a_payload_a_moved_suggestion_holds_is_not_kept_twice(db_session, tmp_path):
+    user = await seed_user(db_session)
+    items = await closet(db_session, user)
+    survivor = await outfit(db_session, user, items)
+    merged = await outfit(
+        db_session, user, items, 1, source=OutfitSource.external, source_payload=AUTHORED
+    )
+    link = await suggestion(db_session, user, merged)
+    await db_session.execute(
+        OutfitSuggestion.__table__.update()
+        .where(OutfitSuggestion.id == link)
+        .values(ai_raw_response=AUTHORED)
+    )
+
+    await merge(db_session, user, survivor, merged, root=tmp_path)
+
+    [row] = await rows(db_session, OutfitIdMap, user)
+    assert row.merged_payload is None

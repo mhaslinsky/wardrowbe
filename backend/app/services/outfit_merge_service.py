@@ -7,11 +7,12 @@ from pathlib import Path
 from typing import Literal
 from uuid import UUID
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, null, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
+from app.database import Base
 from app.models.item import ItemHistory
 from app.models.outfit import FamilyOutfitRating, Outfit
 from app.models.outfit_record import (
@@ -23,6 +24,8 @@ from app.models.outfit_record import (
 )
 from app.models.preview import OutfitPreview, preview_file_paths
 from app.models.user import User
+from app.services.outfit_migration.check_deleted import unlisted_rows
+from app.services.outfit_migration.deleted_rows import Rows, read, removed
 from app.services.outfit_migration.fields import (
     newest_family_rating,
     newest_rating_first,
@@ -65,6 +68,9 @@ class OutfitLoss:
 class MergeReport:
     outfits: list[OutfitLoss]
     unused_paths: list[str]
+    # Every row the merge removed, by table and primary key, as it was before.
+    removed: Rows
+    cut_links: list[dict]
 
 
 @dataclass
@@ -91,6 +97,7 @@ async def merge_outfits(
     outfits = await _checked_outfits(session, user_id, groups)
     merges = {old: group.survivor_id for group in groups for old in group.merged_ids}
 
+    before = await read(session, user_id)
     zone = resolve_timezone(await session.scalar(select(User.timezone).where(User.id == user_id)))
     losses: dict[UUID, OutfitLoss] = {}
     for group in groups:
@@ -106,6 +113,11 @@ async def merge_outfits(
         for group in groups
     }
     payloads = await _payloads(session, merges, outfits)
+    for old, new in merges.items():
+        # The survivor may have taken the merged row's image, and then already holds it.
+        image_path = values[new].get("image_path", outfits[new].image_path)
+        if image_path and payloads[old].get("image_path") == image_path:
+            del payloads[old]["image_path"]
     candidates = {
         path
         for old in merges
@@ -125,22 +137,33 @@ async def merge_outfits(
     moved = await repoint_outfits(session, user_id, merges)
     candidates.update(path for row in moved.dropped for path in row.get("paths", []))
 
-    for survivor_id, changes in values.items():
+    rekeyed = [
+        group for group in groups if group.final_key != outfits[group.survivor_id].identity_key
+    ]
+    for survivor_id, combined in values.items():
+        # Only what differs is written, so an outfit that stays as it is keeps its time.
+        changes = {
+            name: null() if value is None and name == "palette" else value
+            for name, value in combined.items()
+            if value != getattr(outfits[survivor_id], name)
+        }
         # A placeholder first: one group's final key can be another survivor's current one.
-        await session.execute(
-            update(Outfit.__table__)
-            .where(Outfit.id == survivor_id)
-            .values(**changes, identity_key=str(survivor_id))
-        )
+        if any(group.survivor_id == survivor_id for group in rekeyed):
+            changes["identity_key"] = str(survivor_id)
+        if changes:
+            await session.execute(
+                update(Outfit.__table__).where(Outfit.id == survivor_id).values(**changes)
+            )
     await _map_merged(session, user_id, groups, payloads)
     await delete_merged_outfits(session, user_id, merges)
-    for group in groups:
+    for group in rekeyed:
         await session.execute(
             update(Outfit.__table__)
             .where(Outfit.id == group.survivor_id)
             .values(identity_key=group.final_key)
         )
     await session.flush()
+    report_rows = await _removed_rows(session, user_id, groups, before)
 
     named = await referenced_paths(session, user_id)
     for payload in await session.scalars(
@@ -156,7 +179,42 @@ async def merge_outfits(
         or entry.suggestion_links
         or entry.never_mark
     ]
-    return MergeReport(lost, sorted(candidates - named))
+    return MergeReport(lost, sorted(candidates - named), report_rows, moved.cut_links)
+
+
+async def _removed_rows(session, user_id: UUID, groups, before: Rows) -> Rows:
+    """Every row the merge removed, as it was; raises if a second comparison finds one more."""
+    survivors = {
+        str(outfit_id): str(group.survivor_id)
+        for group in groups
+        for outfit_id in (group.survivor_id, *group.merged_ids)
+    }
+    after = await read(session, user_id)
+    report = removed(before, after, survivors)
+    references = {
+        (table.name, key.parent.name)
+        for table in Base.metadata.sorted_tables
+        for key in table.foreign_keys
+        if key.column.table.name == "outfits"
+    }
+    merged_ids = {old for old, new in survivors.items() if old != new}
+    _looked_at, missing = unlisted_rows(
+        {
+            name: (
+                [column.name for column in Base.metadata.tables[name].primary_key],
+                rows.values(),
+            )
+            for name, rows in before.items()
+        },
+        {name: rows.values() for name, rows in after.items()},
+        report,
+        references,
+        lambda key: survivors.get(key, key),
+        merged_ids,
+    )
+    if missing:
+        raise RuntimeError(f"Removed rows missing from the report: {sorted(missing)}")
+    return report
 
 
 async def _checked_outfits(session, user_id: UUID, groups) -> dict:
@@ -197,12 +255,23 @@ async def _combine_wears(session, merges, groups, losses) -> list[_Wear]:
     for wears in days.values():
         if len(wears) == 1:
             continue
-        kept, newest_first = wears[0], wears[::-1]
-        suggestion_id, swapped_id, lost = chosen_links(
-            [(wear.suggestion_id, wear.swapped_suggestion_id, wear.id) for wear in wears]
+        kept = wears[0]
+        newest_first = sorted(
+            wears, key=lambda wear: (wear.updated_at, wear.created_at, wear.id), reverse=True
+        )
+        # Suggestions and swaps are chosen apart: a swap source is not the suggestion worn.
+        suggestion_id, _none, lost = chosen_links(
+            [(wear.suggestion_id, None, wear.id) for wear in wears if wear.suggestion_id]
+        )
+        swapped_id, _none, lost_swaps = chosen_links(
+            [
+                (None, wear.swapped_suggestion_id, wear.id)
+                for wear in wears
+                if wear.swapped_suggestion_id
+            ]
         )
         holders = {wear.id: wear.outfit_id for wear in wears}
-        for dropped, members in lost.items():
+        for dropped, members in (lost | lost_swaps).items():
             losses[holders[members[0]]].suggestion_links.append(dropped)
         values = {
             "note": joined_text(wear.note for wear in wears),
@@ -214,6 +283,7 @@ async def _combine_wears(session, merges, groups, losses) -> list[_Wear]:
             or None,
             "suggestion_id": suggestion_id,
             "swapped_suggestion_id": swapped_id if swapped_id != suggestion_id else None,
+            "updated_at": max(wear.updated_at for wear in wears),
         }
         for name in ("comfort_rating", "style_rating"):
             rating, replaced, _unusable = newest_valid_rating(
@@ -299,7 +369,8 @@ async def _combine_fields(session, group, outfits, zone, root: Path, losses) -> 
         ]
     )
     if rated:
-        values["rated_at"], _created, _outfit_id, values["rating"] = rated[0]
+        _at, _made, winner_id, values["rating"] = rated[0]
+        values["rated_at"] = outfits[winner_id].rated_at
         for _at, _made, outfit_id, rating in rated[1:]:
             if rating != values["rating"]:
                 losses[outfit_id].values.append(("rating", rating))
@@ -308,7 +379,11 @@ async def _combine_fields(session, group, outfits, zone, root: Path, losses) -> 
         values["rated_at"] = max((row.rated_at for row in newest if row.rated_at), default=None)
 
     ordered = [outfits[one] for one in ids]
-    values["notes"] = joined_lines(ordered, zone)
+    notes = joined_lines(sorted(ordered, key=lambda row: (row.created_at, row.id)), zone)
+    values["notes"] = survivor.notes if notes is None else notes
+    for row in ordered:
+        if row.occasion != survivor.occasion:
+            losses[row.id].values.append(("occasion", row.occasion))
     values["saved_at"] = min((row.saved_at for row in ordered if row.saved_at), default=None)
 
     worn = await session.scalar(select(OutfitWear.id).where(OutfitWear.outfit_id.in_(ids)).limit(1))
@@ -347,9 +422,7 @@ async def _payloads(session, merges, outfits) -> dict[UUID, dict]:
     for old, new in merges.items():
         row = outfits[old]
         own = [entry for entry in imports if entry.id == old or entry.outfit_id == new]
-        # A suggestion moves to the survivor with its response, so that copy is already kept.
-        held = row.ai_raw_response if row.ai_raw_response in suggested[old] else None
-        payloads[old] = kept_payload(row, outfits[new], held, own)
+        payloads[old] = kept_payload(row, outfits[new], tuple(suggested[old]), own)
     return payloads
 
 

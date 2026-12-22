@@ -31,7 +31,14 @@ def _dated(written_at, text: str, zone: ZoneInfo) -> str:
 
 
 def joined_lines(members, zone: ZoneInfo) -> str | None:
-    """Join notes that may already be joined: each note once, in the order of the members."""
+    """Join notes that may already be joined: each note once, oldest member first.
+
+    A single distinct text is returned as it was written.
+    """
+    members = sorted(members, key=lambda row: row.created_at)
+    written = [row.notes for row in members if row.notes and row.notes.strip()]
+    if len({text.strip() for text in written}) == 1:
+        return written[0]
     notes: dict[str, tuple] = {}
     for row in members:
         for written_at, body, lines in _notes_of(row):
