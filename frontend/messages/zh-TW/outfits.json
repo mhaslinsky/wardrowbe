@@ -12,6 +12,8 @@
     "confirmTitleAll": "刪除全部 {count, plural, one {# 套穿搭} other {# 套穿搭}}？"
   },
   "calendar": {
+    "suggestedError": "無法載入推薦",
+    "wornError": "無法載入穿過的穿搭",
     "legendOnDemand": "隨選",
     "legendScheduled": "已排程",
     "monthlyCount": "本月 {count, plural, one {# 套穿搭} other {# 套穿搭}}",
@@ -189,7 +191,6 @@
     },
     "wearToday": "今天穿",
     "worn": {
-      "backToOutfit": "返回穿搭",
       "description": "已穿過的穿搭無法編輯，因為它們屬於你的穿著紀錄。",
       "saveAsNew": "另存為新穿搭",
       "title": "這套穿搭已穿過"
@@ -204,6 +205,8 @@
   "viewList": "列表",
   "viewToggle": "切換檢視",
   "day": {
+    "choiceWithPieces": "{name}：{pieces}",
+    "choiceNumbered": "{label}（{number}）",
     "tomorrow": "明天",
     "worn": "已穿",
     "title": "每日穿搭",
@@ -270,6 +273,7 @@
     "failed": "照片更新失敗"
   },
   "record": {
+    "addNoteFor": "為{date}新增備註",
     "rideAlong": "搭配單品",
     "photos": "照片",
     "wearPhoto": "{date} 的照片",

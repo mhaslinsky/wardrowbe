@@ -9,10 +9,9 @@ import { useSession } from 'next-auth/react';
 import { api } from '@/lib/api';
 import { useSetTokenIfAvailable, applySessionToken } from '@/lib/hooks/use-session-token';
 import type { FamilyRating, Outfit as BaseOutfit, OutfitStatus } from '@/lib/types';
-import { formatDateKey } from '@/lib/utils';
-import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from '@/lib/pagination';
+import { DEFAULT_PAGE_SIZE } from '@/lib/pagination';
 import { queryKeys } from '@/lib/hooks/query-keys';
-import { invalidateEveryItemWearCache, invalidateOutfitCaches } from '@/lib/hooks/cache-invalidation';
+import { invalidateEveryItemWearCache, invalidateOutfitCaches, invalidateOutfitViews } from '@/lib/hooks/cache-invalidation';
 
 export type {
   FeedbackSummary,
@@ -87,6 +86,8 @@ export interface FeedbackData {
   modification_notes?: string;
   actually_worn?: boolean;
   wore_instead_items?: string[];
+  // Names the wear that a note or a wear rating is about.
+  wear_id?: string;
 }
 
 export interface FeedbackResponse {
@@ -332,31 +333,6 @@ export function useBulkDeleteOutfits() {
   });
 }
 
-export function useCalendarOutfits(year: number, month: number, filters: OutfitFilters = {}, enabled = true) {
-  const { status } = useSession();
-  useSetTokenIfAvailable();
-
-  const date_from = formatDateKey(new Date(year, month - 1, 1));
-  const date_to = formatDateKey(new Date(year, month, 0));
-
-  const params: Record<string, string> = {
-    page: '1',
-    page_size: String(MAX_PAGE_SIZE),
-    date_from,
-    date_to,
-  };
-
-  if (filters.worn !== undefined) params.worn = String(filters.worn);
-  if (filters.status) params.status = filters.status;
-  if (filters.occasion) params.occasion = filters.occasion;
-
-  return useQuery({
-    queryKey: queryKeys.calendarOutfits.month(year, month, filters),
-    queryFn: () => api.get<OutfitListResponse>('/outfits', { params }),
-    enabled: enabled && status !== 'loading',
-  });
-}
-
 export function usePendingOutfits(limit = 3) {
   const { status } = useSession();
   useSetTokenIfAvailable();
@@ -383,10 +359,8 @@ export function useSubmitFamilyRating() {
     mutationFn: ({ outfitId, rating, comment }: { outfitId: string; rating: number; comment?: string }) =>
       api.post<FamilyRating>(`/outfits/${outfitId}/family-rating`, { rating, comment }),
     onSuccess: (_, { outfitId }) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.outfits.all });
-      queryClient.invalidateQueries({ queryKey: queryKeys.outfit(outfitId) });
+      invalidateOutfitViews(queryClient);
       queryClient.invalidateQueries({ queryKey: queryKeys.familyRatings(outfitId) });
-      queryClient.invalidateQueries({ queryKey: queryKeys.calendarOutfits.all });
       queryClient.invalidateQueries({ queryKey: queryKeys.familyOutfits.all });
     },
   });
@@ -409,8 +383,7 @@ export function useDeleteFamilyRating() {
   return useMutation({
     mutationFn: (outfitId: string) => api.delete<void>(`/outfits/${outfitId}/family-rating`),
     onSuccess: (_, outfitId) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.outfits.all });
-      queryClient.invalidateQueries({ queryKey: queryKeys.outfit(outfitId) });
+      invalidateOutfitViews(queryClient);
       queryClient.invalidateQueries({ queryKey: queryKeys.familyRatings(outfitId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.familyOutfits.all });
     },

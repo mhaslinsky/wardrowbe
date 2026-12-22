@@ -3,7 +3,14 @@ import { render } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import OutfitsPage from '@/app/dashboard/outfits/page'
-import { useCalendarOutfits } from '@/lib/hooks/use-outfits'
+import { useWearsBetween } from '@/lib/hooks/use-wears'
+
+vi.mock('@/lib/hooks/use-wears', () => ({
+  useWearsBetween: vi.fn(() => ({ data: [] })),
+  useSuggestionsBetween: () => ({ data: [] }),
+  useSuggestionCards: () => ({}),
+  isWornSuggestion: () => false,
+}))
 
 const calendarProps = vi.hoisted(() => [] as { year: number; month: number; selectedDate: Date | null }[])
 
@@ -19,7 +26,6 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/lib/hooks/use-outfits', () => {
   const empty = { data: { outfits: [], total: 0, has_more: false }, isLoading: false, isError: false }
   return {
-    useCalendarOutfits: vi.fn(() => empty),
     useOutfits: () => empty,
     useInfiniteOutfitRecords: () => ({
       data: { pages: [empty.data], pageParams: [1] },
@@ -62,14 +68,14 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
   process.env.TZ = originalTz
-  vi.mocked(useCalendarOutfits).mockClear()
+  vi.mocked(useWearsBetween).mockClear()
 })
 
 describe("calendars start on the user's day", () => {
   it('opens the outfits calendar on the profile month', () => {
     render(<OutfitsPage />, { wrapper })
 
-    expect(vi.mocked(useCalendarOutfits).mock.lastCall?.slice(0, 2)).toEqual([2026, 10])
+    expect(vi.mocked(useWearsBetween).mock.lastCall?.slice(0, 2)).toEqual(['2026-10-01', '2026-10-31'])
     const last = calendarProps[calendarProps.length - 1]
     expect([last.year, last.month]).toEqual([2026, 10])
   })

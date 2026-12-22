@@ -257,7 +257,6 @@ describe('computeEditLoadPhase', () => {
         isError: false,
         errorStatus: null,
         hasData: true,
-        isWorn: false,
         editLoaded: true,
       })
     ).toBe('ready');
@@ -270,7 +269,6 @@ describe('computeEditLoadPhase', () => {
         isError: true,
         errorStatus: 404,
         hasData: false,
-        isWorn: false,
         editLoaded: false,
       })
     ).toBe('missing');
@@ -283,7 +281,6 @@ describe('computeEditLoadPhase', () => {
         isError: true,
         errorStatus: 500,
         hasData: false,
-        isWorn: false,
         editLoaded: false,
       })
     ).toBe('error');
@@ -296,22 +293,8 @@ describe('computeEditLoadPhase', () => {
         isError: false,
         errorStatus: null,
         hasData: false,
-        isWorn: false,
         editLoaded: false,
       })
     ).toBe('loading');
-  });
-
-  it('returns wornImmutable when data is worn', () => {
-    expect(
-      computeEditLoadPhase({
-        isLoading: false,
-        isError: false,
-        errorStatus: null,
-        hasData: true,
-        isWorn: true,
-        editLoaded: false,
-      })
-    ).toBe('wornImmutable');
   });
 });
