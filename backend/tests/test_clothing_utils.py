@@ -6,7 +6,7 @@ from uuid import uuid4
 
 import pytest
 
-from app.models.outfit import OutfitItem
+from app.models.outfit import Outfit, OutfitItem
 from app.services.pairing_service import PairingService
 from app.utils.clothing import (
     ITEM_ROLE,
@@ -852,9 +852,11 @@ async def _generate_pairing(source, available, selected):
     database = AsyncMock()
     database.add = MagicMock()
     database.execute.return_value = MagicMock()
+    database.scalar.return_value = None
     service = PairingService(database)
     response = SimpleNamespace(content=json.dumps([{"items": selected}]), model="stub")
     with (
+        patch.object(service, "get_pairing", AsyncMock()),
         patch.object(service, "get_source_item", AsyncMock(return_value=source)),
         patch.object(service, "get_available_items", AsyncMock(return_value=available)),
         patch.object(
@@ -867,7 +869,11 @@ async def _generate_pairing(source, available, selected):
         result = await service.generate_pairings(
             SimpleNamespace(id=uuid4(), timezone="UTC", preferences=None), source.id
         )
-    return result, [call.args[0] for call in database.add.call_args_list]
+    writes = [call.args[0] for call in database.add.call_args_list]
+    return result, [
+        *writes,
+        *(link for row in writes if isinstance(row, Outfit) for link in row.items),
+    ]
 
 
 @pytest.mark.asyncio

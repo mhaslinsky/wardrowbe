@@ -44,6 +44,11 @@ function outfit(id: string, name: string | null, scheduled_for: string | null) {
   }
 }
 
+// A pairing that matched an existing outfit: its own ID differs from the outfit's.
+function pairing(id: string, name: string | null, scheduled_for: string | null) {
+  return { ...outfit(id, name, scheduled_for), outfit_id: `matched-${id}` }
+}
+
 function page<Entry>(key: string, entries: Entry[], pageNumber: number, total: number) {
   return {
     [key]: entries,
@@ -126,7 +131,7 @@ describe('ItemUsage', () => {
           1,
           2,
         ),
-      pairings: () => page('pairings', [outfit('p1', null, '2026-12-02')], 1, 1),
+      pairings: () => page('pairings', [pairing('p1', null, '2026-12-02')], 1, 1),
     })
 
     renderUsage()
@@ -147,7 +152,7 @@ describe('ItemUsage', () => {
       name: 'Pairings (1)',
     })
     expect(within(pairings).getAllByRole('link')).toHaveLength(1)
-    expect(within(pairings).getByRole('link')).toHaveAttribute('href', '/dashboard/outfits/p1')
+    expect(within(pairings).getByRole('link')).toHaveAttribute('href', '/dashboard/outfits/matched-p1')
     expect(screen.getByText('Outfits (2)')).toBeInTheDocument()
     expect(screen.getByText('Pairings (1)')).toBeInTheDocument()
   })
@@ -188,7 +193,7 @@ describe('ItemUsage', () => {
   it('shows one list when the item is only in pairings', async () => {
     mockApi({
       outfits: () => page('outfits', [], 1, 0),
-      pairings: () => page('pairings', [outfit('p1', 'Pair', '2026-12-02')], 1, 1),
+      pairings: () => page('pairings', [pairing('p1', 'Pair', '2026-12-02')], 1, 1),
     })
 
     renderUsage()
@@ -217,7 +222,7 @@ describe('ItemUsage', () => {
       outfits: () => {
         throw new Error('boom')
       },
-      pairings: () => page('pairings', [outfit('p1', 'Pair', '2026-12-02')], 1, 1),
+      pairings: () => page('pairings', [pairing('p1', 'Pair', '2026-12-02')], 1, 1),
     })
 
     renderUsage()
@@ -226,7 +231,7 @@ describe('ItemUsage', () => {
     expect(await screen.findByText('Pairings (1)')).toBeInTheDocument()
     expect(screen.getByRole('link')).toHaveAttribute(
       'href',
-      '/dashboard/outfits/p1',
+      '/dashboard/outfits/matched-p1',
     )
   })
 })
