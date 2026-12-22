@@ -792,3 +792,28 @@ async def test_a_joined_note_past_the_edit_forms_limit_is_counted_not_cut(
     [kept] = await rows(db_session, Outfit, user)
     assert len(kept.notes) > 2 * length
     assert report.long_notes == counted
+
+
+async def test_a_merge_after_a_delete_in_the_same_transaction_works(
+    db_session, test_user, tmp_path
+):
+    items = await closet(db_session, test_user)
+    survivor = await outfit(db_session, test_user, items)
+    merged = await outfit(db_session, test_user, items[:1], day=1)
+    emptied = await outfit(db_session, test_user, [], day=2)
+    # A link into the merged outfit makes the re-point rewrite an outfit row.
+    linked = await outfit(
+        db_session, test_user, items, day=3, replaces_outfit_id=merged, source=OutfitSource.pairing
+    )
+    await db_session.commit()
+
+    await db_session.delete(await db_session.get(Outfit, emptied))
+    await merge(db_session, test_user, survivor, merged, root=tmp_path)
+    await db_session.commit()
+
+    kept = {row.id: row for row in await rows(db_session, Outfit, test_user)}
+    assert set(kept) == {survivor, linked}
+    assert kept[linked].replaces_outfit_id == survivor
+
+    await merge(db_session, test_user, survivor, linked, root=tmp_path, key="next-key")
+    assert [row.id for row in await rows(db_session, Outfit, test_user)] == [survivor]

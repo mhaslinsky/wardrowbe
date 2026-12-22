@@ -92,8 +92,8 @@ async def merge_outfits(
 ) -> MergeReport:
     """Merge one user's groups of outfits.
 
-    The caller holds the wear-entry lock, commits and removes the returned files. Call it once
-    per transaction, before any other write to outfits. Loaded objects are stale afterwards.
+    The caller holds the wear-entry lock, commits and removes the returned files. The call
+    flushes earlier writes before it reads. Loaded objects are stale afterwards.
     """
     root = Path(storage_root or get_settings().storage_path)
     await session.flush()
