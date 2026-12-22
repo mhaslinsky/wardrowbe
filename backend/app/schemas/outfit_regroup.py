@@ -1,4 +1,5 @@
-from datetime import date
+from datetime import date as date_type
+from datetime import datetime
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -17,19 +18,21 @@ class RegroupOutfit(BaseModel):
     item_ids: list[UUID]
 
 
-class RegroupMerge(BaseModel):
-    outfit_id: UUID
-    # The survivor first.
-    outfits: list[RegroupOutfit]
-
-
-class RegroupSplit(BaseModel):
-    outfit_id: UUID
-    name: str | None
-    # None when the split makes a new outfit.
-    target_outfit_id: UUID | None
-    item_ids: list[UUID]
+class MovedWears(BaseModel):
+    from_outfit_id: UUID
     wear_ids: list[UUID]
+
+
+class RegroupResult(BaseModel):
+    # None when it is a new outfit.
+    outfit_id: UUID | None
+    item_ids: list[UUID]
+    occasion: str
+    rating: int | None
+    never_at: datetime | None
+    # The surviving outfit first.
+    made_of: list[RegroupOutfit]
+    wears_moved_in: list[MovedWears]
 
 
 class LostRating(BaseModel):
@@ -46,47 +49,56 @@ class LostFamilyRating(LostRating):
     user_id: UUID
 
 
+class SharedDay(BaseModel):
+    # None when it is a new outfit.
+    outfit_id: UUID | None
+    date: date_type
+
+
 class RegroupLosses(BaseModel):
     ratings: list[LostRating]
     notes: list[LostNotes]
     never_marks: list[UUID]
     family_ratings: list[LostFamilyRating]
-    same_day_wears: list[date]
+    same_day_wears: list[SharedDay]
+    gained_ratings: list[LostRating]
+    gained_never_marks: list[UUID]
 
 
 class RegroupReport(BaseModel):
     token: str
-    merges: list[RegroupMerge]
-    splits: list[RegroupSplit]
+    # Every outfit made of two or more outfits, or of wears moved from another.
+    results: list[RegroupResult]
     lost: RegroupLosses
 
     @classmethod
     def of(cls, plan: RegroupPlan, settings: dict[str, bool]) -> "RegroupReport":
-        merges = [
-            RegroupMerge(
-                outfit_id=group.outfit_ids[0],
-                outfits=[
-                    RegroupOutfit(id=one, name=plan.names[one], item_ids=plan.pieces[one])
-                    for one in group.outfit_ids
-                ],
+        results = []
+        for result in plan.results:
+            if not (result.moves or len(result.made_of) > 1):
+                continue
+            moved = []
+            for index in result.moves:
+                move = plan.moves[index]
+                remaining = [one for one in move.wear_ids if one in result.moved_wear_ids]
+                if remaining:
+                    moved.append(MovedWears(from_outfit_id=move.source_id, wear_ids=remaining))
+            results.append(
+                RegroupResult(
+                    outfit_id=result.outfit_id,
+                    item_ids=result.item_ids,
+                    occasion=result.occasion,
+                    rating=result.rating,
+                    never_at=result.never_at,
+                    made_of=[
+                        RegroupOutfit(id=one, name=plan.names[one], item_ids=plan.pieces[one])
+                        for one in result.made_of
+                    ],
+                    wears_moved_in=moved,
+                )
             )
-            for group in plan.groups
-            if len(group.outfit_ids) > 1
-        ]
-        survivors = {group.key: group.outfit_ids[0] for group in plan.groups if group.outfit_ids}
-        splits = [
-            RegroupSplit(
-                outfit_id=move.source_id,
-                name=plan.names[move.source_id],
-                target_outfit_id=survivors.get(move.key),
-                item_ids=move.item_ids,
-                wear_ids=move.wear_ids,
-            )
-            for move in plan.moves
-        ]
         return cls(
             token=plan.token(settings),
-            merges=merges,
-            splits=splits,
+            results=results,
             lost=RegroupLosses.model_validate(plan.lost, from_attributes=True),
         )
