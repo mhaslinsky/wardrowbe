@@ -159,7 +159,6 @@ class OutfitReadService:
             .where(Outfit.id == outfit_id)
             .options(
                 selectinload(Outfit.items).selectinload(OutfitItem.item),
-                selectinload(Outfit.feedback),
             )
         )
 
@@ -181,7 +180,6 @@ class OutfitReadService:
             await self.db.scalars(
                 records.options(
                     selectinload(Outfit.items).selectinload(OutfitItem.item),
-                    selectinload(Outfit.feedback),
                 )
                 .order_by(Outfit.created_at.desc(), Outfit.id.desc())
                 .offset((page - 1) * page_size)
@@ -194,7 +192,6 @@ class OutfitReadService:
         worn = Outfit.wears.any()
         rated = Outfit.rating.is_not(None)
         saved = Outfit.saved_at.is_not(None)
-        suggested = Outfit.suggestions.any()
         records = self._records(user_id)
         if filters.view == "collection":
             records = records.where(worn | rated | saved)
@@ -224,10 +221,7 @@ class OutfitReadService:
             records = records.where(replacement_record())
         if filters.source:
             origins = filters.source.split(",")
-            records = records.where(
-                Outfit.suggestions.any(OutfitSuggestion.origin.in_(origins))
-                | (~suggested & Outfit.source.in_(origins))
-            )
+            records = records.where(Outfit.suggestions.any(OutfitSuggestion.origin.in_(origins)))
         if filters.ready_to_wear or filters.has_source_item:
             records = records.where(owned_outfit())
         if filters.ready_to_wear:
@@ -449,7 +443,6 @@ class OutfitReadService:
         latest_suggestion = suggestions[0] if suggestions else None
         raw = latest_suggestion.ai_raw_response if latest_suggestion else outfit.ai_raw_response
         raw_highlights = raw.get("highlights") if isinstance(raw, dict) else None
-        feedback = outfit.feedback
         if not card_image_url and outfit.card_image_choice != "preview":
             latest_photo = max(
                 [
@@ -484,9 +477,9 @@ class OutfitReadService:
             card_image_url=card_image_url,
             unowned_item_ids=[link.item_id for link in outfit.items if link.item_id in unowned_ids],
             feedback=OutfitCardFeedback(
-                rating=feedback.rating, comment=feedback.comment, worn_at=feedback.worn_at
+                rating=outfit.rating, comment=wears[0].note, worn_at=wears[0].local_date
             )
-            if feedback and feedback.worn_at
+            if wears
             else None,
             ride_along_item_ids=[
                 link.item_id

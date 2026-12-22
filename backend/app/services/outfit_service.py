@@ -26,6 +26,7 @@ from app.schemas.preference import stored_outfit_identity_types
 from app.services.inspiration_service import inspiration_created
 from app.services.learning_service import LearningService
 from app.services.outfit_identity import outfit_identity_key
+from app.services.outfit_notes import authored_note_lines, wearer_lines
 from app.services.outfit_rating_service import OutfitRatingService
 from app.services.studio_service import load_full_outfit, validate_item_ownership
 from app.services.suggestion_service import SuggestionService
@@ -142,6 +143,7 @@ class OutfitGroupRecord:
     created_at: datetime
     worn: bool
     item_ids: frozenset[UUID]
+    wears: int = 0
 
 
 @dataclass
@@ -214,9 +216,7 @@ def _visible_groups(ordered, groups, hidden) -> list[OutfitGroup]:
         OutfitGroup(
             id=outfit.id,
             hidden_member_ids=[member.id for member in groups[outfit.id] if member.id != outfit.id],
-            wear_count=sum(
-                member.scheduled_for is not None and member.worn for member in groups[outfit.id]
-            ),
+            wear_count=sum(member.wears for member in groups[outfit.id]),
         )
         for outfit in ordered
         if outfit.id not in hidden
@@ -338,9 +338,10 @@ class OutfitService:
             if match is not None and match.id == outfit.id:
                 match = None
 
-        protected = outfit.feedback is not None or outfit.status in (
-            OutfitStatus.accepted,
-            OutfitStatus.rejected,
+        protected = (
+            outfit.feedback is not None
+            or outfit.status in (OutfitStatus.accepted, OutfitStatus.rejected)
+            or await self.db.scalar(select(Outfit.wears.any()).where(Outfit.id == outfit.id))
         )
         if match is not None or protected:
             owned_ids = set(
@@ -396,12 +397,13 @@ class OutfitService:
                         match.saved_at = datetime.now(UTC)
                     await self._replace_items(match, new_ids)
                     return match, True
+                authored = await authored_note_lines(self.db, user.id, [outfit])
                 new_outfit = Outfit(
                     user_id=user.id,
                     source=OutfitSource.manual,
                     occasion=outfit.occasion,
                     name=outfit.name,
-                    notes=outfit.notes,
+                    notes="\n".join(wearer_lines(outfit.notes, authored[outfit.id])) or None,
                     saved_at=datetime.now(UTC),
                     items=[
                         OutfitItem(
@@ -498,9 +500,15 @@ class OutfitService:
     ) -> list:
         clauses = [Outfit.user_id == filters.user_id]
 
+        # WAR-220: a copy stands for a wear that its outfit already shows.
+        clauses.append(
+            Outfit.wears.any()
+            | ~select(ItemHistory.id)
+            .where(ItemHistory.outfit_id == Outfit.id, ItemHistory.outfit_wear_id.is_not(None))
+            .exists()
+        )
         if filters.worn is not None:
-            predicate = Outfit.feedback.has(UserFeedback.worn_at.is_not(None))
-            clauses.append(predicate if filters.worn else ~predicate)
+            clauses.append(Outfit.wears.any() if filters.worn else ~Outfit.wears.any())
         if filters.status_filter and "pending" in [
             part.strip() for part in filters.status_filter.split(",")
         ]:
@@ -654,15 +662,18 @@ class OutfitService:
                     Outfit.scheduled_for,
                     Outfit.cloned_from_outfit_id,
                     Outfit.created_at,
-                    UserFeedback.worn_at.is_not(None).label("worn"),
+                    Outfit.wears.any().label("worn"),
+                    select(func.count(OutfitWear.id))
+                    .where(OutfitWear.outfit_id == Outfit.id)
+                    .scalar_subquery()
+                    .label("wears"),
                     func.array_agg(OutfitItem.item_id)
                     .filter(OutfitItem.item_id.is_not(None))
                     .label("item_ids"),
                 )
-                .outerjoin(UserFeedback, UserFeedback.outfit_id == Outfit.id)
                 .outerjoin(OutfitItem, OutfitItem.outfit_id == Outfit.id)
                 .where(and_(*clauses))
-                .group_by(Outfit.id, UserFeedback.id)
+                .group_by(Outfit.id)
             )
             records = []
             for row in result:
@@ -705,8 +716,6 @@ class OutfitService:
                 selectinload(Outfit.family_ratings).selectinload(FamilyOutfitRating.user),
             )
         )
-        if filters.cloned_from_outfit_id is not None and filters.worn is True:
-            query = query.join(Outfit.feedback).order_by(UserFeedback.worn_at.desc())
         query = (
             query.order_by(Outfit.created_at.desc(), Outfit.id.asc())
             .offset((page - 1) * page_size)
