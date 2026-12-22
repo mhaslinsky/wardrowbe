@@ -23,6 +23,8 @@ from app.models.user import User
 from app.services.ai_service import AIResponseTruncatedError, AIService, require_internal_ai
 from app.services.ai_telemetry_service import CallContext
 from app.services.outfit_service import outfits_using_item
+from app.services.suggestion_service import SuggestionService
+from app.services.wear_service import WearService
 from app.utils.clothing import covered_body_slots, deduplicate_by_body_slot, repair_top_layers
 from app.utils.garment_vocabulary import (
     is_outfit_type,
@@ -62,6 +64,32 @@ class PairingService:
         if not is_suggestion_type(item.type):
             raise HTTPException(422, suggestion_rejection_message([item.type]))
         return item
+
+    async def record_suggestion(
+        self,
+        user: User,
+        outfit: Outfit,
+        links: list[OutfitItem],
+        ai_raw_response: dict | None,
+    ) -> None:
+        """Link the pairing to the outfit with these pieces; the caller commits."""
+        suggestion = await SuggestionService(self.db).record(
+            user,
+            [
+                {"item_id": str(link.item_id), "layer_type": None, "position": link.position}
+                for link in links
+            ],
+            origin="pairing",
+            suggested_for=outfit.scheduled_for,
+            weather=None,
+            occasion=outfit.occasion,
+            reasoning=outfit.reasoning,
+            ai_raw_response=ai_raw_response,
+            adopt_outfit=outfit,
+        )
+        suggestion.source_item_id = outfit.source_item_id
+        # On a match the pairing's own row stays unkeyed; the pairings pages still read it.
+        await self.db.flush()
 
     async def get_available_items(self, user: User, exclude_item_id: UUID) -> list[ClothingItem]:
         query = select(ClothingItem).where(
@@ -254,7 +282,7 @@ class PairingService:
                 "AI service is not available. Check your AI endpoint configuration."
             ) from e
 
-        # Create outfit records for each pairing
+        await WearService(self.db).begin(user)
         created_outfits = []
         user_today = get_user_today(user)
 
@@ -309,7 +337,7 @@ class PairingService:
                 logger.warning("Pairing has too few valid items, skipping")
                 continue
 
-            # Create outfit
+            ai_raw_response = {**pairing, "_ai_call_id": call_id}
             outfit = Outfit(
                 user_id=user.id,
                 occasion=PAIRING_OCCASION,
@@ -319,19 +347,19 @@ class PairingService:
                 status=OutfitStatus.pending,
                 reasoning=pairing.get("headline"),
                 style_notes=pairing.get("styling_tip"),
-                ai_raw_response={**pairing, "_ai_call_id": call_id},
+                ai_raw_response=ai_raw_response,
             )
             self.db.add(outfit)
             await self.db.flush()
 
             # Add outfit items
-            for position, item_id in enumerate(valid_ids):
-                outfit_item = OutfitItem(
-                    outfit_id=outfit.id,
-                    item_id=item_id,
-                    position=position,
-                )
-                self.db.add(outfit_item)
+            links = [
+                OutfitItem(outfit_id=outfit.id, item_id=item_id, position=position)
+                for position, item_id in enumerate(valid_ids)
+            ]
+            for link in links:
+                self.db.add(link)
+            await self.record_suggestion(user, outfit, links, ai_raw_response)
 
             created_outfits.append(outfit)
 
