@@ -115,18 +115,18 @@ Rewrite PRs merge to `deploy/home`; CT107 is not redeployed from the first secti
 The migration is one script run in one transaction; tasks 4.1 to 4.6 are its steps, in order (design Decision 9). Task 4.11 is an ops task Mike runs. Tasks 4.14 to 4.16 merge after it.
 
 - [ ] 4.1 Migration step 1: group outfits by identity, pick survivors, write the ID map and explicit inspiration image paths, inside one transaction with the dry run
-  Design Decision 9, step 1. Item-less outfits are their own group. Writes identity_key for every surviving and ungrouped outfit, so 4.7 can make it NOT NULL.
+  Design Decision 9, step 1. Item-less outfits are their own group. Also creates each legacy inspiration's inspiration_imports row under its original ID and re-points existing import rows to the survivor. Writes identity_key for every surviving and ungrouped outfit, so 4.7 can make it NOT NULL.
 - [ ] 4.2 Migration step 2a: move suggestions (with status mapping), wears (with same-day collapse) and photos
   Design Decision 9, step 2a and its field rules.
   In step 2a, before step 3 and before task 4.4 repoints item_history.outfit_id, fill each migrated wear's null item_history.occasion from its own worn copy's outfits.occasion. Same-day collapse keeps the newest non-null value, ordered `created_at DESC, id DESC`.
 - [ ] 4.3 Migration step 2b: move rating, display fields, notes, never, saved and family ratings
   Design Decision 9, step 2b and its field rules. Sets rated_at from the winning feedback row's created_at and never_at from the newest rejection's responded_at (else its updated_at).
 - [ ] 4.4 Migration step 3: re-point notifications, selfie confirms, preview feedback, previews, item history, outfit performances and trip days, and redirect old outfit IDs
-  Design Decision 9, step 3. outfit_performances keeps the newest row per survivor (outfit_id is its primary key); preview_feedback and outfit_previews keep the newest row per unique key. First backfills notifications.suggestion_id from each notification's old outfit ID, then re-points. The re-point-then-SQL-delete routine built here and in 4.6 is shared with the item-deletion fold (3.14) and regroup (4.8).
+  Design Decision 9, step 3. outfit_performances keeps the newest row per survivor (outfit_id is its primary key); preview_feedback and outfit_previews keep the newest row per unique key. First backfills notifications.suggestion_id from each notification's old outfit ID, then re-points. For replaces_outfit_id and cloned_from_outfit_id, each on its own: first map every link to its target's survivor and set to null those that then land in their own group (also after a later fold); the survivor keeps its own link, else takes the one from its oldest merged outfit that still has one; if the links then form a loop, the link of the youngest outfit in the loop is set to null and reported. The re-point-then-SQL-delete routine built here and in 4.6 is shared with the item-deletion fold (3.14) and regroup (4.8).
 - [ ] 4.5 Migration step 4: reference check, laundry, per-wear and file invariants, rollback on failure, and the finished-run marker
-  Design Decision 9, step 4. Writes the outfit_migration_runs row with the conflict report. The reference check skips user_feedback and outfit_items, which 4.6's delete consumes.
+  Design Decision 9, step 4. The reference check covers inspiration_imports.outfit_id. The finished-run marker, the outfit_migration_runs row with the conflict report, is written only after step 4.6 and the deferred constraint check. The reference check skips user_feedback and outfit_items, which 4.6's delete consumes.
 - [ ] 4.6 Migration step 5: delete merged outfit rows with SQL Core after the reference check, then re-run the invariants before commit
-  Design Decision 9, step 5. Never deletes an Outfit through the ORM (preview.py:122-125 would delete its selfie files).
+  Design Decision 9, step 5. Never deletes an Outfit through the ORM (preview.py:122-125 would delete its selfie files). The finished-run marker is written after this step and the constraint check.
 - [ ] 4.7 Alembic revision that makes the identity key NOT NULL and adds the unique (user, identity key) index, applied at cutover
   Chains after `ac1070000002`. Fails on any NULL or duplicate key, so it runs only after 4.6's commit.
 - [ ] 4.8 Changing which types count regroups the user's outfits from their wear records and reports merges and splits

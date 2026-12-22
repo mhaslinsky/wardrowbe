@@ -8,6 +8,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 
 from app.database import DbSession
+from app.models.outfit import Outfit
 from app.models.outfit_record import InspirationImport
 from app.models.user import User
 from app.services.ai_service import AIDisabledError
@@ -72,6 +73,14 @@ async def inspiration_image(
     )
 
 
+def _forget_inspiration(outfit: Outfit) -> None:
+    response = outfit.ai_raw_response
+    if isinstance(response, dict) and "inspiration" in response:
+        outfit.ai_raw_response = {
+            key: value for key, value in response.items() if key != "inspiration"
+        }
+
+
 @router.delete("/{import_id}", status_code=204)
 async def delete_inspiration(import_id: UUID, db: DbSession, user: CurrentUser):
     look = await db.scalar(
@@ -83,6 +92,15 @@ async def delete_inspiration(import_id: UUID, db: DbSession, user: CurrentUser):
     if look is not None:
         image_path = look.image_path
         await db.delete(look)
+        outfit = await db.scalar(
+            select(Outfit)
+            .where(Outfit.id == import_id, Outfit.user_id == user.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        # A migrated legacy look keeps its payload, which would list it again.
+        if outfit is not None:
+            _forget_inspiration(outfit)
         await db.commit()
         if image_path:
             ImageService().get_image_path(image_path).unlink(missing_ok=True)
@@ -96,8 +114,6 @@ async def delete_inspiration(import_id: UUID, db: DbSession, user: CurrentUser):
     try:
         await SuggestionService(db).delete_outfit(outfit)
     except OutfitHasWearsError:
-        outfit.ai_raw_response = {
-            key: value for key, value in outfit.ai_raw_response.items() if key != "inspiration"
-        }
+        _forget_inspiration(outfit)
     await db.commit()
     path.unlink(missing_ok=True)
