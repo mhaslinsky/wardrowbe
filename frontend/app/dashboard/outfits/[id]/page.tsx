@@ -162,7 +162,7 @@ export default function OutfitDetailPage() {
           <span className="text-sm text-muted-foreground">
             {outfit.scheduled_for
               ? formatRelativeDate(outfit.scheduled_for, locale, getUserToday())
-              : t('detail.lookbookTemplate')}
+              : outfit.saved_at && t('detail.lookbookTemplate')}
           </span>
         </div>
 
