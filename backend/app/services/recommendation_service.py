@@ -299,7 +299,9 @@ class RecommendationService:
                     [OutfitSource.scheduled, OutfitSource.on_demand, OutfitSource.external]
                 ),
                 Outfit.status.in_(LIVE_OUTFIT_STATUSES),
-                ~Outfit.feedback.has(UserFeedback.worn_at.is_not(None)),
+                ~Outfit.wears.any(OutfitWear.local_date == day),
+                # WAR-220: an old copy of a wear carries only the stamp.
+                ~Outfit.feedback.has(UserFeedback.worn_at == day),
                 (Outfit.ai_raw_response.is_(None) | ~Outfit.ai_raw_response.has_key("inspiration")),
             )
             .order_by(
@@ -405,9 +407,8 @@ class RecommendationService:
                     open_count += 1
                     eligible_by_pieces[pieces] -= 1
             logged = await self.db.scalar(
-                select(UserFeedback.id)
-                .join(Outfit)
-                .where(Outfit.user_id == user.id, UserFeedback.worn_at == day)
+                select(OutfitWear.id)
+                .where(OutfitWear.user_id == user.id, OutfitWear.local_date == day)
                 .limit(1)
             )
             if logged is not None or open_count >= target_count:
@@ -758,26 +759,15 @@ class RecommendationService:
         user_today = get_user_today(user)
         cutoff_date = user_today - timedelta(days=days)
 
-        query = (
-            select(Outfit)
-            .join(UserFeedback, Outfit.id == UserFeedback.outfit_id)
-            .where(
-                and_(
-                    Outfit.user_id == user.id,
-                    UserFeedback.worn_at >= cutoff_date,
-                )
-            )
-            .options(selectinload(Outfit.items))
+        rows = await self.db.execute(
+            select(OutfitWear.id, ItemHistory.item_id)
+            .join(ItemHistory, ItemHistory.outfit_wear_id == OutfitWear.id)
+            .where(OutfitWear.user_id == user.id, OutfitWear.local_date >= cutoff_date)
         )
-
-        result = await self.db.execute(query)
-        worn_outfits = list(result.scalars().all())
-
-        combinations = set()
-        for outfit in worn_outfits:
-            item_ids = frozenset(outfit_item.item_id for outfit_item in outfit.items)
-            if len(item_ids) >= 2:
-                combinations.add(item_ids)
+        pieces: dict[UUID, set[UUID]] = {}
+        for wear_id, item_id in rows:
+            pieces.setdefault(wear_id, set()).add(item_id)
+        combinations = {frozenset(item_ids) for item_ids in pieces.values() if len(item_ids) >= 2}
 
         logger.info(f"Found {len(combinations)} worn outfit combinations in last {days} days")
         return combinations

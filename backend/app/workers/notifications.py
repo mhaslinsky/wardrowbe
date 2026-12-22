@@ -1,5 +1,5 @@
 import logging
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import and_, func, select, union_all
@@ -152,7 +152,9 @@ async def retry_failed_notifications(ctx: dict):
 
 
 # Fallback when generation handed no suggestion over: the newest open scheduled one for this row.
-async def _newest_scheduled(db: AsyncSession, user_id: UUID, outfit: Outfit) -> str | None:
+async def _newest_scheduled(
+    db: AsyncSession, user_id: UUID, outfit: Outfit, target_date: date
+) -> str | None:
     pieces = {
         str(item_id)
         for item_id in await db.scalars(
@@ -163,7 +165,7 @@ async def _newest_scheduled(db: AsyncSession, user_id: UUID, outfit: Outfit) -> 
         select(OutfitSuggestion)
         .where(
             OutfitSuggestion.user_id == user_id,
-            OutfitSuggestion.suggested_for == outfit.scheduled_for,
+            OutfitSuggestion.suggested_for == target_date,
             OutfitSuggestion.origin == "scheduled",
             OutfitSuggestion.status.in_(OPEN_STATUSES),
         )
@@ -248,7 +250,9 @@ async def process_scheduled_notification(ctx: dict, schedule_id: str):
 
         outfit_id = str(outfit.id)
         recorded = recommendation_service.recorded_suggestion_ids.get(outfit.id)
-        suggestion_id = str(recorded) if recorded else await _newest_scheduled(db, user.id, outfit)
+        suggestion_id = (
+            str(recorded) if recorded else await _newest_scheduled(db, user.id, outfit, target_date)
+        )
         if schedule.notify and suggestion_id is not None:
             await dispatcher.send_suggestion_notification(
                 user_id=str(user.id), suggestion_id=suggestion_id
