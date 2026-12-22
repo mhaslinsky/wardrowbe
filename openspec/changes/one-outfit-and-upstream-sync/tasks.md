@@ -150,15 +150,15 @@ The migration is one script run in one transaction; tasks 4.1 to 4.6 are its ste
   Design Decision 9, rerun. The outfit_migration_runs row is written only after step 4.6, both check phases and the deferred constraint check. It holds no text or path; the command prints no stored value when it fails.
 - [x] 4.6 Migration step 5: delete merged outfit rows with SQL Core after the reference check, then re-run the invariants before commit (#249, 5fbd787)
   Design Decision 9, step 5. Never deletes an Outfit through the ORM (preview.py:122-125 would delete its selfie files). delete_merged_outfits in services/outfit_repoint.py is the delete item deletion and regrouping call after repoint_outfits. The finished-run marker is written after this step and the constraint check.
-- [ ] 4.7 Alembic revision that makes the identity key NOT NULL and adds the unique (user, identity key) index, applied at cutover
+- [x] 4.7 Alembic revision that makes the identity key NOT NULL and adds the unique (user, identity key) index, applied at cutover (#251, 77a9c91)
   Revision `ac1070000003`, chained after `ac1075000001`. Fails on any NULL or duplicate key, so it runs only after 4.6's commit.
-- [ ] 4.8 Changing which types count regroups the user's outfits from their wear records and reports merges and splits
-  Design Decision 10: the split keeps the outfit's own data on the original; merges use current fields and the never-merge rule. Regroups use the shared re-point-then-SQL-delete routine from 4.4 and 4.6. Updates docs/user-guide.md and all 8 locale files under frontend/messages in the same PR.
-- [ ] 4.8a Buying a considered piece combines the outfits that become the same (WAR-258)
+- [x] 4.8 Changing which types count regroups the user's outfits from their wear records and reports merges and splits (#260, 2b4c6ca; #261, c8e7de7; #263, 8e51b40)
+  Design Decision 10: the split keeps the outfit's own data on the original; merges use current fields and the never-merge rule. Regroups use the shared re-point-then-SQL-delete routine from 4.4 and 4.6. The settings screens and the 8 locale files under frontend/messages landed in #263 (WAR-250).
+- [x] 4.8a Buying a considered piece combines the outfits that become the same (WAR-258) (#267, 2e2e3f3)
   Uses the regroup plan and apply, limited to the bought piece.
-- [ ] 4.8c Changing an item's type across the counting line regroups its outfits, from the item edit and the tagger (WAR-251)
+- [x] 4.8c Changing an item's type across the counting line regroups its outfits, from the item edit and the tagger (WAR-251) (#269, 41ed7fb)
   Both writers go through services/item_type_regroup.py.
-- [ ] 4.8b When a type change splits an outfit, both sides keep the rating, notes, family ratings and Never mark (WAR-260)
+- [x] 4.8b When a type change splits an outfit, both sides keep the rating, notes, family ratings and Never mark (WAR-260) (#268, 5dbe891)
   Design Decision 10. A mode of the shared regroup; the writers that change a type (WAR-251) call it.
 - [ ] 4.9 Move the agent-config `wardrowbe` skill's suggest helper to the new suggestion API (agent-config repository; approve, do not merge)
   The lane stops at an approved PR and does not merge it, whatever its size; 4.11 merges it because the old API stays live until then.
