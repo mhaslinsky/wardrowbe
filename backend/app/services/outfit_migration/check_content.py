@@ -101,15 +101,19 @@ def text(state: State) -> Found:
 
 
 def photos(state: State) -> Found:
-    expected = defaultdict(list)
+    expected, wears = defaultdict(list), defaultdict(set)
     for survivor, members in state.groups.items():
         for row in members:
             if files := selfie_files(row):
-                expected[survivor, frozenset(files.items())].append(row["id"])
+                key = survivor, frozenset(files.items())
+                expected[key].append(row["id"])
+                if day := state.worn_at(row["id"]):
+                    wears[key].add((state.wears.get((survivor, day)) or {}).get("id"))
     failed, found = set(), set()
     for photo in state.after["outfit_photos"]:
         key = photo["outfit_id"], frozenset(photo["paths"].items())
-        if key not in expected or key in found:
+        wrong_wear = photo["wear_id"] not in (wears.get(key) or {None})
+        if key not in expected or key in found or wrong_wear:
             failed.add(f"outfit_photos/{photo['id']}")
         found.add(key)
     for key in expected.keys() - found:
@@ -142,6 +146,8 @@ def values(state: State) -> Found:
     failed = set()
     _ratings(state, failed)
     _wear_ratings(state, failed)
+    _wear_answers(state, failed)
+    _image_paths(state, failed)
     failed.update(
         f"outfits/{row['id']}" for row in state.new_outfits.values() if row["never_at"] is not None
     )
@@ -181,6 +187,38 @@ def _wear_ratings(state: State, failed: set[str]) -> None:
                 failed.add(f"outfit_wears/{wear['id']}")
 
 
+def _wear_answers(state: State, failed: set[str]) -> None:
+    for key, members in state.expected_wears.items():
+        wear = state.wears.get(key)
+        if wear is None:
+            continue
+        answers = [state.old_feedback[row["id"]] for row in members]
+        said = {item for one in answers for item in one["wore_instead_items"] or []}
+        changed = any(one["worn_with_modifications"] for one in answers)
+        held = set(wear["wore_instead_item_ids"] or [])
+        if not said <= held or bool(wear["worn_with_modifications"]) != changed:
+            failed.add(f"outfit_wears/{wear['id']}")
+
+
+def _image_paths(state: State, failed: set[str]) -> None:
+    kept = {
+        row["old_outfit_id"]: (row["merged_payload"] or {}).get("image_path")
+        for row in state.after["outfit_id_map"]
+    }
+    after = by_column(state.after["inspiration_imports"])
+    # An import is a row's own when it shares the row's ID or pointed at the row.
+    own = defaultdict(set)
+    for one in state.before.tables["inspiration_imports"]:
+        image = after.get(one["id"], {}).get("image_path")
+        own[one["id"]].add(image)
+        own[one["outfit_id"]].add(image)
+    for outfit_id, old in state.old_outfits.items():
+        path = old["image_path"]
+        survivor = state.new_outfits.get(state.survivor(outfit_id)) or {}
+        if path and path not in {survivor.get("image_path"), kept.get(outfit_id), *own[outfit_id]}:
+            failed.add(f"outfits/{outfit_id}")
+
+
 def _inspirations(state: State, failed: set[str]) -> None:
     before = by_column(state.before.tables["inspiration_imports"])
     after = by_column(state.after["inspiration_imports"])
@@ -206,8 +244,13 @@ def _externals(state: State, failed: set[str]) -> None:
     kept = {
         row["old_outfit_id"]: row["merged_payload"] or {} for row in state.after["outfit_id_map"]
     }
+    imported = {row["id"] for row in state.before.tables["inspiration_imports"]}
     for outfit_id, old in state.old_outfits.items():
-        if old["source"] != "external":
+        # An inspiration's payload and survivor are its import's to hold.
+        holds_import = outfit_id in imported or isinstance(
+            inspiration_of(old["ai_raw_response"]), dict
+        )
+        if old["source"] != "external" or holds_import:
             continue
         expected = old["source_payload"] or {name: old[name] for name in EXTERNAL_COLUMNS}
         survivor = state.new_outfits.get(state.survivor(outfit_id)) or {}

@@ -24,6 +24,7 @@ from app.models.preview import OutfitPreview, PreviewFeedback
 from app.services.inspiration_service import inspiration_image_path
 from app.services.outfit_migration import STEPS, Step, run_migration
 from app.services.outfit_migration.check_content import DATE_PREFIX, whole_entries
+from app.services.outfit_migration.check_losses import _is_set
 from app.services.outfit_migration.check_state import Phase
 from app.services.outfit_migration.checks import (
     CONTENT_CHECKS,
@@ -59,7 +60,7 @@ async def _seed(db_session, root: Path, *, inspiration_file=True) -> dict:
     shirt, coat = await wardrobe.item(), await wardrobe.item()
     selfie = {"full": f"{user_id}/worn.jpg", "medium": f"{user_id}/worn_medium.jpg"}
     preview = {name: f"{user_id}/preview_{name}.jpg" for name in ("survivor", "merged")}
-    for path in (*selfie.values(), *preview.values()):
+    for path in (*selfie.values(), *preview.values(), f"{user_id}/merged.jpg"):
         write_file(root, path)
 
     template = await wardrobe.row(
@@ -77,6 +78,7 @@ async def _seed(db_session, root: Path, *, inspiration_file=True) -> dict:
         [shirt],
         notes="Keep",
         name="Friday",
+        image_path=f"{user_id}/merged.jpg",
         feedback=UserFeedback(rating=2, comment=COMMENT, created_at=CREATED.replace(month=2)),
     )
     await wardrobe.row(
@@ -93,6 +95,8 @@ async def _seed(db_session, root: Path, *, inspiration_file=True) -> dict:
             modification_notes="Rolled the sleeves",
             comfort_rating=4,
             style_rating=3,
+            worn_with_modifications=True,
+            wore_instead_items=[str(coat.id)],
         ),
     )
     inspired = uuid4()
@@ -241,6 +245,26 @@ async def _lose_dropped_preview_file(context, ids):
 
 
 BREAKS = {
+    "lost_wore_instead": (
+        "values",
+        "outfit_wears/{worn}",
+        _set(OutfitWear, "id", "worn", wore_instead_item_ids=None),
+    ),
+    "lost_worn_with_modifications": (
+        "values",
+        "outfit_wears/{worn}",
+        _set(OutfitWear, "id", "worn", worn_with_modifications=False),
+    ),
+    "photo_off_its_wear": (
+        "photos",
+        "outfit_photos/",
+        _set(OutfitPhoto, "outfit_id", "survivor", wear_id=None),
+    ),
+    "lost_image_path": (
+        "values",
+        "outfits/{merged}",
+        _set(OutfitIdMap, "old_outfit_id", "merged", merged_payload=None),
+    ),
     "lost_note": ("text", "outfits/{survivor}", _set(Outfit, "id", "survivor", notes=None)),
     "note_only_inside_another": (
         "text",
@@ -422,3 +446,122 @@ def test_an_entry_counts_only_as_a_whole(text, found):
 )
 def test_a_dated_entry_starts_after_its_date(text, found):
     assert whole_entries(text, {"a\nb", "c"}, DATE_PREFIX) == found
+
+
+@pytest.mark.parametrize("style", ["old", "new"])
+async def test_an_inspiration_merged_into_a_named_outfit_passes(
+    async_engine, db_session, storage_root, style
+):
+    wardrobe = Wardrobe(db_session, await seed_user(db_session))
+    user_id, shirt, inspired = wardrobe.user.id, await wardrobe.item(), uuid4()
+    path = inspiration_image_path(user_id, inspired)
+    write_file(Path(storage_root), path)
+    await wardrobe.row(
+        "named",
+        [shirt],
+        source=OutfitSource.external,
+        name="Gallery",
+        updated_at=CREATED.replace(year=2027),
+    )
+    payload = {"vibe": "quiet"}
+    fields = {"ai_raw_response": {"inspiration": payload}}
+    if style == "new":
+        fields = {
+            "source_payload": {"inspiration": payload, "created_by": "inspiration"},
+            "image_path": path,
+        }
+    await wardrobe.row(
+        "inspired",
+        [shirt],
+        id=inspired,
+        source=OutfitSource.external,
+        scheduled_for=None,
+        name="Inspiration",
+        **fields,
+    )
+    if style == "new":
+        db_session.add(
+            InspirationImport(
+                id=inspired, user_id=user_id, outfit_id=inspired, payload=payload, image_path=path
+            )
+        )
+    await db_session.commit()
+
+    await run_migration(
+        async_engine, apply=True, steps=TO_4_5B, storage_root=Path(storage_root), now=NOW
+    )
+
+
+async def test_an_adopted_imports_image_on_a_merged_row_passes(
+    async_engine, db_session, storage_root
+):
+    wardrobe = Wardrobe(db_session, await seed_user(db_session))
+    user_id, shirt, import_id = wardrobe.user.id, await wardrobe.item(), uuid4()
+    path = inspiration_image_path(user_id, import_id)
+    write_file(Path(storage_root), path)
+    await wardrobe.row("survivor", [shirt])
+    merged = await wardrobe.row("merged", [shirt], image_path=path)
+    db_session.add(
+        InspirationImport(
+            id=import_id, user_id=user_id, outfit_id=merged.id, payload={}, image_path=path
+        )
+    )
+    await db_session.commit()
+
+    await run_migration(
+        async_engine, apply=True, steps=TO_4_5B, storage_root=Path(storage_root), now=NOW
+    )
+
+
+async def _two_ratings_on_one_day(db_session) -> dict:
+    wardrobe = Wardrobe(db_session, await seed_user(db_session))
+    shirt = await wardrobe.item()
+    for name, comfort, month in (("older", 4, 1), ("newer", 2, 2)):
+        await wardrobe.row(
+            name,
+            [shirt],
+            source=OutfitSource.manual,
+            status=OutfitStatus.accepted,
+            scheduled_for=DAY,
+            feedback=UserFeedback(
+                worn_at=DAY, comfort_rating=comfort, created_at=CREATED.replace(month=month)
+            ),
+        )
+    ids = {name: row.id for name, row in wardrobe.rows.items()}
+    feedback = {name: row.feedback.id for name, row in wardrobe.rows.items()}
+    await db_session.commit()
+    return ids | {"older_feedback": feedback["older"]}
+
+
+async def test_a_rating_dropped_by_a_shared_day_is_reported(async_engine, db_session, storage_root):
+    ids = await _two_ratings_on_one_day(db_session)
+
+    report = await run_migration(
+        async_engine, apply=True, steps=TO_4_5B, storage_root=Path(storage_root), now=NOW
+    )
+
+    [entry] = report["wears"]["rating_dropped"]
+    assert (entry["feedback_id"], entry["field"], entry["value"]) == (
+        str(ids["older_feedback"]),
+        "comfort_rating",
+        4,
+    )
+
+
+async def test_a_dropped_rating_the_report_leaves_out_fails(async_engine, db_session, storage_root):
+    ids = await _two_ratings_on_one_day(db_session)
+
+    async def extra(context):
+        context.wear_findings["rating_dropped"].clear()
+
+    failure = await _fail(async_engine, Path(storage_root), extra)
+
+    assert failure.failures == {"reported_losses": [f"user_feedback/{ids['older_feedback']}"]}
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "is_set"),
+    [("card_image_choice", "automatic", False), ("name", "automatic", True)],
+)
+def test_automatic_means_unset_only_for_the_card_image(name, value, is_set):
+    assert _is_set(name, value) is is_set

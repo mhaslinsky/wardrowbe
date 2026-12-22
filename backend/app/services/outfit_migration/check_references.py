@@ -17,10 +17,14 @@ ONE_KEPT = {
 DELETED_WITH_OUTFIT = {"outfit_items": ("outfit_id", "item_id"), "user_feedback": ("id",)}
 LINKS = ("replaces_outfit_id", "cloned_from_outfit_id")
 TRIP_KEYS = ("outfit_id", "legacy_outfit_id")
+# No step may give one of these rows an outfit it did not have.
+EMPTY_STAYS_EMPTY = ("notifications", "selfie_confirms", "inspiration_imports", "item_history")
 
 
 def references(state: State) -> Found:
     failed = set()
+    _outfit_rows(state, failed)
+    _stayed_empty(state, failed)
     _moved(state, failed)
     _deleted_with_outfit(state, failed)
     _one_kept(state, failed)
@@ -29,6 +33,24 @@ def references(state: State) -> Found:
     _trip_days(state, failed)
     _left_behind(state, failed)
     return Found(len(state.before.references) + len(state.before.tables["trips"]), failed)
+
+
+def _outfit_rows(state: State, failed: set[str]) -> None:
+    expected = set(state.old_outfits)
+    if state.phase == Phase.after_delete:
+        expected = {state.survivor(one) for one in expected}
+    failed.update(f"outfits/{one}" for one in expected ^ state.new_outfits.keys())
+
+
+def _stayed_empty(state: State, failed: set[str]) -> None:
+    for table, column, primary in state.foreign_keys:
+        if table not in EMPTY_STAYS_EMPTY:
+            continue
+        after = state.keyed(table, primary)
+        for row in state.before.tables[table]:
+            key = row_key(row, primary)
+            if row[column] is None and key in after and after[key][column] is not None:
+                failed.add(f"{table}/{'/'.join(key)}")
 
 
 def _moved(state: State, failed: set[str]) -> None:
@@ -55,7 +77,7 @@ def _deleted_with_outfit(state: State, failed: set[str]) -> None:
             if merged:
                 wrong = new is not None if state.phase == Phase.after_delete else old != new
             else:
-                # A survivor keeps its rows. Another check compares their values.
+                # A survivor keeps its rows.
                 wrong = old is not None and (new is None or new["outfit_id"] != old["outfit_id"])
             if wrong:
                 failed.add(f"{table}/{'/'.join(key)}")
@@ -131,16 +153,22 @@ def _cut_to_break_a_loop(state: State, survivor: str, column: str, target: str) 
     return survivor == max(loop, key=lambda one: (when(rows[one]["created_at"]), one))
 
 
-def link_targets(state: State, survivor: str, column: str) -> set[str]:
-    """Where the map sends a survivor's link: its own target, else one its group can pass on."""
+def link_target(state: State, survivor: str, column: str) -> str | None:
+    """Where the map sends a survivor's link: its own target, else one its group passes on."""
     own = state.old_outfits[survivor][column]
     expected = own and state.survivor(own)
     if expected == survivor != own:
         expected = None
-    if expected:
-        return {expected}
-    inherited = {state.survivor(one[column]) for one in state.groups[survivor] if one[column]}
-    return inherited - {survivor}
+    return expected or _inherited(state, survivor, column)
+
+
+def _inherited(state: State, survivor: str, column: str) -> str | None:
+    """The link of the oldest merged outfit that has one leading outside the group."""
+    for member in state.groups[survivor]:
+        target = member[column] and state.survivor(member[column])
+        if member["id"] != survivor and target != survivor and target:
+            return target
+    return None
 
 
 def _links(state: State, failed: set[str]) -> None:
@@ -150,14 +178,12 @@ def _links(state: State, failed: set[str]) -> None:
             if row is None or survivor not in state.old_outfits:
                 failed.add(f"outfits/{survivor}")
                 continue
-            allowed = link_targets(state, survivor, column)
+            expected = link_target(state, survivor, column)
             actual = row[column]
-            if actual is None:
-                wrong = bool(allowed) and not any(
-                    _cut_to_break_a_loop(state, survivor, column, target) for target in allowed
-                )
+            if actual is None and expected:
+                wrong = not _cut_to_break_a_loop(state, survivor, column, expected)
             else:
-                wrong = actual not in allowed
+                wrong = actual != expected
             if wrong:
                 failed.add(f"outfits/{survivor}")
 

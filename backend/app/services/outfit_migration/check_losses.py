@@ -1,6 +1,6 @@
 """Whatever the migration did not keep has its own entry in the report."""
 
-from app.services.outfit_migration.check_references import LINKS, link_targets
+from app.services.outfit_migration.check_references import LINKS, link_target
 from app.services.outfit_migration.check_state import Found, State, by_column
 
 DISPLAY_FIELDS = ("name", "card_image_choice", "season", "formality", "palette", "style_notes")
@@ -27,7 +27,10 @@ def _ratings(state: State, report: dict, failed: set[str]) -> int:
     out_of_range = {
         (entry["feedback_id"], entry["field"]) for entry in report["wears"]["rating_out_of_range"]
     }
-    collapsed = {one for entry in report["wears"]["collapsed"] for one in entry["member_ids"]}
+    dropped = {
+        (entry["feedback_id"], entry["field"], entry["value"])
+        for entry in report["wears"]["rating_dropped"]
+    }
     looked_at = 0
 
     for outfit_id, answer in state.old_feedback.items():
@@ -43,16 +46,20 @@ def _ratings(state: State, report: dict, failed: set[str]) -> int:
             if value is None:
                 continue
             looked_at += 1
-            reported = (answer["id"], column) in out_of_range or outfit_id in collapsed
+            entry = (answer["id"], column)
+            reported = entry in out_of_range or (*entry, value) in dropped
             if wear.get(column) != value and not reported:
                 failed.add(f"user_feedback/{answer['id']}")
     return looked_at
 
 
-def _is_set(value) -> bool:
+def _is_set(name: str, value) -> bool:
     if isinstance(value, str) and not value.strip():
         return False
-    return value not in (None, [], "automatic")
+    # Only the card image has a default that says nothing was chosen.
+    if name == "card_image_choice" and value == "automatic":
+        return False
+    return value not in (None, [])
 
 
 def _display(state: State, report: dict, failed: set[str]) -> int:
@@ -61,7 +68,7 @@ def _display(state: State, report: dict, failed: set[str]) -> int:
     for outfit_id, old in state.old_outfits.items():
         survivor = state.new_outfits.get(state.survivor(outfit_id)) or {}
         for name in DISPLAY_FIELDS:
-            if not _is_set(old[name]):
+            if not _is_set(name, old[name]):
                 continue
             looked_at += 1
             if survivor.get(name) != old[name] and (outfit_id, name) not in listed:
@@ -126,7 +133,7 @@ def _cut_links(state: State, report: dict, failed: set[str]) -> int:
             row = state.new_outfits.get(survivor)
             if row is None or survivor not in state.old_outfits:
                 continue
-            if not link_targets(state, survivor, column):
+            if not link_target(state, survivor, column):
                 continue
             looked_at += 1
             if row[column] is None and (survivor, column) not in listed:
