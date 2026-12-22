@@ -239,7 +239,7 @@ export default function OutfitDetailPage() {
         <Button variant="outline" size="sm" onClick={() => setFeedbackOpen(true)}>
           {t('detail.addNote')}
         </Button>
-        {isTemplate && (
+        {(isTemplate || !!outfit.saved_at) && (
           <Button onClick={() => { setWearDate(getUserToday()); setWearOpen(true); }} disabled={!!outfit.unowned_item_ids?.length || wearTodayMutation.isPending}>
             {wearTodayMutation.isPending ? (
               <Loader2 className="h-4 w-4 mr-2 animate-spin" />

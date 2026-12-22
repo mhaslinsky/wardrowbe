@@ -145,3 +145,13 @@ it('purchase membership prevents the wear handler from sending a request', () =>
     outfit.unowned_item_ids = []
   }
 })
+
+it('offers a wear on a saved outfit that carries a date', () => {
+  Object.assign(outfit, { saved_at: '2026-10-05T00:00:00Z' })
+  try {
+    render(purchasePage())
+    expect(screen.getByRole('button', { name: 'Wear on…' })).toBeEnabled()
+  } finally {
+    Object.assign(outfit, { saved_at: null })
+  }
+})
