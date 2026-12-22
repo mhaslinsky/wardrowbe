@@ -28,7 +28,7 @@ export interface OccasionPattern {
 
 export interface WeatherPreference {
   weather_type: string; // cold, cool, mild, hot
-  preferred_layers: number;
+  preferred_layers: number | null;
   success_rate: number;
 }
 

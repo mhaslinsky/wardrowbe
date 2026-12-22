@@ -113,9 +113,9 @@ Suggestions aim for pieces at about the same level of dressiness, and options th
 
 ### Build around a piece with Pairings
 
-Open a wardrobe item and choose **Find matching outfits**. Set **Number of outfits**, then **Generate Outfits**. **View Pairings** opens the results.
+Open a wardrobe item and choose **Find matching outfits**. Set **Number of outfits**, then **Generate Outfits**. **View Pairings** opens the results. A pairing whose counting pieces match an outfit you already have links to that outfit, so **Outfits** does not list it twice. New pairings also appear on **Your day** for today, unless that outfit is marked **Never**. They don't count toward **Outfit options per day**.
 
-The **Pairings** page collects outfits built around source pieces. Filter by the source item's type to narrow the list, and tap its garment thumbnails to inspect the outfit. Accepted pairings show **Rate This Pairing** or **Update Rating**. The feedback dialog offers notes; a rating is available only when the outfit has a logged wear. You can also delete a pairing you no longer need.
+The **Pairings** page collects outfits built around source pieces. Filter by the source item's type to narrow the list, and tap its garment thumbnails to inspect the outfit. Accepted pairings show **Rate This Pairing** or **Update Rating**. The feedback dialog offers notes; a rating is available only when the outfit has a logged wear. You can also delete a pairing you no longer need. It leaves this page and its suggestion leaves **Your day**. The outfit stays in your wardrobe if you saved, wore, rated, named or edited it (including removing a piece), added notes or a photo, marked it **Never**, answered its suggestion with **Not today**, or planned it for a trip. It also stays if it has an AI preview or a family rating, or if another suggestion uses it. A pairing planned for a trip keeps its suggestion.
 
 If a later suggestion uses the same outfit pieces, updating the pairing's stars replaces its old rating with the rating shown on the pairing card.
 
@@ -139,11 +139,13 @@ Sources: [suggest page](../frontend/app/dashboard/suggest/page.tsx), [pairings p
 3. Under **Details**, choose an occasion and give the look a name. With an occasion and at least one piece other than underwear selected, **Let AI finish this** can suggest additions.
 4. Choose **Save to Lookbook** to keep a reusable look, or **Wear Today** to save and log it as worn.
 
+If the counting pieces match an outfit you already have, saving reuses that outfit instead of adding another. The new name replaces the old one, and new notes are added below the existing notes.
+
 The **Outfits** list shows each worn, rated, or saved outfit once by default. **To rate** shows unanswered suggestions for outfits you haven't worn, rated, or saved.
 
 Open **Lookbook** to search saved outfits by name or occasion. Use **Worn**, **AI**, **Pairings**, and **Replacements** for other views. **Ready to wear** shows outfits made of owned pieces that don't need washing. Switch to **Calendar** to browse by date.
 
-On a saved lookbook outfit, choose **Wear on…**, pick the **Wear date** (today or a past day), then select **Log wear**. For a dated or worn outfit, **Save to lookbook** creates a reusable copy.
+On a saved outfit, choose **Wear on…**, pick the **Wear date** (today or a past day), then select **Log wear**. For a dated or worn outfit, **Save to lookbook** saves that outfit under the name you enter, without making a copy.
 
 When **Edit Outfit** is available, change a counting piece on a worn or rated outfit and choose **Save Changes** to save the new combination separately in **Outfits**; the editor then opens the saved outfit. On any outfit, if the new pieces match an outfit you already have, the save lands on that outfit instead. The original keeps its pieces, wear history, and rating. Renaming the outfit or swapping a ride-along piece like socks keeps the same outfit.
 
@@ -394,9 +396,9 @@ Operator note: graceful shutdown allows five seconds for writes and one for clea
 
 ### Review AI Learning
 
-Open **AI Learning** after logging wears and rating outfits. It learns from those two only: accepting, rejecting or dismissing a suggestion does not change it, so the acceptance rate reads 100% once any wear is logged. A rating counts once toward the average rating. It shows feedback totals, acceptance rate, style ratings, learned color and style preferences, occasion patterns, weather preferences, and combinations you tend to like.
+Open **AI Learning** after logging wears, rating outfits, or choosing **Not today** or **Never**. A wear counts in favor, **Not today** counts slightly against, and **Never** counts as a rejection. **Not today** stops counting once you wear that outfit or mark it **Never**. Suggestions you ignore or replace by wearing something else change nothing. The acceptance rate is the share of wears among your wears, **Not today** answers and **Never** marks. Wardrowbe tells the AI to keep two pieces apart only after two different outfits you marked **Never** contain both and you have never worn them together. The **Great match!** and **Help us learn your style** insights need at least five of those answers. The dismissal note does not change these figures. A rating counts once toward the average rating. It shows feedback totals, acceptance rate, style ratings, learned color and style preferences, occasion patterns, weather preferences, and combinations you tend to like.
 
-If there is no learning data yet, rate an outfit or log a wear first, then use **Compute Now** to process it. **Recompute** refreshes an existing profile. When existing insights are shown, **New Insights** requests fresh style insights; **Dismiss** hides an insight. Review **Suggested Preference Updates**, then choose **Update Preferences** to open Settings and make the changes you want.
+If there is no learning data yet, rate an outfit, log a wear, or choose **Not today** or **Never** first, then use **Compute Now** to process it. **Recompute** refreshes an existing profile. When existing insights are shown, **New Insights** requests fresh style insights; **Dismiss** hides an insight. Review **Suggested Preference Updates**, then choose **Update Preferences** to open Settings and make the changes you want.
 
 These summaries reflect recorded feedback. A blank section can mean there is not enough feedback yet.
 

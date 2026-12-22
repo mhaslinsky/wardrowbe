@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from itertools import combinations
+from typing import Literal
 from uuid import UUID
 
 from sqlalchemy import and_, delete, func, or_, select, tuple_, update
@@ -41,6 +42,13 @@ from app.utils.photo_urls import optional_image_url
 from app.utils.scales import rating_to_signed, rating_to_unit
 
 logger = logging.getLogger(__name__)
+
+# Where a "Not today" sits between a Never (0.0) and a wear (1.0).
+NOT_TODAY_VERDICT = 0.40
+NOT_TODAY_SIGNAL = 1.2 * NOT_TODAY_VERDICT - 0.6
+NEVER_SIGNAL = -0.5
+# The acceptance insights speak about habits, so a few answers are not enough for them.
+_MIN_VERDICTS_FOR_ACCEPTANCE_INSIGHT = 5
 
 # Stored rows predate item roles and use these names, so those roles keep them.
 _COMPOSITION_KEYS = {"base_top": "top", "footwear": "shoes", "outer_layer": "outerwear"}
@@ -75,27 +83,63 @@ def _item_pairs(item_ids: Iterable[UUID]) -> set[tuple[UUID, UUID]]:
 
 
 def _has_signal(user_id: UUID) -> ColumnElement[bool]:
-    """Outfits that carry a rating or a wear."""
+    """Outfits that carry a rating, a wear, a never-suggest mark or a "Not today"."""
     worn = select(OutfitWear.outfit_id).where(OutfitWear.user_id == user_id)
+    dismissed = select(OutfitSuggestion.outfit_id).where(
+        OutfitSuggestion.user_id == user_id, OutfitSuggestion.status == "not_today"
+    )
     return and_(
         Outfit.user_id == user_id,
         owned_outfit(),
-        or_(Outfit.rating.is_not(None), Outfit.id.in_(worn)),
+        or_(
+            Outfit.rating.is_not(None),
+            Outfit.never_at.is_not(None),
+            Outfit.id.in_(worn),
+            Outfit.id.in_(dismissed),
+        ),
     )
+
+
+def _proposed_item_ids(suggestion: OutfitSuggestion) -> list[UUID]:
+    """The proposal's pieces in order, without duplicates."""
+    entries = sorted(suggestion.proposed_items, key=lambda entry: entry["position"])
+    return list(dict.fromkeys(UUID(entry["item_id"]) for entry in entries))
+
+
+_VERDICTS = {"wear": 1.0, "not_today": NOT_TODAY_VERDICT, "never": 0.0}
 
 
 @dataclass
 class _Observation:
-    """One wear, or a rated outfit that was never worn."""
+    """One wear, "Not today" or Never, or a rated outfit that was never worn."""
 
-    wear: OutfitWear | None
+    kind: Literal["wear", "rated", "not_today", "never"]
     items: list[ClothingItem]
     occasion: str
     weather: dict | None
+    wear: OutfitWear | None = None
+
+    @property
+    def verdict(self) -> float | None:
+        return _VERDICTS.get(self.kind)
 
     @property
     def item_ids(self) -> list[UUID]:
         return [item.id for item in self.items]
+
+
+def _answered(
+    kind: Literal["not_today", "never"],
+    outfit: Outfit,
+    suggestion: OutfitSuggestion | None,
+    items: list[ClothingItem],
+) -> _Observation:
+    return _Observation(
+        kind,
+        items=items,
+        occasion=(suggestion and suggestion.occasion) or outfit.occasion,
+        weather=(suggestion and suggestion.weather_data) or outfit.weather_data,
+    )
 
 
 @dataclass
@@ -120,17 +164,22 @@ class _PairTally:
     times_rejected: int = 0
     total_rating_sum: int = 0
     rating_count: int = 0
-    times_worn: int = 0
+    verdict_sum: float = 0.0
+    verdict_count: int = 0
     occasion_performance: dict[str, dict[str, int]] = field(default_factory=dict)
     weather_performance: dict[str, dict[str, int]] = field(default_factory=dict)
 
-    def observe(self, occasion: str, temp_bucket: str | None, *, worn: bool, positive: bool):
+    def observe(self, seen: _Observation, temp_bucket: str | None, *, positive: bool):
         self.times_paired += 1
-        if worn:
+        if seen.verdict is not None:
+            self.verdict_sum += seen.verdict
+            self.verdict_count += 1
+        if seen.kind == "wear":
             self.times_accepted += 1
-            self.times_worn += 1
+        elif seen.kind == "never":
+            self.times_rejected += 1
         for performance, key in (
-            (self.occasion_performance, occasion),
+            (self.occasion_performance, seen.occasion),
             (self.weather_performance, temp_bucket),
         ):
             if key is not None:
@@ -224,25 +273,62 @@ class LearningService:
 
         record = await OutfitRatingService(self.db).record_for(posted)
         outfit_ids = {posted.id, record.id}
+        outfit_ids |= await self._linked_outfit_ids(posted.user_id, outfit_ids)
         # A copy whose record is another outfit loses any performance row of its own.
         for each_id in sorted(outfit_ids):
             await self.refresh_outfit_performance(posted.user_id, each_id)
-        # Stored pieces come from the rows themselves: a record with no signal left is not loaded.
-        stored: dict[UUID, list[UUID]] = {}
+        await self.relearn(user_id, await self.pairs_touched(posted.user_id, outfit_ids))
+
+    async def relearn(self, user_id: UUID, pairs: set[tuple[UUID, UUID]]) -> None:
+        """Rebuild these pairs and the profile, and commit."""
+        await self.rebuild_pair_scores(user_id, pairs)
+        await self.db.commit()
+
+        await self._recompute_profile(user_id)
+
+    async def _linked_outfit_ids(self, user_id: UUID, outfit_ids: set[UUID]) -> set[UUID]:
+        """Outfits whose suggestions were answered by a wear of these, such as a swap's source."""
         links = await self.db.execute(
+            select(OutfitWear.suggestion_id, OutfitWear.swapped_suggestion_id).where(
+                OutfitWear.user_id == user_id, OutfitWear.outfit_id.in_(outfit_ids)
+            )
+        )
+        suggestion_ids = {suggestion_id for row in links.all() for suggestion_id in row}
+        suggestion_ids.discard(None)
+        return set(
+            await self.db.scalars(
+                select(OutfitSuggestion.outfit_id).where(
+                    OutfitSuggestion.user_id == user_id, OutfitSuggestion.id.in_(suggestion_ids)
+                )
+            )
+        )
+
+    async def pairs_touched(self, user_id: UUID, outfit_ids: set[UUID]) -> set[tuple[UUID, UUID]]:
+        """Every pair these outfits' pieces, wears or proposals could have taught."""
+        groups: dict[object, set[UUID]] = {}
+        # Read from the rows themselves: a record with no signal left is not loaded.
+        stored = await self.db.execute(
             select(OutfitItem.outfit_id, OutfitItem.item_id).where(
                 OutfitItem.outfit_id.in_(outfit_ids)
             )
         )
-        for linked_id, item_id in links.all():
-            stored.setdefault(linked_id, []).append(item_id)
-        pairs = set().union(*(_item_pairs(item_ids) for item_ids in stored.values()))
-        for loaded in await self._load_records(posted.user_id, Outfit.id.in_(outfit_ids)):
-            pairs |= loaded.all_pairs
-        await self.rebuild_pair_scores(posted.user_id, pairs)
-        await self.db.commit()
-
-        await self._recompute_profile(user_id)
+        for outfit_id, item_id in stored.all():
+            groups.setdefault(outfit_id, set()).add(item_id)
+        worn = await self.db.execute(
+            select(ItemHistory.outfit_wear_id, ItemHistory.item_id)
+            .join(OutfitWear, OutfitWear.id == ItemHistory.outfit_wear_id)
+            .where(OutfitWear.user_id == user_id, OutfitWear.outfit_id.in_(outfit_ids))
+        )
+        for wear_id, item_id in worn.all():
+            groups.setdefault(wear_id, set()).add(item_id)
+        # Any status: a wear can turn a "Not today" suggestion into a worn one.
+        for suggestion in await self.db.scalars(
+            select(OutfitSuggestion).where(
+                OutfitSuggestion.user_id == user_id, OutfitSuggestion.outfit_id.in_(outfit_ids)
+            )
+        ):
+            groups[suggestion.id] = set(_proposed_item_ids(suggestion))
+        return set().union(*(_item_pairs(item_ids) for item_ids in groups.values()))
 
     async def _load_records(self, user_id: UUID, *where: ColumnElement[bool]) -> list[_Record]:
         outfits = list(
@@ -279,19 +365,32 @@ class LearningService:
         suggestions = {
             suggestion.id: suggestion
             for suggestion in await self.db.scalars(
-                select(OutfitSuggestion).where(
+                select(OutfitSuggestion)
+                .where(
                     OutfitSuggestion.user_id == user_id,
-                    OutfitSuggestion.id.in_(
-                        [wear.suggestion_id for wear in wears if wear.suggestion_id]
+                    or_(
+                        OutfitSuggestion.id.in_(
+                            [wear.suggestion_id for wear in wears if wear.suggestion_id]
+                        ),
+                        and_(
+                            OutfitSuggestion.outfit_id.in_([outfit.id for outfit in outfits]),
+                            OutfitSuggestion.status == "not_today",
+                        ),
                     ),
                 )
+                .order_by(OutfitSuggestion.responded_at, OutfitSuggestion.id)
             )
+        }
+        proposed = {
+            suggestion.id: _proposed_item_ids(suggestion) for suggestion in suggestions.values()
         }
         items = {
             item.id: item
             for item in await self.db.scalars(
                 select(ClothingItem).where(
-                    ClothingItem.id.in_(set().union(*worn_ids.values())), owned_item()
+                    ClothingItem.id.in_(set().union(*worn_ids.values(), *proposed.values())),
+                    ClothingItem.user_id == user_id,
+                    owned_item(),
                 )
             )
         }
@@ -310,6 +409,7 @@ class LearningService:
                 )
                 observations.append(
                     _Observation(
+                        "wear",
                         wear=wear,
                         items=worn if wear.id in worn_ids else stored,
                         occasion=(suggestion and suggestion.occasion)
@@ -318,17 +418,54 @@ class LearningService:
                         weather=(suggestion and suggestion.weather_data) or outfit.weather_data,
                     )
                 )
-            if not observations:
+            worn_before = bool(observations)
+            if not worn_before and outfit.rating is not None:
                 observations.append(
-                    _Observation(None, stored, outfit.occasion, outfit.weather_data)
+                    _Observation("rated", stored, outfit.occasion, outfit.weather_data)
                 )
-            records.append(_Record(outfit, observations))
+
+            dismissals = [
+                suggestion
+                for suggestion in suggestions.values()
+                if suggestion.outfit_id == outfit.id and suggestion.status == "not_today"
+            ]
+            if outfit.never_at is not None:
+                before = [
+                    suggestion
+                    for suggestion in dismissals
+                    if suggestion.responded_at and suggestion.responded_at <= outfit.never_at
+                ]
+                latest = before[-1] if before else None
+                pieces = (
+                    stored
+                    if latest is None
+                    else [items[item_id] for item_id in proposed[latest.id] if item_id in items]
+                )
+                observations.append(_answered("never", outfit, latest, pieces))
+            elif not worn_before:
+                observations.extend(
+                    _answered(
+                        "not_today",
+                        outfit,
+                        suggestion,
+                        [items[item_id] for item_id in proposed[suggestion.id] if item_id in items],
+                    )
+                    for suggestion in dismissals
+                )
+            if observations:
+                records.append(_Record(outfit, observations))
         return records
 
     async def refresh_outfit_performance(self, user_id: UUID, outfit_id: UUID) -> None:
         """Recompute one outfit's metrics, or drop them once it has no wear and no rating."""
         records = await self._load_records(user_id, Outfit.id == outfit_id)
-        if not records:
+        performed = [
+            seen
+            for record in records
+            for seen in record.observations
+            if seen.kind in ("wear", "rated")
+        ]
+        if not performed:
             await self.db.execute(
                 delete(OutfitPerformance).where(
                     OutfitPerformance.outfit_id == outfit_id,
@@ -336,7 +473,7 @@ class LearningService:
                 )
             )
             return
-        outfit, latest = records[0].outfit, records[0].observations[-1]
+        outfit, latest = records[0].outfit, performed[-1]
         wear = latest.wear
 
         # Compute component scores
@@ -435,11 +572,23 @@ class LearningService:
             .join(ItemHistory, ItemHistory.outfit_wear_id == OutfitWear.id)
             .where(OutfitWear.user_id == user_id, ItemHistory.item_id.in_(item_ids))
         )
+        dismissed = await self.db.execute(
+            select(OutfitSuggestion.outfit_id, OutfitSuggestion.proposed_items).where(
+                OutfitSuggestion.user_id == user_id, OutfitSuggestion.status == "not_today"
+            )
+        )
+        wanted = {str(item_id) for item_id in item_ids}
+        proposed_with = [
+            outfit_id
+            for outfit_id, proposal in dismissed.all()
+            if any(entry["item_id"] in wanted for entry in proposal)
+        ]
         records = await self._load_records(
             user_id,
             or_(
                 Outfit.items.any(OutfitItem.item_id.in_(item_ids)),
                 Outfit.id.in_(worn_with),
+                Outfit.id.in_(proposed_with),
             ),
         )
         for record in records:
@@ -448,9 +597,9 @@ class LearningService:
             for seen in record.observations:
                 temp = (seen.weather or {}).get("temperature")
                 bucket = self._get_temp_bucket(temp) if temp is not None else None
-                worn = seen.wear is not None
+                positive = seen.kind == "wear" or (seen.kind == "rated" and liked)
                 for pair in _item_pairs(seen.item_ids) & tallies.keys():
-                    tallies[pair].observe(seen.occasion, bucket, worn=worn, positive=worn or liked)
+                    tallies[pair].observe(seen, bucket, positive=positive)
             # The rating counts once however many wears there are.
             if rating is not None:
                 for pair in record.pairs & tallies.keys():
@@ -484,7 +633,7 @@ class LearningService:
                 "occasion_performance": tally.occasion_performance,
                 "weather_performance": tally.weather_performance,
                 "wear_bonus": min(
-                    self.WEAR_BONUS_CAP, self.WEAR_BONUS_INCREMENT * tally.times_worn
+                    self.WEAR_BONUS_CAP, self.WEAR_BONUS_INCREMENT * tally.times_accepted
                 ),
                 "compatibility_score": self._compute_pair_compatibility(tally),
             }
@@ -541,9 +690,8 @@ class LearningService:
             return Decimal("0.0")  # Not enough data
 
         # Acceptance rate component
-        total_responses = pair.times_accepted + pair.times_rejected
-        if total_responses > 0:
-            acceptance_rate = pair.times_accepted / total_responses
+        if pair.verdict_count > 0:
+            acceptance_rate = pair.verdict_sum / pair.verdict_count
         else:
             acceptance_rate = 0.5
 
@@ -560,7 +708,7 @@ class LearningService:
         return Decimal(str(round(score, 4)))
 
     async def _get_feedback_count(self, user_id: UUID) -> int:
-        """Count the outfits that carry a rating or a wear."""
+        """Count the outfits that carry any signal."""
         result = await self.db.execute(select(func.count(Outfit.id)).where(_has_signal(user_id)))
         return result.scalar() or 0
 
@@ -588,10 +736,14 @@ class LearningService:
         occasion_patterns: dict[str, dict] = {}
         weather_prefs: dict[str, dict] = {}
 
-        # One observation per wear, plus one for each rated outfit that was never worn.
         observations = [(record, seen) for record in records for seen in record.observations]
         for record, seen in observations:
-            signal = self._get_observation_signal(record.outfit.rating, seen.wear)
+            if seen.kind == "not_today":
+                signal = NOT_TODAY_SIGNAL
+            elif seen.kind == "never":
+                signal = NEVER_SIGNAL
+            else:
+                signal = self._get_observation_signal(record.outfit.rating, seen.wear)
 
             # Extract features
             for item in seen.items:
@@ -638,7 +790,9 @@ class LearningService:
                     weather_prefs[bucket]["count"] += 1
                     if signal > 0:
                         weather_prefs[bucket]["positive"] += 1
-                    weather_prefs[bucket]["layers"].append(len(seen.items))
+                    # A dismissed proposal says nothing about how many layers the user wears.
+                    if seen.kind in ("wear", "rated"):
+                        weather_prefs[bucket]["layers"].append(len(seen.items))
 
         # Compute final scores
         # Lower threshold (1) to show data early; quality improves with more feedback
@@ -666,19 +820,20 @@ class LearningService:
         learned_weather_prefs = {}
         for bucket, data in weather_prefs.items():
             if data["count"] >= 1:
-                avg_layers = sum(data["layers"]) / len(data["layers"])
                 learned_weather_prefs[bucket] = {
-                    "preferred_layers": round(avg_layers, 1),
                     "success_rate": round(data["positive"] / data["count"], 2),
                 }
+                if data["layers"]:
+                    avg_layers = sum(data["layers"]) / len(data["layers"])
+                    learned_weather_prefs[bucket]["preferred_layers"] = round(avg_layers, 1)
 
         # Compute rates
         ratings = [record.outfit.rating for record in records if record.outfit.rating is not None]
         wears = [seen.wear for _, seen in observations if seen.wear]
         comforts = [wear.comfort_rating for wear in wears if wear.comfort_rating is not None]
         styles = [wear.style_rating for wear in wears if wear.style_rating is not None]
-        # A wear is the only verdict until dismissals are read (WAR-23), so any wear gives 1.0.
-        acceptance_rate = 1.0 if wears else None
+        verdicts = sum(seen.verdict is not None for _, seen in observations)
+        acceptance_rate = len(wears) / verdicts if verdicts else None
         avg_rating = sum(ratings) / len(ratings) if ratings else None
         avg_comfort = sum(comforts) / len(comforts) if comforts else None
         avg_style = sum(styles) / len(styles) if styles else None
@@ -808,12 +963,32 @@ class LearningService:
         """Generate human-readable insights about the user's style."""
         profile = await self._get_or_create_profile(user_id)
 
-        if not profile.last_computed_at or profile.feedback_count < self.MIN_FEEDBACK_FOR_LEARNING:
+        if not profile.last_computed_at:
+            return []
+
+        now = datetime.now(UTC)
+        showing = (
+            StyleInsight.user_id == user_id,
+            StyleInsight.is_acknowledged.is_(False),
+            (StyleInsight.expires_at.is_(None)) | (StyleInsight.expires_at > now),
+        )
+        # An acceptance insight that no longer holds goes even when nothing replaces it.
+        await self.db.execute(
+            update(StyleInsight)
+            .where(*showing, StyleInsight.category == "overall")
+            .values(expires_at=now)
+        )
+        if profile.feedback_count < self.MIN_FEEDBACK_FOR_LEARNING:
+            await self.db.commit()
             return []
 
         insights = []
-        now = datetime.now(UTC)
         expiry = now + timedelta(days=30)
+        verdicts = sum(
+            seen.verdict is not None
+            for record in await self._load_records(user_id)
+            for seen in record.observations
+        )
 
         # Color insights
         if profile.color_scores:
@@ -847,7 +1022,7 @@ class LearningService:
                         category="color",
                         insight_type="negative",
                         title=f"Not a fan of {avoided[0]}",
-                        description=f"You tend to reject outfits with {avoided[0]}. We'll suggest alternatives.",
+                        description=f"You tend to pass on outfits with {avoided[0]}. We'll suggest alternatives.",
                         confidence=Decimal("0.7"),
                         supporting_data={"colors": avoided},
                         expires_at=expiry,
@@ -855,7 +1030,10 @@ class LearningService:
                 )
 
         # Acceptance rate insights
-        if profile.overall_acceptance_rate is not None:
+        if (
+            profile.overall_acceptance_rate is not None
+            and verdicts >= _MIN_VERDICTS_FOR_ACCEPTANCE_INSIGHT
+        ):
             rate = float(profile.overall_acceptance_rate)
             if rate > 0.8:
                 insights.append(
@@ -864,7 +1042,7 @@ class LearningService:
                         category="overall",
                         insight_type="positive",
                         title="Great match!",
-                        description=f"You accept {rate * 100:.0f}% of our suggestions. We're learning your style well!",
+                        description=f"When you answer an outfit, you wear it {rate * 100:.0f}% of the time. We're learning your style well!",
                         confidence=Decimal("0.9"),
                         supporting_data={"acceptance_rate": rate},
                         expires_at=expiry,
@@ -877,7 +1055,7 @@ class LearningService:
                         category="overall",
                         insight_type="suggestion",
                         title="Help us learn your style",
-                        description="You've rejected many suggestions. Consider updating your preferences to help us improve.",
+                        description="You pass on many outfits. Consider updating your preferences to help us improve.",
                         confidence=Decimal("0.8"),
                         supporting_data={"acceptance_rate": rate},
                         expires_at=expiry,
@@ -907,15 +1085,7 @@ class LearningService:
 
         # A new set replaces the one still showing, so regenerating never stacks duplicates.
         if insights:
-            await self.db.execute(
-                update(StyleInsight)
-                .where(
-                    StyleInsight.user_id == user_id,
-                    StyleInsight.is_acknowledged.is_(False),
-                    (StyleInsight.expires_at.is_(None)) | (StyleInsight.expires_at > now),
-                )
-                .values(expires_at=now)
-            )
+            await self.db.execute(update(StyleInsight).where(*showing).values(expires_at=now))
         for insight in insights:
             self.db.add(insight)
 

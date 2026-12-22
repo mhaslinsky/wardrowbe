@@ -4,7 +4,7 @@
     "title": "你的最佳組合"
   },
   "colorPreferences": {
-    "description": "你穿過和評分過的穿搭中的顏色",
+    "description": "你穿過、評分過和略過的穿搭中的顏色",
     "noData": "回饋不足以判斷顏色偏好。",
     "title": "已學習的顏色偏好"
   },
@@ -15,13 +15,13 @@
   "insightCategoryOverall": "整體",
   "insightCategoryStyle": "風格",
   "insightCategoryWeather": "天氣",
-  "insightColorAvoidedDescription": "你常拒絕含有{color}的穿搭，我們會改推薦其他選擇。",
+  "insightColorAvoidedDescription": "你常略過含有{color}的穿搭，我們會改推薦其他選擇。",
   "insightColorAvoidedTitle": "不太喜歡{color}",
   "insightColorLovedDescription": "從你的回饋看得出你特別偏愛{color}的單品，我們會在推薦中優先考慮。",
   "insightColorLovedTitle": "你超愛{color}！",
-  "insightGreatMatchDescription": "你採用了 {percent} 的建議，我們已經很了解你的風格了！",
+  "insightGreatMatchDescription": "在你回應過的穿搭中，你穿了 {percent}，我們已經很了解你的風格了！",
   "insightGreatMatchTitle": "超有默契！",
-  "insightHelpUsLearnDescription": "你拒絕了不少建議，可以考慮更新偏好設定，幫助我們做得更好。",
+  "insightHelpUsLearnDescription": "你略過了不少穿搭，可以考慮更新偏好設定，幫助我們做得更好。",
   "insightHelpUsLearnTitle": "幫助我們了解你的風格",
   "insightStyleLeaningDescription": "根據你的回饋，你偏愛{styles}風格。",
   "insightStyleLeaningTitle": "你的風格：{style}",
@@ -36,7 +36,7 @@
     "alreadyGaveFeedback": "已經給過回饋了？點擊「立即計算」來處理。",
     "computeNow": "立即計算",
     "computing": "計算中...",
-    "description": "先從穿上穿搭並給予評分開始。",
+    "description": "先從穿上、評分或略過穿搭開始。",
     "getOutfitSuggestions": "取得穿搭建議",
     "title": "尚無學習資料"
   },
@@ -58,7 +58,7 @@
     "rateOutfitStyles": "評價穿搭風格",
     "styleRating": "風格評分",
     "styleSatisfaction": "風格滿意度",
-    "suggestionsAccepted": "建議已被接受"
+    "suggestionsAccepted": "已回應的穿搭被穿著"
   },
   "styleInsights": {
     "description": "我們對你偏好的了解",

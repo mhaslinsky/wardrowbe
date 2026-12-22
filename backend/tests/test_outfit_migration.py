@@ -6,11 +6,12 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import func, select, text, update
+from sqlalchemy import func, select, text
 
+from app.config import get_settings
 from app.models.item import ClothingItem
 from app.models.outfit import Outfit, OutfitSource
-from app.models.outfit_record import InspirationImport, OutfitIdMap
+from app.models.outfit_record import InspirationImport, OutfitIdMap, OutfitSuggestion
 from app.models.preference import UserPreference
 from app.services.outfit_migration import STEPS, run_migration
 from app.services.suggestion_service import SuggestionService
@@ -362,7 +363,72 @@ async def test_a_payload_that_is_not_an_object_gets_no_import_row(
     assert [entry["outfit_id"] for entry in report["conflicts"]["malformed_payload"]] == [
         str(look.id)
     ]
+    assert report["conflicts"]["missing_file"] == []
+    assert await _column(db_session, Outfit.image_path) == {look.id: None}
     assert await db_session.scalar(select(func.count()).select_from(InspirationImport)) == 0
+
+
+async def test_an_outfit_with_an_import_under_its_own_id_is_left_alone(
+    async_engine, db_session, storage
+):
+    user = await seed_user(db_session)
+    look = await seed_outfit(db_session, user, **_inspiration())
+    db_session.add(
+        InspirationImport(
+            id=look.id,
+            user_id=user.id,
+            outfit_id=look.id,
+            payload={"original": True},
+            image_path="original.jpg",
+        )
+    )
+    await db_session.commit()
+
+    report = await _migrate(async_engine, storage_root=storage)
+
+    rows = await db_session.execute(
+        select(InspirationImport.id, InspirationImport.image_path, InspirationImport.payload)
+    )
+    assert [tuple(row) for row in rows] == [(look.id, "original.jpg", {"original": True})]
+    assert report["counts"]["imports_created"] == 0
+    assert report["conflicts"]["missing_file"] == []
+    assert await _column(db_session, Outfit.image_path) == {look.id: None}
+
+
+async def test_a_deleted_legacy_look_stays_deleted_after_the_migration(
+    async_engine, db_session, client, test_user, auth_headers, monkeypatch, storage
+):
+    monkeypatch.setattr(get_settings(), "storage_path", str(storage))
+    look = await seed_outfit(
+        db_session,
+        test_user,
+        saved_at=CREATED,
+        ai_raw_response={"inspiration": PAYLOAD, "_ai_call_id": None},
+        source=OutfitSource.external,
+    )
+    suggestion = OutfitSuggestion(
+        user_id=test_user.id,
+        outfit_id=look.id,
+        suggested_for=CREATED.date(),
+        origin="inspiration",
+    )
+    db_session.add(suggestion)
+    photo = write_file(storage, f"inspiration/{test_user.id}/{look.id}.jpg")
+    await db_session.commit()
+    await _migrate(async_engine)
+
+    deleted = await client.delete(f"/api/v1/inspiration/{look.id}", headers=auth_headers)
+    listed = await client.get("/api/v1/inspiration", headers=auth_headers)
+    again = await client.delete(f"/api/v1/inspiration/{look.id}", headers=auth_headers)
+
+    assert deleted.status_code == 204, deleted.text
+    assert listed.json() == []
+    assert again.status_code == 404, again.text
+    assert not photo.exists()
+    kept = await db_session.get(Outfit, look.id, populate_existing=True)
+    assert kept.saved_at == CREATED
+    assert kept.ai_raw_response == {"_ai_call_id": None}
+    assert await db_session.get(OutfitSuggestion, suggestion.id) is not None
 
 
 async def test_updated_at_does_not_move(async_engine, db_session, storage):
@@ -381,7 +447,10 @@ async def test_updated_at_does_not_move(async_engine, db_session, storage):
         first.id: backdated,
         second.id: backdated,
     }
-    await db_session.execute(update(Outfit).where(Outfit.id == first.id).values(notes="edited"))
+    # Plain SQL, so only the database trigger can move it.
+    await db_session.execute(
+        text("UPDATE outfits SET notes = 'edited' WHERE id = :id"), {"id": first.id}
+    )
     assert (await _column(db_session, Outfit.updated_at))[first.id] > backdated
 
 

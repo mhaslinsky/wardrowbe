@@ -92,7 +92,7 @@ Dismissing a suggestion with "Not today" SHALL set only that suggestion's status
 
 ### Requirement: Wearing another outfit skips the day's other suggestions
 
-When a wear is logged for a day, that day's other suggested or viewed suggestions SHALL become skipped. If that wear is undone, the day's skipped suggestions SHALL return to suggested.
+When a wear is logged for a day, that day's other suggested or viewed suggestions SHALL become skipped. If that wear is undone, the day's skipped suggestions SHALL return to suggested, except one whose pairing was deleted, which SHALL become expired.
 
 #### Scenario: Wearing the second option
 
@@ -150,7 +150,7 @@ When the user swaps a counting piece on a suggestion before wearing it, the syst
 
 ### Requirement: Learning reads each outfit's rating once
 
-The learner SHALL take each outfit's rating once, count each wear with the existing weights so that a low rating balances an unliked wear, treat not today and skipped suggestions as weak negatives with their weather and occasion, and treat a never-suggest mark as a rejection.
+The learner SHALL take each outfit's rating once, count each wear with the existing weights so that a low rating balances an unliked wear, treat not today suggestions as weak negatives with their weather and occasion, take no signal from skipped, swapped or expired suggestions, and treat a never-suggest mark as a rejection.
 
 #### Scenario: A rating is not counted per wear
 

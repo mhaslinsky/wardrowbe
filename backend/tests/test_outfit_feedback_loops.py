@@ -15,12 +15,14 @@ from app.models.outfit import (
     TimeOfDay,
     UserFeedback,
 )
+from app.models.outfit_record import OutfitSuggestion
 from app.services.learning_service import LearningService
 from app.services.recommendation_service import (
     REJECTED_PAIR_PROMPT_LIMIT,
     RecommendationService,
     has_dressiness_clash,
 )
+from app.utils.timezone import get_user_today
 from app.workers.notifications import update_learning_profiles
 from tests.recommendation_helpers import generation_fakes, weather
 
@@ -166,6 +168,21 @@ async def _two_item_outfit(db_session, user_id, status=OutfitStatus.pending):
     return outfit
 
 
+async def _open_suggestion(db_session, user, outfit_id) -> OutfitSuggestion:
+    links = await db_session.scalars(select(OutfitItem).where(OutfitItem.outfit_id == outfit_id))
+    return OutfitSuggestion(
+        user_id=user.id,
+        outfit_id=outfit_id,
+        suggested_for=get_user_today(user),
+        origin="on_demand",
+        status="suggested",
+        proposed_items=[
+            {"item_id": str(link.item_id), "layer_type": None, "position": link.position}
+            for link in links
+        ],
+    )
+
+
 async def _pairs(db_session, user_id) -> list[ItemPairScore]:
     db_session.expire_all()
     return list(
@@ -182,30 +199,21 @@ async def _feedback(db_session, outfit_id) -> UserFeedback | None:
 
 class TestThumbsButtonsReachPairScores:
     @pytest.mark.asyncio
-    @pytest.mark.parametrize(
-        ("action", "counts"),
-        [
-            pytest.param(
-                "reject",
-                (0, 1),
-                marks=pytest.mark.xfail(
-                    strict=True, reason="WAR-23 restores rejections from suggestion records"
-                ),
-                id="reject",
-            )
-        ],
-    )
     async def test_a_status_only_answer_is_counted(
-        self, client, db_session, test_user, auth_headers, action, counts
+        self, client, db_session, test_user, auth_headers
     ):
         outfit = await _two_item_outfit(db_session, test_user.id)
+        outfit_id = outfit.id
+        (await db_session.get(Outfit, outfit_id)).scheduled_for = get_user_today(test_user)
+        db_session.add(await _open_suggestion(db_session, test_user, outfit_id))
+        await db_session.commit()
 
-        response = await client.post(f"/api/v1/outfits/{outfit.id}/{action}", headers=auth_headers)
+        response = await client.post(f"/api/v1/outfits/{outfit_id}/reject", headers=auth_headers)
 
         assert response.status_code == 200, response.text
         [pair] = await _pairs(db_session, test_user.id)
-        assert (pair.times_accepted, pair.times_rejected) == counts
-        assert await _feedback(db_session, outfit.id) is None
+        assert (pair.times_paired, pair.times_accepted, pair.times_rejected) == (1, 0, 0)
+        assert await _feedback(db_session, outfit_id) is None
 
     @pytest.mark.asyncio
     async def test_an_accept_with_no_wear_adds_no_pair(
@@ -344,11 +352,17 @@ class TestThumbsButtonsReachPairScores:
         assert (await db_session.get(Outfit, outfit.id)).responded_at == long_ago
 
     @pytest.mark.asyncio
-    @pytest.mark.xfail(strict=True, reason="WAR-23 restores rejections from suggestion records")
     async def test_a_recompute_counts_rejections_made_before_this_change(
         self, db_session, test_user
     ):
-        await _two_item_outfit(db_session, test_user.id, status=OutfitStatus.rejected)
+        outfit = await _two_item_outfit(db_session, test_user.id, status=OutfitStatus.rejected)
+        outfit_id = outfit.id
+        suggestion = await _open_suggestion(db_session, test_user, outfit_id)
+        suggestion.status = "not_today"
+        suggestion.responded_at = datetime.now(UTC)
+        db_session.add(suggestion)
+        (await db_session.get(Outfit, outfit_id)).never_at = datetime.now(UTC)
+        await db_session.commit()
 
         await LearningService(db_session).recompute_learning_profile(test_user.id)
 
@@ -496,7 +510,8 @@ class TestInsightsAfterAnswers:
             occasion="casual",
             status=OutfitStatus.accepted,
             source=OutfitSource.on_demand,
-            responded_at=now - timedelta(minutes=5),
+            rating=5,
+            rated_at=now - timedelta(minutes=5),
         )
         db_session.add_all([item, outfit])
         await db_session.flush()

@@ -93,6 +93,6 @@ it('undoes wear and refreshes item, calendar and learning caches', async () => {
 it('serializes owned-only template selection without a laundry filter', async () => {
   vi.mocked(api.get).mockResolvedValue({ outfits: [], total: 0, page: 1, page_size: 24, has_more: false })
   const wrapper = ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
-  renderHook(() => useInfiniteOutfits({ source: 'manual', is_lookbook: true, owned_only: true }), { wrapper })
-  await waitFor(() => expect(api.get).toHaveBeenCalledWith('/outfits', { params: { page: '1', page_size: '20', source: 'manual', is_lookbook: 'true', owned_only: 'true' } }))
+  renderHook(() => useInfiniteOutfits({ is_lookbook: true, owned_only: true }), { wrapper })
+  await waitFor(() => expect(api.get).toHaveBeenCalledWith('/outfits', { params: { page: '1', page_size: '20', is_lookbook: 'true', owned_only: 'true' } }))
 })

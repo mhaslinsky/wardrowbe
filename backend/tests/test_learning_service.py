@@ -381,7 +381,7 @@ class TestAcceptanceRateOfZero:
         ("accepted", "learning_rate", "analytics_rate"),
         [
             pytest.param(True, 1.0, 100.0, id="all-accepted"),
-            pytest.param(False, None, 0.0, id="all-dismissed"),
+            pytest.param(False, 0.0, 0.0, id="all-dismissed"),
         ],
     )
     async def test_is_reported_as_zero_not_missing(
