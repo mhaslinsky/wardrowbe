@@ -537,12 +537,14 @@ async def test_real_generator_requests_missing_count(
         listed = await client.get("/api/v1/suggestions", params=params, headers=auth_headers)
         initial_ids = [row["id"] for row in listed.json()]
         assert len(initial_ids) == 3
-        for index, suggestion_id in enumerate(initial_ids):
-            action = "not-today" if index == 0 else "never"
+        # The options differ only in socks, so they are one outfit and Never closes the rest.
+        for suggestion_id, action, code in zip(
+            initial_ids, ("not-today", "never", "never"), (200, 200, 409), strict=True
+        ):
             dismissed = await client.post(
                 f"/api/v1/suggestions/{suggestion_id}/{action}", headers=auth_headers
             )
-            assert dismissed.status_code == 200
+            assert dismissed.status_code == code
         assert (
             await client.get("/api/v1/suggestions", params=params, headers=auth_headers)
         ).json() == []

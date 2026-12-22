@@ -278,29 +278,33 @@ class InspirationService:
             ]
             await WearService(self.db).begin(user)
             now = datetime.now(UTC)
-            suggestion = await SuggestionService(self.db).record(
-                user,
-                proposed,
-                origin="inspiration",
-                suggested_for=today,
-                weather=weather.to_dict(),
-                occasion="casual",
-                reasoning=None,
-                ai_raw_response=ai_response,
-                adopt_outfit=Outfit(
-                    id=import_id,
-                    user_id=user.id,
+            suggestions = SuggestionService(self.db)
+            # A look that is an outfit marked Never links to it and offers nothing.
+            outfit = await suggestions.never_outfit(user.id, item_ids)
+            if outfit is None:
+                suggestion = await suggestions.record(
+                    user,
+                    proposed,
+                    origin="inspiration",
+                    suggested_for=today,
+                    weather=weather.to_dict(),
                     occasion="casual",
-                    name="Inspiration",
-                    source=OutfitSource.external,
-                    status=OutfitStatus.pending,
-                    saved_at=now,
-                    image_path=stored_path,
-                    source_payload={"inspiration": payload, "created_by": "inspiration"},
-                    items=links,
-                ),
-            )
-            outfit = await self.db.get(Outfit, suggestion.outfit_id)
+                    reasoning=None,
+                    ai_raw_response=ai_response,
+                    adopt_outfit=Outfit(
+                        id=import_id,
+                        user_id=user.id,
+                        occasion="casual",
+                        name="Inspiration",
+                        source=OutfitSource.external,
+                        status=OutfitStatus.pending,
+                        saved_at=now,
+                        image_path=stored_path,
+                        source_payload={"inspiration": payload, "created_by": "inspiration"},
+                        items=links,
+                    ),
+                )
+                outfit = await self.db.get(Outfit, suggestion.outfit_id)
             if outfit.saved_at is None:
                 outfit.saved_at = now
             if outfit.image_path is None:

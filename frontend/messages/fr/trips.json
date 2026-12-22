@@ -11,6 +11,7 @@
   "loading": "Chargement…",
   "loadFailed": "Impossible de charger les voyages",
   "empty": "Aucun voyage",
+  "noOutfit": "Aucune tenue",
   "packing": "Liste de bagages",
   "forecast": "Prévisions",
   "climate": "Moyenne climatique (1991–2020)",

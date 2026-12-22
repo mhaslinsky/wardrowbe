@@ -38,8 +38,8 @@ from app.services.outfit_migration.notes import joined_lines
 from app.services.outfit_migration.wears import chosen_links, joined_text, newest_valid_rating
 from app.services.outfit_rating_service import never_after_combining
 from app.services.outfit_repoint import delete_merged_outfits, repoint_outfits
-from app.services.suggestion_service import referenced_paths
-from app.utils.timezone import resolve_timezone
+from app.services.suggestion_service import SuggestionService, referenced_paths
+from app.utils.timezone import get_user_today, resolve_timezone
 
 MergeReason = Literal["item_deleted", "types_changed"]
 
@@ -170,6 +170,11 @@ async def merge_outfits(
         )
     await session.flush()
     report_rows = await _removed_rows(session, user_id, groups, before)
+    # Here, so every caller withdraws: either side's options now sit on a Never survivor.
+    today = get_user_today(await session.get(User, user_id))
+    for survivor_id, combined in values.items():
+        if combined["never_at"] is not None:
+            await SuggestionService(session).withdraw(user_id, survivor_id, today)
 
     named = await referenced_paths(session, user_id)
     for payload in await session.scalars(

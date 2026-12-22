@@ -224,8 +224,9 @@ async def process_scheduled_notification(ctx: dict, schedule_id: str):
 
         outfit_id = str(outfit.id)
         suggestion_id = str(outfit.suggestion_id)
+        withdrawn = False
         if schedule.notify:
-            await dispatcher.send_suggestion_notification(
+            withdrawn = not await dispatcher.send_suggestion_notification(
                 user_id=str(user.id), suggestion_id=suggestion_id
             )
 
@@ -237,7 +238,7 @@ async def process_scheduled_notification(ctx: dict, schedule_id: str):
             f"for_tomorrow={is_for_tomorrow})"
         )
         return {
-            "status": "sent" if schedule.notify else "generated",
+            "status": "skipped" if withdrawn else "sent" if schedule.notify else "generated",
             "outfit_id": outfit_id,
             "suggestion_id": suggestion_id,
         }
