@@ -19,8 +19,8 @@ interface UsageEntry {
   id: string;
   key?: string;
   title: string;
-  scheduledFor: string | null;
-  savedAt?: string | null;
+  date: string | null | undefined;
+  saved: boolean;
   items: OutfitItem[];
 }
 
@@ -71,9 +71,7 @@ function UsageList({ label, entries, hasMore, loadingMore, onLoadMore }: UsageLi
               </span>
               <span className="min-w-0 flex-1 truncate font-medium">{entry.title}</span>
               <span className="whitespace-nowrap text-muted-foreground">
-                {entry.scheduledFor
-                  ? formatDate(entry.scheduledFor, locale)
-                  : entry.savedAt && t('lookbook')}
+                {entry.date ? formatDate(entry.date, locale) : entry.saved ? t('lookbook') : null}
               </span>
               <span className="sr-only">
                 {entry.items.map((item) => item.name || typeLabel(item.type)).join(', ')}
@@ -117,8 +115,8 @@ export function ItemUsage({ itemId }: { itemId: string }) {
     .map((outfit: Outfit) => ({
       id: outfit.id,
       title: getTitle(outfit),
-      scheduledFor: outfit.scheduled_for,
-      savedAt: outfit.saved_at,
+      date: outfit.feedback?.worn_at ?? outfit.scheduled_for,
+      saved: !!outfit.saved_at,
       items: outfit.items,
     }));
   const pairingEntries: UsageEntry[] = pairingPages
@@ -127,8 +125,9 @@ export function ItemUsage({ itemId }: { itemId: string }) {
       // Two pairings can match one outfit, so the row is keyed by the pairing.
       key: pairing.id,
       id: pairing.outfit_id,
-      title: getTitle({ ...pairing, name: null, replaces_outfit_id: null }),
-      scheduledFor: pairing.scheduled_for,
+      title: getTitle({ ...pairing, name: null }),
+      date: pairing.feedback?.worn_at ?? pairing.scheduled_for,
+      saved: false,
       items: pairing.items,
     }));
 

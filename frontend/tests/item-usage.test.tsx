@@ -129,10 +129,12 @@ describe('ItemUsage', () => {
           'outfits',
           [
             outfit('o1', 'Office look', '2026-12-01'),
-            { ...outfit('o2', 'Weekend', null), saved_at: '2026-12-01T00:00:00Z' },
+            { ...outfit('o2', 'Weekend', null), saved_at: '2026-10-01' },
+            // As after the cutover: no planned date, worn, never saved.
+            { ...outfit('o3', 'Errands', null), feedback: { worn_at: '2026-09-14' } },
           ],
           1,
-          2,
+          3,
         ),
       pairings: () => page('pairings', [pairing('p1', null, '2026-12-02')], 1, 1),
     })
@@ -140,7 +142,7 @@ describe('ItemUsage', () => {
     renderUsage()
 
     const outfits = await screen.findByRole('list', {
-      name: 'Outfits (2)',
+      name: 'Outfits (3)',
     })
     expect(within(outfits).getByRole('link', { name: /Office look/ })).toHaveAttribute(
       'href',
@@ -151,12 +153,15 @@ describe('ItemUsage', () => {
       '/dashboard/outfits/o2',
     )
     expect(within(outfits).getByText(usage.lookbook)).toBeInTheDocument()
+    const errands = within(outfits).getByRole('link', { name: /Errands/ })
+    expect(errands).toHaveTextContent(/Sep 14, 2026|9\/14\/2026/)
+    expect(errands).not.toHaveTextContent(usage.lookbook)
     const pairings = screen.getByRole('list', {
       name: 'Pairings (1)',
     })
     expect(within(pairings).getAllByRole('link')).toHaveLength(1)
     expect(within(pairings).getByRole('link')).toHaveAttribute('href', '/dashboard/outfits/matched-p1')
-    expect(screen.getByText('Outfits (2)')).toBeInTheDocument()
+    expect(screen.getByText('Outfits (3)')).toBeInTheDocument()
     expect(screen.getByText('Pairings (1)')).toBeInTheDocument()
   })
 

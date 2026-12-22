@@ -161,7 +161,7 @@ it('refreshes trips, calendar and outfit caches after both writes', async () => 
   await waitFor(() => expect(result.current.trips.isSuccess).toBe(true));
   await act(async () => { await result.current.plan.mutateAsync(trip); });
   await act(async () => { await result.current.remove.mutateAsync(trip.id); });
-  for (const prefix of ['trips', 'calendarOutfits', 'outfits', 'pendingOutfits']) {
+  for (const prefix of ['trips', 'outfits', 'pendingOutfits']) {
     expect(invalidate.mock.calls.filter(([filter]) => filter?.queryKey?.[0] === prefix)).toHaveLength(2);
   }
 });

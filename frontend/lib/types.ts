@@ -399,6 +399,7 @@ export interface Outfit extends OutfitPhotoFields {
   family_rating_average: number | null;
   family_rating_count: number | null;
   is_starter_suggestion: boolean;
+  is_replacement?: boolean;
   created_at: string;
 }
 

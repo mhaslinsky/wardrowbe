@@ -14,11 +14,13 @@ import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { OutfitCard } from '@/components/outfits/outfit-card';
 import { OutfitCalendar } from '@/components/outfit-calendar';
+import { isPairingSuggestion } from '@/lib/outfits/calendar-indicators';
+import { isWornSuggestion, useSuggestionCards, useSuggestionsBetween, useWearsBetween } from '@/lib/hooks/use-wears';
+import { cardOutfit } from '@/lib/hooks/use-day-outfits';
 import { BulkActionToolbar, BulkSelection } from '@/components/bulk-action-toolbar';
 import {
   fetchOutfitRecordPage,
   useBulkDeleteOutfits,
-  useCalendarOutfits,
   useInfiniteOutfitRecords,
   type Outfit,
   type OutfitRecordFilters,
@@ -48,25 +50,6 @@ function parseMonthParam(val: string | null): MonthRef | null {
 function shiftMonth(ref: MonthRef, delta: number): MonthRef {
   const d = new Date(ref.year, ref.month - 1 + delta, 1);
   return { year: d.getFullYear(), month: d.getMonth() + 1 };
-}
-
-function outfitDateSet(outfits: Outfit[]): Set<string> {
-  const set = new Set<string>();
-  for (const o of outfits) {
-    if (o.scheduled_for) set.add(o.scheduled_for);
-  }
-  return set;
-}
-
-function outfitsByDate(outfits: Outfit[]): Map<string, Outfit[]> {
-  const map = new Map<string, Outfit[]>();
-  for (const o of outfits) {
-    if (!o.scheduled_for) continue;
-    const arr = map.get(o.scheduled_for) ?? [];
-    arr.push(o);
-    map.set(o.scheduled_for, arr);
-  }
-  return map;
 }
 
 type FilterChip =
@@ -214,12 +197,13 @@ function OutfitsPageContent() {
     }
   }, [canSelect]);
 
-  const calendarQuery = useCalendarOutfits(
-    monthRef.year,
-    monthRef.month,
-    filters.worn ? { worn: true } : {},
-    view === 'calendar',
-  );
+  const monthFrom = formatDateKey(new Date(monthRef.year, monthRef.month - 1, 1));
+  const monthTo = formatDateKey(new Date(monthRef.year, monthRef.month, 0));
+  // The grid also shows days of the months beside this one, whose wears are asked for by day.
+  const outsideMonth = !!selectedDate && (selectedDate < monthFrom || selectedDate > monthTo);
+  const outsideQuery = useWearsBetween(selectedDate ?? monthFrom, selectedDate ?? monthFrom, view === 'calendar' && outsideMonth);
+  const wearsQuery = useWearsBetween(monthFrom, monthTo, view === 'calendar');
+  const suggestionsQuery = useSuggestionsBetween(monthFrom, monthTo, view === 'calendar' && !filters.worn);
 
   const updateQuery = useCallback(
     (next: {
@@ -303,12 +287,25 @@ function OutfitsPageContent() {
     updateQuery({ month: nextRef });
   };
 
-  const calendarOutfits: Outfit[] = calendarQuery.data?.outfits ?? [];
-  const dateSet = useMemo(() => outfitDateSet(calendarOutfits), [calendarOutfits]);
-  const dateMap = useMemo(() => outfitsByDate(calendarOutfits), [calendarOutfits]);
-  const selectedDayOutfits: Outfit[] = selectedDate
-    ? dateMap.get(selectedDate) ?? []
+  const wears = useMemo(() => wearsQuery.data ?? [], [wearsQuery.data]);
+  const wornDates = useMemo(() => wears.map((wear) => wear.local_date), [wears]);
+  const suggestions = useMemo(
+    () => (filters.worn ? [] : suggestionsQuery.data ?? []),
+    [filters.worn, suggestionsQuery.data],
+  );
+  const dayWears = outsideMonth
+    ? outsideQuery.data ?? []
+    : selectedDate ? wears.filter((wear) => wear.local_date === selectedDate) : wears;
+  // A suggested day also lists what was suggested for it and not worn.
+  const chosenDay = useSuggestionCards(selectedDate ?? '', !!selectedDate && !filters.worn);
+  const daySuggestions = selectedDate && !filters.worn
+    ? (chosenDay.data ?? []).filter((suggestion) => suggestion.suggested_for === selectedDate
+        && !isPairingSuggestion(suggestion) && !isWornSuggestion(suggestion, dayWears))
     : [];
+  const calendarCards = [
+    ...dayWears.map((wear) => ({ key: wear.wear_id, outfit: wear.outfit })),
+    ...daySuggestions.map((row) => ({ key: row.id, outfit: cardOutfit(row) })),
+  ];
 
   const outfits = useMemo(
     () => listQuery.data?.pages.flatMap((page) => page.outfits) ?? [],
@@ -317,8 +314,12 @@ function OutfitsPageContent() {
   const total = listQuery.data?.pages[0]?.total ?? 0;
   const listLoading = listQuery.isLoading;
   const listError = listQuery.isError;
-  const calendarLoading = calendarQuery.isLoading;
-  const calendarError = calendarQuery.isError;
+  const calendarLoading = wearsQuery.isLoading || (outsideMonth && outsideQuery.isLoading);
+  const wornFailed = wearsQuery.isError || (outsideMonth && outsideQuery.isError);
+  // A request this view no longer makes keeps its old error.
+  const suggestedFailed = !filters.worn && (suggestionsQuery.isError || (!!selectedDate && chosenDay.isError));
+  const suggestedLoading = !filters.worn && (suggestionsQuery.isLoading || chosenDay.isLoading);
+  const complete = !wornFailed && !suggestedFailed && !suggestedLoading;
 
   const handleToggleSelectMode = () => {
     if (!canSelect) return;
@@ -577,7 +578,8 @@ function OutfitsPageContent() {
         <div className="grid lg:grid-cols-[360px_1fr] gap-6">
           <Card className="h-fit">
             <CardContent className="p-4">
-              {calendarLoading ? (
+              {/* The grid shows the month, so a neighbouring day's request never blanks it. */}
+              {wearsQuery.isLoading ? (
                 <div className="space-y-4">
                   <div className="flex items-center justify-between mb-4">
                     <Skeleton className="h-8 w-8" />
@@ -594,7 +596,8 @@ function OutfitsPageContent() {
                 <OutfitCalendar
                   year={monthRef.year}
                   month={monthRef.month}
-                  outfits={calendarOutfits}
+                  suggestions={suggestions}
+                  wornDates={wornDates}
                   selectedDate={selectedDate ? parseDateString(selectedDate) : null}
                   onSelectDate={(d: Date) => setSelectedDate(formatDateKey(d))}
                   onMonthChange={handleMonthChange}
@@ -604,15 +607,15 @@ function OutfitsPageContent() {
           </Card>
 
           <div className="space-y-4">
-            {calendarError ? (
-              <div className="text-center py-8 text-destructive">{t('loadError')}</div>
-            ) : calendarLoading ? (
+            {wornFailed && <p role="alert" className="text-sm text-destructive">{t('calendar.wornError')}</p>}
+            {suggestedFailed && <p role="alert" className="text-sm text-destructive">{t('calendar.suggestedError')}</p>}
+            {calendarLoading ? (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {Array.from({ length: 4 }).map((_, i) => (
                   <Skeleton key={i} className="aspect-[5/4] rounded-lg" />
                 ))}
               </div>
-            ) : selectedDate && selectedDayOutfits.length === 0 ? (
+            ) : selectedDate && calendarCards.length === 0 && complete ? (
               <div className="flex flex-col items-center justify-center py-8 px-4 text-center">
                 <CalendarDays className="h-8 w-8 text-muted-foreground mb-2" />
                 <p className="text-sm text-muted-foreground">
@@ -621,24 +624,27 @@ function OutfitsPageContent() {
               </div>
             ) : (
               <>
+                {suggestedLoading && <Skeleton className="h-6 w-32" />}
                 {selectedDate && (
                   <div className="border-b pb-3">
                     <h2 className="text-lg font-semibold">
                       {formatShortDate(selectedDate, locale)}
                     </h2>
-                    <p className="text-sm text-muted-foreground">
-                      {t('calendar.outfitCount', { count: selectedDayOutfits.length })}
-                    </p>
+                    {complete && (
+                      <p className="text-sm text-muted-foreground">
+                        {t('calendar.outfitCount', { count: calendarCards.length })}
+                      </p>
+                    )}
                   </div>
                 )}
-                {!selectedDate && (
+                {!selectedDate && !wornFailed && (
                   <p className="text-sm text-muted-foreground">
-                    {t('calendar.monthlyCount', { count: calendarOutfits.length })}
+                    {t('calendar.monthlyCount', { count: calendarCards.length })}
                   </p>
                 )}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {(selectedDate ? selectedDayOutfits : calendarOutfits).map((outfit) => (
-                    <OutfitCard key={outfit.id} outfit={outfit} showRating />
+                  {calendarCards.map(({ key, outfit }) => (
+                    <OutfitCard key={key} outfit={outfit} showRating />
                   ))}
                 </div>
               </>

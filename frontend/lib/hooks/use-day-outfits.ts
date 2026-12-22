@@ -3,9 +3,9 @@ import { useUserProfile, useUserToday } from '@/lib/hooks/use-user';
 import type { SuggestRequest } from '@/lib/types';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/api';
-import { useInfiniteOutfits, type Outfit } from '@/lib/hooks/use-outfits';
+import type { Outfit } from '@/lib/hooks/use-outfits';
 import { useSetTokenIfAvailable } from '@/lib/hooks/use-session-token';
-import { invalidateEveryItemWearCache, invalidateOutfitCaches } from '@/lib/hooks/cache-invalidation';
+import { invalidateEveryItemWearCache, invalidateOutfitCaches, invalidateOutfitViews } from '@/lib/hooks/cache-invalidation';
 import { queryKeys } from '@/lib/hooks/query-keys';
 
 interface DaySuggestion {
@@ -19,17 +19,18 @@ interface DaySuggestion {
 }
 
 // What GET /suggestions adds with with_outfits.
-interface DaySuggestionCard extends DaySuggestion {
+export interface SuggestionCard extends DaySuggestion {
   outfit: Outfit;
   outfit_rating: number | null;
 }
 
-interface SuggestionWear {
-  outfit_id: string;
+/** The card of one suggestion: its own pieces and text, with the outfit's rating. */
+export function cardOutfit({ outfit, outfit_rating }: SuggestionCard): Outfit & { rating: number | null } {
+  return { ...outfit, feedback: null, rating: outfit_rating };
 }
 
-export function useDayOutfits(date: string) {
-  return useInfiniteOutfits({ date_from: date, date_to: date });
+interface SuggestionWear {
+  outfit_id: string;
 }
 
 export function useDaySuggestions(date: string, enabled: boolean) {
@@ -38,13 +39,9 @@ export function useDaySuggestions(date: string, enabled: boolean) {
     queryKey: queryKeys.daySuggestions.forDate(date),
     enabled,
     queryFn: async ({ signal }) => {
-      const suggestions = await api.get<DaySuggestionCard[]>('/suggestions', { params: { date, with_outfits: 'true' }, signal });
+      const suggestions = await api.get<SuggestionCard[]>('/suggestions', { params: { date, with_outfits: 'true' }, signal });
       return suggestions.filter(({ status }) => status === 'suggested' || status === 'viewed')
-        .map(({ id, origin, outfit, outfit_rating }) => ({
-          suggestionId: id,
-          origin,
-          outfit: { ...outfit, feedback: null, rating: outfit_rating },
-        }));
+        .map((row) => ({ suggestionId: row.id, origin: row.origin, outfit: cardOutfit(row) }));
     },
   });
 }
@@ -58,7 +55,7 @@ export function useDismissDaySuggestion() {
       return comment ? api.post<DaySuggestion>(path, { comment }) : api.post<DaySuggestion>(path);
     },
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.daySuggestions.all });
+      invalidateOutfitViews(queryClient);
       queryClient.invalidateQueries({ queryKey: queryKeys.learning.all });
     },
   });
@@ -95,12 +92,12 @@ export function useUndoDayWear() {
   useSetTokenIfAvailable();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ outfitId, date, washedItemIds }: { outfitId: string; date: string; washedItemIds?: string[] }) => {
+    mutationFn: async ({ wearId, washedItemIds }: { outfitId: string; wearId: string; washedItemIds?: string[] }) => {
       try {
-        return await api.post<Outfit & { learning_stale: boolean }>(`/outfits/${outfitId}/undo-wear`, {
-          date,
-          ...(washedItemIds !== undefined ? { washed_item_ids: washedItemIds } : {}),
-        });
+        return await api.post<Outfit & { learning_stale: boolean }>(
+          `/wears/${wearId}/undo`,
+          washedItemIds !== undefined ? { washed_item_ids: washedItemIds } : {},
+        );
       } catch (error) {
         const items = washedItems(error);
         if (items) return { washedItems: items };
