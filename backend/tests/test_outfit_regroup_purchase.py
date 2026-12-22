@@ -7,17 +7,23 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
+import pytest_asyncio
 from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.config import get_settings
 from app.models.considering import ItemPurchase
 from app.models.outfit import Outfit, OutfitItem
 from app.models.outfit_record import OutfitIdMap, OutfitSuggestion
-from app.models.preview import OutfitPreview
+from app.models.preview import OutfitPreview, preview_file_paths
+from app.services.considering_service import ConsideringService
 from app.utils.timezone import get_user_today
 from tests.outfit_migration_helpers import write_file
 from tests.test_outfit_merge_service import closet, suggestion, wear
 from tests.test_outfit_merge_service import keys_required as keys_required
+from tests.test_outfit_preview import _make_item, upload
+from tests.test_outfit_preview import provider as provider
+from tests.test_outfit_preview import provider_gate as provider_gate
 from tests.test_outfit_regroup_preview import ids, keyed
 from tests.test_outfit_regroup_references import until_one_waits
 
@@ -396,3 +402,125 @@ async def test_a_rated_preview_is_learned_from_once_bought_although_nothing_chan
         assert (await buy(client, auth_headers, boots_id)).status_code == 200
 
     assert {tuple(sorted(pair)) for pair in relearn.call_args.args[1]} == pairs
+
+
+async def drawable(db, user, *kinds):
+    """Items with real photo files, as a drawing needs."""
+    items = [await _make_item(db, user) for _ in kinds]
+    for item, kind in zip(items, kinds, strict=True):
+        item.type = kind
+    await db.flush()
+    return items
+
+
+@pytest_asyncio.fixture
+async def drawing(client, auth_headers, db_session, test_user, monkeypatch):
+    """The belt pair with photos, ready to be drawn."""
+    monkeypatch.setattr(get_settings(), "ai_image_model", "test-image-model")
+    monkeypatch.setattr(get_settings(), "ai_api_key", "fake")
+    await upload(client, auth_headers)
+    shirt, chinos, boots, belt = await drawable(
+        db_session, test_user, "shirt", "chinos", "boots", "belt"
+    )
+    await shelve(db_session, belt)
+    real = await keyed(db_session, test_user, [shirt, chinos, boots])
+    preview = await keyed(db_session, test_user, [shirt, chinos, boots, belt], day=1)
+    await db_session.commit()
+    return {"real": real, "preview": preview, "belt": belt.id}
+
+
+async def bought_while_drawing(client, auth_headers, engine, user, gate, outfit_id, belt_id):
+    """Press Preview on the outfit, buy the belt while the image call runs, then let it end."""
+    entered, release = gate
+    running = asyncio.create_task(
+        client.post(f"/api/v1/outfits/{outfit_id}/preview", headers=auth_headers)
+    )
+    async with asyncio.timeout(20):
+        await entered.wait()
+    sessions = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
+    async with sessions() as other:
+        await ConsideringService(other).buy(user, belt_id)
+        await other.commit()
+    release.set()
+    return await running
+
+
+async def drawings(db, user_id):
+    rows = await db.execute(
+        select(OutfitPreview.outfit_id, OutfitPreview.claim_id, OutfitPreview.paths).where(
+            OutfitPreview.user_id == user_id
+        )
+    )
+    return {row.outfit_id: row for row in rows}
+
+
+def files(paths):
+    return [Path(get_settings().storage_path) / path for path in preview_file_paths(paths)]
+
+
+@pytest.mark.parametrize("survivor_drawn", [False, True], ids=["new", "survivor-had-a-drawing"])
+async def test_a_drawing_still_running_lands_on_the_combined_outfit(
+    client,
+    auth_headers,
+    db_session,
+    async_engine,
+    test_user,
+    drawing,
+    provider_gate,
+    survivor_drawn,
+    caplog,
+):
+    real, preview, user_id = drawing["real"], drawing["preview"], test_user.id
+    if survivor_drawn:
+        await draw(db_session, test_user, real, 1)
+        await db_session.commit()
+
+    with caplog.at_level("INFO", logger="app.services.outfit_regroup_service"):
+        response = await bought_while_drawing(
+            client, auth_headers, async_engine, test_user, provider_gate, preview, drawing["belt"]
+        )
+
+    assert response.status_code == 200, response.text
+    found = await drawings(db_session, user_id)
+    assert preview not in found and found[real].claim_id is None
+    held = files(found[real].paths)
+    assert held and all(path.exists() for path in held)
+    assert (str(real) in caplog.text) is survivor_drawn
+
+
+async def test_a_drawing_that_fails_after_a_purchase_leaves_no_claim(
+    client, auth_headers, db_session, async_engine, test_user, drawing, provider, provider_gate
+):
+    real, preview, user_id = drawing["real"], drawing["preview"], test_user.id
+    entered, release = provider_gate
+    payload = provider.return_value
+
+    async def failing(*_args, **_kwargs):
+        entered.set()
+        await release.wait()
+        raise RuntimeError("no picture")
+
+    provider.side_effect = failing
+
+    response = await bought_while_drawing(
+        client, auth_headers, async_engine, test_user, provider_gate, preview, drawing["belt"]
+    )
+
+    assert response.status_code == 502, response.text
+    assert [row.claim_id for row in (await drawings(db_session, user_id)).values()] == [None]
+    provider.side_effect, provider.return_value = None, payload
+    again = await client.post(f"/api/v1/outfits/{real}/preview", headers=auth_headers)
+    assert again.status_code == 200, again.text
+
+
+async def test_a_drawing_of_the_outfit_without_the_piece_is_given_up(
+    client, auth_headers, db_session, async_engine, test_user, drawing, provider_gate
+):
+    real, user_id = drawing["real"], test_user.id
+
+    response = await bought_while_drawing(
+        client, auth_headers, async_engine, test_user, provider_gate, real, drawing["belt"]
+    )
+
+    assert (response.status_code, response.json()["detail"]) == (409, "Preview changed")
+    assert await drawings(db_session, user_id) == {}

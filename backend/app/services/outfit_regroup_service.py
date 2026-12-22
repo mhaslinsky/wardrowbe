@@ -289,10 +289,14 @@ async def _drop_drawings_without(
         for member in result.made_of
         if item_id not in plan.pieces[member]
     }
-    for preview in await db.scalars(
-        select(OutfitPreview).where(OutfitPreview.outfit_id.in_(lacking))
-    ):
+    dropped = list(
+        await db.scalars(select(OutfitPreview).where(OutfitPreview.outfit_id.in_(lacking)))
+    )
+    for preview in dropped:
         await db.delete(preview)
+    if dropped:
+        removed = [preview.outfit_id for preview in dropped]
+        logger.info("A purchase of user %s removed the drawings of outfits: %s", user_id, removed)
     await db.flush()
     await SuggestionService(db).keep_referenced_files(user_id)
 
