@@ -109,16 +109,20 @@ Rewrite PRs merge to `deploy/home`; CT107 is not redeployed from the first secti
   Found by the 3.21 review: set_rating leaves the earlier holder's rating (low priority; may be covered by 3.17).
 - [x] 3.45 Each wear records the occasion it was logged for, and the family feed reads it (#226, 9933734)
   Follow-up to 3.41: replaces the lineage walk before 3.32 removes legacy worn copies.
+- [ ] 3.46 The Pairings pages read pairing suggestions, and pairings stop writing their own outfit row
 - [ ] 3.47 The AI prompt's recent notes include notes on wears and outfits, each once
   Reads outfit_wears.note, suggestion dismiss comments and outfits.notes instead of user_feedback.comment, leaving out text an outside agent authored.
 - [ ] 3.48 Undo and feedback act on one wear, not on an old outfit copy (WAR-244)
 - [ ] 3.49 GET /wears lists each wear, and outfit replies say when an outfit was worn from its wears (WAR-245)
 - [ ] 3.50 Suggestions, Home Assistant, replacements and Used in read what was worn from wear records (WAR-246)
+- [ ] 3.51 Your day, the calendar and the outfit page show what was worn from wear records (WAR-247)
 - [ ] 3.52 One service merges outfits that end up with the same main pieces
   Item deletion (3.14) and regrouping (4.8) call it; it reuses the migration's combining rules and the re-point-then-delete routine.
 - [ ] 3.53 The wardrobe offers Archive when an item can't be deleted, and shows bulk results (WAR-249)
 - [ ] 3.54 Keeping updated_at during a re-point takes no table lock (WAR-253)
   A transaction-local setting that the trigger function honors replaces DISABLE TRIGGER, so item deletion can re-point in a normal request.
+- [ ] 3.55 Combining outfits keeps a Never mark set after the last wear (WAR-256)
+  Design Decision 10, never-merge rule. It is one function, so the item delete fold and the regroup plan share it.
 
 ## 4. Migration and cutover
 
@@ -196,7 +200,7 @@ The migration is one script run in one transaction; tasks 4.1 to 4.6 are its ste
     {"task": "3.11", "ticket": "WAR-27", "noPr": null, "dependsOn": ["3.10"], "complexity": "standard", "gate": "mutation"},
     {"task": "3.12", "ticket": "WAR-26", "noPr": null, "dependsOn": ["3.10"], "complexity": "standard", "gate": "mutation"},
     {"task": "3.13", "ticket": "WAR-25", "noPr": null, "dependsOn": ["3.10"], "complexity": "standard", "gate": "mutation"},
-    {"task": "3.14", "ticket": "WAR-24", "noPr": null, "dependsOn": ["3.52", "3.13", "3.54", "4.4", "4.6"], "complexity": "standard", "gate": "mutation"},
+    {"task": "3.14", "ticket": "WAR-24", "noPr": null, "dependsOn": ["3.52", "3.13", "3.54", "4.4", "4.6", "3.55"], "complexity": "standard", "gate": "mutation"},
     {"task": "3.15", "ticket": "WAR-42", "noPr": null, "dependsOn": ["3.11"], "complexity": "judgment", "gate": "mutation"},
     {"task": "3.16", "ticket": "WAR-23", "noPr": null, "dependsOn": ["3.9", "3.15"], "complexity": "standard", "gate": "mutation"},
     {"task": "3.17", "ticket": "WAR-41", "noPr": null, "dependsOn": ["3.12"], "complexity": "standard", "gate": "mutation"},
@@ -228,13 +232,16 @@ The migration is one script run in one transaction; tasks 4.1 to 4.6 are its ste
     {"task": "3.43", "ticket": "WAR-233", "noPr": null, "dependsOn": ["3.33"], "complexity": "standard", "gate": "mutation"},
     {"task": "3.44", "ticket": "WAR-234", "noPr": null, "dependsOn": ["3.11"], "complexity": "standard", "gate": "mutation"},
     {"task": "3.45", "ticket": "WAR-235", "noPr": null, "dependsOn": ["3.41"], "complexity": "judgment", "gate": "mutation"},
+    {"task": "3.46", "ticket": "WAR-237", "noPr": null, "dependsOn": ["3.17"], "complexity": "standard", "gate": "mutation"},
     {"task": "3.47", "ticket": "WAR-241", "noPr": null, "dependsOn": ["3.17", "3.24"], "complexity": "standard", "gate": "mutation"},
     {"task": "3.48", "ticket": "WAR-244", "noPr": null, "dependsOn": ["3.45"], "complexity": "judgment", "gate": "mutation"},
     {"task": "3.49", "ticket": "WAR-245", "noPr": null, "dependsOn": ["3.48"], "complexity": "judgment", "gate": "mutation"},
     {"task": "3.50", "ticket": "WAR-246", "noPr": null, "dependsOn": ["3.48"], "complexity": "judgment", "gate": "mutation"},
+    {"task": "3.51", "ticket": "WAR-247", "noPr": null, "dependsOn": ["3.48", "3.49"], "complexity": "judgment", "gate": "mutation"},
     {"task": "3.52", "ticket": "WAR-248", "noPr": null, "dependsOn": ["4.3", "4.4", "4.6"], "complexity": "judgment", "gate": "mutation"},
     {"task": "3.53", "ticket": "WAR-249", "noPr": null, "dependsOn": ["3.14"], "complexity": "standard", "gate": "mutation"},
     {"task": "3.54", "ticket": "WAR-253", "noPr": null, "dependsOn": [], "complexity": "judgment", "gate": "mutation"},
+    {"task": "3.55", "ticket": "WAR-256", "noPr": null, "dependsOn": ["3.52"], "complexity": "judgment", "gate": "mutation"},
     {"task": "4.1", "ticket": "WAR-37", "noPr": null, "dependsOn": ["3.13", "3.18"], "complexity": "judgment", "gate": "mutation"},
     {"task": "4.2a", "ticket": "WAR-13", "noPr": null, "dependsOn": ["4.1"], "complexity": "judgment", "gate": "mutation"},
     {"task": "4.2b", "ticket": "WAR-240", "noPr": null, "dependsOn": ["4.2a"], "complexity": "judgment", "gate": "mutation"},
@@ -245,9 +252,9 @@ The migration is one script run in one transaction; tasks 4.1 to 4.6 are its ste
     {"task": "4.5c", "ticket": "WAR-242", "noPr": null, "dependsOn": ["4.5b"], "complexity": "standard", "gate": "mutation"},
     {"task": "4.6", "ticket": "WAR-9", "noPr": null, "dependsOn": ["4.5b"], "complexity": "standard", "gate": "mutation"},
     {"task": "4.7", "ticket": "WAR-8", "noPr": null, "dependsOn": ["4.6"], "complexity": "mechanical", "gate": "mutation"},
-    {"task": "4.8", "ticket": "WAR-44", "noPr": null, "dependsOn": ["3.52", "3.12", "3.13", "4.2a", "4.2b", "4.4", "4.6"], "complexity": "judgment", "gate": "mutation"},
+    {"task": "4.8", "ticket": "WAR-44", "noPr": null, "dependsOn": ["3.52", "3.12", "3.13", "4.2a", "4.2b", "4.4", "4.6", "3.55"], "complexity": "judgment", "gate": "mutation"},
     {"task": "4.9", "ticket": "WAR-35", "noPr": null, "dependsOn": ["3.18"], "complexity": "standard", "gate": "mutation"},
-    {"task": "4.10", "ticket": "WAR-7", "noPr": "OPS", "dependsOn": ["3.32", "3.33", "3.34", "3.35", "3.2", "3.3", "3.4", "3.5", "3.6", "3.7", "3.8", "3.9", "3.10", "3.11", "3.12", "3.13", "3.14", "3.15", "3.16", "3.17", "3.18", "3.19", "3.20", "3.21", "3.22", "3.23", "3.24", "3.25", "3.26", "3.27", "3.28", "3.29", "3.30", "3.31", "3.47", "3.48", "3.49", "3.50", "3.52", "3.53", "4.1", "4.2a", "4.2b", "4.3", "4.4", "4.5a", "4.5b", "4.5c", "4.6", "4.7", "4.8", "3.54"], "complexity": "judgment", "gate": "none"},
+    {"task": "4.10", "ticket": "WAR-7", "noPr": "OPS", "dependsOn": ["3.32", "3.33", "3.34", "3.35", "3.2", "3.3", "3.4", "3.5", "3.6", "3.7", "3.8", "3.9", "3.10", "3.11", "3.12", "3.13", "3.14", "3.15", "3.16", "3.17", "3.18", "3.19", "3.20", "3.21", "3.22", "3.23", "3.24", "3.25", "3.26", "3.27", "3.28", "3.29", "3.30", "3.31", "3.47", "3.48", "3.49", "3.50", "3.52", "3.53", "4.1", "4.2a", "4.2b", "4.3", "4.4", "4.5a", "4.5b", "4.5c", "4.6", "4.7", "4.8", "3.54", "3.46", "3.51", "3.55"], "complexity": "judgment", "gate": "none"},
     {"task": "4.11", "ticket": "WAR-34", "noPr": "OPS", "dependsOn": ["3.1", "4.10"], "complexity": "judgment", "gate": "none"},
     {"task": "4.12", "ticket": "WAR-6", "noPr": "OPS", "dependsOn": ["4.11"], "complexity": "standard", "gate": "none"},
     {"task": "4.13", "ticket": "WAR-5", "noPr": "OPS", "dependsOn": ["4.11"], "complexity": "standard", "gate": "none"},

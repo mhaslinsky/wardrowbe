@@ -269,7 +269,7 @@ async def test_undo_restores_only_the_stored_wear_day(
             outfit_id=rival.id,
             suggested_for=day,
             origin="on_demand",
-            status="skipped",
+            status="suggested",
         )
     ]
     if prior_link_status is not None:
@@ -707,3 +707,49 @@ async def test_undo_http_wash_list(client, db_session, studio_user, wardrobe_ite
     await db_session.refresh(item)
     assert item.wear_count == int(unknown)
     assert item.last_washed_at == (today if unknown else None)
+
+
+@pytest.mark.parametrize("wears", [1, 2], ids=["one-wear", "two-wears"])
+async def test_undo_leaves_a_passed_over_suggestion_skipped(
+    client, db_session, studio_user, wardrobe_items, wears
+):
+    today = get_user_today(studio_user)
+    outfits = [
+        await source(db_session, studio_user, [wardrobe_items[number].id], day=today)
+        for number in range(4)
+    ]
+    rows = [
+        OutfitSuggestion(
+            user_id=studio_user.id, outfit_id=outfit.id, suggested_for=today, origin="on_demand"
+        )
+        for outfit in outfits
+    ]
+    db_session.add_all(rows)
+    await db_session.commit()
+    passed, offered, *chosen = rows
+    app.dependency_overrides[get_current_user] = lambda: studio_user
+    response = await client.post(f"/api/v1/suggestions/{passed.id}/skip")
+    assert response.status_code == 200, response.text
+
+    result = await WearService(db_session).log_worn(studio_user, outfits[2], today, caller="test")
+    await db_session.commit()
+    logged_outfits = [result.outfit.id]
+    if wears == 2:
+        # A day logged twice exists only in older data, so the second row is added directly.
+        db_session.add(
+            OutfitWear(user_id=studio_user.id, outfit_id=outfits[3].id, local_date=today)
+        )
+        await db_session.commit()
+        logged_outfits.append(outfits[3].id)
+    for outfit_id in logged_outfits:
+        await UndoWearService(db_session).undo(studio_user, outfit_id, None)
+        await db_session.commit()
+
+    for row in rows:
+        await db_session.refresh(row)
+    assert [row.status for row in (passed, offered, *chosen)] == [
+        "skipped",
+        "suggested",
+        "suggested",
+        "suggested",
+    ]

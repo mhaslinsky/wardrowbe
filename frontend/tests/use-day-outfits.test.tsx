@@ -23,7 +23,7 @@ it('sends the date and corrected items, then invalidates every wear cache includ
   await act(() => result.current.mutateAsync({ outfitId: 'source', date: '2026-10-23', itemIds: ['a', 'b'] }))
   expect(api.post).toHaveBeenCalledWith('/outfits/source/wore', { date: '2026-10-23', item_ids: ['a', 'b'] })
   const keys = invalidate.mock.calls.map(([filters]) => filters?.queryKey)
-  for (const key of ['outfits', 'calendarOutfits', 'pendingOutfits', 'analytics', 'learning', 'items', 'item', 'wear-stats', 'wear-history']) {
+  for (const key of ['outfits', 'pendingOutfits', 'analytics', 'learning', 'items', 'item', 'wear-stats', 'wear-history']) {
     expect(keys).toContainEqual([key])
   }
   expect(keys).toContainEqual(['outfit', 'source'])
@@ -84,10 +84,10 @@ it('undoes wear and refreshes item, calendar and learning caches', async () => {
   const invalidate = vi.spyOn(client, 'invalidateQueries')
   const wrapper = ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
   const { result } = renderHook(useUndoDayWear, { wrapper })
-  await act(() => result.current.mutateAsync({ outfitId: 'source', date: '2026-10-23', washedItemIds: [] }))
-  expect(api.post).toHaveBeenCalledWith('/outfits/source/undo-wear', { date: '2026-10-23', washed_item_ids: [] })
+  await act(() => result.current.mutateAsync({ outfitId: 'source', wearId: 'wear-1', washedItemIds: [] }))
+  expect(api.post).toHaveBeenCalledWith('/wears/wear-1/undo', { washed_item_ids: [] })
   const keys = invalidate.mock.calls.map(([filters]) => filters?.queryKey)
-  for (const key of ['outfits', 'calendarOutfits', 'pendingOutfits', 'analytics', 'learning', 'items', 'item', 'wear-stats', 'wear-history']) expect(keys).toContainEqual([key])
+  for (const key of ['outfits', 'pendingOutfits', 'analytics', 'learning', 'items', 'item', 'wear-stats', 'wear-history']) expect(keys).toContainEqual([key])
 })
 
 it('serializes owned-only template selection without a laundry filter', async () => {

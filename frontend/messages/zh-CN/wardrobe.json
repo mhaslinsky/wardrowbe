@@ -1,4 +1,30 @@
 {
+  "filtersButton": "筛选",
+  "archive": {
+    "skipped": "{count, plural, one {# 件已不在此视图中} other {# 件已不在此视图中}}",
+    "restoreNamed": "恢复{name}",
+    "stays": "{count, plural, one {# 件保持归档} other {# 件保持归档}}",
+    "refusedTitle": "无法删除此单品",
+    "refusedWorn": "此单品或其搭配已穿过，只能归档。",
+    "refusedRated": "在已评分的搭配中，只能归档。",
+    "staysArchived": "它有历史记录，保持归档。",
+    "action": "归档",
+    "done": "已归档",
+    "error": "归档失败",
+    "restore": "恢复",
+    "restored": "已恢复",
+    "restoreError": "恢复失败",
+    "filter": "已归档",
+    "empty": "没有已归档的单品",
+    "resultTitle": "部分单品未删除",
+    "deleted": "{count, plural, one {已删除 # 件} other {已删除 # 件}}",
+    "archiveOnly": "{count, plural, one {# 件只能归档} other {# 件只能归档}}",
+    "failed": "{count, plural, one {# 件删除失败} other {# 件删除失败}}",
+    "all": "全部归档",
+    "doneMany": "{count, plural, one {已归档 # 件} other {已归档 # 件}}",
+    "errorMany": "{count, plural, one {# 件归档失败} other {# 件归档失败}}",
+    "close": "关闭"
+  },
   "actions": {
     "addItem": "添加单品",
     "export": "导出"

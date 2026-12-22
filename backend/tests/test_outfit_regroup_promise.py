@@ -97,6 +97,14 @@ async def worn_rated_and_marked(db, user):
     return {"socks": False}
 
 
+async def never_set_after_the_last_wear(db, user):
+    first, _second, grey, _navy = await sock_pair(
+        db, user, never_at=datetime(2030, 1, 1, tzinfo=UTC)
+    )
+    await wear(db, user, first, grey)
+    return {"socks": False}
+
+
 async def collapsed_wears(db, user):
     first, second, grey, navy = await sock_pair(db, user)
     await wear(db, user, first, grey, note="morning")
@@ -347,6 +355,7 @@ def comparable(results, lost):
         split_and_merge,
         swap,
         worn_rated_and_marked,
+        never_set_after_the_last_wear,
         collapsed_wears,
         unowned_piece,
     ],

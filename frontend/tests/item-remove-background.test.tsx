@@ -193,7 +193,7 @@ describe('remove background in the item dialog', () => {
 
     await waitFor(() =>
       expect(invalidatedKeys(invalidate)).toEqual(
-        expect.arrayContaining([['item', 'i1'], ['outfits'], ['calendarOutfits']])
+        expect.arrayContaining([['item', 'i1'], ['outfits'], ['outfit-wear-history']])
       )
     )
     expect(toast.error).toHaveBeenCalledTimes(toastsError ? 1 : 0)

@@ -22,6 +22,6 @@ it.each(['redraw', 'switch'] as const)('updates every cached image after %s with
   expect(api.post).toHaveBeenLastCalledWith(action === 'redraw' ? '/items/one/redraw-photo' : '/items/one/photo/original', ...(action === 'redraw' ? [{ retry: true }] : []));
   expect(client.getQueryData(['item', 'one'])).toEqual(updated);
   expect(client.getQueryData(['items', 'page'])).toEqual({ items: [updated] });
-  expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual(expect.arrayContaining([['items'], ['item', 'one'], ['outfits'], ['calendarOutfits']]));
+  expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual(expect.arrayContaining([['items'], ['item', 'one'], ['outfits'], ['outfit-wear-history']]));
   client.clear();
 });

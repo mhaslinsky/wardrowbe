@@ -40,7 +40,6 @@ const listResponse = (...items: ReturnType<typeof listItem>[]) => ({
 const PHOTO_VIEW_KEYS = [
   queryKeys.outfits.all,
   queryKeys.pairings.all,
-  queryKeys.calendarOutfits.all,
   queryKeys.pendingOutfits.all,
 ]
 

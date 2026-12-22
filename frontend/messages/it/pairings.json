@@ -6,9 +6,7 @@
     "deleteError": "Eliminazione abbinamento fallita",
     "deleted": "Abbinamento eliminato",
     "externalBadge": "Esterno",
-    "rateThisPairing": "Valuta questo abbinamento",
-    "tip": "Suggerimento:",
-    "updateRating": "Aggiorna valutazione"
+    "tip": "Suggerimento:"
   },
   "empty": {
     "description": "Seleziona un capo dal tuo guardaroba e usa \"Trova abbinamenti\" per scoprire combinazioni che funzionano bene insieme.",

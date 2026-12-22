@@ -17,6 +17,7 @@ vi.mock('next/navigation', () => ({
 
 const outfit = vi.hoisted(() => ({
   replaces_outfit_id: null as string | null,
+  is_replacement: false,
   id: 'o1',
   scheduled_for: '2026-10-05' as string | null,
   unowned_item_ids: [] as string[],
@@ -130,7 +131,7 @@ describe('outfit detail source label', () => {
 
   it('shows the translated wore-instead title for an unnamed replacement', () => {
     outfit.name = null
-    outfit.replaces_outfit_id = 'o0'
+    outfit.is_replacement = true
     const de = {
       outfits: messages('de', 'outfits'),
       common: messages('de', 'common'),
@@ -144,7 +145,7 @@ describe('outfit detail source label', () => {
     )
     expect(screen.getByText(`${de.constants.occasions.casual} (stattdessen getragen)`, { selector: 'h1' })).toBeInTheDocument()
     outfit.name = 'Look'
-    outfit.replaces_outfit_id = null
+    outfit.is_replacement = false
   })
 })
 

@@ -15,12 +15,14 @@ export type FeedbackTarget = Pick<Outfit, 'id' | 'items'> & {
 
 interface FeedbackDialogProps {
   noteOnly?: boolean;
+  // Set when the dialog edits one wear's note; without it the note joins the outfit's notes.
+  wearId?: string;
   outfit: FeedbackTarget;
   open: boolean;
   onClose: () => void;
 }
 
-export function FeedbackDialog({ outfit, open, onClose, noteOnly = false }: FeedbackDialogProps) {
+export function FeedbackDialog({ outfit, open, onClose, noteOnly = false, wearId }: FeedbackDialogProps) {
   const t = useTranslations('suggest.feedback');
   const tc = useTranslations('common');
   const [rating, setRating] = useState(0);
@@ -39,7 +41,11 @@ export function FeedbackDialog({ outfit, open, onClose, noteOnly = false }: Feed
     try {
       await submitFeedback.mutateAsync({
         outfitId: outfit.id,
-        feedback: canRate ? { rating: rating > 0 ? rating : undefined, comment: comment.trim() } : { comment: comment.trim() },
+        feedback: {
+          ...(canRate ? { rating: rating > 0 ? rating : undefined } : {}),
+          ...(wearId ? { wear_id: wearId } : {}),
+          comment: comment.trim(),
+        },
       });
       toast.success(t('submitted'));
       onClose();

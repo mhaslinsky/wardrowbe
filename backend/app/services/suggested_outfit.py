@@ -14,6 +14,7 @@ from sqlalchemy.orm import selectinload
 from app.models.item import ClothingItem
 from app.models.outfit import FamilyOutfitRating, Outfit, OutfitSource, OutfitStatus
 from app.models.outfit_record import OutfitSuggestion, ProposedItem
+from app.services.outfit_text import suggestion_text
 
 
 @dataclass
@@ -64,6 +65,8 @@ SOURCES = {
     "on_demand": OutfitSource.on_demand,
     "external": OutfitSource.external,
     "pairing": OutfitSource.pairing,
+    "manual": OutfitSource.manual,
+    "inspiration": OutfitSource.external,
 }
 
 
@@ -91,6 +94,7 @@ async def load_pieces(
 async def suggested_outfits(
     db: AsyncSession, user_id: UUID, suggestions: list[OutfitSuggestion]
 ) -> list[SuggestedOutfit]:
+    """One card per suggestion, in order, with its own text and its outfit's own fields."""
     if not suggestions:
         return []
     outfits = {
@@ -107,6 +111,7 @@ async def suggested_outfits(
     for suggestion, proposed in zip(suggestions, pieces, strict=True):
         outfit = outfits[suggestion.outfit_id]
         response = suggestion.ai_raw_response or {}
+        text = suggestion_text(suggestion)
         # An outside agent's own fields win over a matched outfit's, which are left alone.
         authored = response if suggestion.origin == "external" else {}
         shown = {
@@ -123,10 +128,10 @@ async def suggested_outfits(
                 source=SOURCES.get(suggestion.origin, outfit.source),
                 created_at=suggestion.created_at,
                 suggestion_id=suggestion.id,
-                reasoning=suggestion.reasoning,
-                style_notes=response.get("styling_tip") or response.get("style_notes"),
+                reasoning=text.reasoning,
+                style_notes=text.style_notes,
                 ai_raw_response=suggestion.ai_raw_response,
-                weather_data=suggestion.weather_data,
+                weather_data=text.weather,
                 **shown,
                 saved_at=outfit.saved_at,
                 rating=outfit.rating,

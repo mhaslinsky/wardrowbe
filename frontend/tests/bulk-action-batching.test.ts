@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest'
+import type { BulkDeleteResponse } from '@/lib/hooks/use-items'
 
 interface RotateResponse {
   queued: number
@@ -133,6 +134,29 @@ describe('drainBulkAction with an explicit id list', () => {
     )
 
     expect(result).toMatchObject({ queued: 1, failed: 2, errors: ['bad a', 'bad c'] })
+  })
+})
+
+describe('drainBulkAction with an id list and filters', () => {
+  it('sends the filters with every chunk and keeps each skipped id', async () => {
+    const drain = await freshDrain()
+    const chunk = (skipped: string) =>
+      jsonResponse({ deleted: 0, failed: 0, errors: [], skipped_ids: [skipped], has_more: false })
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ detail: 'Maximum 2 items per bulk action' }, 400))
+      .mockResolvedValueOnce(chunk('a'))
+      .mockResolvedValueOnce(chunk('c'))
+
+    const result = await drain<BulkDeleteResponse>(
+      '/items/bulk/delete',
+      { item_ids: ['a', 'b', 'c'], filters: { is_archived: true } },
+      ['deleted', 'failed']
+    )
+
+    expect(result.skipped_ids).toEqual(['a', 'c'])
+    for (const call of fetchMock.mock.calls) {
+      expect(bodyOf(call).filters).toEqual({ is_archived: true })
+    }
   })
 })
 

@@ -69,7 +69,7 @@ import { toast } from 'sonner';
 import { SplitPhotoDialog } from '@/components/split-photo-dialog';
 import { ApiError } from '@/lib/api';
 import { invalidatePrimaryImageQueries } from '@/lib/hooks/cache-invalidation';
-import { useUpdateItem, useDeleteItem, useReanalyzeItem, useRotateImage, useRemoveBackground, useRestoreOriginal, useReplaceItemImage, useLogWear, useLogWash, usePutInWash, useWashHistory, useItemWearStats, useItemWearHistory, useAddItemImage, useDeleteItemImage, useSetPrimaryImage, tagProcessingLabel } from '@/lib/hooks/use-items';
+import { useUpdateItem, useDeleteItem, useArchiveItem, useReanalyzeItem, useRotateImage, useRemoveBackground, useRestoreOriginal, useReplaceItemImage, useLogWear, useLogWash, usePutInWash, useWashHistory, useItemWearStats, useItemWearHistory, useAddItemImage, useDeleteItemImage, useSetPrimaryImage, tagProcessingLabel } from '@/lib/hooks/use-items';
 import { CLOTHING_SUBTYPES, Item } from '@/lib/types';
 import { ITEM_ROLE } from '@/lib/generated/garment-vocabulary';
 import { usePreferences } from '@/lib/hooks/use-preferences';
@@ -90,6 +90,7 @@ import {
 import { ColorEyedropper } from '@/components/color-eyedropper';
 import { ACCEPTED_IMAGE_INPUT } from '@/lib/image-types';
 import { GeneratePairingsDialog } from '@/components/generate-pairings-dialog';
+import { PAIRINGS_ENABLED } from '@/lib/feature-switches';
 import { ItemUsage } from '@/components/item-usage';
 import { PhotoRedrawControls } from '@/components/photo-redraw-controls';
 import { ItemTagsEditor } from '@/components/item-tags-editor';
@@ -110,6 +111,8 @@ interface ItemDetailDialogProps {
   item: Item | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** The item was deleted or archived, so it is no longer in the list behind the dialog. */
+  onItemLeft?: (id: string) => void;
 }
 
 
@@ -158,7 +161,13 @@ function editFormFromItem(item: Item): EditForm {
   };
 }
 
-export function ItemDetailDialog({ item, open, onOpenChange }: ItemDetailDialogProps) {
+function archiveOnlyReasons(error: unknown): string[] | null {
+  if (!(error instanceof ApiError) || error.status !== 409) return null;
+  const detail = (error.data as { detail?: { error_code?: string; reasons?: string[] } }).detail;
+  return detail?.error_code === 'ITEM_ARCHIVE_ONLY' ? (detail.reasons ?? []) : null;
+}
+
+export function ItemDetailDialog({ item, open, onOpenChange, onItemLeft }: ItemDetailDialogProps) {
   const typeLabel = useTypeLabel();
   const { data: preferences } = usePreferences();
   const t = useTranslations('wardrobe.itemDetail');
@@ -210,6 +219,11 @@ export function ItemDetailDialog({ item, open, onOpenChange }: ItemDetailDialogP
 
   const updateItem = useUpdateItem();
   const deleteItem = useDeleteItem();
+  const archiveItem = useArchiveItem();
+  const [refused, setRefused] = useState<{ id: string; reasons: string[] } | null>(null);
+  // A refusal can arrive after this dialog closed or moved on to another item.
+  const shownId = useRef<string | null>(null);
+  shownId.current = open ? (item?.id ?? null) : null;
   const reanalyzeItem = useReanalyzeItem();
   const rotateImage = useRotateImage();
   const removeBackground = useRemoveBackground();
@@ -235,6 +249,7 @@ export function ItemDetailDialog({ item, open, onOpenChange }: ItemDetailDialogP
 
   useEffect(() => {
     removalStartedFor.current = null;
+    setRefused(null);
   }, [itemId, open]);
 
   useEffect(() => {
@@ -357,15 +372,33 @@ export function ItemDetailDialog({ item, open, onOpenChange }: ItemDetailDialogP
     }
   };
 
+  const handleArchive = async () => {
+    try {
+      await archiveItem.mutateAsync({ id: item.id });
+      onItemLeft?.(item.id);
+      toast.success(tw('archive.done'));
+      if (shownId.current === item.id) onOpenChange(false);
+    } catch {
+      toast.error(tw('archive.error'));
+    }
+  };
+
   const handleDelete = async () => {
     try {
       await deleteItem.mutateAsync(item.id);
+      onItemLeft?.(item.id);
       setShowDeleteConfirm(false);
       onOpenChange(false);
       toast.success(t('actions.deleted'), {
         description: item.name ? t('actions.deletedWithName', { name: item.name }) : t('actions.deletedFallback'),
       });
     } catch (error) {
+      const reasons = archiveOnlyReasons(error);
+      if (reasons) {
+        setShowDeleteConfirm(false);
+        if (shownId.current === item.id) setRefused({ id: item.id, reasons });
+        return;
+      }
       console.error('Failed to delete item:', error);
       toast.error(t('actions.deleteError'), {
         description: t('actions.deleteErrorDescription'),
@@ -508,15 +541,17 @@ export function ItemDetailDialog({ item, open, onOpenChange }: ItemDetailDialogP
                 </Button>
                 {!isGlasses && ITEM_ROLE[normalizedItemType] !== 'underwear' && (
                   <>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => setShowPairingsDialog(true)}
-                      disabled={item.status !== 'ready'}
-                      title={t('titles.findMatchingOutfits')}
-                    >
-                      <Layers className="h-5 w-5" />
-                    </Button>
+                    {PAIRINGS_ENABLED && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => setShowPairingsDialog(true)}
+                        disabled={item.status !== 'ready'}
+                        title={t('titles.findMatchingOutfits')}
+                      >
+                        <Layers className="h-5 w-5" />
+                      </Button>
+                    )}
                     <Button
                       variant="ghost"
                       size="icon"
@@ -1368,9 +1403,41 @@ export function ItemDetailDialog({ item, open, onOpenChange }: ItemDetailDialogP
           imageUrl={item.medium_url ?? item.image_url}
           open
           onClose={() => setShowSplit(false)}
-          onDone={() => onOpenChange(false)}
+          onDone={() => {
+            // Splitting archives the source item.
+            onItemLeft?.(item.id);
+            onOpenChange(false);
+          }}
         />
       )}
+
+      <AlertDialog
+        open={open && refused?.id === item.id}
+        onOpenChange={(next) => !next && setRefused(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{tw('archive.refusedTitle')}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {item.is_archived
+                ? tw('archive.staysArchived')
+                : refused?.reasons.includes('worn')
+                  ? tw('archive.refusedWorn')
+                  : tw('archive.refusedRated')}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>
+              {item.is_archived ? tw('archive.close') : tc('cancel')}
+            </AlertDialogCancel>
+            {!item.is_archived && (
+              <AlertDialogAction disabled={archiveItem.isPending} onClick={handleArchive}>
+                {tw('archive.action')}
+              </AlertDialogAction>
+            )}
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Delete Confirmation */}
       <AlertDialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>

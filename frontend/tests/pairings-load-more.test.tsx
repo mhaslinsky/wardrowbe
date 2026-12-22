@@ -9,6 +9,7 @@ vi.mock('@/lib/api', () => ({
   api: { get: vi.fn() },
   setAccessToken: vi.fn(),
 }))
+vi.mock('@/lib/feature-switches', () => ({ PAIRINGS_ENABLED: true }))
 vi.mock('@/lib/hooks/use-items', () => ({ useItemTypes: () => ({ data: [] }) }))
 vi.mock('@/components/pairing-card', () => ({
   PairingCard: ({ pairing }: { pairing: { id: string } }) => <div>{pairing.id}</div>,

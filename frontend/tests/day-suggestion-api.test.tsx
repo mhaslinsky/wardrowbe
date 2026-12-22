@@ -48,7 +48,7 @@ function suggestion(id: string, outfit: typeof current, status = 'viewed', items
 
 let byDate: Record<string, ReturnType<typeof suggestion>[]>
 let worn: typeof current | undefined
-let datedOptions: (typeof current)[]
+let ofTheDay: ReturnType<typeof suggestion>[]
 
 function renderDay() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -62,14 +62,15 @@ beforeEach(() => {
     [tomorrow]: [suggestion('tomorrow-row', next, 'suggested', next.items, tomorrow), suggestion('closed-row', swapped, 'skipped')],
   }
   worn = undefined
-  datedOptions = []
+  ofTheDay = []
   vi.mocked(api.get).mockImplementation(async (path, options) => {
-    if (path === '/suggestions') return byDate[options!.params!.date] ?? []
-    if (path === '/outfits') {
-      const outfits = worn && options?.params?.date_from === today
-        ? [{ ...worn, feedback: { worn_at: today } }, ...(options.params.worn === 'true' ? [] : datedOptions)] : []
-      return { outfits, total: outfits.length, has_more: false }
+    if (path === '/suggestions') return options!.params!.date_from ? ofTheDay : byDate[options!.params!.date] ?? []
+    if (path === '/wears') {
+      const day = options!.params!.date_from
+      const wears = worn && day === today ? [{ wear_id: 'wear', local_date: today, outfit: worn }] : []
+      return { wears, total: wears.length, page: 1, has_more: false }
     }
+    if (path === '/outfits') return { outfits: [], total: 0, has_more: false }
     if (path === '/items') return { items: [boots, greySocks, shoes, socks], total: 4, page: 1, has_more: false }
     const outfit = outfitById.get(path.replace('/outfits/', ''))
     if (outfit) return outfit
@@ -123,7 +124,7 @@ it('draws each card from the list reply, asking for no outfit of its own', async
 
 it('logs one wear by suggestion ID', async () => {
   byDate[today].push(suggestion('other-row', next))
-  datedOptions = [{ ...next, status: 'skipped' }, { ...generated, status: 'rejected' }]
+  ofTheDay = [suggestion('other-row', next, 'skipped'), suggestion('passed-row', generated, 'not_today')]
   renderDay()
   await screen.findByRole('link', { name: /Today look/ })
   fireEvent.click(screen.getAllByRole('button', { name: 'wore' })[0])

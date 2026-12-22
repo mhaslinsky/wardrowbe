@@ -673,7 +673,8 @@ async def test_outfit_callers_keep_call_id(telemetry, db_session, test_user, fea
                 )
     recorded = await rows(db_session, telemetry, test_user)
     assert len(recorded) == 1 and recorded[0].feature == feature
-    assert outfits[0].ai_raw_response["_ai_call_id"] == str(recorded[0].id)
+    result = outfits[0].suggestion if feature == "pairing" else outfits[0]
+    assert result.ai_raw_response["_ai_call_id"] == str(recorded[0].id)
 
 
 async def test_selfie_request_does_not_mutate_shared_client(
