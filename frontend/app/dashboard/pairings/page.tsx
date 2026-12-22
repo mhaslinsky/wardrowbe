@@ -1,5 +1,7 @@
 'use client';
 
+import { redirect } from 'next/navigation';
+import { PAIRINGS_ENABLED } from '@/lib/feature-switches';
 import { useState } from 'react';
 import { Sparkles, Layers } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -67,7 +69,7 @@ function LoadingSkeleton() {
   );
 }
 
-export default function PairingsPage() {
+function Pairings() {
   const t = useTranslations('pairings');
   const tc = useTranslations('common');
   const typeLabel = useTypeLabel();
@@ -171,4 +173,9 @@ export default function PairingsPage() {
       )}
     </div>
   );
+}
+
+export default function PairingsPage() {
+  if (!PAIRINGS_ENABLED) redirect('/dashboard/outfits');
+  return <Pairings />;
 }

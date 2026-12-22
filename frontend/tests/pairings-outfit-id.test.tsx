@@ -12,6 +12,7 @@ vi.mock('@/lib/api', () => ({
   API_BASE_PATH: '/api/v1',
   ApiError: class extends Error {},
 }))
+vi.mock('@/lib/feature-switches', () => ({ PAIRINGS_ENABLED: true }))
 vi.mock('@/lib/hooks/use-items', () => ({ useItemTypes: () => ({ data: [] }) }))
 // The stars' label carries the rating, so a test can read which stars show.
 vi.mock('next-intl', () => ({

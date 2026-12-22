@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { X, Home, Shirt, Ruler, ShoppingBag, Sparkles, Layers, LayoutGrid, History, BarChart3, Brain, Settings, Users, Bell, HeartHandshake, Camera, ImageIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useTranslations } from 'next-intl';
+import { PAIRINGS_ENABLED } from '@/lib/feature-switches';
 
 interface MobileSidebarProps {
   open: boolean;
@@ -23,7 +24,7 @@ export function MobileSidebar({ open, onClose }: MobileSidebarProps) {
     { name: t('suggestOutfit'), href: '/dashboard/suggest', icon: Sparkles },
     { name: t('inspiration'), href: '/dashboard/inspiration', icon: ImageIcon },
     { name: t('outfits'), href: '/dashboard/outfits', icon: LayoutGrid },
-    { name: t('pairings'), href: '/dashboard/pairings', icon: Layers },
+    ...(PAIRINGS_ENABLED ? [{ name: t('pairings'), href: '/dashboard/pairings', icon: Layers }] : []),
     { name: t('history'), href: '/dashboard/history', icon: History },
     { name: t('familyFeed'), href: '/dashboard/family/feed', icon: HeartHandshake },
     { name: t('analytics'), href: '/dashboard/analytics', icon: BarChart3 },
