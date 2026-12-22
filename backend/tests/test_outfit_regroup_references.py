@@ -1,11 +1,13 @@
 """What points at an outfit follows the wear or the suggestion that a split moves (WAR-44)."""
 
+import asyncio
 import hashlib
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 from uuid import uuid4
 
+import pytest
 from sqlalchemy import select, text
 
 from app.config import get_settings
@@ -19,7 +21,7 @@ from app.models.selfie_confirm import SelfieConfirm
 from app.models.trip import Trip
 from app.services import outfit_repoint
 from tests.outfit_migration_helpers import seed_user, write_file
-from tests.test_outfit_merge_service import DAY, closet, outfit
+from tests.test_outfit_merge_service import DAY, closet, outfit, suggestion
 from tests.test_outfit_merge_service import keys_required as keys_required
 from tests.test_outfit_regroup_apply import apply, belt_history, state
 from tests.test_outfit_regroup_preview import keyed, preview, set_types, sock_pair
@@ -299,3 +301,72 @@ async def test_apply_waits_for_a_family_rating_being_edited(
     )
 
     assert response.status_code == 409, response.text
+
+
+async def until_one_waits(connection):
+    """Return once the database shows a session waiting for a lock."""
+    query = text("SELECT count(*) FROM pg_locks WHERE NOT granted")
+    async with asyncio.timeout(10):
+        while not await connection.scalar(query):
+            await asyncio.sleep(0.01)
+
+
+@pytest.mark.parametrize("deadlock", [False, True], ids=["user-row-first", "deadlock-is-busy"])
+async def test_apply_locks_the_user_row_before_any_outfit(
+    client, auth_headers, db_session, async_engine, test_user, deadlock
+):
+    user_id = test_user.id
+    await set_types(db_session, test_user, {})
+    original, *_rest = await belt_history(db_session, test_user)
+    await db_session.commit()
+    token = (await preview(client, auth_headers, {"belt": True}))["token"]
+    await db_session.commit()
+    user_row = text("SELECT 1 FROM users WHERE id = :id FOR NO KEY UPDATE")
+    outfit_row = "SELECT 1 FROM outfits WHERE id = :id FOR UPDATE"
+
+    async with async_engine.connect() as other:
+        first = (outfit_row, original) if deadlock else (user_row.text, user_id)
+        await other.execute(text(first[0]), {"id": first[1]})
+        applying = asyncio.create_task(apply(client, auth_headers, {"belt": True}, token=token))
+        await until_one_waits(other)
+        if deadlock:
+            # Apply holds the user row and waits for the outfit, so this closes the circle.
+            await other.execute(user_row, {"id": user_id})
+        else:
+            # Refused at once if apply already held the outfit.
+            await other.execute(text(f"{outfit_row} NOWAIT"), {"id": original})
+        await other.rollback()
+        response = await applying
+
+    if deadlock:
+        assert response.status_code == 409, response.text
+        assert response.json()["detail"]["error_code"] == "REGROUP_BUSY"
+    else:
+        assert response.status_code == 200, response.text
+
+
+async def test_learning_is_rebuilt_for_both_outfits_of_a_moved_suggestion(
+    client, auth_headers, db_session, test_user
+):
+    shirt, pants, brown, black = await closet(
+        db_session, test_user, "shirt", "pants", "belt", "belt"
+    )
+    await set_types(db_session, test_user, {"belt": True})
+    lost = await keyed(db_session, test_user, [shirt, pants, brown])
+    await keyed(db_session, test_user, [shirt, pants, black], day=1)
+    proposed = await suggestion(db_session, test_user, lost)
+    (await db_session.get(OutfitSuggestion, proposed)).proposed_items = [
+        {"item_id": str(item.id), "layer_type": None, "position": place}
+        for place, item in enumerate((shirt, pants, black))
+    ]
+    pairs = {
+        tuple(sorted((one.id, two.id)))
+        for belt in (brown, black)
+        for one, two in ((shirt, pants), (shirt, belt), (pants, belt))
+    }
+    await db_session.commit()
+
+    with patch("app.api.preferences.LearningService.relearn") as relearn:
+        assert (await apply(client, auth_headers, {"belt": True})).status_code == 200
+
+    assert {tuple(sorted(pair)) for pair in relearn.call_args.args[1]} == pairs

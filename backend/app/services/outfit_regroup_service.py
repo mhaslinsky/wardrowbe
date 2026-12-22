@@ -64,13 +64,16 @@ async def apply_regroup(
         zone = resolve_timezone(user.timezone)
         return await _regroup(db, user_id, zone, settings, token)
     except DBAPIError as error:
-        if getattr(error.orig, "sqlstate", None) != "55P03":
+        # Lock not available, or chosen as the one to give up in a deadlock.
+        if getattr(error.orig, "sqlstate", None) not in ("55P03", "40P01"):
             raise
         raise RegroupBusy from error
 
 
 async def _lock_rows(db: AsyncSession, user_id: UUID) -> None:
     """Ratings take no wear lock, so hold the rows they write until the regroup commits."""
+    # The user row first, as preview saves and photo writes take it, or the two can deadlock.
+    await db.execute(select(User.id).where(User.id == user_id).with_for_update(key_share=True))
     outfits = select(Outfit.id).where(Outfit.user_id == user_id)
     await db.execute(outfits.order_by(Outfit.id).with_for_update())
     await db.execute(

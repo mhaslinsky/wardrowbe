@@ -14,7 +14,7 @@ from app.models.outfit_record import OutfitIdMap, OutfitPhoto, OutfitSuggestion,
 from app.models.preference import UserPreference
 from app.models.trip import Trip
 from tests.outfit_migration_helpers import seed_user
-from tests.test_outfit_merge_service import DAY, closet, outfit, wear
+from tests.test_outfit_merge_service import DAY, closet, outfit, suggestion, wear
 from tests.test_outfit_merge_service import keys_required as keys_required
 from tests.test_outfit_regroup_apply import apply, belt_history
 from tests.test_outfit_regroup_preview import ids, keyed, preview, set_types, sock_pair
@@ -70,7 +70,11 @@ async def split_and_merge(db, user):
         db, user, "shirt", "pants", "belt", "belt", "socks", "socks"
     )
     first = await keyed(db, user, [shirt, pants, brown, grey], rating=4)
-    await keyed(db, user, [shirt, pants, brown, navy], day=1, never_at=MARKED)
+    other = await keyed(db, user, [shirt, pants, brown, navy], day=1, never_at=MARKED)
+    # History on both sides of the split and on the outfit that is merged away.
+    await wear(db, user, other, [shirt, pants, brown, navy], DAY + timedelta(days=2))
+    await suggestion(db, user, first)
+    await suggestion(db, user, other)
     await wear(db, user, first, [shirt, pants, brown, grey])
     await wear(db, user, first, [shirt, pants, black, grey], DAY + timedelta(days=1))
     return {"socks": False, "belt": True}
