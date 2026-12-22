@@ -15,7 +15,6 @@ from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.models.preference import UserPreference
 from app.services.recommendation_service import RecommendationService
 from app.utils.timezone import get_user_today
-from app.workers.notifications import _newest_scheduled
 from tests.test_ha_actions import TOKEN, WORE_TODAY, _clock, _ha_settings
 from tests.test_ha_records import NOW, TODAY
 from tests.test_outfit_read_api import list_records, record, suggest, wardrobe, wore
@@ -68,6 +67,21 @@ async def test_an_outfit_worn_today_is_not_offered_and_one_worn_last_week_is(
         today - timedelta(days=7),
         [clothes["t-shirt"], clothes["sneakers"]],
     )
+
+    for outfit, second in ((worn_today, "jeans"), (worn_before, "sneakers")):
+        db_session.add(
+            OutfitSuggestion(
+                user_id=test_user.id,
+                outfit_id=outfit.id,
+                suggested_for=today,
+                origin="on_demand",
+                proposed_items=[
+                    {"item_id": str(clothes[kind].id), "layer_type": None, "position": position}
+                    for position, kind in enumerate(("t-shirt", second))
+                ],
+            )
+        )
+    await db_session.commit()
 
     offered = await RecommendationService(db_session)._day_suggestions(test_user.id, today)
 
@@ -210,22 +224,6 @@ async def test_an_item_worn_once_as_a_ride_along_lists_that_outfit_once(
 
     assert response.status_code == 200, response.text
     assert [row["id"] for row in response.json()["outfits"]] == [str(outfit.id)]
-
-
-async def test_the_scheduled_fallback_finds_a_suggestion_by_the_target_date(
-    db_session, test_user, clothes
-):
-    today = get_user_today(test_user)
-    suggestion = await suggest(
-        db_session, test_user, [clothes["t-shirt"]], today, origin="scheduled"
-    )
-    outfit = await db_session.get(Outfit, suggestion.outfit_id)
-    outfit.scheduled_for = today - timedelta(days=7)
-    await db_session.commit()
-
-    found = await _newest_scheduled(db_session, test_user.id, outfit, today)
-
-    assert found == str(suggestion.id)
 
 
 @pytest.mark.parametrize("left_out,replacement", [("sneakers", True), ("socks", False)])

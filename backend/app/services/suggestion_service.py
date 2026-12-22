@@ -4,6 +4,7 @@ from uuid import UUID, uuid4
 
 from fastapi import HTTPException
 from sqlalchemy import delete, or_, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import set_committed_value
 
@@ -140,25 +141,32 @@ class SuggestionService:
             if adopt_outfit is not None:
                 adopt_outfit.id = outfit_id
                 adopt_outfit.identity_key = identity_key
-                self.db.add(adopt_outfit)
+                outfit = adopt_outfit
             else:
-                self.db.add(
-                    Outfit(
-                        id=outfit_id,
-                        user_id=user.id,
-                        identity_key=identity_key,
-                        occasion=occasion,
-                        items=[
-                            OutfitItem(
-                                item_id=UUID(item["item_id"]),
-                                layer_type=item["layer_type"],
-                                position=item["position"],
-                            )
-                            for item in items
-                        ],
-                    )
+                outfit = Outfit(
+                    id=outfit_id,
+                    user_id=user.id,
+                    identity_key=identity_key,
+                    occasion=occasion,
+                    items=[
+                        OutfitItem(
+                            item_id=UUID(item["item_id"]),
+                            layer_type=item["layer_type"],
+                            position=item["position"],
+                        )
+                        for item in items
+                    ],
                 )
-            matching_outfit_id = outfit_id
+            try:
+                async with self.db.begin_nested():
+                    self.db.add(outfit)
+                matching_outfit_id = outfit_id
+            except IntegrityError:
+                # Another request recorded these pieces first.
+                winner = await self.find_keyed_outfit(user.id, identity_key)
+                if winner is None:
+                    raise
+                matching_outfit_id = winner.id
 
         suggestion = OutfitSuggestion(
             id=suggestion_id,
@@ -308,6 +316,14 @@ class SuggestionService:
             )
             outfit.never_at = now
         return suggestion
+
+    @staticmethod
+    def mark_skipped(suggestions: list[OutfitSuggestion]) -> None:
+        """Pass over an option without judging it, so learning reads nothing into it."""
+        now = datetime.now(UTC)
+        for suggestion in suggestions:
+            suggestion.status = "skipped"
+            suggestion.updated_at = now
 
     @staticmethod
     def mark_not_today(suggestions: list[OutfitSuggestion], note: str, now: datetime) -> None:

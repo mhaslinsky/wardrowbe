@@ -851,6 +851,7 @@ async def _generate_pairing(source, available, selected):
     numbers = {index: item.id for index, item in enumerate([source, *available], 1)}
     database = AsyncMock()
     database.add = MagicMock()
+    database.begin_nested = MagicMock()
     database.execute.return_value = MagicMock()
     database.scalar.return_value = None
     service = PairingService(database)

@@ -21,8 +21,8 @@ vi.mock('@/components/shared/item-picker', () => ({
 }))
 vi.mock('@/components/shared/occasion-chips', () => ({ OccasionChips: () => null }))
 vi.mock('next/image', () => ({ default: () => null }))
-const outfit = { id: 'suggestion', name: 'Look', occasion: 'casual', status: 'pending', source: 'on_demand', scheduled_for: '2026-10-24', items: [{ id: 'shirt', type: 'shirt', name: 'Shirt' }], feedback: null } as unknown as Outfit
-const second = { ...outfit, id: 'second', name: 'Other look' }
+const outfit = { id: 'suggestion', name: 'Look', occasion: 'casual', status: 'pending', source: 'on_demand', scheduled_for: '2026-10-24', items: [{ id: 'shirt', type: 'shirt', name: 'Shirt' }], feedback: null, suggestion_id: 'first' } as unknown as Outfit
+const second = { ...outfit, id: 'second', name: 'Other look', suggestion_id: 'other' }
 let queryClient: QueryClient
 const wrapper = ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
 
@@ -49,7 +49,7 @@ beforeEach(() => {
   vi.mocked(api.get).mockImplementation(async (path, options) => {
     if (path === '/suggestions') {
       if ((options as { params?: { date?: string } } | undefined)?.params?.date !== state.openOn) return []
-      return state.open.map((id) => ({ id, outfit_id: 'record', status: 'suggested', occasion: 'casual', suggested_for: state.openOn, proposed_items: [{ item_id: 'shirt', layer_type: null, position: 0 }] }))
+      return state.open.map((id) => ({ id, outfit_id: 'record', status: 'suggested', occasion: 'casual', suggested_for: state.openOn, proposed_items: [{ item_id: 'shirt', layer_type: null, position: 0 }], outfit: { ...outfit, id: 'record' }, outfit_rating: null }))
     }
     if (path === '/outfits/record') return { ...outfit, id: 'record' }
     if (path.startsWith('/outfit-records/')) return { rating: null }
@@ -114,7 +114,7 @@ it.each(['startOver', 'options.generateNew'])('never changes a wear already logg
   await generate()
   state.worn = true
   await click(action)
-  expect(api.get).toHaveBeenCalledWith('/outfits/suggestion')
+  // The server refuses to skip a worn suggestion, and the outfit is never skipped.
   if (action === 'options.generateNew') {
     expect(vi.mocked(api.post).mock.calls.filter(([path]) => path === '/outfits/suggest-options')).toHaveLength(2)
     button('notToday')
@@ -122,7 +122,7 @@ it.each(['startOver', 'options.generateNew'])('never changes a wear already logg
     button('getSuggestion')
     expect(within(column()).queryByRole('button', { hidden: true, name: 'notToday' })).not.toBeInTheDocument()
   }
-  expect(api.post).not.toHaveBeenCalledWith('/outfits/suggestion/skip')
+  expect(vi.mocked(api.post).mock.calls.filter(([path]) => /^\/outfits\/.*\/skip$/.test(path))).toEqual([])
 })
 
 it('keeps the note dialog open with an error when the dismissal is refused', async () => {

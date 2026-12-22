@@ -407,8 +407,10 @@ async def test_a_card_ignores_stored_fields_that_are_not_text(
 
     (card,) = await listed(client, auth_headers)
 
-    shown = ("style_notes", "season", "formality", "notes", "palette", "highlights")
+    shown = ("style_notes", "season", "formality", "notes", "palette")
     assert [card[name] for name in shown] == [None] * len(shown)
+    # Highlights keep their text entries, as everywhere a reply's highlights are read.
+    assert card["highlights"] == (["no"] if isinstance(stored, list) else None)
 
 
 @pytest.mark.asyncio

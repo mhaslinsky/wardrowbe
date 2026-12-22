@@ -28,6 +28,7 @@ from app.services.buy_check_service import get_buy_check
 from app.services.considering_preview_service import ConsideringPreviewService
 from app.services.considering_service import ConsideringService, download_image
 from app.services.fit_evidence_service import get_fit_evidence
+from app.services.outfit_text import outfit_texts
 from app.services.recommendation_service import (
     AIRecommendationError,
     InsufficientWardrobeError,
@@ -193,4 +194,8 @@ async def suggest_considering_outfits(
         raise HTTPException(400, str(error)) from None
     except AIRecommendationError as error:
         raise HTTPException(503, str(error)) from None
-    return [await outfit_response(db, outfit, viewer_id=current_user.id) for outfit in outfits]
+    texts = await outfit_texts(db, outfits)
+    return [
+        await outfit_response(db, outfit, viewer_id=current_user.id, texts=texts)
+        for outfit in outfits
+    ]

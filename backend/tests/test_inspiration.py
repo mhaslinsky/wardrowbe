@@ -353,14 +353,11 @@ async def test_external_suggestion_lists_on_its_date_after_resolving_existing_ou
         json={"items": [str(shirt.id)], "occasion": "dinner", "scheduled_for": day},
     )
     assert created.status_code == 201, created.text
-    listed = await client.get(
-        "/api/v1/outfits", headers=auth_headers, params={"date_from": day, "date_to": day}
-    )
+    listed = await client.get("/api/v1/suggestions", headers=auth_headers, params={"date": day})
     assert listed.status_code == 200, listed.text
-    (dated,) = listed.json()["outfits"]
-    assert dated["id"] == created.json()["id"]
-    assert dated["id"] != look["outfit_id"]
-    assert dated["scheduled_for"] == day
+    (dated,) = listed.json()
+    assert dated["outfit_id"] == created.json()["id"]
+    assert dated["outfit_id"] == look["outfit_id"]
     assert dated["occasion"] == "dinner"
 
 

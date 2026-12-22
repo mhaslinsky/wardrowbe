@@ -153,6 +153,11 @@ class OutfitGroup:
     wear_count: int
 
 
+def family_visible() -> ColumnElement[bool]:
+    """A family member sees and rates an outfit that was worn, suggested or planned."""
+    return or_(Outfit.scheduled_for.is_not(None), Outfit.wears.any(), Outfit.suggestions.any())
+
+
 def _is_template(outfit: OutfitGroupRecord) -> bool:
     return outfit.source == OutfitSource.manual and outfit.scheduled_for is None
 
@@ -583,7 +588,7 @@ class OutfitService:
             )
 
         if filters.family_member_view:
-            clauses.append(Outfit.scheduled_for.is_not(None))
+            clauses.append(family_visible())
 
         if filters.status_filter:
             parsed_statuses: list[OutfitStatus] = []

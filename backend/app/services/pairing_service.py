@@ -31,6 +31,7 @@ from app.services.outfit_references import (
     is_referenced,
     trip_day_ids,
 )
+from app.services.outfit_text import own_text
 from app.services.pairing_visibility import holds_shelf_piece
 from app.services.suggestion_service import SuggestionService, proposed_ids
 from app.services.wear_service import WearService
@@ -111,7 +112,7 @@ class PairingService:
             suggested_for=outfit.scheduled_for,
             weather=None,
             occasion=outfit.occasion,
-            reasoning=outfit.reasoning,
+            reasoning=own_text(outfit).reasoning,
             ai_raw_response=ai_raw_response,
             adopt_outfit=outfit if match is None else None,
             identity_key=key,

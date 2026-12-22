@@ -36,7 +36,10 @@ const look = (id: string, pieceId: string) => ({
   items: [piece(pieceId)], feedback: null,
 }) as unknown as Outfit
 // Generated rows and suggestion records carry different outfit ids; only the pieces match.
-const generated = [look('row-1', 'blue'), look('row-2', 'red')]
+const generated = [
+  { ...look('row-1', 'blue'), suggestion_id: 'first' },
+  { ...look('row-2', 'red'), suggestion_id: 'second' },
+]
 let open: string[]
 let queryClient: QueryClient
 const wrapper = ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
@@ -44,6 +47,7 @@ const wrapper = ({ children }: { children: React.ReactNode }) => <QueryClientPro
 const record = (suggestionId: string, pieceId: string) => ({
   id: suggestionId, outfit_id: `record-${pieceId}`, status: 'suggested', occasion: 'casual',
   suggested_for: '2026-10-24', proposed_items: [{ item_id: pieceId, layer_type: null, position: 0 }],
+  outfit: look(`record-${pieceId}`, pieceId), outfit_rating: null,
 })
 
 beforeEach(() => {
@@ -118,7 +122,7 @@ it('Never posts to the suggestion with the typed note', async () => {
 it('Save saves the generated outfit', async () => {
   await generate()
   await click('save')
-  expect(posted()).toEqual([['/outfits/record-blue/save']])
+  expect(posted()).toEqual([['/outfits/row-1/save']])
   expect(await screen.findByRole('button', { name: 'saved' })).toBeDisabled()
 })
 
@@ -132,7 +136,7 @@ it('I wore this logs a wear on the suggestion and closes the results the day no 
 
 it('reads the day suggestions for the shown results, which marks them viewed', async () => {
   await generate()
-  expect(api.get).toHaveBeenCalledWith('/suggestions', expect.objectContaining({ params: { date: '2026-10-24' } }))
+  expect(api.get).toHaveBeenCalledWith('/suggestions', expect.objectContaining({ params: { date: '2026-10-24', with_outfits: 'true' } }))
 })
 
 it('hides a generated outfit that has no open suggestion', async () => {
@@ -163,7 +167,7 @@ it('does not pair a row with the same pieces open on another date', async () => 
   })
   await generate()
   await act(async () => { fireEvent.click(screen.getByText('tomorrow')) })
-  await waitFor(() => expect(api.get).toHaveBeenCalledWith('/outfit-records/record-blue', expect.anything()))
+  await waitFor(() => expect(api.get).toHaveBeenCalledWith('/suggestions', expect.objectContaining({ params: { date: '2026-10-25', with_outfits: 'true' } })))
   await waitFor(() => expect(queryClient.isFetching()).toBe(0))
   expect(screen.queryByRole('button', { name: 'notToday' })).toBeNull()
   expect(posted()).toEqual([])
@@ -188,4 +192,25 @@ it('generates again after the last open option is dismissed', async () => {
   await generate()
   await dismiss('notToday')
   await waitFor(() => expect(vi.mocked(api.post).mock.calls.filter(([path]) => path === '/outfits/suggest-options')).toHaveLength(2))
+})
+
+it('keeps two sock variants of one outfit apart: shown, compared, picked and skipped', async () => {
+  const variants = ['blue', 'red'].map((sock, index) => ({ ...look('one-outfit', sock), suggestion_id: index ? 'second' : 'first' }))
+  vi.mocked(api.post).mockImplementation(async (path) => {
+    if (path === '/outfits/suggest-options') { open = ['blue', 'red']; return variants }
+    return {}
+  })
+  const errors = vi.spyOn(console, 'error')
+  await generate()
+  await click('options.allOptions')
+  expect(screen.getByText('blue')).toBeVisible()
+  expect(screen.getByText('red')).toBeVisible()
+  await click('options.singleView')
+  await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: /options\.optionNumber/ })[1]) })
+  expect(screen.getByText('red')).toBeVisible()
+  expect(screen.queryByText('blue')).toBeNull()
+  await click('options.generateNew')
+  expect(posted()).toEqual([['/suggestions/first/skip'], ['/suggestions/second/skip']])
+  expect(errors.mock.calls.filter((call) => String(call[0]).includes('same key'))).toEqual([])
+  errors.mockRestore()
 })

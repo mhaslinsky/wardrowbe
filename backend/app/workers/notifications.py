@@ -1,5 +1,5 @@
 import logging
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import and_, func, select, union_all
@@ -11,7 +11,7 @@ from app.models.considering import owned_item
 from app.models.item import ClothingItem
 from app.models.learning import StyleInsight, UserLearningProfile
 from app.models.notification import Notification, NotificationStatus
-from app.models.outfit import Outfit, OutfitItem, OutfitSource, TimeOfDay
+from app.models.outfit import Outfit, OutfitSource, TimeOfDay
 from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.models.schedule import Schedule
 from app.models.user import User
@@ -20,7 +20,6 @@ from app.services.learning_service import LearningService
 from app.services.notification_providers import NotificationMessage
 from app.services.notification_service import NotificationDispatcher
 from app.services.recommendation_service import RecommendationService, ThreeStarFallbackBlockedError
-from app.services.suggestion_service import OPEN_STATUSES, proposed_ids
 from app.services.weather_service import WeatherService, wearing_hours
 from app.utils.redis_lock import distributed_lock
 from app.utils.timezone import get_user_timezone, get_user_today
@@ -151,31 +150,6 @@ async def retry_failed_notifications(ctx: dict):
         await db.close()
 
 
-# Fallback when generation handed no suggestion over: the newest open scheduled one for this row.
-async def _newest_scheduled(
-    db: AsyncSession, user_id: UUID, outfit: Outfit, target_date: date
-) -> str | None:
-    pieces = {
-        str(item_id)
-        for item_id in await db.scalars(
-            select(OutfitItem.item_id).where(OutfitItem.outfit_id == outfit.id)
-        )
-    }
-    for suggestion in await db.scalars(
-        select(OutfitSuggestion)
-        .where(
-            OutfitSuggestion.user_id == user_id,
-            OutfitSuggestion.suggested_for == target_date,
-            OutfitSuggestion.origin == "scheduled",
-            OutfitSuggestion.status.in_(OPEN_STATUSES),
-        )
-        .order_by(OutfitSuggestion.created_at.desc(), OutfitSuggestion.id.desc())
-    ):
-        if suggestion.outfit_id == outfit.id or (pieces and proposed_ids(suggestion) == pieces):
-            return str(suggestion.id)
-    return None
-
-
 async def process_scheduled_notification(ctx: dict, schedule_id: str):
     logger.info(f"Processing scheduled notification for schedule {schedule_id}")
 
@@ -249,11 +223,8 @@ async def process_scheduled_notification(ctx: dict, schedule_id: str):
             outfit = outfits[0]
 
         outfit_id = str(outfit.id)
-        recorded = recommendation_service.recorded_suggestion_ids.get(outfit.id)
-        suggestion_id = (
-            str(recorded) if recorded else await _newest_scheduled(db, user.id, outfit, target_date)
-        )
-        if schedule.notify and suggestion_id is not None:
+        suggestion_id = str(outfit.suggestion_id)
+        if schedule.notify:
             await dispatcher.send_suggestion_notification(
                 user_id=str(user.id), suggestion_id=suggestion_id
             )
@@ -265,9 +236,6 @@ async def process_scheduled_notification(ctx: dict, schedule_id: str):
             f"(occasion={schedule.occasion}, outfit={outfit_id}, suggestion={suggestion_id}, "
             f"for_tomorrow={is_for_tomorrow})"
         )
-        if schedule.notify and suggestion_id is None:
-            logger.warning(f"Schedule {schedule_id} generated no open suggestion to send")
-            return {"status": "skipped", "reason": "no_suggestion", "outfit_id": outfit_id}
         return {
             "status": "sent" if schedule.notify else "generated",
             "outfit_id": outfit_id,

@@ -182,7 +182,7 @@ class StudioService:
                 outfit.identity_key = key
             else:
                 # A planned look is a dated suggestion on the outfit with these pieces.
-                await suggestions.record(
+                recorded = await suggestions.record(
                     user,
                     [
                         {"item_id": str(item.id), "layer_type": None, "position": position}
@@ -197,6 +197,12 @@ class StudioService:
                     adopt_outfit=outfit,
                     identity_key=key,
                 )
+                if recorded.outfit_id != outfit.id:
+                    # Another request can have made the outfit since the first look.
+                    match = await self.db.get(Outfit, recorded.outfit_id)
+                    self._mark_saved(match, display)
+                    await self.db.flush()
+                    return await self._reload_outfit(match.id)
         self.db.add(outfit)
         await self.db.flush()
 

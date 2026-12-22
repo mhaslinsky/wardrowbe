@@ -25,6 +25,7 @@ from app.models.user import User
 from app.services.ai_service import require_internal_ai
 from app.services.inspiration_service import InspirationService
 from app.services.outfit_references import OUTFIT_REFERENCES, is_referenced, trip_day_ids
+from app.services.outfit_text import own_text
 from app.services.preference_service import PreferenceService
 from app.services.recommendation_service import RecommendationService
 from app.services.suggestion_service import OutfitHasWearsError, SuggestionService, proposed_ids
@@ -524,6 +525,9 @@ class TripService:
                         scheduled_date=day,
                         origin=None,
                         check_eligibility=True,
+                        planned=[
+                            frozenset(entry.item_id for entry in chosen.items) for chosen in outfits
+                        ],
                     )
                     outfit = generated[0]
                     types = {
@@ -567,11 +571,10 @@ class TripService:
                         ],
                         origin="on_demand",
                         suggested_for=day,
-                        weather=outfit.weather_data,
+                        weather=own_text(outfit).weather,
                         occasion=outfit.occasion,
-                        reasoning=outfit.reasoning,
+                        reasoning=own_text(outfit).reasoning,
                         ai_raw_response=outfit.ai_raw_response,
-                        adopt_outfit=outfit,
                     )
                     day_plan = {
                         "date": day.isoformat(),
@@ -581,8 +584,6 @@ class TripService:
                         "low": day_weather.window_min,
                         "high": day_weather.window_max,
                     }
-                    if suggestion.outfit_id != outfit.id:
-                        day_plan["legacy_outfit_id"] = str(outfit.id)
                     days.append(day_plan)
                 trip = Trip(
                     user_id=user.id,

@@ -15,6 +15,7 @@ from app.models.user import User
 from app.schemas.outfit import MAX_AUTHORING_TEXT_LENGTH, OutfitAttributeFields
 from app.services.ai_service import AIDisabledError
 from app.services.external_outfit_service import ExternalOutfitService
+from app.services.outfit_text import response_text, suggestion_text
 from app.services.pairing_service import (
     AIGenerationError,
     InsufficientItemsError,
@@ -178,7 +179,7 @@ def _authored_fields(pairing: Pairing) -> dict:
     # A card never shows the outfit's text, which may be another pairing's.
     record = _own_record(pairing)
     return {
-        "style_notes": _text(record.get("style_notes") or record.get("styling_tip")),
+        "style_notes": response_text(record).style_notes,
         **{name: _text(record.get(name)) for name in ("season", "formality", "notes")},
         "palette": _texts(record.get("palette")),
     }
@@ -224,7 +225,7 @@ def pairing_to_response(pairing: Pairing) -> PairingResponse:
         )
 
     response = _as_record(suggestion.ai_raw_response)
-    highlights = _texts(response.get("highlights"))
+    text = suggestion_text(suggestion)
     # An outside agent's pairing is marked, or predates the marker and has no response.
     external = not response or response.get("source") == "external"
 
@@ -257,9 +258,9 @@ def pairing_to_response(pairing: Pairing) -> PairingResponse:
         scheduled_for=suggestion.suggested_for,
         status=_status(pairing).value,
         source="external" if external else "pairing",
-        reasoning=suggestion.reasoning,
+        reasoning=text.reasoning,
         **_authored_fields(pairing),
-        highlights=highlights,
+        highlights=text.highlights,
         source_item=source_item_response,
         items=items,
         feedback=feedback_summary,

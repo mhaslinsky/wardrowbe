@@ -16,6 +16,7 @@ class SuggestionRead(BaseModel):
     suggested_for: date
     occasion: str | None
     status: str
+    origin: SuggestionOrigin
     viewed_at: datetime | None
     proposed_items: list[ProposedItem]
 
