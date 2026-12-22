@@ -321,3 +321,23 @@ async def test_a_preview_takes_the_wear_lock_before_the_purchase_row(
         response = await previewing
 
     assert response.status_code in (200, 201), response.text
+
+
+async def test_a_rated_preview_is_learned_from_once_bought_although_nothing_changes(
+    client, auth_headers, db_session, test_user
+):
+    shirt, chinos, boots = await closet(db_session, test_user, "shirt", "chinos", "boots")
+    await shelve(db_session, boots)
+    # Boots count, so the outfit keeps its key and the plan has nothing in it.
+    await keyed(db_session, test_user, [shirt, chinos, boots], rating=5)
+    pairs = {
+        tuple(sorted((one.id, two.id)))
+        for one, two in ((shirt, chinos), (shirt, boots), (chinos, boots))
+    }
+    boots_id = boots.id
+    await db_session.commit()
+
+    with patch("app.api.considering.LearningService.relearn") as relearn:
+        assert (await buy(client, auth_headers, boots_id)).status_code == 200
+
+    assert {tuple(sorted(pair)) for pair in relearn.call_args.args[1]} == pairs
