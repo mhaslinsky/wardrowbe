@@ -188,3 +188,26 @@ async def test_the_pairings_filter_shows_outfits_with_a_pairing_suggestion(
     )
 
     assert [row["id"] for row in response.json()["outfits"]] == [matched]
+
+
+@pytest.mark.asyncio
+async def test_a_card_shows_the_matched_outfits_rating(client, auth_headers, db_session, pieces):
+    look = await make_look(client, auth_headers, pieces)
+    # Rated on the outfit, with no feedback row holding a copy.
+    outfit = await db_session.get(Outfit, UUID(look))
+    outfit.rating = 4
+    await db_session.commit()
+    await create_pairing(client, auth_headers, pieces)
+    paths = ["/api/v1/pairings", f"/api/v1/pairings/item/{pieces[0]}"]
+
+    async def ratings():
+        cards = [(await listed(client, auth_headers, path))[0] for path in paths]
+        return [(card["feedback"] or {}).get("rating") for card in cards]
+
+    assert await ratings() == [4, 4]
+    (card,) = await listed(client, auth_headers)
+    response = await client.put(
+        f"/api/v1/outfits/{card['outfit_id']}/rating", json={"rating": 2}, headers=auth_headers
+    )
+    assert response.status_code == 200, response.text
+    assert await ratings() == [2, 2]
