@@ -529,6 +529,7 @@ async def test_a_file_a_json_column_names_stays(
                 outfit_id=outfit_id,
                 origin="on_demand",
                 suggested_for=date(2026, 3, 10),
+                # No writer puts a path in a proposal; guarded so a future one keeps its file.
                 proposed_items=[{"item_id": str(pants.id), "position": 0, "image_path": path}]
                 if column == "suggestion_proposal"
                 else [],
@@ -560,3 +561,67 @@ async def test_a_file_a_json_column_names_stays(
     await delete(client, auth_headers, shirt_id)
 
     assert _exists(path)
+
+
+async def preview_of(db, user, outfit_id):
+    """A preview with its file: the merge ignores a preview choice without one."""
+    paths = {"front": f"{user.id}/previews/{uuid4().hex}.jpg"}
+    write_file(Path(get_settings().storage_path), paths["front"])
+    db.add(OutfitPreview(outfit_id=outfit_id, user_id=user.id, paths=paths))
+
+
+@pytest.mark.parametrize("own", ["automatic", "preview"])
+async def test_a_dropped_previews_choice_does_not_reach_the_surviving_outfit(
+    client, auth_headers, db_session, test_user, own
+):
+    shirt, pants = await closet(db_session, test_user)
+    kept = await keyed(db_session, test_user, [pants], card_image_choice=own)
+    await preview_of(db_session, test_user, kept)
+    shrunk = await keyed(db_session, test_user, [shirt, pants], day=5, card_image_choice="preview")
+    await preview_of(db_session, test_user, shrunk)
+    shirt_id = shirt.id
+    await db_session.commit()
+
+    await delete(client, auth_headers, shirt_id)
+
+    row = await db_session.get(Outfit, kept, populate_existing=True)
+    assert row.card_image_choice == own
+
+
+async def test_resetting_a_preview_choice_does_not_make_that_outfit_the_newest(
+    client, auth_headers, db_session, test_user
+):
+    shirt, pants = await closet(db_session, test_user)
+    kept = await keyed(db_session, test_user, [pants])
+    await keyed(
+        db_session,
+        test_user,
+        [shirt, pants],
+        day=1,
+        season="winter",
+        card_image_choice="preview",
+    )
+    await stored(db_session, test_user, [shirt, pants], str(uuid4()), day=2, season="summer")
+    shirt_id = shirt.id
+    await db_session.commit()
+
+    await delete(client, auth_headers, shirt_id)
+
+    row = await db_session.get(Outfit, kept, populate_existing=True)
+    assert row.season == "summer"
+
+
+async def test_an_outfit_a_merge_leaves_unchanged_keeps_its_time(
+    client, auth_headers, db_session, test_user
+):
+    shirt, pants = await closet(db_session, test_user)
+    kept = await keyed(db_session, test_user, [pants], day=5)
+    await keyed(db_session, test_user, [shirt, pants])
+    shirt_id = shirt.id
+    await db_session.commit()
+    before = (await db_session.get(Outfit, kept, populate_existing=True)).updated_at
+
+    await delete(client, auth_headers, shirt_id)
+
+    row = await db_session.get(Outfit, kept, populate_existing=True)
+    assert row.updated_at == before
