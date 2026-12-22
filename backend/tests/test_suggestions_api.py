@@ -195,8 +195,9 @@ async def test_considering_preview_does_not_record_suggestions(
     )
     assert response.status_code == 201, response.text
     outfits, suggestions = await saved_batch(db_session, test_user.id)
-    assert len(outfits) == 2
-    assert all(outfit.identity_key is None for outfit in outfits)
+    # The two options differ only by socks, so they are one outfit.
+    assert len(outfits) == 1
+    assert outfits[0].identity_key is not None
     assert suggestions == []
 
 

@@ -33,7 +33,7 @@ async def delete_pairing(client, auth_headers, pairing_id):
 
 
 @pytest.mark.asyncio
-async def test_the_same_considering_preview_twice_creates_two(
+async def test_the_same_considering_preview_twice_is_one_outfit(
     client, auth_headers, db_session, test_user
 ):
     anchor, _, companion, *_rest = await fixture_items(db_session, test_user)
@@ -44,7 +44,7 @@ async def test_the_same_considering_preview_twice_creates_two(
     second = await client.post(url, headers=auth_headers, json=body)
 
     assert (first.status_code, second.status_code) == (201, 201), second.text
-    assert first.json()["id"] != second.json()["id"]
+    assert first.json()["id"] == second.json()["id"]
 
 
 @pytest.mark.asyncio

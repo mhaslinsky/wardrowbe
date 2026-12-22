@@ -175,7 +175,7 @@ To remove a wear, choose **Undo** on its row. If **Washed since?** appears, leav
 
 1. Open **Outfit selfie** and tap **Take photo** to use the camera, or **Choose photo** to pick one you already took. A full-length mirror photo works best.
 2. Review the wardrobe pieces the AI recognized. Remove an incorrect match, use **Swap** to replace it, or **Add item** to include a missing piece.
-3. Choose **Log outfit** only after the selection is right. This saves the photo with the outfit and logs the wear. **View outfit** opens the logged result and its saved photo.
+3. Choose **Log outfit** only after the selection is right. This saves the photo with the wear. If you already have an outfit with these pieces, the wear is logged on it. **View outfit** opens the logged result and its saved photo.
 
 The selfie matches existing wardrobe items. If nothing matches, add or correct your wardrobe photos first. If you confirm the same pieces already logged today, Wardrowbe returns the existing wear and keeps its photo. To confirm different pieces, undo today's wear first.
 
@@ -292,7 +292,7 @@ Sources: [photo and preference settings](../frontend/components/preview-photo-se
 1. Open **Considering**, then **Add considering item**.
 2. Paste a **Product link** and choose **Read link**, or drop in a product screenshot. Link reading works with public pages, not signed-in store sessions. If a store blocks reading, try an image. The image form accepts JPEG, PNG, or WebP up to 20 MB.
 3. On **Confirm product**, review the name, brand, price, currency, selected size and color, fabric, care, and fit notes. Select the product images you want to keep, then save. Check the extracted details and fill in anything missing.
-4. Once the item is ready, **Preview on me** lets you preview it alone or with selected owned pieces. **What would I wear it with?** asks for outfits using your wardrobe.
+4. Once the item is ready, **Preview on me** lets you preview it alone or with selected owned pieces. **What would I wear it with?** asks for outfits using your wardrobe. If an outfit with the same main pieces already exists, you get that one back unchanged, so you may see fewer than three ideas. A new preview outfit is not saved to **Lookbook** until you save it, even after you buy the item.
 5. If you purchase it, **Bought it** moves the item into your wardrobe after confirmation. **Passed** asks for a reason and moves it to the passed shelf. **Move back** restores a passed item to Considering.
 
 Edit shelf entries to correct the name, price, currency, or planned size. **View source** returns to the product page when a source link is available.

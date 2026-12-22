@@ -1337,9 +1337,13 @@ class RecommendationService:
         outfit_id = uuid4()
         suggestion_service = SuggestionService(self.db)
         check_eligibility = check_eligibility or origin in ("on_demand", "scheduled")
+        preview = considering_anchor_id is not None and origin is None
+        if preview:
+            # Held until commit so two requests cannot both create the row for these pieces.
+            await WearService(self.db).begin(user)
         identity_key = (
             await suggestion_service.identity_key(user, proposed_items, outfit_id)
-            if origin is not None or check_eligibility
+            if origin is not None or check_eligibility or preview
             else None
         )
         if check_eligibility:
@@ -1349,6 +1353,10 @@ class RecommendationService:
                     raise IneligibleOutfitError("Outfit is excluded from suggestions")
                 if resolved.rating == 3 and not allow_three_stars:
                     raise ThreeStarOutfitError("Outfit is available as a fallback")
+        if preview:
+            match = await suggestion_service.find_keyed_outfit(user.id, identity_key)
+            if match is not None:
+                return await self._load_materialized(match.id)
         suggested_for = scheduled_date or get_user_today(user)
         weather_data = weather.to_dict()
         outfit = Outfit(
@@ -1356,11 +1364,13 @@ class RecommendationService:
             user_id=user.id,
             occasion=occasion,
             weather_data=weather_data,
-            scheduled_for=suggested_for,
+            scheduled_for=None if preview else suggested_for,
+            identity_key=identity_key if preview else None,
+            source_item_id=considering_anchor_id if preview else None,
             reasoning=reasoning,
             style_notes=style_notes,
             ai_raw_response=outfit_data,
-            source=source,
+            source=OutfitSource.manual if preview else source,
             status=OutfitStatus.pending,
             items=[
                 OutfitItem(
@@ -1397,19 +1407,22 @@ class RecommendationService:
             await self.db.commit()
         await self.db.refresh(outfit)
 
+        outfit = await self._load_materialized(outfit.id)
+
+        logger.info(f"Created outfit {outfit.id} with {len(valid_ids)} items")
+        return outfit
+
+    async def _load_materialized(self, outfit_id: UUID) -> Outfit:
         result = await self.db.execute(
             select(Outfit)
-            .where(Outfit.id == outfit.id)
+            .where(Outfit.id == outfit_id)
             .options(
                 selectinload(Outfit.items).selectinload(OutfitItem.item),
                 selectinload(Outfit.feedback),
                 selectinload(Outfit.family_ratings).selectinload(FamilyOutfitRating.user),
             )
         )
-        outfit = result.scalar_one()
-
-        logger.info(f"Created outfit {outfit.id} with {len(valid_ids)} items")
-        return outfit
+        return result.scalar_one()
 
     async def generate_recommendations(
         self,
@@ -1783,7 +1796,8 @@ class RecommendationService:
                         raise
                     logger.warning("AI outfit option has nothing left to wear, skipping")
                     continue
-                outfits.append(outfit)
+                if all(chosen.id != outfit.id for chosen in outfits):
+                    outfits.append(outfit)
             if not outfits and fallbacks:
                 if origin in ("on_demand", "scheduled") and any(
                     suggestion.origin != "pairing"

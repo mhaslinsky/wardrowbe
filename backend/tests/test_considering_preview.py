@@ -6,7 +6,9 @@ from sqlalchemy import delete, func, select
 
 from app.models.considering import ItemPurchase
 from app.models.item import ClothingItem, ItemStatus
-from app.models.outfit import Outfit, OutfitSource, OutfitStatus, UserFeedback
+from app.models.outfit import Outfit, OutfitItem, OutfitSource, OutfitStatus, UserFeedback
+from app.models.outfit_record import OutfitWear
+from app.services.studio_service import StudioService
 
 pytestmark = pytest.mark.asyncio
 PATH = "/api/v1/considering"
@@ -322,8 +324,6 @@ async def test_suggest_options_batches_purchase_queries(
 
     from sqlalchemy import event
 
-    from app.services.studio_service import StudioService
-
     _, _, companion, *_rest = await fixture_items(db_session, test_user)
     outfits = [
         await StudioService(db_session).create_from_scratch(
@@ -369,7 +369,6 @@ async def test_suggest_options_batches_purchase_queries(
 async def test_patch_shelf_membership_preserves_prior_signals(
     client, auth_headers, db_session, test_user, shelf_state, signal
 ):
-    from app.models.outfit import OutfitItem
     from app.services.learning_service import LearningService
 
     anchor, _, owned, *_rest = await fixture_items(db_session, test_user)
@@ -409,3 +408,104 @@ async def test_patch_shelf_membership_preserves_prior_signals(
         assert [item["id"] for item in saved.json()["items"]] == [str(owned.id)]
         rebuilt = await LearningService(db_session).recompute_learning_profile(test_user.id)
         assert (rebuilt.feedback_count, rebuilt.learned_color_scores) == before
+
+
+async def outfit_rows(db, user_id):
+    rows = await db.scalars(
+        select(Outfit).where(Outfit.user_id == user_id).execution_options(populate_existing=True)
+    )
+    return list(rows)
+
+
+async def preview(client, headers, anchor, *companions):
+    response = await client.post(
+        f"{PATH}/{anchor.id}/outfits",
+        headers=headers,
+        json={"companion_ids": [str(item.id) for item in companions]},
+    )
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def key_of(*items):
+    return ",".join(sorted(str(item.id) for item in items))
+
+
+async def test_direct_preview_returns_the_matching_outfit_unchanged(
+    client, auth_headers, db_session, test_user
+):
+    anchor, _, pants, *_rest = await fixture_items(db_session, test_user)
+    record = Outfit(
+        user_id=test_user.id,
+        occasion="work",
+        name="Fridays",
+        source=OutfitSource.external,
+        status=OutfitStatus.rejected,
+        scheduled_for=date(2026, 1, 5),
+        identity_key=key_of(anchor, pants),
+        items=[OutfitItem(item_id=item.id, position=0) for item in (anchor, pants)],
+    )
+    db_session.add(record)
+    await db_session.commit()
+
+    async def snapshot():
+        [row] = await outfit_rows(db_session, test_user.id)
+        return {column.name: getattr(row, column.name) for column in Outfit.__table__.columns}
+
+    before = await snapshot()
+    assert (await preview(client, auth_headers, anchor, pants))["id"] == str(record.id)
+    assert await snapshot() == before
+
+
+async def test_direct_preview_twice_is_one_unsaved_keyed_row(
+    client, auth_headers, db_session, test_user
+):
+    anchor, _, pants, *_rest = await fixture_items(db_session, test_user)
+    first = await preview(client, auth_headers, anchor, pants)
+    assert (await preview(client, auth_headers, anchor, pants))["id"] == first["id"]
+    [row] = await outfit_rows(db_session, test_user.id)
+    assert row.identity_key == key_of(anchor, pants)
+    assert (row.source, row.source_item_id) == (OutfitSource.manual, anchor.id)
+    assert (row.scheduled_for, row.saved_at) == (None, None)
+
+
+@pytest.mark.parametrize("later", ["save", "wear"])
+async def test_bought_preview_stays_unsaved_until_the_same_row_is_used(
+    client, auth_headers, db_session, test_user, later
+):
+    anchor, _, pants, *_rest = await fixture_items(db_session, test_user)
+    preview_id = (await preview(client, auth_headers, anchor, pants))["id"]
+    bought = await client.post(f"{PATH}/{anchor.id}/bought", headers=auth_headers)
+    assert bought.status_code == 200, bought.text
+
+    async def listed(query):
+        response = await client.get(f"/api/v1/outfits?{query}", headers=auth_headers)
+        assert response.status_code == 200, response.text
+        return [row["id"] for row in response.json()["outfits"]]
+
+    assert await listed("is_lookbook=true") == []
+    records = await client.get("/api/v1/outfit-records", headers=auth_headers)
+    assert records.status_code == 200, records.text
+    assert records.json()["total"] == 0
+
+    if later == "save":
+        await db_session.refresh(test_user)
+        saved = await StudioService(db_session).create_from_scratch(
+            test_user, [anchor.id, pants.id], "casual", None, None, False, None, save=True
+        )
+        await db_session.commit()
+        assert str(saved.id) == preview_id
+        assert await listed("is_lookbook=true") == [preview_id]
+    else:
+        response = await client.post(
+            "/api/v1/outfits/studio",
+            headers=auth_headers,
+            json={
+                "items": [str(anchor.id), str(pants.id)],
+                "occasion": "casual",
+                "mark_worn": True,
+            },
+        )
+        assert response.status_code == 201, response.text
+        wear = await db_session.scalar(select(OutfitWear).where(OutfitWear.user_id == test_user.id))
+        assert str(wear.outfit_id) == preview_id

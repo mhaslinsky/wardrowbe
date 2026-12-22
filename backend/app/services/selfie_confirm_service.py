@@ -6,13 +6,19 @@ from sqlalchemy import select
 from sqlalchemy.exc import NoResultFound
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.considering import owned_item
+from app.models.considering import owned_item, owned_outfit
 from app.models.item import ClothingItem, ItemStatus
 from app.models.outfit import Outfit
 from app.models.selfie_confirm import SelfieConfirm
 from app.models.user import User
+from app.services.outfit_service import OutfitService
 from app.services.studio_service import StudioService, load_full_outfit
-from app.services.wear_service import ItemOwnershipError, WearService
+from app.services.wear_service import (
+    Created,
+    ItemOwnershipError,
+    WearService,
+    require_wear,
+)
 from app.utils.timezone import get_user_today
 
 
@@ -65,16 +71,35 @@ class SelfieConfirmService:
             raise ItemOwnershipError("Items are unavailable")
         worn_on = get_user_today(user)
         new_outfit_id = uuid4()
-        outfit = await StudioService(self.db).create_from_scratch(
+        source = await StudioService(self.db).create_from_scratch(
             user=user,
             item_ids=item_ids,
             occasion="casual",
             name=None,
             scheduled_for=worn_on,
-            mark_worn=True,
+            mark_worn=False,
             source_item_id=None,
             outfit_id=new_outfit_id,
+            keyed=True,
         )
+        # A match can carry ride-along pieces still being considered, which cannot be worn.
+        if not await self.db.scalar(
+            select(Outfit.id).where(Outfit.id == source.id, owned_outfit())
+        ):
+            source = await OutfitService(self.db).patch_outfit(user, source.id, item_ids, {})
+        result = await WearService(self.db).log_worn(
+            user,
+            source,
+            worn_on,
+            item_ids,
+            caller="studio",
+            # The photo shows what was worn, so it is not a change to the matched outfit.
+            baseline_item_ids=item_ids,
+        )
+        outfit = require_wear(result)
+        if source.id == new_outfit_id and outfit.id != new_outfit_id:
+            # These pieces were already worn today on a row without a key.
+            await self.db.delete(source)
         self.db.add(
             SelfieConfirm(
                 user_id=user.id,
@@ -85,4 +110,4 @@ class SelfieConfirmService:
             )
         )
         await self.db.flush()
-        return await load_full_outfit(self.db, outfit.id), outfit.id == new_outfit_id
+        return await load_full_outfit(self.db, outfit.id), isinstance(result, Created)
