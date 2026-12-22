@@ -38,7 +38,7 @@ const emptyRecord = {
 }
 let record = emptyRecord
 
-function renderPage() {
+function renderPage(client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   const messages = Object.fromEntries(
     ['outfits', 'common', 'history', 'constants', 'suggest'].map((namespace) => [
       namespace,
@@ -47,7 +47,7 @@ function renderPage() {
   )
   return render(
     <NextIntlClientProvider locale="en" messages={messages}>
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <QueryClientProvider client={client}>
         <OutfitDetailPage />
       </QueryClientProvider>
     </NextIntlClientProvider>,
@@ -143,4 +143,26 @@ it('says so when the record cannot be loaded', async () => {
   })
   renderPage()
   expect(await screen.findByRole('alert')).toHaveTextContent('Could not load outfit history')
+})
+
+it('lists the new wear after Wear on', async () => {
+  post.mockImplementation(async () => {
+    record = { ...emptyRecord, wears: [wear('new', '2026-10-05')] }
+    return { id: 'o9' }
+  })
+  renderPage()
+  await screen.findByText('Not worn yet')
+  fireEvent.click(screen.getByRole('button', { name: 'Wear on…' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Log wear' }))
+  expect(await screen.findByText('Shirt new')).toBeInTheDocument()
+})
+
+it('reloads a cached record when the page opens again', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
+  const first = renderPage(client)
+  await screen.findByText('Not worn yet')
+  first.unmount()
+  record = { ...emptyRecord, wears: [wear('elsewhere', '2026-10-05')] }
+  renderPage(client)
+  expect(await screen.findByText('Shirt elsewhere')).toBeInTheDocument()
 })

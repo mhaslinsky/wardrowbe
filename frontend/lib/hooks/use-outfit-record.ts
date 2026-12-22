@@ -43,6 +43,8 @@ export function useOutfitRecord(outfitId: string | undefined) {
         if (error instanceof ApiError && error.status === 404) return null;
         throw error;
       }),
+    // Wears and suggestions are also logged from pages that never touch this key.
+    refetchOnMount: 'always',
     enabled: !!outfitId && status !== 'loading',
   });
 }
