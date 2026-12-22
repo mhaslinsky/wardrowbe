@@ -1,0 +1,116 @@
+"""Whatever the migration did not keep has its own entry in the report."""
+
+from app.services.outfit_migration.check_state import Found, State, by_column
+
+DISPLAY_FIELDS = ("name", "card_image_choice", "season", "formality", "palette", "style_notes")
+
+
+def reported_losses(state: State) -> Found:
+    report = state.report
+    failed = set()
+    looked_at = _ratings(state, report, failed)
+    looked_at += _display(state, report, failed)
+    looked_at += _dropped_rows(state, report, failed)
+    looked_at += _unsuggested(state, report, failed)
+    return Found(looked_at, failed)
+
+
+def _ratings(state: State, report: dict, failed: set[str]) -> int:
+    listed = {
+        candidate["outfit_id"]
+        for entry in report["fields"]["ratings_differ"]
+        for candidate in entry["candidates"]
+    }
+    listed.update(entry["outfit_id"] for entry in report["fields"]["rating_out_of_range"])
+    out_of_range = {
+        (entry["feedback_id"], entry["field"]) for entry in report["wears"]["rating_out_of_range"]
+    }
+    collapsed = {one for entry in report["wears"]["collapsed"] for one in entry["member_ids"]}
+    looked_at = 0
+
+    for outfit_id, answer in state.old_feedback.items():
+        survivor = state.survivor(outfit_id)
+        if answer["rating"] is not None:
+            looked_at += 1
+            held = (state.new_outfits.get(survivor) or {}).get("rating")
+            if held != answer["rating"] and outfit_id not in listed:
+                failed.add(f"user_feedback/{answer['id']}")
+        wear = state.wears.get((survivor, answer["worn_at"])) or {}
+        for column in ("comfort_rating", "style_rating"):
+            value = answer[column]
+            if value is None:
+                continue
+            looked_at += 1
+            reported = (answer["id"], column) in out_of_range or outfit_id in collapsed
+            if wear.get(column) != value and not reported:
+                failed.add(f"user_feedback/{answer['id']}")
+    return looked_at
+
+
+def _is_set(value) -> bool:
+    if isinstance(value, str) and not value.strip():
+        return False
+    return value not in (None, [], "automatic")
+
+
+def _display(state: State, report: dict, failed: set[str]) -> int:
+    listed = {(entry["outfit_id"], entry["field"]) for entry in report["fields"]["value_lost"]}
+    looked_at = 0
+    for outfit_id, old in state.old_outfits.items():
+        survivor = state.new_outfits.get(state.survivor(outfit_id)) or {}
+        for name in DISPLAY_FIELDS:
+            if not _is_set(old[name]):
+                continue
+            looked_at += 1
+            if survivor.get(name) != old[name] and (outfit_id, name) not in listed:
+                failed.add(f"outfits/{outfit_id}")
+    return looked_at
+
+
+def _content(row: dict) -> dict:
+    return {column: value for column, value in row.items() if column != "outfit_id"}
+
+
+def _dropped_rows(state: State, report: dict, failed: set[str]) -> int:
+    ratings_now = by_column(state.after["family_outfit_ratings"])
+    listed = [
+        (entry["user_id"], entry["outfit_id"], entry["rating"], entry["comment"])
+        for entry in report["fields"]["family_rating_dropped"]
+    ]
+    for row in state.before.tables["family_outfit_ratings"]:
+        entry = row["user_id"], row["outfit_id"], row["rating"], row["comment"]
+        if row["id"] not in ratings_now and entry not in listed:
+            failed.add(f"family_outfit_ratings/{row['id']}")
+
+    dropped = report["repoint"]["dropped"]
+    previews = {one["outfit_id"] for one in dropped if one["table"] == "outfit_previews"}
+    comments = {one.get("id") for one in dropped if one["table"] == "preview_feedback"}
+    previews_now = [_content(row) for row in state.after["outfit_previews"]]
+    for row in state.before.tables["outfit_previews"]:
+        if _content(row) not in previews_now and row["outfit_id"] not in previews:
+            failed.add(f"outfit_previews/{row['outfit_id']}")
+    comments_now = by_column(state.after["preview_feedback"])
+    for row in state.before.tables["preview_feedback"]:
+        if row["id"] not in comments_now and row["id"] not in comments:
+            failed.add(f"preview_feedback/{row['id']}")
+    return sum(
+        len(state.before.tables[table])
+        for table in ("family_outfit_ratings", "outfit_previews", "preview_feedback")
+    )
+
+
+def _unsuggested(state: State, report: dict, failed: set[str]) -> int:
+    listed = {
+        entry["outfit_id"]
+        for kind in ("considering_preview", "undone")
+        for entry in report["flags"][kind]
+    }
+    looked_at = 0
+    for outfit_id, old in state.old_outfits.items():
+        # A worn row's day is held by its wear.
+        if not old["scheduled_for"] or state.worn_at(outfit_id):
+            continue
+        looked_at += 1
+        if outfit_id not in state.suggestions and outfit_id not in listed:
+            failed.add(f"outfits/{outfit_id}")
+    return looked_at
