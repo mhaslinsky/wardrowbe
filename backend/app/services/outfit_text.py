@@ -57,14 +57,17 @@ def own_text(outfit) -> OutfitText:
     )
 
 
-def suggestion_text(suggestion: OutfitSuggestion) -> OutfitText:
-    response = suggestion.ai_raw_response
+def response_text(response: object) -> OutfitText:
+    """The tip and highlights of one stored AI or agent reply."""
     tip = None
     if isinstance(response, dict):
         tip = _text(response.get("styling_tip")) or _text(response.get("style_notes"))
-    return OutfitText(
-        style_notes=tip,
-        highlights=_highlights(response),
+    return OutfitText(style_notes=tip, highlights=_highlights(response))
+
+
+def suggestion_text(suggestion: OutfitSuggestion) -> OutfitText:
+    return replace(
+        response_text(suggestion.ai_raw_response),
         reasoning=_text(suggestion.reasoning),
         weather=suggestion.weather_data or None,
     )

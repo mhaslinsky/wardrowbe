@@ -452,10 +452,12 @@ export interface Pairing
     | 'family_rating_count'
     | 'created_at'
   > {
+  // The matched outfit; `id` is the pairing's own and only delete uses it.
+  outfit_id: string;
   scheduled_for: string;
   source_item: SourceItem | null;
   items: PairingItem[];
-  feedback: Pick<FeedbackSummary, 'rating' | 'comment' | 'worn_at'> | null;
+  feedback: Pick<FeedbackSummary, 'rating' | 'worn_at'> | null;
 }
 
 export interface PairingListResponse {

@@ -421,3 +421,22 @@ async def test_a_longer_list_asks_for_suggestions_no_more_often(
     await count([2])
 
     assert await count([3]) == one
+
+
+async def test_a_pairing_on_an_outfit_without_a_date_is_listed(
+    client, auth_headers, db_session, test_user, items
+):
+    outfit = await bare_outfit(db_session, test_user, items)
+    db_session.add(suggestion_for(outfit, origin="pairing", source_item_id=items[1].id))
+    await db_session.commit()
+
+    listed = await client.get("/api/v1/pairings", headers=auth_headers)
+
+    assert listed.status_code == 200, listed.text
+    (row,) = listed.json()["pairings"]
+    assert (row["outfit_id"], row["scheduled_for"]) == (str(outfit.id), "2026-03-01")
+    assert (row["reasoning"], row["style_notes"], row["highlights"]) == (
+        "Mild day",
+        "Cuff it",
+        ["Soft"],
+    )

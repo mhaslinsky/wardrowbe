@@ -274,6 +274,8 @@ class TripService:
                 .where(
                     OutfitSuggestion.id.in_(suggestion_ids),
                     OutfitSuggestion.user_id == user_id,
+                    # A pairing lives on the Pairings page too, so the trip does not take it.
+                    OutfitSuggestion.origin != "pairing",
                 )
                 .returning(OutfitSuggestion.outfit_id)
             )
