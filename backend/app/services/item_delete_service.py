@@ -147,6 +147,7 @@ async def _settle_outfits(db: AsyncSession, user: User, item_id: UUID) -> ItemDe
         # IDs and table names only: the rows themselves hold personal text.
         removed = {table: sorted(rows) for table, rows in report.removed.items() if rows}
         logger.info("Merge removed rows of user %s: %s", user.id, removed)
+        logger.info("Merge of user %s kept %d notes too long to edit", user.id, report.long_notes)
 
     # The merge takes every mark in the group; an outfit that already had the key keeps its own.
     for outfit_id, never_at in kept_marks.items():
