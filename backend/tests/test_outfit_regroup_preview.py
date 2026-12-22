@@ -16,7 +16,6 @@ from app.services.outfit_regroup_plan import plan_regroup
 from app.services.suggestion_service import SuggestionService
 from tests.outfit_migration_helpers import seed_user
 from tests.test_outfit_merge_service import DAY, closet, outfit, suggestion, wear
-from tests.test_outfit_merge_service import keys_required as keys_required
 
 PREVIEW = "/api/v1/users/me/preferences/outfit-types/preview"
 

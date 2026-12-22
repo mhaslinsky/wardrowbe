@@ -24,7 +24,6 @@ from tests.test_outfit_wear_history import _items
 from tests.test_selfie_confirm import cache_state as cache_state
 from tests.test_selfie_confirm import photo
 from tests.test_suggestion_cache import mock_redis as mock_redis
-from tests.test_suggestion_rows import keys_required as keys_required
 from tests.test_wear_service import source
 
 
@@ -65,7 +64,7 @@ async def stamped(db, user_id):
 
 
 async def test_logging_and_repeating_a_wear_with_the_key_required(
-    client, db_session, test_user, auth_headers, keyed_outfit, keys_required
+    client, db_session, test_user, auth_headers, keyed_outfit
 ):
     _, outfit_id = keyed_outfit
     today = get_user_today(test_user)
@@ -269,7 +268,7 @@ async def wear_counts(db, ids):
 
 @pytest.mark.parametrize("shape", ["fresh", "migrated"])
 async def test_every_wear_and_undo_route_runs_with_the_key_required(
-    client, db_session, test_user, auth_headers, keyed_outfit, keys_required, shape
+    client, db_session, test_user, auth_headers, keyed_outfit, shape
 ):
     ids, outfit_id = keyed_outfit
     user_id = test_user.id

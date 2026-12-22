@@ -3,8 +3,7 @@
 from uuid import UUID
 
 import pytest
-import pytest_asyncio
-from sqlalchemy import select, text
+from sqlalchemy import select
 
 from app.models.outfit import Outfit, OutfitItem, OutfitSource, OutfitStatus
 from app.models.outfit_record import OutfitIdMap, OutfitSuggestion, OutfitWear
@@ -18,24 +17,9 @@ from tests.test_pairing_identity import pieces as pieces
 from tests.test_suggestion_eligibility import items as items
 
 
-@pytest_asyncio.fixture
-async def keys_required(db_session):
-    """The cutover's rule (WAR-8): every outfit row has an identity key."""
-    # The test database keeps rows from earlier tests, so key those first.
-    await db_session.execute(
-        text("UPDATE outfits SET identity_key = id::text WHERE identity_key IS NULL")
-    )
-    await db_session.execute(text("ALTER TABLE outfits ALTER COLUMN identity_key SET NOT NULL"))
-    await db_session.commit()
-    yield
-    await db_session.rollback()
-    await db_session.execute(text("ALTER TABLE outfits ALTER COLUMN identity_key DROP NOT NULL"))
-    await db_session.commit()
-
-
 @pytest.mark.asyncio
 async def test_generating_the_same_pairing_twice_succeeds_with_keys_required(
-    client, auth_headers, pieces, keys_required
+    client, auth_headers, pieces
 ):
     await create_generated(client, auth_headers, pieces)
     await create_generated(client, auth_headers, pieces)

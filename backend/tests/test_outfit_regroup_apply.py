@@ -12,7 +12,6 @@ from app.models.preference import UserPreference
 from app.services.outfit_migration.rows import keep_updated_at
 from tests.outfit_migration_helpers import seed_user
 from tests.test_outfit_merge_service import DAY, EARLY, closet, outfit, suggestion, wear
-from tests.test_outfit_merge_service import keys_required as keys_required
 from tests.test_outfit_regroup_preview import (
     ids,
     keyed,

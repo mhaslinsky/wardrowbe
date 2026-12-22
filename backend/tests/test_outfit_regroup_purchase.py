@@ -20,7 +20,6 @@ from app.services.considering_service import ConsideringService
 from app.utils.timezone import get_user_today
 from tests.outfit_migration_helpers import write_file
 from tests.test_outfit_merge_service import closet, suggestion, wear
-from tests.test_outfit_merge_service import keys_required as keys_required
 from tests.test_outfit_preview import _make_item, upload
 from tests.test_outfit_preview import provider as provider
 from tests.test_outfit_preview import provider_gate as provider_gate
