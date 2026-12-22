@@ -34,7 +34,7 @@ async def test_a_notification_moved_to_the_wrong_survivor_fails(async_engine, db
 
     with pytest.raises(Exception, match=f"references.*notifications/{notification_id}"):
         await run_migration(
-            async_engine, apply=True, steps=(*STEPS[:5], step(misdirect)), now=NOW
+            async_engine, apply=True, steps=(*STEPS[:5], step(misdirect), STEPS[5]), now=NOW
         )
 
     assert await table_contents(async_engine) == before
