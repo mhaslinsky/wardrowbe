@@ -104,6 +104,17 @@ def test_item_order_and_duplicates_do_not_change_key():
         assert outfit_identity_key(iter(ordered_pieces), None, OUTFIT_ID) == f"{top.id},{jeans.id}"
 
 
+async def change_types(client, settings):
+    """Saving these types goes through preview and apply."""
+    previewed = await client.post(f"{PREFERENCES}/outfit-types/preview", json={FIELD: settings})
+    assert previewed.status_code == 200, previewed.text
+    applied = await client.post(
+        f"{PREFERENCES}/outfit-types/apply",
+        json={FIELD: settings, "token": previewed.json()["token"]},
+    )
+    assert applied.status_code == 200, applied.text
+
+
 async def test_setting_saved_per_user_and_reset(client, db_session, test_user):
     app.dependency_overrides[get_current_user] = lambda: test_user
     response = await client.get(PREFERENCES)
@@ -111,9 +122,8 @@ async def test_setting_saved_per_user_and_reset(client, db_session, test_user):
     assert response.json()[FIELD] == {}
 
     settings = {"belt": True, "shoes": False}
-    response = await client.patch(PREFERENCES, json={FIELD: settings})
-    assert response.status_code == 200, response.text
-    assert response.json()[FIELD] == settings
+    await change_types(client, settings)
+    assert (await client.get(PREFERENCES)).json()[FIELD] == settings
     unrelated = await client.patch(PREFERENCES, json={"variety_level": "high"})
     assert unrelated.status_code == 200, unrelated.text
 
@@ -128,16 +138,14 @@ async def test_setting_saved_per_user_and_reset(client, db_session, test_user):
     app.dependency_overrides[get_current_user] = lambda: test_user
     db_session.expunge_all()
     assert (await client.get(PREFERENCES)).json()[FIELD] == settings
-    response = await client.patch(PREFERENCES, json={FIELD: {}})
-    assert response.status_code == 200, response.text
+    await change_types(client, {})
     assert (await client.get(PREFERENCES)).json()[FIELD] == {}
 
-    response = await client.patch(PREFERENCES, json={FIELD: settings})
-    assert response.status_code == 200, response.text
+    await change_types(client, settings)
     response = await client.post(f"{PREFERENCES}/reset")
     assert response.status_code == 200, response.text
-    assert response.json()[FIELD] == {}
-    assert (await client.get(PREFERENCES)).json()[FIELD] == {}
+    assert response.json()[FIELD] == settings
+    assert (await client.get(PREFERENCES)).json()[FIELD] == settings
 
 
 @pytest.mark.parametrize("malformed", [[], None, {"unknown": True}, {"belt": 1}, {"belt": "true"}])

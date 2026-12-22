@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
 from app.models.preference import UserPreference
-from app.schemas.preference import PreferenceUpdate, StyleProfile
+from app.schemas.preference import PreferenceUpdate, StyleProfile, stored_outfit_identity_types
 from app.utils.preference_defaults import (
     DEFAULT_LAYERING_PREFERENCE,
     DEFAULT_OCCASION,
@@ -76,6 +76,18 @@ class PreferenceService:
             if preview is None:
                 raise HTTPException(422, "Preview preferences required")
             await self.replace_preview_preferences(user_id, preview)
+        identity_types = update_data.pop("outfit_identity_types", None)
+        if identity_types is not None and identity_types != stored_outfit_identity_types(
+            preferences.outfit_identity_types
+        ):
+            # Changing them regroups outfits, which only the apply route does.
+            raise HTTPException(
+                409,
+                {
+                    "error_code": "OUTFIT_TYPES_NEED_APPLY",
+                    "message": "Preview and apply a change to the counting types",
+                },
+            )
         update_data = self._strip_color_overlaps(update_data, preferences)
 
         for field, value in update_data.items():
@@ -168,7 +180,7 @@ class PreferenceService:
             statement = statement.where(UserPreference.preview_preferences["rev"].astext == rev)
         result = await self.db.execute(
             statement.values(
-                **PreferenceCreate().model_dump(exclude={"color_season"}),
+                **PreferenceCreate().model_dump(exclude={"color_season", "outfit_identity_types"}),
                 excluded_item_ids=[],
                 excluded_combinations=[],
                 preview_preferences={"lines": [], "tuck": "outfit", "rev": uuid.uuid4().hex},

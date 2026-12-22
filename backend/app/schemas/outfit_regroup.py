@@ -11,6 +11,10 @@ class RegroupRequest(BaseModel):
     outfit_identity_types: OutfitIdentityTypes
 
 
+class RegroupApply(RegroupRequest):
+    token: str
+
+
 class RegroupOutfit(BaseModel):
     id: UUID
     name: str | None

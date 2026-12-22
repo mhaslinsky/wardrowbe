@@ -1,3 +1,4 @@
+import logging
 from typing import Annotated
 from urllib.parse import urlparse
 from uuid import UUID
@@ -10,7 +11,7 @@ from app.database import DbSession
 from app.models.user import User
 from app.schemas.fit_profile import FitProfile
 from app.schemas.outfit import stored_occasion_or_default
-from app.schemas.outfit_regroup import RegroupReport, RegroupRequest
+from app.schemas.outfit_regroup import RegroupApply, RegroupReport, RegroupRequest
 from app.schemas.preference import (
     ColorSeasonPalette,
     PreferenceResponse,
@@ -22,8 +23,14 @@ from app.schemas.preference import (
     stored_wash_intervals,
 )
 from app.services.fit_profile_service import FitProfileService
+from app.services.learning_service import LearningService
 from app.services.outfit_identity import counting_rule
 from app.services.outfit_regroup_plan import plan_regroup
+from app.services.outfit_regroup_service import (
+    RegroupBusy,
+    RegroupPlanChanged,
+    apply_regroup,
+)
 from app.services.preference_service import PreferenceService
 from app.utils.auth import get_current_user
 from app.utils.preference_defaults import (
@@ -40,6 +47,7 @@ from app.utils.scales import (
 )
 
 router = APIRouter(prefix="/users/me/preferences", tags=["Preferences"])
+logger = logging.getLogger(__name__)
 
 
 @router.get("/color-seasons", response_model=dict[ColorSeason, ColorSeasonPalette])
@@ -145,6 +153,36 @@ async def preview_outfit_types(
     settings = data.outfit_identity_types
     plan = await plan_regroup(db, current_user.id, counting_rule(settings))
     return RegroupReport.of(plan, settings)
+
+
+@router.post("/outfit-types/apply", response_model=RegroupReport)
+async def apply_outfit_types(
+    data: RegroupApply,
+    db: DbSession,
+    current_user: Annotated[User, Depends(get_current_user)],
+) -> RegroupReport:
+    """Save these counting types and regroup the outfits, if the preview still holds."""
+    settings = data.outfit_identity_types
+    user_id = current_user.id
+    try:
+        regrouped = await apply_regroup(db, current_user, settings, data.token)
+    except (RegroupPlanChanged, RegroupBusy) as refusal:
+        await db.rollback()
+        code = "REGROUP_PLAN_CHANGED" if isinstance(refusal, RegroupPlanChanged) else "REGROUP_BUSY"
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            detail={"error_code": code, "message": "Preview the change again"},
+        ) from None
+    except Exception:
+        await db.rollback()
+        raise
+    await db.commit()
+    try:
+        await LearningService(db).relearn(user_id, regrouped.pairs)
+    except Exception:
+        await db.rollback()
+        logger.exception("learning rebuild failed after a regroup for user %s", user_id)
+    return RegroupReport.of(regrouped.plan, settings)
 
 
 @router.post("/excluded-items/{item_id}", response_model=dict)
