@@ -7,12 +7,16 @@ from uuid import UUID
 import pytest
 from sqlalchemy import select
 
-from app.models.item import ItemHistory
+from app.models.item import ClothingItem, ItemHistory
 from app.models.notification import Notification
 from app.models.outfit import FamilyOutfitRating, Outfit, OutfitItem
 from app.models.outfit_record import OutfitIdMap, OutfitPhoto, OutfitSuggestion, OutfitWear
 from app.models.preference import UserPreference
 from app.models.trip import Trip
+from app.schemas.outfit_regroup import RegroupReport
+from app.services.outfit_identity import counting_rule
+from app.services.outfit_regroup_plan import plan_regroup
+from app.services.outfit_regroup_service import regroup_items
 from tests.outfit_migration_helpers import seed_user
 from tests.test_outfit_merge_service import DAY, closet, outfit, suggestion, wear
 from tests.test_outfit_merge_service import keys_required as keys_required
@@ -298,7 +302,8 @@ def built(before, after):
                 lost["gained_never_marks"].append(str(outfit_id))
         noted = [row for row in members if (row["notes"] or "").strip()]
         kept = (now["notes"] or "").strip()
-        if len(members) > 1 and kept and kept not in {row["notes"].strip() for row in noted}:
+        # Rewritten when what the database now shows is none of the old texts.
+        if kept and noted and kept not in {row["notes"].strip() for row in noted}:
             lost["notes"] += [{"outfit_id": str(row["id"]), "notes": row["notes"]} for row in noted]
         lost["family_ratings"] += [
             {"outfit_id": str(row.outfit_id), "user_id": str(row.user_id), "rating": row.rating}
@@ -391,3 +396,117 @@ async def test_apply_leaves_what_the_preview_said(
         select(UserPreference.outfit_identity_types).where(UserPreference.user_id == user_id)
     )
     assert saved == types
+
+
+async def sock_becomes_shoe(db, user, *, existing=None, **held):
+    """An outfit worn with two pairs of socks, one of which turns out to be shoes."""
+    shirt, pants, grey, navy = await closet(db, user, "shirt", "pants", "socks", "socks")
+    first = await keyed(db, user, [shirt, pants, grey], **held)
+    relative = await seed_user(db)
+    db.add(FamilyOutfitRating(outfit_id=first, user_id=relative.id, rating=4, updated_at=MARKED))
+    await wear(db, user, first, [shirt, pants, grey])
+    await wear(db, user, first, [shirt, pants, navy], DAY + timedelta(days=1))
+    (await db.get(ClothingItem, navy.id)).type = "shoes"
+    await db.flush()
+    if existing is not None:
+        target = await keyed(db, user, [shirt, pants, navy], day=1, **existing)
+        db.add(FamilyOutfitRating(outfit_id=target, user_id=relative.id, rating=1))
+        await db.flush()
+    return [navy.id]
+
+
+async def typed_split(db, user):
+    return await sock_becomes_shoe(
+        db, user, rating=5, notes="Office", never_at=datetime(2030, 1, 1, tzinfo=UTC)
+    )
+
+
+async def typed_split_mark_before_a_good_rating(db, user):
+    return await sock_becomes_shoe(
+        db, user, rating=5, rated_at=MARKED + timedelta(days=1), never_at=MARKED
+    )
+
+
+async def typed_split_into_older_rating(db, user):
+    return await sock_becomes_shoe(
+        db,
+        user,
+        rating=5,
+        rated_at=MARKED,
+        notes="Moved",
+        existing={"rating": 2, "rated_at": MARKED - timedelta(days=1), "notes": "Own"},
+    )
+
+
+async def typed_split_into_newer_rating(db, user):
+    return await sock_becomes_shoe(
+        db,
+        user,
+        rating=5,
+        rated_at=MARKED,
+        existing={"rating": 2, "rated_at": MARKED + timedelta(days=1)},
+    )
+
+
+async def typed_two_sources(db, user):
+    shirt, pants, grey, navy, green = await closet(
+        db, user, "shirt", "pants", "socks", "socks", "socks"
+    )
+    first = await keyed(db, user, [shirt, pants, grey], rating=5, rated_at=MARKED, notes="one")
+    second = await outfit(db, user, [shirt, pants, green], 1, rating=1, notes="two")
+    (await db.get(Outfit, second)).identity_key = ",".join(ids(shirt, pants, green))
+    await wear(db, user, first, [shirt, pants, navy])
+    await wear(db, user, second, [shirt, pants, navy], DAY + timedelta(days=1))
+    (await db.get(ClothingItem, navy.id)).type = "shoes"
+    await db.flush()
+    return [navy.id]
+
+
+async def typed_back_with_agent_lines(db, user):
+    """Split once already, so the change back joins two sides holding the same words."""
+    changed = await sock_becomes_shoe(
+        db, user, notes="Agent tip\nMine", source_payload={"notes": "Agent tip"}
+    )
+    await regroup_items(db, user, changed, split_keeps_values=True)
+    (await db.get(ClothingItem, changed[0])).type = "socks"
+    await db.flush()
+    return changed
+
+
+@pytest.mark.parametrize(
+    "setup",
+    [
+        typed_back_with_agent_lines,
+        typed_split,
+        typed_split_mark_before_a_good_rating,
+        typed_split_into_older_rating,
+        typed_split_into_newer_rating,
+        typed_two_sources,
+    ],
+    ids=lambda setup: setup.__name__,
+)
+async def test_a_type_change_leaves_what_its_plan_said(db_session, test_user, setup):
+    user_id = test_user.id
+    changed = await setup(db_session, test_user)
+    await decorate(db_session, test_user)
+    held = await db_session.scalars(select(Outfit.id).where(Outfit.user_id == user_id))
+    offered = [await open_today(db_session, test_user, outfit_id) for outfit_id in list(held)]
+    await db_session.commit()
+    before = await read(db_session, user_id)
+    plan = await plan_regroup(
+        db_session, user_id, counting_rule({}), changed, split_keeps_values=True
+    )
+    report = RegroupReport.of(plan, {}).model_dump(mode="json")
+
+    await regroup_items(db_session, test_user, changed, split_keeps_values=True)
+    await db_session.commit()
+
+    after = await read(db_session, user_id)
+    await followed(db_session, user_id)
+    for status, never_at in await db_session.execute(
+        select(OutfitSuggestion.status, Outfit.never_at)
+        .join(Outfit, Outfit.id == OutfitSuggestion.outfit_id)
+        .where(OutfitSuggestion.id.in_(offered))
+    ):
+        assert (status == "skipped") is (never_at is not None)
+    assert comparable(report["results"], report["lost"]) == comparable(*built(before, after))

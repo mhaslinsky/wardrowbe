@@ -14,7 +14,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.considering import owned_item
 from app.models.item import ClothingItem, ItemHistory
 from app.models.notification import Notification
-from app.models.outfit import FamilyOutfitRating, Outfit, OutfitItem, OutfitSource
+from app.models.outfit import (
+    FamilyOutfitRating,
+    Outfit,
+    OutfitItem,
+    OutfitSource,
+    UserFeedback,
+)
 from app.models.outfit_record import OutfitIdMap, OutfitPhoto, OutfitSuggestion, OutfitWear
 from app.models.preference import UserPreference
 from app.models.preview import OutfitPreview, preview_file_paths
@@ -26,7 +32,12 @@ from app.services.learning_service import LearningService
 from app.services.outfit_identity import counting_rule
 from app.services.outfit_merge_service import MergeGroup, MergeReason, merge_outfits
 from app.services.outfit_migration.rows import keep_updated_at, update_outfits
-from app.services.outfit_regroup_plan import CountingRule, RegroupPlan, plan_regroup
+from app.services.outfit_regroup_plan import (
+    CountingRule,
+    RegroupPlan,
+    WearMove,
+    plan_regroup,
+)
 from app.services.preference_service import PreferenceService
 from app.services.suggestion_service import SuggestionService
 from app.services.wear_service import WearService
@@ -87,10 +98,13 @@ async def apply_regroup(
         return await _apply(db, user_id, zone, plan, "types_changed")
 
 
-async def regroup_items(db: AsyncSession, user: User, item_ids: list[UUID]) -> Regrouped:
-    """Combine the outfits that hold these newly bought items, under the stored settings.
+async def regroup_items(
+    db: AsyncSession, user: User, item_ids: list[UUID], *, split_keeps_values: bool = False
+) -> Regrouped:
+    """Regroup the outfits that hold these items, under the stored settings.
 
-    Nobody previewed it, so what it does is logged. The caller commits or rolls back.
+    The items were just bought, or changed type when split_keeps_values is set. Nobody previewed
+    it, so what it does is logged. The caller commits or rolls back.
     """
     user_id = user.id
     async with busy_if_locked(db):
@@ -101,8 +115,12 @@ async def regroup_items(db: AsyncSession, user: User, item_ids: list[UUID]) -> R
             select(UserPreference.outfit_identity_types).where(UserPreference.user_id == user_id)
         )
         counts = counting_rule(stored_outfit_identity_types(stored))
-        plan = await plan_regroup(db, user_id, counts, item_ids)
+        plan = await plan_regroup(
+            db, user_id, counts, item_ids, split_keeps_values=split_keeps_values
+        )
         _log_plan(user_id, plan)
+        if split_keeps_values:
+            return await _apply(db, user_id, zone, plan, "types_changed")
         return await _apply(db, user_id, zone, plan, "item_bought", bought=item_ids, counts=counts)
 
 
@@ -119,7 +137,7 @@ def _log_plan(user_id: UUID, plan: RegroupPlan) -> None:
     """IDs only: the plan also holds notes."""
     moves = [(move.source_id, move.wear_ids) for move in plan.moves]
     if moves:
-        logger.warning("A purchase moved wears of user %s: %s", user_id, moves)
+        logger.warning("A regroup moved wears of user %s: %s", user_id, moves)
     lost = plan.lost
     found = {
         "ratings": [entry["outfit_id"] for entry in lost.ratings],
@@ -128,7 +146,7 @@ def _log_plan(user_id: UUID, plan: RegroupPlan) -> None:
         "family_ratings": [entry["outfit_id"] for entry in lost.family_ratings],
     }
     if any(found.values()):
-        logger.info("A purchase of user %s dropped values of outfits: %s", user_id, found)
+        logger.info("A regroup of user %s dropped values of outfits: %s", user_id, found)
 
 
 async def _lock_rows(db: AsyncSession, user_id: UUID) -> None:
@@ -207,6 +225,8 @@ async def _apply(
     # Before the merge, which keeps the newest drawing whether or not it shows the piece.
     await _drop_drawings_without(db, user_id, plan, bought)
     touched.update(moved_pieces)
+    if plan.repeated_notes:
+        await update_outfits(db, "notes", dict.fromkeys(plan.repeated_notes))
     if groups:
         report = await merge_outfits(db, user_id, groups)
         cleanup = db.sync_session.info.setdefault("preview_cleanup", {})
@@ -227,6 +247,8 @@ async def _apply(
     _name_new_outfits(plan, groups)
     for survivor_id, item_id, layer_type in joining:
         await _add_piece(db, survivor_id, item_id, layer_type, counts)
+    if plan.split_keeps_values:
+        await _mirror_ratings(db, [group.survivor_id for group in groups])
     await db.flush()
     changed = touched | {group.survivor_id for group in groups}
     remaining = set(await db.scalars(select(Outfit.id).where(Outfit.id.in_(changed))))
@@ -363,8 +385,10 @@ async def _hold_moved_wears(
                 )
             ).all()
         )
+        held = await _values_of(db, move) if plan.split_keeps_values else {}
         db.add(
             Outfit(
+                **held,
                 id=outfit_id,
                 user_id=user_id,
                 identity_key=str(outfit_id),
@@ -378,6 +402,8 @@ async def _hold_moved_wears(
             )
         )
         await db.flush()
+        if plan.split_keeps_values:
+            await _copy_family_ratings(db, move.source_id, outfit_id)
         for model, column, held in (
             (OutfitWear, OutfitWear.id, move.wear_ids),
             (ItemHistory, ItemHistory.outfit_wear_id, move.wear_ids),
@@ -397,6 +423,54 @@ async def _hold_moved_wears(
         await _follow_suggestions(db, user_id, zone, move.source_id, outfit_id, move.suggestion_ids)
         holding.append(outfit_id)
     return holding
+
+
+async def _values_of(db: AsyncSession, move: WearMove) -> dict:
+    """What the outfit the wears leave had; the merge then decides where they join another."""
+    source = (await db.execute(select(Outfit.__table__).where(Outfit.id == move.source_id))).one()
+    return {
+        "rating": source.rating,
+        "rated_at": source.rated_at,
+        "never_at": source.never_at,
+        "notes": move.notes,
+        # Dates an undated note and ranks an undated rating as on the source.
+        "created_at": source.created_at,
+    }
+
+
+async def _copy_family_ratings(db: AsyncSession, source_id: UUID, target_id: UUID) -> None:
+    ratings = await db.execute(
+        select(FamilyOutfitRating.__table__).where(FamilyOutfitRating.outfit_id == source_id)
+    )
+    for row in ratings:
+        db.add(
+            FamilyOutfitRating(
+                outfit_id=target_id,
+                user_id=row.user_id,
+                rating=row.rating,
+                comment=row.comment,
+                created_at=row.created_at,
+                updated_at=row.updated_at,
+            )
+        )
+    await db.flush()
+
+
+async def _mirror_ratings(db: AsyncSession, outfit_ids: list[UUID]) -> None:
+    """Keep user_feedback in step, as OutfitRatingService does for a rating it sets."""
+    rows = await db.execute(
+        select(Outfit.id, Outfit.rating).where(
+            Outfit.id.in_(outfit_ids),
+            # One never rated here may still have only the older rating in its feedback.
+            Outfit.rated_at.is_not(None),
+        )
+    )
+    for outfit_id, rating in rows.all():
+        feedback = await db.scalar(select(UserFeedback).where(UserFeedback.outfit_id == outfit_id))
+        if feedback is None and rating is not None:
+            db.add(UserFeedback(outfit_id=outfit_id, rating=rating))
+        elif feedback is not None:
+            feedback.rating = rating
 
 
 async def _follow_pieces(

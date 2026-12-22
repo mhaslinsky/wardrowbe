@@ -6,6 +6,7 @@ from collections import Counter, defaultdict
 from collections.abc import Callable, Collection
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime
+from types import SimpleNamespace
 from uuid import UUID
 
 from sqlalchemy import select
@@ -23,6 +24,7 @@ from app.services.outfit_migration.fields import (
     newest_rating_first,
 )
 from app.services.outfit_migration.notes import joined_lines
+from app.services.outfit_notes import authored_note_lines, split_note_date
 from app.services.outfit_rating_service import never_after_combining
 from app.services.wear_list_service import wear_occasions
 from app.utils.timezone import resolve_timezone
@@ -44,6 +46,8 @@ class WearMove:
     # When its oldest wear was logged, and the day and time of its newest.
     first_logged: datetime
     newest: tuple[date, datetime]
+    # The person's own lines of the source's notes, when the wears take them along.
+    notes: str | None = None
 
 
 @dataclass
@@ -96,6 +100,10 @@ class RegroupPlan:
     # For the report: each listed outfit's name and stored pieces.
     names: dict[UUID, str | None]
     pieces: dict[UUID, list[UUID]]
+    # A new outfit made from moved wears starts with what the outfit they left had.
+    split_keeps_values: bool = False
+    # Outfits whose notes are dropped before the merge, as another holds the same words.
+    repeated_notes: list[UUID] = field(default_factory=list)
 
     def token(self, settings: dict[str, bool]) -> str:
         """Changes when the settings or anything the plan would do changes."""
@@ -122,6 +130,8 @@ async def plan_regroup(
     user_id: UUID,
     counts: CountingRule,
     item_ids: Collection[UUID] | None = None,
+    *,
+    split_keeps_values: bool = False,
 ) -> RegroupPlan:
     """Plan every outfit of the user, or only those that have held one of the items."""
     closet = await _closet(session, user_id, counts)
@@ -209,8 +219,14 @@ async def plan_regroup(
     for wear in wears:
         if wear.id in wear_keys:
             wears_under[wear_keys[wear.id]].append(wear)
-    results = _results(outfits, pieces, keys, ordered_moves, affected, wears_under)
-    lost = await _losses(session, user_id, outfits, results, wears_under)
+    results = _results(
+        outfits, pieces, keys, ordered_moves, affected, wears_under, split_keeps_values
+    )
+    copied, repeats = [], []
+    if split_keeps_values:
+        copied = ordered_moves
+        repeats = await _copy_notes(session, user_id, ordered_moves, results)
+    lost = await _losses(session, user_id, outfits, results, wears_under, copied, repeats)
     listed = {one for result in results for one in result.made_of}
     listed.update(move.source_id for move in ordered_moves)
     return RegroupPlan(
@@ -220,7 +236,61 @@ async def plan_regroup(
         lost,
         {one: outfits[one].name for one in sorted(listed)},
         {one: pieces[one] for one in sorted(listed)},
+        split_keeps_values,
+        repeats,
     )
+
+
+async def _copy_notes(
+    session: AsyncSession, user_id: UUID, moves: list[WearMove], results: list[Result]
+) -> list[UUID]:
+    """Give each move the person's own notes; returns the outfits whose notes only repeat.
+
+    A side copied from an outfit with an agent's lines holds the same words without them, so
+    joining the two again would write those words twice.
+    """
+    ids = {move.source_id for move in moves}
+    ids.update(one for result in results for one in result.made_of)
+    outfits = list(await session.scalars(select(Outfit).where(Outfit.id.in_(ids))))
+    authored = await authored_note_lines(session, user_id, outfits)
+    stored = {outfit.id: outfit.notes for outfit in outfits}
+    own = {
+        outfit.id: _without(outfit.notes, authored[outfit.id])
+        if authored[outfit.id]
+        else outfit.notes
+        for outfit in outfits
+    }
+    for move in moves:
+        move.notes = own[move.source_id] or None
+
+    repeats = []
+    for result in results:
+        held = [(stored[one], own[one]) for one in result.made_of]
+        held += [(moves[index].notes, moves[index].notes) for index in result.moves]
+
+        repeats += [one for one in result.made_of if _repeated(stored[one], held)]
+        for index in result.moves:
+            if _repeated(moves[index].notes, held):
+                moves[index].notes = None
+    return repeats
+
+
+def _repeated(notes: str | None, held: list[tuple[str | None, str | None]]) -> bool:
+    """Whether these notes are only the person's words of another one's (stored, own) pair."""
+    text = (notes or "").strip()
+    return bool(text) and any(
+        text == (own or "").strip() and text != (stored or "").strip() for stored, own in held
+    )
+
+
+def _without(notes: str | None, authored: set[str]) -> str:
+    """The notes less an agent's lines, with the person's blank lines where they were."""
+    kept = [
+        line
+        for line in (notes or "").splitlines()
+        if not (text := split_note_date(line)[1]) or text not in authored
+    ]
+    return "\n".join(kept).strip("\n")
 
 
 def _in_order(worn: list[UUID], source_pieces: list[UUID]) -> list[UUID]:
@@ -273,7 +343,7 @@ async def _follow_suggestions(
     return followed
 
 
-def _results(outfits, pieces, keys, moves, affected, wears_under) -> list[Result]:
+def _results(outfits, pieces, keys, moves, affected, wears_under, copies) -> list[Result]:
     holders, moved = defaultdict(list), defaultdict(list)
     for outfit_id in outfits:
         holders[keys[outfit_id]].append(outfit_id)
@@ -290,13 +360,18 @@ def _results(outfits, pieces, keys, moves, affected, wears_under) -> list[Result
                 continue
             if len(members) == 1 and outfits[members[0]].identity_key == key:
                 continue
-        results.append(_result(outfits, pieces, moves, key, members, incoming, wears_under[key]))
+        sources = [outfits[moves[index].source_id] for index in incoming] if copies else []
+        results.append(
+            _result(outfits, pieces, moves, key, members, incoming, wears_under[key], sources)
+        )
     return results
 
 
-def _result(outfits, pieces, moves, key, members, incoming, wears) -> Result:
+def _result(outfits, pieces, moves, key, members, incoming, wears, sources) -> Result:
     rows = [outfits[one] for one in members]
-    rated = _rated(rows)
+    # The sources' copies are merged in, so their values count beside the members'.
+    valued = [*rows, *sources]
+    rated = _rated(valued)
     rating = rated[0][3] if rated else None
     survivor = rows[0] if rows else None
     newest = None if survivor else moves[incoming[0]]
@@ -325,8 +400,8 @@ def _result(outfits, pieces, moves, key, members, incoming, wears) -> Result:
         unshown=_unshown(rows),
     )
     # An outfit that combines nothing keeps its mark, however it was worn or rated.
-    if result.combines:
-        marks = [row.never_at for row in rows if row.never_at]
+    if result.combines or sources:
+        marks = [row.never_at for row in valued if row.never_at]
         last_logged = max((wear.created_at for wear in wears), default=None)
         rated_at = outfits[rated[0][2]].rated_at if rated else None
         result.never_at = never_after_combining(marks, last_logged, rating, rated_at)
@@ -350,15 +425,15 @@ def _rated(rows) -> list[tuple]:
     )
 
 
-async def _losses(session, user_id: UUID, outfits, results, wears_under) -> Losses:
+async def _losses(session, user_id: UUID, outfits, results, wears_under, copied, repeats) -> Losses:
     lost = Losses()
     zone = resolve_timezone(await session.scalar(select(User.timezone).where(User.id == user_id)))
     family = defaultdict(list)
+    holders = {one for result in results for one in result.made_of}
+    holders.update(move.source_id for move in copied)
     for row in await session.execute(
         select(FamilyOutfitRating.__table__)
-        .where(
-            FamilyOutfitRating.outfit_id.in_([one for result in results for one in result.made_of])
-        )
+        .where(FamilyOutfitRating.outfit_id.in_(holders))
         .order_by(FamilyOutfitRating.id)
     ):
         family[row.outfit_id].append(row)
@@ -367,11 +442,21 @@ async def _losses(session, user_id: UUID, outfits, results, wears_under) -> Loss
         rows = [outfits[one] for one in result.made_of]
         lost.ratings += [
             {"outfit_id": outfit_id, "rating": rating}
-            for _at, _made, outfit_id, rating in _rated(rows)[1:]
+            for _at, _made, outfit_id, rating in _rated(rows)
             if rating != result.rating
         ]
-        if len(rows) > 1:
-            joined = joined_lines(sorted(rows, key=lambda row: (row.created_at, row.id)), zone)
+        incoming = [copied[index] for index in result.moves] if copied else []
+        if rows:
+            copies = [
+                SimpleNamespace(
+                    id=move.source_id,
+                    created_at=outfits[move.source_id].created_at,
+                    notes=move.notes,
+                )
+                for move in incoming
+            ]
+            joining = [row for row in rows if row.id not in repeats] + copies
+            joined = joined_lines(sorted(joining, key=lambda row: (row.created_at, row.id)), zone)
             noted = [row for row in rows if (row.notes or "").strip()]
             # The merge keeps one text as it was written; anything else it has rewritten.
             if joined is not None and joined.strip() not in {row.notes.strip() for row in noted}:
@@ -392,14 +477,16 @@ async def _losses(session, user_id: UUID, outfits, results, wears_under) -> Loss
         ]
 
         raters = defaultdict(list)
-        for outfit_id in result.made_of:
+        for outfit_id in [*result.made_of, *(move.source_id for move in incoming)]:
             for rating in family[outfit_id]:
                 raters[rating.user_id].append(rating)
         for ratings in raters.values():
             _newest, older = newest_family_rating(ratings)
+            # A copy that loses is no loss: the outfit it was copied from keeps it.
             lost.family_ratings += [
                 {"outfit_id": row.outfit_id, "user_id": row.user_id, "rating": row.rating}
                 for row in older
+                if row.outfit_id in result.made_of
             ]
     lost.family_ratings.sort(key=lambda entry: (entry["outfit_id"], entry["user_id"]))
     return lost
