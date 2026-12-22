@@ -2,15 +2,14 @@
 
 import logging
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import delete, func, select, text, update
+from sqlalchemy import delete, select, text, update
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.item import ItemHistory
-from app.models.outfit import Outfit, OutfitItem
+from app.models.outfit import Outfit, OutfitItem, OutfitSource
 from app.models.outfit_record import OutfitIdMap, OutfitPhoto, OutfitSuggestion, OutfitWear
 from app.models.preference import UserPreference
 from app.models.user import User
@@ -24,8 +23,7 @@ from app.services.wear_service import WearService
 
 logger = logging.getLogger(__name__)
 
-# A holding outfit must never look like the most recently edited member of its group.
-_OLDEST = datetime(1970, 1, 1, tzinfo=UTC)
+LOCK_TIMEOUT = "5s"
 
 
 class RegroupPlanChanged(Exception):
@@ -54,7 +52,9 @@ async def apply_regroup(
     # It commits when it has to create the row, so it runs before the lock is taken.
     await PreferenceService(db).get_or_create_preferences(user_id)
     try:
-        await db.execute(text("SET LOCAL lock_timeout = '5s'"))
+        await db.execute(
+            text("SELECT set_config('lock_timeout', :timeout, true)"), {"timeout": LOCK_TIMEOUT}
+        )
         await WearService(db).begin(user)
         return await _regroup(db, user_id, settings, token)
     except DBAPIError as error:
@@ -82,11 +82,13 @@ async def _regroup(
         result.pairs = await learning.pairs_touched(user_id, touched)
 
     holding = await _hold_moved_wears(db, user_id, plan)
-    groups, made = [], []
+    groups, made = [], {}
     for group in plan.groups:
-        members = [*group.outfit_ids, *(holding[index] for index in group.moves)]
+        # A new outfit is the holding outfit of the newest wear, so it has that wear's pieces.
+        moved = sorted(group.moves, key=lambda index: plan.moves[index].newest, reverse=True)
+        members = [*group.outfit_ids, *(holding[index] for index in moved)]
         if not group.outfit_ids:
-            made.append(members[0])
+            made[members[0]] = min(plan.moves[index].first_logged for index in moved)
         groups.append(MergeGroup(members[0], tuple(members[1:]), group.key, "types_changed"))
     if groups:
         report = await merge_outfits(db, user_id, groups)
@@ -100,8 +102,10 @@ async def _regroup(
     if holding:
         # A holding outfit never had an ID anyone saw, so nothing redirects from it.
         await db.execute(delete(OutfitIdMap).where(OutfitIdMap.old_outfit_id.in_(holding)))
-    if made:
-        await db.execute(update(Outfit).where(Outfit.id.in_(made)).values(updated_at=func.now()))
+    for outfit_id, first_logged in made.items():
+        await db.execute(
+            update(Outfit).where(Outfit.id == outfit_id).values(created_at=first_logged)
+        )
     suggestions = SuggestionService(db)
     for suggestion_id, key in plan.suggestion_moves:
         if outfit := await suggestions.find_keyed_outfit(user_id, key):
@@ -126,15 +130,25 @@ async def _hold_moved_wears(db: AsyncSession, user_id: UUID, plan: RegroupPlan) 
     holding = []
     for move in plan.moves:
         outfit_id = uuid4()
+        layers = dict(
+            (
+                await db.execute(
+                    select(OutfitItem.item_id, OutfitItem.layer_type).where(
+                        OutfitItem.outfit_id == move.source_id
+                    )
+                )
+            ).all()
+        )
         db.add(
             Outfit(
                 id=outfit_id,
                 user_id=user_id,
                 identity_key=str(outfit_id),
                 occasion=move.occasion,
-                updated_at=_OLDEST,
+                # The person's own pieces, as when they save a changed outfit as new.
+                source=OutfitSource.manual,
                 items=[
-                    OutfitItem(item_id=item_id, position=position)
+                    OutfitItem(item_id=item_id, position=position, layer_type=layers.get(item_id))
                     for position, item_id in enumerate(dict.fromkeys(move.item_ids))
                 ],
             )

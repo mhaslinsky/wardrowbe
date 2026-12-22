@@ -5,7 +5,7 @@ import json
 from collections import Counter, defaultdict
 from collections.abc import Callable, Collection
 from dataclasses import asdict, dataclass, field
-from datetime import date
+from datetime import date, datetime
 from uuid import UUID
 
 from sqlalchemy import select
@@ -32,6 +32,9 @@ class WearMove:
     item_ids: list[UUID]
     occasion: str
     suggestion_ids: list[UUID]
+    # When its oldest wear was logged, and which day and time its newest was.
+    first_logged: datetime
+    newest: tuple[date, datetime]
 
 
 @dataclass
@@ -159,8 +162,13 @@ async def plan_regroup(
         wear_keys[wear.id] = key
         if key == keys[source]:
             continue
-        move = moves.setdefault((source, key), WearMove(source, key, [], [], "", []))
+        newest = (wear.local_date, wear.created_at)
+        move = moves.setdefault(
+            (source, key), WearMove(source, key, [], [], "", [], wear.created_at, newest)
+        )
         move.wear_ids.append(wear.id)
+        move.first_logged = min(move.first_logged, wear.created_at)
+        move.newest = newest
         # The wears arrive oldest first, so the newest one's pieces and occasion are kept.
         move.item_ids = list(worn[wear.id])
         move.occasion = occasions.get(wear.id) or outfits[source].occasion

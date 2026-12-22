@@ -3,14 +3,15 @@
 from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
-from sqlalchemy import select
+from sqlalchemy import select, text, update
 
 from app.models.item import ClothingItem, ItemHistory
-from app.models.outfit import Outfit, OutfitItem
+from app.models.outfit import Outfit, OutfitItem, OutfitSource
 from app.models.outfit_record import OutfitIdMap, OutfitPhoto, OutfitSuggestion, OutfitWear
 from app.models.preference import UserPreference
+from app.services.outfit_migration.rows import keep_updated_at
 from tests.outfit_migration_helpers import seed_user
-from tests.test_outfit_merge_service import DAY, closet, outfit, suggestion, wear
+from tests.test_outfit_merge_service import DAY, EARLY, closet, outfit, suggestion, wear
 from tests.test_outfit_merge_service import keys_required as keys_required
 from tests.test_outfit_regroup_preview import ids, keyed, preview, set_types, sock_pair
 
@@ -301,3 +302,95 @@ async def test_a_suggestion_no_wear_names_follows_its_pieces(
         select(OutfitSuggestion.outfit_id).where(OutfitSuggestion.id == proposed)
     )
     assert moved != original
+
+
+async def test_a_split_into_an_existing_outfit_leaves_that_outfit_as_it_was(
+    client, auth_headers, db_session, test_user
+):
+    user_id = test_user.id
+    _original, other, _worn, pieces = await belt_history(db_session, test_user)
+    existing = await outfit(db_session, test_user, pieces, 1)
+    row = await db_session.get(Outfit, existing)
+    row.identity_key = ",".join(ids(*pieces))
+    row.name, row.season, row.card_image_choice = "Night", "winter", "photo"
+    await db_session.flush()
+    async with keep_updated_at(db_session):
+        await db_session.execute(
+            update(Outfit).where(Outfit.id == existing).values(updated_at=EARLY)
+        )
+    await db_session.commit()
+    before = await state(db_session, user_id)
+
+    assert (await apply(client, auth_headers, {"belt": True})).status_code == 200
+
+    kept = (await db_session.execute(select(Outfit.__table__).where(Outfit.id == existing))).one()
+    assert (kept.name, kept.season, kept.card_image_choice) == ("Night", "winter", "photo")
+    assert kept.updated_at == EARLY
+    moved_to = await db_session.scalar(select(OutfitWear.outfit_id).where(OutfitWear.id == other))
+    assert moved_to == existing
+    after = await state(db_session, user_id)
+    # No holding outfit leaves a redirect behind, and none is left over.
+    assert after[6] == before[6] and len(after[0]) == len(before[0])
+
+
+async def test_two_outfits_moving_wears_to_one_new_key_make_one_outfit_from_the_newest(
+    client, auth_headers, db_session, test_user
+):
+    user_id = test_user.id
+    shirt, pants, brown, black, tan, socks = await closet(
+        db_session, test_user, "shirt", "pants", "belt", "belt", "belt", "socks"
+    )
+    first = await keyed(db_session, test_user, [shirt, pants, brown])
+    second = await outfit(db_session, test_user, [shirt, pants, tan], 1)
+    (await db_session.get(Outfit, second)).identity_key = ",".join(ids(shirt, pants, tan))
+    older = await wear(db_session, test_user, second, [shirt, pants, black], DAY, created_at=EARLY)
+    newer = await wear(
+        db_session, test_user, first, [shirt, pants, black, socks], DAY + timedelta(days=1)
+    )
+    await db_session.execute(
+        update(ItemHistory).where(ItemHistory.outfit_wear_id == newer).values(occasion="party")
+    )
+    newest_pieces = ids(shirt, pants, black, socks)
+    await db_session.commit()
+
+    assert (await apply(client, auth_headers, {"belt": True})).status_code == 200
+
+    made_ids = set(
+        await db_session.scalars(
+            select(OutfitWear.outfit_id).where(OutfitWear.id.in_([older, newer]))
+        )
+    )
+    [made_id] = made_ids
+    assert made_id not in (first, second)
+    made = (await db_session.execute(select(Outfit.__table__).where(Outfit.id == made_id))).one()
+    assert (made.occasion, made.source, made.created_at) == ("party", OutfitSource.manual, EARLY)
+    assert (made.saved_at, made.rating, made.never_at, made.name) == (None, None, None, None)
+    held = await db_session.scalars(
+        select(OutfitItem.item_id).where(OutfitItem.outfit_id == made_id)
+    )
+    assert sorted(map(str, held)) == newest_pieces
+    assert len((await state(db_session, user_id))[0]) == 3
+
+
+async def test_apply_while_another_write_holds_the_lock_is_refused(
+    client, auth_headers, db_session, async_engine, test_user
+):
+    user_id = test_user.id
+    await belt_history(db_session, test_user)
+    await db_session.commit()
+    before = await state(db_session, user_id)
+    token = (await preview(client, auth_headers, {"belt": True}))["token"]
+    await db_session.commit()
+
+    async with async_engine.connect() as other:
+        await other.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+            {"key": f"{user_id}:wear-entry"},
+        )
+        with patch("app.services.outfit_regroup_service.LOCK_TIMEOUT", "100ms"):
+            response = await apply(client, auth_headers, {"belt": True}, token=token)
+        await other.rollback()
+
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"]["error_code"] == "REGROUP_BUSY"
+    assert await state(db_session, user_id) == before
