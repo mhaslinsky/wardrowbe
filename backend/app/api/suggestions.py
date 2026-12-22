@@ -7,7 +7,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import select
 
-from app.api.outfits import OutfitResponse, _unowned_ids, outfit_response
+from app.api.outfits import OutfitResponse, _unowned_ids, outfit_response, replacement_ids
 from app.database import DbSession
 from app.models.considering import owned_item
 from app.models.item import ClothingItem
@@ -51,6 +51,7 @@ async def _rows(
     """Each row with its card, in a fixed number of queries."""
     views = await suggested_outfits(db, user.id, suggestions)
     unowned = await _unowned_ids(db, views)
+    replacements = await replacement_ids(db, views, user.id)
     previewed = [view.id for view in views if view.card_image_choice == "preview"]
     # Held so that outfit_response finds each preview without its own query.
     previews = list(
@@ -59,7 +60,9 @@ async def _rows(
     rows = [
         SuggestionRow(
             **read.model_dump(),
-            outfit=await outfit_response(db, view, viewer_id=user.id, unowned_ids=unowned, worn={}),
+            outfit=await outfit_response(
+                db, view, viewer_id=user.id, unowned_ids=unowned, worn={}, replacements=replacements
+            ),
             outfit_rating=view.rating,
         )
         for read, view in zip(reads, views, strict=True)
