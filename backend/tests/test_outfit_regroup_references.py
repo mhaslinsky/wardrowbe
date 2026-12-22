@@ -24,7 +24,6 @@ from app.services import outfit_repoint
 from app.utils.timezone import get_user_today
 from tests.outfit_migration_helpers import seed_user, write_file
 from tests.test_outfit_merge_service import DAY, closet, outfit, suggestion, wear
-from tests.test_outfit_merge_service import keys_required as keys_required
 from tests.test_outfit_regroup_apply import apply, belt_history, state
 from tests.test_outfit_regroup_preview import keyed, preview, set_types, sock_pair
 

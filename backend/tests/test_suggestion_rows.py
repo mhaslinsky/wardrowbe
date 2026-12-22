@@ -5,7 +5,6 @@ from unittest.mock import AsyncMock, patch
 from uuid import UUID
 
 import pytest
-import pytest_asyncio
 from sqlalchemy import event, select, text
 
 from app.models.outfit import Outfit, OutfitStatus
@@ -19,23 +18,6 @@ from tests.test_suggestion_eligibility import generate
 from tests.test_suggestion_eligibility import items as items
 
 
-@pytest_asyncio.fixture
-async def keys_required(db_session):
-    """The cutover's rule (WAR-8): every outfit has a key, unique per person."""
-    # The test database keeps rows from earlier tests, whose keys may be missing or repeated.
-    await db_session.execute(text("UPDATE outfits SET identity_key = id::text"))
-    await db_session.execute(text("ALTER TABLE outfits ALTER COLUMN identity_key SET NOT NULL"))
-    await db_session.execute(
-        text("CREATE UNIQUE INDEX uq_test_outfit_key ON outfits (user_id, identity_key)")
-    )
-    await db_session.commit()
-    yield
-    await db_session.rollback()
-    await db_session.execute(text("DROP INDEX uq_test_outfit_key"))
-    await db_session.execute(text("ALTER TABLE outfits ALTER COLUMN identity_key DROP NOT NULL"))
-    await db_session.commit()
-
-
 async def rows(db, user):
     outfits = list(await db.scalars(select(Outfit).where(Outfit.user_id == user.id)))
     suggestions = list(
@@ -45,7 +27,7 @@ async def rows(db, user):
 
 
 async def test_the_same_pieces_twice_are_two_suggestions_on_one_outfit(
-    db_session, test_user, items, keys_required
+    db_session, test_user, items
 ):
     await generate(db_session, test_user, items, [[1, 2, 3]])
     await generate(db_session, test_user, items, [[1, 2, 3]])
@@ -147,7 +129,7 @@ async def test_a_range_of_days_lists_every_suggestion(client, auth_headers, db_s
 
 
 async def test_an_external_suggestion_of_an_existing_outfit_adds_no_row(
-    client, auth_headers, db_session, test_user, items, keys_required
+    client, auth_headers, db_session, test_user, items
 ):
     pieces = [str(items[number].id) for number in (1, 2, 3)]
     body = {"items": pieces, "occasion": "casual"}
@@ -169,7 +151,7 @@ async def test_an_external_suggestion_of_an_existing_outfit_adds_no_row(
 
 @pytest.mark.parametrize("planned", [True, False])
 async def test_studio_saving_the_same_pieces_twice_keeps_one_outfit(
-    client, auth_headers, db_session, test_user, items, keys_required, planned
+    client, auth_headers, db_session, test_user, items, planned
 ):
     body = {"items": [str(items[number].id) for number in (1, 2, 3)], "occasion": "casual"}
     if planned:
@@ -355,7 +337,7 @@ async def test_a_suggestion_range_is_at_most_366_days(
 
 
 async def test_two_requests_recording_the_same_new_pieces_share_one_outfit(
-    db_session, session_maker, test_user, items, keys_required
+    db_session, session_maker, test_user, items
 ):
     proposal = [
         {"item_id": str(items[number].id), "layer_type": None, "position": number}

@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import select
 
 from app.models.considering import ItemPurchase
 from app.models.item import ItemStatus
@@ -341,25 +341,9 @@ async def test_underwear_anchor_is_accepted_when_suggest_underwear_is_on(
         assert str(underwear.id) in [item["id"] for item in outfit["items"]]
 
 
-@pytest.fixture
-async def required_identity_key(db_session):
-    """Apply the rule WAR-8 will add: every outfit row needs an identity key."""
-    alter = "ALTER TABLE outfits ALTER COLUMN identity_key"
-    await db_session.execute(
-        text("UPDATE outfits SET identity_key = id::text WHERE identity_key IS NULL")
-    )
-    await db_session.commit()
-    await db_session.execute(text(f"{alter} SET NOT NULL"))
-    await db_session.commit()
-    yield
-    await db_session.rollback()
-    await db_session.execute(text(f"{alter} DROP NOT NULL"))
-    await db_session.commit()
-
-
 @pytest.mark.parametrize("path", ["outfits", "suggestions"])
 async def test_preview_writes_a_keyed_row(
-    client, auth_headers, db_session, test_user, provider, required_identity_key, path
+    client, auth_headers, db_session, test_user, provider, path
 ):
     anchor, _shelf, pants, *_rest = await fixture_items(db_session, test_user)
     response = await client.post(

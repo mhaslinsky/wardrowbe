@@ -11,7 +11,6 @@ from app.services.outfit_regroup_service import regroup_items
 from app.utils.timezone import get_user_today
 from tests.outfit_migration_helpers import seed_user
 from tests.test_outfit_merge_service import DAY, closet, suggestion, wear
-from tests.test_outfit_merge_service import keys_required as keys_required
 from tests.test_outfit_regroup_preview import keyed
 
 RATED = datetime(2026, 2, 20, tzinfo=UTC)

@@ -5,8 +5,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
-import pytest_asyncio
-from sqlalchemy import JSON, select, text
+from sqlalchemy import JSON, select
 
 from app.models.item import ClothingItem, ItemHistory, ItemStatus
 from app.models.outfit import FamilyOutfitRating, Outfit, OutfitItem, OutfitSource
@@ -40,24 +39,6 @@ AUTHORED = {
     "palette": None,
     "notes": "agent words",
 }
-
-
-@pytest_asyncio.fixture(autouse=True)
-async def keys_required(db_session):
-    """The cutover's rule (WAR-8): every outfit has a key, unique per person."""
-    # The test database keeps rows from earlier tests, whose keys may be missing or repeated.
-    await db_session.execute(text("UPDATE outfits SET identity_key = id::text"))
-    await db_session.execute(text("ALTER TABLE outfits ALTER COLUMN identity_key SET NOT NULL"))
-    # One commit with the index, so a failed setup leaves no constraint behind.
-    await db_session.execute(
-        text("CREATE UNIQUE INDEX uq_test_outfit_key ON outfits (user_id, identity_key)")
-    )
-    await db_session.commit()
-    yield
-    await db_session.rollback()
-    await db_session.execute(text("DROP INDEX uq_test_outfit_key"))
-    await db_session.execute(text("ALTER TABLE outfits ALTER COLUMN identity_key DROP NOT NULL"))
-    await db_session.commit()
 
 
 async def outfit(db, user, items, day=0, **fields):

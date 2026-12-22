@@ -16,7 +16,6 @@ from app.models.preview import OutfitPreview
 from app.services.item_service import ItemService
 from tests.outfit_migration_helpers import write_file
 from tests.test_outfit_merge_service import closet, outfit, suggestion, wear
-from tests.test_outfit_merge_service import keys_required as keys_required
 
 ITEMS = "/api/v1/items"
 

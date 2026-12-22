@@ -18,7 +18,6 @@ from app.utils.timezone import get_user_today
 from tests.recommendation_helpers import generation_fakes, weather
 from tests.test_suggestion_eligibility import generate, previous_outfit
 from tests.test_suggestion_eligibility import items as items
-from tests.test_suggestion_rows import keys_required as keys_required
 
 SHOWN = ("Mild day", "Cuff it", ["Soft"], {"temperature": 12})
 
@@ -224,7 +223,7 @@ async def test_the_three_star_fallback_lists_one_set_of_pieces_once(db_session, 
 
 
 async def test_a_planned_studio_look_takes_the_outfit_a_conflict_found(
-    db_session, test_user, items, keys_required
+    db_session, test_user, items
 ):
     pieces = [items[number].id for number in (1, 2, 3)]
     service = StudioService(db_session)

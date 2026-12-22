@@ -17,7 +17,6 @@ from app.models.preview import OutfitPreview
 from app.utils.timezone import get_user_today
 from tests.outfit_migration_helpers import write_file
 from tests.test_outfit_merge_service import closet, suggestion, wear
-from tests.test_outfit_merge_service import keys_required as keys_required
 from tests.test_outfit_regroup_preview import ids, keyed
 from tests.test_outfit_regroup_references import until_one_waits
 
