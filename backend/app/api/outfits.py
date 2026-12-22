@@ -36,6 +36,7 @@ from app.services.external_outfit_service import ExternalOutfitService
 from app.services.item_service import ItemService
 from app.services.learning_service import LearningService
 from app.services.outfit_rating_service import OutfitRatingService
+from app.services.outfit_repoint import redirected_outfit_id
 from app.services.outfit_service import OutfitListFilters, OutfitService
 from app.services.recommendation_service import (
     AIRecommendationError,
@@ -898,7 +899,7 @@ async def get_outfit(
 ) -> OutfitResponse:
     query = (
         select(Outfit)
-        .where(and_(Outfit.id == outfit_id, Outfit.user_id == current_user.id))
+        .where(Outfit.user_id == current_user.id)
         .options(
             selectinload(Outfit.items).selectinload(OutfitItem.item),
             selectinload(Outfit.feedback),
@@ -906,8 +907,10 @@ async def get_outfit(
         )
     )
 
-    result = await db.execute(query)
+    result = await db.execute(query.where(Outfit.id == outfit_id))
     outfit = result.scalar_one_or_none()
+    if not outfit and (new_id := await redirected_outfit_id(db, current_user.id, outfit_id)):
+        outfit = await db.scalar(query.where(Outfit.id == new_id))
 
     if not outfit:
         raise HTTPException(
