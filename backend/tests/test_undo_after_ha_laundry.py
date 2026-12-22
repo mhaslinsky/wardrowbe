@@ -140,7 +140,8 @@ async def test_undo_after_ha_laundry(client, db_session, test_user, wear_route):
         confirmed_id, unconfirmed_id = item_ids
         undone = await client.post(undo_url, json={"washed_item_ids": [str(confirmed_id)]})
         assert undone.status_code == 200, undone.text
-        assert undone.json()["status"] == "skipped"
+        # Only the /wore route logs onto a copy here; the keyed outfit keeps its status.
+        assert undone.json()["status"] == ("accepted" if wear_route == "ha" else "skipped")
         after = await _snapshot(db_session, items)
         assert after[unconfirmed_id] == before[unconfirmed_id]
         assert after[confirmed_id] == {

@@ -84,7 +84,7 @@ export function UndoWearActions({ outfit, date, choices, disabled, onNotice }: {
     let undone = false;
     let stale = false;
     try {
-      const result = await undo.mutateAsync({ outfitId: outfit.id, washedItemIds });
+      const result = await undo.mutateAsync({ outfitId: outfit.id, date, washedItemIds });
       if ('washedItems' in result) {
         setItems(result.washedItems);
         setChecked(result.washedItems.map((item) => item.id));

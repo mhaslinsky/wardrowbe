@@ -22,6 +22,7 @@ FLAG_KINDS = ("considering_preview", "ambiguous_preview", "undone", "worn_withou
 
 WEAR_FINDING_KINDS = (
     "collapsed",
+    "rating_dropped",
     "rating_out_of_range",
     "dropped_links",
     "date_differs",
