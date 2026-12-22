@@ -12,7 +12,7 @@ vi.mock('@/lib/hooks/use-translated-constants', () => ({
 const change = vi.fn();
 const changeMode = vi.fn();
 const changeIdentity = vi.fn();
-const defaults = { socks: 1, shirt: 3 };
+const defaults = { socks: 1, shirt: 3, hat: 1 };
 const modeProps = {
   modes: {}, onModeChange: changeMode, identityTypes: {}, onIdentityTypeChange: changeIdentity,
 };
@@ -72,11 +72,11 @@ it.each([{ types: [] }, { types: [{ type: 'unknown', count: 1 }] }])('shows an e
 });
 
 it('shows role defaults and saves an override without changing laundry settings', () => {
-  state.types = [{ type: 'socks', count: 2 }, { type: 'shirt', count: 1 }];
+  state.types = [{ type: 'socks', count: 2 }, { type: 'hat', count: 1 }];
   render(<WashingSettings {...modeProps} values={{}} defaults={defaults} onChange={change} />);
-  const [socks, shirt] = screen.getAllByRole('switch', { name: 'washing.countsTowardOutfitForType' });
+  const [socks, hat] = screen.getAllByRole('switch', { name: 'washing.countsTowardOutfitForType' });
   expect(socks).not.toBeChecked();
-  expect(shirt).toBeChecked();
+  expect(hat).not.toBeChecked();
   fireEvent.click(socks);
   expect(changeIdentity).toHaveBeenCalledWith({ socks: true });
   expect(change).not.toHaveBeenCalled();
@@ -84,11 +84,11 @@ it('shows role defaults and saves an override without changing laundry settings'
 });
 
 it('honors explicit false and preserves other types when toggling', () => {
-  state.types = [{ type: 'socks', count: 2 }, { type: 'shirt', count: 1 }];
-  render(<WashingSettings {...modeProps} identityTypes={{ socks: true, shirt: false }} values={{}} defaults={defaults} onChange={change} />);
-  const [socks, shirt] = screen.getAllByRole('switch', { name: 'washing.countsTowardOutfitForType' });
+  state.types = [{ type: 'socks', count: 2 }, { type: 'hat', count: 1 }];
+  render(<WashingSettings {...modeProps} identityTypes={{ socks: true, hat: false }} values={{}} defaults={defaults} onChange={change} />);
+  const [socks, hat] = screen.getAllByRole('switch', { name: 'washing.countsTowardOutfitForType' });
   expect(socks).toBeChecked();
-  expect(shirt).not.toBeChecked();
+  expect(hat).not.toBeChecked();
   fireEvent.click(socks);
-  expect(changeIdentity).toHaveBeenCalledWith({ socks: false, shirt: false });
+  expect(changeIdentity).toHaveBeenCalledWith({ socks: false, hat: false });
 });

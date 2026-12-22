@@ -259,5 +259,33 @@
     "saving": "Enregistrement...",
     "error": "Échec de l’enregistrement"
   },
-  "confirmLeave": "Quitter sans enregistrer les modifications ?"
+  "confirmLeave": "Quitter sans enregistrer les modifications ?",
+  "counting": {
+    "review": "Vérifier les changements",
+    "cancel": "Annuler",
+    "confirm": "Changer le calcul des tenues ?",
+    "apply": "Appliquer",
+    "done": "Tenues mises à jour",
+    "combined": "Combinées",
+    "split": "Séparée",
+    "saved": "Enregistré",
+    "busy": "Rien n'a changé. Réessayez dans un instant.",
+    "changed": "Rien n'a changé. Vérifiez à nouveau.",
+    "failed": "Rien n'a changé. Échec de l'enregistrement.",
+    "fixed": "Compte toujours : base des tenues",
+    "cannotRestore": "Revenir en arrière ne rétablira pas :",
+    "lost": {
+      "ratings": "Certaines notes en étoiles",
+      "notes": "La rédaction des notes",
+      "never_marks": "Certaines marques Jamais",
+      "family_ratings": "Certaines notes de la famille",
+      "same_day_wears": "Les ports distincts d'un même jour"
+    },
+    "unsure": "Enregistrement incertain",
+    "previewFailed": "Aperçu indisponible",
+    "madeOf": "Composée de",
+    "sameDay": "Ports réunis en un seul",
+    "willBeNever": "Sera marquée « Jamais »",
+    "markedNever": "Marquée « Jamais »"
+  }
 }
