@@ -23,7 +23,12 @@ from app.models.preview import OutfitPreview, PreviewFeedback, PreviewPhoto
 from app.models.user import User
 from app.services.outfit_migration import fields, group_and_map, repoint, suggestions, wears
 from app.services.outfit_migration.check_state import Phase
-from app.services.outfit_migration.checks import STRUCTURE_CHECKS, Checks, run_checks
+from app.services.outfit_migration.checks import (
+    CONTENT_CHECKS,
+    STRUCTURE_CHECKS,
+    Checks,
+    run_checks,
+)
 from app.services.outfit_migration.context import MigrationContext
 from app.services.outfit_migration.report import build_report
 from app.services.outfit_migration.snapshot import take_snapshot
@@ -50,9 +55,9 @@ STEPS = (
     Step("4.3", "move rating, display fields, notes, never and saved", fields.run),
     Step("4.4", "re-point references", repoint.run),
     Step("4.5a", "check structure", phase=Phase.before_delete, checks=STRUCTURE_CHECKS),
-    Step("4.5b", "check content"),
+    Step("4.5b", "check content", phase=Phase.before_delete, checks=CONTENT_CHECKS),
     Step("4.6", "delete merged outfits"),
-    # Unbuilt until it can run both halves of 4.5 again.
+    # Unbuilt until the delete is built. It then runs both halves of 4.5 again.
     Step("4.6 check", "check after the delete", phase=Phase.after_delete),
 )
 
@@ -110,10 +115,16 @@ async def run_migration(
             if any(step.checks for step in ready):
                 snapshot = await take_snapshot(session, context.storage_root)
             looked_at = {}
-            for step in ready:
+            for index, step in enumerate(ready):
                 if step.checks:
+                    so_far = build_report(
+                        context,
+                        mode="apply" if apply else "dry_run",
+                        steps_run=[one.task for one in ready[:index]],
+                        steps_missing=[one.task for one in steps if not one.built],
+                    )
                     looked_at[step.task] = await run_checks(
-                        session, snapshot, context.storage_root, step.phase, step.checks
+                        session, snapshot, context.storage_root, step.phase, step.checks, so_far
                     )
                     context.checks.append(f"invariants_{step.task}")
                 else:
