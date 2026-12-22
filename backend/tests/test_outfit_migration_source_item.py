@@ -37,17 +37,18 @@ MOVED_OR_COMBINED = {
     "style_notes",
     "user_id",
 }
+# Moved with a suggestion or wear; each says what happens to a merged row that gets neither.
 MOVED_TO_A_SUGGESTION_OR_WEAR = {
-    "ai_raw_response",
-    "occasion",
-    "reasoning",
-    "responded_at",
-    "scheduled_for",
-    "selfie_paths",
-    "sent_at",
-    "status",
-    "viewed_at",
-    "weather_data",
+    "ai_raw_response": "external and inspiration ones go to merged_payload, else value_without_home",
+    "occasion": "value_lost",
+    "reasoning": "value_without_home, except on undone rows and previews, which are flagged",
+    "responded_at": "value_without_home, with the same exception",
+    "scheduled_for": "value_without_home, with the same exception",
+    "selfie_paths": "outfit_photos, worn or not",
+    "sent_at": "value_without_home, with the same exception",
+    "status": "dropped: every outfit is reset to pending",
+    "viewed_at": "value_without_home, with the same exception",
+    "weather_data": "value_without_home, with the same exception",
 }
 DROPPED_ON_PURPOSE = {
     "created_at": "the survivor keeps its own",
@@ -57,7 +58,7 @@ DROPPED_ON_PURPOSE = {
 
 
 def test_every_outfit_column_has_a_decided_destination():
-    lists = [MOVED_OR_COMBINED, MOVED_TO_A_SUGGESTION_OR_WEAR, set(DROPPED_ON_PURPOSE)]
+    lists = [MOVED_OR_COMBINED, set(MOVED_TO_A_SUGGESTION_OR_WEAR), set(DROPPED_ON_PURPOSE)]
 
     assert set().union(*lists) == set(Outfit.__table__.columns.keys())
     assert sum(len(one) for one in lists) == len(Outfit.__table__.columns)
@@ -156,3 +157,60 @@ async def test_a_source_item_its_suggestion_holds_is_not_lost(
     report = await _migrate(async_engine, storage_root)
 
     assert _source_losses(report) == []
+
+
+async def _undated(db_session, **merged) -> dict:
+    wardrobe = Wardrobe(db_session, await seed_user(db_session))
+    pieces = [await wardrobe.item()]
+    saved = {"source": OutfitSource.manual, "scheduled_for": None}
+    await wardrobe.row("survivor", pieces, occasion="casual", **saved)
+    await wardrobe.row("merged", pieces, occasion="office", **saved, **merged)
+    ids = {name: row.id for name, row in wardrobe.rows.items()}
+    await db_session.commit()
+    return ids
+
+
+async def test_a_merged_rows_lost_occasion_is_reported(async_engine, db_session, storage_root):
+    ids = await _undated(db_session)
+
+    report = await _migrate(async_engine, storage_root)
+
+    [lost] = [one for one in report["fields"]["value_lost"] if one["field"] == "occasion"]
+    assert (lost["outfit_id"], lost["value"]) == (str(ids["merged"]), "office")
+
+
+async def test_an_occasion_dropped_without_a_report_fails(async_engine, db_session, storage_root):
+    ids = await _undated(db_session)
+
+    async def forget(context):
+        context.field_findings["value_lost"].clear()
+
+    with pytest.raises(MigrationCheckError) as failure:
+        await _migrate(async_engine, storage_root, (*STEPS[:5], step(forget), *STEPS[5:]))
+
+    assert failure.value.failures == {"reported_losses": [f"outfits/{ids['merged']}"]}
+
+
+async def test_an_occasion_its_suggestion_holds_is_not_lost(async_engine, db_session, storage_root):
+    wardrobe = Wardrobe(db_session, await seed_user(db_session))
+    pieces = [await wardrobe.item()]
+    for name, occasion in (("first", "casual"), ("second", "office")):
+        await wardrobe.row(name, pieces, occasion=occasion)
+    await db_session.commit()
+
+    report = await _migrate(async_engine, storage_root)
+
+    assert [one for one in report["fields"]["value_lost"] if one["field"] == "occasion"] == []
+
+
+async def test_what_only_a_merged_row_holds_is_reported(async_engine, db_session, storage_root):
+    ids = await _undated(db_session, sent_at=NOW, viewed_at=NOW, ai_raw_response={"raw": "kept"})
+
+    report = await _migrate(async_engine, storage_root)
+
+    homeless = {
+        one["field"]
+        for one in report["fields"]["value_without_home"]
+        if one["outfit_id"] == str(ids["merged"])
+    }
+    assert homeless == {"ai_raw_response", "sent_at", "viewed_at"}
