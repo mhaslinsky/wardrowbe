@@ -116,7 +116,7 @@ function chipToFilters(chip: FilterChip, search: string, occasions: string[]): O
     case 'worn':
       return { view: 'all', worn: true };
     case 'pairings':
-      return { view: 'all', has_source_item: true };
+      return { view: 'all', is_pairing: true };
     case 'replacements':
       return { view: 'all', is_replacement: true };
     case 'ai':

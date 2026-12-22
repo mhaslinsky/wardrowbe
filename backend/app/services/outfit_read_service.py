@@ -152,6 +152,8 @@ class OutfitReadService:
                     | (OutfitSuggestion.origin == "pairing")
                 )
             )
+        if filters.is_pairing:
+            records = records.where(Outfit.suggestions.any(OutfitSuggestion.origin == "pairing"))
         if filters.is_replacement:
             records = records.where(replacement_record())
         if filters.source:
@@ -160,7 +162,7 @@ class OutfitReadService:
                 Outfit.suggestions.any(OutfitSuggestion.origin.in_(origins))
                 | (~suggested & Outfit.source.in_(origins))
             )
-        if filters.ready_to_wear or filters.has_source_item:
+        if filters.ready_to_wear or filters.has_source_item or filters.is_pairing:
             records = records.where(owned_outfit())
         if filters.ready_to_wear:
             records = records.where(

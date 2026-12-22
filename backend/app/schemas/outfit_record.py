@@ -15,6 +15,7 @@ class OutfitRecordFilters:
     worn: bool = False
     is_lookbook: bool = False
     has_source_item: bool = False
+    is_pairing: bool = False
     is_replacement: bool = False
     source: Literal["scheduled,on_demand"] | None = None
     ready_to_wear: bool = False

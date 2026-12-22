@@ -20,6 +20,7 @@ interface UsageEntry {
   key?: string;
   title: string;
   scheduledFor: string | null;
+  savedAt?: string | null;
   items: OutfitItem[];
 }
 
@@ -70,7 +71,9 @@ function UsageList({ label, entries, hasMore, loadingMore, onLoadMore }: UsageLi
               </span>
               <span className="min-w-0 flex-1 truncate font-medium">{entry.title}</span>
               <span className="whitespace-nowrap text-muted-foreground">
-                {entry.scheduledFor ? formatDate(entry.scheduledFor, locale) : t('lookbook')}
+                {entry.scheduledFor
+                  ? formatDate(entry.scheduledFor, locale)
+                  : entry.savedAt && t('lookbook')}
               </span>
               <span className="sr-only">
                 {entry.items.map((item) => item.name || typeLabel(item.type)).join(', ')}
@@ -115,6 +118,7 @@ export function ItemUsage({ itemId }: { itemId: string }) {
       id: outfit.id,
       title: getTitle(outfit),
       scheduledFor: outfit.scheduled_for,
+      savedAt: outfit.saved_at,
       items: outfit.items,
     }));
   const pairingEntries: UsageEntry[] = pairingPages

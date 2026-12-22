@@ -169,3 +169,22 @@ async def test_day_suggestions_say_which_are_pairings(client, auth_headers, piec
     day = await client.get("/api/v1/suggestions", headers=auth_headers)
 
     assert [(row["id"], row["origin"]) for row in day.json()] == [(pairing["id"], "pairing")]
+
+
+@pytest.mark.asyncio
+async def test_the_pairings_filter_shows_outfits_with_a_pairing_suggestion(
+    client, auth_headers, db_session, pieces
+):
+    matched = await make_look(client, auth_headers, pieces)
+    await create_pairing(client, auth_headers, pieces)
+    # A bought piece's preview names a source item without being a pairing.
+    preview = await make_look(client, auth_headers, pieces[:2])
+    outfit = await db_session.get(Outfit, UUID(preview))
+    outfit.source_item_id = UUID(pieces[0])
+    await db_session.commit()
+
+    response = await client.get(
+        "/api/v1/outfit-records", params={"view": "all", "is_pairing": True}, headers=auth_headers
+    )
+
+    assert [row["id"] for row in response.json()["outfits"]] == [matched]

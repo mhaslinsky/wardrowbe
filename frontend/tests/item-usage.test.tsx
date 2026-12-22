@@ -127,7 +127,10 @@ describe('ItemUsage', () => {
       outfits: () =>
         page(
           'outfits',
-          [outfit('o1', 'Office look', '2026-12-01'), outfit('o2', 'Weekend', null)],
+          [
+            outfit('o1', 'Office look', '2026-12-01'),
+            { ...outfit('o2', 'Weekend', null), saved_at: '2026-12-01T00:00:00Z' },
+          ],
           1,
           2,
         ),
@@ -155,6 +158,29 @@ describe('ItemUsage', () => {
     expect(within(pairings).getByRole('link')).toHaveAttribute('href', '/dashboard/outfits/matched-p1')
     expect(screen.getByText('Outfits (2)')).toBeInTheDocument()
     expect(screen.getByText('Pairings (1)')).toBeInTheDocument()
+  })
+
+  it('says Lookbook for an undated outfit only when it was saved', async () => {
+    mockApi({
+      outfits: () =>
+        page(
+          'outfits',
+          [
+            { ...outfit('o1', 'Saved look', null), saved_at: '2026-12-01T00:00:00Z' },
+            outfit('o2', 'Matched by a pairing', null),
+          ],
+          1,
+          2,
+        ),
+      pairings: () => page('pairings', [], 1, 0),
+    })
+
+    renderUsage()
+
+    const saved = await screen.findByRole('link', { name: /Saved look/ })
+    expect(within(saved).getByText(usage.lookbook)).toBeInTheDocument()
+    const unsaved = screen.getByRole('link', { name: /Matched by a pairing/ })
+    expect(within(unsaved).queryByText(usage.lookbook)).not.toBeInTheDocument()
   })
 
   it('loads the next page of outfits on request', async () => {
