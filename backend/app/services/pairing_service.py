@@ -31,6 +31,7 @@ from app.services.outfit_references import (
     is_referenced,
     trip_day_ids,
 )
+from app.services.pairing_visibility import holds_shelf_piece
 from app.services.suggestion_service import SuggestionService, proposed_ids
 from app.services.wear_service import WearService
 from app.utils.clothing import covered_body_slots, deduplicate_by_body_slot, repair_top_layers
@@ -554,22 +555,10 @@ class PairingService:
     async def _get_page(
         self, user_id: UUID, page: int, page_size: int, *conditions
     ) -> tuple[list[Pairing], int]:
-        # A pairing holding a piece that is still on the shelf stays hidden.
-        holds_shelf_piece = (
-            select(ClothingItem.id)
-            .where(
-                ClothingItem.user_id == user_id,
-                ~owned_item(),
-                OutfitSuggestion.proposed_items.contains(
-                    func.jsonb_build_array(func.jsonb_build_object("item_id", ClothingItem.id))
-                ),
-            )
-            .exists()
-        )
         conditions = (
             OutfitSuggestion.user_id == user_id,
             OutfitSuggestion.origin == "pairing",
-            ~holds_shelf_piece,
+            ~holds_shelf_piece(user_id),
             *conditions,
         )
         total = await self.db.scalar(

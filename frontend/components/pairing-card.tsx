@@ -1,6 +1,6 @@
 'use client';
 
-import { Trash2, Star, Sparkles, Bot } from 'lucide-react';
+import { Trash2, MessageSquare, Sparkles, Bot } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -10,7 +10,7 @@ import { Pairing } from '@/lib/types';
 import Image from 'next/image';
 import { garmentImageUrl } from '@/lib/garment-image';
 import { useTranslations } from 'next-intl';
-import { StarRatingDisplay } from '@/components/shared/star-rating';
+import { OutfitCardRating } from '@/components/outfits/outfit-card-rating';
 import { useTypeLabel } from '@/lib/hooks/use-translated-constants';
 
 interface PairingCardProps {
@@ -22,6 +22,7 @@ interface PairingCardProps {
 export function PairingCard({ pairing, onFeedback, onPreview }: PairingCardProps) {
   const typeLabel = useTypeLabel();
   const t = useTranslations('pairings.card');
+  const tNote = useTranslations('suggest.feedback');
   const deletePairing = useDeletePairing(pairing.outfit_id);
 
   const handleDelete = async () => {
@@ -132,19 +133,10 @@ export function PairingCard({ pairing, onFeedback, onPreview }: PairingCardProps
         </button>
 
         {/* Feedback display */}
-        {pairing.feedback && (pairing.feedback.rating || pairing.feedback.comment) && (
-          <div className="mt-2 pt-2 border-t">
-            <div className="flex items-center gap-2">
-              {pairing.feedback.rating && (
-                <StarRatingDisplay value={pairing.feedback.rating} />
-              )}
-              {pairing.feedback.comment && (
-                <p className="text-xs text-muted-foreground truncate flex-1">
-                  &ldquo;{pairing.feedback.comment}&rdquo;
-                </p>
-              )}
-            </div>
-          </div>
+        {pairing.feedback?.comment && (
+          <p className="mt-2 pt-2 border-t text-xs text-muted-foreground truncate">
+            &ldquo;{pairing.feedback.comment}&rdquo;
+          </p>
         )}
 
         {/* AI reasoning */}
@@ -175,20 +167,15 @@ export function PairingCard({ pairing, onFeedback, onPreview }: PairingCardProps
           </div>
         )}
 
-        {/* Feedback button */}
-        {pairing.status === 'accepted' && onFeedback && (
-          <div className="mt-auto pt-3">
-            <Button
-              size="sm"
-              variant="outline"
-              className="w-full h-8 text-xs"
-              onClick={onFeedback}
-            >
-              <Star className="h-3 w-3 mr-1" />
-              {pairing.feedback?.rating ? t('updateRating') : t('rateThisPairing')}
+        <div className="mt-auto pt-3 flex flex-wrap items-center gap-2">
+          <OutfitCardRating outfitId={pairing.outfit_id} rating={pairing.feedback?.rating ?? null} />
+          {onFeedback && (
+            <Button type="button" size="sm" variant="ghost" onClick={onFeedback}>
+              <MessageSquare className="h-3 w-3 mr-1" aria-hidden="true" />
+              {tNote('addNote')}
             </Button>
-          </div>
-        )}
+          )}
+        </div>
       </CardContent>
     </Card>
   );

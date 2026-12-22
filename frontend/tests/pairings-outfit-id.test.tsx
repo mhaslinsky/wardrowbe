@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import PairingsPage from '@/app/dashboard/pairings/page'
@@ -10,6 +10,13 @@ vi.mock('@/lib/api', () => ({
   setAccessToken: vi.fn(),
 }))
 vi.mock('@/lib/hooks/use-items', () => ({ useItemTypes: () => ({ data: [] }) }))
+const rate = vi.fn()
+vi.mock('@/lib/hooks/use-history', () => ({
+  useRateHistoryOutfit: (outfitId: string) => ({
+    isPending: false,
+    mutateAsync: async (rating: number | null) => rate(outfitId, rating),
+  }),
+}))
 vi.mock('@/components/feedback-dialog', () => ({
   FeedbackDialog: ({ outfit }: { outfit: { id: string } }) => <div>rating {outfit.id}</div>,
 }))
@@ -21,11 +28,12 @@ const matched = {
   id: 'pairing-1',
   outfit_id: 'outfit-1',
   occasion: 'pairing',
-  status: 'accepted',
+  status: 'pending',
   source: 'pairing',
   source_item: null,
   items: [{ id: 'item-1', type: 'shirt', name: 'Shirt', position: 0 }],
-  feedback: null,
+  // Rated on the outfit: no feedback row, so no wear date either.
+  feedback: { rating: 4, comment: null, worn_at: null },
 }
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -48,18 +56,29 @@ async function renderPage() {
 afterEach(() => {
   vi.mocked(api.get).mockReset()
   vi.mocked(api.delete).mockReset()
+  rate.mockReset()
 })
 
 describe('a pairing matched to an existing outfit', () => {
   it('rates and previews the matched outfit', async () => {
     await renderPage()
 
-    fireEvent.click(screen.getByRole('button', { name: /rateThisPairing/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'addNote' }))
     expect(screen.getByText('rating outfit-1')).toBeInTheDocument()
 
-    // The garment thumbnails are one unnamed button.
-    fireEvent.click(document.querySelector('button.group')!)
+    fireEvent.click(screen.getByRole('button', { name: 'shirt' }))
     expect(screen.getByText('preview outfit-1')).toBeInTheDocument()
+  })
+
+  it('shows the stars of an outfit with no feedback row and changes them', async () => {
+    await renderPage()
+    expect(screen.getByRole('img', { name: 'ratedStars' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'changeRating' }))
+    const [, twoStars] = within(screen.getByRole('dialog')).getAllByRole('button', { name: 'rateStars' })
+    fireEvent.click(twoStars)
+
+    await waitFor(() => expect(rate).toHaveBeenCalledWith('outfit-1', 2))
   })
 
   it('deletes by its own ID', async () => {

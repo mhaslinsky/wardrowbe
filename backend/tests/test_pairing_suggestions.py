@@ -6,10 +6,11 @@ import pytest
 import pytest_asyncio
 from sqlalchemy import select, text
 
-from app.models.outfit import Outfit, OutfitSource
-from app.models.outfit_record import OutfitSuggestion
+from app.models.outfit import Outfit, OutfitSource, OutfitStatus
+from app.models.outfit_record import OutfitIdMap, OutfitSuggestion
 from app.models.trip import Trip
 from app.utils.timezone import get_user_today
+from tests.test_considering import purchase
 from tests.test_pairing_identity import create_generated, create_pairing
 from tests.test_pairing_identity import pieces as pieces
 
@@ -211,3 +212,138 @@ async def test_a_card_shows_the_matched_outfits_rating(client, auth_headers, db_
     )
     assert response.status_code == 200, response.text
     assert await ratings() == [2, 2]
+
+
+async def migrated_pairing(db_session, user, outfit_id, pieces, **fields):
+    """A pairing as the migration leaves it: its own ID, on an outfit that may be another's."""
+    suggestion = OutfitSuggestion(
+        user_id=user.id,
+        outfit_id=UUID(outfit_id),
+        origin="pairing",
+        suggested_for=get_user_today(user),
+        source_item_id=UUID(pieces[0]),
+        occasion="pairing",
+        proposed_items=[
+            {"item_id": item_id, "layer_type": None, "position": position}
+            for position, item_id in enumerate(pieces)
+        ],
+        **fields,
+    )
+    db_session.add(suggestion)
+    await db_session.commit()
+    return suggestion
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [
+        ("suggested", "accepted"),
+        ("viewed", "accepted"),
+        ("worn", "accepted"),
+        ("not_today", "rejected"),
+        ("swapped", "skipped"),
+        ("expired", "expired"),
+    ],
+)
+async def test_the_suggestions_answer_wins_over_an_accepted_outfit(
+    client, auth_headers, db_session, test_user, pieces, answer, expected
+):
+    look = await make_look(client, auth_headers, pieces)
+    outfit = await db_session.get(Outfit, UUID(look))
+    outfit.status = OutfitStatus.accepted
+    await migrated_pairing(db_session, test_user, look, pieces, status=answer)
+
+    (card,) = await listed(client, auth_headers)
+
+    assert card["status"] == expected
+
+
+@pytest.mark.asyncio
+async def test_authored_attributes_show_before_the_matched_outfits(client, auth_headers, pieces):
+    await make_look(client, auth_headers, pieces, season="winter", formality="formal")
+
+    await client.post(
+        f"/api/v1/pairings/item/{pieces[0]}",
+        json={"items": pieces[1:], "season": "summer", "palette": ["red"], "notes": "Mine"},
+        headers=auth_headers,
+    )
+    (card,) = await listed(client, auth_headers)
+
+    assert (card["season"], card["formality"], card["palette"], card["notes"]) == (
+        "summer",
+        "formal",
+        ["red"],
+        "Mine",
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_pairing_never_shows_another_pairings_styling_tip(
+    client, auth_headers, db_session, test_user, pieces
+):
+    look = await make_look(client, auth_headers, pieces)
+    outfit = await db_session.get(Outfit, UUID(look))
+    outfit.style_notes = "The outfit's tip"
+    outfit.source_payload = {"style_notes": "Another pairing's tip"}
+    await migrated_pairing(db_session, test_user, look, pieces)
+
+    (card,) = await listed(client, auth_headers)
+
+    assert card["style_notes"] is None
+
+
+@pytest.mark.asyncio
+async def test_a_merged_pairing_shows_its_own_kept_styling_tip(
+    client, auth_headers, db_session, test_user, pieces
+):
+    look = await make_look(client, auth_headers, pieces)
+    suggestion = await migrated_pairing(db_session, test_user, look, pieces)
+    db_session.add(
+        OutfitIdMap(
+            old_outfit_id=suggestion.id,
+            new_outfit_id=UUID(look),
+            user_id=test_user.id,
+            reason="merged",
+            merged_payload={"source_payload": {"style_notes": "Its own tip"}},
+        )
+    )
+    await db_session.commit()
+
+    (card,) = await listed(client, auth_headers)
+
+    assert card["style_notes"] == "Its own tip"
+
+
+@pytest.mark.asyncio
+async def test_a_migrated_pairings_note_shows_until_the_outfit_has_a_comment(
+    client, auth_headers, db_session, test_user, pieces
+):
+    look = await make_look(client, auth_headers, pieces)
+    await migrated_pairing(db_session, test_user, look, pieces, dismiss_comment="Old note")
+
+    (card,) = await listed(client, auth_headers)
+    assert card["feedback"]["comment"] == "Old note"
+
+    await client.post(
+        f"/api/v1/outfits/{look}/feedback", json={"comment": "New note"}, headers=auth_headers
+    )
+    (card,) = await listed(client, auth_headers)
+    assert card["feedback"]["comment"] == "New note"
+
+
+@pytest.mark.asyncio
+async def test_the_pairings_filter_hides_a_pairing_holding_a_shelf_piece(
+    client, auth_headers, db_session, test_user, pieces
+):
+    look = await make_look(client, auth_headers, pieces[:2])
+    considering, _ = await purchase(db_session, test_user)
+    await db_session.commit()
+    await migrated_pairing(db_session, test_user, look, [*pieces[:2], str(considering.id)])
+
+    response = await client.get(
+        "/api/v1/outfit-records", params={"view": "all", "is_pairing": True}, headers=auth_headers
+    )
+
+    assert await listed(client, auth_headers) == []
+    assert response.json()["outfits"] == []

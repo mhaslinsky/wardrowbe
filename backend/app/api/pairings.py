@@ -144,17 +144,31 @@ STATUSES = {
 }
 
 
+# The answers a person gave; an accepted outfit does not override them.
+ANSWERS = ("worn", "not_today", "swapped", "expired")
+
+
 def _styling_tip(pairing: Pairing) -> str | None:
-    response = pairing.suggestion.ai_raw_response
-    if response:
-        return response.get("style_notes", response.get("styling_tip"))
-    # An old outside-agent pairing has no response; its tip is on the row it became.
-    kept = (pairing.merged_payload or {}).get("source_payload") or {}
-    return (
-        kept.get("style_notes")
-        or pairing.outfit.style_notes
-        or (pairing.outfit.source_payload or {}).get("style_notes")
-    )
+    response = pairing.suggestion.ai_raw_response or {}
+    tip = response.get("style_notes", response.get("styling_tip"))
+    if tip:
+        return tip
+    merged = pairing.merged_payload or {}
+    for kept in (merged.get("source_payload"), merged.get("ai_raw_response")):
+        if tip := (kept or {}).get("style_notes") or (kept or {}).get("styling_tip"):
+            return tip
+    # Another outfit's text may be a different pairing's tip.
+    outfit = pairing.outfit
+    if outfit.id != pairing.suggestion.id:
+        return None
+    return outfit.style_notes or (outfit.source_payload or {}).get("style_notes")
+
+
+def _status(pairing: Pairing) -> OutfitStatus:
+    answer = pairing.suggestion.status
+    if answer not in ANSWERS and pairing.outfit.status == OutfitStatus.accepted:
+        return OutfitStatus.accepted
+    return STATUSES[answer]
 
 
 def pairing_to_response(pairing: Pairing) -> PairingResponse:
@@ -182,11 +196,13 @@ def pairing_to_response(pairing: Pairing) -> PairingResponse:
         )
 
     feedback = outfit.feedback
+    # A migrated, unworn pairing keeps its note on the suggestion.
+    comment = (feedback.comment if feedback else None) or suggestion.dismiss_comment
     feedback_summary = None
-    if feedback or outfit.rating is not None:
+    if feedback or comment or outfit.rating is not None:
         feedback_summary = FeedbackSummary(
             rating=outfit.rating,
-            comment=feedback.comment if feedback else None,
+            comment=comment,
             worn_at=feedback.worn_at if feedback else None,
         )
 
@@ -196,6 +212,11 @@ def pairing_to_response(pairing: Pairing) -> PairingResponse:
         highlights = None
     # An outside agent's pairing is marked, or predates the marker and has no response.
     external = not response or response.get("source") == "external"
+    authored = response if external else {}
+    attributes = {
+        name: authored.get(name) or getattr(outfit, name)
+        for name in ("season", "formality", "palette", "notes")
+    }
 
     family_ratings_list = None
     family_rating_average = None
@@ -224,18 +245,11 @@ def pairing_to_response(pairing: Pairing) -> PairingResponse:
         outfit_id=outfit.id,
         occasion=suggestion.occasion or outfit.occasion,
         scheduled_for=suggestion.suggested_for,
-        status=(
-            OutfitStatus.accepted
-            if outfit.status == OutfitStatus.accepted
-            else STATUSES[suggestion.status]
-        ).value,
+        status=_status(pairing).value,
         source="external" if external else "pairing",
         reasoning=suggestion.reasoning,
         style_notes=_styling_tip(pairing),
-        season=outfit.season,
-        formality=outfit.formality,
-        palette=outfit.palette,
-        notes=outfit.notes,
+        **attributes,
         highlights=highlights,
         source_item=source_item_response,
         items=items,
