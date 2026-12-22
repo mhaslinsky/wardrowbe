@@ -4,7 +4,7 @@
     "title": "최고의 조합"
   },
   "colorPreferences": {
-    "description": "수락하거나 거절한 색상 경향",
+    "description": "착용하고 평가한 코디의 색상",
     "noData": "아직 색상 선호도를 파악하기에 피드백이 충분하지 않아요.",
     "title": "학습된 색상 선호도"
   },
@@ -36,7 +36,7 @@
     "alreadyGaveFeedback": "이미 피드백을 남기셨나요? \"지금 계산\"을 클릭하여 처리하세요.",
     "computeNow": "지금 계산",
     "computing": "계산 중...",
-    "description": "코디 추천을 수락하거나 거절하고 평가하는 것부터 시작해 보세요.",
+    "description": "코디를 착용하고 평가하는 것부터 시작해 보세요.",
     "getOutfitSuggestions": "코디 추천 받기",
     "title": "아직 학습 데이터가 없어요"
   },

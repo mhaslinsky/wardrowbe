@@ -4,7 +4,7 @@
     "title": "Your Best Combinations"
   },
   "colorPreferences": {
-    "description": "Colors you tend to accept or reject",
+    "description": "Colors from the outfits you wear and rate",
     "noData": "Not enough feedback to determine color preferences yet.",
     "title": "Learned Color Preferences"
   },
@@ -36,7 +36,7 @@
     "alreadyGaveFeedback": "Already gave feedback? Click \"Compute Now\" to process it.",
     "computeNow": "Compute Now",
     "computing": "Computing...",
-    "description": "Start by accepting or rejecting outfit suggestions and rating them.",
+    "description": "Start by wearing and rating outfits.",
     "getOutfitSuggestions": "Get Outfit Suggestions",
     "title": "No Learning Data Yet"
   },
