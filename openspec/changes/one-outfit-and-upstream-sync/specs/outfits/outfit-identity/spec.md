@@ -102,7 +102,7 @@ A piece not owned yet always counts. When the user buys it, the system SHALL com
 
 ### Requirement: A split keeps the outfit's own data on the original
 
-When regrouping splits an outfit, the outfit whose identity matches its own stored pieces SHALL keep the rating, notes, never-suggest mark, suggestions and photos not tied to a wear. Wears and their photos SHALL move to the outfit matching their items, found or created unrated.
+When regrouping splits an outfit, the outfit whose identity matches its own stored pieces SHALL keep the rating, notes, never-suggest mark, suggestions and photos not tied to a wear. Wears and their photos SHALL move to the outfit matching their items, found or created unrated, except when an item's type change causes the split.
 
 #### Scenario: Rating stays with the original
 
@@ -110,6 +110,17 @@ When regrouping splits an outfit, the outfit whose identity matches its own stor
 - **WHEN** the user makes belts count
 - **THEN** the brown-belt outfit keeps the rating of 5
 - **AND** the black-belt wear and its photo move to an unrated outfit
+
+### Requirement: A split from a type change keeps the outfit's values on each side
+
+When an item's type change splits an outfit, each new outfit SHALL start with the source's rating and rating time, the person's own note lines, its family ratings with their dates and its never-suggest mark. Wears that join an existing outfit SHALL follow the merge rules. A side that ends marked never-suggest SHALL have no open suggestion for today or later.
+
+#### Scenario: Socks turn out to be shoes
+
+- **GIVEN** an outfit rated 2 with a note, worn once with each of two pairs of socks
+- **WHEN** one pair's type changes to shoes
+- **THEN** both outfits are rated 2 and carry the note
+- **AND** changing the type back leaves one outfit with the note once
 
 ### Requirement: A merge keeps the newest rating and the latest decision on Never
 

@@ -62,7 +62,7 @@ The outfit page SHALL show the outfit's pieces, every wear date, every photo, no
 
 ### Requirement: Counting pieces freeze after a wear or rating
 
-Once an outfit has a wear or a rating, the system SHALL NOT change which identity pieces it holds, except by regrouping after an identity settings change. Changing one SHALL resolve to a different outfit (finding or creating it), leaving the original outfit and its history unchanged. Name, notes, photos and ride-along pieces SHALL stay editable.
+Once an outfit has a wear or a rating, the system SHALL NOT change which identity pieces it holds, except by regrouping after an identity settings change or an item's type change. Changing one SHALL resolve to a different outfit (finding or creating it), leaving the original outfit and its history unchanged. Name, notes, photos and ride-along pieces SHALL stay editable.
 
 #### Scenario: Swapping the shoes on a worn outfit
 
