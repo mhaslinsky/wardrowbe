@@ -184,3 +184,23 @@ async def test_studio_saving_the_same_pieces_twice_keeps_one_outfit(
     assert second.json()["id"] == first.json()["id"] == str(outfit.id)
     assert outfit.name == "Office"
     assert len(suggestions) == (2 if planned else 0)
+
+
+@pytest.mark.parametrize("params", [{"date": 0}, {"date_from": 0, "date_to": 0}])
+async def test_the_suggestion_list_says_where_each_one_came_from(
+    client, auth_headers, db_session, test_user, params
+):
+    today = get_user_today(test_user)
+    wardrobe = await wardrobe_of(db_session, test_user.id, "t-shirt", "jeans")
+    for origin in ("scheduled", "on_demand"):
+        made = await suggest(db_session, test_user, list(wardrobe.values()), today)
+        made.origin = origin
+    await db_session.commit()
+
+    response = await client.get(
+        "/api/v1/suggestions",
+        params={name: str(today) for name in params},
+        headers=auth_headers,
+    )
+
+    assert sorted(row["origin"] for row in response.json()) == ["on_demand", "scheduled"]

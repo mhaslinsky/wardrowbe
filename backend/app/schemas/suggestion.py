@@ -4,6 +4,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.outfit_record import ProposedItem
+from app.services.suggestion_service import SuggestionOrigin
 
 
 class SuggestionRead(BaseModel):
@@ -14,6 +15,7 @@ class SuggestionRead(BaseModel):
     suggested_for: date
     occasion: str | None
     status: str
+    origin: SuggestionOrigin
     viewed_at: datetime | None
     proposed_items: list[ProposedItem]
 
