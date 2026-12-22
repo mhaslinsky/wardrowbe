@@ -55,15 +55,15 @@ Rewrite PRs merge to `deploy/home`; CT107 is not redeployed from the first secti
   Owns saved_at at runtime: save on a suggestion, studio and hand-made outfits.
 - [x] 3.13 Outfit photos attach to wears or the outfit; the users.py selfie route and preview_compare_service read outfit photos (#195, 1ea38b2)
   Covers the selfie photo route in users.py and preview_compare_service.py, which read Outfit.selfie_paths today.
-- [ ] 3.14 Item deletion: archive-only for items in any wear or any worn or rated outfit; hard delete re-keys or folds only unworn, unrated outfits
+- [x] 3.14 Item deletion: archive-only for items in any wear or any worn or rated outfit; hard delete re-keys or folds only unworn, unrated outfits (#257, 366efaa)
   Enforced in the item delete code path; the outfit_items.item_id and item_history.item_id cascades stay. Fold rule and never-merge rule: design Decisions 4 and 10. Folds use the shared re-point-then-SQL-delete routine from 4.4 and 4.6 and record old IDs in outfit_id_map.
 - [x] 3.15 Learning reads ratings once per outfit and each wear with the existing weights (#225, 4b2e14e)
-- [ ] 3.16 Learning reads Not today dismissals as weak signals (skipped, swapped and expired carry none) and never-suggest as a rejection, including the hourly learning job in workers/notifications.py
-- [ ] 3.17 Move pairings and studio onto the outfit API
+- [x] 3.16 Learning reads Not today dismissals as weak signals (skipped, swapped and expired carry none) and never-suggest as a rejection, including the hourly learning job in workers/notifications.py (#233, 3560fab)
+- [x] 3.17 Move pairings and studio onto the outfit API (#229, 650dba2)
   Follows 3.12, not the dismiss task: studio edits check accepted or rejected status (studio_service.py:312) to decide whether pieces may change, which becomes the freeze rule.
 - [x] 3.18 Move inspiration and external outfits, including the external suggestion endpoint and inspiration delete, onto the outfit and suggestion APIs, with explicit image paths (#194, ee3c08c)
   Stores each inspiration image path explicitly instead of deriving it from the outfit ID. Each inspiration import keeps its own inspiration_imports row (keyed by its original ID, with payload and image path); the list and image routes in api/inspiration.py read it, so an import stays findable after its outfit merges.
-- [ ] 3.19 Move selfie confirm and considering previews (considering.py) onto the outfit and wear APIs
+- [x] 3.19 Move selfie confirm and considering previews (considering.py) onto the outfit and wear APIs (#244, d03807c)
   Selfie confirm and considering previews call studio create_from_scratch, so this follows 3.17.
 - [x] 3.20 Move notifications and the family feed onto the outfit and suggestion APIs, with notification retry and undo by suggestion and wear IDs (#197, 1249b53)
   Retry and undo use notifications.suggestion_id.
@@ -71,7 +71,7 @@ Rewrite PRs merge to `deploy/home`; CT107 is not redeployed from the first secti
 - [x] 3.22 An item's wear history and its list of outfits (items.py and the 1.7 route) read wears and outfits
 - [x] 3.23 Trips plan days as suggestions on outfits, and deleting a trip never deletes a worn, rated or saved outfit (#202, 72b34e5)
   Covers trip_service.py, including TripService.delete, which today deletes every unworn outfit on the trip.
-- [ ] 3.24 Outfit page shows pieces, wears, photos, notes, rating, suggested dates and similar outfits, with Rate on the page
+- [x] 3.24 Outfit page shows pieces, wears, photos, notes, rating, suggested dates and similar outfits, with Rate on the page (#235, 33a8963)
 - [x] 3.25 Rate control on every outfit card (#205, 029b6a4)
 - [x] 3.26 Outfits list defaults to worn, rated or saved outfits, with a "To rate" filter (#196, 949f2e0)
 - [x] 3.27 Day view shows the selected date's open suggestions and uses "Not today", "Never", "I wore this" and swap on the new APIs (#193, 73965aa)
@@ -79,9 +79,9 @@ Rewrite PRs merge to `deploy/home`; CT107 is not redeployed from the first secti
 - [x] 3.29 Suggest page uses "Not today", "Never", save and "I wore this" on the new APIs (#227, 6c1d5e4)
 - [x] 3.30 Outfit delete rules on both delete endpoints (#228, 6f5200b)
   Covers DELETE /outfits/{id} (outfits.py:976) and POST /outfits/bulk/delete (outfits.py:783-872): refused for an outfit with a wear; otherwise removes its suggestions and photos and deletes their files in code, never through the ORM selfie hook on a row still in use.
-- [ ] 3.31 Stop writing a legacy outfit row per suggestion once the last reader has moved
+- [x] 3.31 Stop writing a legacy outfit row per suggestion once the last reader has moved (#252, e53d036)
   Ends the interim legacy write that 3.4 keeps during the freeze (option B). With the 4.7 revision applied, generating the same pieces twice succeeds and writes two suggestions on one outfit.
-- [ ] 3.32 Stop writing legacy worn copies and user_feedback.worn_at once the last reader has moved, before the rehearsal
+- [x] 3.32 Stop writing legacy worn copies and user_feedback.worn_at once the last reader has moved, before the rehearsal (#255, 7d3e0f8)
   Ends WAR-47's interim dual write: log_worn writes only the outfit_wears row and its item rows, the day guard reads outfit_wears alone, and item_history.outfit_id points at the keyed outfit. Must land before 4.10, because 4.7 makes identity_key required and unique and an unkeyed worn copy would then fail on insert.
 - [x] 3.33 Undo reopens the original suggestion of a swap that landed on another suggestion's pieces (#217, a53f2e9)
   Found by the 3.7 review: when a counting swap ends on another open suggestion's exact pieces, the wear links only that suggestion, so undo cannot reach the swapped original. Record the swap source so undo can reopen it under 3.7's linked-original rule.
@@ -109,46 +109,46 @@ Rewrite PRs merge to `deploy/home`; CT107 is not redeployed from the first secti
   Found by the 3.21 review: set_rating leaves the earlier holder's rating (low priority; may be covered by 3.17).
 - [x] 3.45 Each wear records the occasion it was logged for, and the family feed reads it (#226, 9933734)
   Follow-up to 3.41: replaces the lineage walk before 3.32 removes legacy worn copies.
-- [ ] 3.46 The Pairings pages read pairing suggestions, and pairings stop writing their own outfit row
-- [ ] 3.47 The AI prompt's recent notes include notes on wears and outfits, each once
+- [x] 3.46 The Pairings pages read pairing suggestions, and pairings stop writing their own outfit row; the pages stay hidden until their redesign (WAR-257) (#243, c02dc14)
+- [x] 3.47 The AI prompt's recent notes include notes on wears and outfits, each once (#245, 0f497e4)
   Reads outfit_wears.note, suggestion dismiss comments and outfits.notes instead of user_feedback.comment, leaving out text an outside agent authored.
-- [ ] 3.48 Undo and feedback act on one wear, not on an old outfit copy (WAR-244)
-- [ ] 3.49 GET /wears lists each wear, and outfit replies say when an outfit was worn from its wears (WAR-245)
-- [ ] 3.50 Suggestions, Home Assistant, replacements and Used in read what was worn from wear records (WAR-246)
-- [ ] 3.51 Your day, the calendar and the outfit page show what was worn from wear records (WAR-247)
-- [ ] 3.52 One service merges outfits that end up with the same main pieces
-  Item deletion (3.14) and regrouping (4.8) call it; it reuses the migration's combining rules and the re-point-then-delete routine.
-- [ ] 3.53 The wardrobe offers Archive when an item can't be deleted, and shows bulk results (WAR-249)
-- [ ] 3.54 Keeping updated_at during a re-point takes no table lock (WAR-253)
+- [x] 3.48 Undo and feedback act on one wear, not on an old outfit copy (WAR-244) (#246, b6c1f19)
+- [x] 3.49 GET /wears lists each wear, and outfit replies say when an outfit was worn from its wears (WAR-245) (#248, 1bf8b3d)
+- [x] 3.50 Suggestions, Home Assistant, replacements and Used in read what was worn from wear records (WAR-246) (#250, 53b5826)
+- [x] 3.51 Your day, the calendar and the outfit page show what was worn from wear records (WAR-247) (#254, d79be96)
+- [x] 3.52 One service merges outfits that end up with the same main pieces (#253, dcfe6fb)
+  Item deletion (3.14) calls it and regrouping (4.8) will; it reuses the migration's combining rules and the re-point-then-delete routine.
+- [x] 3.53 The wardrobe offers Archive when an item can't be deleted, lists archived items with Restore, and shows bulk results (WAR-249) (#259, 50052aa)
+- [x] 3.54 Keeping updated_at during a re-point takes no table lock (WAR-253) (#258, ac3d217)
   A transaction-local setting that the trigger function honors replaces DISABLE TRIGGER, so item deletion can re-point in a normal request.
-- [ ] 3.55 Combining outfits keeps a Never mark set after the last wear (WAR-256)
-  Design Decision 10, never-merge rule. It is one function, so the item delete fold and the regroup plan share it.
-- [ ] 3.56 An outside agent cannot suggest an outfit marked Never (WAR-254)
-  The external suggestion and pairing routes answer 409 OUTFIT_MARKED_NEVER and store nothing.
+- [x] 3.55 Combining outfits keeps a Never mark set after the last wear (WAR-256) (#262, 6d1c80a)
+  Design Decision 10, never-merge rule. It is one function, which the item delete fold uses and the regroup plan will.
+- [x] 3.56 An outside agent cannot suggest an outfit marked Never (WAR-254) (#264, ec99c38)
+  The external suggestion and pairing routes answer 409 OUTFIT_MARKED_NEVER and store nothing, and Never also withdraws the outfit's other open suggestions.
 
 ## 4. Migration and cutover
 
 The migration is one script run in one transaction; tasks 4.1 to 4.6 are its steps, in order (design Decision 9). Task 4.11 is an ops task Mike runs. Tasks 4.14 to 4.16 merge after it.
 
-- [ ] 4.1 Migration step 1: group outfits by identity, pick survivors, write the ID map and explicit inspiration image paths, inside one transaction with the dry run
+- [x] 4.1 Migration step 1: group outfits by identity, pick survivors, write the ID map and explicit inspiration image paths, inside one transaction with the dry run (#234, 20c8d0c; #236, c7bf0dc)
   Design Decision 9, step 1. Item-less outfits are their own group. Also creates each legacy inspiration's inspiration_imports row under its original ID and re-points existing import rows to the survivor. Writes identity_key for every surviving and ungrouped outfit, so 4.7 can make it NOT NULL.
-- [ ] 4.2a Migration step 2a: classify every old row and move suggestions with their mapped status
+- [x] 4.2a Migration step 2a: classify every old row and move suggestions with their mapped status (#237, 2995488)
   Design Decision 9, step 2a and its bucket, suggestion and status rules.
-- [ ] 4.2b Migration step 2a, second half: move wears (with same-day collapse), their item history and photos, using the 4.2a classifier and link resolver
+- [x] 4.2b Migration step 2a, second half: move wears (with same-day collapse), their item history and photos, using the 4.2a classifier and link resolver (#238, 6fac263)
   Design Decision 9, step 2a and its field, wear, link, history, photo and merged payload rules.
-  In step 4.2b, before step 3 and before task 4.4 repoints item_history.outfit_id, fill each migrated wear's null item_history.occasion from its own worn copy's outfits.occasion. Same-day collapse keeps the newest non-null value, ordered `created_at DESC, id DESC`.
-- [ ] 4.3 Migration step 2b: move rating, display fields, notes, never, saved and family ratings
+  In step 4.2b, before step 3 and before task 4.4 repoints item_history.outfit_id, fill each migrated wear's null item_history.occasion from its own worn copy's outfits.occasion. Each history row keeps its own value, and readers of a collapsed wear take the newest non-null one, ordered `created_at DESC, id DESC`.
+- [x] 4.3 Migration step 2b: move rating, display fields, notes, never, saved and family ratings (#239, ff7cd3f)
   Design Decision 9, step 2b and its field rules. Sets rated_at from the winning feedback row's created_at and never sets never_at.
-- [ ] 4.4 Migration step 3: re-point notifications, selfie confirms, preview feedback, previews, item history, outfit performances and trip days, and redirect old outfit IDs
+- [x] 4.4 Migration step 3: re-point notifications, selfie confirms, preview feedback, previews, item history, outfit performances and trip days, and redirect old outfit IDs (#240, 52a8e23)
   Re-point rules: design Decision 9, step 3. The shared routine is backend/app/services/outfit_repoint.py, which 4.6, item deletion and regrouping also use.
   Design Decision 9, step 3. outfit_performances keeps the newest row per survivor (outfit_id is its primary key); preview_feedback and outfit_previews keep the newest row per unique key. First backfills notifications.suggestion_id from each notification's old outfit ID, then re-points. For replaces_outfit_id and cloned_from_outfit_id, each on its own: first map every link to its target's survivor and set to null those that then land in their own group (also after a later fold); the survivor keeps its own link, else takes the one from its oldest merged outfit that still has one; if the links then form a loop, the link of the youngest outfit in the loop is set to null and reported. The re-point-then-SQL-delete routine built here and in 4.6 is shared with the item-deletion fold (3.14) and regroup (4.8).
-- [ ] 4.5a Migration step 4, first half: snapshot, check runner and the structure checks, with rollback on failure
+- [x] 4.5a Migration step 4, first half: snapshot, check runner and the structure checks, with rollback on failure (#241, 3d36315)
   Design Decision 9, step 4. The reference check covers inspiration_imports.outfit_id. It skips user_feedback and outfit_items of merged outfits, which 4.6's delete consumes.
-- [ ] 4.5b Migration step 4, second half: the text, photo, file, value and reported-loss checks
+- [x] 4.5b Migration step 4, second half: the text, photo, file, value and reported-loss checks (#242, b8e9d95)
   Design Decision 9, step 4. The second phase after 4.6 then runs both halves.
-- [ ] 4.5c Finished-run marker, and the migration command's output and exit codes
+- [x] 4.5c Finished-run marker, and the migration command's output and exit codes (#247, 96af70d)
   Design Decision 9, rerun. The outfit_migration_runs row is written only after step 4.6, both check phases and the deferred constraint check. It holds no text or path; the command prints no stored value when it fails.
-- [ ] 4.6 Migration step 5: delete merged outfit rows with SQL Core after the reference check, then re-run the invariants before commit
+- [x] 4.6 Migration step 5: delete merged outfit rows with SQL Core after the reference check, then re-run the invariants before commit (#249, 5fbd787)
   Design Decision 9, step 5. Never deletes an Outfit through the ORM (preview.py:122-125 would delete its selfie files). delete_merged_outfits in services/outfit_repoint.py is the delete item deletion and regrouping call after repoint_outfits. The finished-run marker is written after this step and the constraint check.
 - [ ] 4.7 Alembic revision that makes the identity key NOT NULL and adds the unique (user, identity key) index, applied at cutover
   Chains after `ac1075000001`. Fails on any NULL or duplicate key, so it runs only after 4.6's commit.
