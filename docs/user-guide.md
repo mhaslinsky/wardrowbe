@@ -103,6 +103,8 @@ In **Settings > Recommendation Settings > Outfit options per day**, choose 1 to 
 5. **Not today** passes on the option for that date. **Never** also keeps that outfit out of future suggestions. Both ask **What was wrong?** Add an optional note, such as "too dressy for sweatpants", then confirm. Ctrl+Enter or Cmd+Enter also sends it. Later suggestions take the note into account. If you use Home Assistant, a dismissed suggestion also leaves the today view, and its "wore today" action logs today's suggestion with the pieces you still own.
 6. The page lists only suggestions that are still open for the selected date. If a request for new options leaves none open, it shows **No open suggestions**.
 
+Integrations that write their own suggestions use `POST /api/v1/outfits/suggestions` and `POST /api/v1/pairings/item/{id}`. When the pieces that count are an outfit you marked **Never**, even with different socks, both answer 409 with `error_code` `OUTFIT_MARKED_NEVER` and the outfit's name in the message, and store nothing. Wearing that outfit clears the mark.
+
 You can use **Override weather** to try a different temperature or condition. **Reset** clears that override.
 
 Pieces marked **Indoor only** are suggested only for the **Lounge** occasion, which the web app shows only when it's your saved default. A piece you choose under **Build around a specific piece (optional)** is still used for any occasion.

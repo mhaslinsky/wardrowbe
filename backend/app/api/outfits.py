@@ -778,7 +778,11 @@ async def create_external_suggestion(
     db: DbSession,
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> OutfitResponse:
-    """Persist an externally-authored suggestion; available regardless of the AI flags."""
+    """Persist an externally-authored suggestion; available regardless of the AI flags.
+
+    Answers 409 OUTFIT_MARKED_NEVER, storing nothing, when the counting pieces are an outfit
+    marked Never. Logging a wear of that outfit clears the mark.
+    """
     await rate_limit_by_user(
         str(current_user.id), "external_suggestion", max_requests=20, window_seconds=60
     )

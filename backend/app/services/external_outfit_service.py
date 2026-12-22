@@ -1,9 +1,10 @@
 """Write surface for externally authored suggestions and pairings."""
 
 from datetime import date
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import HTTPException
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.outfit import PAIRING_OCCASION, Outfit, OutfitItem, OutfitSource, OutfitStatus
@@ -24,6 +25,29 @@ class ExternalOutfitService:
 
     async def get_full_outfit(self, outfit_id: UUID) -> Outfit:
         return await load_full_outfit(self.db, outfit_id)
+
+    async def refuse_never(self, user: User, item_ids: list[UUID]) -> None:
+        """Raise 409 when the counting pieces are an outfit this person marked Never."""
+        key = await SuggestionService(self.db).identity_key_for_items(user.id, item_ids, uuid4())
+        outfit = await self.db.scalar(
+            select(Outfit)
+            .where(
+                Outfit.user_id == user.id,
+                Outfit.identity_key == key,
+                Outfit.never_at.is_not(None),
+            )
+            .order_by(Outfit.created_at, Outfit.id)
+            .limit(1)
+        )
+        if outfit is not None:
+            label = f'"{outfit.name}"' if outfit.name else f"outfit {outfit.id}"
+            raise HTTPException(
+                409,
+                detail={
+                    "error_code": "OUTFIT_MARKED_NEVER",
+                    "message": f"These pieces are {label}, which is marked Never",
+                },
+            )
 
     async def _prepare_outfit(
         self,
@@ -113,6 +137,7 @@ class ExternalOutfitService:
             for link in authored.items
         ]
         await WearService(self.db).begin(user)
+        await self.refuse_never(user, [link.item_id for link in authored.items])
         suggestion = await SuggestionService(self.db).record(
             user,
             proposed,
@@ -175,4 +200,5 @@ class ExternalOutfitService:
             "palette": palette,
             "notes": notes,
         }
+        await self.refuse_never(user, ordered)
         return await PairingService(self.db).record_pairing(user, outfit, authored)

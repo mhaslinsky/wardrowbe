@@ -122,6 +122,8 @@ Rewrite PRs merge to `deploy/home`; CT107 is not redeployed from the first secti
   A transaction-local setting that the trigger function honors replaces DISABLE TRIGGER, so item deletion can re-point in a normal request.
 - [ ] 3.55 Combining outfits keeps a Never mark set after the last wear (WAR-256)
   Design Decision 10, never-merge rule. It is one function, so the item delete fold and the regroup plan share it.
+- [ ] 3.56 An outside agent cannot suggest an outfit marked Never (WAR-254)
+  The external suggestion and pairing routes answer 409 OUTFIT_MARKED_NEVER and store nothing.
 
 ## 4. Migration and cutover
 
@@ -240,6 +242,7 @@ The migration is one script run in one transaction; tasks 4.1 to 4.6 are its ste
     {"task": "3.52", "ticket": "WAR-248", "noPr": null, "dependsOn": ["4.3", "4.4", "4.6"], "complexity": "judgment", "gate": "mutation"},
     {"task": "3.54", "ticket": "WAR-253", "noPr": null, "dependsOn": [], "complexity": "judgment", "gate": "mutation"},
     {"task": "3.55", "ticket": "WAR-256", "noPr": null, "dependsOn": ["3.52"], "complexity": "judgment", "gate": "mutation"},
+    {"task": "3.56", "ticket": "WAR-254", "noPr": null, "dependsOn": ["3.9"], "complexity": "standard", "gate": "mutation"},
     {"task": "4.1", "ticket": "WAR-37", "noPr": null, "dependsOn": ["3.13", "3.18"], "complexity": "judgment", "gate": "mutation"},
     {"task": "4.2a", "ticket": "WAR-13", "noPr": null, "dependsOn": ["4.1"], "complexity": "judgment", "gate": "mutation"},
     {"task": "4.2b", "ticket": "WAR-240", "noPr": null, "dependsOn": ["4.2a"], "complexity": "judgment", "gate": "mutation"},
