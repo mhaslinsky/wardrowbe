@@ -38,7 +38,7 @@ from tests.outfit_migration_helpers import (
     table_contents,
     write_file,
 )
-from tests.test_outfit_migration_checks import _delete_merged
+from tests.test_outfit_migration_checks import _crossing_groups, _delete_merged
 from tests.test_outfit_migration_suggestions import DAY, NOW, Wardrobe
 
 TO_4_5B = STEPS[:7]
@@ -352,6 +352,27 @@ async def test_a_broken_result_fails_the_check_and_names_the_row(
     assert any(one.startswith(expected) for one in failure.failures[check]), failure.failures
     assert "brown belt" not in str(failure)
     assert ".jpg" not in str(failure)
+
+
+async def test_a_cut_link_the_report_leaves_out_fails(async_engine, db_session, storage_root):
+    ids = await _crossing_groups(db_session)
+
+    async def extra(context):
+        context.cut_links.clear()
+
+    failure = await _fail(async_engine, Path(storage_root), extra)
+
+    assert failure.failures == {"reported_losses": [f"outfits/{ids['second']}"]}
+
+
+async def test_a_reported_cut_link_passes(async_engine, db_session, storage_root):
+    await _crossing_groups(db_session)
+
+    report = await run_migration(
+        async_engine, apply=True, steps=TO_4_5B, storage_root=Path(storage_root), now=NOW
+    )
+
+    assert len(report["repoint"]["cut_links"]) == 1
 
 
 async def test_a_modification_note_on_an_unworn_outfit_fails(

@@ -1,5 +1,6 @@
 """Whatever the migration did not keep has its own entry in the report."""
 
+from app.services.outfit_migration.check_references import LINKS, link_targets
 from app.services.outfit_migration.check_state import Found, State, by_column
 
 DISPLAY_FIELDS = ("name", "card_image_choice", "season", "formality", "palette", "style_notes")
@@ -12,6 +13,7 @@ def reported_losses(state: State) -> Found:
     looked_at += _display(state, report, failed)
     looked_at += _dropped_rows(state, report, failed)
     looked_at += _unsuggested(state, report, failed)
+    looked_at += _cut_links(state, report, failed)
     return Found(looked_at, failed)
 
 
@@ -113,4 +115,20 @@ def _unsuggested(state: State, report: dict, failed: set[str]) -> int:
         looked_at += 1
         if outfit_id not in state.suggestions and outfit_id not in listed:
             failed.add(f"outfits/{outfit_id}")
+    return looked_at
+
+
+def _cut_links(state: State, report: dict, failed: set[str]) -> int:
+    listed = {(entry["outfit_id"], entry["column"]) for entry in report["repoint"]["cut_links"]}
+    looked_at = 0
+    for column in LINKS:
+        for survivor in state.groups:
+            row = state.new_outfits.get(survivor)
+            if row is None or survivor not in state.old_outfits:
+                continue
+            if not link_targets(state, survivor, column):
+                continue
+            looked_at += 1
+            if row[column] is None and (survivor, column) not in listed:
+                failed.add(f"outfits/{survivor}")
     return looked_at
