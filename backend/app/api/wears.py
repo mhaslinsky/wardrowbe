@@ -23,7 +23,7 @@ from app.models.outfit import OutfitStatus
 from app.models.outfit_record import OutfitWear
 from app.models.user import User
 from app.services.outfit_photo_service import photo_fields
-from app.services.outfit_text import OutfitText, outfit_texts
+from app.services.outfit_text import OutfitText, wear_texts
 from app.services.undo_wear_service import UndoWearService
 from app.services.wear_list_service import WearEntry, WearListService
 from app.services.wear_service import WearService, wear_http
@@ -110,12 +110,12 @@ async def list_wears(
     blocks = await wear_feedback(
         db, [(entry.outfit, entry.wear) for entry in entries], current_user.id
     )
-    texts = await outfit_texts(db, [entry.outfit for entry in entries])
+    texts = await wear_texts(db, [(entry.outfit, entry.wear) for entry in entries])
     replies = [
         WearEntryResponse(
             wear_id=entry.wear.id,
             local_date=entry.wear.local_date,
-            outfit=_as_worn(entry, block, unowned, current_user.id, texts[entry.outfit.id]),
+            outfit=_as_worn(entry, block, unowned, current_user.id, texts[entry.wear.id]),
         )
         for entry, block in zip(entries, blocks, strict=True)
     ]

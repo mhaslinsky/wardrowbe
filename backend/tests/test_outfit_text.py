@@ -2,12 +2,14 @@
 
 from datetime import UTC, date, datetime
 from unittest.mock import patch
+from uuid import uuid4
 
 import pytest
 from sqlalchemy import event, select, text
 
 from app.models.outfit import Outfit, OutfitItem, OutfitSource
 from app.models.outfit_record import OutfitSuggestion, OutfitWear
+from app.models.user import User
 from app.services.notification_service import outfit_card
 from app.services.recommendation_service import AIRecommendationError, RecommendationService
 from app.services.studio_service import StudioService
@@ -250,3 +252,172 @@ async def test_a_planned_studio_look_takes_the_outfit_a_conflict_found(
     await db_session.commit()
 
     assert second.id == first.id
+
+
+async def replies(client, headers, outfit_id):
+    single = await client.get(f"/api/v1/outfits/{outfit_id}", headers=headers)
+    record = await client.get(f"/api/v1/outfit-records/{outfit_id}", headers=headers)
+    return single.json(), record.json()
+
+
+async def test_a_later_suggestion_without_text_hides_nothing(
+    client, auth_headers, db_session, test_user, items
+):
+    outfit = await bare_outfit(db_session, test_user, items)
+    db_session.add(suggestion_for(outfit, day=1))
+    db_session.add(
+        suggestion_for(
+            outfit, day=9, origin="manual", reasoning=None, ai_raw_response=None, weather_data=None
+        )
+    )
+    await db_session.commit()
+
+    single, record = await replies(client, auth_headers, outfit.id)
+
+    assert shown(single) == SHOWN
+    assert record["highlights"] == ["Soft"]
+
+
+async def two_days(db, user, items):
+    outfit = await bare_outfit(db, user, items)
+    first = suggestion_for(outfit, day=1)
+    second = suggestion_for(
+        outfit,
+        day=2,
+        reasoning="Cold day",
+        ai_raw_response={"styling_tip": "Zip it", "highlights": ["Warm"]},
+        weather_data={"temperature": 1},
+    )
+    db.add_all([first, second])
+    await db.flush()
+    return outfit, first
+
+
+async def test_a_wear_keeps_the_text_and_weather_of_the_suggestion_it_names(
+    client, auth_headers, db_session, test_user, items
+):
+    outfit, first = await two_days(db_session, test_user, items)
+    db_session.add(
+        OutfitWear(
+            outfit_id=outfit.id,
+            user_id=test_user.id,
+            local_date=date(2026, 3, 1),
+            suggestion_id=first.id,
+        )
+    )
+    await db_session.commit()
+
+    listed = await client.get("/api/v1/wears", headers=auth_headers)
+
+    assert [shown(entry["outfit"]) for entry in listed.json()["wears"]] == [SHOWN]
+
+
+async def test_a_wear_without_a_suggestion_shows_no_other_days_weather(
+    client, auth_headers, db_session, test_user, items
+):
+    outfit, _ = await two_days(db_session, test_user, items)
+    db_session.add(
+        OutfitWear(outfit_id=outfit.id, user_id=test_user.id, local_date=date(2026, 3, 5))
+    )
+    await db_session.commit()
+
+    (entry,) = (await client.get("/api/v1/wears", headers=auth_headers)).json()["wears"]
+
+    assert shown(entry["outfit"]) == ("Cold day", "Zip it", ["Warm"], None)
+
+
+async def test_an_old_tip_on_the_outfit_is_not_mixed_with_a_newer_suggestion(
+    client, auth_headers, db_session, test_user, items
+):
+    outfit = await bare_outfit(
+        db_session,
+        test_user,
+        items,
+        style_notes="Old tip",
+        ai_raw_response={"highlights": ["Old"]},
+        weather_data={"temperature": 30},
+    )
+    db_session.add(suggestion_for(outfit, ai_raw_response=None))
+    await db_session.commit()
+
+    single, record = await replies(client, auth_headers, outfit.id)
+
+    assert shown(single) == ("Mild day", None, None, {"temperature": 12})
+    assert (record["reasoning"], record["highlights"]) == ("Mild day", None)
+
+
+async def test_without_suggestions_the_outfits_own_values_show(
+    client, auth_headers, db_session, test_user, items
+):
+    outfit = await bare_outfit(
+        db_session,
+        test_user,
+        items,
+        reasoning="Its own",
+        style_notes="Own tip",
+        ai_raw_response={"highlights": ["Own"]},
+        weather_data={"temperature": 30},
+    )
+    await db_session.commit()
+
+    single, _ = await replies(client, auth_headers, outfit.id)
+
+    assert shown(single) == ("Its own", "Own tip", ["Own"], {"temperature": 30})
+
+
+async def test_another_persons_suggestion_never_supplies_text(
+    client, auth_headers, db_session, test_user, items
+):
+    stranger = User(
+        external_id=f"stranger-{uuid4()}", email=f"{uuid4()}@example.com", display_name="S"
+    )
+    db_session.add(stranger)
+    await db_session.flush()
+    outfit = await bare_outfit(db_session, test_user, items)
+    db_session.add(suggestion_for(outfit, user_id=stranger.id))
+    await db_session.commit()
+
+    single, record = await replies(client, auth_headers, outfit.id)
+
+    assert shown(single) == (None, None, None, None)
+    assert (record["reasoning"], record["highlights"]) == (None, None)
+
+
+@pytest.mark.parametrize("path", ["/api/v1/outfits", "/api/v1/wears"])
+async def test_a_longer_list_asks_for_suggestions_no_more_often(
+    client, auth_headers, db_session, test_user, items, path
+):
+    statements = []
+
+    def observe(conn, cursor, statement, *args):
+        statements.append(statement)
+
+    async def count(numbers):
+        pieces = [items[number] for number in numbers]
+        outfit = Outfit(
+            user_id=test_user.id,
+            occasion="casual",
+            identity_key=str(uuid4()),
+            items=[OutfitItem(item_id=piece.id, position=0) for piece in pieces],
+        )
+        db_session.add(outfit)
+        await db_session.flush()
+        db_session.add(suggestion_for(outfit))
+        db_session.add(
+            OutfitWear(outfit_id=outfit.id, user_id=test_user.id, local_date=date(2026, 3, 1))
+        )
+        await db_session.commit()
+        statements.clear()
+        engine = db_session.bind.sync_engine
+        event.listen(engine, "before_cursor_execute", observe)
+        try:
+            response = await client.get(path, headers=auth_headers)
+        finally:
+            event.remove(engine, "before_cursor_execute", observe)
+        assert response.status_code == 200, response.text
+        return sum("FROM outfit_suggestions" in line for line in statements)
+
+    one = await count([1])
+    await count([2])
+
+    assert await count([3]) == one
