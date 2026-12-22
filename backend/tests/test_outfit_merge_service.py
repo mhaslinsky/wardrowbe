@@ -523,10 +523,13 @@ async def test_notes_are_in_age_order_whatever_order_the_caller_passes(db_sessio
 async def test_the_report_holds_every_removed_row_as_it_was(db_session, tmp_path):
     user = await seed_user(db_session)
     items = await closet(db_session, user)
-    survivor = await outfit(db_session, user, items)
+    # A dated suggestion row, since a saved template ends the walk that finds loops.
+    survivor = await outfit(db_session, user, items, source=OutfitSource.on_demand)
     merged = await outfit(db_session, user, items, 1)
     # A chain through a third outfit, which the merge closes into a loop.
-    other = await outfit(db_session, user, items, 2, replaces_outfit_id=merged)
+    other = await outfit(
+        db_session, user, items, 2, source=OutfitSource.on_demand, replaces_outfit_id=merged
+    )
     await db_session.execute(
         Outfit.__table__.update().where(Outfit.id == survivor).values(replaces_outfit_id=other)
     )
