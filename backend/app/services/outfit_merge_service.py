@@ -24,6 +24,7 @@ from app.models.outfit_record import (
 )
 from app.models.preview import OutfitPreview, preview_file_paths
 from app.models.user import User
+from app.schemas.outfit import MAX_AUTHORING_TEXT_LENGTH
 from app.services.outfit_migration.check_deleted import unlisted_rows
 from app.services.outfit_migration.deleted_rows import Rows, read, removed
 from app.services.outfit_migration.fields import (
@@ -71,6 +72,8 @@ class MergeReport:
     # Every row the merge removed, by table and primary key, as it was before.
     removed: Rows
     cut_links: list[dict]
+    # Joined notes longer than the edit form accepts; they are kept whole.
+    long_notes: int
 
 
 @dataclass
@@ -143,7 +146,7 @@ async def merge_outfits(
     for survivor_id, combined in values.items():
         # Only what differs is written, so an outfit that stays as it is keeps its time.
         changes = {
-            name: null() if value is None and name == "palette" else value
+            name: value
             for name, value in combined.items()
             if value != getattr(outfits[survivor_id], name)
         }
@@ -151,6 +154,9 @@ async def merge_outfits(
         if any(group.survivor_id == survivor_id for group in rekeyed):
             changes["identity_key"] = str(survivor_id)
         if changes:
+            # JSON null reads as None, so an empty palette is written as SQL NULL.
+            if combined["palette"] is None:
+                changes["palette"] = null()
             await session.execute(
                 update(Outfit.__table__).where(Outfit.id == survivor_id).values(**changes)
             )
@@ -179,7 +185,12 @@ async def merge_outfits(
         or entry.suggestion_links
         or entry.never_mark
     ]
-    return MergeReport(lost, sorted(candidates - named), report_rows, moved.cut_links)
+    long_notes = sum(
+        combined["notes"] != outfits[survivor_id].notes
+        and len(combined["notes"] or "") > MAX_AUTHORING_TEXT_LENGTH
+        for survivor_id, combined in values.items()
+    )
+    return MergeReport(lost, sorted(candidates - named), report_rows, moved.cut_links, long_notes)
 
 
 async def _removed_rows(session, user_id: UUID, groups, before: Rows) -> Rows:
@@ -191,6 +202,14 @@ async def _removed_rows(session, user_id: UUID, groups, before: Rows) -> Rows:
     }
     after = await read(session, user_id)
     report = removed(before, after, survivors)
+    check_removed_rows_listed(before, after, report, survivors)
+    return report
+
+
+def check_removed_rows_listed(
+    before: Rows, after: Rows, report: Rows, survivors: dict[str, str]
+) -> None:
+    """Raise if a row of before is gone and the report does not hold it as it was."""
     references = {
         (table.name, key.parent.name)
         for table in Base.metadata.sorted_tables
@@ -214,7 +233,6 @@ async def _removed_rows(session, user_id: UUID, groups, before: Rows) -> Rows:
     )
     if missing:
         raise RuntimeError(f"Removed rows missing from the report: {sorted(missing)}")
-    return report
 
 
 async def _checked_outfits(session, user_id: UUID, groups) -> dict:
@@ -421,7 +439,7 @@ async def _payloads(session, merges, outfits) -> dict[UUID, dict]:
     payloads = {}
     for old, new in merges.items():
         row = outfits[old]
-        own = [entry for entry in imports if entry.id == old or entry.outfit_id == new]
+        own = [entry for entry in imports if entry.id == old or entry.outfit_id in (old, new)]
         payloads[old] = kept_payload(row, outfits[new], tuple(suggested[old]), own)
     return payloads
 

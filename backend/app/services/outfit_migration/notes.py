@@ -31,46 +31,53 @@ def _dated(written_at, text: str, zone: ZoneInfo) -> str:
 
 
 def joined_lines(members, zone: ZoneInfo) -> str | None:
-    """Join notes that may already be joined: each note once, oldest member first.
+    """Join notes that may already be joined, keeping each block as it was written.
 
-    A single distinct text is returned as it was written.
+    A block is a dated line with the undated lines after it, or an outfit's undated text.
+    A single distinct text is returned unchanged.
     """
     members = sorted(members, key=lambda row: row.created_at)
     written = [row.notes for row in members if row.notes and row.notes.strip()]
     if len({text.strip() for text in written}) == 1:
         return written[0]
-    notes: dict[str, tuple] = {}
+
+    blocks: dict[str, tuple] = {}
     for row in members:
-        for written_at, body, lines in _notes_of(row):
-            if body:
-                notes.setdefault(body, (written_at, "\n".join(lines).rstrip()))
-    if not notes:
+        outfit_day = row.created_at.astimezone(zone).date()
+        for written_on, lines in _blocks((row.notes or "").rstrip("\r\n")):
+            # Blank lines after a block are kept: they are what separates it from the next.
+            stored = "\n".join(lines).lstrip("\n")
+            first = split_note_date(lines[0])[1] if written_on else lines[0]
+            whole = "\n".join(line.rstrip() for line in (first, *lines[1:])).strip()
+            if not whole:
+                continue
+            block = (written_on or outfit_day, written_on is None, stored)
+            # The dated copy wins over the undated one, then the earliest date.
+            if whole not in blocks or _rank(block) < _rank(blocks[whole]):
+                blocks[whole] = block
+    if not blocks:
         return None
-    if len(notes) == 1:
-        return next(iter(notes.values()))[1]
+    if len(blocks) == 1:
+        return next(iter(blocks.values()))[2].rstrip("\n")
     return "\n".join(
-        text if written_at is None else _dated(written_at, text, zone)
-        for written_at, text in notes.values()
-    )
+        f"{day.isoformat()}: {stored}" if undated else stored
+        for day, undated, stored in sorted(blocks.values(), key=lambda block: block[0])
+    ).rstrip("\n")
 
 
-def _notes_of(row) -> list[tuple]:
-    """Split a row's notes into (date to add, text without its date, stored lines).
+def _rank(block: tuple) -> tuple:
+    """Lower wins between copies: dated, then earlier, then with more space after it."""
+    day, undated, stored = block
+    return undated, day, len(stored.rstrip("\n")) - len(stored)
 
-    A dated line starts a note and the undated lines after it belong to it.
-    """
-    found, dated = [], None
-    for line in (row.notes or "").splitlines():
-        written_on, body = split_note_date(line)
-        if written_on:
-            dated = [body], [line]
-            found.append(dated)
-        elif dated:
-            dated[0].append(line)
-            dated[1].append(line)
-        elif body:
-            found.append(([body], [body], row.created_at))
-    return [
-        (rest[0] if rest else None, "\n".join(bodies).strip(), lines)
-        for bodies, lines, *rest in found
-    ]
+
+def _blocks(notes: str) -> list[tuple]:
+    """Split notes into (own date or None, lines) blocks."""
+    blocks: list[tuple] = []
+    for line in notes.splitlines():
+        written_on = split_note_date(line)[0]
+        if written_on or not blocks:
+            blocks.append((written_on, [line]))
+        else:
+            blocks[-1][1].append(line)
+    return blocks
