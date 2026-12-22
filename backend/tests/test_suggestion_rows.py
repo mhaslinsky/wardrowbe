@@ -163,3 +163,24 @@ async def test_an_external_suggestion_of_an_existing_outfit_adds_no_row(
     assert second.json()["style_notes"] == "Tuck it"
     assert second.json()["suggestion_id"] in {str(row.id) for row in suggestions}
     assert outfit.style_notes is None
+
+
+@pytest.mark.parametrize("planned", [True, False])
+async def test_studio_saving_the_same_pieces_twice_keeps_one_outfit(
+    client, auth_headers, db_session, test_user, items, keys_required, planned
+):
+    body = {"items": [str(items[number].id) for number in (1, 2, 3)], "occasion": "casual"}
+    if planned:
+        body["scheduled_for"] = str(get_user_today(test_user) + timedelta(days=1))
+
+    first = await client.post("/api/v1/outfits/studio", json=body, headers=auth_headers)
+    second = await client.post(
+        "/api/v1/outfits/studio", json={**body, "name": "Office"}, headers=auth_headers
+    )
+
+    assert (first.status_code, second.status_code) == (201, 201), second.text
+    (outfit,), suggestions = await rows(db_session, test_user)
+    await db_session.refresh(outfit)
+    assert second.json()["id"] == first.json()["id"] == str(outfit.id)
+    assert outfit.name == "Office"
+    assert len(suggestions) == (2 if planned else 0)

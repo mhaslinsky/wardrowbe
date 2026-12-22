@@ -197,6 +197,10 @@ class StudioService:
                     adopt_outfit=outfit,
                     identity_key=key,
                 )
+                if match is not None:
+                    self._mark_saved(match, display)
+                    await self.db.flush()
+                    return await self._reload_outfit(match.id)
         self.db.add(outfit)
         await self.db.flush()
 
