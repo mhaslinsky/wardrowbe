@@ -25,7 +25,7 @@ from app.models.outfit_record import (
 from app.models.preference import UserPreference
 from app.models.preview import OutfitPreview, PreviewFeedback, PreviewPhoto
 from app.models.user import User
-from app.services.outfit_migration import MigrationRefusedError, Step, run_migration
+from app.services.outfit_migration import STEPS, MigrationRefusedError, Step, run_migration
 from tests.conftest import TEST_DATABASE_URL, migration_environment
 from tests.outfit_migration_helpers import (
     CREATED,
@@ -36,6 +36,10 @@ from tests.outfit_migration_helpers import (
     table_contents,
     write_file,
 )
+
+
+async def _nothing(_context):
+    pass
 
 
 async def test_a_dry_run_stops_at_the_first_step_not_built(async_engine):
@@ -93,17 +97,14 @@ async def test_a_failing_step_rolls_back_the_earlier_ones(async_engine, db_sessi
 
 
 async def test_apply_refuses_and_names_every_missing_step(async_engine):
-    with pytest.raises(MigrationRefusedError) as refusal:
-        await run_migration(async_engine, apply=True)
+    steps = (step(_nothing), Step("first", "one"), Step("second", "two"))
 
-    for missing in ("4.6 (delete", "4.6 check"):
-        assert missing in str(refusal.value)
-    assert "4.5a" not in str(refusal.value)
-    assert "4.5b" not in str(refusal.value)
-    assert "4.1" not in str(refusal.value)
-    assert "4.2a" not in str(refusal.value)
-    assert "4.2b" not in str(refusal.value)
-    assert "4.4" not in str(refusal.value)
+    with pytest.raises(MigrationRefusedError) as refusal:
+        await run_migration(async_engine, apply=True, steps=steps)
+
+    assert "first (one), second (two)" in str(refusal.value)
+    assert "test step" not in str(refusal.value)
+    assert all(one.built for one in STEPS)
 
 
 @pytest.mark.parametrize("apply", [False, True], ids=["dry_run", "apply"])
@@ -224,11 +225,12 @@ async def test_a_step_cannot_delete_through_the_orm(async_engine, db_session, st
 def test_the_command_refuses_to_apply_before_opening_a_session(monkeypatch, capsys):
     engine = Mock(dispose=AsyncMock())
     monkeypatch.setattr(migrate_outfits, "engine", engine)
+    monkeypatch.setattr(migrate_outfits, "STEPS", (Step("later", "not built"),))
     monkeypatch.setattr(sys, "argv", ["migrate_outfits", "--apply"])
 
     assert migrate_outfits.main() == 3
 
-    assert "4.6" in capsys.readouterr().err
+    assert "later" in capsys.readouterr().err
     assert engine.connect.call_count == 0
 
 

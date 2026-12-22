@@ -245,9 +245,11 @@ def _source_payload(survivor, imports):
     if own:
         return {"inspiration": own.payload, "created_by": "inspiration"}
     merged = next((row for row in imports if row.outfit_id == survivor.id), None)
+    external = external_payload(survivor) if survivor.source == OutfitSource.external else None
     if merged:
-        return {"inspiration": merged.payload}
-    return external_payload(survivor) if survivor.source == OutfitSource.external else None
+        # An outside agent's own fields stay beside the inspiration it took in.
+        return {**(external or {}), "inspiration": merged.payload}
+    return external
 
 
 async def _report_homeless_values(

@@ -173,6 +173,8 @@ An outfit has one rating, shared by all its wears. The outfit page also shows:
 - **Suggested on**, the dates the outfit was suggested and what happened to each
 - **Similar outfits**, which differ by one counting piece swapped, added or removed. Select one to open it.
 
+A link or bookmark to an outfit that was merged into another opens the remaining outfit.
+
 **History** lists logged wears, newest first. Each wear shows the garments worn and a photo when available. Choose **Rate** and select a star to save the outfit's rating. Choose **Clear rating** to remove it.
 
 To remove a wear, choose **Undo** on its row. If **Washed since?** appears, leave washed items checked, then choose **Confirm**.

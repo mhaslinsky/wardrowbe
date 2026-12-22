@@ -8,7 +8,7 @@ from app.models.ai_call import AICall
 from app.models.considering import ItemPurchase
 from app.models.item import ClothingItem
 from app.models.outfit import FamilyOutfitRating, Outfit
-from app.models.outfit_record import OutfitSuggestion, OutfitWear
+from app.models.outfit_record import OutfitIdMap, OutfitSuggestion, OutfitWear
 from app.models.preview import PreviewFeedback
 from app.schemas.ai_call import AICallPage, AICallRead, CallFeedback
 
@@ -186,6 +186,20 @@ class AICallQueryService:
                     },
                 )
             )
+        # A call keeps the ID it was made for, which may since have merged into another outfit.
+        merged_into = (
+            select(OutfitIdMap.new_outfit_id)
+            .where(
+                OutfitIdMap.old_outfit_id == AICall.resource_id,
+                OutfitIdMap.user_id == AICall.user_id,
+                ~select(Outfit.id)
+                .where(Outfit.id == AICall.resource_id)
+                .correlate(AICall)
+                .exists(),
+            )
+            .correlate(AICall)
+            .scalar_subquery()
+        )
         purchase_calls = (
             select(
                 AICall.id.label("call_id"),
@@ -214,7 +228,7 @@ class AICallQueryService:
                             AICall.resource_type == "outfit",
                             select(Outfit.id)
                             .where(
-                                Outfit.id == AICall.resource_id,
+                                Outfit.id == func.coalesce(merged_into, AICall.resource_id),
                                 Outfit.user_id == AICall.user_id,
                                 Outfit.source_item_id == ClothingItem.id,
                             )
