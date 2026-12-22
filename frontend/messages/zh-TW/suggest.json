@@ -13,7 +13,6 @@
     "subtitle": "選擇一件必須包含在穿搭中的襯衫、長褲、鞋子或單品",
     "title": "圍繞特定單品搭配（選填）"
   },
-  "dismissOutfit": "關閉穿搭",
   "error": "產生穿搭建議失敗，請重試。",
   "feedback": {
     "commentsOptional": "留言（選填）",
@@ -54,6 +53,7 @@
     "setDescription": "在設定中設定位置以獲得天氣相關建議"
   },
   "loveIt": "超喜歡",
+  "noOpenSuggestions": "沒有待處理的推薦",
   "occasionPrompt": "什麼場合？",
   "options": {
     "allOptions": "全部對比",
@@ -79,6 +79,8 @@
     "title": "{occasion} 穿搭",
     "viewItemDetails": "查看單品詳情"
   },
+  "saveFailed": "儲存失敗",
+  "saved": "已儲存",
   "startOver": "重新開始",
   "subtitle": "為你的一天找到完美穿搭",
   "tip": "提示：",

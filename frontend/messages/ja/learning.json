@@ -4,7 +4,7 @@
     "title": "ベストな組み合わせ"
   },
   "colorPreferences": {
-    "description": "承認または却下する傾向のある色",
+    "description": "着用して評価したコーデの色",
     "noData": "色の好みを判断するにはフィードバックが不足しています。",
     "title": "学習した色の好み"
   },
@@ -36,7 +36,7 @@
     "alreadyGaveFeedback": "フィードバック済みですか？「今すぐ計算」をクリックして処理しましょう。",
     "computeNow": "今すぐ計算",
     "computing": "計算中...",
-    "description": "まずはコーデ提案を承認または却下して、評価してみましょう。",
+    "description": "まずはコーデを着用して、評価してみましょう。",
     "getOutfitSuggestions": "コーデ提案を取得",
     "title": "学習データがありません"
   },

@@ -2,6 +2,7 @@
   "bulkActions": {
     "deleteError": "刪除穿搭失敗",
     "deletePartialFailed": "刪除 {count, plural, one {# 套穿搭} other {# 套穿搭}} 失敗",
+    "deleteRefused": "穿過的穿搭無法刪除",
     "deleteSuccess": "已刪除 {count, plural, one {# 套穿搭} other {# 套穿搭}}",
     "select": "選擇"
   },

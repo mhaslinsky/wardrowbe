@@ -644,6 +644,8 @@ async def test_shelf_feedback_is_not_owned_learning_or_recommendation_input(
     db_session.add(
         UserFeedback(outfit_id=outfit.id, accepted=True, rating=3, comment="Sleeves are narrow")
     )
+    # A rating makes it a signal outfit, so only the ownership filter can keep learning out.
+    outfit.rating = 3
     await db_session.commit()
     recommendations = RecommendationService(db_session)
     learning = LearningService(db_session)

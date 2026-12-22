@@ -219,6 +219,18 @@ export function useAcceptOutfit() {
   });
 }
 
+export function useSaveOutfit() {
+  useSetTokenIfAvailable();
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (outfitId: string) => api.post<Outfit>(`/outfits/${outfitId}/save`),
+    onSuccess: (_, outfitId) => {
+      invalidateOutfitCaches(queryClient, outfitId);
+    },
+  });
+}
+
 export function useRejectOutfit() {
   const queryClient = useQueryClient();
 
@@ -258,6 +270,8 @@ export interface BulkDeleteOutfitsResponse {
   deleted: number;
   failed: number;
   errors: string[];
+  deleted_ids: string[];
+  refused_ids: string[];
 }
 
 export interface BulkOutfitOperationParams {

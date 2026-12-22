@@ -46,6 +46,18 @@ vi.mock('@/lib/hooks/use-outfits', async (importOriginal) => {
   ]))
   return { ...original, ...hooks, useOutfit: () => ({ data: outfit, isLoading: false }) }
 })
+// The suggest page lists a generated outfit only while its suggestion record is open.
+vi.mock('@/components/day-outfits', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/components/day-outfits')>(),
+  DayOutfits: () => null,
+}))
+vi.mock('@/lib/hooks/use-day-outfits', async (importOriginal) => {
+  const records = () => [{ suggestionId: 'suggestion', outfit }]
+  return {
+    ...await importOriginal<typeof import('@/lib/hooks/use-day-outfits')>(),
+    useDaySuggestions: () => ({ data: records(), refetch: async () => ({ data: records(), isError: false }) }),
+  }
+})
 vi.mock('@/lib/hooks/use-studio', () => ({ useWearToday: () => ({ mutateAsync: vi.fn() }) }))
 vi.mock('@/lib/hooks/use-family', () => ({
   useFamily: () => ({ data: undefined }),

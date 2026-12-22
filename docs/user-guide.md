@@ -99,7 +99,9 @@ In **Settings > Recommendation Settings > Outfit options per day**, choose 1 to 
 1. Open **Suggest Outfit**. Set your location in Settings first if weather is missing.
 2. Choose the occasion. To include a particular piece, open **Build around a specific piece (optional)** and choose it from your wardrobe.
 3. Select **Get Suggestion**. Compare the options with **Compare All**, or look at one with **Focus View**. Read the weather information and styling advice before choosing.
-4. Use **Generate 3 New Looks** or **Try Another** when you want other options. **Dismiss outfit** passes on an option and asks **What was wrong?** Add an optional note, such as "too dressy for sweatpants", then choose **Reject**. Ctrl+Enter or Cmd+Enter also sends it. Later suggestions take the note into account. If you use Home Assistant, rejecting an outfit also removes it from the today view, and **Wore it** there logs your newest remaining option for the day.
+4. Use **Generate 3 New Looks** or **Try Another** when you want other options. Each option has **I wore this**, **Swap a piece**, **Not today**, **Never** and **Save**. **Save** keeps the outfit under **Lookbook** on the **Outfits** page.
+5. **Not today** passes on the option for that date. **Never** also keeps that outfit out of future suggestions. Both ask **What was wrong?** Add an optional note, such as "too dressy for sweatpants", then confirm. Ctrl+Enter or Cmd+Enter also sends it. Later suggestions take the note into account. If you use Home Assistant, a dismissed suggestion also leaves the today view.
+6. The page lists only suggestions that are still open for the selected date. If a request for new options leaves none open, it shows **No open suggestions**.
 
 You can use **Override weather** to try a different temperature or condition. **Reset** clears that override.
 
@@ -107,7 +109,7 @@ Pieces marked **Indoor only** are suggested only for the **Lounge** occasion, wh
 
 Suggestions skip shoes and bottoms worn twice in seven days, except for pieces you include and those needed to keep at least four choices per category.
 
-Suggestions aim for pieces at about the same level of dressiness, and options that mix very casual pieces with dressy ones are listed last. When you reject two pieces together in two different outfits, and never wear or keep them as a pair, the AI is told not to pair them again.
+Suggestions aim for pieces at about the same level of dressiness, and options that mix very casual pieces with dressy ones are listed last.
 
 ### Build around a piece with Pairings
 
@@ -189,7 +191,7 @@ Use **Show on card** to choose the picture shown in the outfit list:
 - **My photo** uses the attached outfit photo.
 - **AI preview** uses the saved generated preview.
 
-If the selected picture is unavailable, the card shows garment thumbnails. **Delete photo** removes the attached photo while keeping the outfit and its AI preview. Deleting the outfit also deletes its attached photo. Undo any wears linked to the outfit before deleting it. Family outfit cards show garment thumbnails; they do not show your attached photo or AI preview.
+If the selected picture is unavailable, the card shows garment thumbnails. **Delete photo** removes the attached photo while keeping the outfit and its AI preview. Deleting the outfit also deletes its attached photo. An outfit with a wear can't be deleted: undo its wears first. When you delete several outfits at once, the unworn ones are deleted and the worn ones stay. Deleting an outfit also removes the dates it was suggested. Family outfit cards show garment thumbnails; they do not show your attached photo or AI preview.
 
 Sources: [outfit builder](../frontend/app/dashboard/outfits/new/page.tsx), [outfits page](../frontend/app/dashboard/outfits/page.tsx), [outfit detail](../frontend/app/dashboard/outfits/[id]/page.tsx), [daily view](../frontend/components/day-outfits.tsx), [wear corrections](../frontend/components/undo-wear-actions.tsx), [history](../frontend/app/dashboard/history/page.tsx), [selfie page](../frontend/app/dashboard/selfie/page.tsx), [outfit photo controls](../frontend/components/outfit-photo.tsx), [outfit photo storage](../backend/app/services/outfit_photo_service.py), [feedback dialog](../frontend/components/feedback-dialog.tsx), [History rating action](../frontend/components/outfit-history-card.tsx), [card rating](../frontend/components/outfits/outfit-card-rating.tsx).
 
@@ -394,9 +396,9 @@ Operator note: graceful shutdown allows five seconds for writes and one for clea
 
 ### Review AI Learning
 
-Open **AI Learning** after logging wears, dismissing suggestions, and rating outfits. It shows feedback totals, acceptance rate, style ratings, learned color and style preferences, occasion patterns, weather preferences, and combinations you tend to like.
+Open **AI Learning** after logging wears and rating outfits. It learns from those two only: accepting, rejecting or dismissing a suggestion does not change it, so the acceptance rate reads 100% once any wear is logged. A rating counts once toward the average rating. It shows feedback totals, acceptance rate, style ratings, learned color and style preferences, occasion patterns, weather preferences, and combinations you tend to like.
 
-If there is no learning data yet, give feedback first, then use **Compute Now** to process it. **Recompute** refreshes an existing profile. When existing insights are shown, **New Insights** requests fresh style insights; **Dismiss** hides an insight. Review **Suggested Preference Updates**, then choose **Update Preferences** to open Settings and make the changes you want.
+If there is no learning data yet, rate an outfit or log a wear first, then use **Compute Now** to process it. **Recompute** refreshes an existing profile. When existing insights are shown, **New Insights** requests fresh style insights; **Dismiss** hides an insight. Review **Suggested Preference Updates**, then choose **Update Preferences** to open Settings and make the changes you want.
 
 These summaries reflect recorded feedback. A blank section can mean there is not enough feedback yet.
 
@@ -409,7 +411,7 @@ Family membership is optional. It enables shared outfit browsing and ratings; co
 1. Open **Family** and choose **Create Family**, or use **Join Family** with an **Invite Code** supplied by an existing family.
 2. A family admin can share the code or use **Send Invite** for an email invitation. If the invitation is saved but email cannot be sent, share the code instead.
 3. Admins can edit the family name, regenerate the invite code, manage member roles, remove members, and cancel pending invitations. Review confirmations before removing someone.
-4. Use **Open Family Feed** to browse what other members wore. The feed lists one card per logged wear, newest day first, so an outfit worn twice appears twice. Each card shows the occasion that wear was logged for: the suggestion's occasion when the member wore a suggestion, or the occasion they chose when they logged it in Studio. Open the rating form with the member's Rate button, or **Edit** for an existing rating. Choose a rating and optional comment, then **Submit Rating** or **Update Rating**. Your rating applies to the outfit, so it shows on every wear of that outfit, and each person's newest rating replaces their earlier one. To remove your rating, select the trash icon (**Remove rating**) beside it; it disappears from every wear of that outfit, and other members' ratings stay.
+4. Use **Open Family Feed** to browse what other members wore. The feed lists one card per logged wear, newest day first, so an outfit worn twice appears twice. Each card shows the occasion that wear was logged for: the suggestion's occasion when the member wore a suggestion, or the occasion they chose when they logged it in Studio. A swapped wear keeps the occasion of the suggestion it started from, and Studio and Lookbook wears use their own occasion. Open the rating form with the member's Rate button, or **Edit** for an existing rating. Choose a rating and optional comment, then **Submit Rating** or **Update Rating**. Your rating applies to the outfit, so it shows on every wear of that outfit, and each person's newest rating replaces their earlier one. To remove your rating, select the trash icon (**Remove rating**) beside it; it disappears from every wear of that outfit, and other members' ratings stay.
    Integrations can list a member's logged wears, one entry per logged wear, with `GET /api/v1/families/members/{id}/wears`, rate a worn outfit with `PUT /api/v1/families/outfits/{id}/rating`, and remove your own rating with `DELETE /api/v1/families/outfits/{id}/rating`. Each person keeps one rating per outfit, shown on every wear.
 5. Before choosing **Leave Family**, a sole admin with other members must make another member an admin or remove all other members. Then confirm leaving. Removing all other members and then leaving deletes the family; its old invite code cannot restore it. You can rejoin later with a valid invite code only if the family still exists.
 

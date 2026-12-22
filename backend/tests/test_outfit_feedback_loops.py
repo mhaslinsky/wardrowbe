@@ -183,7 +183,17 @@ async def _feedback(db_session, outfit_id) -> UserFeedback | None:
 class TestThumbsButtonsReachPairScores:
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
-        ("action", "counts"), [("reject", (0, 1)), ("accept", (1, 0))], ids=["reject", "accept"]
+        ("action", "counts"),
+        [
+            pytest.param(
+                "reject",
+                (0, 1),
+                marks=pytest.mark.xfail(
+                    strict=True, reason="WAR-23 restores rejections from suggestion records"
+                ),
+                id="reject",
+            )
+        ],
     )
     async def test_a_status_only_answer_is_counted(
         self, client, db_session, test_user, auth_headers, action, counts
@@ -195,6 +205,19 @@ class TestThumbsButtonsReachPairScores:
         assert response.status_code == 200, response.text
         [pair] = await _pairs(db_session, test_user.id)
         assert (pair.times_accepted, pair.times_rejected) == counts
+        assert await _feedback(db_session, outfit.id) is None
+
+    @pytest.mark.asyncio
+    async def test_an_accept_with_no_wear_adds_no_pair(
+        self, client, db_session, test_user, auth_headers
+    ):
+        outfit = await _two_item_outfit(db_session, test_user.id)
+        user_id = test_user.id
+
+        response = await client.post(f"/api/v1/outfits/{outfit.id}/accept", headers=auth_headers)
+
+        assert response.status_code == 200, response.text
+        assert await _pairs(db_session, user_id) == []
         assert await _feedback(db_session, outfit.id) is None
 
     @pytest.mark.asyncio
@@ -321,6 +344,7 @@ class TestThumbsButtonsReachPairScores:
         assert (await db_session.get(Outfit, outfit.id)).responded_at == long_ago
 
     @pytest.mark.asyncio
+    @pytest.mark.xfail(strict=True, reason="WAR-23 restores rejections from suggestion records")
     async def test_a_recompute_counts_rejections_made_before_this_change(
         self, db_session, test_user
     ):

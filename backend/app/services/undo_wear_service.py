@@ -7,11 +7,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models.item import ClothingItem, ItemHistory, WashHistory
-from app.models.learning import OutfitPerformance
 from app.models.outfit import Outfit, OutfitItem, OutfitStatus, UserFeedback
 from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.models.preference import UserPreference
 from app.models.user import User
+from app.services.learning_service import LearningService
 from app.services.wear_service import WearService
 from app.utils.washing import never_washed, rebuild_wash_state
 
@@ -131,6 +131,13 @@ class UndoWearService:
                 )
                 rebuild_wash_state(item, wears_left, laundry_modes, restored_mark)
         wear_ids = {history.outfit_wear_id for history in target_rows if history.outfit_wear_id}
+        worn_outfit_ids = set(
+            await self.db.scalars(
+                select(OutfitWear.outfit_id).where(
+                    OutfitWear.id.in_(wear_ids), OutfitWear.user_id == user.id
+                )
+            )
+        )
         for history in target_rows:
             await self.db.delete(history)
         if wear_ids:
@@ -176,10 +183,10 @@ class UndoWearService:
         ):
             setattr(feedback, field, None)
         feedback.worn_with_modifications = False
-        await self.db.execute(
-            delete(OutfitPerformance).where(OutfitPerformance.outfit_id == outfit.id)
-        )
         await self.db.flush()
+        learning = LearningService(self.db)
+        for outfit_id in sorted({outfit.id, *worn_outfit_ids}):
+            await learning.refresh_outfit_performance(user.id, outfit_id)
         if wear_ids and deleted:
             await self.db.scalar(
                 select(Outfit)

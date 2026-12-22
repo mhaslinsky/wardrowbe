@@ -2,6 +2,7 @@
   "bulkActions": {
     "deleteError": "Échec de la suppression des tenues",
     "deletePartialFailed": "{count, plural, one {Échec de la suppression de # tenue} other {Échec de la suppression de # tenues}}",
+    "deleteRefused": "Impossible de supprimer les tenues portées",
     "deleteSuccess": "{count, plural, one {# tenue supprimée} other {# tenues supprimées}}",
     "select": "Sélectionner"
   },

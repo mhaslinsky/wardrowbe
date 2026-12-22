@@ -12,6 +12,7 @@ interface RejectNoteDialogProps {
   open: boolean;
   pending?: boolean;
   error?: string | null;
+  confirmLabel?: string;
   onCancel: () => void;
   onConfirm: (note: string) => void;
 }
@@ -20,6 +21,7 @@ export function RejectNoteDialog({
   open,
   pending = false,
   error,
+  confirmLabel,
   onCancel,
   onConfirm,
 }: RejectNoteDialogProps) {
@@ -68,7 +70,7 @@ export function RejectNoteDialog({
             {tCommon('cancel')}
           </Button>
           <Button variant="destructive" onClick={confirm} disabled={pending}>
-            {t('confirm')}
+            {confirmLabel ?? t('confirm')}
           </Button>
         </div>
       </DialogContent>

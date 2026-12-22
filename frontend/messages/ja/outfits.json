@@ -2,6 +2,7 @@
   "bulkActions": {
     "deleteError": "コーデの削除に失敗しました",
     "deletePartialFailed": "{count, plural, one {# 件のコーデ} other {# 件のコーデ}}の削除に失敗しました",
+    "deleteRefused": "着用済みのコーデは削除できません",
     "deleteSuccess": "{count, plural, one {# 件のコーデ} other {# 件のコーデ}}を削除しました",
     "select": "選択"
   },

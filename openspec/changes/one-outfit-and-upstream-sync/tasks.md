@@ -57,7 +57,7 @@ Rewrite PRs merge to `deploy/home`; CT107 is not redeployed from the first secti
   Covers the selfie photo route in users.py and preview_compare_service.py, which read Outfit.selfie_paths today.
 - [ ] 3.14 Item deletion: archive-only for items in any wear or any worn or rated outfit; hard delete re-keys or folds only unworn, unrated outfits
   Enforced in the item delete code path; the outfit_items.item_id and item_history.item_id cascades stay. Fold rule and never-merge rule: design Decisions 4 and 10. Folds use the shared re-point-then-SQL-delete routine from 4.4 and 4.6 and record old IDs in outfit_id_map.
-- [ ] 3.15 Learning reads ratings once per outfit and wears as a weaker positive
+- [x] 3.15 Learning reads ratings once per outfit and each wear with the existing weights (#225, 4b2e14e)
 - [ ] 3.16 Learning reads suggestion dismissals as weak signals and never-suggest as a rejection, including the hourly learning job in workers/notifications.py
 - [ ] 3.17 Move pairings and studio onto the outfit API
   Follows 3.12, not the dismiss task: studio edits check accepted or rejected status (studio_service.py:312) to decide whether pieces may change, which becomes the freeze rule.
@@ -76,8 +76,8 @@ Rewrite PRs merge to `deploy/home`; CT107 is not redeployed from the first secti
 - [x] 3.26 Outfits list defaults to worn, rated or saved outfits, with a "To rate" filter (#196, 949f2e0)
 - [x] 3.27 Day view shows the selected date's open suggestions and uses "Not today", "Never", "I wore this" and swap on the new APIs (#193, 73965aa)
 - [x] 3.28 History reads wears, undoes them and rates outfits on the new APIs (#200, c86d512)
-- [ ] 3.29 Suggest page uses "Not today", "Never", save and "I wore this" on the new APIs
-- [ ] 3.30 Outfit delete rules on both delete endpoints
+- [x] 3.29 Suggest page uses "Not today", "Never", save and "I wore this" on the new APIs (#227, 6c1d5e4)
+- [x] 3.30 Outfit delete rules on both delete endpoints (#228, 6f5200b)
   Covers DELETE /outfits/{id} (outfits.py:976) and POST /outfits/bulk/delete (outfits.py:783-872): refused for an outfit with a wear; otherwise removes its suggestions and photos and deletes their files in code, never through the ORM selfie hook on a row still in use.
 - [ ] 3.31 Stop writing a legacy outfit row per suggestion once the last reader has moved
   Ends the interim legacy write that 3.4 keeps during the freeze (option B). With the 4.7 revision applied, generating the same pieces twice succeeds and writes two suggestions on one outfit.
@@ -101,13 +101,13 @@ Rewrite PRs merge to `deploy/home`; CT107 is not redeployed from the first secti
   Found by the 3.5 review: the filter after generation stays the guarantee; the prompt saves wasted calls.
 - [x] 3.41 A family feed card shows the occasion the wear was logged for, not an open suggestion's occasion (#215, 8c65b2e)
   Found by the 3.34 review (low priority).
-- [ ] 3.42 Undo from the original suggestion's notification works after a swap onto another suggestion's pieces
+- [x] 3.42 Undo from the original suggestion's notification works after a swap onto another suggestion's pieces (#222, b75ddee)
   Found by the 3.33 lane: the notification lookup reads only suggestion_id; it also reads the swap source column.
-- [ ] 3.43 A wear that swapped onto another suggestion's pieces is flagged as a replacement
+- [x] 3.43 A wear that swapped onto another suggestion's pieces is flagged as a replacement (#223, aa5c943)
   Found by the 3.33 lane: replacement_record reads only suggestion_id (low priority).
 - [x] 3.44 Rating a pairing that now matches a keyed outfit clears the old rating left on the pairing (#221, d0a7789)
   Found by the 3.21 review: set_rating leaves the earlier holder's rating (low priority; may be covered by 3.17).
-- [ ] 3.45 Each wear records the occasion it was logged for, and the family feed reads it
+- [x] 3.45 Each wear records the occasion it was logged for, and the family feed reads it (#226, 9933734)
   Follow-up to 3.41: replaces the lineage walk before 3.32 removes legacy worn copies.
 
 ## 4. Migration and cutover
@@ -118,6 +118,7 @@ The migration is one script run in one transaction; tasks 4.1 to 4.6 are its ste
   Design Decision 9, step 1. Item-less outfits are their own group. Writes identity_key for every surviving and ungrouped outfit, so 4.7 can make it NOT NULL.
 - [ ] 4.2 Migration step 2a: move suggestions (with status mapping), wears (with same-day collapse) and photos
   Design Decision 9, step 2a and its field rules.
+  In step 2a, before step 3 and before task 4.4 repoints item_history.outfit_id, fill each migrated wear's null item_history.occasion from its own worn copy's outfits.occasion. Same-day collapse keeps the newest non-null value, ordered `created_at DESC, id DESC`.
 - [ ] 4.3 Migration step 2b: move rating, display fields, notes, never, saved and family ratings
   Design Decision 9, step 2b and its field rules. Sets rated_at from the winning feedback row's created_at and never_at from the newest rejection's responded_at (else its updated_at).
 - [ ] 4.4 Migration step 3: re-point notifications, selfie confirms, preview feedback, previews, item history, outfit performances and trip days, and redirect old outfit IDs
@@ -135,7 +136,7 @@ The migration is one script run in one transaction; tasks 4.1 to 4.6 are its ste
 - [ ] 4.10 Rehearse the cutover on a restored CT107 dump (ops, no PR)
   Same steps as 4.11 on a scratch database restored from the latest nightly dump, with the matching media (selfies, photos, inspiration images) restored beside it. A failure becomes a fix in 4.1 to 4.7 and the rehearsal repeats. Done: one clean run on a dump no older than 2 days, with the conflict report reviewed by Mike.
 - [ ] 4.11 Cutover on CT107 (ops, no PR)
-  Mike runs it. Requires 4.9 approved and unmerged. Order: build the new image without starting it; stop the app, worker, image worker and Home Assistant calls; take a fresh pg_dump; from the new image, `alembic upgrade ac1070000002` and run the migration; review its report; alembic upgrade head (4.7); start the new image; merge 4.9; resume. Recovery before resume: restore the dump and restart the last deployed commit. After resume: fix forward with the ID map; restore the dump only after exporting wears, ratings and suggestions written since resume. Done: CT107 on the new code with writes resumed, checks passing and 4.9 merged.
+  Mike runs it. Requires 4.9 approved and unmerged. Order: build the new image without starting it; stop the app, worker, image worker and Home Assistant calls; take a fresh pg_dump; from the new image, `alembic upgrade ac1070000002` and run the migration; review its report; alembic upgrade head (4.7); start the new image; run `python -m app.cli.recompute_learning` once (it rebuilds every active user; resume only after it exits 0), because stored pair and profile rows keep legacy counts until rebuilt; merge 4.9; resume. Recovery before resume: restore the dump and restart the last deployed commit. After resume: fix forward with the ID map; restore the dump only after exporting wears, ratings and suggestions written since resume. Done: CT107 on the new code with writes resumed, checks passing and 4.9 merged.
 - [ ] 4.12 Soak: 7 days on the new model before legacy removal (ops, no PR)
   Done: 7 days after resume with no restore and no open migration defect, confirmed by Mike on the ticket.
 - [ ] 4.13 Compare learning against the baseline one month after cutover (ops, no PR)
@@ -196,7 +197,7 @@ The migration is one script run in one transaction; tasks 4.1 to 4.6 are its ste
     {"task": "3.29", "ticket": "WAR-15", "noPr": null, "dependsOn": ["3.10", "3.12", "3.9"], "complexity": "standard", "gate": "mutation"},
     {"task": "3.30", "ticket": "WAR-14", "noPr": null, "dependsOn": ["3.12", "3.13"], "complexity": "standard", "gate": "mutation"},
     {"task": "3.31", "ticket": "WAR-217", "noPr": null, "dependsOn": ["3.4", "3.8", "3.19", "3.20", "3.23", "3.27", "3.29"], "complexity": "standard", "gate": "mutation"},
-    {"task": "3.32", "ticket": "WAR-220", "noPr": null, "dependsOn": ["3.6", "3.7", "3.8", "3.15", "3.21", "3.22", "3.26", "3.28"], "complexity": "judgment", "gate": "mutation"},
+    {"task": "3.32", "ticket": "WAR-220", "noPr": null, "dependsOn": ["3.6", "3.7", "3.8", "3.15", "3.21", "3.22", "3.26", "3.28", "3.45"], "complexity": "judgment", "gate": "mutation"},
     {"task": "3.33", "ticket": "WAR-221", "noPr": null, "dependsOn": ["3.7", "3.9"], "complexity": "judgment", "gate": "mutation"},
     {"task": "3.34", "ticket": "WAR-222", "noPr": null, "dependsOn": ["3.6", "3.10"], "complexity": "standard", "gate": "mutation"},
     {"task": "3.35", "ticket": "WAR-223", "noPr": null, "dependsOn": ["3.34"], "complexity": "standard", "gate": "mutation"},

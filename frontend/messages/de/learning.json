@@ -4,7 +4,7 @@
     "title": "Deine besten Kombinationen"
   },
   "colorPreferences": {
-    "description": "Farben, die du eher annimmst oder ablehnst",
+    "description": "Farben aus den Outfits, die du trägst und bewertest",
     "noData": "Noch nicht genug Feedback, um Farbvorlieben zu erkennen.",
     "title": "Erlernte Farbvorlieben"
   },
@@ -36,7 +36,7 @@
     "alreadyGaveFeedback": "Bereits Feedback gegeben? Klicke auf „Jetzt berechnen“.",
     "computeNow": "Jetzt berechnen",
     "computing": "Wird berechnet...",
-    "description": "Beginne damit, Outfit-Vorschläge anzunehmen oder abzulehnen und sie zu bewerten.",
+    "description": "Beginne damit, Outfits zu tragen und zu bewerten.",
     "getOutfitSuggestions": "Outfit-Vorschläge erhalten",
     "title": "Noch keine Lerndaten"
   },
