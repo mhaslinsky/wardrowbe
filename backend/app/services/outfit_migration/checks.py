@@ -8,7 +8,12 @@ from pathlib import Path
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.services.outfit_migration import check_content, check_records, check_references
+from app.services.outfit_migration import (
+    check_content,
+    check_deleted,
+    check_records,
+    check_references,
+)
 from app.services.outfit_migration.check_losses import reported_losses
 from app.services.outfit_migration.check_state import Found, Phase, State, read_state
 from app.services.outfit_migration.snapshot import Snapshot
@@ -32,6 +37,10 @@ CONTENT_CHECKS: Checks = {
     "values": check_content.values,
     "reported_losses": reported_losses,
 }
+
+
+# Only true once nothing more will be removed.
+DELETE_CHECKS: Checks = {"deleted_rows": check_deleted.deleted_rows}
 
 
 class MigrationCheckError(RuntimeError):

@@ -24,6 +24,7 @@ from app.models.preview import OutfitPreview, PreviewFeedback, PreviewPhoto
 from app.models.user import User
 from app.services.outfit_migration import (
     delete,
+    deleted_rows,
     fields,
     group_and_map,
     repoint,
@@ -33,6 +34,7 @@ from app.services.outfit_migration import (
 from app.services.outfit_migration.check_state import Phase
 from app.services.outfit_migration.checks import (
     CONTENT_CHECKS,
+    DELETE_CHECKS,
     STRUCTURE_CHECKS,
     Checks,
     MigrationCheckError,
@@ -70,7 +72,7 @@ STEPS = (
         "4.6 check",
         "check after the delete",
         phase=Phase.after_delete,
-        checks={**STRUCTURE_CHECKS, **CONTENT_CHECKS},
+        checks={**STRUCTURE_CHECKS, **CONTENT_CHECKS, **DELETE_CHECKS},
     ),
 )
 
@@ -172,6 +174,10 @@ async def _run_steps(
             steps_run=[step.task for step in ready[:count]],
             steps_missing=[step.task for step in steps if not step.built],
         )
+
+    if any(step.run is delete.run for step in ready):
+        progress.phase = "snapshot"
+        context.original_rows = await deleted_rows.read(session)
 
     snapshot = None
     if any(step.checks for step in ready):
