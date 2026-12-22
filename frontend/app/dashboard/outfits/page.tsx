@@ -377,6 +377,7 @@ function OutfitsPageContent() {
     setDeleting(true);
     let deleted = 0;
     let failed = 0;
+    let refused = 0;
     try {
       // The legacy bulk route's filters can match outfits outside the record list.
       const ids = selection.mode === 'all'
@@ -385,7 +386,9 @@ function OutfitsPageContent() {
       for (const outfitIds of chunkArray(ids, MAX_PAGE_SIZE)) {
         const result = await bulkDeleteOutfits.mutateAsync({ outfit_ids: outfitIds });
         deleted += result.deleted;
-        failed += result.failed;
+        const chunkRefused = result.refused_ids?.length ?? 0;
+        refused += chunkRefused;
+        failed += result.failed - chunkRefused;
       }
       handleClearSelection();
     } catch {
@@ -396,6 +399,7 @@ function OutfitsPageContent() {
     }
     if (deleted > 0) toast.success(t('bulkActions.deleteSuccess', { count: deleted }));
     if (failed > 0) toast.error(t('bulkActions.deletePartialFailed', { count: failed }));
+    if (refused > 0) toast.error(t('bulkActions.deleteRefused'));
   };
 
   return (

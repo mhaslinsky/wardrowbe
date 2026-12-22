@@ -2,6 +2,7 @@
   "bulkActions": {
     "deleteError": "코디 삭제 실패",
     "deletePartialFailed": "{count, plural, other {코디 #개 삭제 실패}}",
+    "deleteRefused": "착용한 코디는 삭제할 수 없어요",
     "deleteSuccess": "{count, plural, other {코디 #개를 삭제했어요}}",
     "select": "선택"
   },

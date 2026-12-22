@@ -2,6 +2,7 @@
   "bulkActions": {
     "deleteError": "Failed to delete outfits",
     "deletePartialFailed": "Failed to delete {count, plural, one {# outfit} other {# outfits}}",
+    "deleteRefused": "Worn outfits can't be deleted",
     "deleteSuccess": "Deleted {count, plural, one {# outfit} other {# outfits}}",
     "select": "Select"
   },

@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
+import { toast } from 'sonner'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import OutfitsPage from '@/app/dashboard/outfits/page'
 import { api } from '@/lib/api'
@@ -48,6 +49,26 @@ describe('ready to wear', () => {
     expect(await screen.findByText('clean')).toBeInTheDocument()
     fireEvent.click(screen.getByText('filters.readyToWear', { selector: 'button' }))
     expect(await screen.findByText('dirty')).toBeInTheDocument()
+  })
+
+  it('says worn outfits were kept when a bulk delete refuses them', async () => {
+    nav.params = new URLSearchParams('filter=ai')
+    const refused = vi.spyOn(toast, 'error')
+    vi.mocked(api.get).mockImplementation(async (path) => {
+      const records = path === '/outfit-records' ? [{ id: 'worn', wears: [] }] : []
+      return { outfits: records, total: records.length, page: 1, page_size: 24, has_more: false }
+    })
+    vi.mocked(api.post).mockResolvedValue({
+      deleted: 0, failed: 1, errors: [], deleted_ids: [], refused_ids: ['worn'],
+    })
+    render(<OutfitsPage />, { wrapper })
+    await screen.findByText('worn')
+    fireEvent.click(await screen.findByText('bulkActions.select', { selector: 'button' }))
+    fireEvent.click(screen.getByText('selectAll'))
+    fireEvent.click(screen.getByLabelText('delete', { selector: 'button' }))
+    fireEvent.click(screen.getByText('delete', { selector: 'button' }))
+    await waitFor(() => expect(refused).toHaveBeenCalledWith('bulkActions.deleteRefused'))
+    expect(refused).toHaveBeenCalledTimes(1)
   })
 
   it('deletes only the record IDs resolved with the active ready-to-wear filter', async () => {
