@@ -1,5 +1,8 @@
 {
+  "filtersButton": "篩選",
   "archive": {
+    "restoreNamed": "還原{name}",
+    "stays": "{count, plural, one {# 件保持封存} other {# 件保持封存}}",
     "refusedTitle": "無法刪除此單品",
     "refusedWorn": "此單品或其穿搭已穿過，只能封存。",
     "refusedRated": "在已評分的穿搭中，只能封存。",
@@ -15,7 +18,7 @@
     "resultTitle": "部分單品未刪除",
     "deleted": "{count, plural, one {已刪除 # 件} other {已刪除 # 件}}",
     "archiveOnly": "{count, plural, one {# 件只能封存} other {# 件只能封存}}",
-    "failed": "{count, plural, one {# 件失敗} other {# 件失敗}}",
+    "failed": "{count, plural, one {# 件刪除失敗} other {# 件刪除失敗}}",
     "all": "全部封存",
     "doneMany": "{count, plural, one {已封存 # 件} other {已封存 # 件}}",
     "errorMany": "{count, plural, one {# 件封存失敗} other {# 件封存失敗}}",

@@ -1,5 +1,8 @@
 {
+  "filtersButton": "Filters",
   "archive": {
+    "restoreNamed": "Restore {name}",
+    "stays": "{count, plural, one {# item stays archived} other {# items stay archived}}",
     "refusedTitle": "Can't delete this item",
     "refusedWorn": "You've worn this or its outfit, so it can only be archived.",
     "refusedRated": "It's in a rated outfit, so it can only be archived.",
@@ -15,7 +18,7 @@
     "resultTitle": "Some items weren't deleted",
     "deleted": "{count, plural, one {# item deleted} other {# items deleted}}",
     "archiveOnly": "{count, plural, one {# item can only be archived} other {# items can only be archived}}",
-    "failed": "{count, plural, one {# item failed} other {# items failed}}",
+    "failed": "{count, plural, one {Couldn't delete # item} other {Couldn't delete # items}}",
     "all": "Archive all",
     "doneMany": "{count, plural, one {# item archived} other {# items archived}}",
     "errorMany": "{count, plural, one {Couldn't archive # item} other {Couldn't archive # items}}",

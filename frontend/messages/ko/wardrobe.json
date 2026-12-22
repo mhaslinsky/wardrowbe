@@ -1,5 +1,8 @@
 {
+  "filtersButton": "필터",
   "archive": {
+    "restoreNamed": "{name} 복원",
+    "stays": "{count, plural, one {#개는 보관 상태 유지} other {#개는 보관 상태 유지}}",
     "refusedTitle": "이 아이템은 삭제할 수 없어요",
     "refusedWorn": "이 아이템이나 코디를 착용한 적이 있어 보관만 할 수 있어요.",
     "refusedRated": "평가한 코디에 있어 보관만 할 수 있어요.",
@@ -15,7 +18,7 @@
     "resultTitle": "일부 아이템은 삭제되지 않았어요",
     "deleted": "{count, plural, one {#개 삭제됨} other {#개 삭제됨}}",
     "archiveOnly": "{count, plural, one {#개는 보관만 가능} other {#개는 보관만 가능}}",
-    "failed": "{count, plural, one {#개 실패} other {#개 실패}}",
+    "failed": "{count, plural, one {#개 삭제 실패} other {#개 삭제 실패}}",
     "all": "모두 보관",
     "doneMany": "{count, plural, one {#개 보관함} other {#개 보관함}}",
     "errorMany": "{count, plural, one {#개를 보관하지 못했어요} other {#개를 보관하지 못했어요}}",

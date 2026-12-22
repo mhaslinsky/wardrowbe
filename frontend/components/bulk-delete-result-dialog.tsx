@@ -41,7 +41,11 @@ export function BulkDeleteResultDialog({
             <AlertDialogDescription asChild>
               <div>
                 {result.deleted > 0 && <p>{t('archive.deleted', { count: result.deleted })}</p>}
-                <p>{t('archive.archiveOnly', { count: result.archiveIds.length })}</p>
+                <p>
+                  {t(result.alreadyArchived ? 'archive.stays' : 'archive.archiveOnly', {
+                    count: result.archiveIds.length,
+                  })}
+                </p>
                 {result.failed > 0 && <p>{t('archive.failed', { count: result.failed })}</p>}
               </div>
             </AlertDialogDescription>

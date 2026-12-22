@@ -110,6 +110,8 @@ interface ItemDetailDialogProps {
   item: Item | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** The item was deleted or archived, so it is no longer in the list behind the dialog. */
+  onItemLeft?: (id: string) => void;
 }
 
 
@@ -164,7 +166,7 @@ function archiveOnlyReasons(error: unknown): string[] | null {
   return detail?.error_code === 'ITEM_ARCHIVE_ONLY' ? (detail.reasons ?? []) : null;
 }
 
-export function ItemDetailDialog({ item, open, onOpenChange }: ItemDetailDialogProps) {
+export function ItemDetailDialog({ item, open, onOpenChange, onItemLeft }: ItemDetailDialogProps) {
   const typeLabel = useTypeLabel();
   const { data: preferences } = usePreferences();
   const t = useTranslations('wardrobe.itemDetail');
@@ -372,6 +374,7 @@ export function ItemDetailDialog({ item, open, onOpenChange }: ItemDetailDialogP
   const handleArchive = async () => {
     try {
       await archiveItem.mutateAsync({ id: item.id });
+      onItemLeft?.(item.id);
       toast.success(tw('archive.done'));
       if (shownId.current === item.id) onOpenChange(false);
     } catch {
@@ -382,6 +385,7 @@ export function ItemDetailDialog({ item, open, onOpenChange }: ItemDetailDialogP
   const handleDelete = async () => {
     try {
       await deleteItem.mutateAsync(item.id);
+      onItemLeft?.(item.id);
       setShowDeleteConfirm(false);
       onOpenChange(false);
       toast.success(t('actions.deleted'), {
@@ -1396,7 +1400,11 @@ export function ItemDetailDialog({ item, open, onOpenChange }: ItemDetailDialogP
           imageUrl={item.medium_url ?? item.image_url}
           open
           onClose={() => setShowSplit(false)}
-          onDone={() => onOpenChange(false)}
+          onDone={() => {
+            // Splitting archives the source item.
+            onItemLeft?.(item.id);
+            onOpenChange(false);
+          }}
         />
       )}
 
@@ -1416,9 +1424,13 @@ export function ItemDetailDialog({ item, open, onOpenChange }: ItemDetailDialogP
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>{tc('cancel')}</AlertDialogCancel>
+            <AlertDialogCancel>
+              {item.is_archived ? tw('archive.close') : tc('cancel')}
+            </AlertDialogCancel>
             {!item.is_archived && (
-              <AlertDialogAction onClick={handleArchive}>{tw('archive.action')}</AlertDialogAction>
+              <AlertDialogAction disabled={archiveItem.isPending} onClick={handleArchive}>
+                {tw('archive.action')}
+              </AlertDialogAction>
             )}
           </AlertDialogFooter>
         </AlertDialogContent>

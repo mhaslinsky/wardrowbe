@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useIsMutating } from '@tanstack/react-query';
+import { useState, useEffect, useRef } from 'react';
 import Image from 'next/image';
 import { garmentImageUrl } from '@/lib/garment-image';
 import { useSearchParams, useRouter } from 'next/navigation';
@@ -71,6 +72,7 @@ function ItemCard({
   errorDismissed,
   userTimezone,
   onRestore,
+  isRestoring,
 }: {
   item: Item;
   selected: boolean;
@@ -83,6 +85,7 @@ function ItemCard({
   errorDismissed?: boolean;
   userTimezone: string;
   onRestore?: (id: string) => void;
+  isRestoring?: boolean;
 }) {
   const typeLabel = useTypeLabel();
   const t = useTranslations('wardrobe');
@@ -301,8 +304,10 @@ function ItemCard({
             size="sm"
             variant="outline"
             className="w-full mt-2"
-            onClick={(e) => {
-              e.stopPropagation();
+            disabled={isRestoring}
+            aria-label={t('archive.restoreNamed', { name: item.name || typeLabel(item.type) })}
+            onClick={(event) => {
+              event.stopPropagation();
               onRestore(item.id);
             }}
           >
@@ -453,7 +458,8 @@ export default function WardrobePage() {
   ].filter(Boolean).length;
 
   // Fetch items with automatic polling (faster when items are processing)
-  const { data, isLoading, error } = useItems(filters, page, pageSize);
+  const { data, isLoading, isFetching, error } = useItems(filters, page, pageSize);
+  const mutating = useIsMutating();
   const { data: taggingProgress } = useTaggingProgress();
   const { data: itemTypes } = useItemTypes();
   const reanalyze = useReanalyzeItem();
@@ -501,6 +507,32 @@ export default function WardrobePage() {
   useEffect(() => {
     setSelection({ mode: 'none', selectedIds: new Set(), excludedIds: new Set() });
   }, [search, typeFilter, needsWash, favoriteFilter, archived, sortIndex]);
+
+  // Deleting, archiving or restoring can empty a later page. An optimistic update is not the
+  // server's count, so this waits for the changes to settle.
+  useEffect(() => {
+    if (!data || isFetching || mutating) return;
+    const lastPage = Math.max(1, Math.ceil(data.total / pageSize));
+    if (page > lastPage) setPage(lastPage);
+  }, [data, isFetching, mutating, page, pageSize]);
+
+  // A hidden item left selected would be deleted with the next bulk delete.
+  const dropFromSelection = (ids: string[]) => {
+    setSelection((prev) => {
+      const selectedIds = new Set(prev.selectedIds);
+      const excludedIds = new Set(prev.excludedIds);
+      ids.forEach((id) => {
+        selectedIds.delete(id);
+        excludedIds.delete(id);
+      });
+      const mode = prev.mode === 'some' && selectedIds.size === 0 ? 'none' : prev.mode;
+      return { mode, selectedIds, excludedIds };
+    });
+  };
+
+  const viewKey = JSON.stringify([search, typeFilter, needsWash, favoriteFilter, archived, sortIndex]);
+  const shownView = useRef(viewKey);
+  shownView.current = viewKey;
 
   const handleRetry = (itemId: string) => {
     reanalyze.mutate(itemId, {
@@ -630,14 +662,31 @@ export default function WardrobePage() {
   };
 
   const handleArchiveAll = async (ids: string[]) => {
-    const result = await archiveItems.mutateAsync(ids);
-    if (result.archived > 0) toast.success(t('archive.doneMany', { count: result.archived }));
-    if (result.failed > 0) toast.error(t('archive.errorMany', { count: result.failed }));
+    const startedIn = shownView.current;
+    const { archivedIds, failedIds } = await archiveItems.mutateAsync(ids);
+    dropFromSelection(archivedIds);
+    if (archivedIds.length > 0) toast.success(t('archive.doneMany', { count: archivedIds.length }));
+    if (failedIds.length === 0) return;
+    toast.error(t('archive.errorMany', { count: failedIds.length }));
+    // Selected again for a second try, unless these items are no longer on screen.
+    if (shownView.current !== startedIn) return;
+    setSelection((prev) =>
+      prev.mode === 'all'
+        ? prev
+        : {
+            mode: 'some',
+            selectedIds: new Set([...Array.from(prev.selectedIds), ...failedIds]),
+            excludedIds: new Set(),
+          }
+    );
   };
 
   const handleRestore = (itemId: string) => {
     restoreItem.mutate(itemId, {
-      onSuccess: () => toast.success(t('archive.restored')),
+      onSuccess: () => {
+        dropFromSelection([itemId]);
+        toast.success(t('archive.restored'));
+      },
       onError: () => toast.error(t('archive.restoreError')),
     });
   };
@@ -736,14 +785,16 @@ export default function WardrobePage() {
           <div className="flex items-center justify-between sm:justify-start gap-3">
             <h1 className="text-2xl font-bold tracking-tight">{t('title')}</h1>
             <div className="flex items-center gap-1.5 sm:hidden">
-              <Button
-                onClick={() => setExportDialogOpen(true)}
-                variant="outline"
-                size="sm"
-                aria-label={t('actions.export')}
-              >
-                <Download className="h-4 w-4" />
-              </Button>
+              {!archived && (
+                <Button
+                  onClick={() => setExportDialogOpen(true)}
+                  variant="outline"
+                  size="sm"
+                  aria-label={t('actions.export')}
+                >
+                  <Download className="h-4 w-4" />
+                </Button>
+              )}
               <Button
                 onClick={() => setAddDialogOpen(true)}
                 size="sm"
@@ -803,10 +854,12 @@ export default function WardrobePage() {
           )}
         </div>
         <div className="hidden sm:flex items-center gap-2">
-          <Button variant="outline" onClick={() => setExportDialogOpen(true)}>
-            <Download className="mr-2 h-4 w-4" />
-            {t('actions.export')}
-          </Button>
+          {!archived && (
+            <Button variant="outline" onClick={() => setExportDialogOpen(true)}>
+              <Download className="mr-2 h-4 w-4" />
+              {t('actions.export')}
+            </Button>
+          )}
           <Button onClick={() => setAddDialogOpen(true)}>
             <Plus className="mr-2 h-4 w-4" />
             {t('actions.addItem')}
@@ -853,6 +906,7 @@ export default function WardrobePage() {
               variant={showFilters || activeFilterCount > 0 ? 'default' : 'outline'}
               size="icon"
               className="shrink-0 relative"
+              aria-label={t('filtersButton')}
               onClick={() => setShowFilters((v) => !v)}
             >
               <SlidersHorizontal className="h-4 w-4" />
@@ -935,6 +989,7 @@ export default function WardrobePage() {
 
             <Button
               variant={archived ? 'default' : 'outline'}
+              aria-pressed={archived}
               size="sm"
               className="h-8 text-xs gap-1.5"
               onClick={() => {
@@ -1000,6 +1055,7 @@ export default function WardrobePage() {
                 setTypeFilter('all');
                 setNeedsWash(undefined);
                 setFavoriteFilter(undefined);
+                setArchived(false);
                 setPage(1);
               }}
             >
@@ -1032,6 +1088,7 @@ export default function WardrobePage() {
                 errorDismissed={dismissedErrors.has(`${item.id}:${item.updated_at}`)}
                 userTimezone={userTimezone}
                 onRestore={archived ? handleRestore : undefined}
+                isRestoring={restoreItem.isPending}
               />
             );
           })}
@@ -1051,7 +1108,7 @@ export default function WardrobePage() {
         onRemoveBackground={archived ? undefined : handleBulkRemoveBackground}
         onRedraw={!archived && features?.photo_redraw === true ? handleBulkRedraw : undefined}
         isRedrawing={bulkRedraw.isPending}
-        onExport={() => setExportDialogOpen(true)}
+        onExport={archived ? undefined : () => setExportDialogOpen(true)}
         isDeleting={bulkDelete.isPending}
         isReanalyzing={bulkReanalyze.isPending}
         isRotating={bulkRotate.isPending}
@@ -1088,6 +1145,7 @@ export default function WardrobePage() {
         retryPending={reanalyze.isPending}
       />
       <ItemDetailDialog
+        onItemLeft={(id) => dropFromSelection([id])}
         item={detailItem}
         open={!!detailItemId}
         onOpenChange={(open) => {

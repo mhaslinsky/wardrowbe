@@ -350,6 +350,7 @@ export function useDeleteItem() {
   const { data: session } = useSession();
 
   return useMutation({
+    meta: { toastsOwnErrors: true },
     mutationFn: async (id: string) => {
       applySessionToken(session);
       return api.delete(`/items/${id}`);
@@ -395,6 +396,7 @@ export function useArchiveItem() {
   const { data: session } = useSession();
 
   return useMutation({
+    meta: { toastsOwnErrors: true },
     mutationFn: async ({ id, reason }: { id: string; reason?: string }) => {
       applySessionToken(session);
       return api.post<Item>(`/items/${id}/archive`, { reason });
@@ -408,6 +410,7 @@ export function useRestoreItem() {
   const { data: session } = useSession();
 
   return useMutation({
+    meta: { toastsOwnErrors: true },
     mutationFn: async (id: string) => {
       applySessionToken(session);
       return api.post<Item>(`/items/${id}/restore`);
@@ -427,19 +430,21 @@ export function useArchiveItems() {
     mutationFn: async (ids: string[]) => {
       applySessionToken(session);
       let next = 0;
-      let failed = 0;
+      const archivedIds: string[] = [];
+      const failedIds: string[] = [];
       const worker = async () => {
         while (next < ids.length) {
           const id = ids[next++];
           try {
             await api.post(`/items/${id}/archive`, {});
+            archivedIds.push(id);
           } catch {
-            failed += 1;
+            failedIds.push(id);
           }
         }
       };
       await Promise.all(Array.from({ length: ARCHIVE_REQUESTS_AT_ONCE }, worker));
-      return { archived: ids.length - failed, failed };
+      return { archivedIds, failedIds };
     },
     onSettled: (_data, _error, ids) => invalidateArchiveViews(queryClient, ids),
   });

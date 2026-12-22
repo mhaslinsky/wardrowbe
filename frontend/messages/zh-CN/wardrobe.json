@@ -1,5 +1,8 @@
 {
+  "filtersButton": "筛选",
   "archive": {
+    "restoreNamed": "恢复{name}",
+    "stays": "{count, plural, one {# 件保持归档} other {# 件保持归档}}",
     "refusedTitle": "无法删除此单品",
     "refusedWorn": "此单品或其搭配已穿过，只能归档。",
     "refusedRated": "在已评分的搭配中，只能归档。",
@@ -15,7 +18,7 @@
     "resultTitle": "部分单品未删除",
     "deleted": "{count, plural, one {已删除 # 件} other {已删除 # 件}}",
     "archiveOnly": "{count, plural, one {# 件只能归档} other {# 件只能归档}}",
-    "failed": "{count, plural, one {# 件失败} other {# 件失败}}",
+    "failed": "{count, plural, one {# 件删除失败} other {# 件删除失败}}",
     "all": "全部归档",
     "doneMany": "{count, plural, one {已归档 # 件} other {已归档 # 件}}",
     "errorMany": "{count, plural, one {# 件归档失败} other {# 件归档失败}}",

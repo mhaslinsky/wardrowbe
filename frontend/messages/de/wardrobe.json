@@ -1,5 +1,8 @@
 {
+  "filtersButton": "Filter",
   "archive": {
+    "restoreNamed": "{name} wiederherstellen",
+    "stays": "{count, plural, one {# Teil bleibt archiviert} other {# Teile bleiben archiviert}}",
     "refusedTitle": "Teil kann nicht gelöscht werden",
     "refusedWorn": "Teil oder Outfit getragen, daher nur archivierbar.",
     "refusedRated": "Teil eines bewerteten Outfits, daher nur archivierbar.",
@@ -15,7 +18,7 @@
     "resultTitle": "Einige Teile wurden nicht gelöscht",
     "deleted": "{count, plural, one {# Teil gelöscht} other {# Teile gelöscht}}",
     "archiveOnly": "{count, plural, one {# Teil kann nur archiviert werden} other {# Teile können nur archiviert werden}}",
-    "failed": "{count, plural, one {# Teil fehlgeschlagen} other {# Teile fehlgeschlagen}}",
+    "failed": "{count, plural, one {Löschen von # Teil fehlgeschlagen} other {Löschen von # Teilen fehlgeschlagen}}",
     "all": "Alle archivieren",
     "doneMany": "{count, plural, one {# Teil archiviert} other {# Teile archiviert}}",
     "errorMany": "{count, plural, one {# Teil nicht archiviert} other {# Teile nicht archiviert}}",
