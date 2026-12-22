@@ -16,6 +16,7 @@ from app.models.notification import Notification, NotificationStatus
 from app.models.outfit import Outfit, OutfitItem, UserFeedback
 from app.models.outfit_record import OutfitPhoto, OutfitSuggestion, OutfitWear
 from app.services.item_service import ItemService
+from app.services.studio_service import StudioService
 from app.services.suggestion_service import SuggestionService
 from app.utils.timezone import get_user_today
 from tests.test_outfit_wear_history import _items
@@ -257,11 +258,10 @@ async def migrated(db, user, ids, outfit_id):
 
 
 async def wear_counts(db, ids):
-    return dict(
-        await db.execute(
-            select(ClothingItem.id, ClothingItem.wear_count).where(ClothingItem.id.in_(ids))
-        )
+    rows = await db.execute(
+        select(ClothingItem.id, ClothingItem.wear_count).where(ClothingItem.id.in_(ids))
     )
+    return dict(rows.all())
 
 
 @pytest.mark.parametrize("shape", ["fresh", "migrated"])
@@ -344,3 +344,46 @@ async def test_every_wear_and_undo_route_runs_with_the_key_required(
             )
             assert status == "suggested", (url, undo)
     assert await outfit_ids(db_session, user_id) == {outfit_id}
+
+
+async def test_history_goes_on_the_outfit_that_was_worn_not_the_one_posted(
+    client, db_session, test_user, auth_headers, keyed_outfit
+):
+    ids, outfit_id = keyed_outfit
+    worn = [str(ids[0]), str(ids[2])]
+
+    response = await client.post(
+        f"/api/v1/outfits/{outfit_id}/wore",
+        headers=auth_headers,
+        json={"date": str(get_user_today(test_user)), "item_ids": worn},
+    )
+
+    assert response.status_code == 200, response.text
+    worn_outfit_id = UUID(response.json()["id"])
+    assert worn_outfit_id != outfit_id
+    history = await db_session.scalars(
+        select(ItemHistory.outfit_id).where(
+            ItemHistory.outfit_wear_id == UUID(response.json()["wear_id"])
+        )
+    )
+    assert list(history) == [worn_outfit_id] * 2
+
+
+async def test_studio_mark_worn_without_a_save_reuses_the_outfit(
+    db_session, test_user, keyed_outfit
+):
+    ids, outfit_id = keyed_outfit
+
+    outfit = await StudioService(db_session).create_from_scratch(
+        user=test_user,
+        item_ids=ids[:2],
+        occasion="casual",
+        name=None,
+        scheduled_for=None,
+        mark_worn=True,
+        source_item_id=None,
+    )
+    await db_session.commit()
+
+    assert outfit.id == outfit_id
+    assert await outfit_ids(db_session, test_user.id) == {outfit_id}
