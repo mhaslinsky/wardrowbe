@@ -36,8 +36,7 @@ export function useOutfitRecord(outfitId: string | undefined) {
   useSetTokenIfAvailable();
 
   return useQuery({
-    // Nested under the outfit key so every outfit invalidation refreshes the record too.
-    queryKey: [...queryKeys.outfit(outfitId ?? ''), 'record'],
+    queryKey: queryKeys.outfitRecord(outfitId ?? ''),
     // An old worn copy has no record, which is an answer and not a failure.
     queryFn: () =>
       api.get<OutfitRecordDetail>(`/outfit-records/${outfitId}`).catch((error) => {
