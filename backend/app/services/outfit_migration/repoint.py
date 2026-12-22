@@ -32,8 +32,10 @@ async def run(context: MigrationContext) -> None:
         result = await outfit_repoint.repoint_outfits(session, user_id, user_merges)
         total.moved.update(result.moved)
         total.dropped.extend({**entry, "user_id": str(user_id)} for entry in result.dropped)
+        total.cut_links.extend({**entry, "user_id": str(user_id)} for entry in result.cut_links)
     context.moved_references = dict(total.moved)
     context.dropped_rows = total.dropped
+    context.cut_links = total.cut_links
 
 
 async def _link_notifications(session: AsyncSession) -> int:

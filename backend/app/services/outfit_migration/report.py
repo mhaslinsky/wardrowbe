@@ -37,6 +37,7 @@ def build_report(
         "repoint": {
             "moved": context.moved_references,
             "dropped": _ordered(context.dropped_rows),
+            "cut_links": _ordered(context.cut_links),
         },
         "merged_key_holders": _ordered(context.merged_key_holders),
         "unlinked_imports": _ordered(context.unlinked_imports),

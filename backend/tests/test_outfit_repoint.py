@@ -10,10 +10,10 @@ import pytest
 from sqlalchemy import select, text
 
 from app.database import Base
-from app.models.item import ClothingItem, ItemHistory
+from app.models.item import ClothingItem, ItemHistory, ItemStatus
 from app.models.learning import OutfitPerformance
 from app.models.notification import Notification
-from app.models.outfit import FamilyOutfitRating, Outfit
+from app.models.outfit import FamilyOutfitRating, Outfit, OutfitSource, UserFeedback
 from app.models.outfit_record import (
     InspirationImport,
     OutfitIdMap,
@@ -26,6 +26,7 @@ from app.models.selfie_confirm import SelfieConfirm
 from app.models.trip import Trip
 from app.services import outfit_repoint
 from app.services.outfit_repoint import repoint_outfits
+from app.utils.timezone import get_user_today
 from tests.conftest import migration_environment
 from tests.outfit_migration_helpers import (
     empty_database,  # noqa: F401
@@ -395,3 +396,124 @@ async def test_a_preview_with_files_beats_a_newer_one_without(db_session, empty)
 
     [preview] = await db_session.scalars(select(OutfitPreview))
     assert (preview.outfit_id, preview.cache_key) == (survivor_id, "drawn")
+
+
+async def _groups(db_session, user, count, items=()):
+    """Survivors, oldest first, each with one merged outfit younger than every survivor."""
+    survivors, merged = [], []
+    for rows, start in ((survivors, 0), (merged, count)):
+        for index in range(count):
+            piece = [items[index]] if items else []
+            fields = {"source": OutfitSource.on_demand, "scheduled_for": DAY}
+            rows.append(await seed_outfit(db_session, user, piece, day=start + index, **fields))
+    return survivors, merged
+
+
+async def _links(db_session):
+    return {
+        row.id: (row.cloned_from_outfit_id, row.replaces_outfit_id)
+        for row in await db_session.scalars(select(Outfit))
+    }
+
+
+def _cut(outfit_id, column, target_id):
+    return {"outfit_id": str(outfit_id), "column": column, "target_id": str(target_id)}
+
+
+async def test_links_that_cross_lose_the_youngest_outfits_link(db_session):
+    user = await seed_user(db_session)
+    (first, second), merged = await _groups(db_session, user, 2)
+    first.replaces_outfit_id = merged[1].id
+    second.replaces_outfit_id = merged[0].id
+    await db_session.flush()
+    first_id, second_id = first.id, second.id
+    merges = {merged[0].id: first_id, merged[1].id: second_id}
+
+    result = await repoint_outfits(db_session, user.id, merges)
+    db_session.expire_all()
+
+    links = await _links(db_session)
+    assert (links[first_id], links[second_id]) == ((None, second_id), (None, None))
+    assert result.cut_links == [_cut(second_id, "replaces_outfit_id", first_id)]
+
+
+async def test_a_loop_of_three_across_both_columns_is_cut_once(db_session):
+    user = await seed_user(db_session)
+    (first, second, third), merged = await _groups(db_session, user, 3)
+    first.replaces_outfit_id = merged[1].id
+    second.cloned_from_outfit_id = merged[2].id
+    third.replaces_outfit_id = merged[0].id
+    await db_session.flush()
+    ids = [first.id, second.id, third.id]
+    merges = dict(zip([row.id for row in merged], ids, strict=True))
+
+    result = await repoint_outfits(db_session, user.id, merges)
+    db_session.expire_all()
+
+    links = await _links(db_session)
+    assert [links[row_id] for row_id in ids] == [(None, ids[1]), (ids[2], None), (None, None)]
+    assert result.cut_links == [_cut(ids[2], "replaces_outfit_id", ids[0])]
+
+
+async def test_a_cut_that_uncovers_a_second_loop_cuts_it_too(db_session):
+    user = await seed_user(db_session)
+    (first, second), merged = await _groups(db_session, user, 2)
+    first.replaces_outfit_id = merged[1].id
+    second.cloned_from_outfit_id = merged[0].id
+    second.replaces_outfit_id = merged[0].id
+    await db_session.flush()
+    first_id, second_id = first.id, second.id
+    merges = {merged[0].id: first_id, merged[1].id: second_id}
+
+    result = await repoint_outfits(db_session, user.id, merges)
+    db_session.expire_all()
+
+    assert (await _links(db_session))[second_id] == (None, None)
+    assert result.cut_links == [
+        _cut(second_id, "cloned_from_outfit_id", first_id),
+        _cut(second_id, "replaces_outfit_id", first_id),
+    ]
+
+
+async def test_a_loop_among_untouched_outfits_is_left_alone(db_session):
+    user, survivor, merged = await _group(db_session)
+    first, second = [await seed_outfit(db_session, user) for _ in range(2)]
+    first.replaces_outfit_id = second.id
+    second.replaces_outfit_id = first.id
+    survivor.replaces_outfit_id = first.id
+    await db_session.flush()
+    first_id, second_id = first.id, second.id
+
+    result = await repoint_outfits(db_session, user.id, {merged.id: survivor.id})
+    db_session.expire_all()
+
+    links = await _links(db_session)
+    assert (links[first_id], links[second_id]) == ((None, second_id), (None, first_id))
+    assert result.cut_links == []
+
+
+async def test_each_survivor_of_a_crossed_link_can_be_worn(
+    client, db_session, test_user, auth_headers
+):
+    items = [
+        ClothingItem(user_id=test_user.id, type=kind, image_path="a.jpg", status=ItemStatus.ready)
+        for kind in ("shirt", "pants")
+    ]
+    await _add(db_session, *items)
+    (first, second), merged = await _groups(db_session, test_user, 2, items)
+    first.replaces_outfit_id = merged[1].id
+    second.replaces_outfit_id = merged[0].id
+    # Only an outfit worn before has its lineage walked when it is worn again.
+    db_session.add_all(UserFeedback(outfit_id=row.id, worn_at=DAY) for row in (first, second))
+    merges = {merged[0].id: first.id, merged[1].id: second.id}
+    await repoint_outfits(db_session, test_user.id, merges)
+    await db_session.commit()
+    today = get_user_today(test_user)
+
+    for age, (outfit, item) in enumerate(zip((first, second), items, strict=True)):
+        response = await client.post(
+            f"/api/v1/outfits/{outfit.id}/wore",
+            json={"date": (today - timedelta(days=age)).isoformat(), "item_ids": [str(item.id)]},
+            headers=auth_headers,
+        )
+        assert response.status_code == 200, response.text
