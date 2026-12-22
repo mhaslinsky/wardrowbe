@@ -27,7 +27,7 @@ from app.schemas.outfit_record import (
 from app.services.outfit_identity import default_ride_along_types
 from app.services.outfit_photo_service import OutfitPhotoService, photo_fields
 from app.services.outfit_rating_service import OutfitRatingService
-from app.services.outfit_text import resolve_text
+from app.services.outfit_text import outfit_text
 from app.services.preview_service import urls
 from app.services.suggestion_service import SuggestionService
 from app.utils.timezone import resolve_timezone
@@ -447,7 +447,7 @@ class OutfitReadService:
     ) -> OutfitRecordResponse:
         pieces = identity_pieces(outfit.id, outfit.identity_key)
         latest_suggestion = suggestions[0] if suggestions else None
-        text = resolve_text(outfit, suggestions)
+        text = outfit_text(outfit, suggestions)
         if not card_image_url and outfit.card_image_choice != "preview":
             latest_photo = max(
                 [

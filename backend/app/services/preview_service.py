@@ -113,7 +113,7 @@ def with_preferences(key, preferences_key):
     return hashlib.sha256((key + preferences_key).encode()).hexdigest() if preferences_key else key
 
 
-def snapshot(outfit, always_items=(), style_notes=None):
+def snapshot(outfit, always_items=()):
     service, records, images = ImageService(), [], []
     always_ids = {item.id for item in always_items}
     outfit_ids = {link.item_id for link in outfit.items}
@@ -142,7 +142,7 @@ def snapshot(outfit, always_items=(), style_notes=None):
             }
         )
     key = hashlib.sha256(
-        json.dumps([records, style_notes or own_style_notes(outfit)], sort_keys=True).encode()
+        json.dumps([records, own_style_notes(outfit)], sort_keys=True).encode()
     ).hexdigest()
     return key, images, records
 
@@ -314,11 +314,10 @@ class PreviewService:
                 )
             ).all()
         )
-        return await asyncio.to_thread(
-            snapshot, outfit, always_items, await self.style_notes(outfit)
-        )
+        return await asyncio.to_thread(snapshot, outfit, always_items)
 
     async def style_notes(self, outfit):
+        """The tip the prompt follows. The cache key reads only the outfit's own."""
         return (await outfit_texts(self.db, [outfit]))[outfit.id].style_notes
 
     async def lock_user(self, user_id, key_share=False):

@@ -24,7 +24,7 @@ from app.services.notification_providers import (
     format_temperature,
     send_via_channel,
 )
-from app.services.outfit_text import own_text, suggestion_text
+from app.services.outfit_text import suggestion_text
 from app.services.undo_wear_service import UndoWearService, undo_conflict
 from app.utils.timezone import get_user_today
 
@@ -71,7 +71,6 @@ class OutfitCard:
 def outfit_card(suggestion: OutfitSuggestion, outfit: Outfit) -> OutfitCard:
     response = suggestion.ai_raw_response if isinstance(suggestion.ai_raw_response, dict) else {}
     text = suggestion_text(suggestion)
-    tip = text.style_notes or own_text(outfit).style_notes
     return OutfitCard(
         outfit_id=outfit.id,
         suggestion_id=suggestion.id,
@@ -80,7 +79,7 @@ def outfit_card(suggestion: OutfitSuggestion, outfit: Outfit) -> OutfitCard:
         weather_data=text.weather,
         reasoning=text.reasoning,
         ai_raw_response={**response, "highlights": text.highlights or []} if response else None,
-        style_notes=tip,
+        style_notes=text.style_notes,
     )
 
 

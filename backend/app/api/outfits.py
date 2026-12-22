@@ -574,7 +574,7 @@ async def outfit_response(
     if isinstance(outfit, SuggestedOutfit):
         text = own_text(outfit)
     else:
-        text = (texts or await outfit_texts(db, [outfit]))[outfit.id]
+        text = (await outfit_texts(db, [outfit]) if texts is None else texts)[outfit.id]
     response = outfit_to_response(
         outfit, wore_instead_items_map, is_starter_suggestion, viewer_id=viewer_id, text=text
     )

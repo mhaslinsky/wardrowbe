@@ -2162,3 +2162,29 @@ async def test_tucking_follows_the_tip_kept_on_the_suggestion(
 
     _, prompt, _ = provider.call_args.args
     assert '<style_notes>\n"Tuck the shirt in"\n</style_notes>' in prompt
+
+
+async def test_a_new_tip_leaves_a_saved_preview_current_and_starts_no_image(
+    client, auth_headers, preview_setup, provider, db_session
+):
+    await upload(client, auth_headers)
+    assert (await client.post(preview_setup["url"], headers=auth_headers)).status_code == 200
+    images = provider.call_count
+    db_session.add(
+        OutfitSuggestion(
+            user_id=preview_setup["user"],
+            outfit_id=preview_setup["outfit"],
+            suggested_for=date(2026, 3, 1),
+            origin="on_demand",
+            ai_raw_response={"styling_tip": "Tuck the shirt in"},
+            proposed_items=[],
+        )
+    )
+    await db_session.commit()
+
+    seen = (await client.get(preview_setup["url"], headers=auth_headers)).json()
+    again = await client.post(preview_setup["url"], headers=auth_headers)
+
+    assert (seen["stale"], seen["stale_reasons"]) == (False, [])
+    assert again.status_code == 200, again.text
+    assert provider.call_count == images
