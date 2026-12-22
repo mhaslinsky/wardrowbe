@@ -31,6 +31,7 @@ def build_report(
         "buckets": context.buckets,
         "flags": {kind: _ordered(entries) for kind, entries in context.flags.items()},
         "wears": {kind: _ordered(entries) for kind, entries in context.wear_findings.items()},
+        "fields": {kind: _ordered(entries) for kind, entries in context.field_findings.items()},
         "groups": sorted(groups, key=lambda group: (group["user_id"], group["survivor_id"])),
         "conflicts": {kind: _ordered(entries) for kind, entries in context.conflicts.items()},
         "merged_key_holders": _ordered(context.merged_key_holders),
