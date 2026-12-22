@@ -9,17 +9,19 @@ from sqlalchemy import delete, insert, select, update
 from app.models.item import ClothingItem, ItemHistory, WashHistory
 from app.models.learning import OutfitPerformance
 from app.models.notification import Notification
-from app.models.outfit import FamilyOutfitRating, Outfit, OutfitItem, OutfitSource
-from app.models.outfit_record import OutfitIdMap, OutfitSuggestion, OutfitWear
+from app.models.outfit import FamilyOutfitRating, Outfit, OutfitItem, OutfitSource, UserFeedback
+from app.models.outfit_record import InspirationImport, OutfitIdMap, OutfitSuggestion, OutfitWear
 from app.models.preview import OutfitPreview, PreviewFeedback
 from app.models.selfie_confirm import SelfieConfirm
 from app.models.trip import Trip
 from app.services.outfit_migration import STEPS, Step, run_migration
 from app.services.outfit_migration.check_state import Phase
 from app.services.outfit_migration.checks import STRUCTURE_CHECKS, MigrationCheckError
+from app.services.outfit_migration.snapshot import take_snapshot
 from tests.outfit_migration_helpers import (
     CREATED,
     empty_database,  # noqa: F401
+    seed_outfit,
     seed_user,
     step,
     table_contents,
@@ -145,6 +147,10 @@ async def _fail(async_engine, extra, *, steps_after=()) -> MigrationCheckError:
 
     assert await table_contents(async_engine) == before
     return failure.value
+
+
+async def _nothing(_context):
+    pass
 
 
 def _set(model, row_id, **values):
@@ -317,6 +323,7 @@ async def test_a_merged_row_that_survives_the_delete_fails(async_engine, db_sess
 
     failure = await _fail(async_engine, nothing, steps_after=(AFTER_DELETE,))
 
+    assert f"outfits/{ids['merged']}" in failure.failures["references"]
     assert any(
         one.startswith(f"outfit_items/{ids['merged']}/") for one in failure.failures["references"]
     )
@@ -485,3 +492,125 @@ async def test_a_chain_the_re_point_forms_through_a_saved_look_passes(async_engi
         (await db_session.execute(select(Outfit.id, Outfit.cloned_from_outfit_id))).tuples().all()
     )
     assert (links[saved_id], links[dated_id]) == (dated_id, saved_id)
+
+
+async def _borrowing_group(db_session) -> dict:
+    """A survivor to inherit from its older twin, where the younger twin's link would loop."""
+    wardrobe = Wardrobe(db_session, await seed_user(db_session))
+    pieces = [await wardrobe.item()]
+    looping = await wardrobe.row("looping")
+    await wardrobe.row("expected")
+    spare = await wardrobe.row("spare")
+    survivor = await wardrobe.row("survivor", pieces)
+    older = await wardrobe.row("older", pieces)
+    younger = await wardrobe.row("younger", pieces)
+    older.cloned_from_outfit_id = wardrobe.rows["expected"].id
+    younger.cloned_from_outfit_id = looping.id
+    middle = await wardrobe.row("middle", pieces)
+    middle.cloned_from_outfit_id = spare.id
+    looping.cloned_from_outfit_id = survivor.id
+    ids = {name: row.id for name, row in wardrobe.rows.items()}
+    await db_session.commit()
+    return ids
+
+
+@pytest.mark.parametrize("target", [None, "spare"], ids=["cut", "newer_members_link"])
+async def test_a_survivor_without_the_oldest_members_link_fails(async_engine, db_session, target):
+    ids = await _borrowing_group(db_session)
+
+    async def relink(context):
+        await context.session.execute(
+            update(Outfit)
+            .where(Outfit.id == ids["survivor"])
+            .values(cloned_from_outfit_id=target and ids[target])
+        )
+
+    failure = await _fail(async_engine, relink)
+
+    assert f"outfits/{ids['survivor']}" in failure.failures["references"]
+
+
+async def test_an_added_outfit_fails(async_engine, db_session):
+    await _seed(db_session)
+    user = await seed_user(db_session)
+    await db_session.commit()
+    added = uuid4()
+
+    async def extra(context):
+        await seed_outfit(context.session, user, id=added)
+
+    failure = await _fail(async_engine, extra)
+
+    assert f"outfits/{added}" in failure.failures["references"]
+
+
+async def test_a_merged_row_left_without_its_child_rows_fails(async_engine, db_session):
+    ids = await _seed(db_session)
+
+    async def empty_the_merged_rows(context):
+        merged = select(OutfitIdMap.old_outfit_id).where(
+            OutfitIdMap.old_outfit_id != OutfitIdMap.new_outfit_id
+        )
+        for model in (OutfitItem, UserFeedback):
+            await context.session.execute(
+                delete(model.__table__).where(model.outfit_id.in_(merged))
+            )
+
+    failure = await _fail(
+        async_engine,
+        _nothing,
+        steps_after=(step(empty_the_merged_rows), AFTER_DELETE),
+    )
+
+    assert set(failure.failures["references"]) >= {
+        f"outfits/{ids['merged']}",
+        f"outfits/{ids['worn']}",
+    }
+
+
+@pytest.mark.parametrize(
+    "model", [Notification, SelfieConfirm, InspirationImport, ItemHistory], ids=str
+)
+async def test_an_empty_outfit_reference_that_is_filled_fails(async_engine, db_session, model):
+    ids = await _seed(db_session)
+    fields = {
+        Notification: {"user_id": ids["user"], "channel": "ntfy", "payload": {}},
+        SelfieConfirm: {
+            "user_id": ids["user"],
+            "request_id": uuid4(),
+            "payload_hash": "hash",
+            "worn_on": DAY,
+        },
+        InspirationImport: {"user_id": ids["user"], "payload": {}},
+        ItemHistory: {"item_id": ids["shirt"], "worn_at": DAY},
+    }[model]
+    row = model(outfit_id=None, **fields)
+    db_session.add(row)
+    await db_session.commit()
+    row_id = row.id
+
+    async def fill(context):
+        await context.session.execute(
+            update(model.__table__).where(model.id == row_id).values(outfit_id=ids["other"])
+        )
+
+    failure = await _fail(async_engine, fill)
+
+    assert f"{model.__tablename__}/{row_id}" in failure.failures["references"]
+
+
+@pytest.mark.parametrize(
+    ("payload", "image_path", "recorded"),
+    [(None, None, True), (None, "kept.jpg", False), ({}, "kept.jpg", True)],
+)
+async def test_the_snapshot_records_the_path_an_empty_inspiration_gets(
+    db_session, tmp_path, payload, image_path, recorded
+):
+    user = await seed_user(db_session)
+    outfit = await seed_outfit(
+        db_session, user, ai_raw_response={"inspiration": payload}, image_path=image_path
+    )
+
+    snapshot = await take_snapshot(db_session, tmp_path)
+
+    assert (f"inspiration/{user.id}/{outfit.id}.jpg" in snapshot.named_files) is recorded

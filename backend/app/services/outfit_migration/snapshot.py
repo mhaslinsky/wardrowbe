@@ -28,6 +28,7 @@ TABLES = (
     "outfit_id_map",
     "notifications",
     "trips",
+    "selfie_confirms",
 )
 
 
@@ -91,10 +92,6 @@ def selfie_files(outfit: dict) -> dict[str, str]:
     return {name: path for name, path in paths.items() if name != "created_at" and path}
 
 
-def inspiration_of(payload) -> object:
-    return payload.get("inspiration") if isinstance(payload, dict) else None
-
-
 def database_files(tables: dict) -> dict[str, frozenset[str]]:
     """Each path the given rows name, with "table/id" for the rows naming it."""
     named: dict[str, set[str]] = {}
@@ -143,8 +140,15 @@ async def take_snapshot(session: AsyncSession, storage_root: Path) -> Snapshot:
 
     named = database_files(tables)
     # An old inspiration's photo sits at a path no column holds yet.
+    imported = {row["id"] for row in tables["inspiration_imports"]}
     for outfit in tables["outfits"]:
-        if inspiration_of(outfit.get("ai_raw_response")) is not None:
+        response = outfit.get("ai_raw_response")
+        if not isinstance(response, dict) or "inspiration" not in response:
+            continue
+        # An empty payload still gets the path as its image_path, unless it already has one.
+        if response["inspiration"] is not None or not (
+            outfit.get("image_path") or outfit["id"] in imported
+        ):
             path = inspiration_image_path(outfit["user_id"], outfit["id"])
             named[path] = named.get(path, frozenset()) | {f"outfits/{outfit['id']}"}
 
