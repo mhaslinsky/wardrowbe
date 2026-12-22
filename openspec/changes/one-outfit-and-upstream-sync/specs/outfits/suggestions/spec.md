@@ -70,7 +70,7 @@ Dismissing a suggestion with "Not today" SHALL set only that suggestion's status
 
 ### Requirement: Wearing another outfit skips the day's other suggestions
 
-When a wear is logged for a day, that day's other suggested or viewed suggestions SHALL become skipped. If that wear is undone, the day's skipped suggestions SHALL return to suggested.
+When a wear is logged for a day, that day's other suggested or viewed suggestions SHALL become skipped. If that wear is undone, the day's skipped suggestions SHALL return to suggested, except one whose pairing was deleted, which SHALL become expired.
 
 #### Scenario: Wearing the second option
 

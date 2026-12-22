@@ -20,7 +20,7 @@ from app.services.pairing_service import (
     PairingService,
 )
 from app.services.studio_service import ItemOwnershipError
-from app.services.suggestion_service import SuggestionService
+from app.services.wear_service import WearService
 from app.utils.auth import get_current_user
 from app.utils.photo_urls import image_url, optional_image_url
 from app.utils.rate_limit import rate_limit_by_user
@@ -340,15 +340,15 @@ async def create_external_pairing(
         str(current_user.id), "external_pairing", max_requests=20, window_seconds=60
     )
 
-    source_item = await PairingService(db).get_source_item(
-        current_user.id, item_id, owned_only=False
-    )
+    pairing_service = PairingService(db)
+    source_item = await pairing_service.get_source_item(current_user.id, item_id, owned_only=False)
     if not source_item:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Source item not found or not available",
         )
 
+    await WearService(db).begin(current_user)
     service = ExternalOutfitService(db)
     try:
         outfit = await service.create_pairing(
@@ -377,6 +377,7 @@ async def create_external_pairing(
             detail=str(e),
         ) from None
 
+    await pairing_service.record_suggestion(current_user, outfit, outfit.items, None)
     await db.commit()
 
     full = await service.get_full_outfit(outfit.id)
@@ -406,5 +407,6 @@ async def delete_pairing(
             detail="Pairing not found",
         )
 
-    await SuggestionService(db).delete_outfit(pairing)
+    await WearService(db).begin(current_user)
+    await PairingService(db).delete_pairing(pairing)
     await db.commit()

@@ -26,6 +26,7 @@ import {
   useRejectOutfit,
   useSubmitFeedback,
 } from '@/lib/hooks/use-outfits'
+import { useDeletePairing } from '@/lib/hooks/use-pairings'
 import {
   useCreateStudioOutfit,
   useCreateWoreInstead,
@@ -219,6 +220,7 @@ describe('mutation cache invalidation', () => {
       [['outfit', 'o1'], ['outfit', 'o2'], ['outfits'], queryKeys.daySuggestions.all, queryKeys.outfitWearHistory, ['pairings']],
     ],
     ['useDeleteOutfit', () => invalidatedKeys(useDeleteOutfit, 'o1'), OUTFIT_LISTS],
+    ['useDeletePairing', () => invalidatedKeys(useDeletePairing, 'o1'), OUTFIT_AND_LISTS],
     [
       'useBulkCancelAnalysis',
       () => invalidatedKeys(useBulkCancelAnalysis, { item_ids: ['i1'] }),
