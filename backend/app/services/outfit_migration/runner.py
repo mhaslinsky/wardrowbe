@@ -21,7 +21,7 @@ from app.models.outfit_record import (
 )
 from app.models.preview import OutfitPreview, PreviewFeedback, PreviewPhoto
 from app.models.user import User
-from app.services.outfit_migration import group_and_map, suggestions
+from app.services.outfit_migration import group_and_map, suggestions, wears
 from app.services.outfit_migration.context import MigrationContext
 from app.services.outfit_migration.report import build_report
 
@@ -36,7 +36,7 @@ class Step:
 STEPS = (
     Step("4.1", "group outfits and write the ID map", group_and_map.run),
     Step("4.2a", "move suggestions", suggestions.run),
-    Step("4.2b", "move wears and photos"),
+    Step("4.2b", "move wears and photos", wears.run),
     Step("4.3", "move rating, display fields, notes, never and saved"),
     Step("4.4", "re-point references"),
     Step("4.5", "check references and invariants"),
