@@ -3,7 +3,7 @@ import json
 import logging
 import re
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from functools import partial
 from uuid import UUID, uuid4
 
@@ -27,7 +27,7 @@ from app.models.outfit import (
     TimeOfDay,
     UserFeedback,
 )
-from app.models.outfit_record import OutfitSuggestion, ProposedItem
+from app.models.outfit_record import OutfitSuggestion, OutfitWear, ProposedItem
 from app.models.preference import UserPreference
 from app.models.user import User
 from app.services.ai_service import AIResponseTruncatedError, AIService, require_internal_ai
@@ -41,6 +41,7 @@ from app.services.item_scorer import (
     stays_above_hot_threshold,
     temperature_band,
 )
+from app.services.outfit_notes import authored_note_lines, split_note_date, wearer_lines
 from app.services.outfit_read_service import identity_pieces
 from app.services.preference_service import PreferenceService
 from app.services.suggestion_cache import pop_suggestion, push_suggestions
@@ -75,7 +76,7 @@ from app.utils.preference_defaults import (
     DEFAULT_TEMPERATURE_SENSITIVITY,
 )
 from app.utils.prompts import load_prompt
-from app.utils.timezone import get_user_now, get_user_today
+from app.utils.timezone import get_user_now, get_user_timezone, get_user_today
 
 logger = logging.getLogger(__name__)
 
@@ -265,6 +266,13 @@ RECOMMENDATION_PROMPT_WITH_UNDERWEAR = render_outfit_prompt(
 
 def suggests_underwear(preferences: UserPreference | None) -> bool:
     return bool(preferences and preferences.suggest_underwear)
+
+
+NOTE_LIMIT = 20
+# Read more rows than are returned, because repeats of one note collapse into one.
+NOTE_ROWS = 100
+
+RecentNote = tuple[datetime | None, UUID, str, list[ClothingItem]]
 
 
 class RecommendationService:
@@ -554,41 +562,68 @@ class RecommendationService:
         return [item for item in items if item.id not in removed_ids]
 
     async def _get_recent_outfit_notes(self, user: User) -> list[dict]:
-        result = await self.db.execute(
-            select(UserFeedback)
-            .join(Outfit, UserFeedback.outfit_id == Outfit.id)
-            .where(
-                owned_outfit(),
-                Outfit.user_id == user.id,
-                UserFeedback.comment.is_not(None),
-                UserFeedback.comment.op("~")(r"[^\s]"),
-            )
-            .order_by(UserFeedback.comment_updated_at.desc().nulls_last(), UserFeedback.id.desc())
-            .limit(20)
-            .options(
-                selectinload(UserFeedback.outfit)
-                .selectinload(Outfit.items)
-                .selectinload(OutfitItem.item)
-            )
-            .execution_options(populate_existing=True)
-        )
         notes = [
-            (
-                feedback.comment_updated_at,
-                {
-                    "comment": feedback.comment.strip()[:300],
-                    "items": [
-                        {
-                            "type": link.item.type,
-                            "color": link.item.primary_color,
-                            "name": link.item.name,
-                        }
-                        for link in sorted(feedback.outfit.items, key=lambda link: link.position)
-                    ],
-                },
-            )
-            for feedback in result.scalars().all()
+            *await self._wear_notes(user),
+            *await self._dismiss_notes(user),
+            *await self._outfit_notes(user),
         ]
+        notes.sort(
+            key=lambda note: (note[0] is not None, note[0] or datetime.min.replace(tzinfo=UTC)),
+            reverse=True,
+        )
+        recent: dict[tuple[UUID, str], list[ClothingItem]] = {}
+        for _written_at, outfit_id, comment, pieces in notes:
+            recent.setdefault((outfit_id, comment), pieces)
+        return [
+            {
+                "comment": comment[:300],
+                "items": [
+                    {"type": item.type, "color": item.primary_color, "name": item.name}
+                    for item in pieces
+                ],
+            }
+            for (_outfit_id, comment), pieces in list(recent.items())[:NOTE_LIMIT]
+        ]
+
+    async def _wear_notes(self, user: User) -> list[RecentNote]:
+        wears = list(
+            await self.db.scalars(
+                select(OutfitWear)
+                .where(OutfitWear.user_id == user.id, OutfitWear.note.op("~")(r"[^\s]"))
+                .order_by(OutfitWear.updated_at.desc(), OutfitWear.id)
+                .limit(NOTE_ROWS)
+                .execution_options(populate_existing=True)
+            )
+        )
+        if not wears:
+            return []
+        worn: dict[UUID, dict[UUID, ClothingItem]] = {wear.id: {} for wear in wears}
+        rows = await self.db.execute(
+            select(ItemHistory.outfit_wear_id, ClothingItem)
+            .join(ClothingItem, ClothingItem.id == ItemHistory.item_id)
+            .join(OutfitWear, OutfitWear.id == ItemHistory.outfit_wear_id)
+            .outerjoin(
+                OutfitItem,
+                and_(
+                    OutfitItem.outfit_id == OutfitWear.outfit_id,
+                    OutfitItem.item_id == ItemHistory.item_id,
+                ),
+            )
+            .where(
+                ItemHistory.outfit_wear_id.in_(worn),
+                ClothingItem.user_id == user.id,
+                owned_item(),
+            )
+            .order_by(OutfitItem.position, ClothingItem.id)
+        )
+        for wear_id, item in rows:
+            worn[wear_id][item.id] = item
+        return [
+            (wear.updated_at, wear.outfit_id, wear.note.strip(), list(worn[wear.id].values()))
+            for wear in wears
+        ]
+
+    async def _dismiss_notes(self, user: User) -> list[RecentNote]:
         dismissed = list(
             await self.db.scalars(
                 select(OutfitSuggestion)
@@ -597,7 +632,7 @@ class RecommendationService:
                     OutfitSuggestion.dismiss_comment.op("~")(r"[^\s]"),
                 )
                 .order_by(OutfitSuggestion.responded_at.desc().nulls_last(), OutfitSuggestion.id)
-                .limit(20)
+                .limit(NOTE_ROWS)
             )
         )
         proposed = {
@@ -616,31 +651,57 @@ class RecommendationService:
                 )
             )
         }
-        notes += [
+        return [
             (
                 suggestion.responded_at,
-                {
-                    "comment": suggestion.dismiss_comment.strip()[:300],
-                    "items": [
-                        {"type": item.type, "color": item.primary_color, "name": item.name}
-                        for item in (
-                            proposed.get(UUID(entry["item_id"]))
-                            for entry in sorted(
-                                suggestion.proposed_items, key=lambda entry: entry["position"]
-                            )
+                suggestion.outfit_id,
+                suggestion.dismiss_comment.strip(),
+                [
+                    item
+                    for item in (
+                        proposed.get(UUID(entry["item_id"]))
+                        for entry in sorted(
+                            suggestion.proposed_items, key=lambda entry: entry["position"]
                         )
-                        if item is not None
-                    ],
-                },
+                    )
+                    if item is not None
+                ],
             )
             for suggestion in dismissed
         ]
-        # Not today and Never notes live on the suggestion, not the outfit's feedback.
-        notes.sort(
-            key=lambda note: (note[0] is not None, note[0] or datetime.min.replace(tzinfo=UTC)),
-            reverse=True,
+
+    async def _outfit_notes(self, user: User) -> list[RecentNote]:
+        """Each line of an outfit's notes, without the text an outside agent authored."""
+        query = (
+            select(Outfit)
+            .where(Outfit.user_id == user.id, owned_outfit(), Outfit.notes.op("~")(r"[^\s]"))
+            .order_by(func.greatest(Outfit.updated_at, Outfit.responded_at).desc(), Outfit.id)
+            .options(selectinload(Outfit.items).selectinload(OutfitItem.item))
+            .execution_options(populate_existing=True)
         )
-        return [note for _, note in notes[:20]]
+        zone = get_user_timezone(user)
+        notes: list[RecentNote] = []
+        offset = 0
+        # Rows holding only an agent's lines are read past, so they do not crowd out the wearer's.
+        while len(notes) < NOTE_ROWS:
+            outfits = list(await self.db.scalars(query.offset(offset).limit(NOTE_ROWS)))
+            authored = await authored_note_lines(self.db, user.id, outfits)
+            for outfit in outfits:
+                pieces = [
+                    link.item for link in sorted(outfit.items, key=lambda link: link.position)
+                ]
+                for line in wearer_lines(outfit.notes, authored[outfit.id]):
+                    written_on, comment = split_note_date(line)
+                    written_at = (
+                        datetime.combine(written_on, time.min, tzinfo=zone)
+                        if written_on
+                        else outfit.responded_at or outfit.updated_at
+                    )
+                    notes.append((written_at, outfit.id, comment, pieces))
+            if len(outfits) < NOTE_ROWS:
+                break
+            offset += NOTE_ROWS
+        return notes
 
     def _format_wearer_preferences(
         self, preferences: UserPreference | None, notes: list[dict]

@@ -1,22 +1,131 @@
+from dataclasses import dataclass
+from datetime import date
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
 from sqlalchemy import select
 
-from app.api.outfits import UndoWearRequest, UndoWearResponse, undo_outfit_wear
+from app.api.outfits import (
+    OutfitResponse,
+    UndoWearRequest,
+    UndoWearResponse,
+    finish_undo,
+    outfit_item_response,
+    outfit_to_response,
+    wear_feedback,
+)
+from app.api.pagination import PaginationParams
 from app.database import DbSession
-from app.models.item import ItemHistory
+from app.models.considering import ItemPurchase
+from app.models.outfit import OutfitStatus
 from app.models.outfit_record import OutfitWear
 from app.models.user import User
-from app.services.undo_wear_service import undo_conflict
-from app.services.wear_service import WearService
+from app.services.outfit_photo_service import photo_fields
+from app.services.undo_wear_service import UndoWearService
+from app.services.wear_list_service import WearEntry, WearListService
+from app.services.wear_service import WearService, wear_http
 from app.utils.auth import get_current_user
 
 router = APIRouter(prefix="/wears", tags=["Wears"])
 
 
+class WearEntryResponse(BaseModel):
+    wear_id: UUID
+    local_date: date
+    outfit: OutfitResponse
+
+
+class WearListResponse(BaseModel):
+    wears: list[WearEntryResponse]
+    total: int
+    page: int
+    page_size: int
+    has_more: bool
+
+
+def _as_worn(entry: WearEntry, feedback, unowned: set[UUID], viewer_id: UUID) -> OutfitResponse:
+    """The outfit reply as it was on the day of one wear."""
+    reply = outfit_to_response(entry.outfit, viewer_id=viewer_id)
+    # The card shows this wear's photo, never one from another day.
+    shown = entry.outfit
+    photo = photo_fields(_Photo(entry.photo_paths, shown.card_image_choice), entry.preview_paths)
+    return reply.model_copy(
+        update={
+            **photo,
+            "items": [
+                outfit_item_response(piece.item, piece.layer_type, position)
+                for position, piece in enumerate(entry.pieces)
+            ],
+            "unowned_item_ids": [
+                piece.item.id for piece in entry.pieces if piece.item.id in unowned
+            ],
+            "occasion": entry.occasion,
+            "scheduled_for": entry.wear.local_date,
+            "status": OutfitStatus.accepted.value,
+            "replaces_outfit_id": None,
+            "cloned_from_outfit_id": None,
+            "feedback": feedback,
+        }
+    )
+
+
+@dataclass
+class _Photo:
+    selfie_paths: dict | None
+    card_image_choice: str
+
+
+@router.get("", response_model=WearListResponse)
+async def list_wears(
+    db: DbSession,
+    current_user: Annotated[User, Depends(get_current_user)],
+    pagination: Annotated[PaginationParams, Depends()],
+    date_from: date | None = None,
+    date_to: date | None = None,
+    before: date | None = None,
+) -> WearListResponse:
+    entries, total = await WearListService(db).get_page(
+        current_user.id,
+        date_from=date_from,
+        date_to=date_to,
+        before=before,
+        page=pagination.page,
+        page_size=pagination.page_size,
+    )
+    unowned = set(
+        await db.scalars(
+            select(ItemPurchase.item_id).where(
+                ItemPurchase.item_id.in_(
+                    [piece.item.id for entry in entries for piece in entry.pieces]
+                ),
+                ItemPurchase.state.in_(("considering", "passed")),
+            )
+        )
+    )
+    blocks = await wear_feedback(
+        db, [(entry.outfit, entry.wear) for entry in entries], current_user.id
+    )
+    replies = [
+        WearEntryResponse(
+            wear_id=entry.wear.id,
+            local_date=entry.wear.local_date,
+            outfit=_as_worn(entry, block, unowned, current_user.id),
+        )
+        for entry, block in zip(entries, blocks, strict=True)
+    ]
+    return WearListResponse(
+        wears=replies,
+        total=total,
+        page=pagination.page,
+        page_size=pagination.page_size,
+        has_more=pagination.has_more(total),
+    )
+
+
 @router.post("/{wear_id}/undo", response_model=UndoWearResponse)
+@wear_http()
 async def undo_wear(
     wear_id: UUID,
     db: DbSession,
@@ -30,12 +139,7 @@ async def undo_wear(
     if wear is None:
         raise HTTPException(404, detail={"error_code": "NOT_WORN", "message": "Wear not found"})
 
-    outfit_ids = set(
-        await db.scalars(
-            select(ItemHistory.outfit_id).where(ItemHistory.outfit_wear_id == wear.id).distinct()
-        )
+    outfit = await UndoWearService(db).undo_wear(
+        current_user, wear.id, request.washed_item_ids if request else None
     )
-    if len(outfit_ids) != 1 or None in outfit_ids:
-        raise undo_conflict("UNDO_INCONSISTENT", "Wear history is inconsistent")
-
-    return await undo_outfit_wear(outfit_ids.pop(), db, current_user, request)
+    return await finish_undo(db, current_user, outfit)
