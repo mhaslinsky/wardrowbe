@@ -14,6 +14,7 @@ from app.services.outfit_identity import counting_rule
 from app.services.outfit_merge_service import MergeGroup, merge_outfits
 from app.services.outfit_regroup_plan import plan_regroup
 from app.services.suggestion_service import SuggestionService
+from app.services.wear_list_service import wear_occasions
 from tests.outfit_migration_helpers import seed_user
 from tests.test_outfit_merge_service import DAY, closet, outfit, suggestion, wear
 from tests.test_outfit_merge_service import keys_required as keys_required
@@ -163,7 +164,9 @@ async def test_two_wears_of_one_day_that_would_become_one_are_listed(db_session,
 
     plan = await plan_regroup(db_session, test_user.id, counting_rule({"socks": False}))
 
-    assert plan.lost.same_day_wears == [{"outfit_id": first, "date": DAY}]
+    [shared] = plan.lost.same_day_wears
+    assert (shared["outfit_id"], shared["date"]) == (first, DAY)
+    assert shared["item_ids"] == plan.results[0].item_ids
 
 
 async def test_the_token_changes_when_what_the_plan_would_do_changes(db_session, test_user):
@@ -305,12 +308,14 @@ async def test_the_merge_loses_what_the_preview_named(db_session, test_user):
         for name, value in entry.values
         if name == "rating"
     ]
-    assert [(e["outfit_id"], e["user_id"], e["rating"]) for e in plan.lost.family_ratings] == [
+    assert [
+        (lost["outfit_id"], lost["user_id"], lost["rating"]) for lost in plan.lost.family_ratings
+    ] == [
         (entry.outfit_id, rater, rating)
         for entry in losses
         for rater, rating, _comment in entry.family_ratings
     ]
-    assert set(plan.lost.never_marks) == {e.outfit_id for e in losses if e.never_mark}
+    assert set(plan.lost.never_marks) == {entry.outfit_id for entry in losses if entry.never_mark}
     kept = (
         await db_session.execute(
             select(Outfit.rating, Outfit.notes, Outfit.never_at).where(Outfit.id == survivor)
@@ -430,3 +435,56 @@ async def test_an_item_list_leaves_other_outfits_suggestions_alone(db_session, t
     )
 
     assert plan.suggestion_moves == []
+
+
+async def test_an_edit_that_the_report_does_not_show_still_changes_the_token(db_session, test_user):
+    first, _second, _grey, _navy = await sock_pair(db_session, test_user)
+    settings = {"socks": False}
+    rule = counting_rule(settings)
+    tokens = []
+    for name, value in (("season", "winter"), ("name", "Office"), ("notes", "itchy")):
+        tokens.append((await plan_regroup(db_session, test_user.id, rule)).token(settings))
+        setattr(await db_session.get(Outfit, first), name, value)
+        await db_session.flush()
+    tokens.append((await plan_regroup(db_session, test_user.id, rule)).token(settings))
+
+    assert len(set(tokens)) == 4
+
+
+async def test_a_new_outfit_keeps_the_source_order_of_its_pieces(db_session, test_user):
+    shirt, pants, brown, black, socks = await closet(
+        db_session, test_user, "shirt", "pants", "belt", "belt", "socks"
+    )
+    original = await keyed(db_session, test_user, [pants, shirt, brown])
+    await wear(db_session, test_user, original, [shirt, black, pants, socks])
+
+    plan = await plan_regroup(db_session, test_user.id, counting_rule({"belt": True}))
+
+    # The pieces the outfit had keep its order; the others follow by ID.
+    assert plan.moves[0].item_ids == [pants.id, shirt.id, *sorted([black.id, socks.id])]
+
+
+async def test_a_wear_taken_from_two_same_day_wears_keeps_the_occasion_wears_shows(
+    db_session, test_user
+):
+    shirt, pants, brown, black = await closet(
+        db_session, test_user, "shirt", "pants", "belt", "belt"
+    )
+    original = await keyed(db_session, test_user, [shirt, pants, brown])
+    wear_id = await wear(db_session, test_user, original, [shirt, pants, black])
+    rows = list(
+        await db_session.scalars(select(ItemHistory).where(ItemHistory.outfit_wear_id == wear_id))
+    )
+    # The newest row has the lowest ID, so ordering by ID alone would take the older occasion.
+    for place, (row, identity) in enumerate(
+        zip(rows, sorted((uuid4() for _ in rows), reverse=True), strict=True)
+    ):
+        row.id = identity
+        row.occasion = "party" if place == len(rows) - 1 else "office"
+        row.created_at = datetime(2026, 3, 10, 8 + place, tzinfo=UTC)
+    await db_session.flush()
+
+    plan = await plan_regroup(db_session, test_user.id, counting_rule({"belt": True}))
+    shown = await wear_occasions(db_session, [wear_id])
+
+    assert plan.moves[0].occasion == shown[wear_id] == "party"

@@ -52,6 +52,8 @@ class LostFamilyRating(LostRating):
 class SharedDay(BaseModel):
     # None when it is a new outfit.
     outfit_id: UUID | None
+    # Tells new outfits apart.
+    item_ids: list[UUID]
     date: date_type
 
 
@@ -81,8 +83,8 @@ class RegroupReport(BaseModel):
             for index in result.moves:
                 move = plan.moves[index]
                 remaining = [one for one in move.wear_ids if one in result.moved_wear_ids]
-                if remaining:
-                    moved.append(MovedWears(from_outfit_id=move.source_id, wear_ids=remaining))
+                # A source is named also when all its wears became part of another one.
+                moved.append(MovedWears(from_outfit_id=move.source_id, wear_ids=remaining))
             results.append(
                 RegroupResult(
                     outfit_id=result.outfit_id,
