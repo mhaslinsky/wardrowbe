@@ -143,7 +143,7 @@ If the counting pieces match an outfit you already have, saving reuses that outf
 
 The **Outfits** list shows each worn, rated, or saved outfit once by default. **To rate** shows unanswered suggestions for outfits you haven't worn, rated, or saved.
 
-Open **Lookbook** to search saved outfits by name or occasion. Use **Worn**, **AI**, **Pairings**, and **Replacements** for other views. **Ready to wear** shows outfits made of owned pieces that don't need washing. Switch to **Calendar** to browse by date.
+Open **Lookbook** to search saved outfits by name or occasion. Use **Worn**, **AI**, **Pairings**, and **Replacements** for other views. **AI** shows outfits that Wardrowbe has suggested to you. **Ready to wear** shows outfits made of owned pieces that don't need washing. Switch to **Calendar** to browse by date.
 
 On a saved outfit, choose **Wear on…**, pick the **Wear date** (today or a past day), then select **Log wear**. For an outfit you have not saved yet, **Save to lookbook** saves that outfit under the name you enter, without making a copy. It is unavailable while the outfit holds a piece you do not own.
 
