@@ -10,7 +10,6 @@ from sqlalchemy.orm.attributes import set_committed_value
 
 from app.config import get_settings
 from app.models.considering import owned_outfit
-from app.models.item import ItemHistory
 from app.models.notification import Notification, NotificationSettings, NotificationStatus
 from app.models.outfit import Outfit
 from app.models.outfit_record import OutfitSuggestion, OutfitWear
@@ -298,22 +297,10 @@ class NotificationService:
         return wear_id, outfit_id, await undo_wear_by_id(self.db, user, wear_id, washed_item_ids)
 
 
-# Until legacy worn copies stop (task 3.32), undo runs on the copy whose item rows carry the wear.
 async def undo_wear_by_id(
     db: AsyncSession, user: User, wear_id: UUID, washed_item_ids: list[UUID] | None
 ) -> Outfit:
-    owned = select(OutfitWear.id).where(OutfitWear.id == wear_id, OutfitWear.user_id == user.id)
-    if await db.scalar(owned) is None:
-        raise undo_conflict("NOT_WORN", "Outfit is not worn")
-    legacy_ids = set(
-        await db.scalars(select(ItemHistory.outfit_id).where(ItemHistory.outfit_wear_id == wear_id))
-    )
-    if len(legacy_ids) != 1 or None in legacy_ids:
-        raise undo_conflict("UNDO_INCONSISTENT", "Wear history is inconsistent")
-    outfit = await UndoWearService(db).undo(user, legacy_ids.pop(), washed_item_ids)
-    if await db.scalar(owned) is not None:
-        raise undo_conflict("UNDO_INCONSISTENT", "Wear history is inconsistent")
-    return outfit
+    return await UndoWearService(db).undo_wear(user, wear_id, washed_item_ids)
 
 
 class NotificationDispatcher:

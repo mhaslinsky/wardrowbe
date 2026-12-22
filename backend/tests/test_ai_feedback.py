@@ -202,7 +202,7 @@ async def test_comment_on_worn_suggestion_is_visible_on_ai_call(
     response = await client.post(
         f"/api/v1/outfits/{outfit.id}/feedback",
         headers=auth_headers,
-        json={"comment": "Good in the rain"},
+        json={"comment": "Good in the rain", "wear_id": str(wear.id)},
     )
 
     assert response.status_code == 200, response.text
