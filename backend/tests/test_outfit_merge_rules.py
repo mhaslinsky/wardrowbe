@@ -72,3 +72,48 @@ def test_a_preview_grouped_by_angle_is_usable_only_with_every_file(tmp_path, wri
         write_file(tmp_path, path)
     paths = {"front": {"image_path": "front.jpg"}, "side": {"image_path": "side.jpg"}}
     assert preview_has_files(paths, tmp_path) is expected
+
+
+def row(notes, day):
+    return Row(notes, datetime(2026, 2, day, 17, tzinfo=UTC))
+
+
+def joined(*rows):
+    return joined_lines(list(rows), ZONE)
+
+
+def test_undated_text_of_one_outfit_is_one_block_kept_as_written():
+    assert joined(row("Great for work\n\nWear with boots", 1), row("Too warm", 2)) == (
+        "2026-02-01: Great for work\n\nWear with boots\n2026-02-02: Too warm"
+    )
+
+
+def test_blocks_are_the_same_only_when_their_whole_text_is():
+    assert joined(
+        row("Great for work\nWear with boots", 1), row("Too warm\nWear with boots", 2)
+    ) == ("2026-02-01: Great for work\nWear with boots\n2026-02-02: Too warm\nWear with boots")
+
+
+def test_the_dated_copy_of_a_block_wins_over_the_undated_one():
+    assert (
+        joined(
+            row("Too warm\nin the sun", 1),
+            row("2026-01-20: Too warm\nin the sun", 2),
+            row("Boxy", 3),
+        )
+        == "2026-01-20: Too warm\nin the sun\n2026-02-03: Boxy"
+    )
+
+
+def test_blocks_are_ordered_by_their_own_date_else_their_outfits():
+    assert joined(row("Boxy", 2), row("2026-03-01: Later\n2026-01-01: Early", 3)) == (
+        "2026-01-01: Early\n2026-02-02: Boxy\n2026-03-01: Later"
+    )
+
+
+def test_joining_twice_gives_the_same_text_as_joining_once():
+    first, second = row("Great for work\n\nWear with boots", 1), row("Too warm\nWear with boots", 2)
+    once = joined(first, second)
+
+    assert joined(row(once, 3)) == once
+    assert joined(row(once, 3), first, second) == once

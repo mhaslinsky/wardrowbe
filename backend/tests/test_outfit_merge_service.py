@@ -6,11 +6,17 @@ from uuid import uuid4
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import select, text
+from sqlalchemy import JSON, select, text
 
 from app.models.item import ClothingItem, ItemHistory, ItemStatus
 from app.models.outfit import FamilyOutfitRating, Outfit, OutfitItem, OutfitSource
-from app.models.outfit_record import OutfitIdMap, OutfitPhoto, OutfitSuggestion, OutfitWear
+from app.models.outfit_record import (
+    InspirationImport,
+    OutfitIdMap,
+    OutfitPhoto,
+    OutfitSuggestion,
+    OutfitWear,
+)
 from app.models.preview import OutfitPreview
 from app.models.user import User
 from app.services import outfit_merge_service
@@ -176,7 +182,7 @@ async def test_an_existing_map_row_is_updated_and_keeps_its_payload(db_session, 
             new_outfit_id=merged,
             user_id=user.id,
             reason="single",
-            merged_payload={"image_path": "kept.jpg"},
+            merged_payload={"source_payload": AUTHORED},
         )
     )
     await db_session.flush()
@@ -185,7 +191,7 @@ async def test_an_existing_map_row_is_updated_and_keeps_its_payload(db_session, 
 
     [row] = await rows(db_session, OutfitIdMap, user)
     assert (row.new_outfit_id, row.reason) == (survivor, "item_deleted")
-    assert row.merged_payload == {"image_path": "kept.jpg"}
+    assert row.merged_payload == {"source_payload": AUTHORED}
 
 
 @pytest.mark.parametrize("held", [False, True], ids=["only-the-loser", "survivor-holds-it"])
@@ -346,6 +352,8 @@ async def test_two_losers_with_ratings_from_one_family_member_keep_the_newest(db
     assert (kept.outfit_id, kept.rating) == (survivor, 3)
     [lost] = [entry for entry in report.outfits if entry.family_ratings]
     assert (lost.outfit_id, lost.family_ratings) == (losers[0], [(relative_id, 5, None)])
+    [gone] = report.removed["family_outfit_ratings"].values()
+    assert (gone["row"]["user_id"], gone["row"]["rating"]) == (str(relative_id), 5)
 
 
 @pytest.mark.parametrize("evidence", ["wear", "four", "none"])
@@ -701,3 +709,40 @@ async def test_a_payload_a_moved_suggestion_holds_is_not_kept_twice(db_session, 
 
     [row] = await rows(db_session, OutfitIdMap, user)
     assert row.merged_payload is None
+
+
+async def test_a_repeat_import_holds_the_merged_rows_inspiration(db_session, tmp_path):
+    user = await seed_user(db_session)
+    items = await closet(db_session, user)
+    survivor = await outfit(db_session, user, items)
+    merged = await outfit(db_session, user, items, 1)
+    inspiration = {"title": "Look"}
+    await db_session.execute(
+        Outfit.__table__.update()
+        .where(Outfit.id == merged)
+        .values(ai_raw_response={"inspiration": inspiration})
+    )
+    # A second import of the same look has its own ID and points at the merged outfit.
+    db_session.add(InspirationImport(user_id=user.id, outfit_id=merged, payload=inspiration))
+    await db_session.flush()
+
+    await merge(db_session, user, survivor, merged, root=tmp_path)
+
+    [row] = await rows(db_session, OutfitIdMap, user)
+    assert row.merged_payload is None
+
+
+async def test_a_stored_json_null_palette_becomes_sql_null_when_the_row_is_written(
+    db_session, tmp_path
+):
+    user = await seed_user(db_session)
+    items = await closet(db_session, user)
+    survivor = await outfit(db_session, user, items)
+    merged = await outfit(db_session, user, items, 1, name="Taken")
+    await db_session.execute(
+        Outfit.__table__.update().where(Outfit.id == survivor).values(palette=JSON.NULL)
+    )
+
+    await merge(db_session, user, survivor, merged, root=tmp_path)
+
+    assert await db_session.scalar(select(Outfit.palette.is_(None)).where(Outfit.id == survivor))

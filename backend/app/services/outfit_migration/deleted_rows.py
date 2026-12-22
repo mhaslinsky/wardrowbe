@@ -3,7 +3,7 @@
 import json
 from uuid import UUID
 
-from sqlalchemy import func, literal_column, select
+from sqlalchemy import func, literal_column, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import Base
@@ -32,18 +32,25 @@ async def read(session: AsyncSession, user_id: UUID | None = None) -> Rows:
     return rows
 
 
-def _belongs_to(table, user_id: UUID):
-    """The condition for a user's rows, followed through foreign keys; None if there is none."""
+def _belongs_to(table, user_id: UUID, seen: frozenset[str] = frozenset()):
+    """A row is the user's when any path leads to them, whoever wrote it; None if none can."""
     if table.name == "users":
         return table.c.id == user_id
-    if "user_id" in table.c:
-        return table.c.user_id == user_id
-    # A column that cannot be empty finds every row, so it is tried first.
-    for key in sorted(table.foreign_keys, key=lambda key: (key.parent.nullable, key.parent.name)):
+    paths = [table.c.user_id == user_id] if "user_id" in table.c else []
+    for key in table.foreign_keys:
         parent = key.column.table
-        if parent is not table and (owned := _belongs_to(parent, user_id)) is not None:
-            return key.parent.in_(select(key.column).where(owned))
-    return None
+        if parent is table:
+            if "user_id" in table.c:
+                own = table.alias()
+                theirs = select(own.c[key.column.name]).where(own.c.user_id == user_id)
+                paths.append(key.parent.in_(theirs))
+        elif parent.name == "users":
+            paths.append(key.parent == user_id)
+        elif parent.name not in seen:
+            owned = _belongs_to(parent, user_id, seen | {table.name})
+            if owned is not None:
+                paths.append(key.parent.in_(select(key.column).where(owned)))
+    return or_(*paths) if paths else None
 
 
 def removed(before: Rows, after: Rows, survivors: dict[str, str]) -> Rows:
