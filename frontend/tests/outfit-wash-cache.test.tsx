@@ -50,7 +50,7 @@ describe('wash outfit caches', () => {
       await act(() => result.current[operation].mutateAsync({ id: 'item' }))
     }
     expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.outfits.all })
-    expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.calendarOutfits.all })
+    expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.outfitWearHistory })
   })
   it('keeps ready-to-wear in list requests', async () => {
     vi.mocked(api.get).mockResolvedValue({ outfits: [], total: 0, page: 1, has_more: false })

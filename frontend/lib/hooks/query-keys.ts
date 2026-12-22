@@ -9,7 +9,6 @@ import type { PairingFilters } from '@/lib/hooks/use-pairings';
 const ITEMS = ['items'] as const;
 const OUTFITS = ['outfits'] as const;
 const DAY_SUGGESTIONS = ['day-suggestions'] as const;
-const CALENDAR_OUTFITS = ['calendarOutfits'] as const;
 const PENDING_OUTFITS = ['pendingOutfits'] as const;
 const FAMILY_OUTFITS = ['familyOutfits'] as const;
 const ANALYTICS = ['analytics'] as const;
@@ -86,11 +85,6 @@ export const queryKeys = {
   outfit: (outfitId: string) => ['outfit', outfitId] as const,
   // Nested under the outfit key so every outfit invalidation refreshes the record too.
   outfitRecord: (outfitId: string) => ['outfit', outfitId, 'record'] as const,
-  calendarOutfits: {
-    all: CALENDAR_OUTFITS,
-    month: (year: number, month: number, filters: OutfitFilters) =>
-      [...CALENDAR_OUTFITS, year, month, filters] as const,
-  },
   pendingOutfits: {
     all: PENDING_OUTFITS,
     list: (limit: number) => [...PENDING_OUTFITS, limit] as const,

@@ -11,7 +11,7 @@ import { useSetTokenIfAvailable, applySessionToken } from '@/lib/hooks/use-sessi
 import type { FamilyRating, Outfit as BaseOutfit, OutfitStatus } from '@/lib/types';
 import { DEFAULT_PAGE_SIZE } from '@/lib/pagination';
 import { queryKeys } from '@/lib/hooks/query-keys';
-import { invalidateEveryItemWearCache, invalidateOutfitCaches } from '@/lib/hooks/cache-invalidation';
+import { invalidateEveryItemWearCache, invalidateOutfitCaches, invalidateOutfitViews } from '@/lib/hooks/cache-invalidation';
 
 export type {
   FeedbackSummary,
@@ -357,10 +357,8 @@ export function useSubmitFamilyRating() {
     mutationFn: ({ outfitId, rating, comment }: { outfitId: string; rating: number; comment?: string }) =>
       api.post<FamilyRating>(`/outfits/${outfitId}/family-rating`, { rating, comment }),
     onSuccess: (_, { outfitId }) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.outfits.all });
-      queryClient.invalidateQueries({ queryKey: queryKeys.outfit(outfitId) });
+      invalidateOutfitViews(queryClient);
       queryClient.invalidateQueries({ queryKey: queryKeys.familyRatings(outfitId) });
-      queryClient.invalidateQueries({ queryKey: queryKeys.calendarOutfits.all });
       queryClient.invalidateQueries({ queryKey: queryKeys.familyOutfits.all });
     },
   });
@@ -383,8 +381,7 @@ export function useDeleteFamilyRating() {
   return useMutation({
     mutationFn: (outfitId: string) => api.delete<void>(`/outfits/${outfitId}/family-rating`),
     onSuccess: (_, outfitId) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.outfits.all });
-      queryClient.invalidateQueries({ queryKey: queryKeys.outfit(outfitId) });
+      invalidateOutfitViews(queryClient);
       queryClient.invalidateQueries({ queryKey: queryKeys.familyRatings(outfitId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.familyOutfits.all });
     },

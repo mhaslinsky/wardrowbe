@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/api';
 import type { Outfit } from '@/lib/hooks/use-outfits';
 import { useSetTokenIfAvailable } from '@/lib/hooks/use-session-token';
-import { invalidateEveryItemWearCache, invalidateOutfitCaches } from '@/lib/hooks/cache-invalidation';
+import { invalidateEveryItemWearCache, invalidateOutfitCaches, invalidateOutfitViews } from '@/lib/hooks/cache-invalidation';
 import { queryKeys } from '@/lib/hooks/query-keys';
 
 interface DaySuggestion {
@@ -76,7 +76,7 @@ export function useDismissDaySuggestion() {
       return comment ? api.post<DaySuggestion>(path, { comment }) : api.post<DaySuggestion>(path);
     },
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.daySuggestions.all });
+      invalidateOutfitViews(queryClient);
       queryClient.invalidateQueries({ queryKey: queryKeys.learning.all });
     },
   });

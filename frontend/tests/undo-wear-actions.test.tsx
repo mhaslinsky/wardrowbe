@@ -33,7 +33,7 @@ it('undoes without wash and invalidates every wear cache', async () => {
   await waitFor(() => expect(notice).toHaveBeenLastCalledWith('undone'))
   expect(api.post).toHaveBeenCalledWith('/wears/wear-1/undo', {})
   const keys = invalidate.mock.calls.map(([filters]) => filters?.queryKey)
-  for (const key of ['outfits', 'calendarOutfits', 'pendingOutfits', 'analytics', 'learning', 'items', 'item', 'wear-stats', 'wear-history', 'wash-history']) expect(keys).toContainEqual([key])
+  for (const key of ['outfits', 'pendingOutfits', 'analytics', 'learning', 'items', 'item', 'wear-stats', 'wear-history', 'wash-history']) expect(keys).toContainEqual([key])
   expect(keys).toContainEqual(['outfit', 'logged'])
 })
 it.each([false, true])('checks every washed item and resends selected ids, empty=%s', async (empty) => {
@@ -65,7 +65,7 @@ it('leaves the day open with an error when replacement fails', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'replace' })); fireEvent.click(await screen.findByRole('button', { name: 'Saved' }))
   await waitFor(() => expect(notice).toHaveBeenLastCalledWith('replaceFailed'))
   expect(api.post).toHaveBeenCalledTimes(2)
-  expect(invalidate).toHaveBeenCalledWith({ queryKey: ['calendarOutfits'] })
+  expect(invalidate).toHaveBeenCalledWith({ queryKey: ['outfit-wear-history'] })
 })
 it('reports stale learning', async () => {
   vi.mocked(api.post).mockResolvedValueOnce({ learning_stale: true })
