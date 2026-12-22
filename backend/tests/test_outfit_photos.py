@@ -32,8 +32,8 @@ def endpoint(setup):
 async def test_outfit_photo_database_defaults(db_session, test_user):
     result = await db_session.execute(
         text(
-            "INSERT INTO outfits (id, user_id, occasion, source, status) "
-            "VALUES (:id, :user_id, 'casual', 'manual', 'pending') "
+            "INSERT INTO outfits (id, user_id, occasion, source, status, identity_key) "
+            "VALUES (:id, :user_id, 'casual', 'manual', 'pending', 'defaults') "
             "RETURNING card_image_choice, selfie_paths"
         ),
         {"id": uuid4(), "user_id": test_user.id},

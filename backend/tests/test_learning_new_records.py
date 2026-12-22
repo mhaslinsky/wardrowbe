@@ -329,6 +329,7 @@ async def test_undo_and_rating_clear_rebuild_from_what_is_left(
     assert (profile["feedback_count"], profile["rating"], profile["colors"]) == (0, None, {})
 
 
+@pytest.mark.usefixtures("before_cutover")
 async def test_clearing_through_an_unkeyed_copy_drops_the_records_own_pairs(
     client, db_session, test_user, auth_headers
 ):

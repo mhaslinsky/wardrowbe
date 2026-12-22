@@ -259,5 +259,33 @@
     "saving": "저장 중...",
     "error": "저장하지 못했습니다"
   },
-  "confirmLeave": "변경 사항을 저장하지 않고 나가시겠습니까?"
+  "confirmLeave": "변경 사항을 저장하지 않고 나가시겠습니까?",
+  "counting": {
+    "review": "변경 검토",
+    "cancel": "취소",
+    "confirm": "코디 계산 방식을 바꿀까요?",
+    "apply": "적용",
+    "done": "코디를 업데이트했어요",
+    "combined": "합침",
+    "split": "분리",
+    "saved": "저장했어요",
+    "busy": "변경 없음. 잠시 후 다시 시도하세요.",
+    "changed": "변경 없음. 다시 검토하세요.",
+    "failed": "변경 없음. 저장하지 못했어요.",
+    "fixed": "항상 포함: 코디의 기본이에요",
+    "cannotRestore": "다시 바꿔도 복원되지 않아요:",
+    "lost": {
+      "ratings": "일부 평점",
+      "notes": "메모 원문",
+      "never_marks": "일부 '다시 추천 안 함' 표시",
+      "family_ratings": "일부 가족 평점",
+      "same_day_wears": "같은 날의 개별 착용 기록"
+    },
+    "unsure": "저장됐는지 확인할 수 없어요",
+    "previewFailed": "미리보기를 불러오지 못했어요",
+    "madeOf": "구성",
+    "sameDay": "하나로 합친 착용 기록",
+    "willBeNever": "'다시 추천 안 함'으로 표시돼요",
+    "markedNever": "'다시 추천 안 함'으로 표시했어요"
+  }
 }

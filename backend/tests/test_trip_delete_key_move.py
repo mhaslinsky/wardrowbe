@@ -90,6 +90,7 @@ async def adopted(db_session, test_user):
     )
 
 
+@pytest.mark.usefixtures("before_cutover")
 async def test_delete_trip_moves_key_along_three_trips(db_session, adopted):
     second = await adopted.dated_outfit(
         adopted.next_date, created_at=datetime(2030, 10, 20, tzinfo=UTC)
@@ -117,6 +118,7 @@ async def test_delete_trip_moves_key_along_three_trips(db_session, adopted):
     assert await db_session.get(Outfit, third.id) is None
 
 
+@pytest.mark.usefixtures("before_cutover")
 async def test_delete_trip_skips_its_own_repeated_pieces_row(db_session, adopted):
     repeated = await adopted.dated_outfit(
         adopted.next_date, created_at=datetime(2030, 10, 20, tzinfo=UTC)
@@ -144,6 +146,7 @@ async def test_delete_trip_skips_its_own_repeated_pieces_row(db_session, adopted
     assert remaining.outfit_id == heir.id
 
 
+@pytest.mark.usefixtures("before_cutover")
 @pytest.mark.parametrize("lineage", ["cloned_from_outfit_id", "replaces_outfit_id"])
 async def test_delete_trip_skips_edited_candidate(db_session, adopted, lineage):
     other = await adopted.dated_outfit(adopted.first_date - timedelta(days=1))
@@ -165,6 +168,7 @@ async def test_delete_trip_skips_edited_candidate(db_session, adopted, lineage):
     assert remaining.outfit_id == heir.id
 
 
+@pytest.mark.usefixtures("before_cutover")
 @pytest.mark.parametrize("status", ["not_today", "expired"])
 async def test_delete_trip_repoints_closed_suggestion(db_session, adopted, status):
     heir = await adopted.dated_outfit(adopted.next_date, reasoning="Other day's forecast")
@@ -180,6 +184,7 @@ async def test_delete_trip_repoints_closed_suggestion(db_session, adopted, statu
     assert heir.reasoning == "Other day's forecast"
 
 
+@pytest.mark.usefixtures("before_cutover")
 async def test_delete_trip_uses_oldest_heir_across_two_remaining_dates(db_session, adopted):
     later_date = adopted.next_date + timedelta(days=1)
     created_at = datetime(2030, 10, 20, tzinfo=UTC)
@@ -229,6 +234,7 @@ async def test_delete_trip_keeps_key_when_no_heir_matches(db_session, adopted, c
     assert adopted.original.scheduled_for == adopted.first_date
 
 
+@pytest.mark.usefixtures("before_cutover")
 @pytest.mark.parametrize(
     "reason",
     ["wear", "same_date_suggestion", "rating", "self_id", "dated_reference", "legacy_reference"],

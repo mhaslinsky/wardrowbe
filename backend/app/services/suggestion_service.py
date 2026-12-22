@@ -26,7 +26,7 @@ from app.models.trip import Trip
 from app.models.user import User
 from app.schemas.preference import stored_outfit_identity_types
 from app.services.ai_call_query_service import linked_call_id
-from app.services.outfit_identity import outfit_identity_key
+from app.services.outfit_identity import counting_rule, key_keeping_unowned
 from app.services.photo_redraw_service import retained_paths
 from app.utils.timezone import get_user_today
 
@@ -129,13 +129,13 @@ class SuggestionService:
         identity_types = await self.db.scalar(
             select(UserPreference.outfit_identity_types).where(UserPreference.user_id == user_id)
         )
-        key = outfit_identity_key(
-            stored_items, stored_outfit_identity_types(identity_types), outfit_id
-        )
-        # A piece not owned yet always counts, so no outfit without it can match.
         unowned = await self.db.scalars(select(ClothingItem.id).where(*theirs, ~owned_item()))
-        extra = {str(item_id) for item_id in unowned}
-        return ",".join(sorted({*key.split(","), *extra})) if extra else key
+        return key_keeping_unowned(
+            stored_items,
+            counting_rule(stored_outfit_identity_types(identity_types)),
+            outfit_id,
+            set(unowned),
+        )
 
     async def find_keyed_outfit(self, user_id: UUID, identity_key: str) -> Outfit | None:
         return await self.db.scalar(

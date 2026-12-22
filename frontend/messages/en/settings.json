@@ -259,5 +259,33 @@
     "saving": "Saving...",
     "error": "Could not save"
   },
-  "confirmLeave": "Leave with unsaved changes?"
+  "confirmLeave": "Leave with unsaved changes?",
+  "counting": {
+    "review": "Review changes",
+    "cancel": "Cancel",
+    "confirm": "Change how outfits count?",
+    "apply": "Apply",
+    "done": "Outfits updated",
+    "combined": "Combined",
+    "split": "Split off",
+    "saved": "Saved",
+    "busy": "Nothing changed. Try again in a moment.",
+    "changed": "Nothing changed. Preview the change again.",
+    "failed": "Nothing changed. Couldn't save.",
+    "fixed": "Always counts: outfits are built on it",
+    "cannotRestore": "Switching back won't restore:",
+    "lost": {
+      "ratings": "Some ratings",
+      "notes": "How notes were written",
+      "never_marks": "Some never marks",
+      "family_ratings": "Some family ratings",
+      "same_day_wears": "Separate wears on one day"
+    },
+    "unsure": "Couldn't tell if it was saved",
+    "previewFailed": "Couldn't load the preview",
+    "madeOf": "Made of",
+    "sameDay": "Wears combined into one",
+    "willBeNever": "Will be marked Never",
+    "markedNever": "Marked Never"
+  }
 }

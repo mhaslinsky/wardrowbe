@@ -59,6 +59,7 @@ def _tables_reaching_outfits() -> list[str]:
 
 
 @pytest.mark.parametrize("name", _tables_reaching_outfits())
+@pytest.mark.usefixtures("before_cutover")
 async def test_a_removed_row_another_user_wrote_is_still_seen(db_session, name):
     user = await seed_user(db_session)
     stranger = await seed_user(db_session)

@@ -217,6 +217,7 @@ async def test_a_sock_swap_keeps_the_outfit(client, db_session, test_user, auth_
     assert {str(item_id) for item_id in worn_items} == set(worn_ids)
 
 
+@pytest.mark.usefixtures("before_cutover")
 async def test_rejecting_a_dated_outfit_marks_its_suggestion_not_today(
     client, db_session, test_user, auth_headers
 ):
@@ -240,6 +241,7 @@ async def test_rejecting_a_dated_outfit_marks_its_suggestion_not_today(
 
 
 @pytest.mark.parametrize("open_suggestion", [True, False], ids=["suggested", "unsuggested"])
+@pytest.mark.usefixtures("before_cutover")
 async def test_a_legacy_reject_note_reaches_the_ai_once(
     client, db_session, test_user, auth_headers, open_suggestion
 ):
@@ -270,6 +272,7 @@ async def test_a_legacy_reject_note_reaches_the_ai_once(
 
 
 @pytest.mark.parametrize("open_suggestion", [True, False], ids=["suggested", "unsuggested"])
+@pytest.mark.usefixtures("before_cutover")
 async def test_a_reject_without_a_note_changes_no_notes(
     client, db_session, test_user, auth_headers, open_suggestion
 ):
