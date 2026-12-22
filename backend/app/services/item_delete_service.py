@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from typing import Literal
 from uuid import UUID
 
-from sqlalchemy import delete, exists, or_, select, text, update
+from sqlalchemy import delete, exists, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.item import ItemHistory
@@ -114,6 +114,7 @@ async def _settle_outfits(db: AsyncSession, user: User, item_id: UUID) -> ItemDe
     ):
         await db.delete(preview)
     await db.flush()
+
     by_key = defaultdict(list)
     suggestions = SuggestionService(db)
     for outfit_id, piece_ids in pieces.items():
@@ -192,9 +193,6 @@ async def _delete_emptied(db: AsyncSession, user_id: UUID, outfit_ids: list[UUID
     for outfit_id in outfit_ids:
         outfit = await db.get(Outfit, outfit_id, populate_existing=True)
         await SuggestionService(db).delete_outfit(outfit)
-    # The merge may ALTER TABLE, which Postgres refuses while deferred key checks are pending.
-    await db.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
-    await db.execute(text("SET CONSTRAINTS ALL DEFERRED"))
 
 
 async def _leave_suggestions(db: AsyncSession, user_id: UUID, item_id: UUID) -> None:
