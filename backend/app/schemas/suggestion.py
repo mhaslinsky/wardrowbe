@@ -12,6 +12,7 @@ class SuggestionRead(BaseModel):
 
     id: UUID
     outfit_id: UUID
+    origin: SuggestionOrigin
     suggested_for: date
     occasion: str | None
     status: str

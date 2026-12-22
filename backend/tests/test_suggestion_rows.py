@@ -2,13 +2,14 @@
 
 from datetime import timedelta
 from unittest.mock import AsyncMock, patch
+from uuid import UUID
 
 import pytest
 import pytest_asyncio
 from sqlalchemy import event, select, text
 
 from app.models.outfit import Outfit, OutfitStatus
-from app.models.outfit_record import OutfitSuggestion
+from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.services.recommendation_service import RecommendationService
 from app.services.suggestion_service import SuggestionService
 from app.utils.timezone import get_user_today
@@ -386,3 +387,32 @@ async def test_two_requests_recording_the_same_new_pieces_share_one_outfit(
 
     (outfit,), suggestions = await rows(db_session, test_user)
     assert [suggestion.outfit_id for suggestion in suggestions] == [outfit.id] * 2
+
+
+async def test_the_suggestion_worn_by_name_wins_over_its_open_sibling(
+    client, auth_headers, db_session, test_user
+):
+    day = get_user_today(test_user) - timedelta(days=2)
+    kit = await wardrobe_of(db_session, test_user.id, "t-shirt", "jeans", "socks", "jacket")
+    base = [kit["t-shirt"], kit["jeans"]]
+    sibling = await suggest(db_session, test_user, [*base, kit["socks"]], day)
+    named = await suggest(db_session, test_user, base, day)
+    other = await suggest(db_session, test_user, [kit["jacket"], kit["jeans"]], day)
+    assert sibling.outfit_id == named.outfit_id != other.outfit_id
+    sibling.status, named.status = "skipped", "expired"
+    await db_session.commit()
+    logged = await client.post(f"/api/v1/suggestions/{other.id}/wear", headers=auth_headers)
+    assert logged.status_code == 200, logged.text
+    undone = await client.post(
+        f"/api/v1/wears/{logged.json()['wear_id']}/undo", json={}, headers=auth_headers
+    )
+    assert undone.status_code == 200, undone.text
+
+    worn = await client.post(f"/api/v1/suggestions/{named.id}/wear", headers=auth_headers)
+
+    assert worn.status_code == 200, worn.text
+    wear = await db_session.get(OutfitWear, UUID(worn.json()["wear_id"]))
+    assert wear.suggestion_id == named.id
+    for suggestion in (named, sibling):
+        await db_session.refresh(suggestion)
+    assert (named.status, sibling.status == "worn") == ("worn", False)

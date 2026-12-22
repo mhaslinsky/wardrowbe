@@ -3,6 +3,7 @@ import { useSession } from 'next-auth/react';
 import { api, ApiError, API_BASE_PATH, getAccessToken } from '@/lib/api';
 import { useSetTokenIfAvailable } from '@/lib/hooks/use-session-token';
 import { queryKeys } from '@/lib/hooks/query-keys';
+import { invalidateOutfitViews } from '@/lib/hooks/cache-invalidation';
 
 export interface InspirationLook {
   id: string;
@@ -46,7 +47,7 @@ export function useInspiration() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey });
-      queryClient.invalidateQueries({ queryKey: queryKeys.outfits.all });
+      invalidateOutfitViews(queryClient);
     },
   });
   const remove = useMutation({
@@ -54,7 +55,7 @@ export function useInspiration() {
     mutationFn: (id: string) => api.delete(`/inspiration/${id}`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey });
-      queryClient.invalidateQueries({ queryKey: queryKeys.outfits.all });
+      invalidateOutfitViews(queryClient);
     },
   });
   return { looks, create, remove };

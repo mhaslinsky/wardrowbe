@@ -33,12 +33,6 @@ describe('queryKeys equal the literal keys they replaced', () => {
       ['outfits', 'infinite', outfitFilters, 20],
     ],
     ['outfit', queryKeys.outfit('o1'), ['outfit', 'o1']],
-    ['calendarOutfits.all', queryKeys.calendarOutfits.all, ['calendarOutfits']],
-    [
-      'calendarOutfits.month',
-      queryKeys.calendarOutfits.month(2026, 10, outfitFilters),
-      ['calendarOutfits', 2026, 10, outfitFilters],
-    ],
     ['pendingOutfits.all', queryKeys.pendingOutfits.all, ['pendingOutfits']],
     ['pendingOutfits.list', queryKeys.pendingOutfits.list(3), ['pendingOutfits', 3]],
     ['familyOutfits.all', queryKeys.familyOutfits.all, ['familyOutfits']],

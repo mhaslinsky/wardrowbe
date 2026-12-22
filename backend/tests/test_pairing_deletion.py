@@ -8,7 +8,7 @@ from sqlalchemy import select
 from app.database import Base
 from app.models.item import ClothingItem, ItemHistory, ItemStatus
 from app.models.outfit import Outfit
-from app.models.outfit_record import OutfitIdMap, OutfitSuggestion
+from app.models.outfit_record import OutfitSuggestion
 from app.models.trip import Trip
 from app.services.outfit_references import (
     OUTFIT_EXEMPT,
@@ -41,7 +41,10 @@ async def test_never_on_a_pairing_still_blocks_it_after_deletion(
     await client.post(f"/api/v1/suggestions/{suggestion.id}/never", headers=auth_headers, json={})
 
     await client.delete(f"/api/v1/pairings/{pairing['id']}", headers=auth_headers)
-    await create_pairing(client, auth_headers, pieces)
+    again = await client.post(
+        f"/api/v1/pairings/item/{pieces[0]}", json={"items": pieces[1:]}, headers=auth_headers
+    )
+    assert again.status_code == 409, again.text
 
     rows = await suggestions_for(db_session, test_user.id)
     assert [row.status for row in rows] == ["not_today"]
@@ -106,13 +109,11 @@ class Scene:
         pieces = [self.closet[name] for name in names]
         if external:
             return (await create_pairing(self.client, self.headers, pieces))["id"]
-        before = set(await self.ids(Outfit))
-        await create_generated(self.client, self.headers, pieces)
-        rows = await self.db.scalars(
-            select(Outfit.id).where(Outfit.user_id == self.user_id, Outfit.source == "pairing")
-        )
-        (made,) = [str(row) for row in rows if str(row) not in before]
-        return made
+        return await create_generated(self.client, self.headers, pieces)
+
+    async def outfit_of(self, pairing):
+        suggestion = await self.db.get(OutfitSuggestion, UUID(pairing))
+        return str(suggestion.outfit_id)
 
     async def look(self, names):
         return await save_look(self.client, self.headers, [self.closet[name] for name in names])
@@ -142,7 +143,7 @@ async def use_untouched(scene, pairing):
 
 
 async def use_never_mark_only(scene, pairing):
-    row = await scene.db.get(Outfit, UUID(pairing))
+    row = await scene.db.get(Outfit, UUID(await scene.outfit_of(pairing)))
     row.never_at = datetime.now(UTC)
     await scene.db.commit()
 
@@ -174,11 +175,15 @@ async def use_not_today(scene, pairing):
 
 
 async def use_saved(scene, pairing):
-    await scene.call("POST", f"/outfits/{pairing}/clone-to-lookbook", json={"name": "Keeper"})
+    await scene.call(
+        "POST",
+        f"/outfits/{await scene.outfit_of(pairing)}/clone-to-lookbook",
+        json={"name": "Keeper"},
+    )
 
 
 async def use_rated(scene, pairing):
-    await scene.call("PUT", f"/outfits/{pairing}/rating", json={"rating": 4})
+    await scene.call("PUT", f"/outfits/{await scene.outfit_of(pairing)}/rating", json={"rating": 4})
 
 
 async def use_worn(scene, pairing):
@@ -191,12 +196,15 @@ async def use_swapped(scene, pairing):
 
 
 async def use_comment(scene, pairing):
-    await scene.call("POST", f"/outfits/{pairing}/feedback", json={"comment": "Nice"})
+    await scene.call(
+        "POST", f"/outfits/{await scene.outfit_of(pairing)}/feedback", json={"comment": "Nice"}
+    )
 
 
 async def use_edited(scene, pairing):
     pieces = [scene.closet[name] for name in ["shirt", "pants", "boots"]]
-    await scene.call("PATCH", f"/outfits/{pairing}", json={"items": pieces})
+    outfit = await scene.outfit_of(pairing)
+    await scene.call("PATCH", f"/outfits/{outfit}", json={"items": pieces})
 
 
 async def use_trip_day(scene, pairing):
@@ -289,7 +297,8 @@ async def test_never_still_blocks_after_deletion_and_regeneration(scene, matched
     await delete_pairing(scene, pairing)
     suggestions = await scene.ids(OutfitSuggestion)
 
-    await scene.pairing(PIECES)
+    pieces = [scene.closet[name] for name in PIECES]
+    await create_generated(scene.client, scene.headers, pieces, expected=0)
 
     assert await scene.ids(OutfitSuggestion) == suggestions
 
@@ -327,22 +336,13 @@ async def test_an_external_pairing_is_removed_the_same_way(scene, matched):
 @pytest.mark.parametrize("matched", [False, True], ids=["own", "matched"])
 @pytest.mark.parametrize("gone", ["shirt", "socks"])
 async def test_a_pairing_with_a_hard_deleted_item_is_removed(scene, gone, matched):
-    look = await scene.look(PIECES) if matched else None
+    if matched:
+        await scene.look(PIECES)
     pairing = await scene.pairing([*PIECES, "socks"], external=True)
     await scene.call("DELETE", f"/items/{scene.closet[gone]}")
     outfits, suggestions = await scene.ids(Outfit), await scene.ids(OutfitSuggestion)
 
-    if matched:
-        # The delete merged the pairing into the look with the same main pieces.
-        look_id = str(look["id"] if isinstance(look, dict) else look)
-        redirect = await scene.db.get(OutfitIdMap, UUID(pairing), populate_existing=True)
-        assert str(redirect.new_outfit_id) == look_id
-        assert pairing not in await scene.listed()
-        refused = await scene.client.delete(f"/api/v1/pairings/{pairing}", headers=scene.headers)
-        assert refused.status_code == 404
-        assert await scene.ids(Outfit) == outfits
-        assert await scene.ids(OutfitSuggestion) == suggestions
-        return
+    assert pairing in await scene.listed()
 
     await delete_pairing(scene, pairing)
 
@@ -360,18 +360,28 @@ async def test_sibling_pairings_each_remove_their_own(scene, order, socks):
     ]
     first, second = (made[index] for index in order)
 
-    # The keyed row stays while its sibling's suggestion still hangs on it.
-    await delete_and_check(scene, first, first == made[0], False)
-    await delete_and_check(scene, second, False, False)
+    # Only the first of them made an outfit; it goes with the last suggestion on it.
+    outfit = await scene.outfit_of(made[0])
+    await scene.call("DELETE", f"/pairings/{first}")
+    assert await scene.listed() == {second}
+    assert outfit in await scene.ids(Outfit)
+    await delete_pairing(scene, second)
+
+    # One whose pieces differ from the outfit's reads as an edit, so the outfit is kept.
+    assert (outfit in await scene.ids(Outfit)) is (socks and second == made[1])
+    assert await scene.ids(OutfitSuggestion) == set()
 
 
 @pytest.mark.asyncio
 async def test_a_sibling_that_matched_a_never_outfit_takes_nothing_with_it(scene):
     first = await scene.pairing(PIECES)
     await use_never(scene, first)
-    second = await scene.pairing(PIECES)
+    pieces = [scene.closet[name] for name in PIECES]
+    suggestions = await scene.ids(OutfitSuggestion)
 
-    await delete_and_check(scene, second, False, True)
+    await create_generated(scene.client, scene.headers, pieces, expected=0)
+
+    assert await scene.ids(OutfitSuggestion) == suggestions
 
 
 @pytest.mark.asyncio
@@ -381,7 +391,9 @@ async def test_a_pairing_with_a_removed_piece_is_kept(scene, matched):
         await scene.look(PIECES)
     pairing = await scene.pairing([*PIECES, "socks"], external=True)
     await scene.call(
-        "PATCH", f"/outfits/{pairing}", json={"items": [scene.closet[name] for name in PIECES]}
+        "PATCH",
+        f"/outfits/{await scene.outfit_of(pairing)}",
+        json={"items": [scene.closet[name] for name in PIECES]},
     )
 
     await delete_and_check(scene, pairing, True, False)

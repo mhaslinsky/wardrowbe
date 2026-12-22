@@ -12,6 +12,8 @@
     "confirmTitleAll": "{count, plural, one {Eliminare # outfit?} other {Eliminare tutti gli outfit (#)?}}"
   },
   "calendar": {
+    "suggestedError": "Impossibile caricare i suggerimenti",
+    "wornError": "Impossibile caricare gli outfit indossati",
     "legendOnDemand": "Su richiesta",
     "legendScheduled": "Programmato",
     "monthlyCount": "{count, plural, one {# outfit} other {# outfit}} questo mese",
@@ -189,7 +191,6 @@
     },
     "wearToday": "Indossa oggi",
     "worn": {
-      "backToOutfit": "Torna all'outfit",
       "description": "Gli outfit indossati non possono essere modificati perché fanno parte della tua cronologia.",
       "saveAsNew": "Salva come nuovo",
       "title": "Questo outfit è stato indossato"
@@ -204,6 +205,8 @@
   "viewList": "Elenco",
   "viewToggle": "Cambia vista",
   "day": {
+    "choiceWithPieces": "{name}: {pieces}",
+    "choiceNumbered": "{label} ({number})",
     "tomorrow": "Domani",
     "worn": "Indossato",
     "title": "La tua giornata",
@@ -270,6 +273,7 @@
     "failed": "Aggiornamento foto non riuscito"
   },
   "record": {
+    "addNoteFor": "Aggiungi una nota per il {date}",
     "rideAlong": "Accessorio di contorno",
     "photos": "Foto",
     "wearPhoto": "Foto del {date}",

@@ -23,7 +23,7 @@ from app.services.outfit_migration.fields import (
     newest_rating_first,
 )
 from app.services.outfit_migration.notes import joined_lines
-from app.services.outfit_rating_service import CLEARS_NEVER_FROM
+from app.services.outfit_rating_service import never_after_combining
 from app.services.wear_list_service import wear_occasions
 from app.utils.timezone import resolve_timezone
 
@@ -329,9 +329,10 @@ def _result(outfits, pieces, moves, key, members, incoming, wears) -> Result:
     )
     # An outfit that combines nothing keeps its mark, however it was worn or rated.
     if result.combines:
-        cleared = bool(wears) or (rating or 0) >= CLEARS_NEVER_FROM
         marks = [row.never_at for row in rows if row.never_at]
-        result.never_at = None if cleared or not marks else max(marks)
+        last_logged = max((wear.created_at for wear in wears), default=None)
+        rated_at = outfits[rated[0][2]].rated_at if rated else None
+        result.never_at = never_after_combining(marks, last_logged, rating, rated_at)
     return result
 
 

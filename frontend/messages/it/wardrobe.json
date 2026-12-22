@@ -1,4 +1,30 @@
 {
+  "filtersButton": "Filtri",
+  "archive": {
+    "skipped": "{count, plural, one {# capo non è più in questa vista} other {# capi non sono più in questa vista}}",
+    "restoreNamed": "Ripristina {name}",
+    "stays": "{count, plural, one {# capo resta archiviato} other {# capi restano archiviati}}",
+    "refusedTitle": "Impossibile eliminare il capo",
+    "refusedWorn": "Hai indossato il capo o il suo outfit: solo archivio.",
+    "refusedRated": "È in un outfit valutato, si può solo archiviare.",
+    "staysArchived": "Ha uno storico e resta archiviato.",
+    "action": "Archivia",
+    "done": "Capo archiviato",
+    "error": "Impossibile archiviare il capo",
+    "restore": "Ripristina",
+    "restored": "Capo ripristinato",
+    "restoreError": "Impossibile ripristinare il capo",
+    "filter": "Archiviati",
+    "empty": "Nessun capo archiviato",
+    "resultTitle": "Alcuni capi non sono stati eliminati",
+    "deleted": "{count, plural, one {# capo eliminato} other {# capi eliminati}}",
+    "archiveOnly": "{count, plural, one {# capo solo archiviabile} other {# capi solo archiviabili}}",
+    "failed": "{count, plural, one {Eliminazione non riuscita per # capo} other {Eliminazione non riuscita per # capi}}",
+    "all": "Archivia tutti",
+    "doneMany": "{count, plural, one {# capo archiviato} other {# capi archiviati}}",
+    "errorMany": "{count, plural, one {# capo non archiviato} other {# capi non archiviati}}",
+    "close": "Chiudi"
+  },
   "actions": {
     "addItem": "Aggiungi capo",
     "export": "Esporta"

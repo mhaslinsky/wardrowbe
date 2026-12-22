@@ -103,3 +103,20 @@ it.each([[null, 'Rate'], [4, 'Change rating']] as const)('opens stars from a wor
 })
 
 vi.mock('@/components/outfit-preview', () => ({ OutfitPreview: ({ children }: { children: React.ReactNode }) => children }))
+
+it('sends a note from a worn outfit page to the outfit, starting empty and naming no wear', async () => {
+  outfit.feedback = { worn_at: '2026-10-05', comment: 'what that wear said', rating: null } as Outfit['feedback']
+  renderOutfit()
+  fireEvent.click(screen.getByRole('button', { name: 'Add note' }))
+  const field = within(screen.getByRole('dialog')).getByRole('textbox')
+  expect(field).toHaveValue('')
+  fireEvent.change(field, { target: { value: 'Runs warm' } })
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Submit' }))
+  await waitFor(() => expect(submitFeedback).toHaveBeenCalledWith({ outfitId: 'o1', feedback: { comment: 'Runs warm' } }))
+})
+
+it('still offers Edit on a worn outfit', () => {
+  outfit.feedback = { worn_at: '2026-10-05' } as Outfit['feedback']
+  renderOutfit()
+  expect(screen.getByRole('link', { name: 'Edit' })).toHaveAttribute('href', '/dashboard/outfits/new?edit=o1')
+})

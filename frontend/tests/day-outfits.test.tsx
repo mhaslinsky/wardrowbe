@@ -8,7 +8,7 @@ import type { Item, Outfit } from '@/lib/types'
 const state = vi.hoisted(() => ({
   savedFilters: vi.fn(),
   log: vi.fn().mockResolvedValue({}), name: vi.fn().mockResolvedValue('Blue outfit'),
-  extraOutfits: [] as Outfit[], loading: false, more: false, profileReady: true, date: '', worn: false, fail: false, outfit: {} as Outfit, items: [] as Item[], post: vi.fn().mockResolvedValue([]),
+  extraOutfits: [] as Outfit[], offered: [] as unknown[], loading: false, more: false, profileReady: true, date: '', worn: false, fail: false, outfit: {} as Outfit, items: [] as Item[], post: vi.fn().mockResolvedValue([]),
 }))
 vi.mock('@/lib/api', async (original) => {
   const actual = await original<typeof import('@/lib/api')>()
@@ -23,10 +23,19 @@ vi.mock('@/lib/hooks/use-day-outfits', async (original) => ({
   ...(await original<typeof import('@/lib/hooks/use-day-outfits')>()),
   useLogDayWear: () => ({ mutateAsync: state.log, isPending: false }),
   loggedOutfitName: () => state.name(),
-  useDayOutfits: (date: string) => { state.date = date; return { isError: state.fail, data: { pages: [{ total: 1, outfits: state.worn ? [{ ...state.outfit, feedback: { worn_at: date } }, ...state.extraOutfits] : [] }] } } },
   useDaySuggestions: (date: string) => ({
     data: !state.worn && date >= '2026-10-24' ? [{ suggestionId: 's1', outfit: state.outfit }] : [],
   }),
+}))
+vi.mock('@/lib/hooks/use-wears', async (original) => ({
+  ...await original<typeof import('@/lib/hooks/use-wears')>(),
+  useWearsBetween: (date: string) => {
+    state.date = date
+    const worn = state.worn ? [state.outfit, ...state.extraOutfits] : []
+    return { isError: state.fail, data: worn.map((outfit) => ({ wear_id: `wear-${outfit.id}`, local_date: date, outfit })) }
+  },
+  useWearsBefore: () => ({ data: { pages: [{ total: 0, wears: [] }] } }),
+  useSuggestionCards: () => ({ data: state.offered }),
 }))
 vi.mock('@/lib/hooks/use-outfits', () => ({
   useInfiniteOutfits: (filters: unknown) => { state.savedFilters(filters); return { data: { pages: [{ total: 1, outfits: [state.outfit] }] } } },
@@ -39,6 +48,7 @@ const wrapper = ({ children }: { children: React.ReactNode }) => <QueryClientPro
 beforeEach(() => {
   vi.clearAllMocks()
   state.extraOutfits = []
+  state.offered = []
   state.log.mockResolvedValue({})
   translationMock.includeNamespace = false; state.loading = false; state.more = false; state.profileReady = true; state.worn = false; state.fail = false
   state.outfit = { id: 'o1', name: 'Look', status: 'pending', items: [item('shirt'), item('pants', 'pants')] } as unknown as Outfit
@@ -254,7 +264,15 @@ it('uses an icon with an accessible Today label and no button text', () => {
   expect(today.textContent).toBe('')
 })
 
-it('offers Undo and Replace together on each worn card', () => {
+it('offers Replace only when one undo frees the day', () => {
+  state.worn = true
+  state.extraOutfits = [{ ...state.outfit, id: 'second-log' } as Outfit]
+  render(<DayOutfits />, { wrapper })
+  expect(screen.getAllByRole('button', { name: 'undo' })).toHaveLength(2)
+  expect(screen.queryByRole('button', { name: 'replace' })).not.toBeInTheDocument()
+})
+
+it('offers Undo and Replace together on a single worn card', () => {
   state.worn = true
   render(<DayOutfits />, { wrapper })
   const undo = screen.getByRole('button', { name: 'undo' })

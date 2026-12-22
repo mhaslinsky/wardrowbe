@@ -311,12 +311,10 @@ class WearService:
         ] or candidates
         requested = {str(item_id) for item_id in item_ids}
         pinned = pinned_row if pinned_row in suggestions else None
+        # A suggestion the caller named for this outfit wins over its open siblings.
         chosen = (
             pinned
-            if pinned in candidates
-            or (
-                pinned is not None and pinned.status == "not_today" and pinned.outfit_id == keyed_id
-            )
+            if pinned is not None and pinned.outfit_id == keyed_id
             else next(
                 (suggestion for suggestion in candidates if proposed_ids(suggestion) == requested),
                 candidates[0] if candidates else None,

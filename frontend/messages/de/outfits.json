@@ -12,6 +12,8 @@
     "confirmTitleAll": "Alle {count, plural, one {# Outfit} other {# Outfits}} löschen?"
   },
   "calendar": {
+    "suggestedError": "Vorschläge konnten nicht geladen werden",
+    "wornError": "Getragene Outfits konnten nicht geladen werden",
     "legendOnDemand": "Auf Anfrage",
     "legendScheduled": "Geplant",
     "monthlyCount": "{count, plural, one {# Outfit} other {# Outfits}} diesen Monat",
@@ -189,7 +191,6 @@
     },
     "wearToday": "Heute tragen",
     "worn": {
-      "backToOutfit": "Zurück zum Outfit",
       "description": "Getragene Outfits können nicht bearbeitet werden, weil sie zu deinem Trageverlauf gehören.",
       "saveAsNew": "Als neues speichern",
       "title": "Dieses Outfit wurde bereits getragen"
@@ -204,6 +205,8 @@
   "viewList": "Liste",
   "viewToggle": "Ansicht wechseln",
   "day": {
+    "choiceWithPieces": "{name}: {pieces}",
+    "choiceNumbered": "{label} ({number})",
     "tomorrow": "Morgen",
     "worn": "Getragen",
     "title": "Dein Tag",
@@ -270,6 +273,7 @@
     "failed": "Foto konnte nicht aktualisiert werden"
   },
   "record": {
+    "addNoteFor": "Notiz für {date} hinzufügen",
     "rideAlong": "Zählt nicht mit",
     "photos": "Fotos",
     "wearPhoto": "Foto vom {date}",

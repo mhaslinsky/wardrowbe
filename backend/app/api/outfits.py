@@ -36,8 +36,10 @@ from app.services.external_outfit_service import ExternalOutfitService
 from app.services.item_service import ItemService
 from app.services.learning_service import LearningService
 from app.services.outfit_rating_service import OutfitRatingService
+from app.services.outfit_read_service import replacement_record
 from app.services.outfit_repoint import redirected_outfit_id
 from app.services.outfit_service import OutfitListFilters, OutfitService, family_visible
+from app.services.outfit_text import OutfitText, outfit_texts, own_text
 from app.services.recommendation_service import (
     REJECTED_MARK,
     AIRecommendationError,
@@ -202,6 +204,7 @@ class OutfitResponse(BaseModel):
     family_rating_average: float | None = None
     family_rating_count: int | None = None
     is_starter_suggestion: bool = False
+    is_replacement: bool = False
     created_at: datetime
     # Set when the reply shows one suggestion, which is what a client then answers.
     suggestion_id: UUID | None = None
@@ -437,12 +440,21 @@ async def worn_blocks(
     return {outfit.id: block for (outfit, _), block in zip(shown, blocks, strict=True)}
 
 
+async def replacement_ids(db: AsyncSession, outfits: list[Outfit], viewer_id: UUID) -> set[UUID]:
+    """The viewer's own outfits that a wear marks as a replacement."""
+    own = [outfit.id for outfit in outfits if outfit.user_id == viewer_id]
+    if not own:
+        return set()
+    return set(await db.scalars(select(Outfit.id).where(Outfit.id.in_(own), replacement_record())))
+
+
 def outfit_to_response(
     outfit: Outfit,
     wore_instead_items_map: dict[str, list[WoreInsteadItem]] | None = None,
     is_starter_suggestion: bool = False,
     *,
     viewer_id: UUID,
+    text: OutfitText,
 ) -> OutfitResponse:
     items = [
         outfit_item_response(link.item, link.layer_type, link.position)
@@ -461,12 +473,6 @@ def outfit_to_response(
             actually_worn=outfit.feedback.actually_worn,
             wore_instead_items=wore_instead,
         )
-
-    highlights = None
-    if outfit.ai_raw_response and isinstance(outfit.ai_raw_response, dict):
-        raw_highlights = outfit.ai_raw_response.get("highlights")
-        if raw_highlights and isinstance(raw_highlights, list):
-            highlights = raw_highlights
 
     family_ratings_list = None
     family_rating_average = None
@@ -503,14 +509,14 @@ def outfit_to_response(
         replaces_outfit_id=outfit.replaces_outfit_id,
         cloned_from_outfit_id=outfit.cloned_from_outfit_id,
         source=outfit.source.value,
-        reasoning=outfit.reasoning,
-        style_notes=outfit.style_notes,
+        reasoning=text.reasoning,
+        style_notes=text.style_notes,
         season=outfit.season,
         formality=outfit.formality,
         palette=outfit.palette,
         notes=outfit.notes if outfit.user_id == viewer_id else None,
-        highlights=highlights,
-        weather=outfit.weather_data,
+        highlights=text.highlights,
+        weather=text.weather,
         items=items,
         feedback=feedback_summary,
         family_ratings=family_ratings_list,
@@ -535,6 +541,17 @@ async def _unowned_ids(db: AsyncSession, outfits: list[Outfit]) -> set[UUID]:
     )
 
 
+async def outfit_previews(db: AsyncSession, outfits: list[Outfit]) -> dict:
+    """The stored previews of the outfits that show one, with one query for all of them."""
+    from app.models.preview import OutfitPreview
+
+    wanted = [outfit.id for outfit in outfits if outfit.card_image_choice == "preview"]
+    if not wanted:
+        return {}
+    rows = await db.scalars(select(OutfitPreview).where(OutfitPreview.outfit_id.in_(wanted)))
+    return {row.outfit_id: row for row in rows}
+
+
 async def outfit_response(
     db: AsyncSession,
     outfit: Outfit,
@@ -544,20 +561,33 @@ async def outfit_response(
     viewer_id: UUID,
     unowned_ids: set[UUID] | None = None,
     worn: dict[UUID, FeedbackSummary] | None = None,
+    replacements: set[UUID] | None = None,
+    texts: dict[UUID, OutfitText] | None = None,
+    previews: dict | None = None,
 ) -> OutfitResponse:
+    if replacements is None:
+        replacements = await replacement_ids(db, [outfit], viewer_id)
     if worn is None:
         worn = await worn_blocks(db, [outfit], viewer_id)
     if unowned_ids is None:
         unowned_ids = await _unowned_ids(db, [outfit])
+    # A suggestion's card shows that suggestion's text, and several can share one outfit.
+    if isinstance(outfit, SuggestedOutfit):
+        text = own_text(outfit)
+    else:
+        text = (await outfit_texts(db, [outfit]) if texts is None else texts)[outfit.id]
     response = outfit_to_response(
-        outfit, wore_instead_items_map, is_starter_suggestion, viewer_id=viewer_id
+        outfit, wore_instead_items_map, is_starter_suggestion, viewer_id=viewer_id, text=text
     )
     response.feedback = worn.get(outfit.id, response.feedback)
+    response.is_replacement = outfit.id in replacements
     if outfit.user_id == viewer_id and outfit.card_image_choice == "preview":
         from app.models.preview import OutfitPreview
         from app.services.outfit_photo_service import photo_fields
 
-        preview = await db.get(OutfitPreview, outfit.id)
+        preview = (
+            await db.get(OutfitPreview, outfit.id) if previews is None else previews.get(outfit.id)
+        )
         response.card_image_url = photo_fields(outfit, preview.paths if preview else None)[
             "card_image_url"
         ]
@@ -732,6 +762,8 @@ async def suggest_outfit_options(
 
     wore_instead_map = await fetch_wore_instead_items_map(db, outfits, user_id=current_user.id)
     unowned_ids = await _unowned_ids(db, outfits)
+    worn = await worn_blocks(db, outfits, current_user.id)
+    replacements = await replacement_ids(db, outfits, current_user.id)
     return [
         await outfit_response(
             db,
@@ -740,6 +772,8 @@ async def suggest_outfit_options(
             is_starter_suggestion=is_starter,
             unowned_ids=unowned_ids,
             viewer_id=current_user.id,
+            worn=worn,
+            replacements=replacements,
         )
         for outfit in outfits
     ]
@@ -872,6 +906,9 @@ async def list_outfits(
 
     unowned_ids = await _unowned_ids(db, outfits)
     worn = await worn_blocks(db, outfits, current_user.id)
+    replacements = await replacement_ids(db, outfits, current_user.id)
+    texts = await outfit_texts(db, outfits)
+    previews = await outfit_previews(db, outfits)
     outfit_responses = [
         await outfit_response(
             db,
@@ -880,6 +917,9 @@ async def list_outfits(
             unowned_ids=unowned_ids,
             viewer_id=current_user.id,
             worn=worn,
+            replacements=replacements,
+            texts=texts,
+            previews=previews,
         )
         for outfit in outfits
     ]

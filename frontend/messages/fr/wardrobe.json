@@ -1,4 +1,30 @@
 {
+  "filtersButton": "Filtres",
+  "archive": {
+    "skipped": "{count, plural, one {# article n'est plus dans cette vue} other {# articles ne sont plus dans cette vue}}",
+    "restoreNamed": "Restaurer {name}",
+    "stays": "{count, plural, one {# article reste archivé} other {# articles restent archivés}}",
+    "refusedTitle": "Impossible de supprimer cet article",
+    "refusedWorn": "Vous l’avez porté, ou sa tenue : archivage seulement.",
+    "refusedRated": "Dans une tenue notée, il peut seulement être archivé.",
+    "staysArchived": "Il a un historique et reste archivé.",
+    "action": "Archiver",
+    "done": "Article archivé",
+    "error": "Impossible d'archiver l'article",
+    "restore": "Restaurer",
+    "restored": "Article restauré",
+    "restoreError": "Impossible de restaurer l'article",
+    "filter": "Archivés",
+    "empty": "Aucun article archivé",
+    "resultTitle": "Certains articles n'ont pas été supprimés",
+    "deleted": "{count, plural, one {# article supprimé} other {# articles supprimés}}",
+    "archiveOnly": "{count, plural, one {# article à archiver seulement} other {# articles à archiver seulement}}",
+    "failed": "{count, plural, one {Échec de suppression : # article} other {Échec de suppression : # articles}}",
+    "all": "Tout archiver",
+    "doneMany": "{count, plural, one {# article archivé} other {# articles archivés}}",
+    "errorMany": "{count, plural, one {# article non archivé} other {# articles non archivés}}",
+    "close": "Fermer"
+  },
   "actions": {
     "addItem": "Ajouter un article",
     "export": "Exporter"

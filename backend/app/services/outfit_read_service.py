@@ -27,6 +27,8 @@ from app.schemas.outfit_record import (
 from app.services.outfit_identity import default_ride_along_types
 from app.services.outfit_photo_service import photo_fields
 from app.services.outfit_rating_service import OutfitRatingService
+from app.services.outfit_text import outfit_text
+from app.services.pairing_visibility import holds_shelf_piece
 from app.services.preview_service import urls
 from app.services.suggestion_service import SuggestionService
 from app.utils.timezone import resolve_timezone
@@ -215,6 +217,12 @@ class OutfitReadService:
                 | Outfit.suggestions.any(
                     OutfitSuggestion.source_item_id.is_not(None)
                     | (OutfitSuggestion.origin == "pairing")
+                )
+            )
+        if filters.is_pairing:
+            records = records.where(
+                Outfit.suggestions.any(
+                    (OutfitSuggestion.origin == "pairing") & ~holds_shelf_piece(user_id)
                 )
             )
         if filters.is_replacement:
@@ -422,8 +430,7 @@ class OutfitReadService:
     ) -> OutfitRecordResponse:
         pieces = identity_pieces(outfit.id, outfit.identity_key)
         latest_suggestion = suggestions[0] if suggestions else None
-        raw = latest_suggestion.ai_raw_response if latest_suggestion else outfit.ai_raw_response
-        raw_highlights = raw.get("highlights") if isinstance(raw, dict) else None
+        text = outfit_text(outfit, suggestions)
         if not card_image_url and outfit.card_image_choice != "preview":
             latest_photo = max(
                 [
@@ -450,10 +457,8 @@ class OutfitReadService:
             scheduled_for=wears[0].local_date
             if wears
             else (latest_suggestion.suggested_for if latest_suggestion else outfit.scheduled_for),
-            reasoning=latest_suggestion.reasoning if latest_suggestion else outfit.reasoning,
-            highlights=[value for value in raw_highlights if isinstance(value, str)]
-            if isinstance(raw_highlights, list)
-            else None,
+            reasoning=text.reasoning,
+            highlights=text.highlights,
             is_replacement=is_replacement,
             card_image_url=card_image_url,
             unowned_item_ids=[link.item_id for link in outfit.items if link.item_id in unowned_ids],

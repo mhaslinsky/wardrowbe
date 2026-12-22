@@ -25,6 +25,7 @@ from app.models.user import User
 from app.services.ai_service import require_internal_ai
 from app.services.inspiration_service import InspirationService
 from app.services.outfit_references import OUTFIT_REFERENCES, is_referenced, trip_day_ids
+from app.services.outfit_text import own_text
 from app.services.preference_service import PreferenceService
 from app.services.recommendation_service import RecommendationService
 from app.services.suggestion_service import OutfitHasWearsError, SuggestionService, proposed_ids
@@ -273,6 +274,8 @@ class TripService:
                 .where(
                     OutfitSuggestion.id.in_(suggestion_ids),
                     OutfitSuggestion.user_id == user_id,
+                    # A pairing lives on the Pairings page too, so the trip does not take it.
+                    OutfitSuggestion.origin != "pairing",
                 )
                 .returning(OutfitSuggestion.outfit_id)
             )
@@ -568,9 +571,9 @@ class TripService:
                         ],
                         origin="on_demand",
                         suggested_for=day,
-                        weather=outfit.weather_data,
+                        weather=own_text(outfit).weather,
                         occasion=outfit.occasion,
-                        reasoning=outfit.reasoning,
+                        reasoning=own_text(outfit).reasoning,
                         ai_raw_response=outfit.ai_raw_response,
                     )
                     day_plan = {

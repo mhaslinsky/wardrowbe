@@ -488,3 +488,27 @@ async def test_a_wear_taken_from_two_same_day_wears_keeps_the_occasion_wears_sho
     shown = await wear_occasions(db_session, [wear_id])
 
     assert plan.moves[0].occasion == shown[wear_id] == "party"
+
+
+@pytest.mark.parametrize(
+    ("marked_at", "rated_at", "kept"),
+    [
+        (datetime(2030, 1, 1, tzinfo=UTC), datetime(2026, 1, 1, tzinfo=UTC), True),
+        (datetime(2030, 1, 1, tzinfo=UTC), datetime(2031, 1, 1, tzinfo=UTC), False),
+        (datetime(2026, 1, 1, tzinfo=UTC), datetime(2025, 1, 1, tzinfo=UTC), False),
+    ],
+    ids=["set-after-wear-and-rating", "set-before-a-high-rating", "set-before-the-wear"],
+)
+async def test_the_latest_decision_settles_the_never_mark_of_a_combined_outfit(
+    db_session, test_user, marked_at, rated_at, kept
+):
+    first, second, grey, _navy = await sock_pair(db_session, test_user, never_at=marked_at)
+    newer = await db_session.get(Outfit, second)
+    newer.rating, newer.rated_at = 5, rated_at
+    await wear(db_session, test_user, first, grey)
+
+    plan = await plan_regroup(db_session, test_user.id, counting_rule({"socks": False}))
+
+    [result] = plan.results
+    assert result.never_at == (marked_at if kept else None)
+    assert plan.lost.never_marks == ([] if kept else [first])

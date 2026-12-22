@@ -41,7 +41,8 @@ describe('OutfitCalendar', () => {
       <OutfitCalendar
         year={2026}
         month={10}
-        outfits={[]}
+        suggestions={[]}
+        wornDates={[]}
         selectedDate={null}
         onSelectDate={() => {}}
         onMonthChange={() => {}}

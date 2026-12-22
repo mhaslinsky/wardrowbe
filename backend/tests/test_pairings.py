@@ -20,6 +20,7 @@ from app.models.outfit import (
 from app.models.user import User
 from app.services.pairing_service import PairingService
 from tests.identity_helpers import add_users_with_identities
+from tests.pairing_helpers import suggest_pairing
 
 
 def _make_item(user_id, item_type="shirt", **kwargs) -> ClothingItem:
@@ -48,7 +49,7 @@ def _make_pairing(user_id, items: list[ClothingItem], source_item=None) -> Outfi
             position=i,
         )
         outfit.items.append(outfit_item)
-    return outfit
+    return suggest_pairing(outfit)
 
 
 @pytest.fixture
@@ -464,6 +465,6 @@ class TestGeneratePairingsPreservesSource:
             assert outfits == []
         else:
             assert len(outfits) == 1
-            assert [oi.item_id for oi in sorted(outfits[0].items, key=lambda oi: oi.position)] == [
+            assert [item.id for _, item in outfits[0].pieces] == [
                 items[name].id for name in expected
             ]
