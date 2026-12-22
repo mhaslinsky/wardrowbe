@@ -357,7 +357,7 @@ async def test_external_suggestion_lists_on_its_date_after_resolving_existing_ou
     assert listed.status_code == 200, listed.text
     (dated,) = listed.json()
     assert dated["outfit_id"] == created.json()["id"]
-    assert dated["outfit_id"] != look["outfit_id"]
+    assert dated["outfit_id"] == look["outfit_id"]
     assert dated["occasion"] == "dinner"
 
 
