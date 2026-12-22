@@ -51,6 +51,11 @@ beforeEach(() => {
       if ((options as { params?: { date?: string } } | undefined)?.params?.date !== state.openOn) return []
       return state.open.map((id) => ({ id, outfit_id: 'record', status: 'suggested', occasion: 'casual', suggested_for: state.openOn, proposed_items: [{ item_id: 'shirt', layer_type: null, position: 0 }] }))
     }
+    if (path === '/wears') {
+      const params = (options as { params?: { date_from?: string } }).params
+      const wears = state.worn && params?.date_from ? [{ wear_id: 'wear', local_date: params.date_from, outfit: { ...outfit, id: 'record' } }] : []
+      return { wears, total: wears.length, page: 1, has_more: false }
+    }
     if (path === '/outfits/record') return { ...outfit, id: 'record' }
     if (path.startsWith('/outfit-records/')) return { rating: null }
     if (path === '/items/types') return [{ type: 'flats', count: 1 }, { type: 'shirt', count: 2 }, { type: 'underwear', count: 3 }]
@@ -112,9 +117,10 @@ it('closes successful results before they can be dismissed, skipped or restarted
 it.each(['startOver', 'options.generateNew'])('never changes a wear already logged on the server via %s', async (action) => {
   render(<SuggestPage />, { wrapper })
   await generate()
+  // Worn from another device, which closes the suggestion.
   state.worn = true
+  state.open = []
   await click(action)
-  expect(api.get).toHaveBeenCalledWith('/outfits/suggestion')
   if (action === 'options.generateNew') {
     expect(vi.mocked(api.post).mock.calls.filter(([path]) => path === '/outfits/suggest-options')).toHaveLength(2)
     button('notToday')
@@ -216,4 +222,20 @@ it('gives an owned type outside the curated chips its own filter', async () => {
 
   await act(async () => { fireEvent.click(flats) })
   expect(state.pickerFilter).toBe('flats')
+})
+
+it('passes over an open option on Try another even when its outfit was worn last month', async () => {
+  const get = vi.mocked(api.get).getMockImplementation()!
+  const post = vi.mocked(api.post).getMockImplementation()!
+  vi.mocked(api.post).mockImplementation(async (path, body) => {
+    const result = await post(path, body)
+    return path === '/outfits/suggest-options'
+      ? (result as Outfit[]).map((row) => ({ ...row, feedback: { worn_at: '2026-09-20' } }))
+      : result
+  })
+  vi.mocked(api.get).mockImplementation(get)
+  render(<SuggestPage />, { wrapper })
+  await generate()
+  await click('options.generateNew')
+  expect(api.post).toHaveBeenCalledWith('/outfits/suggestion/skip')
 })

@@ -23,10 +23,19 @@ vi.mock('@/lib/hooks/use-day-outfits', async (original) => ({
   ...(await original<typeof import('@/lib/hooks/use-day-outfits')>()),
   useLogDayWear: () => ({ mutateAsync: state.log, isPending: false }),
   loggedOutfitName: () => state.name(),
-  useDayOutfits: (date: string) => { state.date = date; return { isError: state.fail, data: { pages: [{ total: 1, outfits: state.worn ? [{ ...state.outfit, feedback: { worn_at: date } }, ...state.extraOutfits] : [] }] } } },
   useDaySuggestions: (date: string) => ({
     data: !state.worn && date >= '2026-10-24' ? [{ suggestionId: 's1', outfit: state.outfit }] : [],
   }),
+}))
+vi.mock('@/lib/hooks/use-wears', () => ({
+  useWearsBetween: (date: string) => {
+    state.date = date
+    const worn = state.worn ? [state.outfit, ...state.extraOutfits] : []
+    return { isError: state.fail, data: worn.map((outfit) => ({ wear_id: `wear-${outfit.id}`, local_date: date, outfit })) }
+  },
+  useWearsBefore: () => ({ data: { pages: [{ total: 0, wears: [] }] } }),
+  useSuggestionsBetween: () => ({ data: [] }),
+  useOutfitsById: () => [],
 }))
 vi.mock('@/lib/hooks/use-outfits', () => ({
   useInfiniteOutfits: (filters: unknown) => { state.savedFilters(filters); return { data: { pages: [{ total: 1, outfits: [state.outfit] }] } } },
@@ -254,7 +263,15 @@ it('uses an icon with an accessible Today label and no button text', () => {
   expect(today.textContent).toBe('')
 })
 
-it('offers Undo and Replace together on each worn card', () => {
+it('offers Replace only when one undo frees the day', () => {
+  state.worn = true
+  state.extraOutfits = [{ ...state.outfit, id: 'second-log' } as Outfit]
+  render(<DayOutfits />, { wrapper })
+  expect(screen.getAllByRole('button', { name: 'undo' })).toHaveLength(2)
+  expect(screen.queryByRole('button', { name: 'replace' })).not.toBeInTheDocument()
+})
+
+it('offers Undo and Replace together on a single worn card', () => {
   state.worn = true
   render(<DayOutfits />, { wrapper })
   const undo = screen.getByRole('button', { name: 'undo' })

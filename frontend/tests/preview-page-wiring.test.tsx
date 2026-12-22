@@ -17,8 +17,13 @@ vi.mock('@/lib/hooks/use-preferences', () => ({ usePreferences: () => ({ data: p
 vi.mock('@/lib/hooks/use-day-outfits', async (original) => ({
   ...await original<typeof import('@/lib/hooks/use-day-outfits')>(),
   useDaySelection: () => ({ today: '2026-10-24', date: '2026-10-24', ready: true, setDate: vi.fn() }),
-  useDayOutfits: () => ({ data: { pages: [{ total: 1, outfits: state.worn ? [{ ...outfit, feedback: { worn_at: '2026-10-24' } }] : [] }] } }),
   useGenerateDayOptions: () => ({}), useLogDayWear: () => ({}),
+}));
+vi.mock('@/lib/hooks/use-wears', () => ({
+  useWearsBetween: () => ({ data: state.worn ? [{ wear_id: 'wear', local_date: '2026-10-24', outfit }] : [] }),
+  useWearsBefore: () => ({ data: { pages: [{ total: 0, wears: [] }] } }),
+  useSuggestionsBetween: () => ({ data: [] }),
+  useOutfitsById: () => [],
 }));
 vi.mock('@/lib/hooks/use-outfits', () => ({
   useInfiniteOutfits: () => ({ data: { pages: [{ total: 0, outfits: [] }] } }),

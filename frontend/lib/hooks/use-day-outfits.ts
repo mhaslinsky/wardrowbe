@@ -3,7 +3,7 @@ import { useUserProfile, useUserToday } from '@/lib/hooks/use-user';
 import type { Item, OutfitItem, SuggestRequest } from '@/lib/types';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/api';
-import { useInfiniteOutfits, type Outfit } from '@/lib/hooks/use-outfits';
+import type { Outfit } from '@/lib/hooks/use-outfits';
 import { useSetTokenIfAvailable } from '@/lib/hooks/use-session-token';
 import { invalidateEveryItemWearCache, invalidateOutfitCaches } from '@/lib/hooks/cache-invalidation';
 import { queryKeys } from '@/lib/hooks/query-keys';
@@ -19,10 +19,6 @@ interface DaySuggestion {
 
 interface SuggestionWear {
   outfit_id: string;
-}
-
-export function useDayOutfits(date: string) {
-  return useInfiniteOutfits({ date_from: date, date_to: date });
 }
 
 export function useDaySuggestions(date: string, enabled: boolean) {
@@ -116,12 +112,12 @@ export function useUndoDayWear() {
   useSetTokenIfAvailable();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ outfitId, date, washedItemIds }: { outfitId: string; date: string; washedItemIds?: string[] }) => {
+    mutationFn: async ({ wearId, washedItemIds }: { outfitId: string; wearId: string; washedItemIds?: string[] }) => {
       try {
-        return await api.post<Outfit & { learning_stale: boolean }>(`/outfits/${outfitId}/undo-wear`, {
-          date,
-          ...(washedItemIds !== undefined ? { washed_item_ids: washedItemIds } : {}),
-        });
+        return await api.post<Outfit & { learning_stale: boolean }>(
+          `/wears/${wearId}/undo`,
+          washedItemIds !== undefined ? { washed_item_ids: washedItemIds } : {},
+        );
       } catch (error) {
         const items = washedItems(error);
         if (items) return { washedItems: items };

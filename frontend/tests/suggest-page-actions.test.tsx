@@ -53,6 +53,7 @@ beforeEach(() => {
   vi.mocked(api.get).mockImplementation(async (path) => {
     if (path === '/suggestions') return open.map((pieceId) => record(pieceId === 'blue' ? 'first' : 'second', pieceId))
     if (path === '/items/types') return []
+    if (path === '/wears') return { wears: [], total: 0, page: 1, has_more: false }
     if (path.startsWith('/outfits/record-')) return look(path.slice('/outfits/'.length), path.slice('/outfits/record-'.length))
     if (path.startsWith('/outfit-records/')) return { rating: null }
     return { outfits: [], items: [], total: 0, has_more: false }

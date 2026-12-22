@@ -18,7 +18,8 @@ export function LineageCard({ outfit }: LineageCardProps) {
   const t = useTranslations('outfits.lineage');
   const locale = useLocale();
   const occasionLabel = useOccasionLabel();
-  const replacesId = outfit.replaces_outfit_id;
+  // The old ID only says where to link; whether this is a replacement is the server's answer.
+  const replacesId = outfit.is_replacement ? outfit.replaces_outfit_id : null;
   const clonedFromId = outfit.cloned_from_outfit_id;
 
   const { data: referenced } = useOutfit(replacesId ?? clonedFromId ?? undefined);

@@ -120,7 +120,7 @@ export function ItemUsage({ itemId }: { itemId: string }) {
     .flatMap((page) => page.pairings)
     .map((pairing) => ({
       id: pairing.id,
-      title: getTitle({ ...pairing, name: null, replaces_outfit_id: null }),
+      title: getTitle({ ...pairing, name: null }),
       scheduledFor: pairing.scheduled_for,
       items: pairing.items,
     }));

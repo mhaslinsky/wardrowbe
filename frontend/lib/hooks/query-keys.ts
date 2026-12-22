@@ -42,6 +42,7 @@ export const queryKeys = {
   daySuggestions: {
     all: DAY_SUGGESTIONS,
     forDate: (date: string) => [...DAY_SUGGESTIONS, date] as const,
+    range: (from: string, to: string) => [...DAY_SUGGESTIONS, 'range', from, to] as const,
   },
 
   items: {
@@ -67,6 +68,11 @@ export const queryKeys = {
   },
 
   outfitWearHistory: ['outfit-wear-history'] as const,
+  // Nested under the wear history key so whatever refreshes History refreshes these too.
+  wears: {
+    range: (from: string, to: string) => ['outfit-wear-history', 'wears', from, to] as const,
+    before: (date: string) => ['outfit-wear-history', 'wears', 'before', date] as const,
+  },
   outfits: {
     all: OUTFITS,
     list: (filters: OutfitFilters, page: number, pageSize: number) =>

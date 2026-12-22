@@ -615,12 +615,9 @@ function OutfitResultsView({
 }
 
 // suggest-options materialises all three looks up front, so any the user walks away from
-// would otherwise sit in history as pending forever.
-async function discardAlternatives(outfits: Outfit[]) {
-  await Promise.all(outfits.filter((outfit) => !outfit.feedback?.worn_at).map(async (outfit) => {
-    const current = await api.get<Outfit>(`/outfits/${outfit.id}`);
-    if (!current.feedback?.worn_at) await api.post(`/outfits/${outfit.id}/skip`);
-  }));
+// would otherwise sit in history as pending forever. Only those still open are passed.
+async function discardAlternatives(options: { outfit: Outfit }[]) {
+  await Promise.all(options.map(({ outfit }) => api.post(`/outfits/${outfit.id}/skip`)));
 }
 
 const BASE_ITEM_FILTER_TYPES = [
@@ -732,10 +729,17 @@ function SuggestContent() {
     }
   };
 
+  // The page may be stale, so only what the server still holds open is passed.
+  const discardOpen = async () => {
+    const latest = await daySuggestions.refetch();
+    if (latest.isError) throw latest.error;
+    await discardAlternatives(openSuggestionsFor(outfits, latest.data ?? []));
+  };
+
   const handleTryAnother = async () => {
     if (wearPending) return;
     try {
-      await discardAlternatives(outfits);
+      await discardOpen();
     } catch { setError(dayMessages('failed')); return; }
     setOutfits([]);
     handleGenerate();
@@ -772,7 +776,7 @@ function SuggestContent() {
   const handleNewRequest = async () => {
     if (wearPending) return;
     try {
-      await discardAlternatives(outfits);
+      await discardOpen();
     } catch { setError(dayMessages('failed')); return; }
     setOutfits([]);
     setActiveOptionIndex(0);

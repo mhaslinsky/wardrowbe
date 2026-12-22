@@ -59,7 +59,7 @@ function getSourceBadge(outfit: OutfitCardData, t: OutfitCardTranslator): {
   className: string;
 } | null {
   if (outfit.unowned_item_ids?.length) return { label: t('unbought'), icon: <Shirt className="h-3 w-3" />, className: 'bg-amber-100 text-amber-700 border-amber-200' };
-  if (outfit.is_replacement || outfit.replaces_outfit_id) {
+  if (outfit.is_replacement) {
     return {
       label: t('replacement'),
       icon: <RefreshCw className="h-3 w-3" />,

@@ -8,7 +8,7 @@ from sqlalchemy import select
 from app.api.auth import create_access_token
 from app.models.family import Family
 from app.models.outfit import Outfit, OutfitItem
-from app.models.outfit_record import OutfitPhoto
+from app.models.outfit_record import OutfitPhoto, OutfitSuggestion
 from app.models.user import User
 from app.utils.timezone import get_user_today
 from tests.identity_helpers import add_users_with_identities
@@ -308,3 +308,39 @@ async def test_extra_worn_pieces_sort_after_every_outfit_piece_when_positions_ha
         str(jeans.id),
         str(boots.id),
     ]
+
+
+async def test_outfit_replies_flag_a_replacement_for_its_owner_only(
+    client, db_session, test_user, auth_headers
+):
+    shirt, jeans, sneakers, _ = await closet(db_session, test_user)
+    today = get_user_today(test_user)
+    swapped = await record(db_session, test_user, [shirt, jeans])
+    plain = await record(db_session, test_user, [shirt, sneakers])
+    swapped.scheduled_for = plain.scheduled_for = today
+    wear = await worn(db_session, swapped, today, [shirt, jeans])
+    wear.wore_instead_item_ids = [str(jeans.id)]
+    wear.worn_with_modifications = True
+    suggestion = OutfitSuggestion(
+        user_id=test_user.id,
+        outfit_id=swapped.id,
+        suggested_for=today,
+        origin="on_demand",
+        status="swapped",
+    )
+    db_session.add(suggestion)
+    await db_session.flush()
+    wear.suggestion_id = suggestion.id
+    relative, identity = await relative_of(db_session, test_user)
+    theirs = {"Authorization": f"Bearer {create_access_token(relative.id, identity.id)}"}
+
+    listed = await get(client, auth_headers, "/outfits")
+    single = await get(client, auth_headers, f"/outfits/{swapped.id}")
+    (card,) = (await wears(client, auth_headers))["wears"]
+    seen = await get(client, theirs, "/outfits", family_member_id=test_user.id)
+
+    flags = {row["id"]: row["is_replacement"] for row in listed["outfits"]}
+    assert flags == {str(swapped.id): True, str(plain.id): False}
+    assert single["is_replacement"] is True
+    assert card["outfit"]["is_replacement"] is True
+    assert {row["is_replacement"] for row in seen["outfits"]} == {False}

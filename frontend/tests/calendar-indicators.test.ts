@@ -1,85 +1,39 @@
 import { describe, expect, it } from 'vitest';
 
 import { buildCalendarIndicators } from '@/lib/outfits/calendar-indicators';
-import type { Outfit, OutfitSource } from '@/lib/hooks/use-outfits';
 
-function makeOutfit(
-  source: OutfitSource,
-  occasion: string,
-  scheduled_for: string | null,
-): Outfit {
-  return {
-    id: `${source}-${occasion}-${scheduled_for}`,
-    occasion,
-    scheduled_for,
-    status: 'pending',
-    source,
-    name: null,
-    replaces_outfit_id: null,
-    cloned_from_outfit_id: null,
-    reasoning: null,
-    style_notes: null,
-    season: null,
-    formality: null,
-    palette: null,
-    notes: null,
-    highlights: null,
-    weather: null,
-    items: [],
-    feedback: null,
-    family_ratings: null,
-    family_rating_average: null,
-    family_rating_count: null,
-    is_starter_suggestion: false,
-    created_at: '2026-07-30T00:00:00Z',
-  };
-}
+const suggested = (suggested_for: string, origin?: string, occasion = 'casual') => ({ suggested_for, origin, occasion });
+const day = (flags: Partial<{ scheduled: boolean; onDemand: boolean; worn: boolean }>) => ({
+  scheduled: false, onDemand: false, worn: false, ...flags,
+});
 
 describe('buildCalendarIndicators', () => {
-  it('marks scheduled outfits on their day', () => {
-    const map = buildCalendarIndicators([makeOutfit('scheduled', 'casual', '2026-07-30')]);
-    expect(map.get('2026-07-30')).toEqual({ scheduled: true, onDemand: false });
+  it('marks scheduled and on-demand suggestions apart', () => {
+    const map = buildCalendarIndicators(
+      [suggested('2026-07-30', 'scheduled'), suggested('2026-07-31', 'on_demand'), suggested('2026-08-01', 'manual'), suggested('2026-08-02', 'external')],
+      [],
+    );
+    expect(map.get('2026-07-30')).toEqual(day({ scheduled: true }));
+    for (const date of ['2026-07-31', '2026-08-01', '2026-08-02']) expect(map.get(date)).toEqual(day({ onDemand: true }));
   });
 
-  it('treats on_demand, manual and external as the on-demand indicator', () => {
-    const map = buildCalendarIndicators([
-      makeOutfit('on_demand', 'casual', '2026-07-30'),
-      makeOutfit('manual', 'office', '2026-07-31'),
-      makeOutfit('external', 'formal', '2026-08-01'),
-    ]);
-    expect(map.get('2026-07-30')?.onDemand).toBe(true);
-    expect(map.get('2026-07-31')?.onDemand).toBe(true);
-    expect(map.get('2026-08-01')?.onDemand).toBe(true);
+  it('gives an origin it does not know one dot', () => {
+    const map = buildCalendarIndicators([suggested('2026-07-30'), suggested('2026-07-31', 'inspiration')], []);
+    expect(map.get('2026-07-30')).toEqual(day({ scheduled: true }));
+    expect(map.get('2026-07-31')).toEqual(day({ scheduled: true }));
   });
 
-  it('excludes externally-authored pairings', () => {
-    const map = buildCalendarIndicators([makeOutfit('external', 'pairing', '2026-07-30')]);
-    expect(map.has('2026-07-30')).toBe(false);
-  });
-
-  it('excludes internally-generated pairings', () => {
-    const map = buildCalendarIndicators([makeOutfit('pairing', 'pairing', '2026-07-30')]);
-    expect(map.has('2026-07-30')).toBe(false);
-  });
-
-  it('keeps a day marked when a pairing shares it with a real suggestion', () => {
-    const map = buildCalendarIndicators([
-      makeOutfit('external', 'pairing', '2026-07-30'),
-      makeOutfit('external', 'casual', '2026-07-30'),
-    ]);
-    expect(map.get('2026-07-30')).toEqual({ scheduled: false, onDemand: true });
-  });
-
-  it('combines both indicators on the same day', () => {
-    const map = buildCalendarIndicators([
-      makeOutfit('scheduled', 'casual', '2026-07-30'),
-      makeOutfit('external', 'office', '2026-07-30'),
-    ]);
-    expect(map.get('2026-07-30')).toEqual({ scheduled: true, onDemand: true });
-  });
-
-  it('skips lookbook entries with no date', () => {
-    const map = buildCalendarIndicators([makeOutfit('manual', 'casual', null)]);
+  it('marks no day for a suggested pairing, by occasion or origin', () => {
+    const map = buildCalendarIndicators(
+      [suggested('2026-07-30', 'external', 'pairing'), suggested('2026-07-31', 'pairing')],
+      [],
+    );
     expect(map.size).toBe(0);
+  });
+
+  it('marks a worn day, a worn pairing included, beside any suggestion', () => {
+    const map = buildCalendarIndicators([suggested('2026-07-30', 'scheduled')], ['2026-07-30', '2026-07-31']);
+    expect(map.get('2026-07-30')).toEqual(day({ scheduled: true, worn: true }));
+    expect(map.get('2026-07-31')).toEqual(day({ worn: true }));
   });
 });

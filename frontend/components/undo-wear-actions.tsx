@@ -59,8 +59,8 @@ function ReplacementPicker({ choices, disabled, onChoose }: { choices: Outfit[];
   </div>;
 }
 
-export function UndoWearActions({ outfit, date, choices, disabled, onNotice }: {
-  outfit: Outfit; date: string; choices: Outfit[]; disabled?: boolean; onNotice: (message: string) => void;
+export function UndoWearActions({ outfit, wearId, date, choices, canReplace = true, disabled, onNotice }: {
+  outfit: Outfit; wearId: string; date: string; choices: Outfit[]; canReplace?: boolean; disabled?: boolean; onNotice: (message: string) => void;
 }) {
   const t = useTranslations('outfits.day');
   const common = useTranslations('common');
@@ -84,7 +84,7 @@ export function UndoWearActions({ outfit, date, choices, disabled, onNotice }: {
     let undone = false;
     let stale = false;
     try {
-      const result = await undo.mutateAsync({ outfitId: outfit.id, date, washedItemIds });
+      const result = await undo.mutateAsync({ outfitId: outfit.id, wearId, washedItemIds });
       if ('washedItems' in result) {
         setItems(result.washedItems);
         setChecked(result.washedItems.map((item) => item.id));
@@ -95,7 +95,7 @@ export function UndoWearActions({ outfit, date, choices, disabled, onNotice }: {
       stale = result.learning_stale;
       setItems([]);
       setReplaceOpen(false);
-      if (chosen) await wear.mutateAsync({ outfitId: chosen.id, date });
+      if (chosen) await wear.mutateAsync({ outfitId: chosen.id, date, itemIds: chosen.items.map((item) => item.id) });
       onNotice(stale ? t('learningStale') : chosen ? t('logged') : t('undone'));
     } catch {
       setItems([]);
@@ -110,7 +110,7 @@ export function UndoWearActions({ outfit, date, choices, disabled, onNotice }: {
   return <>
     <div className="flex items-center gap-1">
       <Button size="sm" className="px-2 text-xs" disabled={unavailable} onClick={() => run()}>{t('undo')}</Button>
-      <Button size="sm" className="px-2 text-xs" variant="outline" disabled={unavailable} onClick={() => setReplaceOpen(true)}>{t('replace')}</Button>
+      {canReplace && <Button size="sm" className="px-2 text-xs" variant="outline" disabled={unavailable} onClick={() => setReplaceOpen(true)}>{t('replace')}</Button>}
     </div>
     <Dialog open={replaceOpen} onOpenChange={(open) => { if (!pending) setReplaceOpen(open); }}><DialogContent>
       <DialogHeader><DialogTitle>{t('replace')}</DialogTitle></DialogHeader>

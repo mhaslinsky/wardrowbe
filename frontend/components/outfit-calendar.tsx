@@ -16,7 +16,7 @@ import {
   addMonths,
   subMonths,
 } from 'date-fns';
-import type { Outfit } from '@/lib/hooks/use-outfits';
+import type { CalendarSuggestion } from '@/lib/hooks/use-wears';
 import { buildCalendarIndicators } from '@/lib/outfits/calendar-indicators';
 import { useLocale, useTranslations } from 'next-intl';
 
@@ -25,7 +25,8 @@ const WEEKDAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
 interface OutfitCalendarProps {
   year: number;
   month: number;
-  outfits: Outfit[];
+  suggestions: CalendarSuggestion[];
+  wornDates: string[];
   selectedDate: Date | null;
   onSelectDate: (date: Date) => void;
   onMonthChange: (year: number, month: number) => void;
@@ -34,16 +35,18 @@ interface OutfitCalendarProps {
 export function OutfitCalendar({
   year,
   month,
-  outfits,
+  suggestions,
+  wornDates,
   selectedDate,
   onSelectDate,
   onMonthChange,
 }: OutfitCalendarProps) {
   const t = useTranslations('outfits.calendar');
+  const statusLabel = useTranslations('outfits.record.status');
   const locale = useLocale();
   const currentMonth = new Date(year, month - 1, 1);
 
-  const outfitsByDate = useMemo(() => buildCalendarIndicators(outfits), [outfits]);
+  const indicatorsByDate = useMemo(() => buildCalendarIndicators(suggestions, wornDates), [suggestions, wornDates]);
   const todayKey = useUserToday()();
 
   // Generate calendar days
@@ -99,9 +102,10 @@ export function OutfitCalendar({
       <div className="grid grid-cols-7 gap-1">
         {calendarDays.map((day) => {
           const dateKey = formatDateKey(day);
-          const indicators = outfitsByDate.get(dateKey);
+          const indicators = indicatorsByDate.get(dateKey);
           const hasScheduled = indicators?.scheduled;
           const hasOnDemand = indicators?.onDemand;
+          const hasWorn = indicators?.worn;
           const isSelected = selectedDate && isSameDay(day, selectedDate);
           const isCurrentMonth = isSameMonth(day, currentMonth);
           const isDayToday = dateKey === todayKey;
@@ -123,7 +127,7 @@ export function OutfitCalendar({
             >
               <span>{day.getDate()}</span>
               {/* Outfit indicators */}
-              {(hasScheduled || hasOnDemand) && (
+              {(hasScheduled || hasOnDemand || hasWorn) && (
                 <div className="absolute bottom-1 left-1/2 -translate-x-1/2 flex gap-0.5">
                   {hasScheduled && (
                     <span
@@ -138,6 +142,14 @@ export function OutfitCalendar({
                       className={cn(
                         'w-1.5 h-1.5 rounded-full',
                         isSelected ? 'bg-primary-foreground' : 'bg-orange-500'
+                      )}
+                    />
+                  )}
+                  {hasWorn && (
+                    <span
+                      className={cn(
+                        'w-1.5 h-1.5 rounded-full',
+                        isSelected ? 'bg-primary-foreground' : 'bg-emerald-500'
                       )}
                     />
                   )}
@@ -157,6 +169,10 @@ export function OutfitCalendar({
         <div className="flex items-center gap-1.5">
           <span className="w-2 h-2 rounded-full bg-orange-500" />
           <span>{t('legendOnDemand')}</span>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <span className="w-2 h-2 rounded-full bg-emerald-500" />
+          <span>{statusLabel('worn')}</span>
         </div>
       </div>
     </div>

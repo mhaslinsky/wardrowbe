@@ -14,6 +14,7 @@ from app.api.outfits import (
     finish_undo,
     outfit_item_response,
     outfit_to_response,
+    replacement_ids,
     wear_feedback,
 )
 from app.api.pagination import PaginationParams
@@ -107,11 +108,14 @@ async def list_wears(
     blocks = await wear_feedback(
         db, [(entry.outfit, entry.wear) for entry in entries], current_user.id
     )
+    replacements = await replacement_ids(db, [entry.outfit for entry in entries], current_user.id)
     replies = [
         WearEntryResponse(
             wear_id=entry.wear.id,
             local_date=entry.wear.local_date,
-            outfit=_as_worn(entry, block, unowned, current_user.id),
+            outfit=_as_worn(entry, block, unowned, current_user.id).model_copy(
+                update={"is_replacement": entry.outfit.id in replacements}
+            ),
         )
         for entry, block in zip(entries, blocks, strict=True)
     ]
