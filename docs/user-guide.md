@@ -147,7 +147,7 @@ Open **Lookbook** to search saved outfits by name or occasion. Use **Worn**, **A
 
 On a saved outfit, choose **Wear on…**, pick the **Wear date** (today or a past day), then select **Log wear**. For an outfit you have not saved yet, **Save to lookbook** saves that outfit under the name you enter, without making a copy. It is unavailable while the outfit holds a piece you do not own.
 
-When **Edit Outfit** is available, change a counting piece on a worn or rated outfit and choose **Save Changes** to save the new combination separately in **Outfits**; the editor then opens the saved outfit. On any outfit, if the new pieces match an outfit you already have, the save lands on that outfit instead. The original keeps its pieces, wear history, and rating. Renaming the outfit or swapping a ride-along piece like socks keeps the same outfit.
+When **Edit Outfit** is available, change a counting piece on a worn or rated outfit and choose **Save Changes** to save the new combination separately in **Outfits**; the editor then opens the saved outfit. On any outfit, if the new pieces match an outfit you already have, the save lands on that outfit instead. The original keeps its pieces, wear history, and rating. Renaming the outfit or swapping a ride-along piece like socks keeps the same outfit. One case differs: after you buy an item you were considering, saving or renaming an unworn, unrated outfit that holds it goes to the outfit you already have with the same main pieces, if there is one.
 
 ### Use the daily view
 
@@ -171,7 +171,7 @@ An outfit has one rating, shared by all its wears. The outfit page also shows:
 - the pieces, with **Rides along** on pieces such as socks that do not make it a different outfit
 - every wear date with the pieces, photos and notes of that day, or **Not worn yet**
 - **Suggested on**, the dates the outfit was suggested and what happened to each
-- **Similar outfits**, which differ by one counting piece swapped, added or removed. Select one to open it.
+- **Similar outfits**, which differ by one counting piece swapped, added or removed. Outfits holding a piece you do not own are left out. Select one to open it.
 
 **History** lists logged wears, newest first. Each wear shows the garments worn and a photo when available. Choose **Rate** and select a star to save the outfit's rating. Choose **Clear rating** to remove it.
 

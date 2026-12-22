@@ -261,8 +261,7 @@ class OutfitService:
             record = await self._lock_owned_outfit(record.id, user.id)
         now = datetime.now(UTC)
         if record.saved_at is None:
-            if record.source == OutfitSource.manual and record.source_item_id is not None:
-                record = await self._leave_preview_key(user.id, record)
+            record = await self._settle_key(user.id, record)
         if record.saved_at is None:
             if record.identity_key is None:
                 item_ids = list(
@@ -285,22 +284,49 @@ class OutfitService:
         await self.db.flush()
         return await load_full_outfit(self.db, posted.id if legacy_accept else record.id)
 
-    async def _leave_preview_key(self, user_id: UUID, preview: Outfit) -> Outfit:
-        """Once its piece is owned, a preview is saved as the outfit of its main pieces."""
+    async def _settle_key(self, user_id: UUID, outfit: Outfit) -> Outfit:
+        """The outfit to save or edit when this one's stored key is not its normal key."""
+        if outfit.identity_key is None:
+            return outfit
         suggestions = SuggestionService(self.db)
         item_ids = list(
             await self.db.scalars(
-                select(OutfitItem.item_id).where(OutfitItem.outfit_id == preview.id)
+                select(OutfitItem.item_id).where(OutfitItem.outfit_id == outfit.id)
             )
         )
-        key = await suggestions.identity_key_for_items(user_id, item_ids, preview.id)
-        if key == preview.identity_key:
-            return preview
+        key = await suggestions.identity_key_for_items(user_id, item_ids, outfit.id)
+        if key == outfit.identity_key:
+            return outfit
         existing = await suggestions.find_keyed_outfit(user_id, key)
-        if existing is not None:
+        if existing is not None and existing.id != outfit.id:
             return await self._lock_owned_outfit(existing.id, user_id)
-        preview.identity_key = key
-        return preview
+        outfit.identity_key = key
+        return outfit
+
+    async def _keeps_main_pieces(self, outfit: Outfit, items: list[UUID] | None) -> bool:
+        if items is None:
+            return True
+        suggestions = SuggestionService(self.db)
+        current = [link.item_id for link in (await load_full_outfit(self.db, outfit.id)).items]
+        return await suggestions.identity_key_for_items(
+            outfit.user_id, items, outfit.id
+        ) == await suggestions.identity_key_for_items(outfit.user_id, current, outfit.id)
+
+    async def _has_history(self, outfit: Outfit) -> bool:
+        if outfit.rating is not None:
+            return True
+        if await self.db.scalar(
+            select(OutfitWear.id).where(OutfitWear.outfit_id == outfit.id).limit(1)
+        ):
+            return True
+        return bool(
+            await self.db.scalar(
+                select(UserFeedback.id).where(
+                    UserFeedback.outfit_id == outfit.id,
+                    or_(UserFeedback.worn_at.is_not(None), UserFeedback.rating.is_not(None)),
+                )
+            )
+        )
 
     async def patch_outfit(
         self,
@@ -311,6 +337,9 @@ class OutfitService:
     ) -> Outfit:
         await WearService(self.db).begin(user)
         outfit = await self._lock_owned_outfit(outfit_id, user.id)
+        # A rename or ride-along change never moves a rated or worn outfit.
+        if await self._keeps_main_pieces(outfit, items) and not await self._has_history(outfit):
+            outfit = await self._settle_key(user.id, outfit)
         if items is not None:
             outfit, reused = await self._patch_items(user, outfit, items)
             if reused:
