@@ -22,6 +22,7 @@ from app.models.user import User
 from app.services import outfit_merge_service
 from app.services.outfit_merge_service import MergeGroup, merge_outfits
 from app.services.outfit_notes import authored_note_lines
+from app.services.recommendation_service import RecommendationService
 from tests.outfit_migration_helpers import seed_user, write_file
 
 pytestmark = pytest.mark.asyncio
@@ -776,6 +777,36 @@ async def test_a_merged_agent_outfit_keeps_its_notes_marked_as_the_agents(db_ses
     assert kept.notes == "Agent tip"
     authored = await authored_note_lines(db_session, user.id, [kept])
     assert authored[kept.id] == {"Agent tip"}
+
+
+async def test_a_merged_legacy_inspiration_keeps_its_note_as_the_wearers(db_session, tmp_path):
+    user = await seed_user(db_session)
+    items = await closet(db_session, user)
+    survivor = await outfit(db_session, user, items)
+    inspiration = {"title": "Look"}
+    merged = await outfit(
+        db_session,
+        user,
+        items,
+        1,
+        source=OutfitSource.external,
+        name="Inspiration",
+        notes="Runs warm",
+        ai_raw_response={"inspiration": inspiration},
+    )
+    db_session.add(
+        InspirationImport(id=merged, user_id=user.id, outfit_id=merged, payload=inspiration)
+    )
+    await db_session.flush()
+
+    await merge(db_session, user, survivor, merged, root=tmp_path)
+
+    [kept] = await rows(db_session, Outfit, user)
+    assert kept.notes == "Runs warm"
+    authored = await authored_note_lines(db_session, user.id, [kept])
+    assert authored[kept.id] == set()
+    recent = await RecommendationService(db_session)._get_recent_outfit_notes(user)
+    assert [note["comment"] for note in recent] == ["Runs warm"]
 
 
 @pytest.mark.parametrize(("length", "counted"), [(900, 0), (1500, 1)], ids=["short", "long"])
