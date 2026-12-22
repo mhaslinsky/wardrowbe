@@ -348,8 +348,12 @@ class OutfitService:
     ) -> Outfit:
         await WearService(self.db).begin(user)
         outfit = await self._lock_owned_outfit(outfit_id, user.id)
-        # A rename or ride-along change never moves a rated or worn outfit.
-        if await self._keeps_main_pieces(outfit, items) and not await self._has_history(outfit):
+        # A rename or ride-along change never moves a saved, rated or worn outfit.
+        if (
+            outfit.saved_at is None
+            and await self._keeps_main_pieces(outfit, items)
+            and not await self._has_history(outfit)
+        ):
             outfit = await self._settle_key(user.id, outfit)
         if items is not None:
             outfit, reused = await self._patch_items(user, outfit, items)
