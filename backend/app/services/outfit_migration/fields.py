@@ -27,7 +27,15 @@ from app.services.outfit_migration.notes import joined_notes
 from app.services.outfit_migration.rows import update_outfits
 from app.utils.timezone import resolve_timezone
 
-DISPLAY_FIELDS = ("name", "card_image_choice", "season", "formality", "palette", "style_notes")
+DISPLAY_FIELDS = (
+    "name",
+    "card_image_choice",
+    "season",
+    "formality",
+    "palette",
+    "style_notes",
+    "source_item_id",
+)
 # Values that must be on a suggestion or wear before the survivor gives them up.
 DATED_FIELDS = (
     "scheduled_for",
@@ -87,6 +95,11 @@ async def run(context: MigrationContext) -> None:
     feedback = {row.outfit_id: row for row in await session.execute(select(UserFeedback.__table__))}
     zones = dict((await session.execute(select(User.id, User.timezone))).tuples().all())
     previewed = await _usable_previews(context)
+    suggested_from = dict(
+        (await session.execute(select(OutfitSuggestion.id, OutfitSuggestion.source_item_id)))
+        .tuples()
+        .all()
+    )
     imports = (
         await session.execute(
             select(
@@ -119,7 +132,12 @@ async def run(context: MigrationContext) -> None:
             "saved_at": saved.get(survivor_id),
             "source_payload": _source_payload(survivor, imports),
             **_display(
-                context, survivor, members, tiers, any(row.id in previewed for row in members)
+                context,
+                survivor,
+                members,
+                tiers,
+                any(row.id in previewed for row in members),
+                suggested_from,
             ),
             "notes": notes,
             **dict.fromkeys(DATED_FIELDS),
@@ -211,7 +229,9 @@ def _is_set(name: str, value, has_preview: bool) -> bool:
     return value not in (None, [])
 
 
-def _display(context: MigrationContext, survivor, members, tiers, has_preview) -> dict:
+def _display(
+    context: MigrationContext, survivor, members, tiers, has_preview, suggested_from
+) -> dict:
     ordered = sorted(
         members, key=lambda row: (row.updated_at, row.created_at, row.id), reverse=True
     )
@@ -222,10 +242,16 @@ def _display(context: MigrationContext, survivor, members, tiers, has_preview) -
         winner = next((value for _row, value in held if _is_set(name, value, has_preview)), None)
         for row, value in held:
             # A preview with no files is still a choice someone made, so report losing it.
-            if _is_set(name, value, has_preview=True) and value != winner:
-                context.field_findings["value_lost"].append(
-                    {**_entry(row), "field": name, "value": value}
-                )
+            if not _is_set(name, value, has_preview=True) or value == winner:
+                continue
+            # A pairing's source item stays on its own suggestion.
+            if name == "source_item_id":
+                if suggested_from.get(row.id) == value:
+                    continue
+                value = str(value)
+            context.field_findings["value_lost"].append(
+                {**_entry(row), "field": name, "value": value}
+            )
         if winner is None:
             # A blank text stays as it was; the other columns get their empty value.
             winner = getattr(survivor, name)

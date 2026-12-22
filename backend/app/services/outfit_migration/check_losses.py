@@ -3,7 +3,15 @@
 from app.services.outfit_migration.check_references import LINKS, link_target
 from app.services.outfit_migration.check_state import Found, State, by_column
 
-DISPLAY_FIELDS = ("name", "card_image_choice", "season", "formality", "palette", "style_notes")
+DISPLAY_FIELDS = (
+    "name",
+    "card_image_choice",
+    "season",
+    "formality",
+    "palette",
+    "style_notes",
+    "source_item_id",
+)
 
 
 def reported_losses(state: State) -> Found:
@@ -71,6 +79,9 @@ def _display(state: State, report: dict, failed: set[str]) -> int:
             if not _is_set(name, old[name]):
                 continue
             looked_at += 1
+            suggested = state.suggestions.get(outfit_id) or {}
+            if name == "source_item_id" and suggested.get(name) == old[name]:
+                continue
             if survivor.get(name) != old[name] and (outfit_id, name) not in listed:
                 failed.add(f"outfits/{outfit_id}")
     return looked_at
