@@ -280,6 +280,7 @@
       "never_marks": "Some never marks",
       "family_ratings": "Some family ratings",
       "same_day_wears": "Separate wears on one day"
-    }
+    },
+    "unsure": "Couldn't tell if it was saved"
   }
 }

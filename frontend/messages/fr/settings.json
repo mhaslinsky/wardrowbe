@@ -280,6 +280,7 @@
       "never_marks": "Certaines marques Jamais",
       "family_ratings": "Certaines notes de la famille",
       "same_day_wears": "Les ports distincts d'un même jour"
-    }
+    },
+    "unsure": "Enregistrement incertain"
   }
 }

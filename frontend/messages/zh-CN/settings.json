@@ -280,6 +280,7 @@
       "never_marks": "部分“永不”标记",
       "family_ratings": "部分家人评分",
       "same_day_wears": "同一天的多次穿着记录"
-    }
+    },
+    "unsure": "无法确认是否已保存"
   }
 }

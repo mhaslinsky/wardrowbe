@@ -107,12 +107,31 @@ export function OutfitCountingSettings({ saved, ...washing }: Props) {
     setPreview(null);
   };
 
-  const fail = (error: unknown) => {
+  const refresh = () => {
+    queryClient.invalidateQueries({ queryKey: queryKeys.preferences });
+    queryClient.invalidateQueries({ queryKey: queryKeys.learning.all });
+    invalidateOutfitCaches(queryClient);
+  };
+
+  const failPreview = () => {
+    putBack();
+    toast.error(t('counting.failed'));
+  };
+
+  const failApply = (error: unknown) => {
+    const status = error instanceof ApiError ? error.status : undefined;
     const code = error instanceof ApiError
       ? (error.data as { detail?: { error_code?: string } } | null)?.detail?.error_code
       : undefined;
     putBack();
-    toast.error(t(code === 'REGROUP_BUSY' ? 'counting.busy' : code === 'REGROUP_PLAN_CHANGED' ? 'counting.changed' : 'counting.failed'));
+    if (code === 'REGROUP_BUSY') toast.error(t('counting.busy'));
+    else if (code === 'REGROUP_PLAN_CHANGED') toast.error(t('counting.changed'));
+    else if (status === 422) toast.error(t('counting.failed'));
+    else {
+      // No clear refusal, so the server may have saved it: show what it holds now.
+      refresh();
+      toast.error(t('counting.unsure'));
+    }
   };
 
   const apply = useMutation({
@@ -121,14 +140,12 @@ export function OutfitCountingSettings({ saved, ...washing }: Props) {
     onSuccess: (report, { switches }) => {
       queryClient.setQueryData<Preferences>(queryKeys.preferences, (previous) =>
         previous ? { ...previous, outfit_identity_types: switches } : previous);
-      queryClient.invalidateQueries({ queryKey: queryKeys.preferences });
-      queryClient.invalidateQueries({ queryKey: queryKeys.learning.all });
-      invalidateOutfitCaches(queryClient);
+      refresh();
       putBack();
       if (report.results.length) setDone(report.results);
       else toast.success(t('counting.saved'));
     },
-    onError: fail,
+    onError: failApply,
   });
 
   const ask = useMutation({
@@ -138,19 +155,18 @@ export function OutfitCountingSettings({ saved, ...washing }: Props) {
       if (report.results.length || LOSSES.some((kind) => report.lost[kind].length)) setPreview(report);
       else apply.mutate({ switches, token: report.token });
     },
-    onError: fail,
+    onError: failPreview,
   });
 
   const busy = ask.isPending || apply.isPending;
   const change = (switches: Switches) => {
-    if (busy) return;
     const differs = Object.entries(switches).some(([type, counts]) => saved[type] !== counts);
     setStaged(differs ? switches : null);
   };
 
   return (
     <>
-      <WashingSettings {...washing} identityTypes={staged ?? saved} onIdentityTypeChange={change}>
+      <WashingSettings {...washing} identityTypes={staged ?? saved} onIdentityTypeChange={change} switchesLocked={busy}>
         {staged && (
           <div className="flex gap-2">
             <Button type="button" size="sm" disabled={busy} onClick={() => ask.mutate(staged)}>{t('counting.review')}</Button>

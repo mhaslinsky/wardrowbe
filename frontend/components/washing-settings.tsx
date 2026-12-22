@@ -23,11 +23,12 @@ interface WashingSettingsProps {
   onChange: (values: Record<string, number>) => void;
   onModeChange: (modes: Record<string, LaundryMode>) => void;
   onIdentityTypeChange: (identityTypes: Record<string, boolean>) => void;
+  switchesLocked?: boolean;
   children?: ReactNode;
 }
 
 export function WashingSettings({
-  values, defaults, modes, identityTypes, onChange, onModeChange, onIdentityTypeChange, children,
+  values, defaults, modes, identityTypes, onChange, onModeChange, onIdentityTypeChange, switchesLocked, children,
 }: WashingSettingsProps) {
   const translate = useTranslations('settings');
   const typeLabel = useTypeLabel();
@@ -87,7 +88,7 @@ export function WashingSettings({
                     id={`outfit-identity-${type}`}
                     aria-label={translate('washing.countsTowardOutfitForType', { type: typeLabel(type) })}
                     checked={fixedRoles.has(ITEM_ROLE[type]) || (identityTypes[type] ?? !rideAlongRoles.has(ITEM_ROLE[type]))}
-                    disabled={fixedRoles.has(ITEM_ROLE[type])}
+                    disabled={switchesLocked || fixedRoles.has(ITEM_ROLE[type])}
                     onCheckedChange={(counts) => onIdentityTypeChange({ ...identityTypes, [type]: counts })}
                   />
                   <Label htmlFor={`outfit-identity-${type}`}>{translate('washing.countsTowardOutfit')}</Label>

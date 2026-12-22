@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 import { OutfitCountingSettings } from '@/components/outfit-regroup'
 import { api, ApiError } from '@/lib/api'
+import { queryKeys } from '@/lib/hooks/query-keys'
 
 vi.mock('@/lib/api', () => ({
   api: { get: vi.fn(), post: vi.fn(), patch: vi.fn() },
@@ -55,12 +56,15 @@ const report = {
   },
 }
 
+let client: QueryClient
+
 function wrapper({ children }: { children: ReactNode }) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>
 }
 
 function renderSettings() {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  vi.spyOn(client, 'invalidateQueries')
   render(
     <OutfitCountingSettings
       saved={{}}
@@ -149,22 +153,67 @@ describe('counting switches', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
-  it.each([
-    ['REGROUP_BUSY', 'counting.busy'],
-    ['REGROUP_PLAN_CHANGED', 'counting.changed'],
-    [undefined, 'counting.failed'],
-  ])('puts the switches back when apply answers %s', async (code, message) => {
-    vi.mocked(api.post)
-      .mockResolvedValueOnce(report)
-      .mockRejectedValueOnce(new ApiError('no', 409, { detail: { error_code: code } }))
+  async function applyFailingWith(error: unknown) {
+    vi.mocked(api.post).mockResolvedValueOnce(report).mockRejectedValueOnce(error)
     const { socks } = renderSettings()
     fireEvent.click(socks)
     review()
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'counting.apply' }))
-
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(message))
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
     expect(socks).not.toBeChecked()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  }
+
+  it.each([
+    [409, 'REGROUP_BUSY', 'counting.busy'],
+    [409, 'REGROUP_PLAN_CHANGED', 'counting.changed'],
+    [422, undefined, 'counting.failed'],
+  ])('says nothing changed when apply is refused with %s %s', async (status, code, message) => {
+    await applyFailingWith(new ApiError('no', status, { detail: { error_code: code } }))
+
+    expect(toast.error).toHaveBeenCalledWith(message)
+  })
+
+  it.each([
+    ['a server error', new ApiError('no', 502, {})],
+    ['no answer', new TypeError('Failed to fetch')],
+  ])('fetches again and does not claim nothing changed after %s', async (_name, error) => {
+    await applyFailingWith(error)
+
+    expect(toast.error).toHaveBeenCalledWith('counting.unsure')
+    for (const queryKey of [queryKeys.preferences, queryKeys.outfits.all]) {
+      expect(client.invalidateQueries).toHaveBeenCalledWith({ queryKey })
+    }
+  })
+
+  it('says nothing changed when the preview fails', async () => {
+    vi.mocked(api.post).mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    const { socks } = renderSettings()
+    fireEvent.click(socks)
+    review()
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('counting.failed'))
+    expect(socks).not.toBeChecked()
+  })
+
+  it('disables the switches while a preview runs', async () => {
+    vi.mocked(api.post).mockReturnValue(new Promise(() => {}))
+    const { socks, hat } = renderSettings()
+    fireEvent.click(socks)
+    review()
+
+    await waitFor(() => expect(hat).toBeDisabled())
+    expect(socks).toBeDisabled()
+  })
+
+  it('disables the switches while an apply runs', async () => {
+    vi.mocked(api.post).mockResolvedValueOnce(report).mockReturnValueOnce(new Promise(() => {}))
+    const { socks, hat } = renderSettings()
+    fireEvent.click(socks)
+    review()
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'counting.apply' }))
+
+    await waitFor(() => expect(hat).toBeDisabled())
   })
 
   it('shows a type that always counts as on and fixed', () => {

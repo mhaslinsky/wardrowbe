@@ -280,6 +280,7 @@
       "never_marks": "일부 '절대 안 입음' 표시",
       "family_ratings": "일부 가족 평점",
       "same_day_wears": "같은 날의 개별 착용 기록"
-    }
+    },
+    "unsure": "저장됐는지 확인할 수 없어요"
   }
 }
