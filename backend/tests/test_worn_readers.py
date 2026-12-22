@@ -2,6 +2,7 @@
 
 from datetime import timedelta
 from unittest.mock import AsyncMock, patch
+from uuid import UUID
 
 import pytest
 from sqlalchemy import select
@@ -15,7 +16,7 @@ from app.utils.timezone import get_user_today
 from app.workers.notifications import _newest_scheduled
 from tests.test_ha_actions import TOKEN, WORE_TODAY, _clock, _ha_settings
 from tests.test_ha_records import NOW, TODAY
-from tests.test_outfit_read_api import list_records, record, suggest, wardrobe
+from tests.test_outfit_read_api import list_records, record, suggest, wardrobe, wore
 from tests.test_wear_undo_feedback import worn
 
 
@@ -223,3 +224,38 @@ async def test_the_scheduled_fallback_finds_a_suggestion_by_the_target_date(
     found = await _newest_scheduled(db_session, test_user.id, outfit, today)
 
     assert found == str(suggestion.id)
+
+
+@pytest.mark.parametrize("left_out,replacement", [("sneakers", True), ("socks", False)])
+async def test_a_saved_outfit_worn_without_a_piece_that_counts_is_a_replacement(
+    client, db_session, test_user, auth_headers, clothes, left_out, replacement
+):
+    today = get_user_today(test_user)
+    saved = await outfit_of(db_session, test_user, clothes.values(), source=OutfitSource.manual)
+    kept = [item for kind, item in clothes.items() if kind != left_out]
+
+    await wore(client, auth_headers, saved.id, today, kept)
+
+    listed = await list_records(client, auth_headers, view="all", is_replacement="true")
+    assert bool(listed["outfits"]) is replacement
+
+
+async def test_a_suggestion_worn_without_a_piece_that_counts_is_a_replacement(
+    client, db_session, test_user, auth_headers, clothes
+):
+    pieces = [clothes["t-shirt"], clothes["jeans"], clothes["sneakers"]]
+    suggestion = await suggest(db_session, test_user, pieces, get_user_today(test_user))
+
+    response = await client.post(
+        f"/api/v1/suggestions/{suggestion.id}/wear",
+        json={"item_ids": [str(item.id) for item in pieces[:2]]},
+        headers=auth_headers,
+    )
+
+    assert response.status_code == 200, response.text
+    wear = await db_session.get(OutfitWear, UUID(response.json()["wear_id"]))
+    await db_session.refresh(suggestion)
+    # The swapped suggestion already marks it, without the left-out-piece rule.
+    assert (wear.suggestion_id, suggestion.status) == (suggestion.id, "swapped")
+    listed = await list_records(client, auth_headers, view="all", is_replacement="true")
+    assert [row["id"] for row in listed["outfits"]] == [response.json()["outfit_id"]]

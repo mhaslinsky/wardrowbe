@@ -87,7 +87,31 @@ def replacement_record():
         .correlate(OutfitWear)
         .exists()
     )
-    return Outfit.wears.any(swapped_suggestion | landed_swap | wore_counting_piece)
+    # With nothing added, a piece the outfit lacks on the wear is how a swap moved outfits; a
+    # left-out ride-along stays on the same outfit, which still holds it.
+    worn_piece = (
+        select(ItemHistory.id)
+        .where(
+            ItemHistory.outfit_wear_id == OutfitWear.id, ItemHistory.item_id == OutfitItem.item_id
+        )
+        .correlate(OutfitWear, OutfitItem)
+        .exists()
+    )
+    unworn_outfit_piece = (
+        select(OutfitItem.item_id)
+        .where(OutfitItem.outfit_id == OutfitWear.outfit_id, ~worn_piece)
+        .correlate(OutfitWear)
+        .exists()
+    )
+    nothing_added = OutfitWear.wore_instead_item_ids.is_(None) | cast(
+        OutfitWear.wore_instead_item_ids, String
+    ).in_(["null", "[]"])
+    return Outfit.wears.any(
+        swapped_suggestion
+        | landed_swap
+        | wore_counting_piece
+        | (OutfitWear.worn_with_modifications & nothing_added & ~unworn_outfit_piece)
+    )
 
 
 def has_outfit_identity():
