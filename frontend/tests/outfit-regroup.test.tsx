@@ -335,6 +335,7 @@ describe('counting switches', () => {
   it('says which outfit will take a Never mark, and then that it did', async () => {
     vi.mocked(api.post).mockResolvedValue({
       ...report,
+      results: [combined, split, { ...combined, outfit_id: 'o7' }],
       lost: { ...report.lost, gained_never_marks: ['o1'] },
     })
     const { socks } = await renderSettings()
@@ -342,16 +343,16 @@ describe('counting switches', () => {
     review()
 
     const preview = within(await screen.findByRole('dialog'))
-    const [marked, other] = preview.getAllByRole('listitem')
+    const [marked, ...others] = preview.getAllByRole('listitem')
     expect(within(marked).getByText('counting.willBeNever')).toBeInTheDocument()
-    expect(within(other).queryByText('counting.willBeNever')).not.toBeInTheDocument()
+    for (const other of others) expect(within(other).queryByText('counting.willBeNever')).not.toBeInTheDocument()
     expect(preview.queryByText('counting.markedNever')).not.toBeInTheDocument()
     await tapApply()
 
     const done = within(await screen.findByRole('dialog', { name: 'counting.done' }))
-    const [markedAfter, otherAfter] = done.getAllByRole('listitem')
+    const [markedAfter, ...othersAfter] = done.getAllByRole('listitem')
     expect(within(markedAfter).getByText('counting.markedNever')).toBeInTheDocument()
-    expect(within(otherAfter).queryByText('counting.markedNever')).not.toBeInTheDocument()
+    for (const other of othersAfter) expect(within(other).queryByText('counting.markedNever')).not.toBeInTheDocument()
     expect(done.queryByText('counting.willBeNever')).not.toBeInTheDocument()
   })
 
