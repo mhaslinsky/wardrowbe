@@ -8,7 +8,7 @@ from sqlalchemy import select
 from app.database import Base
 from app.models.item import ClothingItem, ItemHistory, ItemStatus
 from app.models.outfit import Outfit
-from app.models.outfit_record import OutfitSuggestion
+from app.models.outfit_record import OutfitIdMap, OutfitSuggestion
 from app.models.trip import Trip
 from app.services.outfit_references import (
     OUTFIT_EXEMPT,
@@ -327,11 +327,22 @@ async def test_an_external_pairing_is_removed_the_same_way(scene, matched):
 @pytest.mark.parametrize("matched", [False, True], ids=["own", "matched"])
 @pytest.mark.parametrize("gone", ["shirt", "socks"])
 async def test_a_pairing_with_a_hard_deleted_item_is_removed(scene, gone, matched):
-    if matched:
-        await scene.look(PIECES)
+    look = await scene.look(PIECES) if matched else None
     pairing = await scene.pairing([*PIECES, "socks"], external=True)
     await scene.call("DELETE", f"/items/{scene.closet[gone]}")
     outfits, suggestions = await scene.ids(Outfit), await scene.ids(OutfitSuggestion)
+
+    if matched:
+        # The delete merged the pairing into the look with the same main pieces.
+        look_id = str(look["id"] if isinstance(look, dict) else look)
+        redirect = await scene.db.get(OutfitIdMap, UUID(pairing), populate_existing=True)
+        assert str(redirect.new_outfit_id) == look_id
+        assert pairing not in await scene.listed()
+        refused = await scene.client.delete(f"/api/v1/pairings/{pairing}", headers=scene.headers)
+        assert refused.status_code == 404
+        assert await scene.ids(Outfit) == outfits
+        assert await scene.ids(OutfitSuggestion) == suggestions
+        return
 
     await delete_pairing(scene, pairing)
 
