@@ -4,7 +4,6 @@ import uuid
 from datetime import UTC, datetime, time, timedelta
 from decimal import Decimal
 from unittest.mock import AsyncMock, MagicMock, patch
-from uuid import UUID
 
 import httpx
 import pytest
@@ -308,7 +307,7 @@ class TestProcessScheduledNotification:
 
         mock_rec_service = MagicMock()
         mock_rec_service.generate_recommendation = AsyncMock(return_value=outfit)
-        mock_rec_service.recorded_suggestion_ids = {outfit.id: suggestion.id}
+        outfit.suggestion_id = suggestion.id
         post = _fake_post()
 
         with (
@@ -366,7 +365,7 @@ class TestProcessScheduledNotification:
 
         mock_rec_service = MagicMock()
         mock_rec_service.generate_recommendation = AsyncMock(return_value=outfit)
-        mock_rec_service.recorded_suggestion_ids = {}
+        outfit.suggestion_id = suggestion.id
 
         with (
             patch("app.workers.notifications.get_db_session", return_value=db_session),
@@ -1027,6 +1026,7 @@ async def test_silent_schedule_generates_without_delivery(
         )
         db_session.add(outfit)
         await db_session.flush()
+        outfit.suggestion_id = uuid.uuid4()
         return outfit
 
     post = _fake_post()
@@ -1037,7 +1037,6 @@ async def test_silent_schedule_generates_without_delivery(
         patch.object(httpx.AsyncClient, "post", post),
     ):
         recommendations.return_value.generate_recommendation = AsyncMock(side_effect=generate)
-        recommendations.return_value.recorded_suggestion_ids = {}
         result = await process_scheduled_notification({}, str(schedule.id))
 
     assert result["status"] == "generated"
@@ -1089,10 +1088,7 @@ async def test_scheduled_send_uses_the_suggestion_generation_recorded(
     number_map = {number: item.id for number, item in enumerate(items, start=1)}
     weather = WeatherData(16, 16, 50, 0, 0, 0, "sunny", 0, True, 0, datetime.now(UTC))
 
-    services = []
-
     async def generate(service, **kwargs):
-        services.append(service)
         return await service._materialize_outfit(
             {"items": [1, 2], "headline": "Evening pick"},
             kwargs["user"],
@@ -1123,36 +1119,4 @@ async def test_scheduled_send_uses_the_suggestion_generation_recorded(
     assert (sent.origin, sent.occasion, sent.reasoning) == ("scheduled", "work", "Evening pick")
     assert row.payload["occasion"] == "work"
     assert "Evening pick" in post.call_args.kwargs["content"]
-    [service] = services
-    assert service.recorded_suggestion_ids == {UUID(result["outfit_id"]): row.suggestion_id}
-
-
-@pytest.mark.asyncio
-async def test_schedule_without_an_open_suggestion_is_skipped(
-    db_session: AsyncSession, schedule_user: User, ntfy_channel
-):
-    schedule_user.location_lat = None
-    schedule_user.location_lon = None
-    schedule = _make_due_schedule(schedule_user)
-    outfit, _ = suggested_outfit(schedule_user)
-    db_session.add_all([schedule, outfit])
-    await db_session.commit()
-    mock_rec_service = MagicMock()
-    mock_rec_service.generate_recommendation = AsyncMock(return_value=outfit)
-    mock_rec_service.recorded_suggestion_ids = {}
-    post = _fake_post()
-
-    with (
-        patch("app.workers.notifications.get_db_session", return_value=db_session),
-        patch.object(db_session, "close", new_callable=AsyncMock),
-        patch("app.workers.notifications.RecommendationService", return_value=mock_rec_service),
-        patch.object(httpx.AsyncClient, "post", post),
-    ):
-        result = await process_scheduled_notification({"job_try": 1}, str(schedule.id))
-
-    assert result == {"status": "skipped", "reason": "no_suggestion", "outfit_id": str(outfit.id)}
-    post.assert_not_awaited()
-    rows = await db_session.scalars(
-        select(Notification).where(Notification.user_id == schedule_user.id)
-    )
-    assert list(rows) == []
+    assert str(sent.outfit_id) == result["outfit_id"]

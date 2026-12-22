@@ -14,7 +14,7 @@ from app.config import get_settings
 from app.database import get_db
 from app.main import app
 from app.models.item import ClothingItem, ItemStatus
-from app.models.outfit import Outfit, OutfitItem, OutfitSource, OutfitStatus, UserFeedback
+from app.models.outfit import Outfit, OutfitItem, OutfitSource, UserFeedback
 from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.models.user import User
 from app.services import recommendation_service
@@ -277,15 +277,12 @@ async def test_topup_replaces_only_the_ineligible_open_option(
 async def test_readonly_days(db_session, test_user, day_generation, offset, logged):
     await prepare(db_session, test_user)
     day = get_user_today(test_user) + timedelta(days=offset)
-    outfit = Outfit(
-        user_id=test_user.id, occasion="casual", scheduled_for=day, source=OutfitSource.on_demand
-    )
-    db_session.add(outfit)
-    await db_session.flush()
+    suggestion = await seed_day_option(db_session, test_user, day)
     if logged:
+        suggestion.status = "worn"
         db_session.add(
             UserFeedback(
-                outfit_id=outfit.id,
+                outfit_id=suggestion.outfit_id,
                 worn_at=day,
                 actually_worn=True,
                 accepted=True,
@@ -359,8 +356,11 @@ async def test_two_callers_recount(
     assert (
         await db_session.scalar(
             select(func.count())
-            .select_from(Outfit)
-            .where(Outfit.user_id == user_id, Outfit.scheduled_for == day)
+            .select_from(OutfitSuggestion)
+            .where(
+                OutfitSuggestion.user_id == user_id,
+                OutfitSuggestion.suggested_for == day,
+            )
         )
         == 3
     )
@@ -430,8 +430,11 @@ async def test_generation_failure_rolls_back_and_resets(
     assert (
         await db_session.scalar(
             select(func.count())
-            .select_from(Outfit)
-            .where(Outfit.user_id == user_id, Outfit.scheduled_for == day)
+            .select_from(OutfitSuggestion)
+            .where(
+                OutfitSuggestion.user_id == user_id,
+                OutfitSuggestion.suggested_for == day,
+            )
         )
         == 0
     )
@@ -448,8 +451,11 @@ async def test_generation_failure_rolls_back_and_resets(
         assert (
             await observer.scalar(
                 select(func.count())
-                .select_from(Outfit)
-                .where(Outfit.user_id == user_id, Outfit.scheduled_for == day)
+                .select_from(OutfitSuggestion)
+                .where(
+                    OutfitSuggestion.user_id == user_id,
+                    OutfitSuggestion.suggested_for == day,
+                )
             )
             == 3
         )
@@ -707,19 +713,17 @@ async def test_day_lock_survives_savepoint_until_commit(
                 OutfitWear.user_id == user_id, OutfitWear.local_date == day
             )
         )
-        options = dict(
-            (
-                await observer.execute(
-                    select(Outfit.id, Outfit.status).where(
-                        Outfit.user_id == user_id,
-                        Outfit.scheduled_for == day,
-                        Outfit.source == OutfitSource.on_demand,
-                    )
+        options = list(
+            await observer.execute(
+                select(OutfitSuggestion.outfit_id, OutfitSuggestion.status).where(
+                    OutfitSuggestion.user_id == user_id,
+                    OutfitSuggestion.suggested_for == day,
                 )
-            ).all()
+            )
         )
-    assert options.pop(worn) != OutfitStatus.skipped
-    assert list(options.values()) == [OutfitStatus.skipped] * 2
+    # The three options have the same pieces, so they share the outfit that was worn.
+    assert {outfit_id for outfit_id, _ in options} == {worn}
+    assert sorted(option for _, option in options) == ["skipped", "skipped", "worn"]
 
 
 @pytest.mark.parametrize("target", [1, 2, 4, 5])
@@ -791,12 +795,13 @@ async def test_scheduled_options_saved_with_one_notification(
         result = await process_scheduled_notification({}, str(schedule.id))
     assert result["status"] == "sent"
     day = get_user_today(test_user) + timedelta(days=1)
-    outfits = list(await db_session.scalars(select(Outfit).where(Outfit.user_id == test_user.id)))
-    assert len(outfits) == returned
-    assert all(
-        outfit.scheduled_for == day and outfit.source == OutfitSource.scheduled
-        for outfit in outfits
+    options = list(
+        await db_session.scalars(
+            select(OutfitSuggestion).where(OutfitSuggestion.user_id == test_user.id)
+        )
     )
+    assert len(options) == returned
+    assert all(row.suggested_for == day and row.origin == "scheduled" for row in options)
     suggestion = await db_session.get(OutfitSuggestion, UUID(result["suggestion_id"]))
     assert suggestion.suggested_for == day and suggestion.origin == "scheduled"
     send.assert_awaited_once_with(user_id=str(test_user.id), suggestion_id=result["suggestion_id"])
@@ -856,9 +861,9 @@ async def test_scheduled_five_options_prompt(scheduled_batch, http_ai, db_sessio
     day = get_user_today(test_user) + timedelta(days=1)
     outfits = list(
         await db_session.scalars(
-            select(Outfit).where(
-                Outfit.user_id == test_user.id,
-                Outfit.scheduled_for == day,
+            select(OutfitSuggestion).where(
+                OutfitSuggestion.user_id == test_user.id,
+                OutfitSuggestion.suggested_for == day,
             )
         )
     )
@@ -894,9 +899,9 @@ async def test_scheduled_batch_failure_rolls_back_options(
         assert (
             list(
                 await observer.scalars(
-                    select(Outfit).where(
-                        Outfit.user_id == user_id,
-                        Outfit.scheduled_for == day,
+                    select(OutfitSuggestion).where(
+                        OutfitSuggestion.user_id == user_id,
+                        OutfitSuggestion.suggested_for == day,
                     )
                 )
             )

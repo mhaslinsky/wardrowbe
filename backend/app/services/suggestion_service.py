@@ -304,6 +304,14 @@ class SuggestionService:
         return suggestion
 
     @staticmethod
+    def mark_skipped(suggestions: list[OutfitSuggestion]) -> None:
+        """Pass over an option without judging it, so learning reads nothing into it."""
+        now = datetime.now(UTC)
+        for suggestion in suggestions:
+            suggestion.status = "skipped"
+            suggestion.updated_at = now
+
+    @staticmethod
     def mark_not_today(suggestions: list[OutfitSuggestion], note: str, now: datetime) -> None:
         for suggestion in suggestions:
             suggestion.status = "not_today"
