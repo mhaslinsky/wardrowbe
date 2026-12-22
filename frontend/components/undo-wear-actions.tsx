@@ -1,23 +1,27 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import type { Outfit } from '@/lib/hooks/use-outfits';
 import { useLogDayWear, useUndoDayWear, type WashedItem } from '@/lib/hooks/use-day-outfits';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import type { ItemListResponse } from '@/lib/types';
 import { queryKeys } from '@/lib/hooks/query-keys';
-import { useOccasionLabel } from '@/lib/hooks/use-translated-constants';
+import { useOccasionLabel, useTypeLabel } from '@/lib/hooks/use-translated-constants';
+import { replacementLabels } from '@/lib/outfits/replacement-labels';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
-type Choice = Outfit & { choiceKey?: string };
+// A choice that carries a suggestion is logged through it.
+type Choice = Outfit & { choiceKey?: string; suggestionId?: string };
 
-function ReplacementPicker({ choices, pending, failed, disabled, onChoose }: { choices: Choice[]; pending?: boolean; failed?: boolean; disabled: boolean; onChoose: (choice: Outfit) => void }) {
+function ReplacementPicker({ wornOutfitId, choices, pending, failed, disabled, onChoose }: { wornOutfitId: string; choices: Choice[]; pending?: boolean; failed?: boolean; disabled: boolean; onChoose: (choice: Choice) => void }) {
   const t = useTranslations('outfits.day');
   const common = useTranslations('common');
   const occasionLabel = useOccasionLabel();
+  const typeLabel = useTypeLabel();
+  const locale = useLocale();
   const queryClient = useQueryClient();
   const [wardrobe, setWardrobe] = useState<{ items: ItemListResponse['items']; loading: boolean; failed: boolean }>({ items: [], loading: true, failed: false });
   useEffect(() => {
@@ -53,18 +57,20 @@ function ReplacementPicker({ choices, pending, failed, disabled, onChoose }: { c
   const loading = wardrobe.loading || !!pending;
   const readyIds = new Set(wardrobe.items.filter((item) => !item.is_archived && item.status === 'ready').map((item) => item.id));
   const availableChoices = choices.filter((choice) => choice.items.length > 0 && choice.items.every((item) => readyIds.has(item.id)));
+  const labels = replacementLabels(availableChoices, wornOutfitId, {
+    occasion: occasionLabel,
+    type: typeLabel,
+    list: (names) => new Intl.ListFormat(locale, { type: 'unit', style: 'short' }).format(names),
+    withPieces: (name, pieces) => t('choiceWithPieces', { name, pieces }),
+    numbered: (label, number) => t('choiceNumbered', { label, number }),
+  });
   return <div className="max-h-[60vh] overflow-y-auto space-y-2">
     {loading && <p role="status">{common('loading')}</p>}
     {!loading && wardrobe.failed && <p role="alert">{t('failed')}</p>}
     {!loading && !wardrobe.failed && failed && <p role="alert">{t('failed')}</p>}
     {!loading && !wardrobe.failed && !failed && !availableChoices.length && <p>{t('empty')}</p>}
-    {!loading && !wardrobe.failed && availableChoices.map((choice) => {
-      const name = choice.name || occasionLabel(choice.occasion);
-      // Two suggestions of one outfit differ only in their pieces, so name those.
-      const twin = availableChoices.some((other) => other !== choice && other.id === choice.id);
-      const pieces = choice.items.map((item) => item.name).filter(Boolean).join(', ');
-      return <Button key={choice.choiceKey ?? choice.id} variant="outline" className="h-auto w-full whitespace-normal" disabled={disabled} onClick={() => onChoose(choice)}>{twin && pieces ? `${name}: ${pieces}` : name}</Button>;
-    })}
+    {!loading && !wardrobe.failed && availableChoices.map((choice, index) =>
+      <Button key={choice.choiceKey ?? choice.id} variant="outline" className="h-auto w-full whitespace-normal" disabled={disabled} onClick={() => onChoose(choice)}>{labels[index]}</Button>)}
   </div>;
 }
 
@@ -79,13 +85,13 @@ export function UndoWearActions({ outfit, wearId, date, choices, choicesPending,
   const busy = useRef(false);
   const [pending, setPending] = useState(false);
   const [replaceOpen, setReplaceOpen] = useState(false);
-  const [replacement, setReplacement] = useState<Outfit>();
+  const [replacement, setReplacement] = useState<Choice>();
   const [items, setItems] = useState<WashedItem[]>([]);
   const [checked, setChecked] = useState<string[]>([]);
   const unavailable = disabled || pending;
   useEffect(() => { onReplaceOpen?.(replaceOpen); }, [replaceOpen, onReplaceOpen]);
 
-  const run = async (chosen?: Outfit, washedItemIds?: string[]) => {
+  const run = async (chosen?: Choice, washedItemIds?: string[]) => {
     if (disabled || busy.current) return;
     busy.current = true;
     setPending(true);
@@ -105,7 +111,11 @@ export function UndoWearActions({ outfit, wearId, date, choices, choicesPending,
       stale = result.learning_stale;
       setItems([]);
       setReplaceOpen(false);
-      if (chosen) await wear.mutateAsync({ outfitId: chosen.id, date, itemIds: chosen.items.map((item) => item.id) });
+      if (chosen) {
+        await wear.mutateAsync(chosen.suggestionId
+          ? { outfitId: chosen.id, date, suggestionId: chosen.suggestionId }
+          : { outfitId: chosen.id, date, itemIds: chosen.items.map((item) => item.id) });
+      }
       onNotice(stale ? t('learningStale') : chosen ? t('logged') : t('undone'));
     } catch {
       setItems([]);
@@ -124,7 +134,7 @@ export function UndoWearActions({ outfit, wearId, date, choices, choicesPending,
     </div>
     <Dialog open={replaceOpen} onOpenChange={(open) => { if (!pending) setReplaceOpen(open); }}><DialogContent>
       <DialogHeader><DialogTitle>{t('replace')}</DialogTitle></DialogHeader>
-      {replaceOpen && <ReplacementPicker choices={choices} pending={choicesPending} failed={choicesFailed} disabled={!!unavailable} onChoose={(choice) => run(choice)} />}
+      {replaceOpen && <ReplacementPicker wornOutfitId={outfit.id} choices={choices} pending={choicesPending} failed={choicesFailed} disabled={!!unavailable} onChoose={(choice) => run(choice)} />}
     </DialogContent></Dialog>
     <Dialog open={items.length > 0} onOpenChange={(open) => { if (!open && !pending) { setItems([]); setReplacement(undefined); } }}><DialogContent>
       <DialogHeader><DialogTitle>{t('washedSince')}</DialogTitle></DialogHeader>

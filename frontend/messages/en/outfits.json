@@ -205,6 +205,8 @@
   "viewList": "List",
   "viewToggle": "View toggle",
   "day": {
+    "choiceWithPieces": "{name}: {pieces}",
+    "choiceNumbered": "{label} ({number})",
     "tomorrow": "Tomorrow",
     "worn": "Worn",
     "title": "Your day",

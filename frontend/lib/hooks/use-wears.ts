@@ -10,6 +10,9 @@ import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from '@/lib/pagination';
 export interface WearEntry {
   wear_id: string;
   local_date: string;
+  // The suggestion this wear answered, and the one it was swapped from.
+  suggestion_id?: string | null;
+  swapped_suggestion_id?: string | null;
   outfit: Outfit;
 }
 
@@ -70,13 +73,11 @@ export function useWearsBefore(date: string) {
   });
 }
 
-/** Whether a wear already shows this suggestion: its outfit, worn with the pieces it proposed. */
+/** Whether a wear of its day names this suggestion; old data only marks the row worn. */
 export function isWornSuggestion(suggestion: CalendarSuggestion, wears: WearEntry[]) {
-  const proposed = suggestion.proposed_items.map((piece) => piece.item_id);
-  return wears.some(({ outfit }) =>
-    outfit.id === suggestion.outfit_id
-    && (!proposed.length
-      || (proposed.length === outfit.items.length && outfit.items.every((item) => proposed.includes(item.id)))));
+  return suggestion.status === 'worn' || wears.some((wear) =>
+    wear.local_date === suggestion.suggested_for
+    && (wear.suggestion_id === suggestion.id || wear.swapped_suggestion_id === suggestion.id));
 }
 
 function useSuggestionRange<Row>(from: string, to: string, enabled: boolean, cards: boolean) {

@@ -205,6 +205,8 @@
   "viewList": "リスト",
   "viewToggle": "表示切替",
   "day": {
+    "choiceWithPieces": "{name}：{pieces}",
+    "choiceNumbered": "{label}（{number}）",
     "tomorrow": "明日",
     "worn": "着用済み",
     "title": "今日の服装",

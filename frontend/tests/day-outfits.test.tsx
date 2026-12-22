@@ -27,7 +27,8 @@ vi.mock('@/lib/hooks/use-day-outfits', async (original) => ({
     data: !state.worn && date >= '2026-10-24' ? [{ suggestionId: 's1', outfit: state.outfit }] : [],
   }),
 }))
-vi.mock('@/lib/hooks/use-wears', () => ({
+vi.mock('@/lib/hooks/use-wears', async (original) => ({
+  ...await original<typeof import('@/lib/hooks/use-wears')>(),
   useWearsBetween: (date: string) => {
     state.date = date
     const worn = state.worn ? [state.outfit, ...state.extraOutfits] : []
@@ -35,7 +36,6 @@ vi.mock('@/lib/hooks/use-wears', () => ({
   },
   useWearsBefore: () => ({ data: { pages: [{ total: 0, wears: [] }] } }),
   useSuggestionCards: () => ({ data: state.offered }),
-  isWornSuggestion: () => false,
 }))
 vi.mock('@/lib/hooks/use-outfits', () => ({
   useInfiniteOutfits: (filters: unknown) => { state.savedFilters(filters); return { data: { pages: [{ total: 1, outfits: [state.outfit] }] } } },

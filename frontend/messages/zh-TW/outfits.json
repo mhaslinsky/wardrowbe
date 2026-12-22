@@ -205,6 +205,8 @@
   "viewList": "列表",
   "viewToggle": "切換檢視",
   "day": {
+    "choiceWithPieces": "{name}：{pieces}",
+    "choiceNumbered": "{label}（{number}）",
     "tomorrow": "明天",
     "worn": "已穿",
     "title": "每日穿搭",

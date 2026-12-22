@@ -24,10 +24,10 @@ vi.mock('@/components/outfits/outfit-card', () => ({
 }))
 
 const piece = (id: string) => ({ id, name: id, type: 'shirt', status: 'ready' })
-const entry = (wear: string, day: string, pieces: string[]) => ({
+const entry = (wear: string, day: string, pieces: string[], outfit = 'look') => ({
   wear_id: wear,
   local_date: day,
-  outfit: { id: 'look', name: wear, occasion: 'casual', status: 'accepted', items: pieces.map(piece) },
+  outfit: { id: outfit, name: wear, occasion: 'casual', status: 'accepted', items: pieces.map(piece) },
 })
 let wears: ReturnType<typeof entry>[]
 
@@ -52,8 +52,8 @@ function show(element: React.ReactElement) {
 }
 const section = async (name: string) => (await screen.findByRole('heading', { name })).parentElement!
 
-it('shows both wears of one outfit on a day, each with its own pieces and undo', async () => {
-  wears = [entry('morning', '2026-10-24', ['shirt']), entry('evening', '2026-10-24', ['coat'])]
+it('shows both wears of a day, each with its own pieces and undo', async () => {
+  wears = [entry('morning', '2026-10-24', ['shirt']), entry('evening', '2026-10-24', ['coat'], 'other')]
   show(<DayOutfits />)
   const worn = await section('worn')
   expect(within(worn).getByText('morning: shirt')).toBeVisible()
@@ -111,5 +111,6 @@ it('replaces with the pieces that were suggested, which the outfit itself may no
   show(<DayOutfits />)
   fireEvent.click(await screen.findByRole('button', { name: 'replace' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Other look' }))
-  await waitFor(() => expect(api.post).toHaveBeenCalledWith('/outfits/other/wore', { date: '2026-10-24', item_ids: ['shirt', 'grey-socks'] }))
+  // Through the suggestion, so a look worn as shown is not marked as modified.
+  await waitFor(() => expect(api.post).toHaveBeenCalledWith('/suggestions/row/wear', undefined))
 })

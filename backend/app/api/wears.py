@@ -36,6 +36,9 @@ router = APIRouter(prefix="/wears", tags=["Wears"])
 class WearEntryResponse(BaseModel):
     wear_id: UUID
     local_date: date
+    # The suggestion this wear answered, and the one it was swapped from.
+    suggestion_id: UUID | None
+    swapped_suggestion_id: UUID | None
     outfit: OutfitResponse
 
 
@@ -117,6 +120,8 @@ async def list_wears(
         WearEntryResponse(
             wear_id=entry.wear.id,
             local_date=entry.wear.local_date,
+            suggestion_id=entry.wear.suggestion_id,
+            swapped_suggestion_id=entry.wear.swapped_suggestion_id,
             outfit=_as_worn(
                 entry, block, unowned, current_user.id, texts[entry.outfit.id]
             ).model_copy(update={"is_replacement": entry.outfit.id in replacements}),

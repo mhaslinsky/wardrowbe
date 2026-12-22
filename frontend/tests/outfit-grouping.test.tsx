@@ -159,7 +159,7 @@ it('lists a calendar day from its wears and its suggestions', async () => {
 })
 
 const calendarLook = (id: string, name: string, items: { id: string; name: string; type: string }[] = []) => ({ ...template, id, name, items, scheduled_for: null, group_size: 1, hidden_member_ids: [] })
-const piece = (id: string) => ({ id, name: id, type: 'shirt' })
+const piece = (id: string) => ({ id, name: id, type: 'shirt', image_url: `/photos/${id}.jpg`, thumbnail_url: `/photos/${id}.jpg`, medium_url: `/photos/${id}.jpg` })
 
 function calendar(replies: { wears?: unknown; suggestions?: unknown; outfit?: unknown }) {
   nav.params = new URLSearchParams('view=calendar&month=2026-10')
@@ -202,7 +202,25 @@ it('gives each suggestion of a day its own card with the pieces it proposed', as
   fireEvent.click((await screen.findByText('15')).closest('button')!)
   await waitFor(() => expect(screen.getAllByText('Planned look')).toHaveLength(2))
   expect(screen.getAllByText('calendar.outfitCount')).toHaveLength(1)
+  expect(screen.getAllByAltText('shirt')).toHaveLength(2)
+  expect(screen.getAllByAltText('red-socks')).toHaveLength(1)
+  expect(screen.getAllByAltText('blue-socks')).toHaveLength(1)
   // One request draws the whole chosen day.
   expect(vi.mocked(api.get).mock.calls.filter(([path]) => /^\/(outfits|items)\//.test(path))).toEqual([])
   expect(vi.mocked(api.get).mock.calls.filter(([, options]) => options?.params?.with_outfits)).toEqual([['/suggestions', expect.objectContaining({ params: { date_from: '2026-10-15', date_to: '2026-10-15', with_outfits: 'true' } })]])
+})
+
+it('shows the wears of a chosen day that belongs to the month before', async () => {
+  nav.params = new URLSearchParams('view=calendar&month=2026-10')
+  vi.mocked(api.get).mockImplementation(async (path, options) => {
+    if (path === '/wears') {
+      const found = options?.params?.date_from === '2026-09-28' ? [{ wear_id: 'old', local_date: '2026-09-28', outfit: calendarLook('old', 'September look') }] : []
+      return { wears: found, total: found.length, page: 1, has_more: false }
+    }
+    if (path === '/suggestions') return []
+    return { outfits: [], total: 0, page: 1, has_more: false }
+  })
+  render(<OutfitsPage />, { wrapper })
+  fireEvent.click((await screen.findAllByText('28'))[0].closest('button')!)
+  expect(await screen.findByText('September look')).toBeInTheDocument()
 })

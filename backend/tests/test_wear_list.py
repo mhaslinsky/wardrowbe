@@ -8,7 +8,7 @@ from sqlalchemy import select
 from app.api.auth import create_access_token
 from app.models.family import Family
 from app.models.outfit import Outfit, OutfitItem
-from app.models.outfit_record import OutfitPhoto, OutfitSuggestion
+from app.models.outfit_record import OutfitPhoto, OutfitSuggestion, OutfitWear
 from app.models.user import User
 from app.utils.timezone import get_user_today
 from tests.identity_helpers import add_users_with_identities
@@ -344,3 +344,23 @@ async def test_outfit_replies_flag_a_replacement_for_its_owner_only(
     assert single["is_replacement"] is True
     assert card["outfit"]["is_replacement"] is True
     assert {row["is_replacement"] for row in seen["outfits"]} == {False}
+
+
+async def test_a_suggestion_worn_as_shown_is_unmodified_and_named_by_its_wear(
+    client, auth_headers, db_session, test_user
+):
+    today = get_user_today(test_user)
+    kit = await wardrobe(db_session, test_user.id, "t-shirt", "jeans")
+    suggestion = await suggest(db_session, test_user, list(kit.values()), today)
+    suggestion.status = "skipped"
+    await db_session.commit()
+
+    worn = await client.post(f"/api/v1/suggestions/{suggestion.id}/wear", headers=auth_headers)
+    listed = await client.get("/api/v1/wears", headers=auth_headers)
+
+    assert worn.status_code == 200, worn.text
+    (entry,) = listed.json()["wears"]
+    assert (entry["suggestion_id"], entry["swapped_suggestion_id"]) == (str(suggestion.id), None)
+    assert not entry["outfit"]["feedback"]["wore_instead_items"]
+    stored = await db_session.scalar(select(OutfitWear).where(OutfitWear.user_id == test_user.id))
+    assert not stored.worn_with_modifications

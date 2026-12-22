@@ -205,6 +205,8 @@
   "viewList": "Liste",
   "viewToggle": "Changer de vue",
   "day": {
+    "choiceWithPieces": "{name} : {pieces}",
+    "choiceNumbered": "{label} ({number})",
     "tomorrow": "Demain",
     "worn": "Porté",
     "title": "Votre journée",

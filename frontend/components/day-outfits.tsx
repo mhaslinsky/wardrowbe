@@ -182,7 +182,7 @@ export function DayOutfits({ date: controlledDate, onDateChange }: { date?: stri
   const usable = (outfit: Outfit) => outfit.status !== 'rejected' && outfit.status !== 'expired';
   const taken = new Set([...wears.map(({ outfit }) => outfit.id), ...offered.map((suggestion) => suggestion.outfit_id)]);
   const replacements = [
-    ...offered.map((row) => ({ ...cardOutfit(row), choiceKey: row.id })).filter(usable),
+    ...offered.map((row) => ({ ...cardOutfit(row), choiceKey: row.id, suggestionId: row.id })).filter(usable),
     ...savedOutfits.filter((outfit) => usable(outfit) && !taken.has(outfit.id)),
   ];
   const [year, month, dayOfMonth] = date.split('-').map(Number);

@@ -72,8 +72,8 @@ const mutations: [string, () => any, unknown][] = [
   ['generate pairings', () => useGeneratePairings(), { itemId: 'one', numPairings: 1 }],
   ['delete pairing', () => useDeletePairing(), 'one'],
   ['update preferences', () => useUpdatePreferences(), {}],
-  ['reset preferences', () => useResetPreferences(), 1],
-  ['confirm selfie', () => useConfirmSelfie(), { file: new File([], 'a.jpg'), itemIds: ['one'] }],
+  ['reset preferences', () => useResetPreferences(), 'rev'],
+  ['confirm selfie', () => useConfirmSelfie(), { request_id: 'one', item_ids: ['one'], image: new File([], 'a.jpg') }],
 ]
 
 it.each(mutations)('refreshes the wears after %s', async (_name, useHook, input) => {

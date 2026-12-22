@@ -197,6 +197,9 @@ function OutfitsPageContent() {
 
   const monthFrom = formatDateKey(new Date(monthRef.year, monthRef.month - 1, 1));
   const monthTo = formatDateKey(new Date(monthRef.year, monthRef.month, 0));
+  // The grid also shows days of the months beside this one, whose wears are asked for by day.
+  const outsideMonth = !!selectedDate && (selectedDate < monthFrom || selectedDate > monthTo);
+  const outsideQuery = useWearsBetween(selectedDate ?? monthFrom, selectedDate ?? monthFrom, view === 'calendar' && outsideMonth);
   const wearsQuery = useWearsBetween(monthFrom, monthTo, view === 'calendar');
   const suggestionsQuery = useSuggestionsBetween(monthFrom, monthTo, view === 'calendar' && !filters.worn);
 
@@ -288,7 +291,9 @@ function OutfitsPageContent() {
     () => (filters.worn ? [] : suggestionsQuery.data ?? []),
     [filters.worn, suggestionsQuery.data],
   );
-  const dayWears = selectedDate ? wears.filter((wear) => wear.local_date === selectedDate) : wears;
+  const dayWears = outsideMonth
+    ? outsideQuery.data ?? []
+    : selectedDate ? wears.filter((wear) => wear.local_date === selectedDate) : wears;
   // A suggested day also lists what was suggested for it and not worn.
   const chosenDay = useSuggestionCards(selectedDate ?? '', !!selectedDate && !filters.worn);
   const daySuggestions = selectedDate && !filters.worn
@@ -307,8 +312,8 @@ function OutfitsPageContent() {
   const total = listQuery.data?.pages[0]?.total ?? 0;
   const listLoading = listQuery.isLoading;
   const listError = listQuery.isError;
-  const calendarLoading = wearsQuery.isLoading;
-  const wornFailed = wearsQuery.isError;
+  const calendarLoading = wearsQuery.isLoading || (outsideMonth && outsideQuery.isLoading);
+  const wornFailed = wearsQuery.isError || (outsideMonth && outsideQuery.isError);
   // A request this view no longer makes keeps its old error.
   const suggestedFailed = !filters.worn && (suggestionsQuery.isError || (!!selectedDate && chosenDay.isError));
   const suggestedLoading = !filters.worn && (suggestionsQuery.isLoading || chosenDay.isLoading);

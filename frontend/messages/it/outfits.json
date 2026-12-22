@@ -205,6 +205,8 @@
   "viewList": "Elenco",
   "viewToggle": "Cambia vista",
   "day": {
+    "choiceWithPieces": "{name}: {pieces}",
+    "choiceNumbered": "{label} ({number})",
     "tomorrow": "Domani",
     "worn": "Indossato",
     "title": "La tua giornata",
