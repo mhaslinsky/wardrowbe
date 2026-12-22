@@ -1285,6 +1285,7 @@ class RecommendationService:
         origin: SuggestionOrigin | None,
         allow_three_stars: bool = False,
         check_eligibility: bool = False,
+        written: dict[frozenset[UUID], SuggestedOutfit] | None = None,
     ) -> Outfit | SuggestedOutfit:
         selected_numbers = outfit_data.get("items", [])
         valid_ids = []
@@ -1358,6 +1359,9 @@ class RecommendationService:
         )
         if not valid_ids:
             raise EmptyOutfitError("No wearable items remain after layering repair")
+        # A reply can name one set of pieces twice, which is still one suggestion.
+        if written is not None and (earlier := written.get(frozenset(valid_ids))) is not None:
+            return earlier
         valid_ids = canonical_item_order(valid_ids, item_type_map)
         if considering_anchor_id is not None:
             from app.services.considering_preview_service import ConsideringPreviewService
@@ -1474,6 +1478,8 @@ class RecommendationService:
         await self._save()
         await self.db.refresh(recorded)
         (view,) = await suggested_outfits(self.db, user.id, [recorded])
+        if written is not None:
+            written[frozenset(valid_ids)] = view
 
         logger.info(f"Suggested outfit {view.id} with {len(valid_ids)} items")
         return view
@@ -1512,6 +1518,7 @@ class RecommendationService:
         *,
         origin: SuggestionOrigin | None = "on_demand",
         check_eligibility: bool = False,
+        planned: list[frozenset[UUID]] | None = None,
     ) -> list[Outfit]:
         preferences = user.preferences
         include_underwear = suggests_underwear(preferences)
@@ -1663,6 +1670,7 @@ class RecommendationService:
             considering_anchor_id=considering_anchor_id,
             include_underwear=include_underwear,
             origin=origin,
+            written={},
             check_eligibility=check_eligibility,
         )
         fallbacks: list[tuple[dict, dict[int, UUID]]] = []
@@ -1754,7 +1762,8 @@ class RecommendationService:
         suggested_combinations = await self._get_recently_suggested_outfit_combinations(
             user, hours=12
         )
-        avoid_combinations = worn_combinations | suggested_combinations
+        # `planned` holds options the caller has chosen and not recorded yet.
+        avoid_combinations = worn_combinations | suggested_combinations | set(planned or [])
 
         preferences_text = self._format_preferences_for_prompt(
             preferences,
