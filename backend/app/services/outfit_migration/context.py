@@ -66,5 +66,8 @@ class MigrationContext:
     field_findings: dict[str, list[dict]] = field(
         default_factory=lambda: {kind: [] for kind in FIELD_FINDING_KINDS}
     )
+    moved_references: dict[str, int] = field(default_factory=dict)
+    dropped_rows: list[dict] = field(default_factory=list)
+    cut_links: list[dict] = field(default_factory=list)
     # Feedback rows whose comment already moved, so a later step leaves them.
     moved_feedback_ids: list[UUID] = field(default_factory=list)
