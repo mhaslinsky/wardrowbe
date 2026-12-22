@@ -1,10 +1,24 @@
 """The JSON report of a run, in a fixed order so two runs can be compared."""
 
 import json
+from collections import Counter
 
 from app.services.outfit_migration.context import MigrationContext
 
 SCHEMA_VERSION = 1
+
+# What the stored report may keep of an entry: IDs, kinds, field names and lengths.
+STORED_ENTRY_KEYS = frozenset(
+    (
+        "column feedback_id field from history_id id identity_key import_id item_ids length "
+        "member_ids outfit_id reason stored_keys suggestion_id survivor_id table target_id to "
+        "user_id wear_id wear_ids"
+    ).split()
+)
+FINDING_SECTIONS = ("flags", "wears", "fields", "conflicts")
+ENTRY_LISTS = ("groups", "merged_key_holders", "unlinked_imports")
+COUNT_SECTIONS = ("counts", "buckets")
+PLAIN_SECTIONS = ("schema_version", "mode", "checks", "steps_run", "steps_missing")
 
 
 def _ordered(entries: list[dict]) -> list[dict]:
@@ -45,3 +59,38 @@ def build_report(
         "steps_run": steps_run,
         "steps_missing": steps_missing,
     }
+
+
+def stored_report(report: dict) -> dict:
+    """The report without any text or path, and a count of each key left out."""
+    dropped = Counter()
+
+    def entries(rows: list[dict]) -> list[dict]:
+        dropped.update(key for row in rows for key in row if key not in STORED_ENTRY_KEYS)
+        return [{key: row[key] for key in row if key in STORED_ENTRY_KEYS} for row in rows]
+
+    def counts(values: dict) -> dict:
+        return {name: count for name, count in values.items() if isinstance(count, int)}
+
+    stored = {}
+    for name, section in report.items():
+        if name in PLAIN_SECTIONS:
+            stored[name] = section
+        elif name in COUNT_SECTIONS:
+            stored[name] = counts(section)
+        elif name in ENTRY_LISTS:
+            stored[name] = entries(section)
+        elif name in FINDING_SECTIONS:
+            stored[name] = {kind: entries(rows) for kind, rows in section.items()}
+        elif name == "invariant_rows":
+            stored[name] = {task: counts(rows) for task, rows in section.items()}
+        elif name == "repoint":
+            stored[name] = {
+                "moved": counts(section["moved"]),
+                "dropped": entries(section["dropped"]),
+                "cut_links": entries(section["cut_links"]),
+            }
+        else:
+            dropped[name] += 1
+    stored["dropped_keys"] = dict(dropped)
+    return stored

@@ -109,6 +109,7 @@ Rewrite PRs merge to `deploy/home`; CT107 is not redeployed from the first secti
   Found by the 3.21 review: set_rating leaves the earlier holder's rating (low priority; may be covered by 3.17).
 - [x] 3.45 Each wear records the occasion it was logged for, and the family feed reads it (#226, 9933734)
   Follow-up to 3.41: replaces the lineage walk before 3.32 removes legacy worn copies.
+- [ ] 3.48 Undo and feedback act on one wear, not on an old outfit copy (WAR-244)
 
 ## 4. Migration and cutover
 
@@ -131,7 +132,7 @@ The migration is one script run in one transaction; tasks 4.1 to 4.6 are its ste
 - [ ] 4.5b Migration step 4, second half: the text, photo, file, value and reported-loss checks
   Design Decision 9, step 4. The second phase after 4.6 then runs both halves.
 - [ ] 4.5c Finished-run marker, and the migration command's output and exit codes
-  Design Decision 9, rerun. The outfit_migration_runs row is written only after step 4.6, both check phases and the deferred constraint check.
+  Design Decision 9, rerun. The outfit_migration_runs row is written only after step 4.6, both check phases and the deferred constraint check. It holds no text or path; the command prints no stored value when it fails.
 - [ ] 4.6 Migration step 5: delete merged outfit rows with SQL Core after the reference check, then re-run the invariants before commit
   Design Decision 9, step 5. Never deletes an Outfit through the ORM (preview.py:122-125 would delete its selfie files). The finished-run marker is written after this step and the constraint check.
 - [ ] 4.7 Alembic revision that makes the identity key NOT NULL and adds the unique (user, identity key) index, applied at cutover
@@ -143,7 +144,7 @@ The migration is one script run in one transaction; tasks 4.1 to 4.6 are its ste
 - [ ] 4.10 Rehearse the cutover on a restored CT107 dump (ops, no PR)
   Same steps as 4.11 on a scratch database restored from the latest nightly dump, with the matching media (selfies, photos, inspiration images) restored beside it. A failure becomes a fix in 4.1 to 4.7 and the rehearsal repeats. Done: one clean run on a dump no older than 2 days, with the conflict report reviewed by Mike.
 - [ ] 4.11 Cutover on CT107 (ops, no PR)
-  Mike runs it. Requires 4.9 approved and unmerged. Order: build the new image without starting it; stop the app, worker, image worker and Home Assistant calls; take a fresh pg_dump; from the new image, `alembic upgrade ac1070000002` and run the migration; review its report; alembic upgrade head (4.7); start the new image; run `python -m app.cli.recompute_learning` once (it rebuilds every active user; resume only after it exits 0), because stored pair and profile rows keep legacy counts until rebuilt; merge 4.9; resume. Recovery before resume: restore the dump and restart the last deployed commit. After resume: fix forward with the ID map; restore the dump only after exporting wears, ratings and suggestions written since resume. Done: CT107 on the new code with writes resumed, checks passing and 4.9 merged.
+  Mike runs it. Requires 4.9 approved and unmerged. Order: build the new image without starting it; stop the app, worker, image worker and Home Assistant calls; take a fresh pg_dump; from the new image, `alembic upgrade ac1070000002` and run the migration; review its report; confirm that `outfit_migration_runs` has its row (an exit code alone does not prove the run finished); alembic upgrade head (4.7); start the new image; run `python -m app.cli.recompute_learning` once (it rebuilds every active user; resume only after it exits 0), because stored pair and profile rows keep legacy counts until rebuilt; merge 4.9; resume. Recovery before resume: restore the dump and restart the last deployed commit. After resume: fix forward with the ID map; restore the dump only after exporting wears, ratings and suggestions written since resume. Done: CT107 on the new code with writes resumed, checks passing and 4.9 merged.
 - [ ] 4.12 Soak: 7 days on the new model before legacy removal (ops, no PR)
   Done: 7 days after resume with no restore and no open migration defect, confirmed by Mike on the ticket.
 - [ ] 4.13 Compare learning against the baseline one month after cutover (ops, no PR)
@@ -218,6 +219,7 @@ The migration is one script run in one transaction; tasks 4.1 to 4.6 are its ste
     {"task": "3.43", "ticket": "WAR-233", "noPr": null, "dependsOn": ["3.33"], "complexity": "standard", "gate": "mutation"},
     {"task": "3.44", "ticket": "WAR-234", "noPr": null, "dependsOn": ["3.11"], "complexity": "standard", "gate": "mutation"},
     {"task": "3.45", "ticket": "WAR-235", "noPr": null, "dependsOn": ["3.41"], "complexity": "judgment", "gate": "mutation"},
+    {"task": "3.48", "ticket": "WAR-244", "noPr": null, "dependsOn": ["3.45"], "complexity": "judgment", "gate": "mutation"},
     {"task": "4.1", "ticket": "WAR-37", "noPr": null, "dependsOn": ["3.13", "3.18"], "complexity": "judgment", "gate": "mutation"},
     {"task": "4.2a", "ticket": "WAR-13", "noPr": null, "dependsOn": ["4.1"], "complexity": "judgment", "gate": "mutation"},
     {"task": "4.2b", "ticket": "WAR-240", "noPr": null, "dependsOn": ["4.2a"], "complexity": "judgment", "gate": "mutation"},
@@ -230,7 +232,7 @@ The migration is one script run in one transaction; tasks 4.1 to 4.6 are its ste
     {"task": "4.7", "ticket": "WAR-8", "noPr": null, "dependsOn": ["4.6"], "complexity": "mechanical", "gate": "mutation"},
     {"task": "4.8", "ticket": "WAR-44", "noPr": null, "dependsOn": ["3.12", "3.13", "4.2a", "4.2b", "4.4", "4.6"], "complexity": "judgment", "gate": "mutation"},
     {"task": "4.9", "ticket": "WAR-35", "noPr": null, "dependsOn": ["3.18"], "complexity": "standard", "gate": "mutation"},
-    {"task": "4.10", "ticket": "WAR-7", "noPr": "OPS", "dependsOn": ["3.32", "3.33", "3.34", "3.35", "3.2", "3.3", "3.4", "3.5", "3.6", "3.7", "3.8", "3.9", "3.10", "3.11", "3.12", "3.13", "3.14", "3.15", "3.16", "3.17", "3.18", "3.19", "3.20", "3.21", "3.22", "3.23", "3.24", "3.25", "3.26", "3.27", "3.28", "3.29", "3.30", "3.31", "4.1", "4.2a", "4.2b", "4.3", "4.4", "4.5a", "4.5b", "4.5c", "4.6", "4.7", "4.8"], "complexity": "judgment", "gate": "none"},
+    {"task": "4.10", "ticket": "WAR-7", "noPr": "OPS", "dependsOn": ["3.32", "3.33", "3.34", "3.35", "3.2", "3.3", "3.4", "3.5", "3.6", "3.7", "3.8", "3.9", "3.10", "3.11", "3.12", "3.13", "3.14", "3.15", "3.16", "3.17", "3.18", "3.19", "3.20", "3.21", "3.22", "3.23", "3.24", "3.25", "3.26", "3.27", "3.28", "3.29", "3.30", "3.31", "3.48", "4.1", "4.2a", "4.2b", "4.3", "4.4", "4.5a", "4.5b", "4.5c", "4.6", "4.7", "4.8"], "complexity": "judgment", "gate": "none"},
     {"task": "4.11", "ticket": "WAR-34", "noPr": "OPS", "dependsOn": ["3.1", "4.10"], "complexity": "judgment", "gate": "none"},
     {"task": "4.12", "ticket": "WAR-6", "noPr": "OPS", "dependsOn": ["4.11"], "complexity": "standard", "gate": "none"},
     {"task": "4.13", "ticket": "WAR-5", "noPr": "OPS", "dependsOn": ["4.11"], "complexity": "standard", "gate": "none"},

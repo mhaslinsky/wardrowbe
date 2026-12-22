@@ -215,8 +215,15 @@ async def test_legacy_wear_can_be_undone_and_the_outfit_then_deleted(
     await _add(
         db_session,
         OutfitItem(outfit_id=outfit.id, item_id=item.id, position=0),
-        ItemHistory(item_id=item.id, outfit_id=outfit.id, worn_at=date.today()),
         UserFeedback(outfit_id=outfit.id, worn_at=date.today()),
+    )
+    wear = OutfitWear(outfit_id=outfit.id, user_id=test_user.id, local_date=date.today())
+    await _add(db_session, wear)
+    await _add(
+        db_session,
+        ItemHistory(
+            item_id=item.id, outfit_id=outfit.id, outfit_wear_id=wear.id, worn_at=date.today()
+        ),
     )
 
     undone = await client.post(

@@ -39,7 +39,7 @@ async def wear(db_session, user, item, day):
     result = await WearService(db_session).log_worn(user, outfit, day, caller="test")
     await db_session.commit()
     await db_session.refresh(item)
-    return result.outfit.id
+    return result.outfit.id, day
 
 
 async def wash_rows(db_session, item):
@@ -66,13 +66,16 @@ def wash_state(item):
     return (item.needs_wash, item.clean_count, item.wears_since_wash, item.manually_needs_wash)
 
 
-async def undo(client, db_session, outfit_id, item, *, confirmed=(), state, last_wash, kept=()):
+async def undo(
+    client, db_session, worn, item, *, confirmed=(), state, last_wash, kept=(), status="accepted"
+):
+    outfit_id, day = worn
     response = await client.post(
         f"/api/v1/outfits/{outfit_id}/undo-wear",
-        json={"washed_item_ids": [str(item_id) for item_id in confirmed]},
+        json={"date": str(day), "washed_item_ids": [str(item_id) for item_id in confirmed]},
     )
     assert response.status_code == 200, response.text
-    assert response.json()["status"] == "skipped"
+    assert response.json()["status"] == status
     await db_session.refresh(item)
     assert item.last_washed_at == last_wash
     assert [row.id for row in await wash_rows(db_session, item)] == list(kept)
@@ -84,14 +87,14 @@ async def test_manual_undo_of_first_wear(undo_client, db_session, test_user, kee
     await set_mode(undo_client, "manual")
     item = await garment(db_session, test_user)
     await flag(undo_client, item)
-    outfit_id = await wear(db_session, test_user, item, FIRST)
+    worn = await wear(db_session, test_user, item, FIRST)
     wash_id = await wash(undo_client, db_session, item, WASH_DAY, cleared_mark=True)
     await wear(db_session, test_user, item, SECOND)
 
     await undo(
         undo_client,
         db_session,
-        outfit_id,
+        worn,
         item,
         confirmed=(item.id,) if keep_wash else (),
         state=(False, 1, 1, False) if keep_wash else (True, 0, 1, True),
@@ -106,7 +109,7 @@ async def test_manual_undo_after_unmarked_wash(undo_client, db_session, test_use
     item = await garment(db_session, test_user)
     await flag(undo_client, item)
     earlier_wash = await wash(undo_client, db_session, item, EARLIER, cleared_mark=True)
-    outfit_id = await wear(db_session, test_user, item, FIRST)
+    worn = await wear(db_session, test_user, item, FIRST)
     await wash(undo_client, db_session, item, WASH_DAY, cleared_mark=False)
     if mark_again:
         await flag(undo_client, item)
@@ -114,7 +117,7 @@ async def test_manual_undo_after_unmarked_wash(undo_client, db_session, test_use
     await undo(
         undo_client,
         db_session,
-        outfit_id,
+        worn,
         item,
         state=(mark_again, int(not mark_again), 0, mark_again),
         last_wash=EARLIER,
@@ -125,36 +128,36 @@ async def test_manual_undo_after_unmarked_wash(undo_client, db_session, test_use
 async def test_manual_undo_uses_mark_from_older_deleted_wash(undo_client, db_session, test_user):
     await set_mode(undo_client, "manual")
     item = await garment(db_session, test_user)
-    outfit_id = await wear(db_session, test_user, item, FIRST)
+    worn = await wear(db_session, test_user, item, FIRST)
     await flag(undo_client, item)
     await wash(undo_client, db_session, item, WASH_DAY, cleared_mark=True)
     await wear(db_session, test_user, item, SECOND)
     await wash(undo_client, db_session, item, SECOND, cleared_mark=False)
 
-    await undo(undo_client, db_session, outfit_id, item, state=(True, 0, 1, True), last_wash=None)
+    await undo(undo_client, db_session, worn, item, state=(True, 0, 1, True), last_wash=None)
 
 
 async def test_undo_restores_count_mark_after_switch_to_manual(undo_client, db_session, test_user):
     await set_mode(undo_client, "count")
     item = await garment(db_session, test_user)
     await flag(undo_client, item)
-    outfit_id = await wear(db_session, test_user, item, FIRST)
+    worn = await wear(db_session, test_user, item, FIRST)
     await set_mode(undo_client, "manual")
     await wash(undo_client, db_session, item, WASH_DAY, cleared_mark=True)
 
-    await undo(undo_client, db_session, outfit_id, item, state=(True, 0, 0, True), last_wash=None)
+    await undo(undo_client, db_session, worn, item, state=(True, 0, 0, True), last_wash=None)
 
 
 async def test_undo_replays_count_after_switch_from_manual(undo_client, db_session, test_user):
     await set_mode(undo_client, "manual")
     item = await garment(db_session, test_user, quantity=2, interval=1)
     await flag(undo_client, item)
-    outfit_id = await wear(db_session, test_user, item, FIRST)
+    worn = await wear(db_session, test_user, item, FIRST)
     await wash(undo_client, db_session, item, WASH_DAY, cleared_mark=True)
     await wear(db_session, test_user, item, SECOND)
     await set_mode(undo_client, "count")
 
-    await undo(undo_client, db_session, outfit_id, item, state=(True, 0, 0, True), last_wash=None)
+    await undo(undo_client, db_session, worn, item, state=(True, 0, 0, True), last_wash=None)
 
 
 @pytest.mark.parametrize("washed", [False, True], ids=["still-dirty", "wash-cleared-dirt"])
@@ -164,15 +167,16 @@ async def test_manual_undo_after_count_dirt(undo_client, db_session, test_user, 
     await wear(db_session, test_user, item, EARLIER)
     assert wash_state(item) == (True, 0, 1, False)
     await set_mode(undo_client, "manual")
-    outfit_id = await wear(db_session, test_user, item, FIRST)
+    worn = await wear(db_session, test_user, item, FIRST)
     if washed:
         await wash(undo_client, db_session, item, WASH_DAY, cleared_mark=False)
 
     await undo(
         undo_client,
         db_session,
-        outfit_id,
+        worn,
         item,
+        status="skipped",
         state=(False, 1, 1, False) if washed else (True, 0, 1, False),
         last_wash=None,
     )
@@ -182,7 +186,7 @@ async def test_manual_undo_preserves_clean_copy_with_live_mark(undo_client, db_s
     await set_mode(undo_client, "manual")
     item = await garment(db_session, test_user, quantity=2)
     await flag(undo_client, item)
-    outfit_id = await wear(db_session, test_user, item, FIRST)
+    worn = await wear(db_session, test_user, item, FIRST)
     await wash(undo_client, db_session, item, WASH_DAY, cleared_mark=True)
     await flag(undo_client, item)
     added = await undo_client.patch(f"{ITEMS}/{item.id}", json={"quantity": 3})
@@ -191,7 +195,7 @@ async def test_manual_undo_preserves_clean_copy_with_live_mark(undo_client, db_s
     assert item.quantity == 3
     assert wash_state(item) == (True, 1, 0, True)
 
-    await undo(undo_client, db_session, outfit_id, item, state=(True, 1, 0, True), last_wash=None)
+    await undo(undo_client, db_session, worn, item, state=(True, 1, 0, True), last_wash=None)
 
 
 @pytest.mark.parametrize(

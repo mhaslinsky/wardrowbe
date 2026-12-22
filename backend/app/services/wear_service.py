@@ -179,11 +179,9 @@ class WearService:
 
     @staticmethod
     def date_for(user: User, outfit: Outfit, requested: date | None = None) -> date:
-        """Choose the requested date, existing wear date, or eligible suggestion date."""
+        """Choose the requested date, else a planned date that has arrived, else today."""
         if requested is not None:
             return requested
-        if outfit.feedback is not None and outfit.feedback.worn_at is not None:
-            return outfit.feedback.worn_at
         today = get_user_today(user)
         return (
             outfit.scheduled_for
@@ -594,6 +592,7 @@ class WearService:
                 ),
                 Outfit.status.in_([OutfitStatus.pending, OutfitStatus.sent, OutfitStatus.viewed]),
                 ~Outfit.feedback.has(UserFeedback.worn_at.is_not(None)),
+                ~Outfit.wears.any(OutfitWear.local_date == worn_on),
             )
             .values(status=OutfitStatus.skipped)
             .execution_options(synchronize_session="fetch")

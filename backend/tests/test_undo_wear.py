@@ -9,7 +9,12 @@ from sqlalchemy import func, select, text
 from starlette.requests import Request
 
 from app.api.ha import laundry_done
-from app.api.outfits import FeedbackRequest, UndoWearRequest, submit_feedback, undo_outfit_wear
+from app.api.outfits import (
+    FeedbackRequest,
+    OutfitUndoWearRequest,
+    submit_feedback,
+    undo_outfit_wear,
+)
 from app.main import app
 from app.models.item import ClothingItem, ItemHistory, WashHistory
 from app.models.learning import OutfitPerformance
@@ -81,7 +86,7 @@ async def test_no_wash_overlap_and_replacement(db_session, studio_user, wardrobe
     assert await state(db_session, [shirt, jeans]) == before
     assert await row_count(db_session, ItemHistory, [shirt.id, jeans.id, shoes.id]) == 2
     assert await db_session.get(OutfitPerformance, outfit.id) is None
-    assert outfit.status == OutfitStatus.skipped
+    assert outfit.status == OutfitStatus.accepted
     assert outfit.feedback.comment == "Keep this"
     assert outfit.feedback.rating == 4
     for field in (
@@ -248,7 +253,7 @@ async def test_undo_keeps_ineligible_swap_sources_closed(
         )
     await db_session.commit()
 
-    await UndoWearService(db_session).undo(studio_user, result.outfit.id, None)
+    await UndoWearService(db_session).undo(studio_user, result.outfit.id, None, day=day)
     await db_session.commit()
     assert await db_session.get(OutfitWear, result.wear_id) is None
     assert swapped.status == "swapped"
@@ -323,9 +328,7 @@ async def test_undo_restores_only_the_stored_wear_day(
     ]
 
 
-@pytest.mark.parametrize(
-    "survivor", ["shared_history", "legacy_only", "another_wear", "legacy_day"]
-)
+@pytest.mark.parametrize("survivor", ["another_wear", "legacy_day"])
 async def test_undo_keeps_day_skips_when_it_does_not_delete_the_last_wear(
     db_session, studio_user, wardrobe_items, survivor
 ):
@@ -343,23 +346,7 @@ async def test_undo_keeps_day_skips_when_it_does_not_delete_the_last_wear(
     result = await WearService(db_session).log_worn(studio_user, chosen, day, caller="test")
     wear = await db_session.get(OutfitWear, result.wear_id)
     assert wear.suggestion_id == linked.id
-    if survivor == "shared_history":
-        db_session.add(
-            ItemHistory(
-                item_id=wardrobe_items[1].id,
-                outfit_id=rival.id,
-                worn_at=day,
-                outfit_wear_id=wear.id,
-            )
-        )
-    elif survivor == "legacy_only":
-        history = await db_session.scalar(
-            select(ItemHistory).where(ItemHistory.outfit_wear_id == wear.id)
-        )
-        history.outfit_wear_id = None
-        await db_session.flush()
-        await db_session.delete(wear)
-    elif survivor == "another_wear":
+    if survivor == "another_wear":
         db_session.add(
             OutfitWear(
                 outfit_id=rival.id, user_id=studio_user.id, local_date=day, suggestion_id=linked.id
@@ -373,8 +360,6 @@ async def test_undo_keeps_day_skips_when_it_does_not_delete_the_last_wear(
     await db_session.commit()
     assert skipped.status == "skipped"
     assert linked.status == ("suggested" if survivor == "legacy_day" else "worn")
-    if survivor == "shared_history":
-        assert await db_session.get(OutfitWear, result.wear_id) is not None
 
 
 async def test_undo_rewear_and_rating(db_session, studio_user, wardrobe_items):
@@ -486,7 +471,7 @@ async def test_wash_confirmation(db_session, session_maker, studio_user, wardrob
     assert await row_count(db_session, WashHistory, [item.id for item in items]) == int(confirmed)
 
 
-@pytest.mark.parametrize("invalid", ["not_worn", "zero", "unknown_wash", "missing_history"])
+@pytest.mark.parametrize("invalid", ["not_worn", "zero", "unknown_wash"])
 async def test_rejected_undo_writes_nothing(db_session, studio_user, wardrobe_items, invalid):
     today = get_user_today(studio_user)
     items = wardrobe_items[:2]
@@ -497,11 +482,6 @@ async def test_rejected_undo_writes_nothing(db_session, studio_user, wardrobe_it
     if invalid == "zero":
         await db_session.refresh(items[1])
         items[1].wear_count = 0
-    if invalid == "missing_history":
-        history = await db_session.scalar(
-            select(ItemHistory).where(ItemHistory.outfit_id == outfit.id)
-        )
-        await db_session.delete(history)
     await db_session.commit()
     before = await state(db_session, items)
     count = await row_count(db_session, ItemHistory, [item.id for item in items])
@@ -543,9 +523,11 @@ async def test_route_commits_before_best_effort_learning(
         patch("app.api.outfits.LearningService.recompute_learning_profile", side_effect=rebuild),
         patch("app.api.outfits.clear_suggestions", new_callable=AsyncMock) as clear,
     ):
-        response = await undo_outfit_wear(outfit.id, db_session, studio_user, UndoWearRequest())
+        response = await undo_outfit_wear(
+            outfit.id, db_session, studio_user, OutfitUndoWearRequest()
+        )
     assert response.learning_stale is fail_learning
-    assert response.status == "skipped"
+    assert response.status == "accepted"
     clear.assert_awaited_once()
     assert await row_count(db_session, ItemHistory, [item.id for item in wardrobe_items[:2]]) == 0
 
@@ -684,7 +666,7 @@ async def test_undo_http(client, db_session, studio_user, wardrobe_items, scenar
         response = await client.post(f"/api/v1/outfits/{outfit.id}/{suffix}", json=body)
     assert response.status_code == (200 if scenario == "undo" else 409), response.text
     if scenario == "undo":
-        assert response.json()["status"] == "skipped"
+        assert response.json()["status"] == "accepted"
         assert response.json()["feedback"]["rating"] == 4
         assert response.json()["learning_stale"] is False
         replacement = await source(db_session, studio_user, ids, day=today)
