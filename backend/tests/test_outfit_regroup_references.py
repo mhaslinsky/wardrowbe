@@ -9,6 +9,7 @@ from uuid import uuid4
 
 import pytest
 from sqlalchemy import select, text
+from sqlalchemy.exc import DBAPIError
 
 from app.config import get_settings
 from app.database import Base
@@ -311,9 +312,8 @@ async def until_one_waits(connection):
             await asyncio.sleep(0.01)
 
 
-@pytest.mark.parametrize("deadlock", [False, True], ids=["user-row-first", "deadlock-is-busy"])
 async def test_apply_locks_the_user_row_before_any_outfit(
-    client, auth_headers, db_session, async_engine, test_user, deadlock
+    client, auth_headers, db_session, async_engine, test_user
 ):
     user_id = test_user.id
     await set_types(db_session, test_user, {})
@@ -321,28 +321,46 @@ async def test_apply_locks_the_user_row_before_any_outfit(
     await db_session.commit()
     token = (await preview(client, auth_headers, {"belt": True}))["token"]
     await db_session.commit()
-    user_row = text("SELECT 1 FROM users WHERE id = :id FOR NO KEY UPDATE")
-    outfit_row = "SELECT 1 FROM outfits WHERE id = :id FOR UPDATE"
 
     async with async_engine.connect() as other:
-        first = (outfit_row, original) if deadlock else (user_row.text, user_id)
-        await other.execute(text(first[0]), {"id": first[1]})
+        await other.execute(
+            text("SELECT 1 FROM users WHERE id = :id FOR NO KEY UPDATE"), {"id": user_id}
+        )
         applying = asyncio.create_task(apply(client, auth_headers, {"belt": True}, token=token))
         await until_one_waits(other)
-        if deadlock:
-            # Apply holds the user row and waits for the outfit, so this closes the circle.
-            await other.execute(user_row, {"id": user_id})
-        else:
-            # Refused at once if apply already held the outfit.
-            await other.execute(text(f"{outfit_row} NOWAIT"), {"id": original})
+        # Refused at once if apply already held the outfit.
+        await other.execute(
+            text("SELECT 1 FROM outfits WHERE id = :id FOR UPDATE NOWAIT"), {"id": original}
+        )
         await other.rollback()
         response = await applying
 
-    if deadlock:
+    assert response.status_code == 200, response.text
+
+
+@pytest.mark.parametrize(("sqlstate", "busy"), [("40P01", True), ("23505", False)])
+async def test_only_a_lock_failure_answers_busy(
+    client, auth_headers, db_session, test_user, sqlstate, busy
+):
+    await belt_history(db_session, test_user)
+    await db_session.commit()
+    token = (await preview(client, auth_headers, {"belt": True}))["token"]
+    original_error = Exception("from the database")
+    original_error.sqlstate = sqlstate
+    failure = DBAPIError("SELECT", {}, original_error)
+
+    with patch("app.services.outfit_regroup_service._lock_rows", side_effect=failure):
+        try:
+            response = await apply(client, auth_headers, {"belt": True}, token=token)
+        except DBAPIError:
+            assert not busy
+            return
+
+    if busy:
         assert response.status_code == 409, response.text
         assert response.json()["detail"]["error_code"] == "REGROUP_BUSY"
     else:
-        assert response.status_code == 200, response.text
+        assert response.status_code == 500, response.text
 
 
 async def test_learning_is_rebuilt_for_both_outfits_of_a_moved_suggestion(
