@@ -74,8 +74,10 @@ export function useDismissDaySuggestion() {
   useSetTokenIfAvailable();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ suggestionId, action, comment }: { suggestionId: string; action: 'not-today' | 'never'; comment?: string }) =>
-      api.post<DaySuggestion>(`/suggestions/${suggestionId}/${action}`, comment ? { comment } : undefined),
+    mutationFn: ({ suggestionId, action, comment }: { suggestionId: string; action: 'not-today' | 'never'; comment?: string }) => {
+      const path = `/suggestions/${suggestionId}/${action}`;
+      return comment ? api.post<DaySuggestion>(path, { comment }) : api.post<DaySuggestion>(path);
+    },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.daySuggestions.all }),
   });
 }

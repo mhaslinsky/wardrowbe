@@ -87,7 +87,7 @@ async function dismiss(action: 'notToday' | 'never', note?: string) {
 it('Not today answers only that suggestion record', async () => {
   await generate()
   await dismiss('notToday')
-  expect(posted()).toEqual([['/suggestions/first/not-today', undefined]])
+  expect(posted()).toEqual([['/suggestions/first/not-today']])
 })
 
 it('Never posts to the suggestion with the typed note', async () => {
