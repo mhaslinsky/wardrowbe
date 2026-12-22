@@ -4,7 +4,7 @@
     "title": "你的最佳組合"
   },
   "colorPreferences": {
-    "description": "你傾向接受或拒絕的顏色",
+    "description": "你穿過和評分過的穿搭中的顏色",
     "noData": "回饋不足以判斷顏色偏好。",
     "title": "已學習的顏色偏好"
   },
@@ -36,7 +36,7 @@
     "alreadyGaveFeedback": "已經給過回饋了？點擊「立即計算」來處理。",
     "computeNow": "立即計算",
     "computing": "計算中...",
-    "description": "先從接受或拒絕穿搭建議並給予評分開始。",
+    "description": "先從穿上穿搭並給予評分開始。",
     "getOutfitSuggestions": "取得穿搭建議",
     "title": "尚無學習資料"
   },

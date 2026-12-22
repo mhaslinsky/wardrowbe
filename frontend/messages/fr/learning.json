@@ -4,7 +4,7 @@
     "title": "Vos meilleures combinaisons"
   },
   "colorPreferences": {
-    "description": "Couleurs que vous avez tendance à accepter ou rejeter",
+    "description": "Couleurs des tenues que vous portez et notez",
     "noData": "Pas assez de retours pour déterminer vos préférences de couleurs pour le moment.",
     "title": "Préférences de couleurs apprises"
   },
@@ -36,7 +36,7 @@
     "alreadyGaveFeedback": "Vous avez déjà donné des retours ? Cliquez sur « Calculer maintenant » pour les traiter.",
     "computeNow": "Calculer maintenant",
     "computing": "Calcul en cours...",
-    "description": "Commencez par accepter ou rejeter des suggestions de tenues et en les notant.",
+    "description": "Commencez par porter des tenues et les noter.",
     "getOutfitSuggestions": "Obtenir des suggestions de tenues",
     "title": "Pas encore de données d'apprentissage"
   },

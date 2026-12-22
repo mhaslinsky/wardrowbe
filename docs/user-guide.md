@@ -107,7 +107,7 @@ Pieces marked **Indoor only** are suggested only for the **Lounge** occasion, wh
 
 Suggestions skip shoes and bottoms worn twice in seven days, except for pieces you include and those needed to keep at least four choices per category.
 
-Suggestions aim for pieces at about the same level of dressiness, and options that mix very casual pieces with dressy ones are listed last. When you reject two pieces together in two different outfits, and never wear or keep them as a pair, the AI is told not to pair them again.
+Suggestions aim for pieces at about the same level of dressiness, and options that mix very casual pieces with dressy ones are listed last.
 
 ### Build around a piece with Pairings
 
@@ -392,9 +392,9 @@ Operator note: graceful shutdown allows five seconds for writes and one for clea
 
 ### Review AI Learning
 
-Open **AI Learning** after logging wears, dismissing suggestions, and rating outfits. It shows feedback totals, acceptance rate, style ratings, learned color and style preferences, occasion patterns, weather preferences, and combinations you tend to like.
+Open **AI Learning** after logging wears and rating outfits. It learns from those two only: accepting, rejecting or dismissing a suggestion does not change it, so the acceptance rate reads 100% once any wear is logged. A rating counts once toward the average rating. It shows feedback totals, acceptance rate, style ratings, learned color and style preferences, occasion patterns, weather preferences, and combinations you tend to like.
 
-If there is no learning data yet, give feedback first, then use **Compute Now** to process it. **Recompute** refreshes an existing profile. When existing insights are shown, **New Insights** requests fresh style insights; **Dismiss** hides an insight. Review **Suggested Preference Updates**, then choose **Update Preferences** to open Settings and make the changes you want.
+If there is no learning data yet, rate an outfit or log a wear first, then use **Compute Now** to process it. **Recompute** refreshes an existing profile. When existing insights are shown, **New Insights** requests fresh style insights; **Dismiss** hides an insight. Review **Suggested Preference Updates**, then choose **Update Preferences** to open Settings and make the changes you want.
 
 These summaries reflect recorded feedback. A blank section can mean there is not enough feedback yet.
 

@@ -1,0 +1,398 @@
+{
+  "pairs_with_unworn_rated": {
+    "black+navy": {
+      "accepted": 2,
+      "occasions": {
+        "work": {
+          "count": 2,
+          "positive": 2
+        }
+      },
+      "paired": 2,
+      "rating_count": 2,
+      "rating_sum": 9,
+      "rejected": 0,
+      "score": 0.9,
+      "wear_bonus": 0.2,
+      "weather": {
+        "mild": {
+          "count": 2,
+          "positive": 2
+        }
+      }
+    },
+    "black+red": {
+      "accepted": 2,
+      "occasions": {
+        "casual": {
+          "count": 1,
+          "positive": 1
+        },
+        "work": {
+          "count": 1,
+          "positive": 1
+        }
+      },
+      "paired": 2,
+      "rating_count": 2,
+      "rating_sum": 5,
+      "rejected": 0,
+      "score": 0.5,
+      "wear_bonus": 0.2,
+      "weather": {
+        "cold": {
+          "count": 1,
+          "positive": 1
+        },
+        "mild": {
+          "count": 1,
+          "positive": 1
+        }
+      }
+    },
+    "black+white": {
+      "accepted": 1,
+      "occasions": {
+        "work": {
+          "count": 1,
+          "positive": 1
+        }
+      },
+      "paired": 1,
+      "rating_count": 1,
+      "rating_sum": 5,
+      "rejected": 0,
+      "score": 0.0,
+      "wear_bonus": 0.1,
+      "weather": {
+        "mild": {
+          "count": 1,
+          "positive": 1
+        }
+      }
+    },
+    "navy+red": {
+      "accepted": 1,
+      "occasions": {
+        "work": {
+          "count": 1,
+          "positive": 1
+        }
+      },
+      "paired": 1,
+      "rating_count": 1,
+      "rating_sum": 4,
+      "rejected": 0,
+      "score": 0.0,
+      "wear_bonus": 0.1,
+      "weather": {
+        "mild": {
+          "count": 1,
+          "positive": 1
+        }
+      }
+    },
+    "navy+tan": {
+      "accepted": 1,
+      "occasions": {
+        "casual": {
+          "count": 1,
+          "positive": 1
+        }
+      },
+      "paired": 1,
+      "rating_count": 0,
+      "rating_sum": 0,
+      "rejected": 0,
+      "score": 0.0,
+      "wear_bonus": 0.1,
+      "weather": {
+        "cool": {
+          "count": 1,
+          "positive": 1
+        }
+      }
+    },
+    "navy+white": {
+      "accepted": 1,
+      "occasions": {
+        "work": {
+          "count": 1,
+          "positive": 1
+        }
+      },
+      "paired": 1,
+      "rating_count": 1,
+      "rating_sum": 5,
+      "rejected": 0,
+      "score": 0.0,
+      "wear_bonus": 0.1,
+      "weather": {
+        "mild": {
+          "count": 1,
+          "positive": 1
+        }
+      }
+    },
+    "red+tan": {
+      "accepted": 0,
+      "occasions": {
+        "work": {
+          "count": 1,
+          "positive": 0
+        }
+      },
+      "paired": 1,
+      "rating_count": 1,
+      "rating_sum": 2,
+      "rejected": 0,
+      "score": 0.0,
+      "wear_bonus": 0.0,
+      "weather": {
+        "hot": {
+          "count": 1,
+          "positive": 0
+        }
+      }
+    }
+  },
+  "worn": {
+    "pairs": {
+      "black+navy": {
+        "accepted": 2,
+        "occasions": {
+          "work": {
+            "count": 2,
+            "positive": 2
+          }
+        },
+        "paired": 2,
+        "rating_count": 2,
+        "rating_sum": 9,
+        "rejected": 0,
+        "score": 0.9,
+        "wear_bonus": 0.2,
+        "weather": {
+          "mild": {
+            "count": 2,
+            "positive": 2
+          }
+        }
+      },
+      "black+red": {
+        "accepted": 2,
+        "occasions": {
+          "casual": {
+            "count": 1,
+            "positive": 1
+          },
+          "work": {
+            "count": 1,
+            "positive": 1
+          }
+        },
+        "paired": 2,
+        "rating_count": 2,
+        "rating_sum": 5,
+        "rejected": 0,
+        "score": 0.5,
+        "wear_bonus": 0.2,
+        "weather": {
+          "cold": {
+            "count": 1,
+            "positive": 1
+          },
+          "mild": {
+            "count": 1,
+            "positive": 1
+          }
+        }
+      },
+      "black+white": {
+        "accepted": 1,
+        "occasions": {
+          "work": {
+            "count": 1,
+            "positive": 1
+          }
+        },
+        "paired": 1,
+        "rating_count": 1,
+        "rating_sum": 5,
+        "rejected": 0,
+        "score": 0.0,
+        "wear_bonus": 0.1,
+        "weather": {
+          "mild": {
+            "count": 1,
+            "positive": 1
+          }
+        }
+      },
+      "navy+red": {
+        "accepted": 1,
+        "occasions": {
+          "work": {
+            "count": 1,
+            "positive": 1
+          }
+        },
+        "paired": 1,
+        "rating_count": 1,
+        "rating_sum": 4,
+        "rejected": 0,
+        "score": 0.0,
+        "wear_bonus": 0.1,
+        "weather": {
+          "mild": {
+            "count": 1,
+            "positive": 1
+          }
+        }
+      },
+      "navy+tan": {
+        "accepted": 1,
+        "occasions": {
+          "casual": {
+            "count": 1,
+            "positive": 1
+          }
+        },
+        "paired": 1,
+        "rating_count": 0,
+        "rating_sum": 0,
+        "rejected": 0,
+        "score": 0.0,
+        "wear_bonus": 0.1,
+        "weather": {
+          "cool": {
+            "count": 1,
+            "positive": 1
+          }
+        }
+      },
+      "navy+white": {
+        "accepted": 1,
+        "occasions": {
+          "work": {
+            "count": 1,
+            "positive": 1
+          }
+        },
+        "paired": 1,
+        "rating_count": 1,
+        "rating_sum": 5,
+        "rejected": 0,
+        "score": 0.0,
+        "wear_bonus": 0.1,
+        "weather": {
+          "mild": {
+            "count": 1,
+            "positive": 1
+          }
+        }
+      }
+    },
+    "performance": {
+      "disliked": {
+        "acceptance": 1.0,
+        "modified": true,
+        "occasion": "casual",
+        "rating": 0.0,
+        "score": 0.54,
+        "temperature": 2,
+        "wear": 0.7
+      },
+      "loved": {
+        "acceptance": 1.0,
+        "modified": false,
+        "occasion": "work",
+        "rating": 1.0,
+        "score": 1.0,
+        "temperature": 20,
+        "wear": 1.0
+      },
+      "repeat": {
+        "acceptance": 1.0,
+        "modified": false,
+        "occasion": "work",
+        "rating": 0.75,
+        "score": 0.9,
+        "temperature": 20,
+        "wear": 1.0
+      },
+      "unrated": {
+        "acceptance": 1.0,
+        "modified": false,
+        "occasion": "casual",
+        "rating": null,
+        "score": 1.0,
+        "temperature": 10,
+        "wear": 1.0
+      }
+    },
+    "profile": {
+      "acceptance": 1.0,
+      "colors": {
+        "black": 0.633,
+        "navy": 0.8,
+        "red": 0.45,
+        "tan": 0.6,
+        "white": 1.0
+      },
+      "comfort": 3.0,
+      "feedback_count": 4,
+      "occasions": {
+        "casual": {
+          "colors": {
+            "black": 1,
+            "navy": 1,
+            "red": 1,
+            "tan": 1
+          },
+          "preferred_colors": [
+            "black",
+            "navy",
+            "red"
+          ],
+          "success_rate": 1.0
+        },
+        "work": {
+          "colors": {
+            "black": 2,
+            "navy": 2,
+            "red": 1,
+            "white": 1
+          },
+          "preferred_colors": [
+            "black",
+            "navy",
+            "red"
+          ],
+          "success_rate": 1.0
+        }
+      },
+      "outfits_rated": 3,
+      "rating": 3.33,
+      "style": 5.0,
+      "styles": {
+        "casual": 0.75,
+        "classic": 0.633
+      },
+      "weather": {
+        "cold": {
+          "preferred_layers": 2.0,
+          "success_rate": 1.0
+        },
+        "cool": {
+          "preferred_layers": 2.0,
+          "success_rate": 1.0
+        },
+        "mild": {
+          "preferred_layers": 3.0,
+          "success_rate": 1.0
+        }
+      }
+    }
+  }
+}

@@ -2,12 +2,13 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 
 from app.models.considering import ItemPurchase
-from app.models.item import ClothingItem, ItemStatus
+from app.models.item import ClothingItem, ItemHistory, ItemStatus
 from app.models.learning import ItemPairScore, UserLearningProfile
 from app.models.outfit import Outfit, OutfitItem, OutfitSource, OutfitStatus, UserFeedback
+from app.models.outfit_record import OutfitWear
 from app.models.user import User
 from app.services.learning_service import LearningService
 
@@ -41,6 +42,7 @@ async def seed_outfit(db_session, user_id):
         status=OutfitStatus.accepted,
         source=OutfitSource.on_demand,
         weather_data={"temperature": 20},
+        rating=4,
     )
     db_session.add_all([*items, outfit])
     await db_session.flush()
@@ -57,6 +59,21 @@ async def seed_outfit(db_session, user_id):
             style_rating=5,
             worn_at=date(2026, 10, 1),
         )
+    )
+    wear = OutfitWear(
+        outfit_id=outfit.id,
+        user_id=user_id,
+        local_date=date(2026, 10, 1),
+        comfort_rating=3,
+        style_rating=5,
+    )
+    db_session.add(wear)
+    await db_session.flush()
+    db_session.add_all(
+        ItemHistory(
+            item_id=item.id, outfit_id=outfit.id, outfit_wear_id=wear.id, worn_at=wear.local_date
+        )
+        for item in items
     )
     await db_session.commit()
     return outfit, items
@@ -108,6 +125,10 @@ async def test_recompute_resets_stale_profile_and_pairs(db_session, test_user, r
     assert profile.feedback_count == 1
     assert await db_session.scalar(select(ItemPairScore).where(ItemPairScore.user_id == user_id))
 
+    if removal != "unowned":
+        await db_session.execute(delete(ItemHistory).where(ItemHistory.outfit_id == outfit.id))
+        await db_session.execute(delete(OutfitWear).where(OutfitWear.outfit_id == outfit.id))
+        await db_session.execute(update(Outfit).where(Outfit.id == outfit.id).values(rating=None))
     if removal == "deleted":
         await db_session.execute(delete(Outfit).where(Outfit.id == outfit.id))
     elif removal == "unowned":
