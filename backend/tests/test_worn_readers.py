@@ -263,6 +263,27 @@ async def test_a_suggestion_worn_without_a_piece_that_counts_is_a_replacement(
     assert [row["id"] for row in listed["outfits"]] == [response.json()["outfit_id"]]
 
 
+async def test_socks_left_off_a_suggestion_are_not_a_replacement_when_the_outfit_lacks_them(
+    client, db_session, test_user, auth_headers, clothes
+):
+    today = get_user_today(test_user)
+    main = [clothes["t-shirt"], clothes["jeans"], clothes["sneakers"]]
+    await suggest(db_session, test_user, main, today - timedelta(days=1))
+    suggestion = await suggest(db_session, test_user, [*main, clothes["socks"]], today)
+
+    response = await client.post(
+        f"/api/v1/suggestions/{suggestion.id}/wear",
+        json={"item_ids": [str(item.id) for item in main]},
+        headers=auth_headers,
+    )
+
+    assert response.status_code == 200, response.text
+    wear = await db_session.get(OutfitWear, UUID(response.json()["wear_id"]))
+    assert wear.worn_with_modifications
+    listed = await list_records(client, auth_headers, view="all", is_replacement="true")
+    assert listed["outfits"] == []
+
+
 async def ha_suggestion(db, user, outfit, pieces, **fields):
     suggestion = OutfitSuggestion(
         user_id=user.id,

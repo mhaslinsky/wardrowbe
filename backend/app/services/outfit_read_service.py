@@ -110,7 +110,13 @@ def replacement_record():
         swapped_suggestion
         | landed_swap
         | wore_counting_piece
-        | (OutfitWear.worn_with_modifications & nothing_added & ~unworn_outfit_piece)
+        | (
+            # A suggestion says itself, by its swapped status, that a counting piece was left out.
+            OutfitWear.suggestion_id.is_(None)
+            & OutfitWear.worn_with_modifications
+            & nothing_added
+            & ~unworn_outfit_piece
+        )
     )
 
 
