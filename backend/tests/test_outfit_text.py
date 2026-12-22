@@ -76,11 +76,14 @@ async def test_the_outfit_list_wear_and_record_replies_read_the_suggestion(
 
     assert shown(single.json()) == SHOWN
     assert [shown(row) for row in listed.json()["outfits"]] == [SHOWN]
-    assert [shown(entry["outfit"]) for entry in wears.json()["wears"]] == [SHOWN]
+    # The wear names no suggestion, so no day's weather is its own.
+    assert [shown(entry["outfit"]) for entry in wears.json()["wears"]] == [(*SHOWN[:3], None)]
     assert (record.json()["reasoning"], record.json()["highlights"]) == ("Mild day", ["Soft"])
 
 
-async def test_the_outfits_own_text_wins(client, auth_headers, db_session, test_user, items):
+async def test_a_suggestions_text_is_used_over_the_outfits_own(
+    client, auth_headers, db_session, test_user, items
+):
     outfit = await bare_outfit(
         db_session, test_user, items, reasoning="Its own", style_notes="Own tip"
     )
@@ -89,11 +92,7 @@ async def test_the_outfits_own_text_wins(client, auth_headers, db_session, test_
 
     reply = (await client.get(f"/api/v1/outfits/{outfit.id}", headers=auth_headers)).json()
 
-    assert (reply["reasoning"], reply["style_notes"], reply["highlights"]) == (
-        "Its own",
-        "Own tip",
-        ["Soft"],
-    )
+    assert shown(reply) == SHOWN
 
 
 async def test_a_pairing_entry_reads_the_suggestion(
