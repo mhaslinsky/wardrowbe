@@ -79,8 +79,19 @@ async def outfits_using_item(db: AsyncSession, user_id: UUID, item_id: UUID) -> 
             ).where(Outfit.user_id == user_id, outfit_holds_item(item_id))
         )
     ).all()
+    # A piece that only rode along is on the wear's history and not on the outfit.
+    wears = (
+        await db.execute(
+            select(OutfitWear.outfit_id, ItemHistory.outfit_id)
+            .join(ItemHistory, ItemHistory.outfit_wear_id == OutfitWear.id)
+            .where(OutfitWear.user_id == user_id, ItemHistory.item_id == item_id)
+        )
+    ).all()
     matched = {row.id for row in candidates if row.identity_key is not None or row.is_pairing}
-    unkeyed = [row.id for row in candidates if row.id not in matched]
+    matched.update(outfit_id for outfit_id, _ in wears)
+    # WAR-220: an old copy is already listed as the outfit its wear belongs to.
+    copies = {copy_id for outfit_id, copy_id in wears if copy_id != outfit_id}
+    unkeyed = [row.id for row in candidates if row.id not in matched | copies]
     if not unkeyed:
         return Outfit.id.in_(matched)
 
