@@ -1,0 +1,212 @@
+"""Deletes an item that was never worn or rated, and settles the outfits that held it."""
+
+import logging
+from collections import defaultdict
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Literal
+from uuid import UUID
+
+from sqlalchemy import delete, exists, or_, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.item import ClothingItem, ItemHistory, ItemImage
+from app.models.outfit import Outfit, OutfitItem
+from app.models.outfit_record import OutfitIdMap, OutfitSuggestion, OutfitWear
+from app.models.preview import OutfitPreview
+from app.models.user import User
+from app.services import photo_redraw_service as photos
+from app.services.item_service import ItemService
+from app.services.learning_service import LearningService
+from app.services.outfit_merge_service import MergeGroup, merge_outfits
+from app.services.suggestion_service import OPEN_STATUSES, SuggestionService
+from app.services.wear_service import WearService
+
+logger = logging.getLogger(__name__)
+
+ArchiveReason = Literal["worn", "rated_outfit"]
+
+
+class ItemArchiveOnly(Exception):
+    def __init__(self, reasons: list[ArchiveReason]) -> None:
+        super().__init__(", ".join(reasons))
+        self.reasons = reasons
+
+
+@dataclass
+class ItemDeletion:
+    # Pairs the changed outfits had taught, to relearn after the commit.
+    pairs: set[tuple[UUID, UUID]] = field(default_factory=set)
+
+
+async def delete_item(db: AsyncSession, user: User, item_id: UUID) -> ItemDeletion | None:
+    """Delete the user's item, or raise ItemArchiveOnly; None when it is not theirs.
+
+    The caller commits, which is also what removes the files, and rolls back on any error.
+    """
+    await WearService(db).begin(user)
+    item = await ItemService(db).get_by_id(item_id, user.id)
+    if item is None:
+        return None
+    item = await photos.lock_photo(db, item)
+    if reasons := await _archive_reasons(db, item_id):
+        raise ItemArchiveOnly(reasons)
+
+    paths = [*photos.retained_paths(item).values()]
+    for image in item.additional_images:
+        paths += [image.image_path, image.medium_path, image.thumbnail_path]
+
+    result = await _settle_outfits(db, user, item_id)
+    await _leave_suggestions(db, user.id, item_id)
+    await ItemService(db).delete(item)
+    await _queue_files(db, user.id, [path for path in paths if path])
+    return result
+
+
+async def _archive_reasons(db: AsyncSession, item_id: UUID) -> list[ArchiveReason]:
+    holding = select(OutfitItem.outfit_id).where(OutfitItem.item_id == item_id)
+    worn = await db.scalar(
+        select(
+            or_(
+                exists().where(ItemHistory.item_id == item_id),
+                exists().where(OutfitWear.outfit_id.in_(holding)),
+            )
+        )
+    )
+    rated = await db.scalar(
+        select(exists().where(Outfit.id.in_(holding), Outfit.rating.is_not(None)))
+    )
+    found = (("worn", worn), ("rated_outfit", rated))
+    return [reason for reason, holds in found if holds]
+
+
+async def _settle_outfits(db: AsyncSession, user: User, item_id: UUID) -> ItemDeletion:
+    holding = select(OutfitItem.outfit_id).where(OutfitItem.item_id == item_id)
+    holders = {
+        row.id: row
+        for row in await db.execute(
+            select(Outfit.__table__).where(Outfit.user_id == user.id, Outfit.id.in_(holding))
+        )
+    }
+    if not holders:
+        return ItemDeletion()
+    result = ItemDeletion(await LearningService(db).pairs_touched(user.id, set(holders)))
+
+    pieces = defaultdict(list)
+    for outfit_id, piece_id in await db.execute(
+        select(OutfitItem.outfit_id, OutfitItem.item_id).where(
+            OutfitItem.outfit_id.in_(holders), OutfitItem.item_id != item_id
+        )
+    ):
+        pieces[outfit_id].append(piece_id)
+
+    # A preview draws the deleted piece, so none of these may survive or move in a merge.
+    for preview in await db.scalars(
+        select(OutfitPreview).where(OutfitPreview.outfit_id.in_(holders))
+    ):
+        await db.delete(preview)
+    await db.flush()
+
+    by_key = defaultdict(list)
+    suggestions = SuggestionService(db)
+    for outfit_id, piece_ids in pieces.items():
+        key = await suggestions.identity_key_for_items(user.id, piece_ids, outfit_id)
+        by_key[key].append(holders[outfit_id])
+
+    groups = []
+    kept_marks = {}
+    rekeys = {}
+    for key, shrunk in by_key.items():
+        existing = (
+            await db.execute(
+                select(Outfit.id, Outfit.never_at).where(
+                    Outfit.user_id == user.id,
+                    Outfit.identity_key == key,
+                    Outfit.id.not_in(holders),
+                )
+            )
+        ).first()
+        # An outfit that already has the key survives, else the oldest.
+        ordered = sorted(shrunk, key=lambda row: (row.identity_key != key, row.created_at, row.id))
+        if existing is not None:
+            survivor, merged = existing.id, [row.id for row in ordered]
+            kept_marks[survivor] = existing.never_at
+        else:
+            survivor, merged = ordered[0].id, [row.id for row in ordered[1:]]
+            rekeys[survivor] = key
+        if merged:
+            groups.append(MergeGroup(survivor, tuple(merged), key, "item_deleted"))
+
+    if groups:
+        report = await merge_outfits(db, user.id, groups)
+        cleanup = db.sync_session.info.setdefault("preview_cleanup", {})
+        cleanup.update({path: path for path in report.unused_paths})
+
+    # The merge takes every mark in the group; the outfit that had the key keeps only its own.
+    for outfit_id, never_at in kept_marks.items():
+        if any(group.survivor_id == outfit_id for group in groups):
+            await db.execute(update(Outfit).where(Outfit.id == outfit_id).values(never_at=never_at))
+    for outfit_id, key in rekeys.items():
+        row = holders[outfit_id]
+        changes = {"identity_key": key, "never_at": None}
+        if row.card_image_choice == "preview":
+            changes["card_image_choice"] = "automatic"
+        await db.execute(update(Outfit).where(Outfit.id == outfit_id).values(**changes))
+
+    await _delete_emptied(db, user.id, [one for one in holders if one not in pieces])
+    return result
+
+
+async def _delete_emptied(db: AsyncSession, user_id: UUID, outfit_ids: list[UUID]) -> None:
+    if not outfit_ids:
+        return
+    redirects = list(
+        await db.scalars(
+            delete(OutfitIdMap)
+            .where(OutfitIdMap.user_id == user_id, OutfitIdMap.new_outfit_id.in_(outfit_ids))
+            .returning(OutfitIdMap.old_outfit_id)
+        )
+    )
+    if redirects:
+        logger.info("Removed redirects to emptied outfits of user %s: %s", user_id, redirects)
+    for outfit_id in outfit_ids:
+        outfit = await db.get(Outfit, outfit_id, populate_existing=True)
+        await SuggestionService(db).delete_outfit(outfit)
+
+
+async def _leave_suggestions(db: AsyncSession, user_id: UUID, item_id: UUID) -> None:
+    """Take the item out of every proposal; the other pieces keep their positions."""
+    rows = await db.scalars(
+        select(OutfitSuggestion)
+        .where(
+            OutfitSuggestion.user_id == user_id,
+            OutfitSuggestion.proposed_items.contains([{"item_id": str(item_id)}]),
+        )
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    for row in rows:
+        row.proposed_items = [
+            piece for piece in row.proposed_items if piece["item_id"] != str(item_id)
+        ]
+        if not row.proposed_items and row.status in OPEN_STATUSES:
+            row.status = "expired"
+        row.updated_at = datetime.now(UTC)
+    await db.flush()
+
+
+async def _queue_files(db: AsyncSession, user_id: UUID, paths: list[str]) -> None:
+    """Remove these files after the commit, unless a remaining row still names them."""
+    cleanup = db.sync_session.info.setdefault("preview_cleanup", {})
+    cleanup.update({path: path for path in paths})
+    for other in await db.scalars(select(ClothingItem).where(ClothingItem.user_id == user_id)):
+        for path in photos.retained_paths(other).values():
+            cleanup.pop(path, None)
+    for row in await db.execute(
+        select(ItemImage.image_path, ItemImage.medium_path, ItemImage.thumbnail_path)
+        .join(ClothingItem, ClothingItem.id == ItemImage.item_id)
+        .where(ClothingItem.user_id == user_id)
+    ):
+        for path in row:
+            cleanup.pop(path, None)
+    await SuggestionService(db).keep_referenced_files(user_id)

@@ -1,0 +1,307 @@
+"""Deleting an item: archive only once it was worn or rated, else re-key its outfits (WAR-24)."""
+
+from datetime import UTC, date, datetime
+from pathlib import Path
+from unittest.mock import patch
+from uuid import uuid4
+
+from sqlalchemy import select
+
+from app.config import get_settings
+from app.models.item import ClothingItem, ItemHistory
+from app.models.outfit import FamilyOutfitRating, Outfit, OutfitItem
+from app.models.outfit_record import OutfitIdMap, OutfitSuggestion
+from app.models.preview import OutfitPreview
+from app.services.item_service import ItemService
+from tests.outfit_migration_helpers import write_file
+from tests.test_outfit_merge_service import closet, outfit, suggestion, wear
+from tests.test_outfit_merge_service import keys_required as keys_required
+
+ITEMS = "/api/v1/items"
+
+
+def key_of(*items):
+    return ",".join(sorted(str(item.id) for item in items))
+
+
+async def keyed(db, user, items, **fields):
+    """An outfit whose key matches its pieces."""
+    outfit_id = await outfit(db, user, items, **fields)
+    row = await db.get(Outfit, outfit_id)
+    row.identity_key = key_of(*items)
+    await db.flush()
+    return outfit_id
+
+
+async def snapshot(db, user_id):
+    """Columns only, so a row another session changed is read as it is now."""
+    outfits = await db.execute(
+        select(Outfit.id, Outfit.identity_key).where(Outfit.user_id == user_id)
+    )
+    links = await db.execute(
+        select(OutfitItem.outfit_id, OutfitItem.item_id)
+        .join(Outfit, Outfit.id == OutfitItem.outfit_id)
+        .where(Outfit.user_id == user_id)
+    )
+    items = await db.scalars(select(ClothingItem.id).where(ClothingItem.user_id == user_id))
+    return sorted(map(tuple, outfits)), sorted(map(tuple, links)), sorted(items)
+
+
+async def refused(client, auth_headers, db, user, item_id, reasons):
+    user_id = user.id
+    before = await snapshot(db, user_id)
+    response = await client.delete(f"{ITEMS}/{item_id}", headers=auth_headers)
+    assert response.status_code == 409, response.text
+    detail = response.json()["detail"]
+    assert (detail["error_code"], detail["reasons"]) == ("ITEM_ARCHIVE_ONLY", reasons)
+    assert await snapshot(db, user_id) == before
+
+
+async def test_deleting_an_item_that_is_in_a_wear_is_refused_and_changes_nothing(
+    client, auth_headers, db_session, test_user
+):
+    shirt, pants = await closet(db_session, test_user)
+    outfit_id = await keyed(db_session, test_user, [shirt, pants])
+    await wear(db_session, test_user, outfit_id, [shirt, pants])
+    shirt_id = shirt.id
+    await db_session.commit()
+
+    await refused(client, auth_headers, db_session, test_user, shirt_id, ["worn"])
+
+
+async def test_an_item_worn_only_as_a_logged_item_is_refused(
+    client, auth_headers, db_session, test_user
+):
+    (shirt,) = await closet(db_session, test_user, "shirt")
+    db_session.add(ItemHistory(item_id=shirt.id, worn_at=date(2026, 3, 10)))
+    shirt_id = shirt.id
+    await db_session.commit()
+
+    await refused(client, auth_headers, db_session, test_user, shirt_id, ["worn"])
+
+
+async def test_deleting_an_item_of_a_rated_outfit_is_refused(
+    client, auth_headers, db_session, test_user
+):
+    shirt, pants = await closet(db_session, test_user)
+    await keyed(db_session, test_user, [shirt, pants], rating=2)
+    shirt_id = shirt.id
+    await db_session.commit()
+
+    await refused(client, auth_headers, db_session, test_user, shirt_id, ["rated_outfit"])
+
+
+async def current_keys(db, user_id):
+    found = await db.execute(
+        select(Outfit.id, Outfit.identity_key).where(Outfit.user_id == user_id)
+    )
+    return dict(found.all())
+
+
+async def delete(client, auth_headers, item_id):
+    response = await client.delete(f"{ITEMS}/{item_id}", headers=auth_headers)
+    assert response.status_code == 204, response.text
+
+
+async def test_a_family_rating_alone_does_not_refuse(client, auth_headers, db_session, test_user):
+    shirt, pants = await closet(db_session, test_user)
+    outfit_id = await keyed(db_session, test_user, [shirt, pants])
+    db_session.add(FamilyOutfitRating(outfit_id=outfit_id, user_id=test_user.id, rating=5))
+    shirt_id, pants_id, user_id = shirt.id, pants.id, test_user.id
+    await db_session.commit()
+
+    await delete(client, auth_headers, shirt_id)
+
+    assert await current_keys(db_session, user_id) == {outfit_id: str(pants_id)}
+
+
+async def test_an_unused_item_rekeys_its_unworn_outfit_and_drops_its_preview(
+    client, auth_headers, db_session, test_user, storage_root
+):
+    shirt, pants = await closet(db_session, test_user)
+    outfit_id = await keyed(
+        db_session,
+        test_user,
+        [shirt, pants],
+        never_at=datetime(2026, 3, 1, tzinfo=UTC),
+        card_image_choice="preview",
+    )
+    paths = {"front": f"{test_user.id}/previews/{uuid4().hex}.jpg"}
+    write_file(Path(storage_root), paths["front"])
+    db_session.add(OutfitPreview(outfit_id=outfit_id, user_id=test_user.id, paths=paths))
+    shirt_id, pants_id, user_id = shirt.id, pants.id, test_user.id
+    await db_session.commit()
+
+    await delete(client, auth_headers, shirt_id)
+
+    assert await current_keys(db_session, user_id) == {outfit_id: str(pants_id)}
+    row = await db_session.get(Outfit, outfit_id, populate_existing=True)
+    assert (row.never_at, row.card_image_choice) == (None, "automatic")
+    assert await db_session.get(OutfitPreview, outfit_id, populate_existing=True) is None
+    assert not _exists(paths["front"])
+
+
+def _exists(path):
+    return (Path(get_settings().storage_path) / path).exists()
+
+
+async def test_a_rekeyed_outfit_that_matches_another_merges_into_it(
+    client, auth_headers, db_session, test_user
+):
+    shirt, pants = await closet(db_session, test_user)
+    mark = datetime(2026, 3, 1, tzinfo=UTC)
+    kept = await keyed(db_session, test_user, [pants], name="Kept", day=5)
+    shrunk = await keyed(db_session, test_user, [shirt, pants], name="Old", never_at=mark)
+    shirt_id, pants_id, user_id = shirt.id, pants.id, test_user.id
+    await db_session.commit()
+
+    await delete(client, auth_headers, shirt_id)
+
+    assert await current_keys(db_session, user_id) == {kept: str(pants_id)}
+    row = await db_session.get(Outfit, kept, populate_existing=True)
+    assert (row.name, row.never_at) == ("Kept", None)
+    redirect = await db_session.get(OutfitIdMap, shrunk, populate_existing=True)
+    assert redirect.new_outfit_id == kept
+
+
+async def test_two_outfits_that_become_the_same_end_as_the_older(
+    client, auth_headers, db_session, test_user
+):
+    shirt, pants = await closet(db_session, test_user)
+    older = await keyed(db_session, test_user, [shirt, pants], day=1)
+    # Its own key once the shirt goes, so both end with the same pieces.
+    newer = await outfit(db_session, test_user, [pants, shirt], day=2)
+    shirt_id, pants_id, user_id = shirt.id, pants.id, test_user.id
+    await db_session.commit()
+
+    await delete(client, auth_headers, shirt_id)
+
+    assert await current_keys(db_session, user_id) == {older: str(pants_id)}
+    redirect = await db_session.get(OutfitIdMap, newer, populate_existing=True)
+    assert redirect.new_outfit_id == older
+
+
+async def test_an_outfit_left_with_no_pieces_goes_with_its_suggestions(
+    client, auth_headers, db_session, test_user
+):
+    (shirt,) = await closet(db_session, test_user, "shirt")
+    outfit_id = await keyed(db_session, test_user, [shirt])
+    await suggestion(db_session, test_user, outfit_id)
+    old_id = uuid4()
+    db_session.add(
+        OutfitIdMap(
+            old_outfit_id=old_id,
+            user_id=test_user.id,
+            new_outfit_id=outfit_id,
+            reason="item_deleted",
+        )
+    )
+    shirt_id, user_id = shirt.id, test_user.id
+    await db_session.commit()
+
+    await delete(client, auth_headers, shirt_id)
+
+    assert await current_keys(db_session, user_id) == {}
+    left = await db_session.scalars(
+        select(OutfitSuggestion.id).where(OutfitSuggestion.user_id == user_id)
+    )
+    assert list(left) == []
+    assert await db_session.get(OutfitIdMap, old_id, populate_existing=True) is None
+
+
+async def test_the_item_leaves_the_proposed_pieces_of_every_suggestion(
+    client, auth_headers, db_session, test_user
+):
+    shirt, pants = await closet(db_session, test_user)
+    outfit_id = await keyed(db_session, test_user, [pants])
+    piece = {"item_id": str(shirt.id), "position": 0, "layer_type": None}
+    other = {"item_id": str(pants.id), "position": 1, "layer_type": None}
+    ids = {}
+    for name, status, proposed in (
+        ("open", "suggested", [piece, other]),
+        ("emptied", "suggested", [piece]),
+        ("answered", "not_today", [piece]),
+    ):
+        row = OutfitSuggestion(
+            user_id=test_user.id,
+            outfit_id=outfit_id,
+            origin="on_demand",
+            suggested_for=date(2026, 3, 10),
+            status=status,
+            proposed_items=proposed,
+            wore_instead_item_ids=[str(shirt.id)],
+        )
+        db_session.add(row)
+        await db_session.flush()
+        ids[name] = row.id
+    shirt_id = shirt.id
+    await db_session.commit()
+
+    await delete(client, auth_headers, shirt_id)
+
+    found = {
+        name: await db_session.get(OutfitSuggestion, one, populate_existing=True)
+        for name, one in ids.items()
+    }
+    assert found["open"].proposed_items == [other]
+    assert (found["emptied"].status, found["emptied"].proposed_items) == ("expired", [])
+    assert found["answered"].status == "not_today"
+    assert found["open"].wore_instead_item_ids == [str(shirt_id)]
+
+
+async def test_a_bulk_delete_reports_all_three_results(client, auth_headers, db_session, test_user):
+    unused, worn, broken = await closet(db_session, test_user, "shirt", "pants", "jacket")
+    db_session.add(ItemHistory(item_id=worn.id, worn_at=date(2026, 3, 10)))
+    unused_id, worn_id, broken_id = unused.id, worn.id, broken.id
+    user_id = test_user.id
+    await db_session.commit()
+    delete_row = ItemService.delete
+
+    async def fail_one(service, item):
+        if item.id == broken_id:
+            raise RuntimeError("database went away")
+        await delete_row(service, item)
+
+    with patch.object(ItemService, "delete", fail_one):
+        response = await client.post(
+            f"{ITEMS}/bulk/delete",
+            headers=auth_headers,
+            # The failing item goes first, so the others run on the same session after it.
+            json={"item_ids": [str(broken_id), str(worn_id), str(unused_id)]},
+        )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["deleted_ids"] == [str(unused_id)]
+    assert body["archive_only"] == [{"id": str(worn_id), "reasons": ["worn"]}]
+    assert body["failed_ids"] == [str(broken_id)]
+    assert (body["deleted"], body["failed"]) == (1, 2)
+    left = await db_session.scalars(select(ClothingItem.id).where(ClothingItem.user_id == user_id))
+    assert set(left) == {worn_id, broken_id}
+
+
+async def test_files_stay_when_the_transaction_fails_and_go_when_it_commits(
+    client, auth_headers, db_session, test_user, storage_root
+):
+    shirt, pants = await closet(db_session, test_user)
+    shirt.image_path = f"{test_user.id}/{uuid4().hex}.jpg"
+    # Another item names the same medium file, so it stays.
+    shared = f"{test_user.id}/{uuid4().hex}.jpg"
+    shirt.medium_path, pants.medium_path = shared, shared
+    own = shirt.image_path
+    write_file(Path(storage_root), own)
+    write_file(Path(storage_root), shared)
+    shirt_id = shirt.id
+    await db_session.commit()
+
+    with patch.object(ItemService, "delete", side_effect=RuntimeError("database went away")):
+        failed = await client.post(
+            f"{ITEMS}/bulk/delete", headers=auth_headers, json={"item_ids": [str(shirt_id)]}
+        )
+    assert failed.json()["failed_ids"] == [str(shirt_id)]
+    assert _exists(own)
+
+    await delete(client, auth_headers, shirt_id)
+
+    assert not _exists(own)
+    assert _exists(shared)
