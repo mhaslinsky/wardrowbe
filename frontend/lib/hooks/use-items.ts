@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { redrawPhotos, type RedrawSelection } from '@/lib/photo-redraw';
-import { useQueries, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueries, useQuery, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useSession } from 'next-auth/react';
 import { api, API_BASE_PATH, getAccessToken, ApiError, NetworkError } from '@/lib/api';
 import { useSetTokenIfAvailable, applySessionToken } from '@/lib/hooks/use-session-token';
@@ -344,6 +344,7 @@ export function useDeleteItem() {
   const { data: session } = useSession();
 
   return useMutation({
+    meta: { toastsOwnErrors: true },
     mutationFn: async (id: string) => {
       applySessionToken(session);
       return api.delete(`/items/${id}`);
@@ -379,7 +380,7 @@ export function useDeleteItem() {
       // Refetch to ensure consistency
       queryClient.invalidateQueries({ queryKey: queryKeys.items.all });
       queryClient.invalidateQueries({ queryKey: queryKeys.itemTypes });
-      invalidateOutfitViews(queryClient);
+      invalidateItemPhotoViews(queryClient);
     },
   });
 }
@@ -389,15 +390,65 @@ export function useArchiveItem() {
   const { data: session } = useSession();
 
   return useMutation({
+    meta: { toastsOwnErrors: true },
     mutationFn: async ({ id, reason }: { id: string; reason?: string }) => {
       applySessionToken(session);
       return api.post<Item>(`/items/${id}/archive`, { reason });
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.items.all });
-      invalidateOutfitViews(queryClient);
-    },
+    onSuccess: (_, { id }) => invalidateArchiveViews(queryClient, [id]),
   });
+}
+
+export function useRestoreItem() {
+  const queryClient = useQueryClient();
+  const { data: session } = useSession();
+
+  return useMutation({
+    meta: { toastsOwnErrors: true },
+    mutationFn: async (id: string) => {
+      applySessionToken(session);
+      return api.post<Item>(`/items/${id}/restore`);
+    },
+    onSuccess: (_, id) => invalidateArchiveViews(queryClient, [id]),
+  });
+}
+
+const ARCHIVE_REQUESTS_AT_ONCE = 4;
+
+// There is no bulk archive route, so this sends one request per item.
+export function useArchiveItems() {
+  const queryClient = useQueryClient();
+  const { data: session } = useSession();
+
+  return useMutation({
+    mutationFn: async (ids: string[]) => {
+      applySessionToken(session);
+      let next = 0;
+      const archivedIds: string[] = [];
+      const failedIds: string[] = [];
+      const worker = async () => {
+        while (next < ids.length) {
+          const id = ids[next++];
+          try {
+            await api.post(`/items/${id}/archive`, {});
+            archivedIds.push(id);
+          } catch {
+            failedIds.push(id);
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: ARCHIVE_REQUESTS_AT_ONCE }, worker));
+      return { archivedIds, failedIds };
+    },
+    onSettled: (_data, _error, ids) => invalidateArchiveViews(queryClient, ids),
+  });
+}
+
+function invalidateArchiveViews(queryClient: QueryClient, ids: string[]) {
+  ids.forEach((id) => queryClient.invalidateQueries({ queryKey: queryKeys.item(id) }));
+  queryClient.invalidateQueries({ queryKey: queryKeys.items.all });
+  queryClient.invalidateQueries({ queryKey: queryKeys.itemTypes });
+  invalidateItemPhotoViews(queryClient);
 }
 
 export function useLogWear() {
@@ -703,6 +754,12 @@ export interface BulkUploadResponse {
 export interface BulkDeleteResponse extends BulkBatchResponse {
   deleted: number;
   failed: number;
+  deleted_ids: string[];
+  archive_only: { id: string; reasons: string[] }[];
+  // `failed` also counts the archive-only items; these are the real failures.
+  failed_ids: string[];
+  // Picked by hand but no longer in the view they were picked from, so left alone.
+  skipped_ids: string[];
 }
 
 export interface BulkOperationParams {
@@ -740,7 +797,12 @@ function mergeBulkBatches<T extends BulkBatchResponse>(
   for (const key of sumKeys) {
     merged[key] = ((acc[key] as number) + (batch[key] as number)) as T[keyof T];
   }
-  merged.errors = [...acc.errors, ...batch.errors];
+  for (const key of Object.keys(batch) as (keyof T)[]) {
+    const [before, after] = [acc[key], batch[key]];
+    if (Array.isArray(before) && Array.isArray(after)) {
+      merged[key] = [...before, ...after] as T[keyof T];
+    }
+  }
   return merged;
 }
 
@@ -865,7 +927,7 @@ export function useBulkDeleteItems() {
       // Refetch to ensure consistency
       queryClient.invalidateQueries({ queryKey: queryKeys.items.all });
       queryClient.invalidateQueries({ queryKey: queryKeys.itemTypes });
-      invalidateOutfitViews(queryClient);
+      invalidateItemPhotoViews(queryClient);
     },
   });
 }

@@ -1,4 +1,30 @@
 {
+  "filtersButton": "Filter",
+  "archive": {
+    "skipped": "{count, plural, one {# Teil ist nicht mehr in dieser Ansicht} other {# Teile sind nicht mehr in dieser Ansicht}}",
+    "restoreNamed": "{name} wiederherstellen",
+    "stays": "{count, plural, one {# Teil bleibt archiviert} other {# Teile bleiben archiviert}}",
+    "refusedTitle": "Teil kann nicht gelöscht werden",
+    "refusedWorn": "Teil oder Outfit getragen, daher nur archivierbar.",
+    "refusedRated": "Teil eines bewerteten Outfits, daher nur archivierbar.",
+    "staysArchived": "Es hat eine Historie und bleibt archiviert.",
+    "action": "Archivieren",
+    "done": "Teil archiviert",
+    "error": "Archivieren fehlgeschlagen",
+    "restore": "Wiederherstellen",
+    "restored": "Teil wiederhergestellt",
+    "restoreError": "Wiederherstellen fehlgeschlagen",
+    "filter": "Archiviert",
+    "empty": "Keine archivierten Teile",
+    "resultTitle": "Einige Teile wurden nicht gelöscht",
+    "deleted": "{count, plural, one {# Teil gelöscht} other {# Teile gelöscht}}",
+    "archiveOnly": "{count, plural, one {# Teil kann nur archiviert werden} other {# Teile können nur archiviert werden}}",
+    "failed": "{count, plural, one {Löschen von # Teil fehlgeschlagen} other {Löschen von # Teilen fehlgeschlagen}}",
+    "all": "Alle archivieren",
+    "doneMany": "{count, plural, one {# Teil archiviert} other {# Teile archiviert}}",
+    "errorMany": "{count, plural, one {# Teil nicht archiviert} other {# Teile nicht archiviert}}",
+    "close": "Schließen"
+  },
   "actions": {
     "addItem": "Stück hinzufügen",
     "export": "Exportieren"
