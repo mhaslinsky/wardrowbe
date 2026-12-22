@@ -3,15 +3,18 @@
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from itertools import takewhile
+from pathlib import Path
 
 from sqlalchemy import event, func, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from sqlalchemy.orm import Session, object_session
 
+from app.config import get_settings
 from app.models.outfit import Outfit
 from app.models.outfit_record import OutfitIdMap, OutfitMigrationRun
 from app.models.preview import OutfitPreview, PreviewFeedback, PreviewPhoto
 from app.models.user import User
+from app.services.outfit_migration import group_and_map
 from app.services.outfit_migration.context import MigrationContext
 from app.services.outfit_migration.report import build_report
 
@@ -24,7 +27,7 @@ class Step:
 
 
 STEPS = (
-    Step("4.1", "group outfits and write the ID map"),
+    Step("4.1", "group outfits and write the ID map", group_and_map.run),
     Step("4.2", "move suggestions, wears and photos"),
     Step("4.3", "move rating, display fields, notes, never and saved"),
     Step("4.4", "re-point references"),
@@ -62,6 +65,7 @@ async def run_migration(
     *,
     apply: bool = False,
     steps: Sequence[Step] = STEPS,
+    storage_root: Path | None = None,
 ) -> dict:
     """Run the steps and return the report; without apply, every change is rolled back."""
     missing = [f"{step.task} ({step.name})" for step in steps if step.run is None]
@@ -75,7 +79,10 @@ async def run_migration(
             bind=connection, sync_session_class=_StepSession, autoflush=False
         ) as session:
             await _preflight(session)
-            context = MigrationContext(session=session)
+            context = MigrationContext(
+                session=session,
+                storage_root=Path(storage_root or get_settings().storage_path),
+            )
             for step in ready:
                 await step.run(context)
                 await session.flush()

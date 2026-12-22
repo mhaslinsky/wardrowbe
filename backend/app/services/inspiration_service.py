@@ -41,6 +41,11 @@ def inspiration_created(*, legacy_only: bool = False):
     return original_import | legacy_payload | created_by_inspiration
 
 
+def inspiration_image_path(user_id: UUID, import_id: UUID) -> str:
+    """Where an import's photo lives, relative to the storage root."""
+    return f"inspiration/{user_id}/{import_id}.jpg"
+
+
 class InspirationSlot(BaseModel):
     model_config = ConfigDict(extra="forbid")
     type: str = Field(min_length=1, max_length=50)
@@ -102,7 +107,7 @@ class InspirationService:
         self.db = db
 
     def image_path(self, user_id: UUID, import_id: UUID) -> Path:
-        return ImageService().get_image_path(f"inspiration/{user_id}/{import_id}.jpg")
+        return ImageService().get_image_path(inspiration_image_path(user_id, import_id))
 
     def cleanup_image(self, outfit: Outfit) -> None:
         if (outfit.ai_raw_response or {}).get("inspiration"):
