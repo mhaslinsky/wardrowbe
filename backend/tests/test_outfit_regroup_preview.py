@@ -14,7 +14,6 @@ from app.services.outfit_identity import counting_rule
 from app.services.outfit_merge_service import MergeGroup, merge_outfits
 from app.services.outfit_regroup_plan import plan_regroup
 from app.services.suggestion_service import SuggestionService
-from app.services.wear_list_service import wear_occasions
 from tests.outfit_migration_helpers import seed_user
 from tests.test_outfit_merge_service import DAY, closet, outfit, suggestion, wear
 from tests.test_outfit_merge_service import keys_required as keys_required
@@ -465,7 +464,7 @@ async def test_a_new_outfit_keeps_the_source_order_of_its_pieces(db_session, tes
 
 
 async def test_a_wear_taken_from_two_same_day_wears_keeps_the_occasion_wears_shows(
-    db_session, test_user
+    client, auth_headers, db_session, test_user
 ):
     shirt, pants, brown, black = await closet(
         db_session, test_user, "shirt", "pants", "belt", "belt"
@@ -485,6 +484,45 @@ async def test_a_wear_taken_from_two_same_day_wears_keeps_the_occasion_wears_sho
     await db_session.flush()
 
     plan = await plan_regroup(db_session, test_user.id, counting_rule({"belt": True}))
-    shown = await wear_occasions(db_session, [wear_id])
+    await db_session.commit()
+    listed = (await client.get("/api/v1/wears", headers=auth_headers)).json()["wears"]
 
-    assert plan.moves[0].occasion == shown[wear_id] == "party"
+    [shown] = [entry for entry in listed if entry["wear_id"] == str(wear_id)]
+    assert plan.moves[0].occasion == shown["outfit"]["occasion"] == "party"
+
+
+async def test_an_edit_to_any_member_changes_the_token(db_session, test_user):
+    first, _second, _grey, _navy = await sock_pair(db_session, test_user)
+    settings = {"socks": False}
+    rule = counting_rule(settings)
+    await db_session.commit()
+    before = (await plan_regroup(db_session, test_user.id, rule)).token(settings)
+
+    # Not a column the merge copies, but it decides which member is the newest.
+    (await db_session.get(Outfit, first)).reasoning = "warm enough"
+    await db_session.flush()
+
+    assert (await plan_regroup(db_session, test_user.id, rule)).token(settings) != before
+
+
+async def test_a_source_left_with_no_wear_is_named_and_the_shared_day_has_its_pieces(
+    client, auth_headers, db_session, test_user
+):
+    shirt, pants, brown, black, tan = await closet(
+        db_session, test_user, "shirt", "pants", "belt", "belt", "belt"
+    )
+    first = await keyed(db_session, test_user, [shirt, pants, brown])
+    second = await outfit(db_session, test_user, [shirt, pants, tan], 1)
+    (await db_session.get(Outfit, second)).identity_key = ",".join(ids(shirt, pants, tan))
+    for source in (first, second):
+        await wear(db_session, test_user, source, [shirt, pants, black])
+    expected = ids(shirt, pants, black)
+    await db_session.commit()
+
+    report = await preview(client, auth_headers, {"belt": True})
+
+    [result] = report["results"]
+    moved = {one["from_outfit_id"]: len(one["wear_ids"]) for one in result["wears_moved_in"]}
+    assert set(moved) == {str(first), str(second)} and sorted(moved.values()) == [0, 1]
+    [shared] = report["lost"]["same_day_wears"]
+    assert (shared["outfit_id"], sorted(shared["item_ids"])) == (None, expected)

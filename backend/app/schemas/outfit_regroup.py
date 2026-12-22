@@ -2,14 +2,24 @@ from datetime import date as date_type
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 from app.schemas.preference import OutfitIdentityTypes
+from app.services.outfit_identity import minimum_counting_types
 from app.services.outfit_regroup_plan import RegroupPlan
 
 
 class RegroupRequest(BaseModel):
     outfit_identity_types: OutfitIdentityTypes
+
+    @field_validator("outfit_identity_types")
+    @classmethod
+    def keeps_the_minimum(cls, values: dict[str, bool]) -> dict[str, bool]:
+        minimum = minimum_counting_types()
+        refused = sorted(kind for kind, counts in values.items() if kind in minimum and not counts)
+        if refused:
+            raise ValueError(f"These types always count: {', '.join(refused)}")
+        return values
 
 
 class RegroupApply(RegroupRequest):

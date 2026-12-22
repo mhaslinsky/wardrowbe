@@ -1,7 +1,7 @@
 """Learning reads one rating per outfit and each wear from the new records."""
 
 import json
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 from uuid import UUID
@@ -25,6 +25,7 @@ from tests.learning_records import (
     seed_record,
     seed_wear,
 )
+from tests.test_outfit_merge_service import closet, outfit, wear
 
 pytestmark = pytest.mark.asyncio
 
@@ -391,3 +392,19 @@ async def test_one_feedback_post_leaves_the_same_state_as_one_rebuild(
 
     assert await _recompute(db_session, user_id) == posted
     assert (posted[0]["black+navy"]["rating_count"], posted[1]["comfort"]) == (1, 4.0)
+
+
+async def test_a_wear_with_two_occasions_teaches_the_newest_one(db_session, test_user):
+    shirt, pants = await closet(db_session, test_user)
+    outfit_id = await outfit(db_session, test_user, [shirt, pants], rating=5)
+    wear_id = await wear(db_session, test_user, outfit_id, [shirt, pants])
+    rows = list(
+        await db_session.scalars(select(ItemHistory).where(ItemHistory.outfit_wear_id == wear_id))
+    )
+    for place, (row, occasion) in enumerate(zip(rows, ("office", "party"), strict=True)):
+        row.occasion, row.created_at = occasion, datetime(2026, 3, 10, 8 + place, tzinfo=UTC)
+    await db_session.flush()
+
+    [record] = await LearningService(db_session)._load_records(test_user.id)
+
+    assert [seen.occasion for seen in record.observations] == ["party"]

@@ -78,7 +78,7 @@ def test_belt_override_distinguishes_outfits():
         f"{dress.id},{second_belt.id}"
     )
     assert outfit_identity_key([dress, first_belt], {"dress": False, "belt": True}, OUTFIT_ID) == (
-        str(first_belt.id)
+        f"{dress.id},{first_belt.id}"
     )
 
 
@@ -121,7 +121,7 @@ async def test_setting_saved_per_user_and_reset(client, db_session, test_user):
     assert response.status_code == 200, response.text
     assert response.json()[FIELD] == {}
 
-    settings = {"belt": True, "shoes": False}
+    settings = {"belt": True, "socks": False}
     await change_types(client, settings)
     assert (await client.get(PREFERENCES)).json()[FIELD] == settings
     unrelated = await client.patch(PREFERENCES, json={"variety_level": "high"})
@@ -165,3 +165,26 @@ async def test_invalid_stored_entries_use_defaults(client, db_session, test_user
     response = await client.get(PREFERENCES, headers=auth_headers)
     assert response.status_code == 200, response.text
     assert response.json()[FIELD] == {"belt": True}
+
+
+@pytest.mark.parametrize("kind", ["shirt", "jeans", "suit", "dress", "sneakers"])
+def test_a_stored_off_cannot_switch_off_a_minimum_type(kind):
+    core, belt = piece(1, kind), piece(2, "belt")
+    assert outfit_identity_key([core, belt], {kind: False}, OUTFIT_ID) == str(core.id)
+
+
+def test_a_type_with_no_known_role_stays_the_persons_choice():
+    top, other = piece(1, "shirt"), piece(2, "mystery")
+    assert outfit_identity_key([top, other], {"mystery": False}, OUTFIT_ID) == str(top.id)
+
+
+@pytest.mark.parametrize("route", ["preview", "apply"])
+async def test_preview_and_apply_refuse_to_switch_off_a_minimum_type(client, auth_headers, route):
+    response = await client.post(
+        f"{PREFERENCES}/outfit-types/{route}",
+        json={FIELD: {"shirt": False}, "token": "0" * 64},
+        headers=auth_headers,
+    )
+
+    assert response.status_code == 422, response.text
+    assert "shirt" in response.text
