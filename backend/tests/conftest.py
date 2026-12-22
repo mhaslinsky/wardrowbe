@@ -61,6 +61,7 @@ import pytest
 import pytest_asyncio
 from httpx import URL, ASGITransport, AsyncClient, Request, Response
 from redis.asyncio import Redis
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -76,6 +77,7 @@ from app.main import app
 from app.models import User, UserIdentity, UserPreference
 from app.services.weather_service import WeatherService
 from app.utils import rate_limit
+from tests import outfit_keys
 from tests.identity_helpers import add_users_with_identities
 from tests.migration_helpers import (
     checked_out,
@@ -193,6 +195,32 @@ async def _ensure_test_db():
                 await conn.execute(f"DROP DATABASE IF EXISTS {quoted} WITH (FORCE)")
             finally:
                 await conn.close()
+
+
+@pytest_asyncio.fixture
+async def before_cutover(async_engine):
+    """The schema and rows as they are when the data migration runs: no key required."""
+    async with async_engine.begin() as connection:
+        await connection.execute(text("DROP INDEX uq_outfits_user_identity_key"))
+        await connection.execute(
+            text("ALTER TABLE outfits ALTER COLUMN identity_key DROP NOT NULL")
+        )
+    try:
+        with outfit_keys.suspended():
+            yield
+    finally:
+        async with async_engine.begin() as connection:
+            # Keyless and duplicate rows cannot stay once the rule is back.
+            await connection.execute(text("TRUNCATE outfits CASCADE"))
+            await connection.execute(
+                text("ALTER TABLE outfits ALTER COLUMN identity_key SET NOT NULL")
+            )
+            await connection.execute(
+                text(
+                    "CREATE UNIQUE INDEX uq_outfits_user_identity_key "
+                    "ON outfits (user_id, identity_key)"
+                )
+            )
 
 
 @pytest.fixture(scope="session", autouse=True)
