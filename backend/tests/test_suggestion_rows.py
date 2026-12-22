@@ -4,7 +4,7 @@ from datetime import timedelta
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import select, text
+from sqlalchemy import event, select, text
 
 from app.models.outfit import Outfit, OutfitStatus
 from app.models.outfit_record import OutfitSuggestion
@@ -226,3 +226,57 @@ async def test_only_a_rejection_keeps_the_pieces_out_of_todays_next_options(
         test_user, "casual"
     )
     assert rejected == ({items[number].id for number in (1, 2, 3)} if left_out else set())
+
+
+@pytest.mark.parametrize("ranged", [False, True])
+async def test_the_list_carries_each_suggestion_card_in_a_fixed_number_of_queries(
+    client, auth_headers, db_session, test_user, items, ranged
+):
+    today = str(get_user_today(test_user))
+    params = {"date_from": today, "date_to": today} if ranged else {"date": today}
+    params["with_outfits"] = "true"
+    statements = []
+
+    def observe(conn, cursor, statement, *args):
+        statements.append(statement)
+
+    async def read():
+        await db_session.execute(
+            text(
+                "UPDATE outfit_suggestions SET reasoning = 'Mild day', "
+                "ai_raw_response = jsonb_build_object('highlights', jsonb_build_array('Soft'), "
+                "'styling_tip', 'Cuff it') WHERE user_id = :user"
+            ),
+            {"user": test_user.id},
+        )
+        await db_session.commit()
+        statements.clear()
+        engine = db_session.bind.sync_engine
+        event.listen(engine, "before_cursor_execute", observe)
+        try:
+            response = await client.get("/api/v1/suggestions", params=params, headers=auth_headers)
+        finally:
+            event.remove(engine, "before_cursor_execute", observe)
+        assert response.status_code == 200, response.text
+        return response.json(), sum(line.startswith("SELECT") for line in statements)
+
+    await generate(db_session, test_user, items, [[1, 2, 3, 4]])
+    _, one_row = await read()
+    await generate(db_session, test_user, items, [[1, 2, 3, 5], [6, 2, 3]], count=2)
+    rows, three_rows = await read()
+
+    assert one_row == three_rows
+    assert len(rows) == 3
+    for row in rows:
+        card = row["outfit"]
+        assert card["suggestion_id"] == row["id"]
+        assert card["id"] == row["outfit_id"]
+        assert (card["reasoning"], card["highlights"], card["style_notes"]) == (
+            "Mild day",
+            ["Soft"],
+            "Cuff it",
+        )
+        assert card["weather"] and card["source"] == "on_demand"
+        assert [piece["id"] for piece in card["items"]] == [
+            piece["item_id"] for piece in row["proposed_items"]
+        ]

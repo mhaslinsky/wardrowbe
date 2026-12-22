@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useUserProfile, useUserToday } from '@/lib/hooks/use-user';
-import type { Item, OutfitItem, SuggestRequest } from '@/lib/types';
+import type { SuggestRequest } from '@/lib/types';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/api';
 import { useInfiniteOutfits, type Outfit } from '@/lib/hooks/use-outfits';
@@ -18,6 +18,12 @@ interface DaySuggestion {
   proposed_items: { item_id: string; layer_type: string | null; position: number }[];
 }
 
+// What GET /suggestions adds with with_outfits.
+interface DaySuggestionCard extends DaySuggestion {
+  outfit: Outfit;
+  outfit_rating: number | null;
+}
+
 interface SuggestionWear {
   outfit_id: string;
 }
@@ -32,40 +38,11 @@ export function useDaySuggestions(date: string, enabled: boolean) {
     queryKey: queryKeys.daySuggestions.forDate(date),
     enabled,
     queryFn: async ({ signal }) => {
-      const suggestions = await api.get<DaySuggestion[]>('/suggestions', { params: { date }, signal });
-      return Promise.all(suggestions.filter(({ status }) => status === 'suggested' || status === 'viewed')
-        .map(async (suggestion) => {
-          const [outfit, record] = await Promise.all([
-            api.get<Outfit>(`/outfits/${suggestion.outfit_id}`, { signal }),
-            api.get<{ rating: number | null }>(`/outfit-records/${suggestion.outfit_id}`, { signal }).catch((error) => {
-              if (error instanceof ApiError && error.status === 404) return null;
-              throw error;
-            }),
-          ]);
-          const pieces = [...suggestion.proposed_items].sort((first, second) => first.position - second.position);
-          const items = await Promise.all(pieces.map(async ({ item_id, layer_type, position }): Promise<OutfitItem | null> => {
-            const item = outfit.items.find(({ id }) => id === item_id);
-            if (item) return { ...item, layer_type, position };
-            try {
-              const proposed = await api.get<Item>(`/items/${item_id}`, { signal });
-              return {
-                id: proposed.id, type: proposed.type, subtype: proposed.subtype ?? null, name: proposed.name ?? null,
-                primary_color: proposed.primary_color ?? null, colors: proposed.colors, needs_wash: proposed.needs_wash,
-                image_path: proposed.image_path, thumbnail_path: proposed.thumbnail_path ?? null, image_url: proposed.image_url ?? null,
-                thumbnail_url: proposed.thumbnail_url ?? null, medium_url: proposed.medium_url, layer_type, position,
-              };
-            } catch (error) {
-              if (error instanceof ApiError && error.status === 404) return null;
-              throw error;
-            }
-          }));
-          return {
-            suggestionId: suggestion.id,
-            outfit: {
-              ...outfit, occasion: suggestion.occasion ?? outfit.occasion, scheduled_for: suggestion.suggested_for,
-              feedback: null, rating: record ? record.rating : outfit.feedback?.rating ?? null, items: items.filter((item) => item !== null),
-            },
-          };
+      const suggestions = await api.get<DaySuggestionCard[]>('/suggestions', { params: { date, with_outfits: 'true' }, signal });
+      return suggestions.filter(({ status }) => status === 'suggested' || status === 'viewed')
+        .map(({ id, outfit, outfit_rating }) => ({
+          suggestionId: id,
+          outfit: { ...outfit, feedback: null, rating: outfit_rating },
         }));
     },
   });

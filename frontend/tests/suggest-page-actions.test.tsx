@@ -47,6 +47,7 @@ const wrapper = ({ children }: { children: React.ReactNode }) => <QueryClientPro
 const record = (suggestionId: string, pieceId: string) => ({
   id: suggestionId, outfit_id: `record-${pieceId}`, status: 'suggested', occasion: 'casual',
   suggested_for: '2026-10-24', proposed_items: [{ item_id: pieceId, layer_type: null, position: 0 }],
+  outfit: look(`record-${pieceId}`, pieceId), outfit_rating: null,
 })
 
 beforeEach(() => {
@@ -122,7 +123,7 @@ it('I wore this logs a wear on the suggestion and closes the results the day no 
 
 it('reads the day suggestions for the shown results, which marks them viewed', async () => {
   await generate()
-  expect(api.get).toHaveBeenCalledWith('/suggestions', expect.objectContaining({ params: { date: '2026-10-24' } }))
+  expect(api.get).toHaveBeenCalledWith('/suggestions', expect.objectContaining({ params: { date: '2026-10-24', with_outfits: 'true' } }))
 })
 
 it('hides a generated outfit that has no open suggestion', async () => {
@@ -153,7 +154,7 @@ it('does not pair a row with the same pieces open on another date', async () => 
   })
   await generate()
   await act(async () => { fireEvent.click(screen.getByText('tomorrow')) })
-  await waitFor(() => expect(api.get).toHaveBeenCalledWith('/outfit-records/record-blue', expect.anything()))
+  await waitFor(() => expect(api.get).toHaveBeenCalledWith('/suggestions', expect.objectContaining({ params: { date: '2026-10-25', with_outfits: 'true' } })))
   await waitFor(() => expect(queryClient.isFetching()).toBe(0))
   expect(screen.queryByRole('button', { name: 'notToday' })).toBeNull()
   expect(posted()).toEqual([])
