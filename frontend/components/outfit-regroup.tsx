@@ -58,8 +58,10 @@ function useLookups(report: RegroupReport): Lookups {
   const outfitIds = Array.from(new Set(report.results.flatMap(movedSources)));
   const outfitQueries = useQueries({
     queries: outfitIds.map((id) => ({
-      queryKey: queryKeys.outfit(id),
+      // Not the outfit's own key: a refresh after Apply would ask for an ID that may be merged.
+      queryKey: queryKeys.regroupSource(report.token, id),
       queryFn: () => api.get<Outfit>(`/outfits/${id}`),
+      meta: { toastsOwnErrors: true },
     })),
   });
   const outfits = new Map(outfitQueries.flatMap((query, index) => (query.data ? [[outfitIds[index], query.data] as const] : [])));
@@ -72,6 +74,7 @@ function useLookups(report: RegroupReport): Lookups {
     queries: itemIds.map((id) => ({
       queryKey: queryKeys.item(id),
       queryFn: () => api.get<Item>(`/items/${id}`),
+      meta: { toastsOwnErrors: true },
     })),
   });
   const items = new Map(itemQueries.flatMap((query, index) => (query.data ? [[itemIds[index], query.data] as const] : [])));
@@ -134,7 +137,7 @@ function Results({ results, lookups }: { results: RegroupResult[]; lookups: Look
 function ConfirmDialog({ report, applying, onApply, onCancel }: {
   report: RegroupReport;
   applying: boolean;
-  onApply: () => void;
+  onApply: (lookups: Lookups) => void;
   onCancel: () => void;
 }) {
   const translate = useTranslations('settings');
@@ -155,17 +158,17 @@ function ConfirmDialog({ report, applying, onApply, onCancel }: {
         )}
         <DialogFooter>
           <Button type="button" variant="outline" disabled={applying} onClick={onCancel}>{translate('counting.cancel')}</Button>
-          <Button type="button" disabled={applying || !lookups.settled} onClick={onApply}>{translate('counting.apply')}</Button>
+          <Button type="button" disabled={applying || !lookups.settled} onClick={() => onApply(lookups)}>{translate('counting.apply')}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
   );
 }
 
-function ReportDialog({ report, onClose }: { report: RegroupReport; onClose: () => void }) {
+// Drawn from what the preview looked up, so no outfit is asked for after it may be gone.
+function ReportDialog({ report, lookups, onClose }: { report: RegroupReport; lookups: Lookups; onClose: () => void }) {
   const translate = useTranslations('settings');
   const locale = useLocale();
-  const lookups = useLookups(report);
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto">
@@ -205,6 +208,7 @@ export function OutfitCountingSettings({ saved, ...washing }: Props) {
   const [staged, setStaged] = useState<Switches | null>(null);
   const [preview, setPreview] = useState<RegroupReport | null>(null);
   const [done, setDone] = useState<RegroupReport | null>(null);
+  const [seen, setSeen] = useState<Lookups | null>(null);
   const outOfDate = usePreferencesOutOfDate(queryClient);
 
   const putBack = () => {
@@ -293,11 +297,14 @@ export function OutfitCountingSettings({ saved, ...washing }: Props) {
         <ConfirmDialog
           report={preview}
           applying={apply.isPending}
-          onApply={() => apply.mutate({ switches: staged, token: preview.token })}
+          onApply={(lookups) => {
+            setSeen(lookups);
+            apply.mutate({ switches: staged, token: preview.token });
+          }}
           onCancel={putBack}
         />
       )}
-      {done && <ReportDialog report={done} onClose={() => setDone(null)} />}
+      {done && seen && <ReportDialog report={done} lookups={seen} onClose={() => setDone(null)} />}
     </>
   );
 }

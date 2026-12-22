@@ -5,11 +5,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 import { OutfitCountingSettings } from '@/components/outfit-regroup'
 import { api, ApiError } from '@/lib/api'
+import { createQueryClient } from '@/lib/query-client'
 import { queryKeys } from '@/lib/hooks/query-keys'
 
 vi.mock('@/lib/api', () => ({
   api: { get: vi.fn(), post: vi.fn(), patch: vi.fn() },
   setAccessToken: vi.fn(),
+  NetworkError: class extends Error {},
   ApiError: class extends Error {
     constructor(message: string, public status: number, public data: unknown) {
       super(message)
@@ -106,8 +108,10 @@ function Harness() {
   )
 }
 
-async function renderSettings() {
-  client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+async function renderSettings(
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
+  client = queryClient
   vi.spyOn(client, 'invalidateQueries')
   vi.mocked(api.get).mockImplementation(lookUp)
   render(<Harness />, { wrapper })
@@ -165,6 +169,7 @@ describe('counting switches', () => {
 
     fireEvent.click(dialog.getByRole('button', { name: 'counting.cancel' }))
 
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(api.post).toHaveBeenCalledTimes(1)
     expect(socks).not.toBeChecked()
   })
@@ -246,7 +251,7 @@ describe('counting switches', () => {
     }
   })
 
-  it('says nothing changed when the preview fails', async () => {
+  it('says the preview could not load when it fails', async () => {
     vi.mocked(api.post).mockRejectedValueOnce(new TypeError('Failed to fetch'))
     const { socks } = await renderSettings()
     fireEvent.click(socks)
@@ -290,6 +295,39 @@ describe('counting switches', () => {
       expect((await dialog.findAllByRole('img', { name: `piece ${piece}` })).length).toBeGreaterThan(0)
     }
     for (const name of names) expect(dialog.getByText(name)).toBeInTheDocument()
+  })
+
+  it('reports the sources as the preview showed them', async () => {
+    const result = { ...report, results: [split] }
+    vi.mocked(api.post).mockResolvedValue(result)
+    const { socks } = await renderSettings()
+    fireEvent.click(socks)
+    review()
+    await within(await screen.findByRole('dialog')).findByText('Gym look')
+    // After the regroup the old ID answers with the outfit that survived.
+    vi.mocked(api.get).mockImplementation(async (path: string) =>
+      path === '/outfits/o3' ? { id: 'o9', name: 'Survivor', items: [] } : lookUp(path),
+    )
+    vi.mocked(api.get).mockClear()
+    await tapApply()
+
+    const done = within(await screen.findByRole('dialog', { name: 'counting.done' }))
+    await client.invalidateQueries({ queryKey: ['outfit'] })
+    expect(done.getByText('Gym look')).toBeInTheDocument()
+    expect(done.queryByText('Survivor')).not.toBeInTheDocument()
+    expect(api.get).not.toHaveBeenCalledWith('/outfits/o3')
+  })
+
+  it('shows only a blank tile for a lookup that fails', async () => {
+    vi.mocked(api.post).mockResolvedValue(report)
+    const { socks } = await renderSettings(createQueryClient())
+    vi.mocked(api.get).mockRejectedValue(new ApiError('Item not found', 404, {}))
+    fireEvent.click(socks)
+    review()
+
+    const dialog = within(await screen.findByRole('dialog'))
+    await waitFor(() => expect(dialog.getByRole('button', { name: 'counting.apply' })).toBeEnabled())
+    expect(toast.error).not.toHaveBeenCalled()
   })
 
   it('offers Apply only once the pictures are there', async () => {
