@@ -7,7 +7,7 @@ import pytest_asyncio
 from sqlalchemy import select, text
 
 from app.models.outfit import Outfit, OutfitSource, OutfitStatus
-from app.models.outfit_record import OutfitIdMap, OutfitSuggestion
+from app.models.outfit_record import OutfitIdMap, OutfitSuggestion, OutfitWear
 from app.models.trip import Trip
 from app.utils.timezone import get_user_today
 from tests.test_considering import purchase
@@ -309,10 +309,25 @@ FOLDED = {"style_notes": "Folded tip", "season": "winter"}
             {"style_notes": "Before the fold", "season": None},
             ("Before the fold", None),
         ),
-        (None, None, False, {"style_notes": "Another's"}, (None, "winter")),
-        (None, None, True, None, ("Folded tip", "winter")),
+        (None, None, False, {"style_notes": "Another's"}, (None, None)),
+        (None, None, True, None, (None, None)),
+        (
+            None,
+            None,
+            True,
+            {"style_notes": "Kept", "season": "summer", "inspiration": {"title": "Look"}},
+            ("Kept", "summer"),
+        ),
     ],
-    ids=["generated", "agent", "merged", "folded-survivor", "no-record", "no-record-own-row"],
+    ids=[
+        "generated",
+        "agent",
+        "merged",
+        "folded-survivor",
+        "no-record",
+        "no-record-own-row",
+        "took-inspiration",
+    ],
 )
 async def test_a_card_reads_its_authored_fields_from_its_own_record(
     client,
@@ -355,27 +370,63 @@ async def test_a_card_reads_its_authored_fields_from_its_own_record(
     assert (card["style_notes"], card["season"]) == expected
 
 
+async def comment_on(client, auth_headers, look, comment):
+    await client.post(
+        f"/api/v1/outfits/{look}/feedback", json={"comment": comment}, headers=auth_headers
+    )
+
+
+async def shown_comment(client, auth_headers):
+    (card,) = await listed(client, auth_headers)
+    return (card["feedback"] or {}).get("comment")
+
+
 @pytest.mark.asyncio
-async def test_a_migrated_pairings_note_shows_until_the_outfit_has_a_comment(
+async def test_a_matched_pairing_shows_only_its_own_note(
     client, auth_headers, db_session, test_user, pieces
 ):
     look = await make_look(client, auth_headers, pieces)
-    await migrated_pairing(db_session, test_user, look, pieces, dismiss_comment="Old note")
+    await comment_on(client, auth_headers, look, "The outfit's")
+    suggestion = await migrated_pairing(db_session, test_user, look, pieces)
+    assert await shown_comment(client, auth_headers) is None
 
-    (card,) = await listed(client, auth_headers)
-    assert card["feedback"]["comment"] == "Old note"
+    suggestion.dismiss_comment = "Its own"
+    await db_session.commit()
 
-    await client.post(
-        f"/api/v1/outfits/{look}/feedback", json={"comment": "New note"}, headers=auth_headers
+    assert await shown_comment(client, auth_headers) == "Its own"
+
+
+@pytest.mark.asyncio
+async def test_a_pairing_on_its_own_row_shows_the_outfits_comment_until_cleared(
+    client, auth_headers, db_session, test_user, pieces
+):
+    look = await make_look(client, auth_headers, pieces)
+    await migrated_pairing(db_session, test_user, look, pieces, id=UUID(look))
+    await comment_on(client, auth_headers, look, "New note")
+    assert await shown_comment(client, auth_headers) == "New note"
+
+    await comment_on(client, auth_headers, look, "")
+
+    assert not await shown_comment(client, auth_headers)
+
+
+@pytest.mark.asyncio
+async def test_a_note_on_a_worn_pairing_joins_the_outfits_notes(
+    client, auth_headers, db_session, pieces
+):
+    pairing = await create_pairing(client, auth_headers, pieces)
+    await client.post(f"/api/v1/suggestions/{pairing['id']}/wear", headers=auth_headers)
+    wear = await db_session.scalar(
+        select(OutfitWear).where(OutfitWear.outfit_id == UUID(pairing["outfit_id"]))
     )
-    (card,) = await listed(client, auth_headers)
-    assert card["feedback"]["comment"] == "New note"
+    wear.note = "From the day"
+    await db_session.commit()
 
-    await client.post(
-        f"/api/v1/outfits/{look}/feedback", json={"comment": ""}, headers=auth_headers
-    )
-    (card,) = await listed(client, auth_headers)
-    assert not card["feedback"]["comment"]
+    await comment_on(client, auth_headers, pairing["outfit_id"], "Added later")
+
+    await db_session.refresh(wear)
+    outfit = await db_session.get(Outfit, UUID(pairing["outfit_id"]), populate_existing=True)
+    assert (wear.note, outfit.notes) == ("From the day", "Added later")
 
 
 @pytest.mark.asyncio

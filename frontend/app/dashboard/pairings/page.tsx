@@ -169,6 +169,7 @@ export default function PairingsPage() {
       {feedbackOutfit && (
         <FeedbackDialog
           noteOnly
+          requireNote
           outfit={feedbackOutfit}
           open={!!feedbackOutfit}
           onClose={() => setFeedbackOutfit(null)}

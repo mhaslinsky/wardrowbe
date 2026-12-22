@@ -162,19 +162,22 @@ def _own_record(pairing: Pairing) -> dict | None:
 
 
 def _authored_fields(pairing: Pairing) -> dict:
-    record = _own_record(pairing)
-    names = ("season", "formality", "palette", "notes")
-    if record is not None:
-        return {
-            "style_notes": record.get("style_notes") or record.get("styling_tip"),
-            **{name: record.get(name) for name in names},
-        }
-    outfit = pairing.outfit
+    # A card never shows the outfit's text, which may be another pairing's.
+    record = _own_record(pairing) or {}
     return {
-        # A matched outfit's tip may be another pairing's.
-        "style_notes": outfit.style_notes if outfit.id == pairing.suggestion.id else None,
-        **{name: getattr(outfit, name) for name in names},
+        "style_notes": record.get("style_notes") or record.get("styling_tip"),
+        **{name: record.get(name) for name in ("season", "formality", "palette", "notes")},
     }
+
+
+def _comment(pairing: Pairing) -> str | None:
+    """This pairing's own note; the outfit's comment only on the pairing's own row."""
+    suggestion, outfit = pairing.suggestion, pairing.outfit
+    if suggestion.dismiss_comment:
+        return suggestion.dismiss_comment
+    if outfit.id == suggestion.id and outfit.feedback:
+        return outfit.feedback.comment
+    return None
 
 
 def _status(pairing: Pairing) -> OutfitStatus:
@@ -209,10 +212,7 @@ def pairing_to_response(pairing: Pairing) -> PairingResponse:
         )
 
     feedback = outfit.feedback
-    # A migrated, unworn pairing keeps its note on the suggestion; a cleared one stays cleared.
-    comment = feedback.comment if feedback else None
-    if comment is None:
-        comment = suggestion.dismiss_comment
+    comment = _comment(pairing)
     feedback_summary = None
     if feedback or comment is not None or outfit.rating is not None:
         feedback_summary = FeedbackSummary(
