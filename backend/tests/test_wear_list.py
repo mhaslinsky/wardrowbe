@@ -1,0 +1,191 @@
+"""GET /wears and worn state read from outfit_wears (WAR-245)."""
+
+from datetime import timedelta
+from uuid import uuid4
+
+from app.models.outfit import Outfit
+from app.models.outfit_record import OutfitPhoto
+from app.utils.timezone import get_user_today
+from tests.test_considering import purchase
+from tests.test_outfit_read_api import list_records, suggest, wardrobe, wore
+from tests.test_wear_undo_feedback import record, worn
+
+
+async def closet(db, user):
+    items = await wardrobe(db, user.id, "t-shirt", "jeans", "sneakers", "boots")
+    return [items[name] for name in ("t-shirt", "jeans", "sneakers", "boots")]
+
+
+async def wears(client, headers, **params):
+    response = await client.get("/api/v1/wears", headers=headers, params=params)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+async def get(client, headers, path, **params):
+    response = await client.get(f"/api/v1{path}", headers=headers, params=params)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+async def test_two_wears_are_two_entries_with_their_own_pieces_notes_and_photos(
+    client, db_session, test_user, auth_headers
+):
+    shirt, jeans, sneakers, boots = await closet(db_session, test_user)
+    outfit = await record(db_session, test_user, [shirt, jeans, sneakers])
+    outfit.rating = 4
+    today = get_user_today(test_user)
+    earlier = await worn(db_session, outfit, today - timedelta(days=2), [shirt, jeans, sneakers])
+    later = await worn(db_session, outfit, today, [shirt, jeans, boots])
+    earlier.note, later.note = "first", "second"
+    db_session.add(
+        OutfitPhoto(
+            outfit_id=outfit.id,
+            user_id=test_user.id,
+            wear_id=earlier.id,
+            paths={"image_path": "photos/earlier.jpg"},
+        )
+    )
+    await db_session.commit()
+
+    body = await wears(client, auth_headers)
+
+    first, second = body["wears"]
+    assert (body["total"], first["wear_id"], second["wear_id"]) == (
+        2,
+        str(later.id),
+        str(earlier.id),
+    )
+    for entry, wear in ((first, later), (second, earlier)):
+        reply = entry["outfit"]
+        assert entry["local_date"] == wear.local_date.isoformat()
+        assert reply["id"] == str(outfit.id)
+        assert reply["scheduled_for"] == entry["local_date"]
+        assert reply["status"] == "accepted"
+        assert (reply["replaces_outfit_id"], reply["cloned_from_outfit_id"]) == (None, None)
+        assert reply["feedback"]["worn_at"] == entry["local_date"]
+        assert (reply["feedback"]["comment"], reply["feedback"]["rating"]) == (wear.note, 4)
+    assert {item["id"] for item in first["outfit"]["items"]} == {
+        str(shirt.id),
+        str(jeans.id),
+        str(boots.id),
+    }
+    assert {item["id"] for item in second["outfit"]["items"]} == {
+        str(shirt.id),
+        str(jeans.id),
+        str(sneakers.id),
+    }
+    assert first["outfit"]["selfie_photo"] is None
+    assert "earlier.jpg" in second["outfit"]["selfie_photo"]["image_url"]
+
+
+async def test_a_wear_on_an_outfit_with_no_feedback_row_reads_as_worn(
+    client, db_session, test_user, auth_headers
+):
+    shirt, jeans, *_ = await closet(db_session, test_user)
+    outfit = await record(db_session, test_user, [shirt, jeans])
+    today = get_user_today(test_user)
+    wear = await worn(db_session, outfit, today, [shirt, jeans])
+    wear.note = "warm enough"
+    await db_session.commit()
+
+    reply = await get(client, auth_headers, f"/outfits/{outfit.id}")
+    listed = await get(client, auth_headers, "/outfits", worn=True)
+    (card,) = (await list_records(client, auth_headers))["outfits"]
+
+    for feedback in (reply["feedback"], listed["outfits"][0]["feedback"], card["feedback"]):
+        assert (feedback["worn_at"], feedback["comment"]) == (today.isoformat(), "warm enough")
+
+
+async def test_two_wears_on_one_day_page_without_a_gap_or_repeat(
+    client, db_session, test_user, auth_headers
+):
+    shirt, jeans, sneakers, _ = await closet(db_session, test_user)
+    today = get_user_today(test_user)
+    made = []
+    for pieces in ([shirt, jeans], [shirt, sneakers]):
+        outfit = await record(db_session, test_user, pieces)
+        made.append(str((await worn(db_session, outfit, today, pieces)).id))
+
+    pages = [await wears(client, auth_headers, page=page, page_size=1) for page in (1, 2)]
+
+    assert [page["wears"][0]["wear_id"] for page in pages] == sorted(made, reverse=True)
+    assert [page["has_more"] for page in pages] == [True, False]
+
+
+async def test_wears_are_filtered_by_date(client, db_session, test_user, auth_headers):
+    shirt, jeans, *_ = await closet(db_session, test_user)
+    outfit = await record(db_session, test_user, [shirt, jeans])
+    today = get_user_today(test_user)
+    days = [today - timedelta(days=back) for back in (3, 2, 1)]
+    for day in days:
+        await worn(db_session, outfit, day, [shirt, jeans])
+
+    async def dates(**params):
+        return [
+            entry["local_date"] for entry in (await wears(client, auth_headers, **params))["wears"]
+        ]
+
+    assert await dates(date_from=days[1], date_to=days[2]) == [str(days[2]), str(days[1])]
+    assert await dates(before=days[1]) == [str(days[0])]
+
+
+async def test_a_wear_is_counted_once_while_a_copy_exists(
+    client, db_session, test_user, auth_headers
+):
+    shirt, jeans, sneakers, _ = await closet(db_session, test_user)
+    outfit = await record(db_session, test_user, [shirt, jeans])
+    day = get_user_today(test_user)
+    # Changed pieces make log_worn write a copy beside the wear.
+    await wore(client, auth_headers, outfit.id, day, [shirt, sneakers])
+
+    (entry,) = (await wears(client, auth_headers))["wears"]
+    listed = await get(client, auth_headers, "/outfits", worn=True)
+    grouped = await get(client, auth_headers, "/outfits", group=True)
+
+    assert listed["total"] == 1
+    assert [row["id"] for row in listed["outfits"]] == [entry["outfit"]["id"]]
+    assert sum(row["wear_count"] for row in grouped["outfits"]) == 1
+
+
+async def test_a_wear_with_no_history_lists_no_pieces(client, db_session, test_user, auth_headers):
+    shirt, jeans, *_ = await closet(db_session, test_user)
+    outfit = await record(db_session, test_user, [shirt, jeans])
+    await worn(db_session, outfit, get_user_today(test_user), [])
+
+    (entry,) = (await wears(client, auth_headers))["wears"]
+
+    assert entry["outfit"]["items"] == []
+
+
+async def test_a_worn_outfit_is_protected_from_unowned_pieces(
+    client, db_session, test_user, auth_headers
+):
+    shirt, jeans, sneakers, _ = await closet(db_session, test_user)
+    outfit = await record(db_session, test_user, [shirt, jeans])
+    outfit.status = "pending"
+    await worn(db_session, outfit, get_user_today(test_user), [shirt, jeans])
+    considering, _ = await purchase(db_session, test_user)
+    await db_session.commit()
+
+    response = await client.patch(
+        f"/api/v1/outfits/{outfit.id}",
+        json={"items": [str(shirt.id), str(considering.id)]},
+        headers=auth_headers,
+    )
+
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"]["error_code"] == "OUTFIT_WORN_IMMUTABLE"
+
+
+async def test_the_ai_filter_reads_suggestions_only(client, db_session, test_user, auth_headers):
+    shirt, jeans, sneakers, _ = await closet(db_session, test_user)
+    day = get_user_today(test_user)
+    suggested = await suggest(db_session, test_user, [shirt, jeans], day)
+    # Scheduled by its own column, with nothing ever suggested.
+    db_session.add(Outfit(user_id=test_user.id, identity_key=str(uuid4()), occasion="casual"))
+    await db_session.commit()
+
+    body = await list_records(client, auth_headers, view="all", source="scheduled,on_demand")
+
+    assert [row["id"] for row in body["outfits"]] == [str(suggested.outfit_id)]

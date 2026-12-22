@@ -55,6 +55,7 @@ from app.services.undo_wear_service import (
     undo_conflict,
     wears_for_outfit,
 )
+from app.services.wear_list_service import latest_wears
 from app.services.wear_service import AlreadyThis, WearService, require_wear, wear_http
 from app.services.weather_service import WeatherData
 from app.utils.auth import get_current_user
@@ -360,6 +361,66 @@ async def fetch_wore_instead_items_map(
     return wore_instead_map
 
 
+def outfit_item_response(
+    item: ClothingItem, layer_type: str | None, position: int
+) -> OutfitItemResponse:
+    return OutfitItemResponse(
+        needs_wash=item.needs_wash,
+        id=item.id,
+        type=item.type,
+        subtype=item.subtype,
+        name=item.name,
+        primary_color=item.primary_color,
+        colors=item.colors or [],
+        image_path=item.image_path,
+        thumbnail_path=item.thumbnail_path,
+        medium_path=item.medium_path,
+        layer_type=layer_type,
+        position=position,
+    )
+
+
+async def wear_feedback(
+    db: AsyncSession, shown: list[tuple[Outfit, OutfitWear]]
+) -> list[FeedbackSummary]:
+    """One feedback block per outfit and the wear it shows."""
+    wanted = {UUID(item_id) for _, wear in shown for item_id in wear.wore_instead_item_ids or []}
+    items = {}
+    if wanted:
+        items = {
+            item.id: item
+            for item in await db.scalars(select(ClothingItem).where(ClothingItem.id.in_(wanted)))
+        }
+    blocks = []
+    for outfit, wear in shown:
+        stamped = outfit.feedback.rating if outfit.feedback else None
+        instead = [
+            WoreInsteadItem(
+                id=item.id, type=item.type, name=item.name, thumbnail_path=item.thumbnail_path
+            )
+            for item_id in wear.wore_instead_item_ids or []
+            if (item := items.get(UUID(item_id))) is not None
+        ]
+        blocks.append(
+            FeedbackSummary(
+                rating=outfit.rating if outfit.rating is not None else stamped,
+                comment=wear.note,
+                worn_at=wear.local_date,
+                actually_worn=True,
+                wore_instead_items=instead or None,
+            )
+        )
+    return blocks
+
+
+async def worn_blocks(db: AsyncSession, outfits: list[Outfit]) -> dict[UUID, FeedbackSummary]:
+    """The feedback block of each outfit that shows a wear."""
+    wears = await latest_wears(db, [outfit.id for outfit in outfits])
+    shown = [(outfit, wears[outfit.id]) for outfit in outfits if outfit.id in wears]
+    blocks = await wear_feedback(db, shown)
+    return {outfit.id: block for (outfit, _), block in zip(shown, blocks, strict=True)}
+
+
 def outfit_to_response(
     outfit: Outfit,
     wore_instead_items_map: dict[str, list[WoreInsteadItem]] | None = None,
@@ -367,25 +428,10 @@ def outfit_to_response(
     *,
     viewer_id: UUID,
 ) -> OutfitResponse:
-    items = []
-    for outfit_item in sorted(outfit.items, key=lambda x: x.position):
-        item = outfit_item.item
-        items.append(
-            OutfitItemResponse(
-                needs_wash=item.needs_wash,
-                id=item.id,
-                type=item.type,
-                subtype=item.subtype,
-                name=item.name,
-                primary_color=item.primary_color,
-                colors=item.colors or [],
-                image_path=item.image_path,
-                thumbnail_path=item.thumbnail_path,
-                medium_path=item.medium_path,
-                layer_type=outfit_item.layer_type,
-                position=outfit_item.position,
-            )
-        )
+    items = [
+        outfit_item_response(link.item, link.layer_type, link.position)
+        for link in sorted(outfit.items, key=lambda x: x.position)
+    ]
 
     feedback_summary = None
     if outfit.feedback:
@@ -480,12 +526,16 @@ async def outfit_response(
     *,
     viewer_id: UUID,
     unowned_ids: set[UUID] | None = None,
+    worn: dict[UUID, FeedbackSummary] | None = None,
 ) -> OutfitResponse:
+    if worn is None:
+        worn = await worn_blocks(db, [outfit])
     if unowned_ids is None:
         unowned_ids = await _unowned_ids(db, [outfit])
     response = outfit_to_response(
         outfit, wore_instead_items_map, is_starter_suggestion, viewer_id=viewer_id
     )
+    response.feedback = worn.get(outfit.id, response.feedback)
     if outfit.user_id == viewer_id and outfit.card_image_choice == "preview":
         from app.models.preview import OutfitPreview
         from app.services.outfit_photo_service import photo_fields
@@ -785,9 +835,15 @@ async def list_outfits(
     wore_instead_map = await fetch_wore_instead_items_map(db, outfits, user_id=current_user.id)
 
     unowned_ids = await _unowned_ids(db, outfits)
+    worn = await worn_blocks(db, outfits)
     outfit_responses = [
         await outfit_response(
-            db, outfit, wore_instead_map, unowned_ids=unowned_ids, viewer_id=current_user.id
+            db,
+            outfit,
+            wore_instead_map,
+            unowned_ids=unowned_ids,
+            viewer_id=current_user.id,
+            worn=worn,
         )
         for outfit in outfits
     ]
