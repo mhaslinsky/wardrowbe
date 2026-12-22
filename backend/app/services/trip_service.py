@@ -522,6 +522,9 @@ class TripService:
                         scheduled_date=day,
                         origin=None,
                         check_eligibility=True,
+                        planned=[
+                            frozenset(entry.item_id for entry in chosen.items) for chosen in outfits
+                        ],
                     )
                     outfit = generated[0]
                     types = {

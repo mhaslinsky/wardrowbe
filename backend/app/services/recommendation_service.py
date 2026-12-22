@@ -1518,6 +1518,7 @@ class RecommendationService:
         *,
         origin: SuggestionOrigin | None = "on_demand",
         check_eligibility: bool = False,
+        planned: list[frozenset[UUID]] | None = None,
     ) -> list[Outfit]:
         preferences = user.preferences
         include_underwear = suggests_underwear(preferences)
@@ -1761,7 +1762,8 @@ class RecommendationService:
         suggested_combinations = await self._get_recently_suggested_outfit_combinations(
             user, hours=12
         )
-        avoid_combinations = worn_combinations | suggested_combinations
+        # `planned` holds options the caller has chosen and not recorded yet.
+        avoid_combinations = worn_combinations | suggested_combinations | set(planned or [])
 
         preferences_text = self._format_preferences_for_prompt(
             preferences,
