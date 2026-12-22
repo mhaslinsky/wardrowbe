@@ -164,7 +164,7 @@ async def test_a_rekeyed_outfit_that_matches_another_merges_into_it(
     assert await current_keys(db_session, user_id) == {kept: str(pants_id)}
     assert await db_session.get(OutfitPreview, kept, populate_existing=True) is None
     row = await db_session.get(Outfit, kept, populate_existing=True)
-    assert (row.name, row.never_at) == ("Kept", own_mark)
+    assert (row.name, row.never_at) == ("Kept", mark)
     redirect = await db_session.get(OutfitIdMap, shrunk, populate_existing=True)
     assert redirect.new_outfit_id == kept
 
@@ -628,14 +628,12 @@ async def test_an_outfit_a_merge_leaves_unchanged_keeps_its_time(
     assert row.updated_at == before
 
 
-@pytest.mark.parametrize("held", ["never_at", "source_item_id"])
-async def test_what_the_delete_makes_untrue_never_reaches_the_survivor(
-    client, auth_headers, db_session, test_user, held
+async def test_a_source_item_that_is_deleted_never_reaches_the_survivor(
+    client, auth_headers, db_session, test_user
 ):
     shirt, pants = await closet(db_session, test_user)
     kept = await keyed(db_session, test_user, [pants], day=5)
-    value = datetime(2026, 3, 1, tzinfo=UTC) if held == "never_at" else shirt.id
-    await keyed(db_session, test_user, [shirt, pants], **{held: value})
+    await keyed(db_session, test_user, [shirt, pants], source_item_id=shirt.id)
     shirt_id = shirt.id
     await db_session.commit()
     before = (await db_session.get(Outfit, kept, populate_existing=True)).updated_at
@@ -643,22 +641,61 @@ async def test_what_the_delete_makes_untrue_never_reaches_the_survivor(
     await delete(client, auth_headers, shirt_id)
 
     row = await db_session.get(Outfit, kept, populate_existing=True)
-    assert getattr(row, held) is None
+    assert row.source_item_id is None
     assert row.updated_at == before
 
 
-async def test_a_worn_survivor_keeps_its_own_never_mark(
-    client, auth_headers, db_session, test_user
+@pytest.mark.parametrize(
+    ("marked_at", "kept_mark"),
+    [(datetime(2030, 1, 1, tzinfo=UTC), True), (datetime(2026, 1, 1, tzinfo=UTC), False)],
+    ids=["set-after-the-wear", "set-before-the-wear"],
+)
+@pytest.mark.parametrize("holder", ["survivor", "folded"])
+async def test_the_latest_decision_settles_the_never_mark_of_a_fold(
+    client, auth_headers, db_session, test_user, holder, marked_at, kept_mark
 ):
     shirt, pants = await closet(db_session, test_user)
-    mark = datetime(2026, 3, 1, tzinfo=UTC)
-    kept = await keyed(db_session, test_user, [pants], never_at=mark)
+    survivor_mark = {"never_at": marked_at} if holder == "survivor" else {}
+    folded_mark = {"never_at": marked_at} if holder == "folded" else {}
+    kept = await keyed(db_session, test_user, [pants], **survivor_mark)
     await wear(db_session, test_user, kept, [pants])
-    await keyed(db_session, test_user, [shirt, pants])
+    await keyed(db_session, test_user, [shirt, pants], **folded_mark)
     shirt_id = shirt.id
     await db_session.commit()
 
     await delete(client, auth_headers, shirt_id)
 
     row = await db_session.get(Outfit, kept, populate_existing=True)
+    assert row.never_at == (marked_at if kept_mark else None)
+
+
+async def test_two_outfits_that_shrink_into_each_other_keep_the_newer_mark(
+    client, auth_headers, db_session, test_user
+):
+    shirt, pants = await closet(db_session, test_user)
+    mark = datetime(2026, 3, 1, tzinfo=UTC)
+    older = await keyed(db_session, test_user, [shirt, pants], day=1)
+    await outfit(db_session, test_user, [pants, shirt], day=2, never_at=mark)
+    shirt_id = shirt.id
+    await db_session.commit()
+
+    await delete(client, auth_headers, shirt_id)
+
+    row = await db_session.get(Outfit, older, populate_existing=True)
+    assert row.never_at == mark
+
+
+async def test_a_marked_survivor_of_two_shrunk_outfits_keeps_its_mark(
+    client, auth_headers, db_session, test_user
+):
+    shirt, pants = await closet(db_session, test_user)
+    mark = datetime(2026, 3, 1, tzinfo=UTC)
+    older = await keyed(db_session, test_user, [shirt, pants], day=1, never_at=mark)
+    await outfit(db_session, test_user, [pants, shirt], day=2)
+    shirt_id = shirt.id
+    await db_session.commit()
+
+    await delete(client, auth_headers, shirt_id)
+
+    row = await db_session.get(Outfit, older, populate_existing=True)
     assert row.never_at == mark

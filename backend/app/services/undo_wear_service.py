@@ -262,6 +262,8 @@ class UndoWearService:
                         and_(
                             OutfitSuggestion.suggested_for == day,
                             OutfitSuggestion.status == "skipped",
+                            # Only a wear stamps a response on what it skips; passing does not.
+                            OutfitSuggestion.responded_at.is_not(None),
                             ~another_day_wear,
                         ),
                     ),

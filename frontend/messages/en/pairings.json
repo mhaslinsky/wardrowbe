@@ -6,9 +6,7 @@
     "deleteError": "Failed to delete pairing",
     "deleted": "Pairing deleted",
     "externalBadge": "External",
-    "rateThisPairing": "Rate This Pairing",
-    "tip": "Tip:",
-    "updateRating": "Update Rating"
+    "tip": "Tip:"
   },
   "empty": {
     "description": "Select an item from your wardrobe and use \"Find Pairings\" to discover outfit combinations that work well together.",

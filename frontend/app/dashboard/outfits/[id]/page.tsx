@@ -74,7 +74,6 @@ export default function OutfitDetailPage() {
 
   const isTemplate =
     outfit !== undefined && outfit !== null && outfit.scheduled_for === null;
-  const isWorn = !!outfit?.feedback?.worn_at;
 
   if (isLoading || !outfit) {
     return (
@@ -261,14 +260,12 @@ export default function OutfitDetailPage() {
             {t('detail.saveToLookbook')}
           </Button>
         )}
-        {!isWorn && (
-          <Button variant="outline" asChild>
-            <Link href={`/dashboard/outfits/new?edit=${outfit.id}`}>
-              <Pencil className="h-4 w-4 mr-2" />
-              {tc('edit')}
-            </Link>
-          </Button>
-        )}
+        <Button variant="outline" asChild>
+          <Link href={`/dashboard/outfits/new?edit=${outfit.id}`}>
+            <Pencil className="h-4 w-4 mr-2" />
+            {tc('edit')}
+          </Link>
+        </Button>
         <Button
           variant="outline"
           className="text-destructive hover:text-destructive"
@@ -289,8 +286,8 @@ export default function OutfitDetailPage() {
         />
       )}
 
-      {/* An unworn note is appended, so its field starts empty. */}
-      {feedbackOpen && <FeedbackDialog outfit={{ id: outfit.id, items: outfit.items, feedback: isWorn ? outfit.feedback : null }} open noteOnly onClose={() => setFeedbackOpen(false)} />}
+      {/* This note joins the outfit's notes, so its field starts empty. */}
+      {feedbackOpen && <FeedbackDialog outfit={{ id: outfit.id, items: outfit.items, feedback: null }} open noteOnly onClose={() => setFeedbackOpen(false)} />}
 
       {!outfit.saved_at && (
         <CloneToLookbookDialog

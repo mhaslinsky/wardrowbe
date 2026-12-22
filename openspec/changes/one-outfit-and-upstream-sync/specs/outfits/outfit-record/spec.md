@@ -116,13 +116,19 @@ An item that appears in any wear's item records, or in any worn or rated outfit,
 
 ### Requirement: An outfit that matches another after an item delete folds into it
 
-When an item delete leaves an outfit matching an existing one, the outfit SHALL fold into it, moving its suggestions, notes, photos and family ratings. The outfit that already had those pieces SHALL keep its own display fields and never-suggest mark. An outfit that held the item SHALL lose its preview, and SHALL lose its never-suggest mark only when its main pieces change.
+When an item delete leaves an outfit matching an existing one, the outfit SHALL fold into it, moving its suggestions, notes, photos, previews and family ratings. The outfit that already had those pieces SHALL keep its own display fields. An outfit that held the item SHALL lose its preview. The newest never-suggest mark of the two SHALL carry over only when it was set after every wear of the combined outfit was logged, and after the winning rating was set if that rating is 4 or 5. An outfit that folds into no other SHALL lose its never-suggest mark only when its main pieces change.
 
-#### Scenario: A fold keeps the receiving outfit's mark
+#### Scenario: A later rating clears the mark in a fold
 
-- **GIVEN** an unworn outfit marked never-suggest that, after a deleted piece, matches an unmarked outfit
+- **GIVEN** an unworn outfit marked never-suggest that, after a deleted piece, matches an outfit rated 5 after that mark was set
 - **WHEN** the fold runs
 - **THEN** the receiving outfit is not marked never-suggest
+
+#### Scenario: A later wear clears the mark in a fold
+
+- **GIVEN** an unworn outfit marked never-suggest that, after a deleted piece, matches an unrated outfit with one wear logged after that mark
+- **WHEN** the fold runs
+- **THEN** the worn outfit is not marked never-suggest
 
 #### Scenario: Losing a ride-along keeps the mark
 

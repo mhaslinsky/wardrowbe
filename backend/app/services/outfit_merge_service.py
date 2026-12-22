@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Literal
 from uuid import UUID
 
-from sqlalchemy import delete, null, select, update
+from sqlalchemy import delete, func, null, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -36,7 +36,7 @@ from app.services.outfit_migration.fields import (
 from app.services.outfit_migration.merged_payloads import kept_payload
 from app.services.outfit_migration.notes import joined_lines
 from app.services.outfit_migration.wears import chosen_links, joined_text, newest_valid_rating
-from app.services.outfit_rating_service import CLEARS_NEVER_FROM
+from app.services.outfit_rating_service import never_after_combining
 from app.services.outfit_repoint import delete_merged_outfits, repoint_outfits
 from app.services.suggestion_service import referenced_paths
 from app.utils.timezone import resolve_timezone
@@ -404,11 +404,14 @@ async def _combine_fields(session, group, outfits, zone, root: Path, losses) -> 
             losses[row.id].values.append(("occasion", row.occasion))
     values["saved_at"] = min((row.saved_at for row in ordered if row.saved_at), default=None)
 
-    worn = await session.scalar(select(OutfitWear.id).where(OutfitWear.outfit_id.in_(ids)).limit(1))
-    cleared = worn is not None or (values["rating"] or 0) >= CLEARS_NEVER_FROM
+    last_logged = await session.scalar(
+        select(func.max(OutfitWear.created_at)).where(OutfitWear.outfit_id.in_(ids))
+    )
     marks = [row.never_at for row in ordered if row.never_at]
-    values["never_at"] = None if cleared or not marks else max(marks)
-    if cleared:
+    values["never_at"] = never_after_combining(
+        marks, last_logged, values["rating"], values["rated_at"]
+    )
+    if values["never_at"] is None:
         for row in ordered:
             losses[row.id].never_mark = row.never_at is not None
 

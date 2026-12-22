@@ -90,6 +90,7 @@ import {
 import { ColorEyedropper } from '@/components/color-eyedropper';
 import { ACCEPTED_IMAGE_INPUT } from '@/lib/image-types';
 import { GeneratePairingsDialog } from '@/components/generate-pairings-dialog';
+import { PAIRINGS_ENABLED } from '@/lib/feature-switches';
 import { ItemUsage } from '@/components/item-usage';
 import { PhotoRedrawControls } from '@/components/photo-redraw-controls';
 import { ItemTagsEditor } from '@/components/item-tags-editor';
@@ -540,15 +541,17 @@ export function ItemDetailDialog({ item, open, onOpenChange, onItemLeft }: ItemD
                 </Button>
                 {!isGlasses && ITEM_ROLE[normalizedItemType] !== 'underwear' && (
                   <>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => setShowPairingsDialog(true)}
-                      disabled={item.status !== 'ready'}
-                      title={t('titles.findMatchingOutfits')}
-                    >
-                      <Layers className="h-5 w-5" />
-                    </Button>
+                    {PAIRINGS_ENABLED && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => setShowPairingsDialog(true)}
+                        disabled={item.status !== 'ready'}
+                        title={t('titles.findMatchingOutfits')}
+                      >
+                        <Layers className="h-5 w-5" />
+                      </Button>
+                    )}
                     <Button
                       variant="ghost"
                       size="icon"

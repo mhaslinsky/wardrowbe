@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -11,6 +12,26 @@ from app.services.suggestion_service import SuggestionService
 # Ratings at or above this clear the outfit's never-suggest flag. Low ratings never set it:
 # suggestions leave 1 and 2 star outfits out through the rating itself.
 CLEARS_NEVER_FROM = 4
+
+
+def never_after_combining(
+    marks: Sequence[datetime],
+    last_wear_logged_at: datetime | None,
+    rating: int | None,
+    rated_at: datetime | None,
+) -> datetime | None:
+    """The never-suggest mark of combined outfits: the latest decision counts.
+
+    A wear is dated by when it was logged, not the day it was worn: logging it is the decision,
+    and it can be logged later for an earlier day.
+    """
+    newest = max(marks, default=None)
+    if newest is None:
+        return None
+    against = [last_wear_logged_at]
+    if rating is not None and rating >= CLEARS_NEVER_FROM:
+        against.append(rated_at)
+    return newest if all(at is None or newest > at for at in against) else None
 
 
 class OutfitRatingService:

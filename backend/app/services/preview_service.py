@@ -23,6 +23,7 @@ from app.models.user import User
 from app.services.ai_call_query_service import linked_call_id
 from app.services.ai_telemetry_service import CallContext
 from app.services.image_service import ImageService, ImageVariant
+from app.services.outfit_text import outfit_texts, own_style_notes
 from app.services.photo_redraw_service import (
     PhotoRedrawService,
     photo_redraw_enabled,
@@ -141,7 +142,7 @@ def snapshot(outfit, always_items=()):
             }
         )
     key = hashlib.sha256(
-        json.dumps([records, outfit.style_notes or None], sort_keys=True).encode()
+        json.dumps([records, own_style_notes(outfit)], sort_keys=True).encode()
     ).hexdigest()
     return key, images, records
 
@@ -314,6 +315,10 @@ class PreviewService:
             ).all()
         )
         return await asyncio.to_thread(snapshot, outfit, always_items)
+
+    async def style_notes(self, outfit):
+        """The tip the prompt follows. The cache key reads only the outfit's own."""
+        return (await outfit_texts(self.db, [outfit]))[outfit.id].style_notes
 
     async def lock_user(self, user_id, key_share=False):
         found = await self.db.scalar(
@@ -585,6 +590,7 @@ class PreviewService:
             except HTTPException as error:
                 raise HTTPException(409, "NO_PREVIEW_PHOTO") from error
             key, images, records = await self.snapshot(outfit, user_id)
+            style_notes = await self.style_notes(outfit)
             measurements, face, face_hash = await self.person_inputs(user_id, reference.paths)
             preferences = await self.preview_preferences(user_id)
             preferences_key = preferences_hash(preferences)
@@ -599,7 +605,7 @@ class PreviewService:
                 return result
             if not photo_redraw_enabled():
                 raise HTTPException(503, "Preview is disabled")
-            tucked = resolve_tucking(note, outfit.style_notes, preferences["tuck"])
+            tucked = resolve_tucking(note, style_notes, preferences["tuck"])
             hide_belt = (
                 any(ITEM_ROLE.get(record["type"]) == "base_top" for record in records)
                 and not tucked
@@ -699,7 +705,7 @@ class PreviewService:
                     "<style_notes> explicitly call for cropped pants",
                     "<style_notes> or standing preferences explicitly call for cropped pants",
                 )
-            if preferences_key is not None or tucked != legacy_requests_tucking(outfit.style_notes):
+            if preferences_key is not None or tucked != legacy_requests_tucking(style_notes):
                 start = prompt.index("Draw tops untucked by default.")
                 end = prompt.index("Socks are worn", start)
                 instruction = (
@@ -718,10 +724,10 @@ class PreviewService:
                 )
                 if preferences["lines"]:
                     prompt += "\nStanding preferences cannot override identity or garment facts."
-            if outfit.style_notes:
+            if style_notes:
                 prompt += (
                     "\n<style_notes>\n"
-                    + json.dumps(outfit.style_notes).replace("<", "\\u003c").replace(">", "\\u003e")
+                    + json.dumps(style_notes).replace("<", "\\u003c").replace(">", "\\u003e")
                     + "\n</style_notes>"
                 )
             if measurements:
@@ -784,7 +790,7 @@ class PreviewService:
                     garment,
                     layer_items[garment["id"]],
                     measurements,
-                    outfit.style_notes,
+                    style_notes,
                     note,
                     preferences,
                     cleanup=cleanup,

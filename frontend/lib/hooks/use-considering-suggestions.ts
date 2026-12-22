@@ -6,6 +6,7 @@ import { api } from '@/lib/api';
 import type { Outfit } from '@/lib/types';
 import { queryKeys } from './query-keys';
 import { applySessionToken } from './use-session-token';
+import { invalidateOutfitViews } from '@/lib/hooks/cache-invalidation';
 
 export function useConsideringSuggestions(itemId: string) {
   const { data: session } = useSession();
@@ -21,7 +22,7 @@ export function useConsideringSuggestions(itemId: string) {
     onSuccess: (outfits, signal) => {
       if (signal.aborted) return;
       for (const outfit of outfits) client.setQueryData(queryKeys.outfit(outfit.id), outfit);
-      client.invalidateQueries({ queryKey: queryKeys.outfits.all });
+      invalidateOutfitViews(client);
     },
   });
 }

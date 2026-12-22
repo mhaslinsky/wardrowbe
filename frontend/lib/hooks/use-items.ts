@@ -24,6 +24,7 @@ import {
   invalidateItemCaches,
   invalidateItemWearCaches,
   invalidateItemPhotoViews,
+  invalidateOutfitViews,
   invalidatePrimaryImageQueries,
 } from '@/lib/hooks/cache-invalidation';
 import { processingPollInterval } from '@/lib/hooks/query-timing';
@@ -257,14 +258,7 @@ export function useUpdateItem() {
     },
     onSettled: (_data, _error, variables) => {
       invalidateItemCaches(queryClient, variables.id);
-      queryClient.invalidateQueries({ queryKey: queryKeys.daySuggestions.all });
-      if (variables.data.name !== undefined || variables.data.type !== undefined) {
-        queryClient.invalidateQueries({ queryKey: queryKeys.outfitWearHistory });
-      }
-      if (variables.data.needs_wash !== undefined || variables.data.quantity !== undefined) {
-        queryClient.invalidateQueries({ queryKey: queryKeys.outfits.all });
-        queryClient.invalidateQueries({ queryKey: queryKeys.calendarOutfits.all });
-      }
+      invalidateOutfitViews(queryClient);
     },
   });
 }
@@ -476,9 +470,7 @@ export function useLogWear() {
     },
     onSuccess: (_, variables) => {
       invalidateItemWearCaches(queryClient, variables.id);
-      queryClient.invalidateQueries({ queryKey: queryKeys.outfits.all });
-      queryClient.invalidateQueries({ queryKey: queryKeys.daySuggestions.all });
-      queryClient.invalidateQueries({ queryKey: queryKeys.calendarOutfits.all });
+      invalidateOutfitViews(queryClient);
     },
   });
 }
@@ -495,9 +487,7 @@ export function usePutInWash() {
     onSuccess: (_, id) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.items.all });
       queryClient.invalidateQueries({ queryKey: queryKeys.item(id) });
-      queryClient.invalidateQueries({ queryKey: queryKeys.outfits.all });
-      queryClient.invalidateQueries({ queryKey: queryKeys.daySuggestions.all });
-      queryClient.invalidateQueries({ queryKey: queryKeys.calendarOutfits.all });
+      invalidateOutfitViews(queryClient);
     },
   });
 }
@@ -525,9 +515,7 @@ export function useLogWash() {
       queryClient.invalidateQueries({ queryKey: queryKeys.items.all });
       queryClient.invalidateQueries({ queryKey: queryKeys.item(variables.id) });
       queryClient.invalidateQueries({ queryKey: queryKeys.washHistory(variables.id) });
-      queryClient.invalidateQueries({ queryKey: queryKeys.outfits.all });
-      queryClient.invalidateQueries({ queryKey: queryKeys.daySuggestions.all });
-      queryClient.invalidateQueries({ queryKey: queryKeys.calendarOutfits.all });
+      invalidateOutfitViews(queryClient);
     },
   });
 }
@@ -636,7 +624,7 @@ export function useDeleteItemImage() {
       return api.delete(`/items/${itemId}/images/${imageId}`);
     },
     onSuccess: (_, variables) => {
-      invalidateItemCaches(queryClient, variables.itemId);
+      invalidatePrimaryImageQueries(queryClient, variables.itemId);
     },
   });
 }
@@ -1500,9 +1488,7 @@ export function useBulkRedrawPhotos() {
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.items.all });
       queryClient.invalidateQueries({ queryKey: queryKeys.everyItem });
-      queryClient.invalidateQueries({ queryKey: queryKeys.outfits.all });
-      queryClient.invalidateQueries({ queryKey: queryKeys.daySuggestions.all });
-      queryClient.invalidateQueries({ queryKey: queryKeys.calendarOutfits.all });
+      invalidateOutfitViews(queryClient);
     },
   });
 }
