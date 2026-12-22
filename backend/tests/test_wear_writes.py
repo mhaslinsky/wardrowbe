@@ -1,18 +1,25 @@
 """A wear is only its outfit_wears row and history (WAR-220)."""
 
+import json
 from datetime import timedelta
+from pathlib import Path
+from unittest.mock import patch
 from uuid import UUID, uuid4
 
 import pytest
 import pytest_asyncio
 from sqlalchemy import func, select
 
-from app.models.item import ItemHistory
-from app.models.outfit import Outfit, UserFeedback
-from app.models.outfit_record import OutfitWear
+from app.models.considering import ItemPurchase
+from app.models.item import ClothingItem, ItemHistory, ItemStatus
+from app.models.notification import Notification, NotificationStatus
+from app.models.outfit import Outfit, OutfitItem, UserFeedback
+from app.models.outfit_record import OutfitPhoto, OutfitSuggestion, OutfitWear
+from app.services.item_service import ItemService
 from app.services.suggestion_service import SuggestionService
 from app.utils.timezone import get_user_today
 from tests.test_outfit_wear_history import _items
+from tests.test_selfie_confirm import photo
 from tests.test_suggestion_rows import keys_required as keys_required
 from tests.test_wear_service import source
 
@@ -112,3 +119,228 @@ async def test_no_route_writes_a_copy_or_worn_at(
     )
     assert list(history) == [outfit_id] * 2
     assert await stamped(db_session, test_user.id) == 0
+
+
+async def sock(db, user, *, owned=True):
+    item = ClothingItem(
+        user_id=user.id, type="socks", image_path="test.jpg", status=ItemStatus.ready
+    )
+    db.add(item)
+    await db.flush()
+    if not owned:
+        db.add(ItemPurchase(item_id=item.id))
+    return item.id
+
+
+async def test_the_day_guard_reads_only_the_wears(
+    client, db_session, test_user, auth_headers, keyed_outfit
+):
+    ids, outfit_id = keyed_outfit
+    today = get_user_today(test_user)
+    stamped_only = await source(db_session, test_user, [ids[2]])
+    db_session.add(UserFeedback(outfit_id=stamped_only.id, worn_at=today))
+    await db_session.commit()
+    url, body = f"/api/v1/outfits/{outfit_id}/wore", {"date": str(today)}
+
+    first = await client.post(url, headers=auth_headers, json=body)
+    assert first.status_code == 200, first.text
+    second = await client.post(url, headers=auth_headers, json=body | {"item_ids": [str(ids[2])]})
+
+    assert second.status_code == 409, second.text
+    assert second.json()["detail"]["existing_ids"] == [str(outfit_id)]
+
+
+async def test_studio_wearing_the_same_pieces_on_two_days_keeps_one_outfit(
+    client, db_session, test_user, auth_headers
+):
+    ids = await _items(db_session, test_user.id)
+    today = get_user_today(test_user)
+
+    replies = []
+    for day in (today - timedelta(days=1), today):
+        response = await client.post(
+            "/api/v1/outfits/studio",
+            headers=auth_headers,
+            json={
+                "items": ids,
+                "occasion": "casual",
+                "mark_worn": True,
+                "scheduled_for": str(day),
+            },
+        )
+        assert response.status_code == 201, response.text
+        replies.append(response.json())
+
+    logged = await wears(db_session, test_user.id)
+    assert [reply["wear_id"] for reply in replies] == [str(wear.id) for wear in logged]
+    assert await outfit_ids(db_session, test_user.id) == {UUID(replies[0]["id"])}
+    assert replies[0]["id"] == replies[1]["id"]
+    assert replies[1]["saved_at"]
+
+
+async def test_an_outfit_holding_unowned_socks_is_worn_without_them(
+    client, db_session, test_user, auth_headers, keyed_outfit
+):
+    ids, outfit_id = keyed_outfit
+    shelf = await sock(db_session, test_user, owned=False)
+    db_session.add(OutfitItem(outfit_id=outfit_id, item_id=shelf, position=2))
+    await db_session.commit()
+
+    response = await client.post(
+        f"/api/v1/outfits/{outfit_id}/wore",
+        headers=auth_headers,
+        json={
+            "date": str(get_user_today(test_user)),
+            "item_ids": [str(item_id) for item_id in ids[:2]],
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["id"] == str(outfit_id)
+    held = await db_session.scalars(
+        select(OutfitItem.item_id).where(OutfitItem.outfit_id == outfit_id)
+    )
+    assert set(held) == {*ids[:2], shelf}
+
+
+async def test_a_second_selfie_on_another_day_keeps_the_first_wears_photo(
+    client, db_session, test_user, auth_headers, storage_root
+):
+    ids = await _items(db_session, test_user.id)
+
+    async def confirm():
+        response = await client.post(
+            "/api/v1/selfie/confirm-photo",
+            headers=auth_headers,
+            data={"request_id": str(uuid4()), "item_ids": json.dumps(ids)},
+            files=photo(),
+        )
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    yesterday = get_user_today(test_user) - timedelta(days=1)
+    with patch("app.services.selfie_confirm_service.get_user_today", return_value=yesterday):
+        first = await confirm()
+    second = await confirm()
+
+    assert first["id"] == second["id"]
+    photos = list(
+        await db_session.scalars(select(OutfitPhoto).where(OutfitPhoto.user_id == test_user.id))
+    )
+    assert {str(row.wear_id) for row in photos} == {first["wear_id"], second["wear_id"]}
+    for row in photos:
+        assert (Path(storage_root) / row.paths["image_path"]).is_file()
+
+
+async def migrated(db, user, ids, outfit_id):
+    """Rows as the cutover leaves them: wears with no feedback row, some of them uneven."""
+    today = get_user_today(user)
+    ride_along = await sock(db, user)
+    history = ItemService(db)
+    for days, pieces in ((10, ids[:2]), (5, [*ids[:2], ride_along]), (3, [])):
+        wear = OutfitWear(
+            outfit_id=outfit_id, user_id=user.id, local_date=today - timedelta(days=days)
+        )
+        db.add(wear)
+        await db.flush()
+        if pieces:
+            await history.record_wears(
+                user.id,
+                pieces,
+                wear.local_date,
+                occasion="casual",
+                outfit_id=outfit_id,
+                outfit_wear_id=wear.id,
+            )
+    await history.record_wears(user.id, [ids[0]], today - timedelta(days=2), occasion="casual")
+    await db.commit()
+
+
+async def wear_counts(db, ids):
+    return dict(
+        await db.execute(
+            select(ClothingItem.id, ClothingItem.wear_count).where(ClothingItem.id.in_(ids))
+        )
+    )
+
+
+@pytest.mark.parametrize("shape", ["fresh", "migrated"])
+async def test_every_wear_and_undo_route_runs_with_the_key_required(
+    client, db_session, test_user, auth_headers, keyed_outfit, keys_required, shape
+):
+    ids, outfit_id = keyed_outfit
+    user_id = test_user.id
+    today = get_user_today(test_user)
+    if shape == "migrated":
+        await migrated(db_session, test_user, ids, outfit_id)
+    pieces = [str(item_id) for item_id in ids[:2]]
+    suggestion = OutfitSuggestion(
+        user_id=user_id,
+        outfit_id=outfit_id,
+        origin="scheduled",
+        suggested_for=today,
+        occasion="casual",
+        proposed_items=[
+            {"item_id": item_id, "position": position, "layer_type": None}
+            for position, item_id in enumerate(pieces)
+        ],
+    )
+    db_session.add(suggestion)
+    await db_session.flush()
+    notification = Notification(
+        user_id=user_id,
+        suggestion_id=suggestion.id,
+        channel="ntfy",
+        status=NotificationStatus.sent,
+        payload={"occasion": "casual"},
+    )
+    db_session.add(notification)
+    await db_session.commit()
+    suggestion_id, notification_id = suggestion.id, notification.id
+    before_wears = {wear.id for wear in await wears(db_session, user_id)}
+    before_counts = await wear_counts(db_session, ids)
+
+    path = f"/api/v1/outfits/{outfit_id}"
+    routes = [
+        (f"{path}/feedback", {"worn": True}),
+        (f"{path}/wore", {"date": str(today)}),
+        (f"{path}/wear-today", {}),
+        (f"{path}/wore-instead", {"items": pieces}),
+        ("/api/v1/outfits/studio", {"items": pieces, "occasion": "casual", "mark_worn": True}),
+        ("/api/v1/selfie/confirm", {"request_id": str(uuid4()), "item_ids": pieces}),
+        (f"/api/v1/suggestions/{suggestion_id}/wear", {}),
+        ("/api/v1/ha/wore-today", {}),
+    ]
+    undos = ["outfit", "wears", "notification"]
+    with (
+        patch("app.api.ha.settings.ha_user_email", test_user.email),
+        patch("app.api.ha.settings.wardrowbe_ha_token", "w220-test"),
+    ):
+        for index, (url, body) in enumerate(routes):
+            headers = auth_headers | {"x-ha-token": "w220-test"}
+            response = await client.post(url, headers=headers, json=body)
+            assert response.status_code in (200, 201), (url, response.text)
+            (wear,) = [
+                wear for wear in await wears(db_session, user_id) if wear.id not in before_wears
+            ]
+            assert (wear.outfit_id, wear.local_date) == (outfit_id, today), url
+            assert await stamped(db_session, user_id) == 0, url
+
+            undo = undos[index % len(undos)]
+            # Only a wear linked to the suggestion can be undone from its notification.
+            if undo == "notification" and wear.suggestion_id != suggestion_id:
+                undo = "wears"
+            undo_url, undo_body = {
+                "outfit": (f"{path}/undo-wear", {"wear_id": str(wear.id)}),
+                "wears": (f"/api/v1/wears/{wear.id}/undo", None),
+                "notification": (f"/api/v1/notifications/{notification_id}/undo-wear", None),
+            }[undo]
+            response = await client.post(undo_url, headers=auth_headers, json=undo_body)
+            assert response.status_code == 200, (url, undo, response.text)
+            assert {wear.id for wear in await wears(db_session, user_id)} == before_wears
+            assert await wear_counts(db_session, ids) == before_counts, (url, undo)
+            status = await db_session.scalar(
+                select(OutfitSuggestion.status).where(OutfitSuggestion.id == suggestion_id)
+            )
+            assert status == "suggested", (url, undo)
+    assert await outfit_ids(db_session, user_id) == {outfit_id}
