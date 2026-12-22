@@ -72,7 +72,7 @@ class AICallQueryService:
         if not results:
             return []
         suggestions = (
-            select(OutfitSuggestion, Outfit.rating)
+            select(OutfitSuggestion, Outfit.rating, Outfit.notes, Outfit.updated_at)
             .select_from(AICall)
             .join(
                 OutfitSuggestion,
@@ -103,10 +103,13 @@ class AICallQueryService:
             OutfitWear, OutfitWear.id == latest_wear_id
         )
         responded = {"worn": True, "not_today": False}
-        for suggestion, rating, wear in await self.db.execute(outcomes):
+        for suggestion, rating, notes, noted_at, wear in await self.db.execute(outcomes):
             accepted = responded.get(suggestion.status)
             actually_worn = False if suggestion.status == "swapped" else accepted
             comment = wear.note if wear else suggestion.dismiss_comment
+            commented_at = wear.updated_at if wear else suggestion.updated_at
+            if not comment and not suggestion.dismiss_comment and notes:
+                comment, commented_at = notes, noted_at
             if actually_worn is None and rating is None and wear is None and comment is None:
                 continue
             results[suggestion.ai_call_id].feedback.append(
@@ -122,9 +125,7 @@ class AICallQueryService:
                         "comfort_rating": wear.comfort_rating if wear else None,
                         "style_rating": wear.style_rating if wear else None,
                         "comment": comment,
-                        "comment_updated_at": (wear.updated_at if wear else suggestion.updated_at)
-                        if comment
-                        else None,
+                        "comment_updated_at": commented_at if comment else None,
                         "worn_at": wear.local_date if wear else None,
                         "worn_with_modifications": wear.worn_with_modifications if wear else False,
                         "modification_notes": wear.modification_notes if wear else None,

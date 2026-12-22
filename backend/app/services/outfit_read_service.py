@@ -2,7 +2,7 @@ from collections import defaultdict
 from datetime import UTC, date, datetime
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import Integer, and_, cast, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, selectinload
 
@@ -46,6 +46,16 @@ def one_piece_apart(pieces: frozenset[str], other: frozenset[str]) -> bool:
         and len(added) <= 1
         and len(removed) <= 1
     )
+
+
+def near_identity(pieces: frozenset[str]):
+    """Match keys at most one piece swapped, added or removed from these pieces."""
+    shared = sum(
+        (cast(Outfit.identity_key.contains(piece), Integer) for piece in sorted(pieces)),
+        literal(0),
+    )
+    size = func.cardinality(func.string_to_array(Outfit.identity_key, ","))
+    return and_(shared >= max(len(pieces) - 1, 1), size - shared <= 1)
 
 
 def replacement_record():
@@ -216,14 +226,7 @@ class OutfitReadService:
                 select(ClothingItem.id).where(ClothingItem.id.in_(item_ids), ~owned_item())
             )
         )
-        candidates = [
-            (row.id, identity_pieces(row.id, row.identity_key), row.name, row.rating)
-            for row in await self.db.execute(
-                select(Outfit.id, Outfit.identity_key, Outfit.name, Outfit.rating).where(
-                    Outfit.user_id == user_id, Outfit.identity_key.is_not(None)
-                )
-            )
-        ]
+        candidates, added_items = await self._similar_candidates(user_id, outfits)
         return [
             self._record(
                 outfit,
@@ -233,6 +236,7 @@ class OutfitReadService:
                 outfit_photos,
                 suggestions[outfit.id],
                 candidates,
+                added_items,
                 photo_fields(outfit, previews.get(outfit.id))["card_image_url"],
                 unowned_ids,
                 outfit.id in replacement_ids,
@@ -240,6 +244,42 @@ class OutfitReadService:
             )
             for outfit in outfits
         ]
+
+    async def _similar_candidates(
+        self, user_id: UUID, outfits: list[Outfit]
+    ) -> tuple[
+        list[tuple[UUID, frozenset[str], str | None, int | None]], dict[str, WornItemResponse]
+    ]:
+        own = [identity_pieces(outfit.id, outfit.identity_key) for outfit in outfits]
+        near = [near_identity(pieces) for pieces in own if pieces]
+        if not near:
+            return [], {}
+        candidates = [
+            (row.id, identity_pieces(row.id, row.identity_key), row.name, row.rating)
+            for row in await self.db.execute(
+                select(Outfit.id, Outfit.identity_key, Outfit.name, Outfit.rating)
+                .where(Outfit.user_id == user_id, has_outfit_identity(), or_(*near))
+                .order_by(Outfit.created_at.desc(), Outfit.id)
+            )
+        ]
+        added = {
+            UUID(piece)
+            for pieces in own
+            for _, other, _, _ in candidates
+            if one_piece_apart(pieces, other)
+            for piece in other - pieces
+        }
+        items = {
+            str(item.id): WornItemResponse(
+                id=item.id, type=item.type, name=item.name, thumbnail_path=item.thumbnail_path
+            )
+            for item in await self.db.scalars(
+                select(ClothingItem).where(
+                    ClothingItem.user_id == user_id, ClothingItem.id.in_(added)
+                )
+            )
+        }
+        return candidates, items
 
     async def _wears(self, outfit_ids: list[UUID]) -> dict[UUID, list[OutfitWear]]:
         wears_by_outfit: dict[UUID, list[OutfitWear]] = defaultdict(list)
@@ -315,6 +355,7 @@ class OutfitReadService:
         outfit_photos: dict[UUID, list[OutfitPhotoResponse]],
         suggestions: list[OutfitSuggestion],
         candidates: list[tuple[UUID, frozenset[str], str | None, int | None]],
+        added_items: dict[str, WornItemResponse],
         card_image_url: str | None,
         unowned_ids: set[UUID],
         is_replacement: bool,
@@ -413,6 +454,11 @@ class OutfitReadService:
                     rating=rating,
                     added_item_ids=sorted(UUID(item_id) for item_id in other - pieces),
                     removed_item_ids=sorted(UUID(item_id) for item_id in pieces - other),
+                    added_items=[
+                        added_items[item_id]
+                        for item_id in sorted(other - pieces)
+                        if item_id in added_items
+                    ],
                 )
                 for candidate_id, other, name, rating in candidates
                 if candidate_id != outfit.id and one_piece_apart(pieces, other)

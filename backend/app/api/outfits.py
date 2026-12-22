@@ -1114,6 +1114,10 @@ async def submit_feedback(
         # A new note counts as an answer, so the hourly learning job regenerates insights for it.
         if request.comment.strip() and request.comment != feedback.comment:
             outfit.responded_at = datetime.now(UTC)
+            # An unworn outfit has no wear to hold the note, so it joins the outfit's notes.
+            if not is_worn:
+                record = await OutfitRatingService(db).record_for(outfit)
+                record.notes = "\n".join(filter(None, [record.notes, request.comment.strip()]))
         feedback.comment = request.comment
     if request.worn_with_modifications is not None:
         feedback.worn_with_modifications = request.worn_with_modifications

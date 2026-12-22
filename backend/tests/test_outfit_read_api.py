@@ -465,6 +465,10 @@ async def test_a_shoe_swap_outfit_appears_as_similar(
     other = await suggest(db_session, test_user, [items[kind] for kind in other_types], today)
 
     body = await record(client, auth_headers, base.outfit_id)
+    added = [entry.pop("added_items") for entry in body["similar"]]
+    assert [[item["name"] for item in entry] for entry in added] == (
+        [[kind for kind in other_types if kind not in base_types]] if similar else []
+    )
     expected = [
         {
             "id": str(other.outfit_id),

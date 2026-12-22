@@ -98,6 +98,7 @@ class SimilarOutfitResponse(BaseModel):
     rating: int | None = None
     added_item_ids: list[UUID]
     removed_item_ids: list[UUID]
+    added_items: list[WornItemResponse]
 
 
 class OutfitCardFeedback(BaseModel):
