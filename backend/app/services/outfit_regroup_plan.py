@@ -16,6 +16,7 @@ from app.models.item import ClothingItem, ItemHistory
 from app.models.outfit import FamilyOutfitRating, Outfit, OutfitItem
 from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.services.outfit_identity import OutfitIdentityItem, key_for_rule
+from app.services.outfit_migration.fields import newest_family_rating, newest_rating_first
 from app.services.outfit_rating_service import CLEARS_NEVER_FROM
 
 CountingRule = Callable[[OutfitIdentityItem], bool]
@@ -246,21 +247,23 @@ async def _losses(session, outfits, groups, moves, wears, wear_keys) -> Losses:
     for row in await session.execute(
         select(FamilyOutfitRating.__table__)
         .where(FamilyOutfitRating.outfit_id.in_([one for g in groups for one in g.outfit_ids]))
-        .order_by(FamilyOutfitRating.updated_at.desc(), FamilyOutfitRating.id)
+        .order_by(FamilyOutfitRating.id)
     ):
         family[row.outfit_id].append(row)
 
     for group in groups:
         rows = [outfits[one] for one in group.outfit_ids]
-        rated = sorted(
-            (row for row in rows if row.rating is not None),
-            key=lambda row: (row.rated_at or row.created_at, row.created_at, row.id),
-            reverse=True,
+        rated = newest_rating_first(
+            [
+                (row.rated_at or row.created_at, row.created_at, row.id, row.rating)
+                for row in rows
+                if row.rating is not None
+            ]
         )
         lost.ratings += [
-            {"outfit_id": row.id, "rating": row.rating}
-            for row in rated[1:]
-            if row.rating != rated[0].rating
+            {"outfit_id": outfit_id, "rating": rating}
+            for _at, _made, outfit_id, rating in rated[1:]
+            if rating != rated[0][3]
         ]
         noted = [row for row in rows if (row.notes or "").strip()]
         if len({row.notes.strip() for row in noted}) > 1:
@@ -268,23 +271,17 @@ async def _losses(session, outfits, groups, moves, wears, wear_keys) -> Losses:
 
         days = Counter(wear.local_date for wear in wears if wear_keys.get(wear.id) == group.key)
         lost.same_day_wears += sorted(day for day, held in days.items() if held > 1)
-        if days or (rated and rated[0].rating >= CLEARS_NEVER_FROM):
+        if days or (rated and rated[0][3] >= CLEARS_NEVER_FROM):
             lost.never_marks += [row.id for row in rows if row.never_at]
 
-        seen = set()
-        ratings = sorted(
-            (rating for one in group.outfit_ids for rating in family[one]),
-            key=lambda rating: (rating.updated_at, rating.id),
-            reverse=True,
-        )
-        for rating in ratings:
-            if rating.user_id in seen:
-                lost.family_ratings.append(
-                    {
-                        "outfit_id": rating.outfit_id,
-                        "user_id": rating.user_id,
-                        "rating": rating.rating,
-                    }
-                )
-            seen.add(rating.user_id)
+        raters = defaultdict(list)
+        for outfit_id in group.outfit_ids:
+            for rating in family[outfit_id]:
+                raters[rating.user_id].append(rating)
+        for ratings in raters.values():
+            _newest, older = newest_family_rating(ratings)
+            lost.family_ratings += [
+                {"outfit_id": row.outfit_id, "user_id": row.user_id, "rating": row.rating}
+                for row in older
+            ]
     return lost

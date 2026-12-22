@@ -1,13 +1,16 @@
 """Previewing what a change to the counting clothing types would regroup (WAR-44)."""
 
 from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
+import pytest
 from sqlalchemy import select
 
-from app.models.outfit import Outfit, OutfitItem
-from app.models.outfit_record import OutfitWear
+from app.models.outfit import FamilyOutfitRating, Outfit, OutfitItem
+from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.models.preference import UserPreference
 from app.services.outfit_identity import counting_rule
+from app.services.outfit_merge_service import MergeGroup, merge_outfits
 from app.services.outfit_regroup_plan import plan_regroup
 from app.services.suggestion_service import SuggestionService
 from tests.outfit_migration_helpers import seed_user
@@ -190,15 +193,131 @@ async def test_a_worn_suggestion_follows_its_wear_and_another_stays(db_session, 
 
 
 async def test_only_outfits_that_held_a_listed_item_are_planned(db_session, test_user):
-    _first, _second, grey, _navy = await sock_pair(db_session, test_user)
-    other_shirt, watch = await closet(db_session, test_user, "shirt", "accessory")
-    unrelated = await keyed(db_session, test_user, [other_shirt, watch])
-    rule = counting_rule({"socks": False, "accessory": True})
+    first, second, grey, _navy = await sock_pair(db_session, test_user)
+    plain = await keyed(db_session, test_user, grey[:2], day=3)
+    other_shirt, other_pants, red, green = await closet(
+        db_session, test_user, "shirt", "pants", "socks", "socks"
+    )
+    unlisted = [
+        await keyed(db_session, test_user, [other_shirt, other_pants, socks], day=day)
+        for day, socks in ((4, red), (5, green))
+    ]
+    rule = counting_rule({"socks": False})
 
     plan = await plan_regroup(db_session, test_user.id, rule, item_ids=[grey[2].id])
 
-    planned = [one for group in plan.groups for one in group.outfit_ids]
-    assert planned and unrelated not in planned
+    [group] = plan.groups
+    # The outfit that already has the key survives, although it is the newest.
+    assert group.outfit_ids == [plain, first]
+    assert second not in group.outfit_ids
+    assert not set(unlisted).intersection(plan.pieces)
+
+
+async def test_a_suggestion_follows_its_pieces_only_to_a_key_an_outfit_has(db_session, test_user):
+    shirt, pants, brown, black, tan = await closet(
+        db_session, test_user, "shirt", "pants", "belt", "belt", "belt"
+    )
+    await set_types(db_session, test_user, {"belt": True})
+    original = await keyed(db_session, test_user, [shirt, pants, brown])
+    other = await keyed(db_session, test_user, [shirt, pants, black], day=1)
+    follows = await suggestion(db_session, test_user, original)
+    stays = await suggestion(db_session, test_user, original)
+    for suggestion_id, belt in ((follows, black), (stays, tan)):
+        row = await db_session.get(OutfitSuggestion, suggestion_id)
+        row.proposed_items = [
+            {"item_id": str(item.id), "layer_type": None, "position": place}
+            for place, item in enumerate((shirt, pants, belt))
+        ]
+    await db_session.flush()
+
+    plan = await plan_regroup(db_session, test_user.id, counting_rule({"belt": True}))
+
+    assert plan.suggestion_moves == [(follows, (await db_session.get(Outfit, other)).identity_key)]
+
+
+@pytest.mark.parametrize("length", [2, 3], ids=["swap", "chain-of-three"])
+async def test_keys_held_by_each_other_give_one_group_each(db_session, test_user, length):
+    items = await closet(db_session, test_user, *["shirt"] * (length + 1))
+    outfits = [
+        await outfit(db_session, test_user, [items[place]], place) for place in range(length)
+    ]
+    # Each holds the key of the next one's pieces; a swap closes the circle.
+    held = [str(items[place + 1].id) for place in range(length)]
+    if length == 2:
+        held[1] = str(items[0].id)
+    for outfit_id, key in zip(outfits, held, strict=True):
+        (await db_session.get(Outfit, outfit_id)).identity_key = key
+        await db_session.flush()
+
+    plan = await plan_regroup(db_session, test_user.id, counting_rule({}))
+
+    assert {group.key: group.outfit_ids for group in plan.groups} == {
+        str(items[place].id): [outfit_id] for place, outfit_id in enumerate(outfits)
+    }
+
+
+async def test_the_merge_loses_what_the_preview_named(db_session, test_user):
+    user_id = test_user.id
+    relative = await seed_user(db_session)
+    first, second, grey, navy = await sock_pair(
+        db_session,
+        test_user,
+        rating=2,
+        rated_at=datetime(2026, 3, 1, tzinfo=UTC),
+        notes="older words",
+        never_at=datetime(2026, 3, 2, tzinfo=UTC),
+    )
+    newer = await db_session.get(Outfit, second)
+    newer.rating, newer.rated_at = 5, datetime(2026, 4, 1, tzinfo=UTC)
+    newer.notes = "newer words"
+    # Edited at the same moment, so the later-made rating wins although its ID sorts first.
+    low, high = sorted([uuid4(), uuid4()])
+    for rating_id, outfit_id, rating, month in ((high, first, 1, 3), (low, second, 4, 4)):
+        db_session.add(
+            FamilyOutfitRating(
+                id=rating_id,
+                outfit_id=outfit_id,
+                user_id=relative.id,
+                rating=rating,
+                created_at=datetime(2026, month, 1, tzinfo=UTC),
+                updated_at=datetime(2026, 5, 1, tzinfo=UTC),
+            )
+        )
+    await wear(db_session, test_user, first, grey)
+    await wear(db_session, test_user, second, navy)
+    plan = await plan_regroup(db_session, user_id, counting_rule({"socks": False}))
+    [group] = plan.groups
+    survivor, *merged = group.outfit_ids
+
+    report = await merge_outfits(
+        db_session, user_id, [MergeGroup(survivor, tuple(merged), group.key, "types_changed")]
+    )
+
+    losses = report.outfits
+    assert plan.lost.ratings == [
+        {"outfit_id": entry.outfit_id, "rating": value}
+        for entry in losses
+        for name, value in entry.values
+        if name == "rating"
+    ]
+    assert [(e["outfit_id"], e["user_id"], e["rating"]) for e in plan.lost.family_ratings] == [
+        (entry.outfit_id, rater, rating)
+        for entry in losses
+        for rater, rating, _comment in entry.family_ratings
+    ]
+    assert set(plan.lost.never_marks) == {e.outfit_id for e in losses if e.never_mark}
+    kept = (
+        await db_session.execute(
+            select(Outfit.rating, Outfit.notes, Outfit.never_at).where(Outfit.id == survivor)
+        )
+    ).one()
+    assert (kept.rating, kept.never_at) == (5, None)
+    assert all(entry["notes"] in kept.notes for entry in plan.lost.notes)
+    assert len(plan.lost.notes) == 2
+    days = await db_session.scalars(
+        select(OutfitWear.local_date).where(OutfitWear.user_id == user_id)
+    )
+    assert plan.lost.same_day_wears == list(days) == [DAY]
 
 
 async def test_another_users_outfits_are_not_planned(db_session, test_user):
