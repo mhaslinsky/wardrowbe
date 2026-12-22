@@ -239,6 +239,51 @@ describe('the wardrobe page', () => {
     expect(within(again).getByRole('button', { name: 'Archive all' })).toBeDisabled()
   })
 
+  async function showView(archived: boolean, container: HTMLElement) {
+    if (!archived) return
+    await openFilters(container)
+    fireEvent.click(screen.getByRole('button', { name: 'Archived' }))
+    await screen.findByText('Shirt i4')
+  }
+
+  it.each([false, true])(
+    'deletes all matching with is_archived %s, the view shown',
+    async (archived) => {
+      // More matches than the page holds, so "select all matching" is offered.
+      vi.mocked(api.get).mockImplementation(((path: string, options?: { params?: Record<string, string> }) =>
+        path === '/items'
+          ? Promise.resolve({ ...list(options?.params), total: 30, has_more: true })
+          : emptyApiGet(path)) as typeof api.get)
+      serve(reply([], []))
+      const { container } = render(wrap(<WardrobePage />))
+      await screen.findByText('Shirt i1')
+      await showView(archived, container)
+
+      for (const box of screen.getAllByRole('checkbox')) fireEvent.click(box)
+      fireEvent.click(screen.getByRole('button', { name: 'Select all 30 matching' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+      const confirm = await screen.findByRole('alertdialog')
+      fireEvent.click(within(confirm).getByRole('button', { name: 'Delete' }))
+
+      await waitFor(() => expect(posted()).toEqual(['/items/bulk/delete']))
+      expect(vi.mocked(api.post).mock.calls[0][1]).toMatchObject({
+        select_all: true,
+        filters: { is_archived: archived },
+      })
+    }
+  )
+
+  it('clears the selection when the Archived filter is switched', async () => {
+    const { container } = render(wrap(<WardrobePage />))
+    await screen.findByText('Shirt i1')
+    for (const box of screen.getAllByRole('checkbox')) fireEvent.click(box)
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeInTheDocument()
+
+    await showView(true, container)
+
+    expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
+  })
+
   it('lists archived items under Archived and restores one', async () => {
     const { container } = render(wrap(<WardrobePage />))
     await screen.findByText('Shirt i1')
