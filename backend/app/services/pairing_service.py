@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models.considering import owned_item, owned_outfit
-from app.models.item import ClothingItem, ItemStatus
+from app.models.item import ClothingItem, ItemHistory, ItemStatus
 from app.models.outfit import (
     PAIRING_OCCASION,
     PAIRING_SOURCE_CLAUSE,
@@ -18,13 +18,14 @@ from app.models.outfit import (
     OutfitItem,
     OutfitSource,
     OutfitStatus,
+    UserFeedback,
 )
-from app.models.outfit_record import OutfitSuggestion, OutfitWear
+from app.models.outfit_record import OutfitPhoto, OutfitSuggestion, OutfitWear
 from app.models.user import User
 from app.services.ai_service import AIResponseTruncatedError, AIService, require_internal_ai
 from app.services.ai_telemetry_service import CallContext
 from app.services.outfit_service import outfits_using_item
-from app.services.suggestion_service import OPEN_STATUSES, SuggestionService, proposed_ids
+from app.services.suggestion_service import SuggestionService, proposed_ids
 from app.services.wear_service import WearService
 from app.utils.clothing import covered_body_slots, deduplicate_by_body_slot, repair_top_layers
 from app.utils.garment_vocabulary import (
@@ -74,7 +75,15 @@ class PairingService:
         ai_raw_response: dict | None,
     ) -> None:
         """Link the pairing to the outfit with these pieces; the caller commits."""
-        suggestion = await SuggestionService(self.db).record(
+        suggestions = SuggestionService(self.db)
+        key = await suggestions.identity_key_for_items(
+            user.id, [link.item_id for link in links], outfit.id
+        )
+        match = await suggestions.find_keyed_outfit(user.id, key)
+        # A Never outfit must not come back as an open suggestion.
+        if match is not None and match.never_at is not None:
+            return
+        suggestion = await suggestions.record(
             user,
             [
                 {"item_id": str(link.item_id), "layer_type": None, "position": link.position}
@@ -87,22 +96,31 @@ class PairingService:
             reasoning=outfit.reasoning,
             ai_raw_response=ai_raw_response,
             adopt_outfit=outfit,
+            identity_key=key,
         )
         suggestion.source_item_id = outfit.source_item_id
         # On a match the pairing's own row stays unkeyed; the pairings pages still read it.
         await self.db.flush()
 
-    async def delete_matched_suggestion(self, pairing: Outfit) -> None:
-        """Drop the open suggestion this pairing left on another outfit; the caller commits."""
+    async def delete_pairing(self, pairing: Outfit) -> None:
+        """Remove this pairing and nothing else; the caller commits."""
+        await self._delete_own_suggestion(pairing)
+        if await self._used_elsewhere(pairing):
+            # Keep the outfit, and drop what PAIRING_SOURCE_CLAUSE matches.
+            pairing.source = OutfitSource.manual
+        else:
+            await SuggestionService(self.db).delete_outfit(pairing)
+
+    async def _delete_own_suggestion(self, pairing: Outfit) -> None:
+        # Written in the pairing's own transaction, so the two share created_at.
         rows = await self.db.scalars(
             select(OutfitSuggestion)
             .where(
                 OutfitSuggestion.user_id == pairing.user_id,
-                OutfitSuggestion.outfit_id != pairing.id,
                 OutfitSuggestion.origin == "pairing",
                 OutfitSuggestion.source_item_id == pairing.source_item_id,
-                OutfitSuggestion.suggested_for == pairing.scheduled_for,
-                OutfitSuggestion.status.in_(OPEN_STATUSES),
+                OutfitSuggestion.created_at == pairing.created_at,
+                OutfitSuggestion.status != "worn",
                 ~exists().where(
                     or_(
                         OutfitWear.suggestion_id == OutfitSuggestion.id,
@@ -110,7 +128,6 @@ class PairingService:
                     )
                 ),
             )
-            .order_by(OutfitSuggestion.created_at, OutfitSuggestion.id)
             .with_for_update()
         )
         pieces = {
@@ -119,10 +136,26 @@ class PairingService:
                 select(OutfitItem.item_id).where(OutfitItem.outfit_id == pairing.id)
             )
         }
-        # Identical pairings each own one suggestion, so only one goes.
         match = next((row for row in rows if proposed_ids(row) == pieces), None)
         if match is not None:
             await self.db.delete(match)
+            await self.db.flush()
+
+    async def _used_elsewhere(self, pairing: Outfit) -> bool:
+        if pairing.saved_at or pairing.rating is not None or pairing.selfie_paths:
+            return True
+        references = (
+            select(OutfitSuggestion.id).where(OutfitSuggestion.outfit_id == pairing.id),
+            select(OutfitWear.id).where(OutfitWear.outfit_id == pairing.id),
+            select(ItemHistory.id).where(ItemHistory.outfit_id == pairing.id),
+            select(OutfitPhoto.id).where(OutfitPhoto.outfit_id == pairing.id),
+            select(FamilyOutfitRating.id).where(FamilyOutfitRating.outfit_id == pairing.id),
+            select(UserFeedback.id).where(
+                UserFeedback.outfit_id == pairing.id,
+                or_(UserFeedback.rating.is_not(None), UserFeedback.worn_at.is_not(None)),
+            ),
+        )
+        return await self.db.scalar(select(or_(*(query.exists() for query in references))))
 
     async def get_available_items(self, user: User, exclude_item_id: UUID) -> list[ClothingItem]:
         query = select(ClothingItem).where(

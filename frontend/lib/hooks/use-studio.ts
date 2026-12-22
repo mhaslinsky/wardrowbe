@@ -69,6 +69,8 @@ export function useCloneToLookbook(sourceOutfitId: string) {
       api.post<Outfit>(`/outfits/${sourceOutfitId}/clone-to-lookbook`, payload),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.outfits.all });
+      // The save lands on the source outfit's record, which may be the one on screen.
+      qc.invalidateQueries({ queryKey: queryKeys.outfit(sourceOutfitId) });
     },
   });
 }

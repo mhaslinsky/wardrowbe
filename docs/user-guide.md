@@ -111,9 +111,9 @@ Suggestions aim for pieces at about the same level of dressiness, and options th
 
 ### Build around a piece with Pairings
 
-Open a wardrobe item and choose **Find matching outfits**. Set **Number of outfits**, then **Generate Outfits**. **View Pairings** opens the results. A pairing whose counting pieces match an outfit you already have links to that outfit, so **Outfits** does not list it twice. New pairings also appear on **Your day** for today.
+Open a wardrobe item and choose **Find matching outfits**. Set **Number of outfits**, then **Generate Outfits**. **View Pairings** opens the results. A pairing whose counting pieces match an outfit you already have links to that outfit, so **Outfits** does not list it twice. New pairings also appear on **Your day** for today, unless that outfit is marked **Never**. They don't count toward **Outfit options per day**.
 
-The **Pairings** page collects outfits built around source pieces. Filter by the source item's type to narrow the list, and tap its garment thumbnails to inspect the outfit. Accepted pairings show **Rate This Pairing** or **Update Rating**. The feedback dialog offers notes; a rating is available only when the outfit has a logged wear. You can also delete a pairing you no longer need.
+The **Pairings** page collects outfits built around source pieces. Filter by the source item's type to narrow the list, and tap its garment thumbnails to inspect the outfit. Accepted pairings show **Rate This Pairing** or **Update Rating**. The feedback dialog offers notes; a rating is available only when the outfit has a logged wear. You can also delete a pairing you no longer need. An outfit you saved, wore, rated or added a photo to stays in your wardrobe and only leaves this page.
 
 If a later suggestion uses the same outfit pieces, updating the pairing's stars replaces its old rating with the rating shown on the pairing card.
 

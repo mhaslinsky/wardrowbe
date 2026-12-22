@@ -1543,6 +1543,7 @@ async def create_studio_outfit(
         formality=request.formality,
         palette=request.palette,
         notes=request.notes,
+        save=True,
     )
 
     await db.commit()

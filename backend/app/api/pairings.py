@@ -20,7 +20,6 @@ from app.services.pairing_service import (
     PairingService,
 )
 from app.services.studio_service import ItemOwnershipError
-from app.services.suggestion_service import SuggestionService
 from app.services.wear_service import WearService
 from app.utils.auth import get_current_user
 from app.utils.photo_urls import image_url, optional_image_url
@@ -409,6 +408,5 @@ async def delete_pairing(
         )
 
     await WearService(db).begin(current_user)
-    await PairingService(db).delete_matched_suggestion(pairing)
-    await SuggestionService(db).delete_outfit(pairing)
+    await PairingService(db).delete_pairing(pairing)
     await db.commit()

@@ -107,7 +107,9 @@ class StudioService:
         notes: str | None = None,
         *,
         outfit_id: UUID | None = None,
+        save: bool = False,
     ) -> Outfit:
+        """Create an outfit; with save it reuses the one with these pieces and marks it saved."""
         if mark_worn:
             await WearService(self.db).begin(user, scheduled_for)
             # Reject shelf items before creating the outfit or its acceptance feedback.
@@ -123,7 +125,7 @@ class StudioService:
             if available != set(item_ids):
                 raise ItemOwnershipError("Items are unavailable")
             scheduled_for = scheduled_for or get_user_today(user)
-        else:
+        elif save:
             await WearService(self.db).begin(user)
         items = await validate_item_ownership(self.db, user.id, item_ids)
         ordered = self._order_items_canonically(items)
@@ -138,7 +140,7 @@ class StudioService:
             "palette": palette,
             "notes": notes,
         }
-        match = await suggestions.find_keyed_outfit(user.id, key)
+        match = await suggestions.find_keyed_outfit(user.id, key) if save else None
         if match is not None and scheduled_for is None:
             # Same counting pieces, so this only updates the ride-along ones.
             from app.services.outfit_service import OutfitService
@@ -167,7 +169,7 @@ class StudioService:
                 for position, item in enumerate(ordered)
             ],
         )
-        if not mark_worn:
+        if save and not mark_worn:
             if scheduled_for is None:
                 outfit.identity_key = key
             else:
@@ -205,7 +207,7 @@ class StudioService:
         await self.db.flush()
         record = await suggestions.find_keyed_outfit(user.id, key)
         # A wear logged before outfit records can leave these pieces without one.
-        if record is not None:
+        if save and record is not None:
             self._mark_saved(record, display)
         if mark_worn and isinstance(result, AlreadyThis):
             await self.db.delete(source)
@@ -219,10 +221,15 @@ class StudioService:
     def _mark_saved(record: Outfit, display: dict[str, str | list[str] | None]) -> None:
         """Count the record as saved; typed values replace older ones, and notes accumulate."""
         record.saved_at = record.saved_at or datetime.now(UTC)
+        # Saving takes back an earlier dismissal; never_at is left for a wear or a high rating.
+        if record.status in (OutfitStatus.rejected, OutfitStatus.skipped, OutfitStatus.expired):
+            record.status = OutfitStatus.pending
         for field, value in display.items():
-            if field == "notes" and value and record.notes:
-                if value not in record.notes:
-                    record.notes = f"{record.notes}\n{value}"
+            if field == "notes":
+                stored = (record.notes or "").splitlines()
+                added = [line for line in (value or "").splitlines() if line not in stored]
+                if added:
+                    record.notes = "\n".join(stored + added)
             elif value is not None:
                 setattr(record, field, value)
 
@@ -272,7 +279,7 @@ class StudioService:
         await WearService(self.db).begin(user)
         await WearService(self.db)._load(user.id, source_outfit_id)
         record = await OutfitService(self.db).save(user, source_outfit_id)
-        record.name = name
+        self._mark_saved(record, {"name": name})
         await self.db.flush()
         return await self._reload_outfit(record.id)
 

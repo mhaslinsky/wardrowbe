@@ -1785,8 +1785,11 @@ class RecommendationService:
                     continue
                 outfits.append(outfit)
             if not outfits and fallbacks:
-                if origin in ("on_demand", "scheduled") and await self._eligible_open_suggestions(
-                    user, scheduled_date or get_user_today(user)
+                if origin in ("on_demand", "scheduled") and any(
+                    suggestion.origin != "pairing"
+                    for suggestion in await self._eligible_open_suggestions(
+                        user, scheduled_date or get_user_today(user)
+                    )
                 ):
                     return []
                 for proposal, proposal_numbers in fallbacks:
