@@ -92,6 +92,10 @@ def selfie_files(outfit: dict) -> dict[str, str]:
     return {name: path for name, path in paths.items() if name != "created_at" and path}
 
 
+def inspiration_of(payload) -> object:
+    return payload.get("inspiration") if isinstance(payload, dict) else None
+
+
 def database_files(tables: dict) -> dict[str, frozenset[str]]:
     """Each path the given rows name, with "table/id" for the rows naming it."""
     named: dict[str, set[str]] = {}

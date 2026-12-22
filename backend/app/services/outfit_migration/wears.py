@@ -142,16 +142,23 @@ def _joined(texts) -> str | None:
 
 def _rating(context: MigrationContext, wear: Wear, newest_first, field: str) -> int | None:
     valid = []
+    kept_over = []
     for row in newest_first:
         value = getattr(row, field)
         if value is None:
             continue
         if 1 <= value <= 5:
             valid.append(value)
+            if value != valid[0]:
+                kept_over.append((row.id, value))
         else:
             context.wear_findings["rating_out_of_range"].append(
                 {**_entry(wear), "feedback_id": str(row.id), "field": field, "value": value}
             )
+    context.wear_findings["rating_dropped"].extend(
+        {**_entry(wear), "feedback_id": str(feedback_id), "field": field, "value": value}
+        for feedback_id, value in kept_over
+    )
     return valid[0] if valid else None
 
 
