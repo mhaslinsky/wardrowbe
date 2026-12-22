@@ -176,15 +176,16 @@ def _links(context: MigrationContext, wear: Wear, outfits, suggestions):
             elif suggestions[target].status != "worn":
                 source = target
         if destination or source:
-            pairs.append((destination, source))
+            pairs.append((destination, source, member.id))
 
-    destinations = {destination for destination, _source in pairs if destination}
-    sources = {source for _destination, source in pairs if source}
+    destinations = {destination for destination, _source, _member in pairs if destination}
+    sources = {source for _destination, source, _member in pairs if source}
     if len(destinations) > 1 or len(sources) > 1:
-        destination, source = pairs[-1]
+        destination, source, _member = pairs[-1]
         for dropped in sorted((destinations | sources) - {destination, source}):
+            named_by = [str(member) for *links, member in pairs if dropped in links]
             context.wear_findings["dropped_links"].append(
-                {**_entry(wear), "suggestion_id": str(dropped)}
+                {**_entry(wear), "suggestion_id": str(dropped), "member_ids": named_by}
             )
     else:
         destination, source = next(iter(destinations), None), next(iter(sources), None)

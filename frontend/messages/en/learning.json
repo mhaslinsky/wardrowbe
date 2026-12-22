@@ -4,7 +4,7 @@
     "title": "Your Best Combinations"
   },
   "colorPreferences": {
-    "description": "Colors from the outfits you wear and rate",
+    "description": "Colors from the outfits you wear, rate and pass on",
     "noData": "Not enough feedback to determine color preferences yet.",
     "title": "Learned Color Preferences"
   },
@@ -15,13 +15,13 @@
   "insightCategoryOverall": "Overall",
   "insightCategoryStyle": "Style",
   "insightCategoryWeather": "Weather",
-  "insightColorAvoidedDescription": "You tend to reject outfits with {color}. We'll suggest alternatives.",
+  "insightColorAvoidedDescription": "You tend to pass on outfits with {color}. We'll suggest alternatives.",
   "insightColorAvoidedTitle": "Not a fan of {color}",
   "insightColorLovedDescription": "Your feedback shows a strong preference for {color} items. We'll prioritize these in your recommendations.",
   "insightColorLovedTitle": "You love {color}!",
-  "insightGreatMatchDescription": "You accept {percent} of our suggestions. We're learning your style well!",
+  "insightGreatMatchDescription": "When you answer an outfit, you wear it {percent} of the time. We're learning your style well!",
   "insightGreatMatchTitle": "Great match!",
-  "insightHelpUsLearnDescription": "You've rejected many suggestions. Consider updating your preferences to help us improve.",
+  "insightHelpUsLearnDescription": "You pass on many outfits. Consider updating your preferences to help us improve.",
   "insightHelpUsLearnTitle": "Help us learn your style",
   "insightStyleLeaningDescription": "Based on your feedback, you gravitate towards {styles} styles.",
   "insightStyleLeaningTitle": "Your style: {style}",
@@ -36,7 +36,7 @@
     "alreadyGaveFeedback": "Already gave feedback? Click \"Compute Now\" to process it.",
     "computeNow": "Compute Now",
     "computing": "Computing...",
-    "description": "Start by wearing and rating outfits.",
+    "description": "Start by wearing, rating or passing on outfits.",
     "getOutfitSuggestions": "Get Outfit Suggestions",
     "title": "No Learning Data Yet"
   },
@@ -58,7 +58,7 @@
     "rateOutfitStyles": "Rate outfit styles",
     "styleRating": "Style Rating",
     "styleSatisfaction": "style satisfaction",
-    "suggestionsAccepted": "of suggestions accepted"
+    "suggestionsAccepted": "of answered outfits worn"
   },
   "styleInsights": {
     "description": "What we've learned about your preferences",

@@ -113,9 +113,9 @@ Suggestions aim for pieces at about the same level of dressiness, and options th
 
 ### Build around a piece with Pairings
 
-Open a wardrobe item and choose **Find matching outfits**. Set **Number of outfits**, then **Generate Outfits**. **View Pairings** opens the results.
+Open a wardrobe item and choose **Find matching outfits**. Set **Number of outfits**, then **Generate Outfits**. **View Pairings** opens the results. A pairing whose counting pieces match an outfit you already have links to that outfit, so **Outfits** does not list it twice. New pairings also appear on **Your day** for today, unless that outfit is marked **Never**. They don't count toward **Outfit options per day**.
 
-The **Pairings** page collects outfits built around source pieces. Filter by the source item's type to narrow the list, and tap its garment thumbnails to inspect the outfit. Accepted pairings show **Rate This Pairing** or **Update Rating**. The feedback dialog offers notes; a rating is available only when the outfit has a logged wear. You can also delete a pairing you no longer need.
+The **Pairings** page collects outfits built around source pieces. Filter by the source item's type to narrow the list, and tap its garment thumbnails to inspect the outfit. Accepted pairings show **Rate This Pairing** or **Update Rating**. The feedback dialog offers notes; a rating is available only when the outfit has a logged wear. You can also delete a pairing you no longer need. It leaves this page and its suggestion leaves **Your day**. The outfit stays in your wardrobe if you saved, wore, rated, named or edited it (including removing a piece), added notes or a photo, marked it **Never**, answered its suggestion with **Not today**, or planned it for a trip. It also stays if it has an AI preview or a family rating, or if another suggestion uses it. A pairing planned for a trip keeps its suggestion.
 
 If a later suggestion uses the same outfit pieces, updating the pairing's stars replaces its old rating with the rating shown on the pairing card.
 
@@ -139,11 +139,13 @@ Sources: [suggest page](../frontend/app/dashboard/suggest/page.tsx), [pairings p
 3. Under **Details**, choose an occasion and give the look a name. With an occasion and at least one piece other than underwear selected, **Let AI finish this** can suggest additions.
 4. Choose **Save to Lookbook** to keep a reusable look, or **Wear Today** to save and log it as worn.
 
+If the counting pieces match an outfit you already have, saving reuses that outfit instead of adding another. The new name replaces the old one, and new notes are added below the existing notes.
+
 The **Outfits** list shows each worn, rated, or saved outfit once by default. **To rate** shows unanswered suggestions for outfits you haven't worn, rated, or saved.
 
 Open **Lookbook** to search saved outfits by name or occasion. Use **Worn**, **AI**, **Pairings**, and **Replacements** for other views. **Ready to wear** shows outfits made of owned pieces that don't need washing. Switch to **Calendar** to browse by date.
 
-On a saved lookbook outfit, choose **Wear on…**, pick the **Wear date** (today or a past day), then select **Log wear**. For a dated or worn outfit, **Save to lookbook** creates a reusable copy.
+On a saved outfit, choose **Wear on…**, pick the **Wear date** (today or a past day), then select **Log wear**. For a dated or worn outfit, **Save to lookbook** saves that outfit under the name you enter, without making a copy.
 
 When **Edit Outfit** is available, change a counting piece on a worn or rated outfit and choose **Save Changes** to save the new combination separately in **Outfits**; the editor then opens the saved outfit. On any outfit, if the new pieces match an outfit you already have, the save lands on that outfit instead. The original keeps its pieces, wear history, and rating. Renaming the outfit or swapping a ride-along piece like socks keeps the same outfit.
 
@@ -159,11 +161,17 @@ Wardrowbe suggests unrated outfits and ones rated 4 or 5 stars. For **Get option
 
 Choose **I wore this** to log the selected outfit, or **Swap a piece** to replace a garment before logging. The picker loads all clean, ready wardrobe items and lists matching replacements alphabetically after the current piece. Wait for **Loading...** to finish before logging. If loading fails, an error appears and logging stays disabled. You can record today or a past day. Logging the same pieces again returns the existing wear and counts laundry once. To log different pieces on that date, use **Undo** or **Replace** first. **Undo** keeps the outfit's **Overall Rating**. If you swapped onto another suggestion's pieces, that outfit appears under **Replacements**, and **Undo** brings both cards back for today's or tomorrow's suggestions. Check **Washed since?** when asked about laundry in between.
 
-On a suggestion, **I wore this** logs the wear for the selected day in one step. The logged outfit appears under **Worn**. When you swap a piece that counts toward the outfit, the resulting outfit opens after logging. Swapping a piece that rides along, such as socks by default, updates the wear and keeps the same outfit. To rate a logged wear from its outfit page, choose **Rate**, or **Update** to change an existing rating. Set **Overall Rating**, add optional notes, and choose **Submit**. For unworn outfits, choose **Add note** on the outfit page.
+On a suggestion, **I wore this** logs the wear for the selected day in one step. The logged outfit appears under **Worn**. When you swap a piece that counts toward the outfit, the resulting outfit opens after logging. Swapping a piece that rides along, such as socks by default, updates the wear and keeps the same outfit. To write a note about an outfit, choose **Add note** on its page. A note goes under a wear only when you add it from that wear's own page. Otherwise it joins the outfit's notes, on a new line under the earlier ones.
 
-Every outfit card in **Outfits** and the daily view has **Rate**, whether or not you wore the outfit. Select a star to save the outfit's rating without leaving the page; the card then shows the stars. In **To rate**, a rated outfit leaves the list instead. Choose **Change rating** to pick a different star, or **Clear rating** to remove it.
+Every outfit page, and every outfit card in **Outfits** and the daily view, has **Rate**, whether or not you wore the outfit. Select a star to save the outfit's rating without leaving the page; the card then shows the stars. In **To rate**, a rated outfit leaves the list instead. Choose **Change rating** to pick a different star, or **Clear rating** to remove it.
 
-On a lookbook outfit page, **Rate wear on [date]** opens the most recent wear. If you already rated it, choose **Update rating for [date]**. To rate a different wear, open it from the list of wears on the lookbook page.
+An outfit has one rating, shared by all its wears. The outfit page also shows:
+
+- the outfit's notes and photos, each photo with **Delete photo**
+- the pieces, with **Rides along** on pieces such as socks that do not make it a different outfit
+- every wear date with the pieces, photos and notes of that day, or **Not worn yet**
+- **Suggested on**, the dates the outfit was suggested and what happened to each
+- **Similar outfits**, which differ by one counting piece swapped, added or removed. Select one to open it.
 
 **History** lists logged wears, newest first. Each wear shows the garments worn and a photo when available. Choose **Rate** and select a star to save the outfit's rating. Choose **Clear rating** to remove it.
 
@@ -189,7 +197,7 @@ Use **Show on card** to choose the picture shown in the outfit list:
 - **My photo** uses the attached outfit photo.
 - **AI preview** uses the saved generated preview.
 
-If the selected picture is unavailable, the card shows garment thumbnails. **Delete photo** removes the attached photo while keeping the outfit and its AI preview. Deleting the outfit also deletes its attached photo. An outfit with a wear can't be deleted: undo its wears first. When you delete several outfits at once, the unworn ones are deleted and the worn ones stay. Deleting an outfit also removes the dates it was suggested. Family outfit cards show garment thumbnails; they do not show your attached photo or AI preview.
+If the selected picture is unavailable, the card shows garment thumbnails. **Delete photo** removes the attached photo while keeping the outfit and its AI preview. Deleting the outfit also deletes its attached photo. Deleting an unworn copy keeps a photo its outfit still shows. An outfit with a wear can't be deleted: undo its wears first. When you delete several outfits at once, the unworn ones are deleted and the worn ones stay. Deleting an outfit also removes the dates it was suggested. Family outfit cards show garment thumbnails; they do not show your attached photo or AI preview.
 
 Sources: [outfit builder](../frontend/app/dashboard/outfits/new/page.tsx), [outfits page](../frontend/app/dashboard/outfits/page.tsx), [outfit detail](../frontend/app/dashboard/outfits/[id]/page.tsx), [daily view](../frontend/components/day-outfits.tsx), [wear corrections](../frontend/components/undo-wear-actions.tsx), [history](../frontend/app/dashboard/history/page.tsx), [selfie page](../frontend/app/dashboard/selfie/page.tsx), [outfit photo controls](../frontend/components/outfit-photo.tsx), [outfit photo storage](../backend/app/services/outfit_photo_service.py), [feedback dialog](../frontend/components/feedback-dialog.tsx), [History rating action](../frontend/components/outfit-history-card.tsx), [card rating](../frontend/components/outfits/outfit-card-rating.tsx).
 
@@ -394,9 +402,9 @@ Operator note: graceful shutdown allows five seconds for writes and one for clea
 
 ### Review AI Learning
 
-Open **AI Learning** after logging wears and rating outfits. It learns from those two only: accepting, rejecting or dismissing a suggestion does not change it, so the acceptance rate reads 100% once any wear is logged. A rating counts once toward the average rating. It shows feedback totals, acceptance rate, style ratings, learned color and style preferences, occasion patterns, weather preferences, and combinations you tend to like.
+Open **AI Learning** after logging wears, rating outfits, or choosing **Not today** or **Never**. A wear counts in favor, **Not today** counts slightly against, and **Never** counts as a rejection. **Not today** stops counting once you wear that outfit or mark it **Never**. Suggestions you ignore or replace by wearing something else change nothing. The acceptance rate is the share of wears among your wears, **Not today** answers and **Never** marks. Wardrowbe tells the AI to keep two pieces apart only after two different outfits you marked **Never** contain both and you have never worn them together. The **Great match!** and **Help us learn your style** insights need at least five of those answers. The dismissal note does not change these figures. A rating counts once toward the average rating. It shows feedback totals, acceptance rate, style ratings, learned color and style preferences, occasion patterns, weather preferences, and combinations you tend to like.
 
-If there is no learning data yet, rate an outfit or log a wear first, then use **Compute Now** to process it. **Recompute** refreshes an existing profile. When existing insights are shown, **New Insights** requests fresh style insights; **Dismiss** hides an insight. Review **Suggested Preference Updates**, then choose **Update Preferences** to open Settings and make the changes you want.
+If there is no learning data yet, rate an outfit, log a wear, or choose **Not today** or **Never** first, then use **Compute Now** to process it. **Recompute** refreshes an existing profile. When existing insights are shown, **New Insights** requests fresh style insights; **Dismiss** hides an insight. Review **Suggested Preference Updates**, then choose **Update Preferences** to open Settings and make the changes you want.
 
 These summaries reflect recorded feedback. A blank section can mean there is not enough feedback yet.
 

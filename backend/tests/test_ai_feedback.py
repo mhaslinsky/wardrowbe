@@ -168,7 +168,9 @@ async def test_comment_on_worn_suggestion_is_visible_on_ai_call(
 
     call = await add_call(db_session, test_user)
     worn_on = get_user_today(test_user)
-    outfit = Outfit(user_id=test_user.id, occasion="casual", scheduled_for=worn_on)
+    outfit = Outfit(
+        user_id=test_user.id, occasion="casual", scheduled_for=worn_on, notes="Outfit note"
+    )
     item = ClothingItem(user_id=test_user.id, type="shirt", image_path="test/shirt.jpg")
     db_session.add_all([outfit, item])
     await db_session.flush()
@@ -514,9 +516,13 @@ async def test_copied_outfit_preserves_only_call_link(
         original.ai_raw_response = {"inspiration": {"private": "source"}}
     await db_session.commit()
     if copy == "clone":
+        response = dict(original.ai_raw_response)
         result = await StudioService(db_session).clone_to_lookbook(
             studio_user, original.id, "Saved"
         )
+        assert result.id == original.id
+        assert result.ai_raw_response == response
+        return
     else:
         result = (
             await WearService(db_session).log_worn(
@@ -525,6 +531,22 @@ async def test_copied_outfit_preserves_only_call_link(
         ).outfit
     expected = {"_ai_call_id": original.ai_raw_response["_ai_call_id"]} if linked else None
     assert result.ai_raw_response == expected
+
+
+async def test_saving_onto_another_record_keeps_the_source_payload_off_it(
+    db_session, studio_user, wardrobe_items
+):
+    item_ids = [item.id for item in wardrobe_items]
+    record = await source(db_session, studio_user, item_ids, kind="manual")
+    record.identity_key = ",".join(sorted(str(item_id) for item_id in item_ids))
+    unkeyed = await source(db_session, studio_user, item_ids, kind="manual")
+    unkeyed.ai_raw_response = {"inspiration": {"private": "source"}}
+    await db_session.commit()
+
+    result = await StudioService(db_session).clone_to_lookbook(studio_user, unkeyed.id, "Saved")
+
+    assert result.id == record.id
+    assert result.ai_raw_response is None
 
 
 async def export_in_process(path, monkeypatch, export_session_maker, export_engine):
@@ -699,3 +721,64 @@ async def test_export_zero_and_query_failure(db_session, tmp_path):
     result = export(failed, DATABASE_URL="postgresql+asyncpg://invalid:invalid@127.0.0.1:1/missing")
     assert result.returncode != 0 and "export failed" in result.stderr.lower()
     assert not failed.exists()
+
+
+async def test_note_on_unworn_outfit_appears_on_ai_call(
+    client, auth_headers, db_session, test_user
+):
+    from app.services.ai_call_query_service import AICallQueryService
+
+    call = await add_call(db_session, test_user)
+    outfit = Outfit(user_id=test_user.id, occasion="casual", notes="Kept from the studio")
+    db_session.add(outfit)
+    await db_session.flush()
+    outfit.identity_key = str(outfit.id)
+    db_session.add(
+        OutfitSuggestion(
+            user_id=test_user.id,
+            outfit_id=outfit.id,
+            origin="on_demand",
+            suggested_for=get_user_today(test_user),
+            ai_call_id=call.id,
+        )
+    )
+    await db_session.commit()
+
+    for comment in ("Too warm for this", "Too warm for this"):
+        response = await client.post(
+            f"/api/v1/outfits/{outfit.id}/feedback",
+            headers=auth_headers,
+            json={"comment": comment},
+        )
+        assert response.status_code == 200, response.text
+
+    await db_session.refresh(outfit)
+    assert outfit.notes == "Kept from the studio\nToo warm for this"
+    result = await AICallQueryService(db_session).get(test_user.id, call.id)
+    (feedback,) = result.feedback
+    assert feedback.data["comment"] == outfit.notes
+
+
+async def test_a_note_removed_through_edit_can_be_added_again(
+    client, auth_headers, db_session, test_user
+):
+    outfit = Outfit(user_id=test_user.id, occasion="casual")
+    db_session.add(outfit)
+    await db_session.flush()
+    outfit.identity_key = str(outfit.id)
+    await db_session.commit()
+
+    async def add_note():
+        response = await client.post(
+            f"/api/v1/outfits/{outfit.id}/feedback",
+            headers=auth_headers,
+            json={"comment": "Too warm"},
+        )
+        assert response.status_code == 200, response.text
+        await db_session.refresh(outfit)
+        return outfit.notes
+
+    assert await add_note() == "Too warm"
+    outfit.notes = None
+    await db_session.commit()
+    assert await add_note() == "Too warm"

@@ -523,3 +523,93 @@ async def test_a_dry_run_changes_nothing(async_engine, db_session):
 
     assert report["counts"]["suggestions"] > 0
     assert await table_contents(async_engine) == before
+
+
+async def _migrate(async_engine, db_session, now=NOW) -> dict[UUID, OutfitSuggestion]:
+    await db_session.commit()
+    await run_migration(async_engine, apply=True, steps=STEPS[:2], now=now)
+    return {entry.id: entry for entry in await db_session.scalars(select(OutfitSuggestion))}
+
+
+async def test_a_merged_suggestion_moves_to_the_survivor_under_its_own_id(async_engine, db_session):
+    wardrobe = Wardrobe(db_session, await seed_user(db_session))
+    pieces = [await wardrobe.item()]
+    older = await wardrobe.row("older", pieces, source=OutfitSource.manual, scheduled_for=None)
+    newer = await wardrobe.row("newer", pieces)
+
+    suggestions = await _migrate(async_engine, db_session)
+
+    assert list(suggestions) == [newer.id]
+    assert suggestions[newer.id].outfit_id == older.id
+
+
+async def test_a_same_day_copy_of_the_same_outfit_beats_a_different_one(async_engine, db_session):
+    wardrobe = Wardrobe(db_session, await seed_user(db_session))
+    pieces = [await wardrobe.item()]
+    original = await wardrobe.row("original", pieces, scheduled_for=DAY)
+    # The different outfit is the older copy, so age alone would pick it.
+    await wardrobe.copy("different", "original", DAY)
+    await wardrobe.copy("same", "original", DAY, pieces)
+
+    suggestions = await _migrate(async_engine, db_session)
+
+    assert suggestions[original.id].status == "worn"
+
+
+async def test_a_copys_response_time_wins_over_its_creation_time(async_engine, db_session):
+    wardrobe = Wardrobe(db_session, await seed_user(db_session))
+    original = await wardrobe.row("original", scheduled_for=DAY)
+    responded = CREATED + timedelta(days=30)
+    await wardrobe.copy("copy", "original", DAY, responded_at=responded)
+
+    suggestions = await _migrate(async_engine, db_session)
+
+    assert suggestions[original.id].responded_at == responded
+
+
+async def test_a_worn_rows_wore_instead_list_stays_off_its_suggestion(async_engine, db_session):
+    wardrobe = Wardrobe(db_session, await seed_user(db_session))
+    other = await wardrobe.item()
+    worn = await wardrobe.row(
+        "worn",
+        scheduled_for=DAY,
+        feedback=UserFeedback(worn_at=DAY, wore_instead_items=[str(other.id)]),
+    )
+
+    suggestions = await _migrate(async_engine, db_session)
+
+    assert suggestions[worn.id].wore_instead_item_ids is None
+
+
+async def test_a_replaces_link_is_followed_through_an_undone_copy(async_engine, db_session):
+    wardrobe = Wardrobe(db_session, await seed_user(db_session))
+    original = await wardrobe.row("original", scheduled_for=DAY)
+    undone = await wardrobe.row(
+        "undone",
+        source=OutfitSource.manual,
+        status=OutfitStatus.skipped,
+        scheduled_for=DAY,
+        replaces_outfit_id=original.id,
+    )
+    later = await wardrobe.row("later", replaces_outfit_id=undone.id)
+
+    suggestions = await _migrate(async_engine, db_session)
+
+    assert undone.id not in suggestions
+    assert suggestions[later.id].replaces_suggestion_id == original.id
+
+
+async def test_a_zone_ahead_of_utc_expires_by_its_own_date(async_engine, db_session):
+    rows = {}
+    for zone in ("Pacific/Kiritimati", "UTC"):
+        user = await seed_user(db_session)
+        user.timezone = zone
+        rows[zone] = (await Wardrobe(db_session, user).row("dated", scheduled_for=YESTERDAY)).id
+
+    # Already Mar 20 on Kiritimati, still Mar 19 in UTC.
+    suggestions = await _migrate(async_engine, db_session, datetime(2026, 3, 19, 20, tzinfo=UTC))
+
+    assert {zone: suggestions[outfit_id].status for zone, outfit_id in rows.items()} == {
+        "Pacific/Kiritimati": "expired",
+        "UTC": "suggested",
+    }

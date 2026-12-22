@@ -30,11 +30,14 @@ async def keep(context: MigrationContext) -> None:
     )
     imports = (
         await session.execute(
-            select(InspirationImport.id, InspirationImport.payload, InspirationImport.image_path)
+            select(
+                InspirationImport.id,
+                InspirationImport.outfit_id,
+                InspirationImport.payload,
+                InspirationImport.image_path,
+            )
         )
     ).all()
-    imported = [row.payload for row in imports]
-    imported_images = {row.image_path for row in imports}
     merged = await session.execute(
         select(OutfitIdMap.old_outfit_id, OutfitIdMap.new_outfit_id).where(
             OutfitIdMap.reason == "merged"
@@ -45,6 +48,10 @@ async def keep(context: MigrationContext) -> None:
         row, survivor = outfits[old_id], outfits[new_id]
         holders = (suggested.get(old_id), survivor.ai_raw_response, survivor.source_payload)
         kept = {}
+        # Another outfit's import does not hold this row's copy.
+        own = [entry for entry in imports if entry.id == old_id or entry.outfit_id == new_id]
+        imported = [entry.payload for entry in own]
+        imported_images = {entry.image_path for entry in own}
 
         response = row.ai_raw_response
         inspiration = _inspiration(response)
