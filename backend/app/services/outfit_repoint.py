@@ -146,8 +146,8 @@ async def delete_merged_outfits(
 ) -> int:
     """Delete one user's merged outfits with their feedback and items; call after repoint_outfits.
 
-    Flushes and never commits. Do not call update_outfits later in the same transaction:
-    Postgres refuses ALTER TABLE while deferred key checks are pending.
+    Flushes and never commits. Later in the same transaction, do not call repoint_outfits or
+    update_outfits: Postgres refuses ALTER TABLE while deferred key checks are pending.
     """
     ids = set(merged_ids)
     if not ids:
@@ -174,6 +174,15 @@ async def _refuse_delete(session: AsyncSession, user_id: UUID, ids: set[UUID]) -
     )
     if kept := {str(one) for one in survivors}:
         raise ValueError(f"Survivors in outfit_id_map: {sorted(kept)}")
+
+    mapped = await session.scalars(
+        select(OutfitIdMap.old_outfit_id).where(
+            OutfitIdMap.old_outfit_id.in_(ids),
+            OutfitIdMap.new_outfit_id != OutfitIdMap.old_outfit_id,
+        )
+    )
+    if unmapped := ids - set(mapped):
+        raise ValueError(f"Not merged in outfit_id_map: {sorted(map(str, unmapped))}")
 
     # Read from the models: an ON DELETE rule would remove or unlink these rows in silence.
     held = []

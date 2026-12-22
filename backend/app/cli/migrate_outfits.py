@@ -58,12 +58,6 @@ def describe(error: Exception) -> list[str]:
     return lines
 
 
-def partial_note() -> str | None:
-    if missing := [step.task for step in STEPS if not step.built]:
-        return f"This dry run is partial, steps not built: {', '.join(missing)}"
-    return None
-
-
 def main() -> int:
     """Print the run's report; a refusal or failure changes nothing and exits nonzero."""
     parser = argparse.ArgumentParser(
@@ -81,11 +75,7 @@ def main() -> int:
         return REFUSED
     except Exception as error:
         print("\n".join(describe(error)), file=sys.stderr)
-        if not arguments.apply and (note := partial_note()):
-            print(note, file=sys.stderr)
         return FAILED
-    if note := partial_note():
-        print(note, file=sys.stderr)
     print(printed)
     return 0
 
