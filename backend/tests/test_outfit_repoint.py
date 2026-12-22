@@ -371,3 +371,27 @@ def test_a_caller_can_import_the_routine_first():
     )
 
     assert completed.returncode == 0, completed.stderr
+
+
+@pytest.mark.parametrize("empty", [{}, {"front": {}}], ids=["no_paths", "no_files"])
+async def test_a_preview_with_files_beats_a_newer_one_without(db_session, empty):
+    user, survivor, merged = await _group(db_session)
+    await _add(
+        db_session,
+        OutfitPreview(
+            outfit_id=survivor.id,
+            user_id=user.id,
+            created_at=EARLY,
+            cache_key="drawn",
+            paths={"front": "drawn.jpg"},
+        ),
+        OutfitPreview(
+            outfit_id=merged.id, user_id=user.id, created_at=LATE, cache_key="empty", paths=empty
+        ),
+    )
+    survivor_id = survivor.id
+
+    await _repoint(db_session, user, survivor, merged)
+
+    [preview] = await db_session.scalars(select(OutfitPreview))
+    assert (preview.outfit_id, preview.cache_key) == (survivor_id, "drawn")

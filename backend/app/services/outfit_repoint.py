@@ -175,7 +175,8 @@ async def _drop_older_rows(session: AsyncSession, merges, result: Repointed) -> 
     for row in _older(
         previews,
         key=lambda row: merges.get(row.outfit_id, row.outfit_id),
-        newest=lambda row: (row.created_at, row.outfit_id),
+        # A failed or unfinished preview has no files and must not replace one that does.
+        newest=lambda row: (any(preview_file_paths(row.paths)), row.created_at, row.outfit_id),
     ):
         await session.execute(delete(OutfitPreview).where(OutfitPreview.outfit_id == row.outfit_id))
         result.dropped.append(_dropped(OutfitPreview, row, merges, paths=row.paths))
