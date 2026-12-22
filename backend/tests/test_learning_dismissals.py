@@ -504,3 +504,26 @@ async def test_weather_without_a_layer_sample_reads_as_null(
     assert response.json()["profile"]["weather_preferences"] == [
         {"weather_type": "cold", "preferred_layers": None, "success_rate": 0.0}
     ]
+
+
+async def test_wearing_a_dismissed_suggestion_with_a_swap_rebuilds_its_source(
+    client, db_session, test_user, auth_headers
+):
+    user_id = test_user.id
+    items = await seed_items(db_session, user_id, ("navy", "black", "tan", "red"))
+    outfit = await seed_record(db_session, user_id, [items["navy"], items["black"]])
+    # The tan piece is on the proposal only, so only the source's "Not today" teaches it.
+    proposal = [items["navy"], items["black"], items["tan"]]
+    suggestion = await _open_suggestion(db_session, test_user, outfit, proposal)
+    suggestion_id, worn = suggestion.id, [str(items["navy"].id), str(items["red"].id)]
+    await client.post(f"/api/v1/suggestions/{suggestion_id}/not-today", headers=auth_headers)
+
+    response = await client.post(
+        f"/api/v1/suggestions/{suggestion_id}/wear",
+        json={"item_ids": worn},
+        headers=auth_headers,
+    )
+
+    assert response.status_code == 200, response.text
+    immediate = await pair_snapshot(db_session, user_id)
+    assert (await _learn(db_session, user_id))[0] == immediate
