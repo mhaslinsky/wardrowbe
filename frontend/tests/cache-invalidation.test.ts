@@ -26,6 +26,7 @@ import {
   useRejectOutfit,
   useSubmitFeedback,
 } from '@/lib/hooks/use-outfits'
+import { useDismissDaySuggestion } from '@/lib/hooks/use-day-outfits'
 import { useDeletePairing } from '@/lib/hooks/use-pairings'
 import {
   useCreateStudioOutfit,
@@ -221,6 +222,11 @@ describe('mutation cache invalidation', () => {
         return invalidatedKeys(usePatchOutfit, { id: 'o1', payload: { items: ['i1', 'i3'] } })
       },
       [['outfit', 'o1'], ['outfit', 'o2'], ['outfits'], queryKeys.daySuggestions.all, queryKeys.outfitWearHistory, ['pairings']],
+    ],
+    [
+      'useDismissDaySuggestion',
+      () => invalidatedKeys(useDismissDaySuggestion, { suggestionId: 's1', action: 'never' as const }),
+      [queryKeys.daySuggestions.all, ['learning']],
     ],
     ['useDeleteOutfit', () => invalidatedKeys(useDeleteOutfit, 'o1'), OUTFIT_LISTS],
     ['useDeletePairing', () => invalidatedKeys(useDeletePairing, 'o1'), OUTFIT_AND_LISTS],
