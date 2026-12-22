@@ -8,12 +8,13 @@ import OutfitDetailPage from '@/app/dashboard/outfits/[id]/page'
 
 const get = vi.hoisted(() => vi.fn())
 const post = vi.hoisted(() => vi.fn())
+const remove = vi.hoisted(() => vi.fn())
 const route = vi.hoisted(() => ({ id: 'o1' }))
 
 vi.unmock('next-intl')
 vi.mock('@/lib/api', async (original) => ({
   ...(await original<typeof import('@/lib/api')>()),
-  api: { get, post, put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
+  api: { get, post, put: vi.fn(), patch: vi.fn(), delete: remove },
 }))
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: (path: string) => { route.id = path.split('/').pop()! } }),
@@ -35,7 +36,7 @@ const wear = (id: string, day: string, photos: unknown[] = []) => ({
 })
 const emptyRecord = {
   id: 'o1', notes: null as string | null, rating: null as number | null, pieces: [] as unknown[],
-  wears: [] as unknown[], photos: [], suggested_dates: [] as unknown[], similar: [] as unknown[],
+  wears: [] as unknown[], ride_along_item_ids: [] as string[], photos: [], suggested_dates: [] as unknown[], similar: [] as unknown[],
 }
 let record = emptyRecord
 
@@ -60,6 +61,7 @@ function renderPage(client = new QueryClient({ defaultOptions: { queries: { retr
 beforeEach(() => {
   record = emptyRecord
   route.id = 'o1'
+  remove.mockReset().mockResolvedValue({})
   post.mockReset().mockResolvedValue({})
   get.mockReset().mockImplementation(async (path: string) => {
     if (path === '/outfits/o1') return outfit
@@ -103,6 +105,7 @@ it('saves a star from Rate on the page and shows the new rating', async () => {
 it('links a shoe-swap outfit as similar and marks the ride-along piece', async () => {
   record = {
     ...emptyRecord,
+    ride_along_item_ids: ['socks'],
     pieces: [
       { id: 'sneakers', type: 'sneakers', name: 'White sneakers', counts: true },
       { id: 'socks', type: 'socks', name: 'Wool socks', counts: false },
@@ -131,6 +134,8 @@ it('shows no wears and the suggested dates of an unworn outfit', async () => {
 })
 
 it('shows the outfit notes and starts Add note empty', async () => {
+  const withComment = { ...outfit, feedback: { comment: 'Earlier comment', worn_at: null } }
+  get.mockImplementation(async (path: string) => (path === '/outfits/o1' ? withComment : record))
   record = { ...emptyRecord, notes: 'First line\nSecond line' }
   renderPage()
   expect(await screen.findByText(/First line/)).toHaveTextContent('First line Second line')
@@ -197,7 +202,7 @@ it('lists the new wear on the copy that Wear on opens', async () => {
 it('shows a selfie look photo once', async () => {
   const url = '/photos/selfie.jpg'
   get.mockImplementation(async (path: string) => {
-    if (path === '/outfits/o1') return { ...outfit, selfie_photo: { image_url: url } }
+    if (path === '/outfits/o1') return { ...outfit, selfie_photo: { image_url: url }, card_image_url: url }
     return record
   })
   record = {
@@ -206,5 +211,37 @@ it('shows a selfie look photo once', async () => {
   }
   renderPage()
   await screen.findByText('Shirt w1')
+  const pictures = Array.from(document.querySelectorAll('img')).filter((image) => image.getAttribute('src')?.includes('selfie'))
+  expect(pictures).toHaveLength(1)
   expect(screen.queryByRole('img', { name: 'Photo from Oct 1, 2026' })).not.toBeInTheDocument()
+})
+
+it('keeps the selfie under its wear when the AI preview is the top picture', async () => {
+  const url = '/photos/selfie.jpg'
+  get.mockImplementation(async (path: string) => {
+    if (path === '/outfits/o1') {
+      return { ...outfit, selfie_photo: { image_url: url }, card_image_url: '/photos/preview.jpg', card_image_choice: 'preview' }
+    }
+    return record
+  })
+  record = { ...emptyRecord, wears: [wear('w1', '2026-10-01', [{ id: 'p1', urls: { image_url: url } }])] }
+  renderPage()
+  expect(await screen.findByRole('img', { name: 'Photo from Oct 1, 2026' })).toHaveAttribute('src', url)
+})
+
+it('removes a photo listed under a wear', async () => {
+  record = { ...emptyRecord, wears: [wear('w1', '2026-10-01', [{ id: 'p1', urls: { image_url: '/photos/wear.jpg' } }])] }
+  remove.mockImplementation(async () => {
+    record = { ...emptyRecord, wears: [wear('w1', '2026-10-01')] }
+  })
+  renderPage()
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete photo' }))
+  await waitFor(() => expect(screen.queryByRole('img', { name: 'Photo from Oct 1, 2026' })).not.toBeInTheDocument())
+  expect(remove).toHaveBeenCalledWith('/outfits/o1/photo?photo_id=p1')
+})
+
+it('marks the swapped ride-along piece of a copy', async () => {
+  record = { ...emptyRecord, ride_along_item_ids: ['socks'], pieces: [] }
+  renderPage()
+  expect(await screen.findByText('Rides along')).toBeInTheDocument()
 })

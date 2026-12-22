@@ -2,8 +2,13 @@
 
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
+import { useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { StarRatingDisplay } from '@/components/shared/star-rating';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { api } from '@/lib/api';
+import { invalidateOutfitCaches } from '@/lib/hooks/cache-invalidation';
 import type { OutfitRecordDetail, RecordPhoto } from '@/lib/hooks/use-outfit-record';
 import { useTypeLabel } from '@/lib/hooks/use-translated-constants';
 import { formatDate } from '@/lib/utils';
@@ -19,28 +24,43 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function Photos({ photos, alt }: { photos: RecordPhoto[]; alt: string }) {
+function Photos({ photos, alt, onRemove }: { photos: RecordPhoto[]; alt: string; onRemove: (id: string) => void }) {
+  const t = useTranslations('outfits.photo');
   if (!photos.length) return null;
   return (
     <div className="flex flex-wrap gap-2">
       {photos.map((photo) => (
-        <a key={photo.id} href={photo.urls.image_url} target="_blank" rel="noopener noreferrer">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={photo.urls.medium_url || photo.urls.image_url} alt={alt} className="max-h-48 rounded-lg bg-muted object-contain" />
-        </a>
+        <div key={photo.id} className="space-y-1">
+          <a href={photo.urls.image_url} target="_blank" rel="noopener noreferrer">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={photo.urls.medium_url || photo.urls.image_url} alt={alt} className="max-h-48 rounded-lg bg-muted object-contain" />
+          </a>
+          <Button variant="ghost" size="sm" onClick={() => onRemove(photo.id)}>{t('remove')}</Button>
+        </div>
       ))}
     </div>
   );
 }
 
-export function OutfitRecordSections({ record, shownPhotoUrl }: {
+export function OutfitRecordSections({ record, outfitId, shownPhotoUrl }: {
   record: OutfitRecordDetail;
+  outfitId: string;
   shownPhotoUrl?: string;
 }) {
   const t = useTranslations('outfits.record');
   const detail = useTranslations('outfits.detail');
   const typeLabel = useTypeLabel();
   const locale = useLocale();
+  const photoText = useTranslations('outfits.photo');
+  const client = useQueryClient();
+  const removePhoto = async (photoId: string) => {
+    try {
+      await api.delete(`/outfits/${record.id}/photo?photo_id=${photoId}`);
+      invalidateOutfitCaches(client, outfitId);
+    } catch {
+      toast.error(photoText('failed'));
+    }
+  };
   const day = (value: string) =>
     formatDate(value, locale, { month: 'short', day: 'numeric', year: 'numeric' });
   const nameOf = (item: { type: string; name: string | null }) => item.name || typeLabel(item.type);
@@ -51,7 +71,7 @@ export function OutfitRecordSections({ record, shownPhotoUrl }: {
     <>
       {otherPhotos.length > 0 && (
         <Section title={t('photos')}>
-          <Photos photos={otherPhotos} alt={t('photos')} />
+          <Photos photos={otherPhotos} alt={t('photos')} onRemove={removePhoto} />
         </Section>
       )}
 
@@ -78,7 +98,7 @@ export function OutfitRecordSections({ record, shownPhotoUrl }: {
                 {wear.modification_notes && (
                   <p className="text-sm text-muted-foreground whitespace-pre-line">{wear.modification_notes}</p>
                 )}
-                <Photos photos={wear.photos.filter(notShownAbove)} alt={t('wearPhoto', { date: day(wear.local_date) })} />
+                <Photos photos={wear.photos.filter(notShownAbove)} alt={t('wearPhoto', { date: day(wear.local_date) })} onRemove={removePhoto} />
               </li>
             ))}
           </ul>

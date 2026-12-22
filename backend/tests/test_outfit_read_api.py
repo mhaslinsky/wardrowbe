@@ -579,12 +579,18 @@ async def test_a_worn_copy_answers_with_its_record(client, db_session, test_user
     )
     db_session.add(stranger)
     await db_session.commit()
+    their_items = await wardrobe(db_session, stranger.id, "t-shirt", "jeans")
+    their_record = await suggest(db_session, stranger, list(their_items.values()), today)
     theirs = Outfit(user_id=stranger.id, occasion="casual")
-    theirs.items = [OutfitItem(item_id=items["t-shirt"].id, position=0)]
+    theirs.items = [
+        OutfitItem(item_id=item.id, position=position)
+        for position, item in enumerate(their_items.values())
+    ]
     db_session.add(theirs)
     await db_session.commit()
-    hidden = await client.get(f"/api/v1/outfit-records/{theirs.id}", headers=auth_headers)
-    assert hidden.status_code == 404
+    for outfit_id in (theirs.id, their_record.outfit_id):
+        hidden = await client.get(f"/api/v1/outfit-records/{outfit_id}", headers=auth_headers)
+        assert hidden.status_code == 404
 
 
 async def test_a_note_sent_from_a_copy_and_then_its_record_is_added_once(
@@ -613,3 +619,23 @@ async def test_a_note_sent_from_a_copy_and_then_its_record_is_added_once(
         assert response.status_code == 200, response.text
 
     assert (await record(client, auth_headers, suggestion.outfit_id))["notes"] == "Too warm\nWarm"
+
+
+async def test_a_copy_lists_its_own_ride_along_pieces(client, db_session, test_user, auth_headers):
+    items = await wardrobe(db_session, test_user.id, "t-shirt", "jeans", "socks")
+    other_socks = await wardrobe(db_session, test_user.id, "socks")
+    suggestion = await suggest(
+        db_session, test_user, list(items.values()), get_user_today(test_user)
+    )
+    copy = Outfit(user_id=test_user.id, occasion="casual")
+    copy.items = [
+        OutfitItem(item_id=item.id, position=position)
+        for position, item in enumerate((items["t-shirt"], items["jeans"], other_socks["socks"]))
+    ]
+    db_session.add(copy)
+    await db_session.commit()
+
+    body = await record(client, auth_headers, copy.id)
+    assert body["ride_along_item_ids"] == [str(other_socks["socks"].id)]
+    own = await record(client, auth_headers, suggestion.outfit_id)
+    assert own["ride_along_item_ids"] == [str(items["socks"].id)]

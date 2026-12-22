@@ -124,6 +124,7 @@ class OutfitRecordResponse(BaseModel):
     card_image_url: str | None = None
     unowned_item_ids: list[UUID]
     feedback: OutfitCardFeedback | None = None
+    ride_along_item_ids: list[UUID]
     pieces: list[OutfitPieceResponse]
     wears: list[OutfitWearResponse]
     photos: list[OutfitPhotoResponse]

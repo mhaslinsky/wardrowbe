@@ -23,7 +23,7 @@ from app.schemas.outfit_record import (
     SuggestedDateResponse,
     WornItemResponse,
 )
-from app.services.outfit_photo_service import photo_fields
+from app.services.outfit_photo_service import OutfitPhotoService, photo_fields
 from app.services.outfit_rating_service import OutfitRatingService
 from app.services.preview_service import urls
 from app.services.suggestion_service import SuggestionService
@@ -103,11 +103,22 @@ class OutfitReadService:
 
     async def get_one(self, user_id: UUID, outfit_id: UUID) -> OutfitRecordResponse | None:
         outfit = await self._load(user_id, outfit_id)
+        copy = None
         if outfit is None:
-            outfit = await self._record_of_copy(user_id, outfit_id)
+            copy = await self.db.scalar(
+                select(Outfit)
+                .where(Outfit.id == outfit_id, Outfit.user_id == user_id)
+                .options(selectinload(Outfit.items))
+            )
+            if copy is None:
+                return None
+            owner = await OutfitRatingService(self.db).record_for(copy)
+            outfit = await self._load(user_id, owner.id)
         if outfit is None:
             return None
         (record,) = await self._build(user_id, [outfit])
+        if copy is not None:
+            record.ride_along_item_ids = await self._ride_alongs(copy)
         return record
 
     async def _load(self, user_id: UUID, outfit_id: UUID) -> Outfit | None:
@@ -120,15 +131,14 @@ class OutfitReadService:
             )
         )
 
-    async def _record_of_copy(self, user_id: UUID, outfit_id: UUID) -> Outfit | None:
-        """The record that an unkeyed worn or planned copy belongs to."""
-        copy = await self.db.scalar(
-            select(Outfit).where(Outfit.id == outfit_id, Outfit.user_id == user_id)
+    async def _ride_alongs(self, copy: Outfit) -> list[UUID]:
+        """The copy's own pieces that do not count, which can differ from its record's."""
+        item_ids = [link.item_id for link in sorted(copy.items, key=lambda link: link.position)]
+        key = await SuggestionService(self.db).identity_key_for_items(
+            copy.user_id, item_ids, copy.id
         )
-        if copy is None:
-            return None
-        owner = await OutfitRatingService(self.db).record_for(copy)
-        return await self._load(user_id, owner.id)
+        counting = identity_pieces(copy.id, key)
+        return [item_id for item_id in item_ids if str(item_id) not in counting]
 
     async def get_page(
         self, user_id: UUID, filters: OutfitRecordFilters, *, page: int, page_size: int
@@ -218,7 +228,7 @@ class OutfitReadService:
         worn_items = await self._worn_items(
             [wear.id for wears in wears_by_outfit.values() for wear in wears]
         )
-        wear_photos, outfit_photos = await self._photos(outfit_ids)
+        wear_photos, outfit_photos = await self._photos(user_id, outfits)
         suggestions = await self._suggestions(outfit_ids)
         timezone = await self.db.scalar(select(User.timezone).where(User.id == user_id))
         local_today = datetime.now(UTC).astimezone(resolve_timezone(timezone)).date()
@@ -325,10 +335,32 @@ class OutfitReadService:
             )
         return items_by_wear
 
+    async def _copy_owners(self, user_id: UUID, outfits: list[Outfit]):
+        """Copies holding a photo, mapped to the listed record and wear each stands for."""
+        wanted = {outfit.id for outfit in outfits}
+        item_ids = {link.item_id for outfit in outfits for link in outfit.items}
+        copies = await self.db.scalars(
+            select(Outfit).where(
+                Outfit.user_id == user_id,
+                Outfit.identity_key.is_(None),
+                Outfit.photos.any(),
+                Outfit.items.any(OutfitItem.item_id.in_(item_ids)),
+            )
+        )
+        photos = OutfitPhotoService(self.db)
+        owners = {}
+        for copy in list(copies):
+            owner = await photos.owner_of_copy(copy)
+            if owner is not None and owner[0] in wanted:
+                owners[copy.id] = owner
+        return owners
+
     async def _photos(
-        self, outfit_ids: list[UUID]
+        self, user_id: UUID, outfits: list[Outfit]
     ) -> tuple[dict[UUID, list[OutfitPhotoResponse]], dict[UUID, list[OutfitPhotoResponse]]]:
         """Group photos by their wear, or by their outfit when no wear is linked."""
+        owners = await self._copy_owners(user_id, outfits)
+        outfit_ids = [outfit.id for outfit in outfits] + list(owners)
         wear_photos: dict[UUID, list[OutfitPhotoResponse]] = defaultdict(list)
         outfit_photos: dict[UUID, list[OutfitPhotoResponse]] = defaultdict(list)
         for photo in await self.db.scalars(
@@ -336,16 +368,20 @@ class OutfitReadService:
             .where(OutfitPhoto.outfit_id.in_(outfit_ids))
             .order_by(OutfitPhoto.created_at, OutfitPhoto.id)
         ):
+            outfit_id, wear_id = photo.outfit_id, photo.wear_id
+            if outfit_id in owners:
+                outfit_id, wear = owners[outfit_id]
+                wear_id = wear_id or (wear.id if wear else None)
             response = OutfitPhotoResponse(
                 id=photo.id,
-                wear_id=photo.wear_id,
+                wear_id=wear_id,
                 urls=urls(photo.paths),
                 created_at=photo.created_at,
             )
-            if photo.wear_id is None:
-                outfit_photos[photo.outfit_id].append(response)
+            if wear_id is None:
+                outfit_photos[outfit_id].append(response)
             else:
-                wear_photos[photo.wear_id].append(response)
+                wear_photos[wear_id].append(response)
         return wear_photos, outfit_photos
 
     async def _suggestions(self, outfit_ids: list[UUID]) -> dict[UUID, list[OutfitSuggestion]]:
@@ -420,6 +456,11 @@ class OutfitReadService:
             )
             if feedback and feedback.worn_at
             else None,
+            ride_along_item_ids=[
+                link.item_id
+                for link in sorted(outfit.items, key=lambda link: link.position)
+                if str(link.item_id) not in pieces
+            ],
             pieces=[
                 OutfitPieceResponse(
                     id=link.item.id,

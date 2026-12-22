@@ -167,7 +167,7 @@ Every outfit page, and every outfit card in **Outfits** and the daily view, has 
 
 An outfit has one rating, shared by all its wears. The outfit page also shows:
 
-- the outfit's notes and photos
+- the outfit's notes and photos, each photo with **Delete photo**
 - the pieces, with **Rides along** on pieces such as socks that do not make it a different outfit
 - every wear date with the pieces, photos and notes of that day, or **Not worn yet**
 - **Suggested on**, the dates the outfit was suggested and what happened to each

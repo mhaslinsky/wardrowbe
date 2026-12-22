@@ -757,3 +757,28 @@ async def test_note_on_unworn_outfit_appears_on_ai_call(
     result = await AICallQueryService(db_session).get(test_user.id, call.id)
     (feedback,) = result.feedback
     assert feedback.data["comment"] == outfit.notes
+
+
+async def test_a_note_removed_through_edit_can_be_added_again(
+    client, auth_headers, db_session, test_user
+):
+    outfit = Outfit(user_id=test_user.id, occasion="casual")
+    db_session.add(outfit)
+    await db_session.flush()
+    outfit.identity_key = str(outfit.id)
+    await db_session.commit()
+
+    async def add_note():
+        response = await client.post(
+            f"/api/v1/outfits/{outfit.id}/feedback",
+            headers=auth_headers,
+            json={"comment": "Too warm"},
+        )
+        assert response.status_code == 200, response.text
+        await db_session.refresh(outfit)
+        return outfit.notes
+
+    assert await add_note() == "Too warm"
+    outfit.notes = None
+    await db_session.commit()
+    assert await add_note() == "Too warm"

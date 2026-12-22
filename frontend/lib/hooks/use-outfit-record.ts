@@ -11,6 +11,7 @@ export type OutfitRecordDetail = {
   id: string;
   notes: string | null;
   rating: number | null;
+  ride_along_item_ids: string[];
   pieces: { id: string; type: string; name: string | null; counts: boolean }[];
   wears: {
     id: string;

@@ -133,7 +133,7 @@ export default function OutfitDetailPage() {
           <p className="text-xs text-muted-foreground mt-1 truncate">
             {item.name || typeLabel(item.type)}
           </p>
-          {record?.pieces.some((piece) => piece.id === item.id && !piece.counts) && (
+          {record?.ride_along_item_ids.includes(item.id) && (
             <Badge variant="outline">{t('record.rideAlong')}</Badge>
           )}
         </Link>
@@ -275,7 +275,13 @@ export default function OutfitDetailPage() {
       </div>
 
       {recordFailed && <p role="alert" className="text-sm text-destructive">{t('record.loadError')}</p>}
-      {record && <OutfitRecordSections record={record} shownPhotoUrl={outfit.selfie_photo?.image_url} />}
+      {record && (
+        <OutfitRecordSections
+          record={record}
+          outfitId={outfit.id}
+          shownPhotoUrl={outfit.card_image_choice === 'preview' && outfit.card_image_url ? undefined : outfit.selfie_photo?.image_url}
+        />
+      )}
 
       {/* An unworn note is appended, so its field starts empty. */}
       {feedbackOpen && <FeedbackDialog outfit={{ id: outfit.id, items: outfit.items, feedback: isWorn ? outfit.feedback : null }} open noteOnly onClose={() => setFeedbackOpen(false)} />}
