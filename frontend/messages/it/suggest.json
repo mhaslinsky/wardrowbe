@@ -13,7 +13,6 @@
     "subtitle": "Scegli una camicia, pantaloni, scarpe o qualsiasi capo che deve comparire nell'outfit",
     "title": "Costruisci attorno a un capo specifico (opzionale)"
   },
-  "dismissOutfit": "Ignora outfit",
   "error": "Generazione suggerimento outfit fallita. Riprova.",
   "feedback": {
     "commentsOptional": "Commenti (opzionale)",
@@ -54,6 +53,7 @@
     "setDescription": "Imposta la tua posizione nelle impostazioni per suggerimenti adatti al meteo"
   },
   "loveIt": "Mi piace",
+  "noOpenSuggestions": "Nessun suggerimento aperto",
   "occasionPrompt": "Qual è l'occasione?",
   "options": {
     "allOptions": "Confronta tutti",
@@ -79,6 +79,9 @@
     "title": "Outfit {occasion}",
     "viewItemDetails": "Vedi dettagli capo"
   },
+  "save": "Salva",
+  "saveFailed": "Salvataggio non riuscito",
+  "saved": "Salvato",
   "startOver": "Ricomincia",
   "subtitle": "Troviamo l'outfit perfetto per la tua giornata",
   "tip": "Suggerimento:",

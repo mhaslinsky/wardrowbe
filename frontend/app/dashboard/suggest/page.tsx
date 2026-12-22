@@ -11,7 +11,6 @@ import {
   Shirt,
   Sparkles,
   RefreshCw,
-  ThumbsDown,
   Cloud,
   Sun,
   CloudRain,
@@ -56,6 +55,7 @@ import { useItem, useItemTypes } from '@/lib/hooks/use-items';
 import { CLOTHING_TYPE_VALUES, ITEM_ROLE } from '@/lib/generated/garment-vocabulary';
 import { api } from '@/lib/api';
 import { applySessionToken } from '@/lib/hooks/use-session-token';
+import { useSaveOutfit } from '@/lib/hooks/use-outfits';
 import { ClothingTypeValue, CurrentWeather, Item, Outfit, SuggestRequest } from '@/lib/types';
 import { useWeather } from '@/lib/hooks/use-weather';
 import { usePreferences } from '@/lib/hooks/use-preferences';
@@ -63,7 +63,7 @@ import { cn, formatShortDate } from '@/lib/utils';
 import { TempUnit, formatTemp, displayValue, toF, toCelsius } from '@/lib/temperature';
 
 import { DayOutfits, WearActions } from '@/components/day-outfits';
-import { useDaySelection, useGenerateDayOptions } from '@/lib/hooks/use-day-outfits';
+import { useDaySelection, useDaySuggestions, useDismissDaySuggestion, useGenerateDayOptions } from '@/lib/hooks/use-day-outfits';
 
 type Translator = (key: string, values?: Record<string, string | number>) => string;
 
@@ -276,29 +276,87 @@ function WeatherOverrideSection({
   );
 }
 
+type DismissAction = 'not-today' | 'never';
+
+// A generated outfit row paired with the open suggestion record that answers it.
+interface SuggestedOutfit {
+  outfit: Outfit;
+  suggestionId: string;
+  recordOutfitId: string;
+}
+
+// Generated rows carry no suggestion id, so pair them by exact pieces, one record each.
+function openSuggestionsFor(
+  outfits: Outfit[],
+  records: { suggestionId: string; outfit: Outfit }[],
+): SuggestedOutfit[] {
+  const pieces = (outfit: Outfit) => outfit.items.map((item) => item.id).sort().join();
+  const unclaimed = [...records];
+  return outfits.flatMap((outfit) => {
+    const index = unclaimed.findIndex((record) => pieces(record.outfit) === pieces(outfit));
+    if (index < 0) return [];
+    const [record] = unclaimed.splice(index, 1);
+    return [{ outfit, suggestionId: record.suggestionId, recordOutfitId: record.outfit.id }];
+  });
+}
+
+function SuggestionActions({
+  suggestion,
+  date,
+  onDismiss,
+  onWearPendingChange,
+  wearPending,
+  t,
+}: {
+  suggestion: SuggestedOutfit;
+  date: string;
+  onDismiss: (suggestion: SuggestedOutfit, action: DismissAction) => void;
+  onWearPendingChange: (pending: boolean) => void;
+  wearPending: boolean;
+  t: Translator;
+}) {
+  const dayMessages = useTranslations('outfits.day');
+  const save = useSaveOutfit();
+  return (
+    <div className="flex flex-wrap items-start justify-center gap-1">
+      <WearActions
+        outfit={{ ...suggestion.outfit, id: suggestion.recordOutfitId }}
+        suggestionId={suggestion.suggestionId}
+        date={date}
+        disabled={wearPending}
+        onPendingChange={onWearPendingChange}
+        dismissAction={(logging) => (
+          <>
+            <Button size="sm" className="px-2 text-xs" variant="ghost" disabled={logging || wearPending} onClick={() => onDismiss(suggestion, 'not-today')}>
+              {dayMessages('notToday')}
+            </Button>
+            <Button size="sm" className="px-2 text-xs" variant="ghost" disabled={logging || wearPending} onClick={() => onDismiss(suggestion, 'never')}>
+              {dayMessages('never')}
+            </Button>
+          </>
+        )}
+      />
+      <Button size="sm" className="px-2 text-xs" variant="outline" disabled={save.isPending || save.isSuccess} onClick={() => save.mutate(suggestion.outfit.id)}>
+        {save.isSuccess ? t('saved') : t('save')}
+      </Button>
+      {save.isError && <p role="alert" className="w-full text-center text-sm text-destructive">{t('saveFailed')}</p>}
+    </div>
+  );
+}
+
 function OutfitCard({
   outfit,
   baseItemId,
   temperatureUnit,
   t,
-  onReject,
-  showActions = true,
-  date,
-  onWearSuccess,
-  onWearPendingChange,
-  wearPending,
+  actions,
   badgeLabel,
 }: {
   outfit: Outfit;
   baseItemId?: string;
   temperatureUnit: TempUnit;
   t: Translator;
-  onReject?: () => void;
-  showActions?: boolean;
-  date: string;
-  onWearSuccess: () => void;
-  onWearPendingChange: (pending: boolean) => void;
-  wearPending: boolean;
+  actions?: React.ReactNode;
   badgeLabel?: string;
 }) {
   const typeLabel = useTypeLabel();
@@ -384,30 +442,14 @@ function OutfitCard({
           </div>
         )}
 
-        {showActions && (
-          <div className="pt-2 flex gap-2 justify-end border-t mt-auto">
-            {onReject && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={onReject}
-                disabled={wearPending}
-                className="h-8 px-2.5 text-muted-foreground hover:text-destructive"
-                aria-label={t('dismissOutfit')}
-              >
-                <ThumbsDown className="h-4 w-4" />
-              </Button>
-            )}
-            <WearActions outfit={outfit} date={date} disabled={wearPending} onSuccess={onWearSuccess} onPendingChange={onWearPendingChange} />
-          </div>
-        )}
+        {actions && <div className="pt-2 border-t mt-auto">{actions}</div>}
       </CardContent>
     </Card>
   );
 }
 
 function OutfitResultsView({
-  outfits,
+  suggestions,
   occasion,
   temperatureUnit,
   baseItemId,
@@ -415,16 +457,15 @@ function OutfitResultsView({
   onSelectOption,
   isCompareAll,
   onToggleCompareAll,
-  onReject,
+  onDismiss,
   onTryAnother,
   onNewRequest,
   date,
-  onWearSuccess,
   onWearPendingChange,
   wearPending,
   t,
 }: {
-  outfits: Outfit[];
+  suggestions: SuggestedOutfit[];
   occasion: string;
   temperatureUnit: TempUnit;
   baseItemId?: string;
@@ -432,11 +473,10 @@ function OutfitResultsView({
   onSelectOption: (index: number) => void;
   isCompareAll: boolean;
   onToggleCompareAll: () => void;
-  onReject: (outfit?: Outfit) => void;
+  onDismiss: (suggestion: SuggestedOutfit, action: DismissAction) => void;
   onTryAnother: () => void;
   onNewRequest: () => void;
   date: string;
-  onWearSuccess: () => void;
   onWearPendingChange: (pending: boolean) => void;
   wearPending: boolean;
   t: Translator;
@@ -444,7 +484,11 @@ function OutfitResultsView({
   const locale = useLocale();
   const conditionLabel = useWeatherConditionLabel();
   const occasionLabel = useOccasionLabel();
-  const currentOutfit = outfits[activeOptionIndex] || outfits[0];
+  const outfits = suggestions.map((suggestion) => suggestion.outfit);
+  const activeIndex = Math.min(activeOptionIndex, suggestions.length - 1);
+  const current = suggestions[activeIndex];
+  const currentOutfit = current.outfit;
+  const actionProps = { date, onDismiss, onWearPendingChange, wearPending, t };
 
   return (
     <div className="space-y-6">
@@ -495,12 +539,12 @@ function OutfitResultsView({
                 onClick={() => onSelectOption(idx)}
                 className={cn(
                   'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 flex-shrink-0',
-                  !isCompareAll && activeOptionIndex === idx
+                  !isCompareAll && activeIndex === idx
                     ? 'bg-background text-foreground shadow-sm'
                     : 'text-muted-foreground hover:text-foreground hover:bg-background/50'
                 )}
               >
-                <Sparkles className={cn("h-3.5 w-3.5", !isCompareAll && activeOptionIndex === idx ? "text-primary" : "opacity-40")} />
+                <Sparkles className={cn("h-3.5 w-3.5", !isCompareAll && activeIndex === idx ? "text-primary" : "opacity-40")} />
                 <span>{t('options.optionNumber', { number: idx + 1 })}</span>
               </button>
             ))}
@@ -532,12 +576,7 @@ function OutfitResultsView({
                 temperatureUnit={temperatureUnit}
                 t={t}
                 badgeLabel={t('options.optionNumber', { number: idx + 1 })}
-                onReject={() => onReject(opt)}
-                showActions={true}
-                date={date}
-                onWearSuccess={onWearSuccess}
-                onWearPendingChange={onWearPendingChange}
-                wearPending={wearPending}
+                actions={<SuggestionActions key={suggestions[idx].suggestionId} suggestion={suggestions[idx]} {...actionProps} />}
               />
             ))}
           </div>
@@ -556,24 +595,16 @@ function OutfitResultsView({
             baseItemId={baseItemId}
             temperatureUnit={temperatureUnit}
             t={t}
-            badgeLabel={outfits.length > 1 ? t('options.optionNumber', { number: activeOptionIndex + 1 }) : undefined}
-            onReject={() => onReject(currentOutfit)}
-            showActions={false}
-            date={date}
-            onWearSuccess={onWearSuccess}
-            onWearPendingChange={onWearPendingChange}
-            wearPending={wearPending}
+            badgeLabel={outfits.length > 1 ? t('options.optionNumber', { number: activeIndex + 1 }) : undefined}
           />
 
           {/* Action buttons */}
+          <SuggestionActions key={current.suggestionId} suggestion={current} {...actionProps} />
+
           <div className="flex gap-3 justify-center">
             <Button variant="outline" size="lg" disabled={wearPending} onClick={onTryAnother} className="gap-2">
               <RefreshCw className="h-4 w-4" />
               {outfits.length > 1 ? t('options.generateNew') : t('tryAnother')}
-            </Button>
-            <WearActions outfit={currentOutfit} date={date} disabled={wearPending} onSuccess={onWearSuccess} onPendingChange={onWearPendingChange} />
-            <Button variant="ghost" size="lg" disabled={wearPending} onClick={() => onReject(currentOutfit)} className="px-3" aria-label={t('dismissOutfit')}>
-              <ThumbsDown className="h-4 w-4" />
             </Button>
           </div>
         </div>
@@ -630,17 +661,20 @@ function SuggestContent() {
   const filterTypes = baseItemFilterTypes((ownedTypeCounts ?? []).map((entry) => entry.type));
   const { date, today, setDate, ready } = useDaySelection();
   const generation = useGenerateDayOptions();
-  const isGenerating = generation.isPending;
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const isGenerating = generation.isPending || isRefreshing;
   const currentDate = useRef(date);
   currentDate.current = date;
   const [wearPending, setWearPending] = useState(false);
   const [outfits, setOutfits] = useState<Outfit[]>([]);
   const [activeOptionIndex, setActiveOptionIndex] = useState<number>(0);
   const [isCompareAll, setIsCompareAll] = useState(false);
-  const [rejectTarget, setRejectTarget] = useState<Outfit | null>(null);
-  const [rejectError, setRejectError] = useState<string | null>(null);
-  const [isRejecting, setIsRejecting] = useState(false);
-  const rejectTargetId = useRef<string | null>(null);
+  const [dismissTarget, setDismissTarget] = useState<{ suggestionId: string; action: DismissAction } | null>(null);
+  const [dismissError, setDismissError] = useState<string | null>(null);
+  const dismissTargetId = useRef<string | null>(null);
+  const dismiss = useDismissDaySuggestion();
+  const daySuggestions = useDaySuggestions(date, ready && date >= today);
+  const shown = openSuggestionsFor(outfits, daySuggestions.data ?? []);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -662,6 +696,7 @@ function SuggestContent() {
     applySessionToken(session);
 
     setError(null);
+    setIsRefreshing(true);
 
     try {
       const request: SuggestRequest & { date: string } = {
@@ -681,13 +716,18 @@ function SuggestContent() {
       }
 
       const result = await generation.mutateAsync(request);
+      const refreshed = await daySuggestions.refetch();
       if (currentDate.current !== request.date) return;
+      if (refreshed.isError) throw refreshed.error;
+      if (!openSuggestionsFor(result, refreshed.data ?? []).length) setError(t('noOpenSuggestions'));
       setOutfits(result);
       setActiveOptionIndex(0);
     } catch (err) {
       if (currentDate.current !== date) return;
       setError(dayMessages('generateFailed'));
       console.error('Suggestion error:', err);
+    } finally {
+      setIsRefreshing(false);
     }
   };
 
@@ -700,60 +740,29 @@ function SuggestContent() {
     handleGenerate();
   };
 
-  const showRejectDialog = (target: Outfit | null) => {
-    rejectTargetId.current = target?.id ?? null;
-    setRejectTarget(target);
-    setRejectError(null);
+  const showDismissDialog = (target: { suggestionId: string; action: DismissAction } | null) => {
+    dismissTargetId.current = target?.suggestionId ?? null;
+    setDismissTarget(target);
+    setDismissError(null);
   };
 
-  const closeRejectDialog = () => showRejectDialog(null);
+  const closeDismissDialog = () => showDismissDialog(null);
 
-  const openRejectDialog = async (target: Outfit | null) => {
-    if (!target || wearPending || target.feedback?.worn_at) return;
-    applySessionToken(session);
+  const handleDismiss = async (note: string) => {
+    if (!dismissTarget || dismiss.isPending) return;
+    const { suggestionId, action } = dismissTarget;
+    setDismissError(null);
     try {
-      const current = await api.get<Outfit>(`/outfits/${target.id}`);
-      if (current.feedback?.worn_at) { setOutfits([]); return; }
+      await dismiss.mutateAsync({ suggestionId, action, comment: note || undefined });
     } catch (err) {
-      setError(dayMessages('failed'));
-      console.error('Reject error:', err);
-      return;
-    }
-    showRejectDialog(target);
-  };
-
-  const handleReject = async (outfitToReject: Outfit, note: string) => {
-    if (isRejecting) return;
-    setIsRejecting(true);
-    setRejectError(null);
-    applySessionToken(session);
-
-    try {
-      const current = await api.get<Outfit>(`/outfits/${outfitToReject.id}`);
-      if (current.feedback?.worn_at) {
-        if (rejectTargetId.current === outfitToReject.id) closeRejectDialog();
-        setOutfits([]);
-        return;
-      }
-      await api.post(`/outfits/${outfitToReject.id}/reject`, note ? { comment: note } : undefined);
-    } catch (err) {
-      console.error('Reject error:', err);
+      console.error('Dismiss error:', err);
       // A failure that lands after the dialog closes must not show up on the next one.
-      if (rejectTargetId.current === outfitToReject.id) {
-        setRejectError(t('feedback.submitError'));
-      }
+      if (dismissTargetId.current === suggestionId) setDismissError(dayMessages('failed'));
       return;
-    } finally {
-      setIsRejecting(false);
     }
-    // Cancel stays available while a reject is sending, so only close the dialog it came from.
-    if (rejectTargetId.current === outfitToReject.id) closeRejectDialog();
-
-    const remaining = outfits.filter((o) => o.id !== outfitToReject.id);
-    if (remaining.length > 0) {
-      setOutfits(remaining);
-      setActiveOptionIndex((prev) => Math.min(prev, remaining.length - 1));
-    } else {
+    // Cancel stays available while sending, so only close the dialog it came from.
+    if (dismissTargetId.current === suggestionId) closeDismissDialog();
+    if (shown.every((suggestion) => suggestion.suggestionId === suggestionId)) {
       setOutfits([]);
       handleGenerate();
     }
@@ -777,7 +786,7 @@ function SuggestContent() {
     <div
       className={cn(
         "mx-auto space-y-6 transition-all duration-300",
-        isCompareAll && outfits.length > 0 ? "max-w-5xl" : "max-w-2xl"
+        isCompareAll && shown.length > 0 ? "max-w-5xl" : "max-w-2xl"
       )}
     >
       {/* Page header with greeting */}
@@ -795,7 +804,7 @@ function SuggestContent() {
         </Alert>
       )}
 
-      {outfits.length === 0 ? (
+      {shown.length === 0 ? (
         <div className="space-y-6">
           {/* Weather context */}
           <WeatherCard weather={weather} isLoading={weatherLoading} temperatureUnit={temperatureUnit} t={t} />
@@ -940,7 +949,7 @@ function SuggestContent() {
         </div>
       ) : (
         <OutfitResultsView
-          outfits={outfits}
+          suggestions={shown}
           activeOptionIndex={activeOptionIndex}
           onSelectOption={setActiveOptionIndex}
           isCompareAll={isCompareAll}
@@ -948,11 +957,10 @@ function SuggestContent() {
           occasion={selectedOccasion || 'casual'}
           temperatureUnit={temperatureUnit}
           baseItemId={selectedItem?.id}
-          onReject={(outfit) => openRejectDialog(outfit || outfits[activeOptionIndex] || null)}
+          onDismiss={(suggestion, action) => showDismissDialog({ suggestionId: suggestion.suggestionId, action })}
           onTryAnother={handleTryAnother}
           onNewRequest={handleNewRequest}
           date={date}
-          onWearSuccess={() => { setOutfits([]); setSelectedOccasion(null); }}
           onWearPendingChange={setWearPending}
           wearPending={wearPending}
           t={t}
@@ -960,11 +968,12 @@ function SuggestContent() {
       )}
 
       <RejectNoteDialog
-        open={rejectTarget !== null}
-        pending={isRejecting}
-        error={rejectError}
-        onCancel={closeRejectDialog}
-        onConfirm={(note) => rejectTarget && handleReject(rejectTarget, note)}
+        open={dismissTarget !== null}
+        pending={dismiss.isPending}
+        error={dismissError}
+        confirmLabel={dayMessages(dismissTarget?.action === 'never' ? 'never' : 'notToday')}
+        onCancel={closeDismissDialog}
+        onConfirm={handleDismiss}
       />
 
       {/* Item Picker Dialog */}

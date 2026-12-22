@@ -13,7 +13,6 @@
     "subtitle": "코디에 반드시 포함되어야 하는 셔츠, 바지, 신발 등을 선택하세요",
     "title": "특정 아이템을 기준으로 코디 만들기 (선택)"
   },
-  "dismissOutfit": "코디 닫기",
   "error": "코디 추천 생성에 실패했어요. 다시 시도해 주세요.",
   "feedback": {
     "commentsOptional": "코멘트 (선택사항)",
@@ -54,6 +53,7 @@
     "setDescription": "설정에서 위치를 등록하면 날씨 기반 추천을 받을 수 있어요"
   },
   "loveIt": "마음에 들어요",
+  "noOpenSuggestions": "남은 추천이 없습니다",
   "occasionPrompt": "어떤 상황인가요?",
   "options": {
     "allOptions": "모두 비교",
@@ -79,6 +79,9 @@
     "title": "{occasion} 코디",
     "viewItemDetails": "아이템 상세보기"
   },
+  "save": "저장",
+  "saveFailed": "저장하지 못했습니다",
+  "saved": "저장됨",
   "startOver": "처음부터 다시",
   "subtitle": "오늘 하루에 딱 맞는 코디를 찾아볼까요",
   "tip": "팁:",

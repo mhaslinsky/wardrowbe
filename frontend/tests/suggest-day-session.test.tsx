@@ -5,7 +5,7 @@ import SuggestPage from '@/app/dashboard/suggest/page'
 import { api } from '@/lib/api'
 import type { Outfit } from '@/lib/types'
 
-const state = vi.hoisted(() => ({ profileReady: true, worn: false, pickerFilter: undefined as string | undefined }))
+const state = vi.hoisted(() => ({ profileReady: true, worn: false, openOn: '', open: [] as string[], pickerFilter: undefined as string | undefined }))
 vi.mock('@/lib/api', async (original) => ({
   ...await original<typeof import('@/lib/api')>(),
   api: { get: vi.fn(), post: vi.fn() },
@@ -26,11 +26,16 @@ const second = { ...outfit, id: 'second', name: 'Other look' }
 let queryClient: QueryClient
 const wrapper = ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
 
+// The day view above the form repeats the suggestion controls, so look only in the suggest column.
+function column() {
+  return screen.getByRole('heading', { level: 1 }).closest<HTMLElement>('.mx-auto')!
+}
+
 // Find one control before checking visibility instead of scanning every button's styles.
 function button(name: string) {
-  const control = ['next', 'previous', 'dismissOutfit'].includes(name)
+  const control = ['next', 'previous'].includes(name)
     ? screen.getByLabelText(name, { selector: 'button' })
-    : screen.getByText(name).closest('button')
+    : within(column()).getByText(name).closest('button')
   expect(control).toHaveRole('button')
   expect(control).toHaveAccessibleName(name)
   expect(control).toBeVisible()
@@ -40,16 +45,25 @@ function button(name: string) {
 
 beforeEach(() => {
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-  vi.clearAllMocks(); state.profileReady = true; state.worn = false
-  vi.mocked(api.get).mockImplementation(async (path) => {
-    if (path === '/suggestions') return []
+  vi.clearAllMocks(); state.profileReady = true; state.worn = false; state.open = []; state.openOn = ''
+  vi.mocked(api.get).mockImplementation(async (path, options) => {
+    if (path === '/suggestions') {
+      if ((options as { params?: { date?: string } } | undefined)?.params?.date !== state.openOn) return []
+      return state.open.map((id) => ({ id, outfit_id: 'record', status: 'suggested', occasion: 'casual', suggested_for: state.openOn, proposed_items: [{ item_id: 'shirt', layer_type: null, position: 0 }] }))
+    }
+    if (path === '/outfits/record') return { ...outfit, id: 'record' }
+    if (path.startsWith('/outfit-records/')) return { rating: null }
     if (path === '/items/types') return [{ type: 'flats', count: 1 }, { type: 'shirt', count: 2 }, { type: 'underwear', count: 3 }]
     if (path === '/outfits/suggestion') return { ...outfit, feedback: state.worn ? { worn_at: '2026-10-24' } : null }
     return { outfits: [], items: [], total: 0, has_more: false }
   })
-  vi.mocked(api.post).mockImplementation(async (path) => {
-    if (path === '/outfits/suggest-options') return [outfit, second]
-    if (path.endsWith('/wore')) { state.worn = true; return { ...outfit, feedback: { worn_at: '2026-10-24' } } }
+  vi.mocked(api.post).mockImplementation(async (path, body) => {
+    if (path === '/outfits/suggest-options') {
+      state.open = ['first', 'other']
+      state.openOn = (body as { date: string }).date
+      return [outfit, second]
+    }
+    if (path.endsWith('/wear')) { state.worn = true; state.open = []; return { outfit_id: 'record' } }
     return {}
   })
 })
@@ -64,7 +78,7 @@ async function click(name: string) {
 
 async function generate() {
   await click('getSuggestion')
-  button('dismissOutfit')
+  button('notToday')
 }
 
 it('uses the shared selected date for generation and logging and disables tomorrow', async () => {
@@ -75,12 +89,13 @@ it('uses the shared selected date for generation and logging and disables tomorr
   const wearButton = button('wore')
   expect(wearButton).toBeDisabled()
   fireEvent.click(wearButton)
-  expect(vi.mocked(api.post).mock.calls.some(([path]) => path.endsWith('/wore'))).toBe(false)
+  expect(vi.mocked(api.post).mock.calls.some(([path]) => path.endsWith('/wear'))).toBe(false)
   fireEvent.click(button('previous'))
-  fireEvent.click(button('previous'))
+  await generate()
+  expect(api.post).toHaveBeenLastCalledWith('/outfits/suggest-options', expect.objectContaining({ date: '2026-10-24' }))
   await click('wore')
   button('getSuggestion')
-  expect(api.post).toHaveBeenCalledWith('/outfits/suggestion/wore', { date: '2026-10-23' })
+  expect(api.post).toHaveBeenCalledWith('/suggestions/first/wear', undefined)
 })
 
 it('closes successful results before they can be dismissed, skipped or restarted', async () => {
@@ -88,13 +103,13 @@ it('closes successful results before they can be dismissed, skipped or restarted
   await generate()
   await click('wore')
   button('getSuggestion')
-  expect(screen.queryByRole('button', { hidden: true, name: 'dismissOutfit' })).not.toBeInTheDocument()
-  expect(screen.queryByRole('button', { hidden: true, name: 'startOver' })).not.toBeInTheDocument()
-  expect(screen.queryByRole('button', { hidden: true, name: 'options.generateNew' })).not.toBeInTheDocument()
-  expect(vi.mocked(api.post).mock.calls.filter(([path]) => /\/(reject|skip)$/.test(path))).toEqual([])
+  for (const name of ['notToday', 'never', 'save', 'startOver', 'options.generateNew']) {
+    expect(within(column()).queryByRole('button', { hidden: true, name })).not.toBeInTheDocument()
+  }
+  expect(vi.mocked(api.post).mock.calls.filter(([path]) => /\/(accept|reject|skip)$/.test(path))).toEqual([])
 })
 
-it.each(['startOver', 'options.generateNew', 'dismissOutfit'])('never changes a wear already logged on the server via %s', async (action) => {
+it.each(['startOver', 'options.generateNew'])('never changes a wear already logged on the server via %s', async (action) => {
   render(<SuggestPage />, { wrapper })
   await generate()
   state.worn = true
@@ -102,13 +117,22 @@ it.each(['startOver', 'options.generateNew', 'dismissOutfit'])('never changes a 
   expect(api.get).toHaveBeenCalledWith('/outfits/suggestion')
   if (action === 'options.generateNew') {
     expect(vi.mocked(api.post).mock.calls.filter(([path]) => path === '/outfits/suggest-options')).toHaveLength(2)
-    button('dismissOutfit')
+    button('notToday')
   } else {
     button('getSuggestion')
-    expect(screen.queryByRole('button', { hidden: true, name: 'dismissOutfit' })).not.toBeInTheDocument()
+    expect(within(column()).queryByRole('button', { hidden: true, name: 'notToday' })).not.toBeInTheDocument()
   }
-  expect(api.post).not.toHaveBeenCalledWith('/outfits/suggestion/reject')
   expect(api.post).not.toHaveBeenCalledWith('/outfits/suggestion/skip')
+})
+
+it('keeps the note dialog open with an error when the dismissal is refused', async () => {
+  render(<SuggestPage />, { wrapper })
+  await generate()
+  vi.mocked(api.post).mockRejectedValueOnce(new Error('Suggestion is already answered'))
+  await click('notToday')
+  const dialog = screen.getByRole('dialog')
+  await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'notToday' })) })
+  expect(within(dialog).getByRole('alert')).toHaveTextContent('failed')
 })
 
 it('resets notices and the swap dialog when switching options', async () => {
@@ -116,7 +140,7 @@ it('resets notices and the swap dialog when switching options', async () => {
   await generate()
   vi.mocked(api.post).mockRejectedValueOnce(new Error('Wear request failed'))
   await click('wore')
-  expect(screen.getByRole('status')).toHaveTextContent('failed')
+  expect(within(column()).getByRole('status')).toHaveTextContent('failed')
   const options = screen.getAllByText('options.optionNumber', { selector: 'button span' }).map((label) => {
     const control = label.closest('button')!
     expect(control).toHaveAccessibleName('options.optionNumber')
@@ -130,7 +154,7 @@ it('resets notices and the swap dialog when switching options', async () => {
   // Select the saved control while the dialog is open to exercise the option remount.
   fireEvent.click(options[1])
   expect.soft(screen.queryByRole('dialog')).not.toBeInTheDocument()
-  expect(screen.queryByText('failed')).not.toBeInTheDocument()
+  expect(within(column()).queryByText('failed')).not.toBeInTheDocument()
 })
 
 it('does not enable generation or result wear before profile loading completes', async () => {
@@ -142,13 +166,14 @@ it('does not enable generation or result wear before profile loading completes',
   expect(wearButton).toBeDisabled()
   expect(button('next')).toBeDisabled()
   fireEvent.click(wearButton)
-  expect(vi.mocked(api.post).mock.calls.some(([path]) => path.endsWith('/wore'))).toBe(false)
+  expect(vi.mocked(api.post).mock.calls.some(([path]) => path.endsWith('/wear'))).toBe(false)
 })
 
-it('Suggest results have Dismiss and no Accept', async () => {
+it('Suggest results have Not today, Never and Save and no Accept', async () => {
   render(<SuggestPage />, { wrapper })
   await generate()
-  button('dismissOutfit')
+  button('never')
+  button('save')
   expect(screen.queryByRole('button', { hidden: true, name: /accept|loveIt|chooseThis/i })).not.toBeInTheDocument()
 })
 

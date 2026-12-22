@@ -13,7 +13,6 @@
     "subtitle": "Wähle ein Hemd, eine Hose, Schuhe oder ein Teil, das im Outfit vorkommen muss",
     "title": "Um ein bestimmtes Teil aufbauen (optional)"
   },
-  "dismissOutfit": "Outfit verwerfen",
   "error": "Outfit-Vorschlag konnte nicht generiert werden. Bitte versuche es erneut.",
   "feedback": {
     "commentsOptional": "Kommentare (optional)",
@@ -54,6 +53,7 @@
     "setDescription": "Lege deinen Standort in den Einstellungen fest, um wetterbasierte Vorschläge zu erhalten"
   },
   "loveIt": "Gefällt mir",
+  "noOpenSuggestions": "Keine offenen Vorschläge",
   "occasionPrompt": "Was ist der Anlass?",
   "options": {
     "allOptions": "Alle vergleichen",
@@ -79,6 +79,9 @@
     "title": "{occasion}-Outfit",
     "viewItemDetails": "Stückdetails ansehen"
   },
+  "save": "Speichern",
+  "saveFailed": "Speichern fehlgeschlagen",
+  "saved": "Gespeichert",
   "startOver": "Neu beginnen",
   "subtitle": "Finden wir das perfekte Outfit für deinen Tag",
   "tip": "Tipp:",

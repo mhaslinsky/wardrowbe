@@ -1,0 +1,136 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import SuggestPage from '@/app/dashboard/suggest/page'
+import { api } from '@/lib/api'
+import type { Outfit } from '@/lib/types'
+
+vi.mock('@/lib/api', async (original) => ({
+  ...await original<typeof import('@/lib/api')>(),
+  api: { get: vi.fn(), post: vi.fn() },
+}))
+vi.mock('@/lib/hooks/use-user', () => ({
+  useUserToday: () => () => '2026-10-24',
+  useUserProfile: () => ({ data: { timezone: 'America/New_York' } }),
+}))
+vi.mock('@/lib/hooks/use-weather', () => ({ useWeather: () => ({ data: undefined }) }))
+vi.mock('@/lib/hooks/use-preferences', () => ({ usePreferences: () => ({ data: { default_occasion: 'casual' } }) }))
+// The day view shows the same suggestions; leaving it out keeps every control here unambiguous.
+vi.mock('@/components/day-outfits', async (original) => ({
+  ...await original<typeof import('@/components/day-outfits')>(),
+  DayOutfits: () => null,
+}))
+vi.mock('@/components/shared/item-picker', () => ({ ItemPicker: () => null }))
+vi.mock('@/components/shared/occasion-chips', () => ({ OccasionChips: () => null }))
+vi.mock('next/image', () => ({ default: () => null }))
+
+const piece = (id: string) => ({ id, type: 'shirt', name: id })
+const look = (id: string, pieceId: string) => ({
+  id, occasion: 'casual', status: 'pending', source: 'on_demand', scheduled_for: '2026-10-24',
+  items: [piece(pieceId)], feedback: null,
+}) as unknown as Outfit
+// Generated rows and suggestion records carry different outfit ids; only the pieces match.
+const generated = [look('row-1', 'blue'), look('row-2', 'red')]
+let open: string[]
+let queryClient: QueryClient
+const wrapper = ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+
+const record = (suggestionId: string, pieceId: string) => ({
+  id: suggestionId, outfit_id: `record-${pieceId}`, status: 'suggested', occasion: 'casual',
+  suggested_for: '2026-10-24', proposed_items: [{ item_id: pieceId, layer_type: null, position: 0 }],
+})
+
+beforeEach(() => {
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  vi.clearAllMocks()
+  open = []
+  vi.mocked(api.get).mockImplementation(async (path) => {
+    if (path === '/suggestions') return open.map((pieceId) => record(pieceId === 'blue' ? 'first' : 'second', pieceId))
+    if (path === '/items/types') return []
+    if (path.startsWith('/outfits/record-')) return look(path.slice('/outfits/'.length), path.slice('/outfits/record-'.length))
+    if (path.startsWith('/outfit-records/')) return { rating: null }
+    return { outfits: [], items: [], total: 0, has_more: false }
+  })
+  vi.mocked(api.post).mockImplementation(async (path) => {
+    if (path === '/outfits/suggest-options') { open = ['blue', 'red']; return generated }
+    if (path === '/suggestions/first/wear') { open = []; return { outfit_id: 'record-blue' } }
+    if (path.startsWith('/suggestions/first/')) { open = ['red']; return {} }
+    return {}
+  })
+})
+afterEach(() => {
+  cleanup()
+  queryClient.clear()
+})
+
+async function click(name: string) {
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name })) })
+}
+
+async function generate() {
+  render(<SuggestPage />, { wrapper })
+  await click('getSuggestion')
+  await screen.findByRole('button', { name: 'wore' })
+}
+
+const posted = () => vi.mocked(api.post).mock.calls.filter(([path]) => path !== '/outfits/suggest-options')
+
+async function dismiss(action: 'notToday' | 'never', note?: string) {
+  await click(action)
+  if (note) fireEvent.change(screen.getByRole('textbox'), { target: { value: note } })
+  await act(async () => {
+    const confirm = screen.getAllByRole('button', { name: action }).at(-1)!
+    fireEvent.click(confirm)
+  })
+}
+
+it('Not today answers only that suggestion record', async () => {
+  await generate()
+  await dismiss('notToday')
+  expect(posted()).toEqual([['/suggestions/first/not-today', undefined]])
+})
+
+it('Never posts to the suggestion with the typed note', async () => {
+  await generate()
+  await dismiss('never', 'too warm')
+  expect(posted()).toEqual([['/suggestions/first/never', { comment: 'too warm' }]])
+})
+
+it('Save saves the generated outfit', async () => {
+  await generate()
+  await click('save')
+  expect(posted()).toEqual([['/outfits/row-1/save']])
+  expect(await screen.findByRole('button', { name: 'saved' })).toBeDisabled()
+})
+
+it('I wore this logs a wear on the suggestion and closes the results the day no longer has open', async () => {
+  await generate()
+  await click('wore')
+  expect(posted()).toEqual([['/suggestions/first/wear', undefined]])
+  await waitFor(() => expect(screen.getByRole('button', { name: 'getSuggestion' })).toBeVisible())
+  expect(screen.queryByRole('button', { name: 'wore' })).toBeNull()
+})
+
+it('reads the day suggestions for the shown results, which marks them viewed', async () => {
+  await generate()
+  expect(api.get).toHaveBeenCalledWith('/suggestions', expect.objectContaining({ params: { date: '2026-10-24' } }))
+})
+
+it('hides a generated outfit that has no open suggestion', async () => {
+  vi.mocked(api.post).mockImplementation(async () => { open = ['red']; return generated })
+  await generate()
+  expect(screen.queryByText('blue')).toBeNull()
+  expect(screen.getByText('red')).toBeVisible()
+})
+
+it('says so when no generated outfit is still open', async () => {
+  vi.mocked(api.post).mockImplementation(async () => generated)
+  render(<SuggestPage />, { wrapper })
+  await click('getSuggestion')
+  expect(await screen.findByText('noOpenSuggestions')).toBeVisible()
+})
+
+it.each(['de', 'en', 'fr', 'it', 'ja', 'ko', 'zh-CN', 'zh-TW'])('%s carries the new strings', async (locale) => {
+  const messages = (await import(`../messages/${locale}/suggest.json`)).default
+  for (const key of ['save', 'saved', 'saveFailed', 'noOpenSuggestions']) expect(messages[key]).toBeTruthy()
+})

@@ -13,7 +13,6 @@
     "subtitle": "コーデに必ず含めたいシャツ、パンツ、靴などを選んでください",
     "title": "特定のアイテムをベースに作成（任意）"
   },
-  "dismissOutfit": "このコーデを見送る",
   "error": "コーデ提案の生成に失敗しました。もう一度お試しください。",
   "feedback": {
     "commentsOptional": "コメント（任意）",
@@ -54,6 +53,7 @@
     "setDescription": "設定で位置情報を設定すると、天気に合った提案が届きます"
   },
   "loveIt": "最高",
+  "noOpenSuggestions": "未回答の提案はありません",
   "occasionPrompt": "どんなシーンですか？",
   "options": {
     "allOptions": "すべて比較",
@@ -79,6 +79,9 @@
     "title": "{occasion}コーデ",
     "viewItemDetails": "アイテム詳細を見る"
   },
+  "save": "保存",
+  "saveFailed": "保存できませんでした",
+  "saved": "保存しました",
   "startOver": "最初から",
   "subtitle": "今日にぴったりのコーデを見つけましょう",
   "tip": "ヒント：",

@@ -13,7 +13,6 @@
     "subtitle": "Choisissez une chemise, un pantalon, des chaussures ou un article qui doit figurer dans la tenue",
     "title": "Composer autour d'une pièce spécifique (optionnel)"
   },
-  "dismissOutfit": "Ignorer la tenue",
   "error": "Échec de la génération de la suggestion de tenue. Veuillez réessayer.",
   "feedback": {
     "commentsOptional": "Commentaires (optionnel)",
@@ -54,6 +53,7 @@
     "setDescription": "Définissez votre localisation dans les paramètres pour des suggestions adaptées à la météo"
   },
   "loveIt": "J'adore",
+  "noOpenSuggestions": "Aucune suggestion en attente",
   "occasionPrompt": "Quelle est l'occasion ?",
   "options": {
     "allOptions": "Tout comparer",
@@ -79,6 +79,9 @@
     "title": "Tenue {occasion}",
     "viewItemDetails": "Voir les détails de l'article"
   },
+  "save": "Enregistrer",
+  "saveFailed": "Échec de l’enregistrement",
+  "saved": "Enregistré",
   "startOver": "Recommencer",
   "subtitle": "Trouvons la tenue parfaite pour votre journée",
   "tip": "Conseil :",
