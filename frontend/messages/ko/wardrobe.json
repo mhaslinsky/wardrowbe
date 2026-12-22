@@ -1,6 +1,7 @@
 {
   "filtersButton": "필터",
   "archive": {
+    "skipped": "{count, plural, one {#개는 이 보기에 더 이상 없어요} other {#개는 이 보기에 더 이상 없어요}}",
     "restoreNamed": "{name} 복원",
     "stays": "{count, plural, one {#개는 보관 상태 유지} other {#개는 보관 상태 유지}}",
     "refusedTitle": "이 아이템은 삭제할 수 없어요",

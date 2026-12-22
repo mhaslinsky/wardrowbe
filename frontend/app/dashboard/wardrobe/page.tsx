@@ -604,18 +604,20 @@ export default function WardrobePage() {
   };
 
   // Build bulk operation params from selection state
+  const viewFilters = () => ({
+    type: typeFilter !== 'all' ? typeFilter : undefined,
+    search: search || undefined,
+    needs_wash: needsWash,
+    favorite: favoriteFilter,
+    is_archived: archived,
+  });
+
   const getBulkParams = (): BulkOperationParams => {
     if (selection.mode === 'all') {
       return {
         select_all: true,
         excluded_ids: Array.from(selection.excludedIds),
-        filters: {
-          type: typeFilter !== 'all' ? typeFilter : undefined,
-          search: search || undefined,
-          needs_wash: needsWash,
-          favorite: favoriteFilter,
-          is_archived: archived,
-        },
+        filters: viewFilters(),
       };
     } else {
       return {
@@ -637,9 +639,12 @@ export default function WardrobePage() {
   };
 
   const handleBulkDelete = async () => {
-    const params = getBulkParams();
+    // The server leaves alone whatever has left this view since it was picked.
+    const params = { ...getBulkParams(), filters: viewFilters() };
+    const startedIn = shownView.current;
     try {
       const result = await bulkDelete.mutateAsync(params);
+      const skipped = result.skipped_ids?.length ?? 0;
       const archiveOnly = result.archive_only ?? [];
       const failed = result.failed_ids?.length ?? 0;
       if (archiveOnly.length > 0) {
@@ -648,21 +653,26 @@ export default function WardrobePage() {
           failed,
           archiveIds: archiveOnly.map((entry) => entry.id),
           alreadyArchived: archived,
+          skipped,
+          view: startedIn,
         });
       } else {
-        toast.success(t('bulkActions.deleteSuccess', { count: result.deleted }));
+        if (skipped > 0) toast.info(t('archive.skipped', { count: skipped }));
+        if (result.deleted > 0 || skipped === 0) {
+          toast.success(t('bulkActions.deleteSuccess', { count: result.deleted }));
+        }
         if (failed > 0) {
           toast.error(t('bulkActions.deletePartialFailed', { count: failed }));
         }
       }
-      handleClearSelection();
+      // A selection made in another view since is not this delete's to clear.
+      if (shownView.current === startedIn) handleClearSelection();
     } catch {
       toast.error(t('bulkActions.deleteError'));
     }
   };
 
-  const handleArchiveAll = async (ids: string[]) => {
-    const startedIn = shownView.current;
+  const handleArchiveAll = async (ids: string[], startedIn: string) => {
     const { archivedIds, failedIds } = await archiveItems.mutateAsync(ids);
     dropFromSelection(archivedIds);
     if (archivedIds.length > 0) toast.success(t('archive.doneMany', { count: archivedIds.length }));

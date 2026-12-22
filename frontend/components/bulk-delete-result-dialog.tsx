@@ -17,6 +17,9 @@ export interface BulkDeleteResult {
   failed: number;
   archiveIds: string[];
   alreadyArchived: boolean;
+  skipped: number;
+  /** The list view the delete was started from. */
+  view: string;
 }
 
 export function BulkDeleteResultDialog({
@@ -27,7 +30,7 @@ export function BulkDeleteResultDialog({
 }: {
   result: BulkDeleteResult | null;
   onClose: () => void;
-  onArchiveAll: (ids: string[]) => void;
+  onArchiveAll: (ids: string[], view: string) => void;
   isArchiving: boolean;
 }) {
   const t = useTranslations('wardrobe');
@@ -47,6 +50,7 @@ export function BulkDeleteResultDialog({
                   })}
                 </p>
                 {result.failed > 0 && <p>{t('archive.failed', { count: result.failed })}</p>}
+                {result.skipped > 0 && <p>{t('archive.skipped', { count: result.skipped })}</p>}
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -55,7 +59,7 @@ export function BulkDeleteResultDialog({
             {!result.alreadyArchived && (
               <AlertDialogAction
                 disabled={isArchiving}
-                onClick={() => onArchiveAll(result.archiveIds)}
+                onClick={() => onArchiveAll(result.archiveIds, result.view)}
               >
                 {t('archive.all')}
               </AlertDialogAction>

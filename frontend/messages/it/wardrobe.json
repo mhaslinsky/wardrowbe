@@ -1,6 +1,7 @@
 {
   "filtersButton": "Filtri",
   "archive": {
+    "skipped": "{count, plural, one {# capo non è più in questa vista} other {# capi non sono più in questa vista}}",
     "restoreNamed": "Ripristina {name}",
     "stays": "{count, plural, one {# capo resta archiviato} other {# capi restano archiviati}}",
     "refusedTitle": "Impossibile eliminare il capo",

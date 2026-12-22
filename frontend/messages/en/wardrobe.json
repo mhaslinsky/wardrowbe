@@ -1,6 +1,7 @@
 {
   "filtersButton": "Filters",
   "archive": {
+    "skipped": "{count, plural, one {# item is no longer in this view} other {# items are no longer in this view}}",
     "restoreNamed": "Restore {name}",
     "stays": "{count, plural, one {# item stays archived} other {# items stay archived}}",
     "refusedTitle": "Can't delete this item",

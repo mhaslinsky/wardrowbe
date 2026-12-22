@@ -1,6 +1,7 @@
 {
   "filtersButton": "Filter",
   "archive": {
+    "skipped": "{count, plural, one {# Teil ist nicht mehr in dieser Ansicht} other {# Teile sind nicht mehr in dieser Ansicht}}",
     "restoreNamed": "{name} wiederherstellen",
     "stays": "{count, plural, one {# Teil bleibt archiviert} other {# Teile bleiben archiviert}}",
     "refusedTitle": "Teil kann nicht gelöscht werden",

@@ -98,6 +98,7 @@ beforeEach(() => {
   address.query = ''
   vi.mocked(toast.success).mockClear()
   vi.mocked(toast.error).mockClear()
+  vi.mocked(toast.info).mockClear()
   stored = [item('i1'), item('i2'), item('i3'), item('i4', { is_archived: true })]
   vi.mocked(api.get).mockReset()
   vi.mocked(api.get).mockImplementation(((path: string, options?: { params?: Record<string, string> }) => {
@@ -587,4 +588,113 @@ describe('what the archive screens say and offer', () => {
     expect(await screen.findByText('1 item stays archived')).toBeInTheDocument()
     expect(screen.queryByText(/can only be archived/)).not.toBeInTheDocument()
   })
+})
+
+describe('a delete leaves alone what has left the view', () => {
+  const none = { deleted: 0, failed: 0, errors: [], deleted_ids: [], failed_ids: [],
+    archive_only: [] as { id: string; reasons: string[] }[], skipped_ids: [] as string[] }
+
+  async function confirmDelete() {
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    const confirm = await screen.findByRole('alertdialog')
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Delete' }))
+  }
+
+  const sent = () =>
+    vi.mocked(api.post).mock.calls.find(([path]) => path === '/items/bulk/delete')?.[1]
+
+  it.each([false, true])(
+    'sends the filters of the view with a hand selection (archived %s)',
+    async (archived) => {
+      address.query = archived ? 'archived=true' : ''
+      vi.mocked(api.post).mockResolvedValue(none)
+      render(wrap(<WardrobePage />))
+      fireEvent.click((await screen.findAllByRole('checkbox'))[0])
+
+      await confirmDelete()
+
+      await waitFor(() => expect(sent()).toBeDefined())
+      expect(sent()).toEqual({
+        item_ids: [archived ? 'i4' : 'i1'],
+        filters: { is_archived: archived },
+      })
+    }
+  )
+
+  it('still asks for archived items only when a restored card is picked before the reload', async () => {
+    address.query = 'archived=true'
+    vi.mocked(api.post).mockResolvedValue(none)
+    render(wrap(<WardrobePage />))
+    const restore = await screen.findByRole('button', { name: 'Restore Shirt i4' })
+    vi.mocked(api.get).mockImplementation((() => new Promise(() => {})) as typeof api.get)
+    fireEvent.click(restore)
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Item restored'))
+
+    fireEvent.click(screen.getByRole('checkbox'))
+    await confirmDelete()
+
+    await waitFor(() => expect(sent()).toBeDefined())
+    expect(sent()).toMatchObject({ item_ids: ['i4'], filters: { is_archived: true } })
+  })
+
+  it('says how many were left alone', async () => {
+    vi.mocked(api.post).mockResolvedValue({ ...none, skipped_ids: ['i1', 'i2'] })
+    render(wrap(<WardrobePage />))
+    fireEvent.click((await screen.findAllByRole('checkbox'))[0])
+
+    await confirmDelete()
+
+    await waitFor(() =>
+      expect(toast.info).toHaveBeenCalledWith('2 items are no longer in this view')
+    )
+    expect(toast.success).not.toHaveBeenCalled()
+  })
+
+  it('says it in the summary too', async () => {
+    vi.mocked(api.post).mockResolvedValue({
+      ...none,
+      failed: 1,
+      archive_only: [{ id: 'i2', reasons: ['worn'] }],
+      skipped_ids: ['i1'],
+    })
+    render(wrap(<WardrobePage />))
+    fireEvent.click((await screen.findAllByRole('checkbox'))[0])
+
+    await confirmDelete()
+
+    const result = await screen.findByRole('alertdialog', { name: "Some items weren't deleted" })
+    expect(within(result).getByText('1 item is no longer in this view')).toBeInTheDocument()
+  })
+
+  it('keeps a new selection when a summary arrives after the view changed', async () => {
+    let answer: (body: unknown) => void = () => {}
+    vi.mocked(api.post).mockImplementation(((path: string) => {
+      if (path === '/items/bulk/delete') return new Promise<unknown>((resolve) => (answer = resolve))
+      return Promise.reject(new ApiError('boom', 500, {}))
+    }) as typeof api.post)
+    const { container } = render(wrap(<WardrobePage />))
+    fireEvent.click((await screen.findAllByRole('checkbox'))[0])
+    await confirmDelete()
+    await waitFor(() => expect(sent()).toBeDefined())
+
+    await openFilters(container)
+    fireEvent.click(screen.getByRole('button', { name: 'Archived' }))
+    await screen.findByText('Shirt i4')
+    fireEvent.click(screen.getByRole('checkbox'))
+    answer({ ...none, failed: 1, archive_only: [{ id: 'i1', reasons: ['worn'] }] })
+
+    const result = await screen.findByRole('alertdialog', { name: "Some items weren't deleted" })
+    fireEvent.click(within(result).getByRole('button', { name: 'Archive all' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't archive 1 item"))
+
+    vi.mocked(api.post).mockClear()
+    vi.mocked(api.post).mockResolvedValue(none)
+    await confirmDelete()
+    await waitFor(() => expect(sent()).toBeDefined())
+    expect(sent()).toMatchObject({ item_ids: ['i4'] })
+  })
+
+  async function openFilters(container: HTMLElement) {
+    fireEvent.click(within(container).getByRole('button', { name: 'Filters' }))
+  }
 })

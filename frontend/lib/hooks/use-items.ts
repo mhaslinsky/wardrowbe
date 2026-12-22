@@ -770,6 +770,8 @@ export interface BulkDeleteResponse extends BulkBatchResponse {
   archive_only: { id: string; reasons: string[] }[];
   // `failed` also counts the archive-only items; these are the real failures.
   failed_ids: string[];
+  // Picked by hand but no longer in the view they were picked from, so left alone.
+  skipped_ids: string[];
 }
 
 export interface BulkOperationParams {

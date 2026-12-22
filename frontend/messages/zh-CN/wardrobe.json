@@ -1,6 +1,7 @@
 {
   "filtersButton": "筛选",
   "archive": {
+    "skipped": "{count, plural, one {# 件已不在此视图中} other {# 件已不在此视图中}}",
     "restoreNamed": "恢复{name}",
     "stays": "{count, plural, one {# 件保持归档} other {# 件保持归档}}",
     "refusedTitle": "无法删除此单品",

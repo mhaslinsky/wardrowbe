@@ -1,6 +1,7 @@
 {
   "filtersButton": "Filtres",
   "archive": {
+    "skipped": "{count, plural, one {# article n'est plus dans cette vue} other {# articles ne sont plus dans cette vue}}",
     "restoreNamed": "Restaurer {name}",
     "stays": "{count, plural, one {# article reste archivé} other {# articles restent archivés}}",
     "refusedTitle": "Impossible de supprimer cet article",

@@ -1,6 +1,7 @@
 {
   "filtersButton": "フィルター",
   "archive": {
+    "skipped": "{count, plural, one {#件はこの表示にありません} other {#件はこの表示にありません}}",
     "restoreNamed": "{name}を復元",
     "stays": "{count, plural, one {#件はアーカイブのままです} other {#件はアーカイブのままです}}",
     "refusedTitle": "このアイテムは削除できません",
