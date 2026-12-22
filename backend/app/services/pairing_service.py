@@ -4,7 +4,7 @@ import re
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import and_, select
+from sqlalchemy import and_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -18,11 +18,22 @@ from app.models.outfit import (
     OutfitItem,
     OutfitSource,
     OutfitStatus,
+    UserFeedback,
 )
+from app.models.outfit_record import OutfitSuggestion
+from app.models.trip import Trip
 from app.models.user import User
 from app.services.ai_service import AIResponseTruncatedError, AIService, require_internal_ai
 from app.services.ai_telemetry_service import CallContext
+from app.services.outfit_references import (
+    OUTFIT_REFERENCES,
+    SUGGESTION_REFERENCES,
+    is_referenced,
+    trip_day_ids,
+)
 from app.services.outfit_service import outfits_using_item
+from app.services.suggestion_service import SuggestionService, proposed_ids
+from app.services.wear_service import WearService
 from app.utils.clothing import covered_body_slots, deduplicate_by_body_slot, repair_top_layers
 from app.utils.garment_vocabulary import (
     is_outfit_type,
@@ -62,6 +73,139 @@ class PairingService:
         if not is_suggestion_type(item.type):
             raise HTTPException(422, suggestion_rejection_message([item.type]))
         return item
+
+    async def record_suggestion(
+        self,
+        user: User,
+        outfit: Outfit,
+        links: list[OutfitItem],
+        ai_raw_response: dict | None,
+    ) -> None:
+        """Link the pairing to the outfit with these pieces; the caller commits."""
+        suggestions = SuggestionService(self.db)
+        key = await suggestions.identity_key_for_items(
+            user.id, [link.item_id for link in links], outfit.id
+        )
+        match = await suggestions.find_keyed_outfit(user.id, key)
+        # A Never outfit must not come back as an open suggestion.
+        if match is not None and match.never_at is not None:
+            return
+        suggestion = await suggestions.record(
+            user,
+            [
+                {"item_id": str(link.item_id), "layer_type": None, "position": link.position}
+                for link in links
+            ],
+            origin="pairing",
+            suggested_for=outfit.scheduled_for,
+            weather=None,
+            occasion=outfit.occasion,
+            reasoning=outfit.reasoning,
+            ai_raw_response=ai_raw_response,
+            adopt_outfit=outfit,
+            identity_key=key,
+            # Deletion finds the suggestion by the pairing row's own id.
+            suggestion_id=outfit.id,
+        )
+        suggestion.source_item_id = outfit.source_item_id
+        # On a match the pairing's own row stays unkeyed; the pairings pages still read it.
+        await self.db.flush()
+
+    async def delete_pairing(self, pairing: Outfit) -> None:
+        """Remove the pairing and its suggestion, losing nothing the person did.
+
+        The caller holds the wear-entry lock and commits.
+        """
+        suggestion = await self.db.scalar(
+            select(OutfitSuggestion)
+            .where(OutfitSuggestion.id == pairing.id, OutfitSuggestion.user_id == pairing.user_id)
+            .with_for_update()
+        )
+        trip_days = [
+            day
+            for days in await self.db.scalars(
+                select(Trip.days).where(Trip.user_id == pairing.user_id)
+            )
+            if isinstance(days, list)
+            for day in days
+        ]
+        pieces = set(
+            await self.db.scalars(
+                select(OutfitItem.item_id).where(OutfitItem.outfit_id == pairing.id)
+            )
+        )
+        edited = False
+        if suggestion is not None:
+            # A proposed piece that was hard-deleted since is not an edit.
+            proposed = await self.db.scalars(
+                select(ClothingItem.id).where(
+                    ClothingItem.id.in_([UUID(item_id) for item_id in proposed_ids(suggestion)])
+                )
+            )
+            edited = pieces != set(proposed)
+        if suggestion is not None:
+            await self._remove_suggestion(suggestion, trip_days)
+        await self.db.flush()
+
+        if edited or await self._is_used(pairing, trip_days):
+            # Keep the outfit, and drop what PAIRING_SOURCE_CLAUSE matches.
+            pairing.source = OutfitSource.manual
+            pairing.source_item_id = None
+            await self.db.execute(
+                update(Outfit)
+                .where(
+                    Outfit.user_id == pairing.user_id,
+                    or_(
+                        Outfit.replaces_outfit_id == pairing.id,
+                        Outfit.cloned_from_outfit_id == pairing.id,
+                    ),
+                )
+                .values(source_item_id=None)
+            )
+        else:
+            await SuggestionService(self.db).delete_outfit(pairing)
+
+    async def _remove_suggestion(self, suggestion: OutfitSuggestion, trip_days: list) -> None:
+        """Delete an unanswered suggestion; one the person acted on stays as a manual one."""
+        if (
+            suggestion.status in ("suggested", "viewed", "expired", "skipped")
+            and not suggestion.dismiss_comment
+            and suggestion.id not in trip_day_ids(trip_days, "suggestion_id")
+            and not await is_referenced(self.db, SUGGESTION_REFERENCES, suggestion.id)
+        ):
+            await self.db.delete(suggestion)
+        else:
+            suggestion.origin = "manual"
+            suggestion.source_item_id = None
+
+    async def _is_used(self, outfit: Outfit, trip_days: list) -> bool:
+        if (
+            outfit.status in (OutfitStatus.accepted, OutfitStatus.rejected)
+            or outfit.card_image_choice != "automatic"
+            or any(
+                value is not None
+                for value in (
+                    outfit.never_at,
+                    outfit.saved_at,
+                    outfit.rating,
+                    outfit.rated_at,
+                    outfit.responded_at,
+                )
+            )
+            or outfit.name
+            or outfit.notes
+            or outfit.image_path
+            or outfit.selfie_paths
+            or outfit.id in trip_day_ids(trip_days, "outfit_id", "legacy_outfit_id")
+        ):
+            return True
+        return await is_referenced(
+            self.db,
+            OUTFIT_REFERENCES,
+            outfit.id,
+            select(OutfitSuggestion.id).where(OutfitSuggestion.outfit_id == outfit.id),
+            select(UserFeedback.id).where(UserFeedback.outfit_id == outfit.id),
+        )
 
     async def get_available_items(self, user: User, exclude_item_id: UUID) -> list[ClothingItem]:
         query = select(ClothingItem).where(
@@ -254,7 +398,7 @@ class PairingService:
                 "AI service is not available. Check your AI endpoint configuration."
             ) from e
 
-        # Create outfit records for each pairing
+        await WearService(self.db).begin(user)
         created_outfits = []
         user_today = get_user_today(user)
 
@@ -309,7 +453,7 @@ class PairingService:
                 logger.warning("Pairing has too few valid items, skipping")
                 continue
 
-            # Create outfit
+            ai_raw_response = {**pairing, "_ai_call_id": call_id}
             outfit = Outfit(
                 user_id=user.id,
                 occasion=PAIRING_OCCASION,
@@ -319,19 +463,19 @@ class PairingService:
                 status=OutfitStatus.pending,
                 reasoning=pairing.get("headline"),
                 style_notes=pairing.get("styling_tip"),
-                ai_raw_response={**pairing, "_ai_call_id": call_id},
+                ai_raw_response=ai_raw_response,
             )
             self.db.add(outfit)
             await self.db.flush()
 
             # Add outfit items
-            for position, item_id in enumerate(valid_ids):
-                outfit_item = OutfitItem(
-                    outfit_id=outfit.id,
-                    item_id=item_id,
-                    position=position,
-                )
-                self.db.add(outfit_item)
+            links = [
+                OutfitItem(outfit_id=outfit.id, item_id=item_id, position=position)
+                for position, item_id in enumerate(valid_ids)
+            ]
+            for link in links:
+                self.db.add(link)
+            await self.record_suggestion(user, outfit, links, ai_raw_response)
 
             created_outfits.append(outfit)
 

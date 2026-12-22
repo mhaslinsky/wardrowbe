@@ -354,7 +354,6 @@ async def test_only_what_no_other_row_holds_is_kept_from_a_merged_row(async_engi
         "malformed", pieces, scheduled_for=None, ai_raw_response={"inspiration": "text"}
     )
     ids = held.id, lost.id, imported.id, malformed.id
-    malformed_image = f"inspiration/{wardrobe.user.id}/{malformed.id}.jpg"
 
     await _migrate(async_engine, db_session)
 
@@ -363,7 +362,7 @@ async def test_only_what_no_other_row_holds_is_kept_from_a_merged_row(async_engi
         None,
         {"source_payload": {"name": "Lost"}, "image_path": "only/here.jpg"},
         None,
-        {"ai_raw_response": {"inspiration": "text"}, "image_path": malformed_image},
+        {"ai_raw_response": {"inspiration": "text"}},
     ]
 
 

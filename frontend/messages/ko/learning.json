@@ -4,7 +4,7 @@
     "title": "최고의 조합"
   },
   "colorPreferences": {
-    "description": "착용하고 평가한 코디의 색상",
+    "description": "착용, 평가하거나 넘긴 코디의 색상",
     "noData": "아직 색상 선호도를 파악하기에 피드백이 충분하지 않아요.",
     "title": "학습된 색상 선호도"
   },
@@ -15,13 +15,13 @@
   "insightCategoryOverall": "전체",
   "insightCategoryStyle": "스타일",
   "insightCategoryWeather": "날씨",
-  "insightColorAvoidedDescription": "{color} 코디는 거절하는 편이에요. 다른 대안을 추천해 드릴게요.",
+  "insightColorAvoidedDescription": "{color} 코디는 넘기는 편이에요. 다른 대안을 추천해 드릴게요.",
   "insightColorAvoidedTitle": "{color}는 별로예요",
   "insightColorLovedDescription": "피드백을 보면 {color} 아이템을 매우 선호하세요. 추천에서 우선적으로 반영할게요.",
   "insightColorLovedTitle": "{color}를 정말 좋아하시네요!",
-  "insightGreatMatchDescription": "추천의 {percent}를 수락하셨어요. 취향을 잘 파악하고 있어요!",
+  "insightGreatMatchDescription": "응답한 코디 중 {percent}를 착용하셨어요. 취향을 잘 파악하고 있어요!",
   "insightGreatMatchTitle": "찰떡궁합!",
-  "insightHelpUsLearnDescription": "거절한 추천이 많아요. 선호도를 업데이트하면 더 잘 추천할 수 있어요.",
+  "insightHelpUsLearnDescription": "넘긴 코디가 많아요. 선호도를 업데이트하면 더 잘 추천할 수 있어요.",
   "insightHelpUsLearnTitle": "취향을 알려주세요",
   "insightStyleLeaningDescription": "피드백을 보면 {styles} 스타일에 끌리시는 것 같아요.",
   "insightStyleLeaningTitle": "내 스타일: {style}",
@@ -36,7 +36,7 @@
     "alreadyGaveFeedback": "이미 피드백을 남기셨나요? \"지금 계산\"을 클릭하여 처리하세요.",
     "computeNow": "지금 계산",
     "computing": "계산 중...",
-    "description": "코디를 착용하고 평가하는 것부터 시작해 보세요.",
+    "description": "코디를 착용, 평가하거나 넘기는 것부터 시작해 보세요.",
     "getOutfitSuggestions": "코디 추천 받기",
     "title": "아직 학습 데이터가 없어요"
   },
@@ -58,7 +58,7 @@
     "rateOutfitStyles": "코디 스타일을 평가하세요",
     "styleRating": "스타일 평점",
     "styleSatisfaction": "스타일 만족도",
-    "suggestionsAccepted": "추천 수락 비율"
+    "suggestionsAccepted": "응답한 코디 중 착용 비율"
   },
   "styleInsights": {
     "description": "취향에 대해 파악한 내용",

@@ -4,7 +4,7 @@
     "title": "ベストな組み合わせ"
   },
   "colorPreferences": {
-    "description": "着用して評価したコーデの色",
+    "description": "着用・評価・見送りをしたコーデの色",
     "noData": "色の好みを判断するにはフィードバックが不足しています。",
     "title": "学習した色の好み"
   },
@@ -15,13 +15,13 @@
   "insightCategoryOverall": "全体",
   "insightCategoryStyle": "スタイル",
   "insightCategoryWeather": "天気",
-  "insightColorAvoidedDescription": "{color}を使ったコーデは却下する傾向があります。代わりの提案を出します。",
+  "insightColorAvoidedDescription": "{color}を使ったコーデは見送る傾向があります。代わりの提案を出します。",
   "insightColorAvoidedTitle": "{color}は苦手？",
   "insightColorLovedDescription": "フィードバックから、{color}のアイテムがお好みだとわかりました。おすすめで優先的に提案します。",
   "insightColorLovedTitle": "{color}がお気に入り！",
-  "insightGreatMatchDescription": "提案の{percent}を採用しています。好みをしっかり学習できています！",
+  "insightGreatMatchDescription": "回答したコーデのうち{percent}を着用しています。好みをしっかり学習できています！",
   "insightGreatMatchTitle": "ぴったりです！",
-  "insightHelpUsLearnDescription": "却下した提案が多めです。設定を見直していただくと、提案の精度が上がります。",
+  "insightHelpUsLearnDescription": "見送ったコーデが多めです。設定を見直していただくと、提案の精度が上がります。",
   "insightHelpUsLearnTitle": "あなたのスタイルを教えてください",
   "insightStyleLeaningDescription": "フィードバックから、{styles}のスタイルを好む傾向があります。",
   "insightStyleLeaningTitle": "あなたのスタイル：{style}",
@@ -36,7 +36,7 @@
     "alreadyGaveFeedback": "フィードバック済みですか？「今すぐ計算」をクリックして処理しましょう。",
     "computeNow": "今すぐ計算",
     "computing": "計算中...",
-    "description": "まずはコーデを着用して、評価してみましょう。",
+    "description": "まずはコーデを着用、評価、または見送ってみましょう。",
     "getOutfitSuggestions": "コーデ提案を取得",
     "title": "学習データがありません"
   },
@@ -58,7 +58,7 @@
     "rateOutfitStyles": "コーデスタイルを評価",
     "styleRating": "スタイル評価",
     "styleSatisfaction": "スタイル満足度",
-    "suggestionsAccepted": "の提案を承認"
+    "suggestionsAccepted": "の回答済みコーデを着用"
   },
   "styleInsights": {
     "description": "あなたの好みについて学んだこと",
