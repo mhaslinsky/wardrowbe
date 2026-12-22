@@ -514,9 +514,13 @@ async def test_copied_outfit_preserves_only_call_link(
         original.ai_raw_response = {"inspiration": {"private": "source"}}
     await db_session.commit()
     if copy == "clone":
+        response = dict(original.ai_raw_response)
         result = await StudioService(db_session).clone_to_lookbook(
             studio_user, original.id, "Saved"
         )
+        assert result.id == original.id
+        assert result.ai_raw_response == response
+        return
     else:
         result = (
             await WearService(db_session).log_worn(
@@ -525,6 +529,22 @@ async def test_copied_outfit_preserves_only_call_link(
         ).outfit
     expected = {"_ai_call_id": original.ai_raw_response["_ai_call_id"]} if linked else None
     assert result.ai_raw_response == expected
+
+
+async def test_saving_onto_another_record_keeps_the_source_payload_off_it(
+    db_session, studio_user, wardrobe_items
+):
+    item_ids = [item.id for item in wardrobe_items]
+    record = await source(db_session, studio_user, item_ids, kind="manual")
+    record.identity_key = ",".join(sorted(str(item_id) for item_id in item_ids))
+    unkeyed = await source(db_session, studio_user, item_ids, kind="manual")
+    unkeyed.ai_raw_response = {"inspiration": {"private": "source"}}
+    await db_session.commit()
+
+    result = await StudioService(db_session).clone_to_lookbook(studio_user, unkeyed.id, "Saved")
+
+    assert result.id == record.id
+    assert result.ai_raw_response is None
 
 
 async def export_in_process(path, monkeypatch, export_session_maker, export_engine):
