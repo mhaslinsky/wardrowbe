@@ -57,7 +57,7 @@ Rewrite PRs merge to `deploy/home`; CT107 is not redeployed from the first secti
   Covers the selfie photo route in users.py and preview_compare_service.py, which read Outfit.selfie_paths today.
 - [ ] 3.14 Item deletion: archive-only for items in any wear or any worn or rated outfit; hard delete re-keys or folds only unworn, unrated outfits
   Enforced in the item delete code path; the outfit_items.item_id and item_history.item_id cascades stay. Fold rule and never-merge rule: design Decisions 4 and 10. Folds use the shared re-point-then-SQL-delete routine from 4.4 and 4.6 and record old IDs in outfit_id_map.
-- [ ] 3.15 Learning reads ratings once per outfit and each wear with the existing weights
+- [x] 3.15 Learning reads ratings once per outfit and each wear with the existing weights (#225, 4b2e14e)
 - [ ] 3.16 Learning reads suggestion dismissals as weak signals and never-suggest as a rejection, including the hourly learning job in workers/notifications.py
 - [ ] 3.17 Move pairings and studio onto the outfit API
   Follows 3.12, not the dismiss task: studio edits check accepted or rejected status (studio_service.py:312) to decide whether pieces may change, which becomes the freeze rule.
@@ -101,13 +101,13 @@ Rewrite PRs merge to `deploy/home`; CT107 is not redeployed from the first secti
   Found by the 3.5 review: the filter after generation stays the guarantee; the prompt saves wasted calls.
 - [x] 3.41 A family feed card shows the occasion the wear was logged for, not an open suggestion's occasion (#215, 8c65b2e)
   Found by the 3.34 review (low priority).
-- [ ] 3.42 Undo from the original suggestion's notification works after a swap onto another suggestion's pieces
+- [x] 3.42 Undo from the original suggestion's notification works after a swap onto another suggestion's pieces (#222, b75ddee)
   Found by the 3.33 lane: the notification lookup reads only suggestion_id; it also reads the swap source column.
-- [ ] 3.43 A wear that swapped onto another suggestion's pieces is flagged as a replacement
+- [x] 3.43 A wear that swapped onto another suggestion's pieces is flagged as a replacement (#223, aa5c943)
   Found by the 3.33 lane: replacement_record reads only suggestion_id (low priority).
 - [x] 3.44 Rating a pairing that now matches a keyed outfit clears the old rating left on the pairing (#221, d0a7789)
   Found by the 3.21 review: set_rating leaves the earlier holder's rating (low priority; may be covered by 3.17).
-- [ ] 3.45 Each wear records the occasion it was logged for, and the family feed reads it
+- [x] 3.45 Each wear records the occasion it was logged for, and the family feed reads it (#226, 9933734)
   Follow-up to 3.41: replaces the lineage walk before 3.32 removes legacy worn copies.
 
 ## 4. Migration and cutover
