@@ -2,7 +2,7 @@ from collections import defaultdict
 from datetime import UTC, date, datetime
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import Integer, and_, cast, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, selectinload
 
@@ -23,7 +23,8 @@ from app.schemas.outfit_record import (
     SuggestedDateResponse,
     WornItemResponse,
 )
-from app.services.outfit_photo_service import photo_fields
+from app.services.outfit_photo_service import OutfitPhotoService, photo_fields
+from app.services.outfit_rating_service import OutfitRatingService
 from app.services.preview_service import urls
 from app.services.suggestion_service import SuggestionService
 from app.utils.timezone import resolve_timezone
@@ -46,6 +47,16 @@ def one_piece_apart(pieces: frozenset[str], other: frozenset[str]) -> bool:
         and len(added) <= 1
         and len(removed) <= 1
     )
+
+
+def near_identity(pieces: frozenset[str]):
+    """Match keys at most one piece swapped, added or removed from these pieces."""
+    shared = sum(
+        (cast(Outfit.identity_key.contains(piece), Integer) for piece in sorted(pieces)),
+        literal(0),
+    )
+    size = func.cardinality(func.string_to_array(Outfit.identity_key, ","))
+    return and_(shared >= max(len(pieces) - 1, 1), size - shared <= 1)
 
 
 def replacement_record():
@@ -91,7 +102,27 @@ class OutfitReadService:
         return select(Outfit).where(Outfit.user_id == user_id, has_outfit_identity())
 
     async def get_one(self, user_id: UUID, outfit_id: UUID) -> OutfitRecordResponse | None:
-        outfit = await self.db.scalar(
+        outfit = await self._load(user_id, outfit_id)
+        copy = None
+        if outfit is None:
+            copy = await self.db.scalar(
+                select(Outfit)
+                .where(Outfit.id == outfit_id, Outfit.user_id == user_id)
+                .options(selectinload(Outfit.items))
+            )
+            if copy is None:
+                return None
+            owner = await OutfitRatingService(self.db).record_for(copy)
+            outfit = await self._load(user_id, owner.id)
+        if outfit is None:
+            return None
+        (record,) = await self._build(user_id, [outfit])
+        if copy is not None:
+            record.ride_along_item_ids = await self._ride_alongs(copy)
+        return record
+
+    async def _load(self, user_id: UUID, outfit_id: UUID) -> Outfit | None:
+        return await self.db.scalar(
             self._records(user_id)
             .where(Outfit.id == outfit_id)
             .options(
@@ -99,10 +130,15 @@ class OutfitReadService:
                 selectinload(Outfit.feedback),
             )
         )
-        if outfit is None:
-            return None
-        (record,) = await self._build(user_id, [outfit])
-        return record
+
+    async def _ride_alongs(self, copy: Outfit) -> list[UUID]:
+        """The copy's own pieces that do not count, which can differ from its record's."""
+        item_ids = [link.item_id for link in sorted(copy.items, key=lambda link: link.position)]
+        key = await SuggestionService(self.db).identity_key_for_items(
+            copy.user_id, item_ids, copy.id
+        )
+        counting = identity_pieces(copy.id, key)
+        return [item_id for item_id in item_ids if str(item_id) not in counting]
 
     async def get_page(
         self, user_id: UUID, filters: OutfitRecordFilters, *, page: int, page_size: int
@@ -194,7 +230,7 @@ class OutfitReadService:
         worn_items = await self._worn_items(
             [wear.id for wears in wears_by_outfit.values() for wear in wears]
         )
-        wear_photos, outfit_photos = await self._photos(outfit_ids)
+        wear_photos, outfit_photos = await self._photos(user_id, outfits)
         suggestions = await self._suggestions(outfit_ids)
         timezone = await self.db.scalar(select(User.timezone).where(User.id == user_id))
         local_today = datetime.now(UTC).astimezone(resolve_timezone(timezone)).date()
@@ -218,14 +254,7 @@ class OutfitReadService:
                 select(ClothingItem.id).where(ClothingItem.id.in_(item_ids), ~owned_item())
             )
         )
-        candidates = [
-            (row.id, identity_pieces(row.id, row.identity_key), row.name, row.rating)
-            for row in await self.db.execute(
-                select(Outfit.id, Outfit.identity_key, Outfit.name, Outfit.rating).where(
-                    Outfit.user_id == user_id, Outfit.identity_key.is_not(None)
-                )
-            )
-        ]
+        candidates, added_items = await self._similar_candidates(user_id, outfits)
         return [
             self._record(
                 outfit,
@@ -235,6 +264,7 @@ class OutfitReadService:
                 outfit_photos,
                 suggestions[outfit.id],
                 candidates,
+                added_items,
                 photo_fields(outfit, previews.get(outfit.id))["card_image_url"],
                 unowned_ids,
                 outfit.id in replacement_ids,
@@ -242,6 +272,42 @@ class OutfitReadService:
             )
             for outfit in outfits
         ]
+
+    async def _similar_candidates(
+        self, user_id: UUID, outfits: list[Outfit]
+    ) -> tuple[
+        list[tuple[UUID, frozenset[str], str | None, int | None]], dict[str, WornItemResponse]
+    ]:
+        own = [identity_pieces(outfit.id, outfit.identity_key) for outfit in outfits]
+        near = [near_identity(pieces) for pieces in own if pieces]
+        if not near:
+            return [], {}
+        candidates = [
+            (row.id, identity_pieces(row.id, row.identity_key), row.name, row.rating)
+            for row in await self.db.execute(
+                select(Outfit.id, Outfit.identity_key, Outfit.name, Outfit.rating)
+                .where(Outfit.user_id == user_id, has_outfit_identity(), or_(*near))
+                .order_by(Outfit.created_at.desc(), Outfit.id)
+            )
+        ]
+        added = {
+            UUID(piece)
+            for pieces in own
+            for _, other, _, _ in candidates
+            if one_piece_apart(pieces, other)
+            for piece in other - pieces
+        }
+        items = {
+            str(item.id): WornItemResponse(
+                id=item.id, type=item.type, name=item.name, thumbnail_path=item.thumbnail_path
+            )
+            for item in await self.db.scalars(
+                select(ClothingItem).where(
+                    ClothingItem.user_id == user_id, ClothingItem.id.in_(added)
+                )
+            )
+        }
+        return candidates, items
 
     async def _wears(self, outfit_ids: list[UUID]) -> dict[UUID, list[OutfitWear]]:
         wears_by_outfit: dict[UUID, list[OutfitWear]] = defaultdict(list)
@@ -271,10 +337,32 @@ class OutfitReadService:
             )
         return items_by_wear
 
+    async def _copy_owners(self, user_id: UUID, outfits: list[Outfit]):
+        """Copies holding a photo, mapped to the listed record and wear each stands for."""
+        wanted = {outfit.id for outfit in outfits}
+        item_ids = {link.item_id for outfit in outfits for link in outfit.items}
+        copies = await self.db.scalars(
+            select(Outfit).where(
+                Outfit.user_id == user_id,
+                Outfit.identity_key.is_(None),
+                Outfit.photos.any(),
+                Outfit.items.any(OutfitItem.item_id.in_(item_ids)),
+            )
+        )
+        photos = OutfitPhotoService(self.db)
+        owners = {}
+        for copy in list(copies):
+            owner = await photos.owner_of_copy(copy)
+            if owner is not None and owner[0] in wanted:
+                owners[copy.id] = owner
+        return owners
+
     async def _photos(
-        self, outfit_ids: list[UUID]
+        self, user_id: UUID, outfits: list[Outfit]
     ) -> tuple[dict[UUID, list[OutfitPhotoResponse]], dict[UUID, list[OutfitPhotoResponse]]]:
         """Group photos by their wear, or by their outfit when no wear is linked."""
+        owners = await self._copy_owners(user_id, outfits)
+        outfit_ids = [outfit.id for outfit in outfits] + list(owners)
         wear_photos: dict[UUID, list[OutfitPhotoResponse]] = defaultdict(list)
         outfit_photos: dict[UUID, list[OutfitPhotoResponse]] = defaultdict(list)
         for photo in await self.db.scalars(
@@ -282,16 +370,20 @@ class OutfitReadService:
             .where(OutfitPhoto.outfit_id.in_(outfit_ids))
             .order_by(OutfitPhoto.created_at, OutfitPhoto.id)
         ):
+            outfit_id, wear_id = photo.outfit_id, photo.wear_id
+            if outfit_id in owners:
+                outfit_id, wear = owners[outfit_id]
+                wear_id = wear_id or (wear.id if wear else None)
             response = OutfitPhotoResponse(
                 id=photo.id,
-                wear_id=photo.wear_id,
+                wear_id=wear_id,
                 urls=urls(photo.paths),
                 created_at=photo.created_at,
             )
-            if photo.wear_id is None:
-                outfit_photos[photo.outfit_id].append(response)
+            if wear_id is None:
+                outfit_photos[outfit_id].append(response)
             else:
-                wear_photos[photo.wear_id].append(response)
+                wear_photos[wear_id].append(response)
         return wear_photos, outfit_photos
 
     async def _suggestions(self, outfit_ids: list[UUID]) -> dict[UUID, list[OutfitSuggestion]]:
@@ -317,6 +409,7 @@ class OutfitReadService:
         outfit_photos: dict[UUID, list[OutfitPhotoResponse]],
         suggestions: list[OutfitSuggestion],
         candidates: list[tuple[UUID, frozenset[str], str | None, int | None]],
+        added_items: dict[str, WornItemResponse],
         card_image_url: str | None,
         unowned_ids: set[UUID],
         is_replacement: bool,
@@ -365,6 +458,11 @@ class OutfitReadService:
             )
             if feedback and feedback.worn_at
             else None,
+            ride_along_item_ids=[
+                link.item_id
+                for link in sorted(outfit.items, key=lambda link: link.position)
+                if str(link.item_id) not in pieces
+            ],
             pieces=[
                 OutfitPieceResponse(
                     id=link.item.id,
@@ -415,6 +513,11 @@ class OutfitReadService:
                     rating=rating,
                     added_item_ids=sorted(UUID(item_id) for item_id in other - pieces),
                     removed_item_ids=sorted(UUID(item_id) for item_id in pieces - other),
+                    added_items=[
+                        added_items[item_id]
+                        for item_id in sorted(other - pieces)
+                        if item_id in added_items
+                    ],
                 )
                 for candidate_id, other, name, rating in candidates
                 if candidate_id != outfit.id and one_piece_apart(pieces, other)

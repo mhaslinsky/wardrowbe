@@ -81,7 +81,9 @@ export function useWearToday(templateId: string) {
   return useMutation({
     mutationFn: (payload: { scheduled_for?: string | null }) =>
       api.post<Outfit>(`/outfits/${templateId}/wear-today`, payload),
-    onSuccess: () => {
+    onSuccess: (result) => {
+      qc.invalidateQueries({ queryKey: queryKeys.outfit(templateId) });
+      if (result.id !== templateId) qc.invalidateQueries({ queryKey: queryKeys.outfit(result.id) });
       qc.invalidateQueries({ queryKey: queryKeys.outfits.all });
       qc.invalidateQueries({ queryKey: queryKeys.daySuggestions.all });
       qc.invalidateQueries({ queryKey: queryKeys.calendarOutfits.all });

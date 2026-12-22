@@ -71,11 +71,9 @@
     "deleted": "Tenue supprimée",
     "items": "Articles ({count})",
     "lookbookTemplate": "Modèle de lookbook",
-    "notWornYet": "Ce look n'a pas encore été porté. Cliquez sur « Porter aujourd'hui » pour l'enregistrer.",
+    "notWornYet": "Pas encore portée",
     "saveToLookbook": "Sauvegarder dans le lookbook",
-    "seeAll": "Tout voir",
     "stylingTip": "Conseil :",
-    "undated": "Non daté",
     "wearOn": "Portée le…",
     "wearDate": "Date de port",
     "logWear": "Enregistrer",
@@ -85,9 +83,7 @@
     "wearToday": "Porter aujourd'hui",
     "wearTodayError": "Échec du marquage comme portée aujourd’hui",
     "wornCount": "Portée {count, plural, one {# fois} other {# fois}}",
-    "addNote": "Ajouter une note",
-    "rateWear": "Noter la tenue du {date}",
-    "updateWearRating": "Modifier la note du {date}"
+    "addNote": "Ajouter une note"
   },
   "details": {
     "addedItems": "{count, plural, one {# article ajouté} other {# articles ajoutés}} par l’IA",
@@ -272,5 +268,23 @@
     "photo": "Ma photo",
     "preview": "Aperçu IA",
     "failed": "Échec de la mise à jour"
+  },
+  "record": {
+    "rideAlong": "Pièce d'appoint",
+    "photos": "Photos",
+    "wearPhoto": "Photo du {date}",
+    "suggested": "Suggérée le",
+    "similar": "Tenues similaires",
+    "unnamed": "Tenue",
+    "loadError": "Impossible de charger l'historique",
+    "status": {
+      "suggested": "Suggérée",
+      "viewed": "Vue",
+      "worn": "Portée",
+      "not_today": "Pas aujourd'hui",
+      "skipped": "Ignorée",
+      "swapped": "Remplacée",
+      "expired": "Expirée"
+    }
   }
 }

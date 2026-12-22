@@ -71,11 +71,9 @@
     "deleted": "穿搭已刪除",
     "items": "單品（{count}）",
     "lookbookTemplate": "造型冊範本",
-    "notWornYet": "這套造型還沒穿過。點擊「今天穿」來記錄。",
+    "notWornYet": "尚未穿過",
     "saveToLookbook": "儲存至造型冊",
-    "seeAll": "查看全部",
     "stylingTip": "提示：",
-    "undated": "未設日期",
     "wearOn": "選擇穿著日期",
     "wearDate": "穿著日期",
     "logWear": "記錄穿著",
@@ -85,9 +83,7 @@
     "wearToday": "今天穿",
     "wearTodayError": "記錄今天穿著失敗",
     "wornCount": "已穿過 {count, plural, one {# 次} other {# 次}}",
-    "addNote": "新增備註",
-    "rateWear": "為 {date} 的穿搭評分",
-    "updateWearRating": "更新 {date} 的評分"
+    "addNote": "新增備註"
   },
   "details": {
     "addedItems": "已從 AI 新增 {count, plural, one {# 件單品} other {# 件單品}}",
@@ -272,5 +268,23 @@
     "photo": "我的照片",
     "preview": "AI預覽",
     "failed": "照片更新失敗"
+  },
+  "record": {
+    "rideAlong": "搭配單品",
+    "photos": "照片",
+    "wearPhoto": "{date} 的照片",
+    "suggested": "推薦日期",
+    "similar": "相似穿搭",
+    "unnamed": "穿搭",
+    "loadError": "無法載入穿搭記錄",
+    "status": {
+      "suggested": "已推薦",
+      "viewed": "已查看",
+      "worn": "已穿",
+      "not_today": "今天不穿",
+      "skipped": "已略過",
+      "swapped": "已替換",
+      "expired": "已過期"
+    }
   }
 }
