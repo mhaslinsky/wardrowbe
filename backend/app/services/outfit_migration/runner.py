@@ -1,0 +1,105 @@
+"""Runs the steps in one transaction that only an applied run commits."""
+
+from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import dataclass
+from itertools import takewhile
+
+from sqlalchemy import event, func, select, text
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
+from sqlalchemy.orm import Session, object_session
+
+from app.models.outfit import Outfit
+from app.models.outfit_record import OutfitIdMap, OutfitMigrationRun
+from app.models.preview import OutfitPreview, PreviewFeedback, PreviewPhoto
+from app.models.user import User
+from app.services.outfit_migration.context import MigrationContext
+from app.services.outfit_migration.report import build_report
+
+
+@dataclass(frozen=True)
+class Step:
+    task: str
+    name: str
+    run: Callable[[MigrationContext], Awaitable[None]] | None = None
+
+
+STEPS = (
+    Step("4.1", "group outfits and write the ID map"),
+    Step("4.2", "move suggestions, wears and photos"),
+    Step("4.3", "move rating, display fields, notes, never and saved"),
+    Step("4.4", "re-point references"),
+    Step("4.5", "check references and invariants"),
+    Step("4.6", "delete merged outfits"),
+)
+
+
+class MigrationRefusedError(Exception):
+    pass
+
+
+class _StepSession(Session):
+    """The runner owns the transaction, so a step may only flush."""
+
+    def commit(self):
+        raise RuntimeError("A migration step must not commit")
+
+    def rollback(self):
+        raise RuntimeError("A migration step must not roll back")
+
+
+# Deleting these through the ORM removes their files once a session commits.
+def _refuse_orm_delete(_mapper, _connection, record):
+    if isinstance(object_session(record), _StepSession):
+        raise RuntimeError(f"A migration step must not delete a {type(record).__name__} in the ORM")
+
+
+for _model in (Outfit, OutfitPreview, PreviewFeedback, PreviewPhoto, User):
+    event.listen(_model, "before_delete", _refuse_orm_delete)
+
+
+async def run_migration(
+    engine: AsyncEngine,
+    *,
+    apply: bool = False,
+    steps: Sequence[Step] = STEPS,
+) -> dict:
+    """Run the steps and return the report; without apply, every change is rolled back."""
+    missing = [f"{step.task} ({step.name})" for step in steps if step.run is None]
+    if apply and missing:
+        raise MigrationRefusedError(f"Cannot apply, steps not built: {', '.join(missing)}")
+    ready = list(takewhile(lambda step: step.run is not None, steps))
+
+    async with engine.connect() as connection:
+        transaction = await connection.begin()
+        async with AsyncSession(
+            bind=connection, sync_session_class=_StepSession, autoflush=False
+        ) as session:
+            await _preflight(session)
+            context = MigrationContext(session=session)
+            for step in ready:
+                await step.run(context)
+                await session.flush()
+            # Deferred foreign keys are otherwise checked only by a commit, which a dry run lacks.
+            await session.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
+            context.checks.append("deferred_constraints")
+            report = build_report(
+                context,
+                mode="apply" if apply else "dry_run",
+                steps_run=[step.task for step in ready],
+                steps_missing=[step.task for step in steps if step.run is None],
+            )
+        if apply:
+            await transaction.commit()
+        else:
+            await transaction.rollback()
+    return report
+
+
+async def _preflight(session: AsyncSession) -> None:
+    await session.execute(text("SET LOCAL lock_timeout = '10s'"))
+    if await session.scalar(select(func.count()).select_from(OutfitMigrationRun)):
+        raise MigrationRefusedError(
+            "The migration already finished: outfit_migration_runs has a row"
+        )
+    if await session.scalar(select(func.count()).select_from(OutfitIdMap)):
+        raise MigrationRefusedError("outfit_id_map is not empty, so outfits were already mapped")
