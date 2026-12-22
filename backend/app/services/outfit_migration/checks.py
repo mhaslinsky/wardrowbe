@@ -37,8 +37,10 @@ CONTENT_CHECKS: Checks = {
 class MigrationCheckError(RuntimeError):
     """Names each failed check and its rows, and never a stored text or path."""
 
-    def __init__(self, failures: dict[str, list[str]]):
+    def __init__(self, failures: dict[str, list[str]], interrupted: str | None = None):
         self.failures = failures
+        # The class of an error that stopped a later half from running.
+        self.interrupted = interrupted
         listed = "; ".join(
             f"{name} ({len(rows)}): {', '.join(rows)}" for name, rows in failures.items()
         )
