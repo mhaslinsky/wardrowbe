@@ -13,7 +13,14 @@ from app.services.outfit_migration.rows import keep_updated_at
 from tests.outfit_migration_helpers import seed_user
 from tests.test_outfit_merge_service import DAY, EARLY, closet, outfit, suggestion, wear
 from tests.test_outfit_merge_service import keys_required as keys_required
-from tests.test_outfit_regroup_preview import ids, keyed, preview, set_types, sock_pair
+from tests.test_outfit_regroup_preview import (
+    ids,
+    keyed,
+    mark_worn,
+    preview,
+    set_types,
+    sock_pair,
+)
 
 APPLY = "/api/v1/users/me/preferences/outfit-types/apply"
 PREFERENCES = "/api/v1/users/me/preferences"
@@ -68,6 +75,7 @@ async def belt_history(db, user):
     original = await keyed(db, user, [shirt, pants, brown], rating=5, notes="Office")
     await wear(db, user, original, [shirt, pants, brown])
     worn_suggestion = await suggestion(db, user, original)
+    await mark_worn(db, worn_suggestion)
     other = await wear(
         db,
         user,

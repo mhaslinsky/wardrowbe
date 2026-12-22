@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import select
 
+from app.models.item import ItemHistory
 from app.models.outfit import FamilyOutfitRating, Outfit, OutfitItem
 from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.models.preference import UserPreference
@@ -85,12 +86,10 @@ async def test_counting_belts_splits_the_wear_that_used_another_belt(
 
     report = await preview(client, auth_headers, {"belt": True})
 
-    assert report["merges"] == []
-    [split] = report["splits"]
-    assert (split["outfit_id"], split["name"]) == (str(original), "Office")
-    assert split["target_outfit_id"] is None
-    assert sorted(split["item_ids"]) == expected
-    assert split["wear_ids"] == [other_id]
+    [result] = report["results"]
+    assert (result["outfit_id"], result["made_of"], result["rating"]) == (None, [], None)
+    assert sorted(result["item_ids"]) == expected
+    assert result["wears_moved_in"] == [{"from_outfit_id": str(original), "wear_ids": [other_id]}]
 
 
 async def test_not_counting_socks_merges_and_names_the_rating_that_goes(
@@ -106,9 +105,9 @@ async def test_not_counting_socks_merges_and_names_the_rating_that_goes(
 
     report = await preview(client, auth_headers, {"socks": False})
 
-    [merged] = report["merges"]
-    assert [one["id"] for one in merged["outfits"]] == [str(older), str(newer)]
-    assert report["splits"] == []
+    [result] = report["results"]
+    assert [one["id"] for one in result["made_of"]] == [str(older), str(newer)]
+    assert (result["outfit_id"], result["rating"], result["wears_moved_in"]) == (str(older), 5, [])
     assert report["lost"]["ratings"] == [{"outfit_id": str(older), "rating": 2}]
 
 
@@ -126,8 +125,13 @@ async def test_a_preview_writes_nothing(client, auth_headers, db_session, test_u
 
     report = await preview(client, auth_headers, {"socks": False})
 
-    assert report["merges"] and report["token"]
+    assert report["results"] and report["token"]
     assert await stored(db_session, user_id) == before
+
+
+async def mark_worn(db, suggestion_id):
+    (await db.get(OutfitSuggestion, suggestion_id)).status = "worn"
+    await db.flush()
 
 
 async def sock_pair(db, user, **older):
@@ -159,7 +163,7 @@ async def test_two_wears_of_one_day_that_would_become_one_are_listed(db_session,
 
     plan = await plan_regroup(db_session, test_user.id, counting_rule({"socks": False}))
 
-    assert plan.lost.same_day_wears == [DAY]
+    assert plan.lost.same_day_wears == [{"outfit_id": first, "date": DAY}]
 
 
 async def test_the_token_changes_when_what_the_plan_would_do_changes(db_session, test_user):
@@ -183,6 +187,7 @@ async def test_a_worn_suggestion_follows_its_wear_and_another_stays(db_session, 
     original = await keyed(db_session, test_user, [shirt, pants, brown])
     worn_one = await suggestion(db_session, test_user, original)
     await suggestion(db_session, test_user, original)
+    await mark_worn(db_session, worn_one)
     await wear(db_session, test_user, original, [shirt, pants, black], suggestion_id=worn_one)
 
     plan = await plan_regroup(db_session, test_user.id, counting_rule({"belt": True}))
@@ -206,10 +211,10 @@ async def test_only_outfits_that_held_a_listed_item_are_planned(db_session, test
 
     plan = await plan_regroup(db_session, test_user.id, rule, item_ids=[grey[2].id])
 
-    [group] = plan.groups
+    [result] = plan.results
     # The outfit that already has the key survives, although it is the newest.
-    assert group.outfit_ids == [plain, first]
-    assert second not in group.outfit_ids
+    assert result.made_of == [plain, first]
+    assert second not in result.made_of
     assert not set(unlisted).intersection(plan.pieces)
 
 
@@ -251,7 +256,7 @@ async def test_keys_held_by_each_other_give_one_group_each(db_session, test_user
 
     plan = await plan_regroup(db_session, test_user.id, counting_rule({}))
 
-    assert {group.key: group.outfit_ids for group in plan.groups} == {
+    assert {result.key: result.made_of for result in plan.results} == {
         str(items[place].id): [outfit_id] for place, outfit_id in enumerate(outfits)
     }
 
@@ -286,11 +291,11 @@ async def test_the_merge_loses_what_the_preview_named(db_session, test_user):
     await wear(db_session, test_user, first, grey)
     await wear(db_session, test_user, second, navy)
     plan = await plan_regroup(db_session, user_id, counting_rule({"socks": False}))
-    [group] = plan.groups
-    survivor, *merged = group.outfit_ids
+    [result] = plan.results
+    survivor, *merged = result.made_of
 
     report = await merge_outfits(
-        db_session, user_id, [MergeGroup(survivor, tuple(merged), group.key, "types_changed")]
+        db_session, user_id, [MergeGroup(survivor, tuple(merged), result.key, "types_changed")]
     )
 
     losses = report.outfits
@@ -317,7 +322,7 @@ async def test_the_merge_loses_what_the_preview_named(db_session, test_user):
     days = await db_session.scalars(
         select(OutfitWear.local_date).where(OutfitWear.user_id == user_id)
     )
-    assert plan.lost.same_day_wears == list(days) == [DAY]
+    assert [entry["date"] for entry in plan.lost.same_day_wears] == list(days) == [DAY]
 
 
 async def test_another_users_outfits_are_not_planned(db_session, test_user):
@@ -326,4 +331,102 @@ async def test_another_users_outfits_are_not_planned(db_session, test_user):
 
     plan = await plan_regroup(db_session, test_user.id, counting_rule({"socks": False}))
 
-    assert plan.groups == [] and plan.moves == []
+    assert plan.results == [] and plan.moves == []
+
+
+async def test_a_rekey_alone_keeps_a_never_mark_even_on_a_worn_outfit(db_session, test_user):
+    marked = datetime(2026, 3, 1, tzinfo=UTC)
+    shirt, pants, belt = await closet(db_session, test_user, "shirt", "pants", "belt")
+    only = await keyed(db_session, test_user, [shirt, pants, belt], never_at=marked, rating=5)
+    await wear(db_session, test_user, only, [shirt, pants, belt])
+
+    plan = await plan_regroup(db_session, test_user.id, counting_rule({"belt": True}))
+
+    [result] = plan.results
+    assert (result.never_at, plan.lost.never_marks) == (marked, [])
+
+
+async def test_a_new_outfit_takes_the_newest_wear_of_all_its_sources(db_session, test_user):
+    shirt, pants, brown, black, tan, socks = await closet(
+        db_session, test_user, "shirt", "pants", "belt", "belt", "belt", "socks"
+    )
+    first = await keyed(db_session, test_user, [shirt, pants, brown])
+    second = await outfit(db_session, test_user, [shirt, pants, tan], 1)
+    (await db_session.get(Outfit, second)).identity_key = ",".join(ids(shirt, pants, tan))
+    await wear(db_session, test_user, second, [shirt, pants, black], DAY)
+    newer = await wear(
+        db_session, test_user, first, [shirt, pants, black, socks], DAY + timedelta(days=1)
+    )
+    # A day collapsed earlier leaves two history rows for each piece.
+    db_session.add(
+        ItemHistory(item_id=socks.id, outfit_id=first, outfit_wear_id=newer, worn_at=DAY)
+    )
+    await db_session.flush()
+
+    plan = await plan_regroup(db_session, test_user.id, counting_rule({"belt": True}))
+
+    [result] = [one for one in plan.results if one.outfit_id is None]
+    assert sorted(map(str, result.item_ids)) == ids(shirt, pants, black, socks)
+    assert len(result.item_ids) == 4
+    assert plan.moves[result.moves[0]].source_id == first
+
+
+async def test_a_suggestion_swapped_away_stays_although_its_wear_moves(db_session, test_user):
+    shirt, pants, brown, black = await closet(
+        db_session, test_user, "shirt", "pants", "belt", "belt"
+    )
+    original = await keyed(db_session, test_user, [shirt, pants, brown])
+    swapped = await suggestion(db_session, test_user, original)
+    (await db_session.get(OutfitSuggestion, swapped)).status = "swapped"
+    await wear(db_session, test_user, original, [shirt, pants, black], suggestion_id=swapped)
+
+    plan = await plan_regroup(db_session, test_user.id, counting_rule({"belt": True}))
+
+    assert plan.moves[0].suggestion_ids == [] and plan.suggestion_moves == []
+
+
+async def test_a_rating_and_a_mark_the_survivor_gains_are_listed(db_session, test_user):
+    marked = datetime(2026, 3, 1, tzinfo=UTC)
+    shirt, pants, grey, navy = await closet(
+        db_session, test_user, "shirt", "pants", "socks", "socks"
+    )
+    await set_types(db_session, test_user, {"socks": True})
+    plain = await keyed(db_session, test_user, [shirt, pants, grey])
+    await keyed(db_session, test_user, [shirt, pants, navy], day=1, rating=2, never_at=marked)
+
+    plan = await plan_regroup(db_session, test_user.id, counting_rule({"socks": False}))
+
+    assert plan.lost.gained_ratings == [{"outfit_id": plain, "rating": 2}]
+    assert plan.lost.gained_never_marks == [plain]
+
+
+async def test_one_note_under_two_dates_is_not_reported_lost(db_session, test_user):
+    await sock_pair(db_session, test_user, notes="2026-01-02: itchy")
+    for row in await db_session.scalars(select(Outfit).where(Outfit.user_id == test_user.id)):
+        row.notes = row.notes or "2026-01-05: itchy"
+    await db_session.flush()
+
+    plan = await plan_regroup(db_session, test_user.id, counting_rule({"socks": False}))
+
+    assert plan.lost.notes == []
+
+
+async def test_an_item_list_leaves_other_outfits_suggestions_alone(db_session, test_user):
+    shirt, pants, brown, black, lone = await closet(
+        db_session, test_user, "shirt", "pants", "belt", "belt", "shirt"
+    )
+    await set_types(db_session, test_user, {"belt": True})
+    original = await keyed(db_session, test_user, [shirt, pants, brown])
+    await keyed(db_session, test_user, [shirt, pants, black], day=1)
+    proposed = await suggestion(db_session, test_user, original)
+    (await db_session.get(OutfitSuggestion, proposed)).proposed_items = [
+        {"item_id": str(item.id), "layer_type": None, "position": place}
+        for place, item in enumerate((shirt, pants, black))
+    ]
+    await db_session.flush()
+
+    plan = await plan_regroup(
+        db_session, test_user.id, counting_rule({"belt": True}), item_ids=[lone.id]
+    )
+
+    assert plan.suggestion_moves == []

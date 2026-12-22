@@ -16,6 +16,7 @@ from app.models.user import User
 from app.services.learning_service import LearningService
 from app.services.outfit_identity import counting_rule
 from app.services.outfit_merge_service import MergeGroup, merge_outfits
+from app.services.outfit_migration.rows import update_outfits
 from app.services.outfit_regroup_plan import RegroupPlan, plan_regroup
 from app.services.preference_service import PreferenceService
 from app.services.suggestion_service import SuggestionService
@@ -75,21 +76,21 @@ async def _regroup(
         .values(outfit_identity_types=settings)
     )
     result = Regrouped(plan)
-    touched = {one for group in plan.groups for one in group.outfit_ids}
+    touched = {one for outfit in plan.results for one in outfit.made_of}
     touched.update(move.source_id for move in plan.moves)
     learning = LearningService(db)
     if touched:
         result.pairs = await learning.pairs_touched(user_id, touched)
 
     holding = await _hold_moved_wears(db, user_id, plan)
-    groups, made = [], {}
-    for group in plan.groups:
-        # A new outfit is the holding outfit of the newest wear, so it has that wear's pieces.
-        moved = sorted(group.moves, key=lambda index: plan.moves[index].newest, reverse=True)
-        members = [*group.outfit_ids, *(holding[index] for index in moved)]
-        if not group.outfit_ids:
-            made[members[0]] = min(plan.moves[index].first_logged for index in moved)
-        groups.append(MergeGroup(members[0], tuple(members[1:]), group.key, "types_changed"))
+    groups, marks, made = [], {}, {}
+    for outfit in plan.results:
+        # A new outfit is the holding outfit of the newest wear, which the plan lists first.
+        members = [*outfit.made_of, *(holding[index] for index in outfit.moves)]
+        groups.append(MergeGroup(members[0], tuple(members[1:]), outfit.key, "types_changed"))
+        marks[members[0]] = outfit.never_at
+        if outfit.created_at:
+            made[members[0]] = outfit.created_at
     if groups:
         report = await merge_outfits(db, user_id, groups)
         cleanup = db.sync_session.info.setdefault("preview_cleanup", {})
@@ -102,10 +103,10 @@ async def _regroup(
     if holding:
         # A holding outfit never had an ID anyone saw, so nothing redirects from it.
         await db.execute(delete(OutfitIdMap).where(OutfitIdMap.old_outfit_id.in_(holding)))
-    for outfit_id, first_logged in made.items():
-        await db.execute(
-            update(Outfit).where(Outfit.id == outfit_id).values(created_at=first_logged)
-        )
+    # The merge clears a worn or highly rated outfit's mark even when nothing joins it.
+    await update_outfits(db, "never_at", marks)
+    for outfit_id, created_at in made.items():
+        await db.execute(update(Outfit).where(Outfit.id == outfit_id).values(created_at=created_at))
     suggestions = SuggestionService(db)
     for suggestion_id, key in plan.suggestion_moves:
         if outfit := await suggestions.find_keyed_outfit(user_id, key):
