@@ -4,7 +4,7 @@
     "title": "Deine besten Kombinationen"
   },
   "colorPreferences": {
-    "description": "Farben aus den Outfits, die du trägst und bewertest",
+    "description": "Farben aus den Outfits, die du trägst, bewertest und übergehst",
     "noData": "Noch nicht genug Feedback, um Farbvorlieben zu erkennen.",
     "title": "Erlernte Farbvorlieben"
   },
@@ -15,13 +15,13 @@
   "insightCategoryOverall": "Gesamt",
   "insightCategoryStyle": "Stil",
   "insightCategoryWeather": "Wetter",
-  "insightColorAvoidedDescription": "Du lehnst Outfits mit {color} tendenziell ab. Wir schlagen dir Alternativen vor.",
+  "insightColorAvoidedDescription": "Du übergehst Outfits mit {color} tendenziell. Wir schlagen dir Alternativen vor.",
   "insightColorAvoidedTitle": "Kein Fan von {color}",
   "insightColorLovedDescription": "Dein Feedback zeigt eine klare Vorliebe für {color}. Wir berücksichtigen das verstärkt bei deinen Empfehlungen.",
   "insightColorLovedTitle": "Du liebst {color}!",
-  "insightGreatMatchDescription": "Du nimmst {percent} unserer Vorschläge an. Wir lernen deinen Stil gut kennen!",
+  "insightGreatMatchDescription": "Wenn du auf ein Outfit reagierst, trägst du es in {percent} der Fälle. Wir lernen deinen Stil gut kennen!",
   "insightGreatMatchTitle": "Passt gut!",
-  "insightHelpUsLearnDescription": "Du hast viele Vorschläge abgelehnt. Aktualisiere deine Vorlieben, damit wir besser werden.",
+  "insightHelpUsLearnDescription": "Du übergehst viele Outfits. Aktualisiere deine Vorlieben, damit wir besser werden.",
   "insightHelpUsLearnTitle": "Hilf uns, deinen Stil zu lernen",
   "insightStyleLeaningDescription": "Nach deinem Feedback tendierst du zu {styles}-Stilen.",
   "insightStyleLeaningTitle": "Dein Stil: {style}",
@@ -36,7 +36,7 @@
     "alreadyGaveFeedback": "Bereits Feedback gegeben? Klicke auf „Jetzt berechnen“.",
     "computeNow": "Jetzt berechnen",
     "computing": "Wird berechnet...",
-    "description": "Beginne damit, Outfits zu tragen und zu bewerten.",
+    "description": "Beginne damit, Outfits zu tragen, zu bewerten oder zu übergehen.",
     "getOutfitSuggestions": "Outfit-Vorschläge erhalten",
     "title": "Noch keine Lerndaten"
   },
@@ -58,7 +58,7 @@
     "rateOutfitStyles": "Outfit-Stile bewerten",
     "styleRating": "Stilbewertung",
     "styleSatisfaction": "Stilzufriedenheit",
-    "suggestionsAccepted": "der Vorschläge angenommen"
+    "suggestionsAccepted": "der beantworteten Outfits getragen"
   },
   "styleInsights": {
     "description": "Was wir über deine Vorlieben gelernt haben",
