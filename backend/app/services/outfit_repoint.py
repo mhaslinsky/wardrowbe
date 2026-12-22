@@ -146,6 +146,7 @@ async def delete_merged_outfits(
 ) -> int:
     """Delete one user's merged outfits with their feedback and items; call after repoint_outfits.
 
+    Each ID needs its outfit_id_map row pointing to the outfit it merged into.
     Flushes and never commits. Later in the same transaction, do not call repoint_outfits or
     update_outfits: Postgres refuses ALTER TABLE while deferred key checks are pending.
     """

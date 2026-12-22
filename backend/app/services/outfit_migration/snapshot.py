@@ -50,6 +50,8 @@ class Snapshot:
     # Each file path the database named, with the rows that named it.
     named_files: dict[str, frozenset[str]]
     existing_files: frozenset[str]
+    # Every table of the database, with its primary key columns and rows.
+    every_table: dict[str, tuple[tuple[str, ...], tuple[dict, ...]]]
 
 
 async def read_rows(session: AsyncSession, table: str) -> list[dict]:
@@ -81,6 +83,30 @@ async def outfit_foreign_keys(session: AsyncSession) -> list[tuple[str, str, tup
         )
     )
     return [(table, column, tuple(primary)) for table, column, primary in rows]
+
+
+async def primary_keys(session: AsyncSession) -> dict[str, tuple[str, ...]]:
+    """Each table's primary key columns, asked of the database rather than the models."""
+    rows = await session.execute(
+        text(
+            """
+            SELECT source.relname, attribute.attname
+            FROM pg_index AS index_entry
+            JOIN pg_class AS source ON source.oid = index_entry.indrelid
+            JOIN pg_namespace AS space ON space.oid = source.relnamespace
+            CROSS JOIN unnest(index_entry.indkey) WITH ORDINALITY AS part(number, place)
+            JOIN pg_attribute AS attribute
+              ON attribute.attrelid = source.oid AND attribute.attnum = part.number
+            WHERE index_entry.indisprimary AND space.nspname = 'public'
+              AND source.relname <> 'alembic_version'
+            ORDER BY source.relname, part.place
+            """
+        )
+    )
+    keys: dict[str, list[str]] = {}
+    for table, column in rows:
+        keys.setdefault(table, []).append(column)
+    return {table: tuple(columns) for table, columns in keys.items()}
 
 
 def row_key(row: dict, columns: tuple[str, ...]) -> tuple[str, ...]:
@@ -156,7 +182,13 @@ async def take_snapshot(session: AsyncSession, storage_root: Path) -> Snapshot:
             path = inspiration_image_path(outfit["user_id"], outfit["id"])
             named[path] = named.get(path, frozenset()) | {f"outfits/{outfit['id']}"}
 
+    every_table = {
+        name: (primary, tuple(await read_rows(session, name)))
+        for name, primary in (await primary_keys(session)).items()
+    }
+
     return Snapshot(
+        every_table=every_table,
         tables=tables,
         references=tuple(references),
         identity_settings=dict(settings.tuples().all()),
