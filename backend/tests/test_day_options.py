@@ -15,7 +15,7 @@ from app.database import get_db
 from app.main import app
 from app.models.item import ClothingItem, ItemStatus
 from app.models.outfit import Outfit, OutfitItem, OutfitSource, OutfitStatus, UserFeedback
-from app.models.outfit_record import OutfitSuggestion
+from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.models.user import User
 from app.services import recommendation_service
 from app.services.recommendation_service import RecommendationService
@@ -702,19 +702,24 @@ async def test_day_lock_survives_savepoint_until_commit(
     assert wear.result().status_code == 200, wear.result().text
     assert len(day_generation) == 1
     async with session_maker() as observer:
-        assert (
-            await observer.scalar(
-                select(func.count())
-                .select_from(Outfit)
-                .where(
-                    Outfit.user_id == user_id,
-                    Outfit.scheduled_for == day,
-                    Outfit.source == OutfitSource.on_demand,
-                    Outfit.status == OutfitStatus.skipped,
-                )
+        worn = await observer.scalar(
+            select(OutfitWear.outfit_id).where(
+                OutfitWear.user_id == user_id, OutfitWear.local_date == day
             )
-            == 3
         )
+        options = dict(
+            (
+                await observer.execute(
+                    select(Outfit.id, Outfit.status).where(
+                        Outfit.user_id == user_id,
+                        Outfit.scheduled_for == day,
+                        Outfit.source == OutfitSource.on_demand,
+                    )
+                )
+            ).all()
+        )
+    assert options.pop(worn) != OutfitStatus.skipped
+    assert list(options.values()) == [OutfitStatus.skipped] * 2
 
 
 @pytest.mark.parametrize("target", [1, 2, 4, 5])
