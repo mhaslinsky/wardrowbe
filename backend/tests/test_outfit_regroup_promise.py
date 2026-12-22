@@ -18,7 +18,7 @@ from tests.test_outfit_merge_service import DAY, closet, outfit, suggestion, wea
 from tests.test_outfit_merge_service import keys_required as keys_required
 from tests.test_outfit_regroup_apply import apply, belt_history
 from tests.test_outfit_regroup_preview import ids, keyed, preview, set_types, sock_pair
-from tests.test_outfit_regroup_references import day, notification, trip
+from tests.test_outfit_regroup_references import day, notification, open_today, trip
 
 MARKED = datetime(2026, 3, 1, tzinfo=UTC)
 
@@ -367,6 +367,8 @@ async def test_apply_leaves_what_the_preview_said(
     user_id = test_user.id
     types = await setup(db_session, test_user)
     await decorate(db_session, test_user)
+    held = await db_session.scalars(select(Outfit.id).where(Outfit.user_id == user_id))
+    offered = [await open_today(db_session, test_user, outfit_id) for outfit_id in list(held)]
     await db_session.commit()
     before = await read(db_session, user_id)
     report = await preview(client, auth_headers, types)
@@ -376,6 +378,14 @@ async def test_apply_leaves_what_the_preview_said(
     assert response.status_code == 200, response.text
     after = await read(db_session, user_id)
     await followed(db_session, user_id)
+    # An option closes exactly when the outfit it ends on is marked Never, so the merge and
+    # the plan agree on the marks.
+    for status, never_at in await db_session.execute(
+        select(OutfitSuggestion.status, Outfit.never_at)
+        .join(Outfit, Outfit.id == OutfitSuggestion.outfit_id)
+        .where(OutfitSuggestion.id.in_(offered))
+    ):
+        assert (status == "skipped") is (never_at is not None)
     assert comparable(report["results"], report["lost"]) == comparable(*built(before, after))
     saved = await db_session.scalar(
         select(UserPreference.outfit_identity_types).where(UserPreference.user_id == user_id)
