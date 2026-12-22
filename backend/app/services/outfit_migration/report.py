@@ -54,11 +54,20 @@ def build_report(
             "cut_links": _ordered(context.cut_links),
         },
         "merged_key_holders": _ordered(context.merged_key_holders),
+        "deleted_rows": context.deleted_rows,
         "unlinked_imports": _ordered(context.unlinked_imports),
         "checks": context.checks,
         "steps_run": steps_run,
         "steps_missing": steps_missing,
     }
+
+
+def _lengths(entry: dict) -> dict:
+    """A removed row's survivor and each field's length, never a value."""
+    fields = {
+        name: None if value is None else len(str(value)) for name, value in entry["row"].items()
+    }
+    return {"survivor_id": entry["survivor_id"], "fields": fields}
 
 
 def stored_report(report: dict) -> dict:
@@ -84,6 +93,11 @@ def stored_report(report: dict) -> dict:
             stored[name] = {kind: entries(rows) for kind, rows in section.items()}
         elif name == "invariant_rows":
             stored[name] = {task: counts(rows) for task, rows in section.items()}
+        elif name == "deleted_rows":
+            stored[name] = {
+                table: {key: _lengths(entry) for key, entry in rows.items()}
+                for table, rows in section.items()
+            }
         elif name == "repoint":
             stored[name] = {
                 "moved": counts(section["moved"]),

@@ -138,7 +138,7 @@ The migration is one script run in one transaction; tasks 4.1 to 4.6 are its ste
 - [ ] 4.5c Finished-run marker, and the migration command's output and exit codes
   Design Decision 9, rerun. The outfit_migration_runs row is written only after step 4.6, both check phases and the deferred constraint check. It holds no text or path; the command prints no stored value when it fails.
 - [ ] 4.6 Migration step 5: delete merged outfit rows with SQL Core after the reference check, then re-run the invariants before commit
-  Design Decision 9, step 5. Never deletes an Outfit through the ORM (preview.py:122-125 would delete its selfie files). The finished-run marker is written after this step and the constraint check.
+  Design Decision 9, step 5. Never deletes an Outfit through the ORM (preview.py:122-125 would delete its selfie files). delete_merged_outfits in services/outfit_repoint.py is the delete item deletion and regrouping call after repoint_outfits. The finished-run marker is written after this step and the constraint check.
 - [ ] 4.7 Alembic revision that makes the identity key NOT NULL and adds the unique (user, identity key) index, applied at cutover
   Chains after `ac1070000002`. Fails on any NULL or duplicate key, so it runs only after 4.6's commit.
 - [ ] 4.8 Changing which types count regroups the user's outfits from their wear records and reports merges and splits
