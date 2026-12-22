@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 from uuid import uuid4
 
+import pytest
 from sqlalchemy import select
 
 from app.config import get_settings
@@ -321,3 +322,22 @@ async def test_a_piece_left_out_of_a_worn_outfits_wear_is_refused(
     await db_session.commit()
 
     await refused(client, auth_headers, db_session, test_user, socks_id, ["worn"])
+
+
+@pytest.mark.parametrize(("gone", "marked"), [("socks", True), ("sneakers", False)])
+async def test_a_never_mark_goes_only_when_the_key_changes(
+    client, auth_headers, db_session, test_user, gone, marked
+):
+    items = await closet(db_session, test_user, "shirt", "sneakers", "socks")
+    by_type = {item.type: item.id for item in items}
+    mark = datetime(2026, 3, 1, tzinfo=UTC)
+    # Socks ride along, so the key holds only the other two.
+    outfit_id = await outfit(db_session, test_user, items, never_at=mark)
+    row = await db_session.get(Outfit, outfit_id)
+    row.identity_key = key_of(*items[:2])
+    await db_session.commit()
+
+    await delete(client, auth_headers, by_type[gone])
+
+    row = await db_session.get(Outfit, outfit_id, populate_existing=True)
+    assert row.never_at == (mark if marked else None)

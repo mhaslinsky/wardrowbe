@@ -134,6 +134,9 @@ async def _settle_outfits(db: AsyncSession, user: User, item_id: UUID) -> ItemDe
         else:
             survivor, merged = ordered[0].id, [row.id for row in ordered[1:]]
             rekeys[survivor] = key
+            # Losing only a ride-along keeps the key, so it is the same outfit and stays marked.
+            if ordered[0].identity_key == key:
+                kept_marks[survivor] = ordered[0].never_at
         if merged:
             groups.append(MergeGroup(survivor, tuple(merged), key, "item_deleted"))
 
@@ -141,17 +144,21 @@ async def _settle_outfits(db: AsyncSession, user: User, item_id: UUID) -> ItemDe
         report = await merge_outfits(db, user.id, groups)
         cleanup = db.sync_session.info.setdefault("preview_cleanup", {})
         cleanup.update({path: path for path in report.unused_paths})
+        # IDs and table names only: the rows themselves hold personal text.
+        removed = {table: sorted(rows) for table, rows in report.removed.items() if rows}
+        logger.info("Merge removed rows of user %s: %s", user.id, removed)
 
-    # The merge takes every mark in the group; the outfit that had the key keeps only its own.
+    # The merge takes every mark in the group; an outfit that already had the key keeps its own.
     for outfit_id, never_at in kept_marks.items():
         if any(group.survivor_id == outfit_id for group in groups):
             await db.execute(update(Outfit).where(Outfit.id == outfit_id).values(never_at=never_at))
     for outfit_id, key in rekeys.items():
         row = holders[outfit_id]
-        changes = {"identity_key": key, "never_at": None}
+        changes = {} if row.identity_key == key else {"identity_key": key, "never_at": None}
         if row.card_image_choice == "preview":
             changes["card_image_choice"] = "automatic"
-        await db.execute(update(Outfit).where(Outfit.id == outfit_id).values(**changes))
+        if changes:
+            await db.execute(update(Outfit).where(Outfit.id == outfit_id).values(**changes))
 
     await _delete_emptied(db, user.id, [one for one in holders if one not in pieces])
     return result
