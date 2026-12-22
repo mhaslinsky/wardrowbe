@@ -1010,7 +1010,8 @@ async def test_api_duplicate_and_dated_lists(
     listed = await client.get("/api/v1/outfits", params=filters, headers=auth_headers)
     assert listed.status_code == 200
     listed_ids = {outfit["id"] for outfit in listed.json()["outfits"]}
-    assert first.json()["id"] in listed_ids
+    # The wear's copy is left out: GET /wears is where a wear is listed.
+    assert first.json()["id"] not in listed_ids
     assert str(pending.id) not in listed_ids
 
     rejected = await client.post(
