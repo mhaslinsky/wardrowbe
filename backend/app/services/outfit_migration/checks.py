@@ -8,7 +8,8 @@ from pathlib import Path
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.services.outfit_migration import check_records, check_references
+from app.services.outfit_migration import check_content, check_records, check_references
+from app.services.outfit_migration.check_losses import reported_losses
 from app.services.outfit_migration.check_state import Found, Phase, State, read_state
 from app.services.outfit_migration.snapshot import Snapshot
 
@@ -22,6 +23,14 @@ STRUCTURE_CHECKS: Checks = {
     "history": check_records.history,
     "laundry": check_records.laundry,
     "suggestions": check_records.suggestions,
+}
+
+CONTENT_CHECKS: Checks = {
+    "text": check_content.text,
+    "photos": check_content.photos,
+    "files": check_content.files,
+    "values": check_content.values,
+    "reported_losses": reported_losses,
 }
 
 
@@ -42,10 +51,11 @@ async def run_checks(
     storage_root: Path,
     phase: Phase,
     checks: Checks,
+    report: dict,
 ) -> dict[str, int]:
     """Run every check and return how many rows each looked at."""
     await session.flush()
-    state = await read_state(session, snapshot, storage_root, phase)
+    state = await read_state(session, snapshot, storage_root, phase, report)
     found = {name: check(state) for name, check in checks.items()}
     failures = {name: sorted(one.failed) for name, one in found.items() if one.failed}
     if failures:

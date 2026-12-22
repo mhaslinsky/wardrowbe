@@ -48,6 +48,8 @@ class State:
     foreign_keys: list[tuple[str, str, tuple[str, ...]]]
     storage_root: Path
     phase: Phase
+    # All a check is given of what the steps did.
+    report: dict
 
     @cached_property
     def id_map(self) -> dict[str, str]:
@@ -109,9 +111,9 @@ class State:
 
 
 async def read_state(
-    session: AsyncSession, snapshot: Snapshot, storage_root: Path, phase: Phase
+    session: AsyncSession, snapshot: Snapshot, storage_root: Path, phase: Phase, report: dict
 ) -> State:
     foreign_keys = await outfit_foreign_keys(session)
     names = {*TABLES, *WRITTEN, *(table for table, _column, _primary in foreign_keys)}
     after = {name: await read_rows(session, name) for name in sorted(names)}
-    return State(snapshot, after, foreign_keys, storage_root, phase)
+    return State(snapshot, after, foreign_keys, storage_root, phase, report)

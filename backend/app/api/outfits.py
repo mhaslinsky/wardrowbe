@@ -1144,12 +1144,15 @@ async def submit_feedback(
 
     if request.accepted is not None:
         await OutfitService(db).require_owned(outfit.id, current_user.id)
+    posted = outfit
     posted_outfit_id = outfit.id
     wears = await wears_for_outfit(db, current_user.id, outfit.id)
     logs_wear = bool(request.worn or request.actually_worn is True or request.wore_instead_items)
     wear_id = None
     if logs_wear:
         named = select_wear(wears, request.wear_id) if request.wear_id else None
+        if named and request.date and request.date != named.local_date:
+            raise undo_conflict("WEAR_DATE_MISMATCH", "The wear is on another date")
         requested = request.date or (named.local_date if named else None)
         wear_result = await WearService(db).log_worn(
             current_user,
@@ -1204,7 +1207,19 @@ async def submit_feedback(
         outfit.responded_at = datetime.now(UTC)
 
     if request.rating is not None:
-        await OutfitRatingService(db).set_rating(outfit, request.rating)
+        # The rating belongs to the outfit, so a request about a wear never rates its copy.
+        about_wear = not logs_wear or any(
+            value is not None
+            for value in (
+                request.wear_id,
+                request.date,
+                request.comfort_rating,
+                request.style_rating,
+                request.worn_with_modifications,
+                request.modification_notes,
+            )
+        )
+        await OutfitRatingService(db).set_rating(posted if about_wear else outfit, request.rating)
     if on_row:
         if request.comfort_rating is not None:
             feedback.comfort_rating = request.comfort_rating
@@ -1243,11 +1258,12 @@ async def submit_feedback(
         for field, value in wear_fields.items():
             setattr(target, field, value)
         target.updated_at = datetime.now(UTC)
+    rating = (await OutfitRatingService(db).record_for(posted)).rating
     await db.commit()
     await db.refresh(feedback)
     if target is not None:
         await db.refresh(target)
-    response = _feedback_response(feedback, target)
+    response = _feedback_response(feedback, target, rating)
 
     await _run_learning_safely(db, posted_outfit_id, current_user.id)
     if outfit.id != posted_outfit_id:
@@ -1289,7 +1305,9 @@ async def _stamped_row(db: AsyncSession, user_id: UUID, wear: OutfitWear) -> Out
     return next((row for row in rows if row.id != wear.outfit_id), rows[0] if rows else None)
 
 
-def _feedback_response(feedback: UserFeedback | None, wear: OutfitWear | None) -> FeedbackResponse:
+def _feedback_response(
+    feedback: UserFeedback | None, wear: OutfitWear | None, rating: int | None
+) -> FeedbackResponse:
     """Per-wear fields come from the wear; the rating stays with the outfit."""
     source = wear or feedback
     worn = {
@@ -1309,7 +1327,7 @@ def _feedback_response(feedback: UserFeedback | None, wear: OutfitWear | None) -
         id=row.id,
         outfit_id=row.outfit_id,
         accepted=feedback.accepted if feedback else None,
-        rating=feedback.rating if feedback else None,
+        rating=rating,
         wore_instead_items=[UUID(item_id) for item_id in (instead or [])],
         created_at=row.created_at,
         wear_id=wear.id if wear else None,
@@ -1343,6 +1361,7 @@ async def get_feedback(
     wears = await wears_for_outfit(db, current_user.id, outfit.id)
     # Comfort and style belong to a wear, so several wears need a choice.
     wear = select_wear(wears, wear_id, day)
+    rating = (await OutfitRatingService(db).record_for(outfit)).rating
     feedback = outfit.feedback
     if wear is not None:
         face = await _stamped_row(db, current_user.id, wear)
@@ -1353,7 +1372,7 @@ async def get_feedback(
             detail="No feedback found for this outfit",
         )
 
-    return _feedback_response(feedback, wear)
+    return _feedback_response(feedback, wear, rating)
 
 
 class OutfitRatingRequest(BaseModel):

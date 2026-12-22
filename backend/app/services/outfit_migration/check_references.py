@@ -153,9 +153,18 @@ def _cut_to_break_a_loop(state: State, survivor: str, column: str, target: str) 
     return survivor == max(loop, key=lambda one: (when(rows[one]["created_at"]), one))
 
 
-def _inherited(state: State, survivor: str, members: list[dict], column: str) -> str | None:
+def link_target(state: State, survivor: str, column: str) -> str | None:
+    """Where the map sends a survivor's link: its own target, else one its group passes on."""
+    own = state.old_outfits[survivor][column]
+    expected = own and state.survivor(own)
+    if expected == survivor != own:
+        expected = None
+    return expected or _inherited(state, survivor, column)
+
+
+def _inherited(state: State, survivor: str, column: str) -> str | None:
     """The link of the oldest merged outfit that has one leading outside the group."""
-    for member in members:
+    for member in state.groups[survivor]:
         target = member[column] and state.survivor(member[column])
         if member["id"] != survivor and target != survivor and target:
             return target
@@ -164,17 +173,12 @@ def _inherited(state: State, survivor: str, members: list[dict], column: str) ->
 
 def _links(state: State, failed: set[str]) -> None:
     for column in LINKS:
-        for survivor, members in state.groups.items():
+        for survivor in state.groups:
             row = state.new_outfits.get(survivor)
             if row is None or survivor not in state.old_outfits:
                 failed.add(f"outfits/{survivor}")
                 continue
-            own = state.old_outfits[survivor][column]
-            expected = own and state.survivor(own)
-            if expected == survivor != own:
-                expected = None
-            if not expected:
-                expected = _inherited(state, survivor, members, column)
+            expected = link_target(state, survivor, column)
             actual = row[column]
             if actual is None and expected:
                 wrong = not _cut_to_break_a_loop(state, survivor, column, expected)
