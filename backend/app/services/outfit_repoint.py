@@ -65,6 +65,7 @@ class Repointed:
         )
     )
     dropped: list[dict] = field(default_factory=list)
+    cut_links: list[dict] = field(default_factory=list)
 
 
 @asynccontextmanager
@@ -111,7 +112,7 @@ async def repoint_outfits(
         merged_into[new].append(old)
     for column in MOVED_COLUMNS:
         await _move(session, column, merged_into, result)
-    await _move_links(session, merges, merged_into, result)
+    await _move_links(session, user_id, merges, merged_into, result)
     await _move_trip_days(session, user_id, merges, result)
     for survivor, merged in merged_into.items():
         moved = await session.execute(
@@ -242,7 +243,9 @@ async def _move(session: AsyncSession, column, merged_into, result: Repointed) -
         result.moved[_name(column)] += moved.rowcount
 
 
-async def _move_links(session: AsyncSession, merges, merged_into, result: Repointed) -> None:
+async def _move_links(
+    session: AsyncSession, user_id: UUID, merges, merged_into, result: Repointed
+) -> None:
     """Re-point replaces and cloned-from links; a survivor without one inherits from its group."""
     ids = set(merges) | set(merges.values())
     rows = (
@@ -258,6 +261,7 @@ async def _move_links(session: AsyncSession, merges, merged_into, result: Repoin
         )
     ).all()
     by_id = {row.id: row for row in rows}
+    touched = set(merged_into)
 
     for name in LINK_COLUMNS:
         changes = {}
@@ -277,6 +281,48 @@ async def _move_links(session: AsyncSession, merges, merged_into, result: Repoin
                     break
         await update_outfits(session, name, changes)
         result.moved[f"outfits.{name}"] += len(changes)
+        touched.update(changes)
+    await _cut_loops(session, user_id, touched, result)
+
+
+async def _cut_loops(session: AsyncSession, user_id: UUID, touched, result: Repointed) -> None:
+    """Break each lineage loop through a touched outfit at its youngest outfit's link."""
+    rows = await session.execute(
+        select(
+            Outfit.id, Outfit.created_at, *(getattr(Outfit, name) for name in LINK_COLUMNS)
+        ).where(Outfit.user_id == user_id)
+    )
+    outfits = {row.id: row._asdict() for row in rows}
+    touched = set(touched)
+    cuts = defaultdict(dict)
+
+    def followed(outfit_id):
+        # The wear service follows the cloned-from link, else the replaces link.
+        row = outfits[outfit_id]
+        return next((name for name in reversed(LINK_COLUMNS) if row[name] is not None), None)
+
+    for start in sorted(touched):
+        path, current = [], start
+        while current in outfits:
+            if current not in path:
+                path.append(current)
+                name = followed(current)
+                current = outfits[current][name] if name else None
+                continue
+            loop = path[path.index(current) :]
+            if touched.isdisjoint(loop):
+                break
+            youngest = max(loop, key=lambda key: (outfits[key]["created_at"], key))
+            name = followed(youngest)
+            entry = {"outfit_id": str(youngest), "column": name}
+            result.cut_links.append({**entry, "target_id": str(outfits[youngest][name])})
+            outfits[youngest][name] = None
+            cuts[name][youngest] = None
+            touched.add(youngest)
+            path, current = [], start
+
+    for name, changes in cuts.items():
+        await update_outfits(session, name, changes)
 
 
 def _merged_id(value, merges) -> UUID | None:

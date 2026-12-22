@@ -371,3 +371,63 @@ async def test_another_users_trip_day_on_a_merged_outfit_fails(async_engine, db_
     failure = await _fail(async_engine, nothing)
 
     assert failure.failures == {"references": [f"trips/{trip_id}/days/0"]}
+
+
+async def _crossing_groups(db_session) -> dict:
+    """Two groups whose survivors each come from the other group's merged row."""
+    wardrobe = Wardrobe(db_session, await seed_user(db_session))
+    pieces = {name: [await wardrobe.item()] for name in ("first", "second")}
+    for name in ("first", "second"):
+        await wardrobe.row(name, pieces[name])
+    for name in ("first", "second"):
+        await wardrobe.row(f"{name}_twin", pieces[name])
+    wardrobe.rows["first"].cloned_from_outfit_id = wardrobe.rows["second_twin"].id
+    wardrobe.rows["second"].cloned_from_outfit_id = wardrobe.rows["first_twin"].id
+    ids = {name: row.id for name, row in wardrobe.rows.items()}
+    await db_session.commit()
+    return ids
+
+
+async def test_a_loop_cut_on_the_youngest_outfit_passes(async_engine, db_session):
+    ids = await _crossing_groups(db_session)
+
+    await run_migration(async_engine, apply=True, steps=TO_4_5A, now=NOW)
+
+    links = dict(
+        (await db_session.execute(select(Outfit.id, Outfit.cloned_from_outfit_id))).tuples().all()
+    )
+    assert (links[ids["first"]], links[ids["second"]]) == (ids["second"], None)
+
+
+@pytest.mark.parametrize(
+    ("changes", "named"),
+    [
+        ({"first": None, "second": "first"}, ["first"]),
+        ({"second": "first"}, ["first", "second"]),
+        ({"first": None}, ["first"]),
+    ],
+    ids=["cut_on_the_wrong_outfit", "loop_left_in_place", "both_cut"],
+)
+async def test_a_wrong_cut_fails_and_names_the_outfits(async_engine, db_session, changes, named):
+    ids = await _crossing_groups(db_session)
+
+    async def relink(context):
+        for name, target in changes.items():
+            await context.session.execute(
+                update(Outfit)
+                .where(Outfit.id == ids[name])
+                .values(cloned_from_outfit_id=target and ids[target])
+            )
+
+    failure = await _fail(async_engine, relink)
+
+    assert set(failure.failures["references"]) >= {f"outfits/{ids[name]}" for name in named}
+
+
+async def test_a_loop_that_was_there_before_passes(async_engine, db_session):
+    wardrobe = Wardrobe(db_session, await seed_user(db_session))
+    first, second = await wardrobe.row("first"), await wardrobe.row("second")
+    first.cloned_from_outfit_id, second.cloned_from_outfit_id = second.id, first.id
+    await db_session.commit()
+
+    await run_migration(async_engine, apply=True, steps=TO_4_5A, now=NOW)

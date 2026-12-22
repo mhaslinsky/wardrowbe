@@ -3,7 +3,7 @@
 from collections import defaultdict
 from uuid import UUID
 
-from app.services.outfit_migration.check_state import Found, Phase, State, by_column
+from app.services.outfit_migration.check_state import Found, Phase, State, by_column, when
 from app.services.outfit_migration.snapshot import row_key
 
 # A unique key allows one of these rows per survivor, so two rows may become one.
@@ -25,6 +25,7 @@ def references(state: State) -> Found:
     _deleted_with_outfit(state, failed)
     _one_kept(state, failed)
     _links(state, failed)
+    _loops(state, failed)
     _trip_days(state, failed)
     _left_behind(state, failed)
     return Found(len(state.before.references) + len(state.before.tables["trips"]), failed)
@@ -97,6 +98,30 @@ def _one_kept(state: State, failed: set[str]) -> None:
                 failed.update(f"{table}/{row[primary]}" for row in old or new)
 
 
+def _followed(row: dict) -> str | None:
+    """The next outfit of a lineage: the cloned-from one, else the replaced one."""
+    return row["cloned_from_outfit_id"] or row["replaces_outfit_id"]
+
+
+def _loop_from(rows: dict[str, dict], start: str) -> list[str]:
+    """The loop a lineage from this outfit ends in, or nothing when it ends."""
+    path, current = {}, start
+    while current in rows and current not in path:
+        path[current] = len(path)
+        current = _followed(rows[current])
+    return list(path)[path[current] :] if current in path else []
+
+
+def _cut_to_break_a_loop(state: State, survivor: str, column: str, target: str) -> bool:
+    """Whether keeping the link would close a loop on whose youngest outfit this one is."""
+    kept = state.new_outfits[survivor] | {column: target}
+    loop = _loop_from(state.new_outfits | {survivor: kept}, survivor)
+    if survivor not in loop or _followed(kept) != target:
+        return False
+    rows = state.new_outfits
+    return survivor == max(loop, key=lambda one: (when(rows[one]["created_at"]), one))
+
+
 def _links(state: State, failed: set[str]) -> None:
     for column in LINKS:
         for survivor, members in state.groups.items():
@@ -108,14 +133,31 @@ def _links(state: State, failed: set[str]) -> None:
             expected = own and state.survivor(own)
             if expected == survivor != own:
                 expected = None
-            actual = row[column]
             if expected:
-                wrong = actual != expected
+                allowed = {expected}
             else:
                 inherited = {state.survivor(one[column]) for one in members if one[column]}
-                wrong = actual is not None and actual not in inherited - {survivor}
+                allowed = inherited - {survivor}
+            actual = row[column]
+            if actual is None:
+                wrong = bool(allowed) and not any(
+                    _cut_to_break_a_loop(state, survivor, column, target) for target in allowed
+                )
+            else:
+                wrong = actual not in allowed
             if wrong:
                 failed.add(f"outfits/{survivor}")
+
+
+def _loops(state: State, failed: set[str]) -> None:
+    """No survivor's lineage may loop, unless that same loop was there before."""
+    for survivor in state.groups:
+        loop = _loop_from(state.new_outfits, survivor)
+        if not loop:
+            continue
+        before = _loop_from(state.old_outfits, loop[0])
+        if set(before) != set(loop):
+            failed.update(f"outfits/{one}" for one in loop)
 
 
 def _as_id(value) -> str | None:

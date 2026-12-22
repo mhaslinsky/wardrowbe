@@ -121,7 +121,10 @@ async def test_the_report_counts_moved_rows_and_lists_dropped_ones(async_engine,
                 computed_at=datetime.combine(age, datetime.min.time(), UTC),
             )
         )
-    survivor_id, user_id = str(survivor.id), str(wardrobe.user.id)
+    other = await wardrobe.row("other", [await wardrobe.item()])
+    other.replaces_outfit_id = merged.id
+    survivor.replaces_outfit_id = other.id
+    survivor_id, other_id, user_id = str(survivor.id), str(other.id), str(wardrobe.user.id)
 
     dry_run = await _migrate(async_engine, db_session, apply=False)
     report = await _migrate(async_engine, db_session)
@@ -134,6 +137,14 @@ async def test_the_report_counts_moved_rows_and_lists_dropped_ones(async_engine,
             "table": "outfit_performances",
             "outfit_id": survivor_id,
             "survivor_id": survivor_id,
+            "user_id": user_id,
+        }
+    ]
+    assert report["repoint"]["cut_links"] == [
+        {
+            "outfit_id": other_id,
+            "column": "replaces_outfit_id",
+            "target_id": survivor_id,
             "user_id": user_id,
         }
     ]
