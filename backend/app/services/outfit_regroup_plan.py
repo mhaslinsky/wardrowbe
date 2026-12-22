@@ -17,7 +17,7 @@ from app.models.item import ClothingItem, ItemHistory
 from app.models.outfit import FamilyOutfitRating, Outfit, OutfitItem
 from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.models.user import User
-from app.services.outfit_identity import OutfitIdentityItem, key_for_rule
+from app.services.outfit_identity import OutfitIdentityItem, key_keeping_unowned
 from app.services.outfit_migration.fields import (
     DISPLAY_FIELDS,
     newest_family_rating,
@@ -120,10 +120,7 @@ class _Closet:
 
     def key(self, item_ids: Collection[UUID], outfit_id: UUID) -> str:
         held = [self.items[one] for one in item_ids if one in self.items]
-        key = key_for_rule(held, self.counts, outfit_id)
-        # A piece not owned yet always counts, so no outfit without it can match.
-        extra = {str(item.id) for item in held if item.id in self.unowned}
-        return ",".join(sorted({*key.split(","), *extra})) if extra else key
+        return key_keeping_unowned(held, self.counts, outfit_id, self.unowned)
 
 
 async def plan_regroup(

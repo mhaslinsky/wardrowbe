@@ -18,6 +18,7 @@ TABLES = (
     "user_feedback",
     "item_history",
     "clothing_items",
+    "item_purchases",
     "wash_history",
     "family_outfit_ratings",
     "outfit_previews",

@@ -1,6 +1,6 @@
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 import pytest_asyncio
@@ -35,6 +35,8 @@ async def pieces(db_session, test_user):
 
 
 async def _outfit(db, user, pieces, *, worn=False, rating=None, keyed=True, saved_at=None, **extra):
+    if not keyed:
+        extra.setdefault("identity_key", None)
     outfit = Outfit(
         user_id=user.id,
         name=extra.pop("name", "Original"),
@@ -207,6 +209,7 @@ async def test_renaming_a_saved_outfit_with_an_old_key_leaves_its_twin_alone(
     assert (await _stored(db_session, twin_id)).name == "Twin"
 
 
+@pytest.mark.usefixtures("before_cutover")
 async def test_editing_trip_outfit_keeps_it_out_of_suggestion_resolution(
     client, db_session, test_user, auth_headers, pieces
 ):
@@ -356,7 +359,10 @@ async def test_frozen_copy_refuses_collision_when_rekeying_original(
     stale_key = (await _stored(db_session, original_id)).identity_key
     db_session.add(UserPreference(user_id=test_user.id, outfit_identity_types={"socks": True}))
     await db_session.commit()
-    other_id = await _outfit(db_session, test_user, selected, keyed=False)
+    # A placeholder until the outfit's ID, which its real key may need, is known.
+    other_id = await _outfit(
+        db_session, test_user, selected, keyed=False, identity_key=str(uuid4())
+    )
     other = await _stored(db_session, other_id)
     current_key = outfit_identity_key(selected, {"socks": True}, other_id)
     other.identity_key = current_key
@@ -390,16 +396,26 @@ async def test_frozen_copy_refuses_collision_when_rekeying_original(
     ("worn", "keyed", "existing"),
     [
         (False, True, False),
-        (False, False, False),
         (False, True, True),
         (True, True, False),
         (True, True, True),
     ],
-    ids=["rekey", "unkeyed", "reuse", "frozen-copy", "frozen-reuse"],
+    ids=["rekey", "reuse", "frozen-copy", "frozen-reuse"],
 )
 async def test_edit_branches_preserve_unique_stored_keys(
     client, db_session, test_user, auth_headers, pieces, worn, keyed, existing
 ):
+    await _edit_twice(client, db_session, test_user, auth_headers, pieces, worn, keyed, existing)
+
+
+@pytest.mark.usefixtures("before_cutover")
+async def test_editing_an_unkeyed_outfit_preserves_unique_stored_keys(
+    client, db_session, test_user, auth_headers, pieces
+):
+    await _edit_twice(client, db_session, test_user, auth_headers, pieces, False, False, False)
+
+
+async def _edit_twice(client, db_session, test_user, auth_headers, pieces, worn, keyed, existing):
     shirt, shoes, new_shoes, socks, new_socks = pieces
     outfit_id = await _outfit(db_session, test_user, [shirt, shoes, socks], worn=worn, keyed=keyed)
     if existing:
@@ -482,6 +498,7 @@ async def test_rated_counting_swap_keeps_original_rating(
     assert {link.item_id for link in original.items} == {shirt.id, shoes.id}
 
 
+@pytest.mark.usefixtures("before_cutover")
 async def test_save_suggestion_marks_record_without_answering_suggestion(
     client, db_session, test_user, auth_headers, pieces
 ):
@@ -523,6 +540,7 @@ async def test_save_already_saved_is_noop(client, db_session, test_user, auth_he
     assert (await _stored(db_session, outfit_id)).saved_at == saved_at
 
 
+@pytest.mark.usefixtures("before_cutover")
 async def test_save_unkeyed_manual_outfit(client, db_session, test_user, auth_headers, pieces):
     outfit_id = await _outfit(
         db_session, test_user, pieces[:2], keyed=False, source=OutfitSource.manual
@@ -618,6 +636,7 @@ async def test_outfit_patch_rejects_invalid_edits(
     }
 
 
+@pytest.mark.usefixtures("before_cutover")
 async def test_legacy_accept_saves_record_and_updates_legacy_status(
     client, db_session, test_user, auth_headers, pieces
 ):

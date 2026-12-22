@@ -219,6 +219,7 @@ async def test_skip_and_double_day(db_session, studio_user, wardrobe_items):
     assert result.existing_ids == [chosen.id]
 
 
+@pytest.mark.usefixtures("before_cutover")
 async def test_accept_is_not_worn_and_inspiration_not_pending(
     client, db_session, test_user, auth_headers
 ):

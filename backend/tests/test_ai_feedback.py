@@ -530,6 +530,7 @@ async def test_copied_outfit_preserves_only_call_link(
     assert result.ai_raw_response == response
 
 
+@pytest.mark.usefixtures("before_cutover")
 async def test_saving_onto_another_record_keeps_the_source_payload_off_it(
     db_session, studio_user, wardrobe_items
 ):

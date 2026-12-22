@@ -94,6 +94,7 @@ class TestBulkDeleteExplicitIds:
 
 class TestBulkDeleteSelectAll:
     @pytest.mark.asyncio
+    @pytest.mark.usefixtures("before_cutover")
     async def test_deletes_all_matching_filters(
         self, client: AsyncClient, test_user, auth_headers, db_session: AsyncSession
     ):
@@ -124,6 +125,7 @@ class TestBulkDeleteSelectAll:
         assert remaining_ids == {worn.id}
 
     @pytest.mark.asyncio
+    @pytest.mark.usefixtures("before_cutover")
     async def test_select_all_respects_excluded_ids(
         self, client: AsyncClient, test_user, auth_headers, db_session: AsyncSession
     ):
@@ -352,6 +354,7 @@ async def test_select_all_matches_ready_to_wear_list(
         ("status-by-name", {"status_filter": "accepted"}, {0}),
     ],
 )
+@pytest.mark.usefixtures("before_cutover")
 async def test_select_all_matches_chip_list(
     client, test_user, auth_headers, db_session, chip, filters, expected_indexes
 ):

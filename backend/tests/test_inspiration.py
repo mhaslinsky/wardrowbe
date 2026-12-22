@@ -233,6 +233,7 @@ async def test_same_pieces_resolve_to_one_outfit_and_two_imports(inspiration, db
     assert len({look.image_path for look in imports}) == 2
 
 
+@pytest.mark.usefixtures("before_cutover")
 async def test_merged_import_keeps_its_original_list_entry_and_image(
     inspiration, client, auth_headers, db_session
 ):

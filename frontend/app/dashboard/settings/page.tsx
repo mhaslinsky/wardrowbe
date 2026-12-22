@@ -1,7 +1,7 @@
 'use client';
 
 import { AccessTokenSettings } from '@/components/access-token-settings';
-import { WashingSettings } from '@/components/washing-settings';
+import { OutfitCountingSettings } from '@/components/outfit-regroup';
 import { ColorSeasonDialog } from '@/components/color-season-dialog';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -1083,14 +1083,13 @@ export default function SettingsPage() {
         </Card>
 
         {preferences?.wash_interval_defaults && (
-          <WashingSettings
+          <OutfitCountingSettings
             values={formData.wash_intervals ?? {}}
             defaults={preferences.wash_interval_defaults}
             modes={formData.laundry_modes ?? {}}
-            identityTypes={formData.outfit_identity_types ?? {}}
+            saved={preferences.outfit_identity_types ?? {}}
             onChange={(values) => updateField('wash_intervals', values)}
             onModeChange={(modes) => updateField('laundry_modes', modes)}
-            onIdentityTypeChange={(identityTypes) => updateField('outfit_identity_types', identityTypes)}
           />
         )}
 

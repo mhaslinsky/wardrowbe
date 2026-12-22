@@ -44,6 +44,7 @@ async def wear_state(db, user_id):
     return [list(await db.execute(statement)) for statement in statements]
 
 
+@pytest.mark.usefixtures("before_cutover")
 async def test_wore_retry_and_conflict_leave_wear_state_unchanged(
     client, db_session, test_user, auth_headers
 ):

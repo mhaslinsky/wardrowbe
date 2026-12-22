@@ -16,7 +16,7 @@ CREATED = datetime(2026, 1, 1, tzinfo=UTC)
 
 
 @pytest_asyncio.fixture(autouse=True)
-async def empty_database(db_session):
+async def empty_database(before_cutover, db_session):
     # The migration reads every user, and a committed run blocks the next one.
     statement = text("TRUNCATE users, outfit_id_map, outfit_migration_runs CASCADE")
     await db_session.execute(statement)

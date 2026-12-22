@@ -10,6 +10,7 @@ from sqlalchemy import (
     DateTime,
     Enum,
     ForeignKey,
+    Index,
     Integer,
     SmallInteger,
     String,
@@ -74,6 +75,7 @@ class Outfit(Base):
             name="ck_outfit_card_image_choice",
         ),
         CheckConstraint("rating BETWEEN 1 AND 5", name="ck_outfits_rating"),
+        Index("uq_outfits_user_identity_key", "user_id", "identity_key", unique=True),
     )
 
     selfie_paths: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
@@ -81,7 +83,7 @@ class Outfit(Base):
     rated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     never_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     saved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    identity_key: Mapped[str | None] = mapped_column(Text)
+    identity_key: Mapped[str] = mapped_column(Text)
     image_path: Mapped[str | None] = mapped_column(Text)
     source_payload: Mapped[dict | None] = mapped_column(JSONB)
     card_image_choice: Mapped[str] = mapped_column(
