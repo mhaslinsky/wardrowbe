@@ -397,3 +397,48 @@ describe('fork-only fields with the tag editor', () => {
     })
   })
 })
+
+describe('a type change that regroups outfits', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(api.get).mockImplementation(emptyApiGet)
+  })
+
+  async function saveAName() {
+    renderDialog()
+    startEditing()
+    fireEvent.change(screen.getByDisplayValue('Oxford'), { target: { value: 'Renamed' } })
+    await save()
+  }
+
+  it.each([
+    [2, 0, 'Outfits: 2 combined, 0 split'],
+    [0, 1, 'Outfits: 0 combined, 1 split'],
+  ])('says %s combined and %s split', async (combined, split, line) => {
+    vi.mocked(api.patch).mockResolvedValue({ ...item, outfits_combined: combined, outfits_split: split })
+
+    await saveAName()
+
+    await waitFor(() => expect(toast.info).toHaveBeenCalledWith(line))
+  })
+
+  it('says nothing when no outfit moved', async () => {
+    vi.mocked(api.patch).mockResolvedValue({ ...item, outfits_combined: 0, outfits_split: 0 })
+
+    await saveAName()
+
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument())
+    expect(toast.info).not.toHaveBeenCalled()
+  })
+
+  it('says it was busy and saved nothing', async () => {
+    vi.mocked(api.patch).mockRejectedValue(
+      new ApiError('Try again in a moment', 409, { detail: { error_code: 'REGROUP_BUSY' } }),
+    )
+
+    await saveAName()
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Busy. Try again.'))
+    expect(toast.error).toHaveBeenCalledTimes(1)
+  })
+})

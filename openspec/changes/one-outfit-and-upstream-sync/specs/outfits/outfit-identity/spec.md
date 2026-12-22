@@ -111,6 +111,13 @@ When regrouping splits an outfit, the outfit whose identity matches its own stor
 - **THEN** the brown-belt outfit keeps the rating of 5
 - **AND** the black-belt wear and its photo move to an unrated outfit
 
+### Requirement: A type change across the counting line regroups the item's outfits
+When an item's type changes, by the person or by the tagger, and whether it counts toward the outfit changes with it, the system SHALL regroup the outfits that hold the item in the same transaction as the change. A change that does not cross that line SHALL plan nothing. When the locks are busy, an edit SHALL save nothing; the tagger SHALL retry without repeating the analysis, and on its last try SHALL save the other tags and leave the type.
+
+#### Scenario: The tagger names a belt
+- **WHEN** an unknown item in a worn outfit is tagged as a belt
+- **THEN** that outfit is regrouped under the belt's key
+
 ### Requirement: A split from a type change keeps the outfit's values on each side
 
 When an item's type change splits an outfit, each new outfit SHALL start with the source's rating and rating time, the person's own note lines, its family ratings with their dates and its never-suggest mark. Wears that join an existing outfit SHALL follow the merge rules. A side that ends marked never-suggest SHALL have no open suggestion for today or later.

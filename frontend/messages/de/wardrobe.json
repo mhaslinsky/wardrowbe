@@ -273,7 +273,9 @@
       "logWear": "Tragen erfassen",
       "wearLogged": "Tragen erfasst",
       "wearLogError": "Tragen konnte nicht erfasst werden",
-      "washed": "Stück als gewaschen markiert"
+      "washed": "Stück als gewaschen markiert",
+      "outfitsRegrouped": "Outfits: {combined} zusammengelegt, {split} getrennt",
+      "busy": "Beschäftigt. Erneut versuchen."
     },
     "brand": "Marke",
     "name": "Name",

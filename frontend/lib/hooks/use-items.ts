@@ -211,7 +211,8 @@ export function useUpdateItem() {
     meta: { toastsOwnErrors: true },
     mutationFn: async ({ id, data }: { id: string; data: ItemEdits }) => {
       applySessionToken(session);
-      return api.patch<Item>(`/items/${id}`, data);
+      // The counts say what a type change did to the outfits.
+      return api.patch<Item & { outfits_combined?: number; outfits_split?: number }>(`/items/${id}`, data);
     },
     onMutate: async ({ id, data }) => {
       await queryClient.cancelQueries({ queryKey: queryKeys.items.all });

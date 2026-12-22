@@ -136,10 +136,10 @@ function isUnauthorized(error: unknown): boolean {
   return error instanceof ApiError && error.status === 401;
 }
 
-function isInvalidTagValue(error: unknown): boolean {
-  if (!(error instanceof ApiError)) return false;
+function errorCode(error: unknown): string | undefined {
+  if (!(error instanceof ApiError)) return undefined;
   const data = error.data as { detail?: { error_code?: string } } | undefined;
-  return data?.detail?.error_code === 'INVALID_TAG_VALUE';
+  return data?.detail?.error_code;
 }
 
 function editFormFromItem(item: Item): EditForm {
@@ -334,12 +334,16 @@ export function ItemDetailDialog({ item, open, onOpenChange, onItemLeft }: ItemD
       return;
     }
     try {
-      await updateItem.mutateAsync({ id: item.id, data });
+      const saved = await updateItem.mutateAsync({ id: item.id, data });
       setIsEditing(false);
+      const combined = saved?.outfits_combined ?? 0;
+      const split = saved?.outfits_split ?? 0;
+      if (combined || split) toast.info(t('actions.outfitsRegrouped', { combined, split }));
     } catch (error) {
       console.error('Failed to update item:', error);
       if (isUnauthorized(error)) return;
-      toast.error(isInvalidTagValue(error) ? t('tagsEditor.invalidValue') : t('actions.saveError'));
+      if (errorCode(error) === 'REGROUP_BUSY') toast.error(t('actions.busy'));
+      else toast.error(errorCode(error) === 'INVALID_TAG_VALUE' ? t('tagsEditor.invalidValue') : t('actions.saveError'));
     }
   };
 

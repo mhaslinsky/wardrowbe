@@ -203,6 +203,12 @@ class ItemResponse(ItemBase):
         return wash_interval(self)
 
 
+class ItemUpdateResponse(ItemResponse):
+    # What the edit's type change did to the person's outfits.
+    outfits_combined: int = 0
+    outfits_split: int = 0
+
+
 class AnalysisInProgress(BaseModel):
     item_id: UUID
     name: str | None = None

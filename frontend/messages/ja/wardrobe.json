@@ -273,7 +273,9 @@
       "logWear": "着用を記録",
       "wearLogged": "着用を記録しました",
       "wearLogError": "着用の記録に失敗しました",
-      "washed": "洗濯済みにしました"
+      "washed": "洗濯済みにしました",
+      "outfitsRegrouped": "コーデ：まとめた {combined}、分けた {split}",
+      "busy": "混み合っています。再試行してください。"
     },
     "brand": "ブランド",
     "name": "名前",
