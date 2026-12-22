@@ -191,33 +191,13 @@ async def test_wore_instead_shows_as_a_replacement_only_for_a_piece_that_counts(
     assert [row["id"] for row in listed["outfits"]] == ([str(outfit.id)] if replacement else [])
 
 
-@pytest.mark.parametrize("copy", [False, True])
 async def test_an_item_worn_once_as_a_ride_along_lists_that_outfit_once(
-    client, db_session, test_user, auth_headers, clothes, copy
+    client, db_session, test_user, auth_headers, clothes
 ):
     today = get_user_today(test_user)
     pieces = [clothes["t-shirt"], clothes["jeans"]]
     outfit = await outfit_of(db_session, test_user, pieces)
-    wear = await worn(db_session, outfit, today, [*pieces, clothes["socks"]])
-    if copy:
-        old = Outfit(
-            user_id=test_user.id,
-            occasion="casual",
-            source=OutfitSource.manual,
-            scheduled_for=today,
-        )
-        db_session.add(old)
-        await db_session.flush()
-        db_session.add(OutfitItem(outfit_id=old.id, item_id=clothes["socks"].id, position=0))
-        history = await db_session.scalar(
-            select(ItemHistory).where(
-                ItemHistory.outfit_wear_id == wear.id,
-                ItemHistory.item_id == clothes["socks"].id,
-            )
-        )
-        history.outfit_id = old.id
-        await db_session.commit()
-
+    await worn(db_session, outfit, today, [*pieces, clothes["socks"]])
     response = await client.get(
         "/api/v1/outfits", headers=auth_headers, params={"item_id": str(clothes["socks"].id)}
     )

@@ -106,8 +106,8 @@ async def test_corrected_wear_replay_midnight_and_learning(
     outfit = first.json()
     assert cache_key not in cache_state
     assert {item["id"] for item in outfit["items"]} == set(ids[1:])
-    assert outfit["scheduled_for"] == str(get_user_today(test_user))
-    assert outfit["status"] == "accepted"
+    assert outfit["scheduled_for"] is None
+    assert outfit["feedback"]["worn_at"] == str(get_user_today(test_user))
     assert outfit["feedback"]["actually_worn"] is True
     assert await counts(db_session, test_user.id) == (1, 1, 2)
     for item_id in ids:
@@ -160,7 +160,7 @@ async def test_corrected_wear_replay_midnight_and_learning(
     assert deleted.status_code == 410
     assert deleted.json()["detail"] == {
         "error_code": "CONFIRM_RESULT_DELETED",
-        "worn_on": outfit["scheduled_for"],
+        "worn_on": outfit["feedback"]["worn_at"],
     }
     assert await counts(db_session, test_user.id) == (0, 1, 0)
 
@@ -402,7 +402,7 @@ async def test_delete_between_replay_lookup_and_load(confirm_client, db_session,
     assert replay.result().status_code == 410, replay.result().text
     assert replay.result().json()["detail"] == {
         "error_code": "CONFIRM_RESULT_DELETED",
-        "worn_on": outfit["scheduled_for"],
+        "worn_on": outfit["feedback"]["worn_at"],
     }
     assert await counts(db_session, test_user.id) == (0, 1, 0)
     assert list(
@@ -469,33 +469,20 @@ async def test_confirmed_selfie_adds_a_wear_with_its_photo(
     assert record.saved_at is None
     assert wear.local_date == get_user_today(test_user)
     assert await photo_wears(db_session, test_user.id) == [(record.id, wear.id)]
-    reply_id = UUID(response.json()["id"])
+    assert set(outfits) == {record.id} == {UUID(response.json()["id"])}
+    assert response.json()["wear_id"] == str(wear.id)
     if match:
-        # Only the record and the worn copy that WearService writes.
         assert record.id == record_id
-        assert set(outfits) == {record_id, reply_id}
-        assert outfits[reply_id].cloned_from_outfit_id == record_id
-    else:
-        assert set(outfits) == {reply_id} == {record.id}
 
 
-@pytest.mark.parametrize("earlier", ["record", "unkeyed"])
 async def test_selfie_of_an_outfit_worn_that_day_reports_that_wear(
-    confirm_client, db_session, test_user, storage_root, earlier
+    confirm_client, db_session, test_user, storage_root
 ):
     ids = await _items(db_session, test_user.id)
-    today = get_user_today(test_user)
-    if earlier == "record":
-        record_id = await keyed_outfit(db_session, test_user, ids)
-        logged = await confirm_client.post(f"/api/v1/outfits/{record_id}/wear-today", json={})
-        assert logged.status_code == 200, logged.text
-        existing_id = logged.json()["id"]
-    else:
-        # A wear from before outfit records has no wear row and no key.
-        chosen = await source(db_session, test_user, [UUID(value) for value in ids])
-        chosen.feedback = UserFeedback(accepted=True, worn_at=today)
-        await db_session.commit()
-        existing_id = str(chosen.id)
+    record_id = await keyed_outfit(db_session, test_user, ids)
+    logged = await confirm_client.post(f"/api/v1/outfits/{record_id}/wear-today", json={})
+    assert logged.status_code == 200, logged.text
+    existing_id = logged.json()["id"]
     before_outfits, before_wears = await stored(db_session, test_user.id)
     before_ids, before_wear_ids = set(before_outfits), [wear.id for wear in before_wears]
 
@@ -539,11 +526,12 @@ async def test_selfie_leaves_a_match_with_a_considering_ride_along_as_it_is(
     await db_session.commit()
     response = await confirm_client.post(URL, json=payload(ids))
     assert response.status_code == 200, response.text
-    assert {item["id"] for item in response.json()["items"]} == set(ids)
+    # The reply is the outfit, which keeps the piece that did not go along.
+    assert {item["id"] for item in response.json()["items"]} == {*ids, str(shelf.id)}
     outfits, [wear] = await stored(db_session, test_user.id)
     assert wear.outfit_id == record_id
     held = await db_session.scalars(
         select(OutfitItem.item_id).where(OutfitItem.outfit_id == record_id)
     )
     assert set(held) == {shelf.id, *(UUID(item_id) for item_id in ids)}
-    assert set(outfits) == {record_id, UUID(response.json()["id"])}
+    assert set(outfits) == {record_id} == {UUID(response.json()["id"])}

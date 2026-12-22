@@ -64,17 +64,3 @@ def wearer_lines(notes: str | None, authored: set[str]) -> list[str]:
         for line in (notes or "").splitlines()
         if (text := split_note_date(line)[1]) and text not in authored
     ]
-
-
-def revise_note(notes: str | None, old: str, new: str) -> str | None:
-    """Replace the lines that read as the old note with the new one, or drop them."""
-    lines = (notes or "").split("\n")
-    wanted = [split_note_date(line)[1] for line in old.split("\n")]
-    for start in range(len(lines) - len(wanted) + 1):
-        found = lines[start : start + len(wanted)]
-        if [split_note_date(line)[1] for line in found] == wanted:
-            rest = lines[:start] + lines[start + len(wanted) :]
-            if new and f"\n{new}\n" not in "\n" + "\n".join(rest) + "\n":
-                rest.insert(start, new)
-            return "\n".join(rest) or None
-    return notes
