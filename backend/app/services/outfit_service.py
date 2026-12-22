@@ -79,8 +79,19 @@ async def outfits_using_item(db: AsyncSession, user_id: UUID, item_id: UUID) -> 
             ).where(Outfit.user_id == user_id, outfit_holds_item(item_id))
         )
     ).all()
+    # A piece that only rode along is on the wear's history and not on the outfit.
+    wears = (
+        await db.execute(
+            select(OutfitWear.outfit_id, ItemHistory.outfit_id)
+            .join(ItemHistory, ItemHistory.outfit_wear_id == OutfitWear.id)
+            .where(OutfitWear.user_id == user_id, ItemHistory.item_id == item_id)
+        )
+    ).all()
     matched = {row.id for row in candidates if row.identity_key is not None or row.is_pairing}
-    unkeyed = [row.id for row in candidates if row.id not in matched]
+    matched.update(outfit_id for outfit_id, _ in wears)
+    # WAR-220: an old copy is already listed as the outfit its wear belongs to.
+    copies = {copy_id for outfit_id, copy_id in wears if copy_id != outfit_id}
+    unkeyed = [row.id for row in candidates if row.id not in matched | copies]
     if not unkeyed:
         return Outfit.id.in_(matched)
 
@@ -140,6 +151,11 @@ class OutfitGroup:
     id: UUID
     hidden_member_ids: list[UUID]
     wear_count: int
+
+
+def family_visible() -> ColumnElement[bool]:
+    """A family member sees and rates an outfit that was worn, suggested or planned."""
+    return or_(Outfit.scheduled_for.is_not(None), Outfit.wears.any(), Outfit.suggestions.any())
 
 
 def _is_template(outfit: OutfitGroupRecord) -> bool:
@@ -261,6 +277,8 @@ class OutfitService:
             record = await self._lock_owned_outfit(record.id, user.id)
         now = datetime.now(UTC)
         if record.saved_at is None:
+            record = await self._settle_key(user.id, record)
+        if record.saved_at is None:
             if record.identity_key is None:
                 item_ids = list(
                     await self.db.scalars(
@@ -282,6 +300,50 @@ class OutfitService:
         await self.db.flush()
         return await load_full_outfit(self.db, posted.id if legacy_accept else record.id)
 
+    async def _settle_key(self, user_id: UUID, outfit: Outfit) -> Outfit:
+        """The outfit to save or edit when this one's stored key is not its normal key."""
+        if outfit.identity_key is None:
+            return outfit
+        suggestions = SuggestionService(self.db)
+        item_ids = list(
+            await self.db.scalars(
+                select(OutfitItem.item_id).where(OutfitItem.outfit_id == outfit.id)
+            )
+        )
+        key = await suggestions.identity_key_for_items(user_id, item_ids, outfit.id)
+        if key == outfit.identity_key:
+            return outfit
+        existing = await suggestions.find_keyed_outfit(user_id, key)
+        if existing is not None and existing.id != outfit.id:
+            return await self._lock_owned_outfit(existing.id, user_id)
+        outfit.identity_key = key
+        return outfit
+
+    async def _keeps_main_pieces(self, outfit: Outfit, items: list[UUID] | None) -> bool:
+        if items is None:
+            return True
+        suggestions = SuggestionService(self.db)
+        current = [link.item_id for link in (await load_full_outfit(self.db, outfit.id)).items]
+        return await suggestions.identity_key_for_items(
+            outfit.user_id, items, outfit.id
+        ) == await suggestions.identity_key_for_items(outfit.user_id, current, outfit.id)
+
+    async def _has_history(self, outfit: Outfit) -> bool:
+        if outfit.rating is not None:
+            return True
+        if await self.db.scalar(
+            select(OutfitWear.id).where(OutfitWear.outfit_id == outfit.id).limit(1)
+        ):
+            return True
+        return bool(
+            await self.db.scalar(
+                select(UserFeedback.id).where(
+                    UserFeedback.outfit_id == outfit.id,
+                    or_(UserFeedback.worn_at.is_not(None), UserFeedback.rating.is_not(None)),
+                )
+            )
+        )
+
     async def patch_outfit(
         self,
         user: User,
@@ -291,6 +353,9 @@ class OutfitService:
     ) -> Outfit:
         await WearService(self.db).begin(user)
         outfit = await self._lock_owned_outfit(outfit_id, user.id)
+        # A rename or ride-along change never moves a rated or worn outfit.
+        if await self._keeps_main_pieces(outfit, items) and not await self._has_history(outfit):
+            outfit = await self._settle_key(user.id, outfit)
         if items is not None:
             outfit, reused = await self._patch_items(user, outfit, items)
             if reused:
@@ -315,12 +380,8 @@ class OutfitService:
             list(dict.fromkeys(item_ids)), {item.id: item.type or "" for item in validated}
         )
         suggestions = SuggestionService(self.db)
-        stored_settings = await self.db.scalar(
-            select(UserPreference.outfit_identity_types).where(UserPreference.user_id == user.id)
-        )
-        settings = stored_outfit_identity_types(stored_settings)
-        old_key = outfit_identity_key((link.item for link in outfit.items), settings, outfit.id)
-        new_key = outfit_identity_key(validated, settings, outfit.id)
+        old_key = await suggestions.identity_key_for_items(user.id, list(old_links), outfit.id)
+        new_key = await suggestions.identity_key_for_items(user.id, new_ids, outfit.id)
         match = None
         if new_key != old_key:
             match = await suggestions.find_keyed_outfit(user.id, new_key)
@@ -377,8 +438,8 @@ class OutfitService:
                 if match is not None:
                     match = await self._lock_owned_outfit(match.id, user.id)
                     match = await load_full_outfit(self.db, match.id)
-                    match_key = outfit_identity_key(
-                        (link.item for link in match.items), settings, match.id
+                    match_key = await suggestions.identity_key_for_items(
+                        user.id, [link.item_id for link in match.items], match.id
                     )
                     if match_key != new_key:
                         raise self._needs_regrouping()
@@ -523,7 +584,7 @@ class OutfitService:
             )
 
         if filters.family_member_view:
-            clauses.append(Outfit.scheduled_for.is_not(None))
+            clauses.append(family_visible())
 
         if filters.status_filter:
             parsed_statuses: list[OutfitStatus] = []
@@ -562,10 +623,15 @@ class OutfitService:
 
         if filters.is_lookbook is True:
             # A saved record may be dated; not the inverse of False, which is every dated row.
+            # Undated manual means saved only on rows from before identity keys.
             clauses.append(
                 or_(
                     Outfit.saved_at.is_not(None),
-                    and_(Outfit.source == OutfitSource.manual, Outfit.scheduled_for.is_(None)),
+                    and_(
+                        Outfit.source == OutfitSource.manual,
+                        Outfit.scheduled_for.is_(None),
+                        Outfit.identity_key.is_(None),
+                    ),
                 )
             )
         elif filters.is_lookbook is False:

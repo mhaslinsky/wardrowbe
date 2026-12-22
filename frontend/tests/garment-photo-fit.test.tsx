@@ -54,6 +54,7 @@ vi.mock('@/components/day-outfits', async (importOriginal) => ({
 }))
 vi.mock('@/lib/hooks/use-day-outfits', async (importOriginal) => {
   const records = () => [{ suggestionId: 'suggestion', outfit }]
+  Object.assign(outfit, { suggestion_id: 'suggestion' })
   return {
     ...await importOriginal<typeof import('@/lib/hooks/use-day-outfits')>(),
     useDaySuggestions: () => ({ data: records(), refetch: async () => ({ data: records(), isError: false }) }),

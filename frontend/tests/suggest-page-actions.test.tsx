@@ -36,7 +36,10 @@ const look = (id: string, pieceId: string) => ({
   items: [piece(pieceId)], feedback: null,
 }) as unknown as Outfit
 // Generated rows and suggestion records carry different outfit ids; only the pieces match.
-const generated = [look('row-1', 'blue'), look('row-2', 'red')]
+const generated = [
+  { ...look('row-1', 'blue'), suggestion_id: 'first' },
+  { ...look('row-2', 'red'), suggestion_id: 'second' },
+]
 let open: string[]
 let queryClient: QueryClient
 const wrapper = ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
@@ -106,7 +109,7 @@ it('Never posts to the suggestion with the typed note', async () => {
 it('Save saves the generated outfit', async () => {
   await generate()
   await click('save')
-  expect(posted()).toEqual([['/outfits/record-blue/save']])
+  expect(posted()).toEqual([['/outfits/row-1/save']])
   expect(await screen.findByRole('button', { name: 'saved' })).toBeDisabled()
 })
 

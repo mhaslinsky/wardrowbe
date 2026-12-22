@@ -12,6 +12,7 @@ interface DaySuggestion {
   id: string;
   outfit_id: string;
   status: string;
+  origin: 'scheduled' | 'on_demand' | 'pairing' | 'external' | 'inspiration' | 'manual';
   occasion: string | null;
   suggested_for: string;
   proposed_items: { item_id: string; layer_type: string | null; position: number }[];

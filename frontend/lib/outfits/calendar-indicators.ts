@@ -1,4 +1,4 @@
-const ON_DEMAND_ORIGINS = ['on_demand', 'manual', 'external'];
+const ON_DEMAND_ORIGINS = ['on_demand', 'manual', 'external', 'inspiration'];
 
 export interface DayIndicators {
   scheduled: boolean;

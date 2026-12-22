@@ -373,6 +373,8 @@ export interface OutfitPhotoFields {
 }
 
 export interface Outfit extends OutfitPhotoFields {
+  // Set when the reply shows one suggestion, which is what a dismissal or skip answers.
+  suggestion_id?: string | null;
   unowned_item_ids?: string[];
   id: string;
   occasion: string;

@@ -176,9 +176,17 @@ export function DayOutfits({ date: controlledDate, onDateChange }: { date?: stri
   const replacementIds = new Set(wears.map(({ outfit }) => outfit.id));
   // Logging closes the day's suggestions, so the picker reads every one, not only the open ones.
   const daySuggested = useSuggestionsBetween(date, date, wears.length === 1);
-  const suggestedOutfits = useOutfitsById(Array.from(new Set((daySuggested.data ?? [])
-    .filter((suggestion) => suggestion.status !== 'not_today' && suggestion.occasion !== 'pairing')
-    .map((suggestion) => suggestion.outfit_id))));
+  const offered = (daySuggested.data ?? [])
+    .filter((suggestion) => suggestion.status !== 'not_today' && suggestion.occasion !== 'pairing');
+  // A suggestion's pieces can differ from its outfit's in what rides along, so a choice carries them.
+  const suggestedOutfits = useOutfitsById(Array.from(new Set(offered.map((suggestion) => suggestion.outfit_id))))
+    .map((outfit) => {
+      const proposed = offered.find((suggestion) => suggestion.outfit_id === outfit.id)?.proposed_items ?? [];
+      if (!proposed.length) return outfit;
+      const items = [...proposed].sort((first, second) => first.position - second.position)
+        .map(({ item_id }) => outfit.items.find((item) => item.id === item_id) ?? ({ id: item_id } as Outfit['items'][number]));
+      return { ...outfit, items };
+    });
   const replacements = [...suggestedOutfits, ...savedOutfits].filter((outfit) => {
     if (replacementIds.has(outfit.id) || outfit.status === 'rejected' || outfit.status === 'expired') return false;
     replacementIds.add(outfit.id);

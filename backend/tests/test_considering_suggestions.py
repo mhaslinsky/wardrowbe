@@ -1,14 +1,16 @@
 import json
 import re
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from app.models.considering import ItemPurchase
 from app.models.item import ItemStatus
-from app.models.outfit import Outfit
+from app.models.outfit import Outfit, OutfitItem, OutfitSource
+from app.utils.timezone import get_user_today
 from tests.test_considering_preview import fixture_items
 from tests.test_considering_preview import remove_test_account as remove_test_account
 from tests.test_recommendation_service import _weather
@@ -62,7 +64,7 @@ async def test_anchor_owned_companions_cache_and_lifecycle(
     )
     assert response.status_code == 201, response.text
     outfits = response.json()
-    assert len(outfits) == 3
+    assert len(outfits) == 1
     allowed = {str(anchor.id), str(pants.id), str(shoes.id), str(dirty.id)}
     for outfit in outfits:
         ids = [item["id"] for item in outfit["items"]]
@@ -97,7 +99,7 @@ async def test_anchor_owned_companions_cache_and_lifecycle(
     refused = await client.post(
         f"/api/v1/outfits/{outfit_id}/wore",
         headers=auth_headers,
-        json={"date": outfits[0]["scheduled_for"]},
+        json={"date": str(get_user_today(test_user))},
     )
     assert refused.status_code == 403
     for action in ("passed", "restore", "bought"):
@@ -120,7 +122,7 @@ async def test_anchor_owned_companions_cache_and_lifecycle(
     worn = await client.post(
         f"/api/v1/outfits/{outfit_id}/wore",
         headers=auth_headers,
-        json={"date": outfits[0]["scheduled_for"]},
+        json={"date": str(get_user_today(test_user))},
     )
     assert worn.status_code == 200, worn.text
     await db_session.refresh(anchor)
@@ -337,3 +339,136 @@ async def test_underwear_anchor_is_accepted_when_suggest_underwear_is_on(
     assert response.status_code == 201, response.text
     for outfit in response.json():
         assert str(underwear.id) in [item["id"] for item in outfit["items"]]
+
+
+@pytest.fixture
+async def required_identity_key(db_session):
+    """Apply the rule WAR-8 will add: every outfit row needs an identity key."""
+    alter = "ALTER TABLE outfits ALTER COLUMN identity_key"
+    await db_session.execute(
+        text("UPDATE outfits SET identity_key = id::text WHERE identity_key IS NULL")
+    )
+    await db_session.commit()
+    await db_session.execute(text(f"{alter} SET NOT NULL"))
+    await db_session.commit()
+    yield
+    await db_session.rollback()
+    await db_session.execute(text(f"{alter} DROP NOT NULL"))
+    await db_session.commit()
+
+
+@pytest.mark.parametrize("path", ["outfits", "suggestions"])
+async def test_preview_writes_a_keyed_row(
+    client, auth_headers, db_session, test_user, provider, required_identity_key, path
+):
+    anchor, _shelf, pants, *_rest = await fixture_items(db_session, test_user)
+    response = await client.post(
+        f"/api/v1/considering/{anchor.id}/{path}",
+        headers=auth_headers,
+        json={"companion_ids": [str(pants.id)]} if path == "outfits" else {},
+    )
+    assert response.status_code == 201, response.text
+
+
+async def test_suggestions_return_one_matching_outfit_for_equal_options(
+    client, auth_headers, db_session, test_user, provider
+):
+    anchor, _shelf, pants, shoes, _dirty = await fixture_items(db_session, test_user)
+    record = Outfit(
+        user_id=test_user.id,
+        occasion="work",
+        source=OutfitSource.manual,
+        never_at=datetime.now(UTC),
+        rating=1,
+        identity_key=",".join(sorted(str(item.id) for item in (anchor, pants, shoes))),
+        items=[OutfitItem(item_id=item.id, position=0) for item in (anchor, pants, shoes)],
+    )
+    db_session.add(record)
+    await db_session.commit()
+
+    async def choose(prompt, **_kwargs):
+        lines = dict(re.findall(r"^\[(\d+)\] (.*)$", prompt, re.MULTILINE))
+        numbers = [int(number) for number, line in lines.items() if "pants" in line]
+        numbers += [int(number) for number, line in lines.items() if "shoes" in line]
+        return MagicMock(
+            content=json.dumps({"outfits": [{"items": numbers}] * 3}), model="stub", endpoint="stub"
+        )
+
+    provider[0].generate_text.side_effect = choose
+    response = await client.post(
+        f"/api/v1/considering/{anchor.id}/suggestions", headers=auth_headers, json={}
+    )
+    assert response.status_code == 201, response.text
+    assert [outfit["id"] for outfit in response.json()] == [str(record.id)]
+    rows = list(await db_session.scalars(select(Outfit).where(Outfit.user_id == test_user.id)))
+    assert [row.id for row in rows] == [record.id]
+
+
+async def test_suggestions_for_a_ride_along_piece_always_hold_it(
+    client, auth_headers, db_session, test_user, provider
+):
+    anchor, _shelf, pants, shoes, _dirty = await fixture_items(db_session, test_user)
+    anchor.type = "socks"
+    record = Outfit(
+        user_id=test_user.id,
+        occasion="work",
+        identity_key=",".join(sorted(str(item.id) for item in (pants, shoes))),
+        items=[OutfitItem(item_id=item.id, position=0) for item in (pants, shoes)],
+    )
+    db_session.add(record)
+    await db_session.commit()
+
+    async def choose(prompt, **_kwargs):
+        lines = re.findall(r"^\[(\d+)\] (.*)$", prompt, re.MULTILINE)
+        numbers = [int(number) for number, line in lines if "pants" in line or "shoes" in line]
+        return MagicMock(
+            content=json.dumps({"outfits": [{"items": numbers}]}), model="stub", endpoint="stub"
+        )
+
+    provider[0].generate_text.side_effect = choose
+    response = await client.post(
+        f"/api/v1/considering/{anchor.id}/suggestions", headers=auth_headers, json={}
+    )
+    assert response.status_code == 201, response.text
+    [outfit] = response.json()
+    assert outfit["id"] != str(record.id)
+    assert str(anchor.id) in {item["id"] for item in outfit["items"]}
+
+
+async def test_editing_a_preview_keeps_the_unowned_piece_in_its_key_while_it_holds_it(
+    client, auth_headers, db_session, test_user, provider
+):
+    anchor, _shelf, pants, shoes, spare = await fixture_items(db_session, test_user)
+    anchor.type = "socks"
+    await db_session.commit()
+
+    async def choose(prompt, **_kwargs):
+        lines = re.findall(r"^\[(\d+)\] (.*)$", prompt, re.MULTILINE)
+        numbers = [int(number) for number, line in lines if "pants" in line or "shoes" in line]
+        return MagicMock(
+            content=json.dumps({"outfits": [{"items": numbers}]}), model="stub", endpoint="stub"
+        )
+
+    provider[0].generate_text.side_effect = choose
+    path = f"/api/v1/considering/{anchor.id}/suggestions"
+    ids = {name: str(item.id) for name, item in (("socks", anchor), ("pants", pants))}
+    ids |= {"shoes": str(shoes.id), "shirt": str(spare.id)}
+    made = await client.post(path, headers=auth_headers, json={})
+    assert made.status_code == 201, made.text
+    preview_id = made.json()[0]["id"]
+
+    async def edit(*names):
+        response = await client.patch(
+            f"/api/v1/outfits/{preview_id}",
+            headers=auth_headers,
+            json={"items": [ids[name] for name in names]},
+        )
+        assert response.status_code == 200, response.text
+        row = await db_session.get(Outfit, UUID(response.json()["id"]), populate_existing=True)
+        return set(row.identity_key.split(","))
+
+    assert await edit("socks", "shirt", "shoes") == {ids["socks"], ids["shirt"], ids["shoes"]}
+    assert await edit("shirt", "shoes") == {ids["shirt"], ids["shoes"]}
+    again = await client.post(path, headers=auth_headers, json={})
+    assert again.status_code == 201, again.text
+    assert again.json()[0]["id"] != preview_id

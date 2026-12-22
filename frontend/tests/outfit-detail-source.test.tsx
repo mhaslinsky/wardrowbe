@@ -21,6 +21,7 @@ const outfit = vi.hoisted(() => ({
   id: 'o1',
   scheduled_for: '2026-10-05' as string | null,
   unowned_item_ids: [] as string[],
+  saved_at: null as string | null,
   source: 'on_demand',
   occasion: 'casual',
   name: 'Look' as string | null,
@@ -70,6 +71,46 @@ describe('outfit detail source label', () => {
         'href', `/dashboard/wardrobe?item=${item.id}`,
       )
     }
+  })
+
+  it.each([
+    ['an unsaved preview', null, 0],
+    ['a saved look', '2026-10-01T00:00:00Z', 1],
+  ])('labels %s and offers to save it only while unsaved', (_name, savedAt, labels) => {
+    Object.assign(outfit, { scheduled_for: null, saved_at: savedAt })
+    const en = {
+      outfits: messages('en', 'outfits'),
+      common: messages('en', 'common'),
+      history: messages('en', 'history'),
+      constants: messages('en', 'constants'),
+    }
+    render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <OutfitDetailPage />
+      </NextIntlClientProvider>,
+    )
+    expect(screen.queryAllByText(en.outfits.detail.lookbookTemplate)).toHaveLength(labels)
+    expect(screen.queryAllByRole('button', { name: en.outfits.detail.saveToLookbook })).toHaveLength(
+      1 - labels,
+    )
+    Object.assign(outfit, { scheduled_for: '2026-10-05', saved_at: null })
+  })
+
+  it('does not offer to save an outfit holding a piece that is not owned', () => {
+    Object.assign(outfit, { scheduled_for: null, unowned_item_ids: ['shirt-1'] })
+    const en = {
+      outfits: messages('en', 'outfits'),
+      common: messages('en', 'common'),
+      history: messages('en', 'history'),
+      constants: messages('en', 'constants'),
+    }
+    render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <OutfitDetailPage />
+      </NextIntlClientProvider>,
+    )
+    expect(screen.getByRole('button', { name: en.outfits.detail.saveToLookbook })).toBeDisabled()
+    Object.assign(outfit, { scheduled_for: '2026-10-05', unowned_item_ids: [] })
   })
 
   it('shows the translated source on the German locale', () => {

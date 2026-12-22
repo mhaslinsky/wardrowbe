@@ -662,3 +662,49 @@ async def test_the_feed_reads_the_newest_non_null_occasion_and_breaks_ties_by_id
     await db_session.commit()
 
     assert await feed_occasions(client, db_session, studio_user) == ["date"]
+
+
+@pytest.mark.parametrize(
+    "case,expected",
+    [("worn", 200), ("suggested", 200), ("planned", 200), ("saved", 400), ("outsider", 403)],
+)
+async def test_a_family_member_sees_and_rates_an_outfit_that_was_used_or_planned(
+    client, db_session, studio_user, wardrobe_items, case, expected
+):
+    today = get_user_today(studio_user)
+    outfit = Outfit(user_id=studio_user.id, occasion="casual", saved_at=datetime.now(UTC))
+    outfit.source = OutfitSource.manual
+    if case == "planned":
+        outfit.scheduled_for = today
+    db_session.add(outfit)
+    await db_session.flush()
+    if case in ("worn", "outsider"):
+        db_session.add(OutfitWear(outfit_id=outfit.id, user_id=studio_user.id, local_date=today))
+    if case == "suggested":
+        db_session.add(
+            OutfitSuggestion(
+                user_id=studio_user.id,
+                outfit_id=outfit.id,
+                suggested_for=today,
+                origin="on_demand",
+                proposed_items=[],
+            )
+        )
+    viewer = await family_viewer(db_session, studio_user, name="Viewer")
+    if case == "outsider":
+        viewer.family_id = None
+        await db_session.commit()
+    outfit_id, member_id = outfit.id, studio_user.id
+    app.dependency_overrides[get_current_user] = lambda: viewer
+
+    listed = await client.get("/api/v1/outfits", params={"family_member_id": str(member_id)})
+    rated = await client.post(f"/api/v1/outfits/{outfit_id}/family-rating", json={"rating": 4})
+
+    assert rated.status_code == expected, rated.text
+    if case == "outsider":
+        assert listed.status_code == 403
+    else:
+        seen = [row["id"] for row in listed.json()["outfits"]]
+        assert seen == ([str(outfit_id)] if expected == 200 else [])
+    if case == "saved":
+        assert rated.json()["detail"]["error_code"] == "OUTFIT_IS_TEMPLATE"

@@ -336,12 +336,12 @@ async def test_four_day_api_plan_and_calendar(client, db_session, test_user, aut
     assert {entry["item_id"]: entry["days_worn"] for entry in trip["packing"]}[str(jeans_id)] == 4
     assert (await client.get("/api/v1/trips", headers=auth_headers)).json()[0]["id"] == trip["id"]
     calendar = await client.get(
-        "/api/v1/outfits?date_from=2027-05-01&date_to=2027-05-04", headers=auth_headers
+        "/api/v1/suggestions?date_from=2027-05-01&date_to=2027-05-04", headers=auth_headers
     )
     assert calendar.status_code == 200, calendar.text
-    assert {entry["id"] for entry in calendar.json()["outfits"]} == {
-        entry["outfit_id"] for entry in trip["days"]
-    }
+    assert [entry["id"] for entry in calendar.json()] == [
+        entry["suggestion_id"] for entry in trip["days"]
+    ]
     suggestions = list(
         await db_session.scalars(
             select(OutfitSuggestion)
@@ -388,7 +388,7 @@ async def test_two_trip_days_with_the_same_pieces_share_one_outfit(
     assert first["outfit_id"] == second["outfit_id"]
     assert first["suggestion_id"] != second["suggestion_id"]
     assert "legacy_outfit_id" not in first
-    assert second["legacy_outfit_id"] != second["outfit_id"]
+    assert "legacy_outfit_id" not in second
     (record,) = list(
         await db_session.scalars(
             select(Outfit).where(Outfit.user_id == test_user.id, Outfit.identity_key.is_not(None))
@@ -455,19 +455,17 @@ async def test_delete_trip_clears_calendar_when_another_date_reuses_its_outfit(
         (outfit,) = await service.generate_recommendations(
             test_user, "casual", weather_override=weather, scheduled_date=day
         )
-        suggestion = await db_session.get(
-            OutfitSuggestion, service.recorded_suggestion_ids[outfit.id]
-        )
+        suggestion = await db_session.get(OutfitSuggestion, outfit.suggestion_id)
         return outfit, suggestion
 
     async def calendar(day):
         response = await client.get(
-            "/api/v1/outfits",
+            "/api/v1/suggestions",
             headers=auth_headers,
             params={"date_from": day.isoformat(), "date_to": day.isoformat()},
         )
         assert response.status_code == 200, response.text
-        return [outfit["id"] for outfit in response.json()["outfits"]]
+        return [row["outfit_id"] for row in response.json()]
 
     with (
         patch.object(TripWeather, "for_dates", AsyncMock(return_value=[(weather, "forecast")])),
@@ -484,7 +482,7 @@ async def test_delete_trip_clears_calendar_when_another_date_reuses_its_outfit(
         (trip_day,) = trip["days"]
         assert "legacy_outfit_id" not in trip_day
         heir, other_suggestion = await suggest_on(other_date)
-        assert heir.identity_key is None
+        assert str(heir.id) == trip_day["outfit_id"]
         assert str(other_suggestion.outfit_id) == trip_day["outfit_id"]
         assert await calendar(plan.start_date) == [trip_day["outfit_id"]]
 
@@ -530,8 +528,7 @@ async def test_delete_trip_keeps_key_after_counting_piece_edit(
     original_id = UUID(day["outfit_id"])
     original = await db_session.get(Outfit, original_id)
     old_key = original.identity_key
-    remaining_id = recommendations.recorded_suggestion_ids[heir.id]
-    remaining = await db_session.get(OutfitSuggestion, remaining_id)
+    remaining = await db_session.get(OutfitSuggestion, heir.suggestion_id)
     assert remaining.outfit_id == original_id
     original_proposal = list(remaining.proposed_items)
 
@@ -556,9 +553,7 @@ async def test_delete_trip_keeps_key_after_counting_piece_edit(
         await db_session.scalar(select(Outfit.identity_key).where(Outfit.id == original_id))
         == edited_key
     )
-    await db_session.refresh(heir)
     await db_session.refresh(remaining)
-    assert heir.identity_key is None
     assert remaining.outfit_id == original_id
 
 

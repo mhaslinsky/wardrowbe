@@ -627,6 +627,20 @@ class TestDaySuggestionOrder:
             await db_session.flush()
             for position, item in enumerate(pieces):
                 db_session.add(OutfitItem(outfit_id=outfit.id, item_id=item.id, position=position))
+            db_session.add(
+                OutfitSuggestion(
+                    user_id=test_user.id,
+                    outfit_id=outfit.id,
+                    origin="on_demand",
+                    suggested_for=day,
+                    occasion="casual",
+                    created_at=outfit.created_at,
+                    proposed_items=[
+                        {"item_id": str(item.id), "layer_type": None, "position": position}
+                        for position, item in enumerate(pieces)
+                    ],
+                )
+            )
             outfits.append(outfit)
         await db_session.commit()
         clashing, matching = outfits

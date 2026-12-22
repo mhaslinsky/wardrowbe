@@ -10,7 +10,8 @@ import pytest
 
 from app.api.trips import TripRequest
 from app.models.item import ClothingItem, ItemStatus
-from app.models.outfit import OutfitItem, OutfitSource
+from app.models.outfit import OutfitSource
+from app.models.outfit_record import OutfitSuggestion
 from app.services.ai_service import TextGenerationResult
 from app.services.learning_service import slot_composition
 from app.services.preview_service import snapshot
@@ -190,10 +191,15 @@ async def test_saved_option_retyped_underwear_is_replaced(
     )
     db_session.add(underwear)
     await db_session.flush()
-    db_session.add(OutfitItem(outfit_id=stale.id, item_id=underwear.id, position=5))
+    option = await db_session.get(OutfitSuggestion, stale.suggestion_id)
+    option.proposed_items = [
+        *option.proposed_items,
+        {"item_id": str(underwear.id), "layer_type": None, "position": 5},
+    ]
     await db_session.commit()
     result = await service.top_up_day(test_user, day, "casual")
-    assert len(result) == 3 and stale.id not in {outfit.id for outfit in result}
+    assert len(result) == 3
+    assert stale.suggestion_id not in {outfit.suggestion_id for outfit in result}
     assert day_generation[-1]["count"] == 1
 
 

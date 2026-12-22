@@ -8,7 +8,7 @@ import type { Item, Outfit } from '@/lib/types'
 const state = vi.hoisted(() => ({
   savedFilters: vi.fn(),
   log: vi.fn().mockResolvedValue({}), name: vi.fn().mockResolvedValue('Blue outfit'),
-  extraOutfits: [] as Outfit[], loading: false, more: false, profileReady: true, date: '', worn: false, fail: false, outfit: {} as Outfit, items: [] as Item[], post: vi.fn().mockResolvedValue([]),
+  extraOutfits: [] as Outfit[], offered: [] as unknown[], loading: false, more: false, profileReady: true, date: '', worn: false, fail: false, outfit: {} as Outfit, items: [] as Item[], post: vi.fn().mockResolvedValue([]),
 }))
 vi.mock('@/lib/api', async (original) => {
   const actual = await original<typeof import('@/lib/api')>()
@@ -34,8 +34,8 @@ vi.mock('@/lib/hooks/use-wears', () => ({
     return { isError: state.fail, data: worn.map((outfit) => ({ wear_id: `wear-${outfit.id}`, local_date: date, outfit })) }
   },
   useWearsBefore: () => ({ data: { pages: [{ total: 0, wears: [] }] } }),
-  useSuggestionsBetween: () => ({ data: [] }),
-  useOutfitsById: () => [],
+  useSuggestionsBetween: () => ({ data: state.offered }),
+  useOutfitsById: (ids: string[]) => ids.map(() => state.outfit),
 }))
 vi.mock('@/lib/hooks/use-outfits', () => ({
   useInfiniteOutfits: (filters: unknown) => { state.savedFilters(filters); return { data: { pages: [{ total: 1, outfits: [state.outfit] }] } } },
@@ -48,6 +48,7 @@ const wrapper = ({ children }: { children: React.ReactNode }) => <QueryClientPro
 beforeEach(() => {
   vi.clearAllMocks()
   state.extraOutfits = []
+  state.offered = []
   state.log.mockResolvedValue({})
   translationMock.includeNamespace = false; state.loading = false; state.more = false; state.profileReady = true; state.worn = false; state.fail = false
   state.outfit = { id: 'o1', name: 'Look', status: 'pending', items: [item('shirt'), item('pants', 'pants')] } as unknown as Outfit

@@ -10,7 +10,7 @@ from sqlalchemy import select
 from app.database import DbSession
 from app.models.considering import owned_item
 from app.models.item import ClothingItem
-from app.models.outfit_record import OutfitWear
+from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.models.user import User
 from app.schemas.suggestion import (
     DismissRequest,
@@ -20,7 +20,11 @@ from app.schemas.suggestion import (
 )
 from app.services.learning_service import LearningService
 from app.services.suggestion_cache import clear_suggestions
-from app.services.suggestion_service import SuggestionService
+from app.services.suggestion_service import (
+    OPEN_STATUSES,
+    SuggestionClosedError,
+    SuggestionService,
+)
 from app.services.wear_service import AlreadyThis, WearService, require_wear, wear_http
 from app.utils.auth import get_current_user
 from app.utils.rate_limit import rate_limit_by_user
@@ -37,8 +41,15 @@ async def list_suggestions(
     db: DbSession,
     user: Annotated[User, Depends(get_current_user)],
     date: Date | None = None,
+    date_from: Date | None = None,
+    date_to: Date | None = None,
 ) -> list[SuggestionRead]:
     today = get_user_today(user)
+    if date_from is not None or date_to is not None:
+        if date is not None or date_from is None or date_to is None:
+            raise HTTPException(422, "Give date, or date_from with date_to")
+        response.headers["Cache-Control"] = "no-store"
+        return await _range(db, user, today, date_from, date_to)
     day = date or today
     response.headers["Cache-Control"] = "no-store"
     if day < today:
@@ -51,6 +62,27 @@ async def list_suggestions(
     await service.mark_viewed(user.id, [suggestion.id for suggestion in suggestions])
     await db.commit()
     return [SuggestionRead.model_validate(suggestion) for suggestion in suggestions]
+
+
+async def _range(
+    db: DbSession, user: User, today: Date, date_from: Date, date_to: Date
+) -> list[SuggestionRead]:
+    """Every suggestion of the days, answered or not; reading a range marks nothing viewed."""
+    rows = await db.scalars(
+        select(OutfitSuggestion)
+        .where(
+            OutfitSuggestion.user_id == user.id,
+            OutfitSuggestion.suggested_for >= date_from,
+            OutfitSuggestion.suggested_for <= date_to,
+        )
+        .order_by(OutfitSuggestion.suggested_for, OutfitSuggestion.created_at, OutfitSuggestion.id)
+    )
+    return [
+        SuggestionRead.model_validate(row).model_copy(
+            update={"status": SuggestionService.effective_status(row, today)}
+        )
+        for row in rows
+    ]
 
 
 async def _dismiss(
@@ -79,6 +111,26 @@ async def not_today(
     request: DismissRequest | None = None,
 ) -> SuggestionRead:
     return await _dismiss(db, user, suggestion_id, request, never=False)
+
+
+@router.post("/{suggestion_id}/skip", response_model=SuggestionRead)
+async def skip(
+    suggestion_id: UUID,
+    db: DbSession,
+    user: Annotated[User, Depends(get_current_user)],
+) -> SuggestionRead:
+    """Pass over one option; the outfit and its other suggestions are left alone."""
+    service = SuggestionService(db)
+    suggestion = await service.owned(user.id, suggestion_id)
+    if suggestion.status in OPEN_STATUSES:
+        service.mark_skipped([suggestion])
+    elif suggestion.status != "skipped":
+        raise SuggestionClosedError()
+    read = SuggestionRead.model_validate(suggestion)
+    user_id, occasion = user.id, suggestion.occasion
+    await db.commit()
+    await clear_suggestions(user_id, occasion)
+    return read
 
 
 @router.post("/{suggestion_id}/never", response_model=SuggestionRead)

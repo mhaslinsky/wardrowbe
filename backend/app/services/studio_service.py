@@ -108,8 +108,12 @@ class StudioService:
         *,
         outfit_id: UUID | None = None,
         save: bool = False,
+        keyed: bool = False,
     ) -> Outfit:
-        """Create an outfit; with save it reuses the one with these pieces and marks it saved."""
+        """Create an outfit; with save it reuses the one with these pieces and marks it saved.
+
+        With keyed it returns the one with these pieces unchanged, or creates it with their key.
+        """
         if mark_worn:
             await WearService(self.db).begin(user, scheduled_for)
             # Reject shelf items before creating the outfit or its acceptance feedback.
@@ -125,7 +129,7 @@ class StudioService:
             if available != set(item_ids):
                 raise ItemOwnershipError("Items are unavailable")
             scheduled_for = scheduled_for or get_user_today(user)
-        elif save:
+        elif save or keyed:
             await WearService(self.db).begin(user)
         items = await validate_item_ownership(self.db, user.id, item_ids)
         ordered = self._order_items_canonically(items)
@@ -140,7 +144,9 @@ class StudioService:
             "palette": palette,
             "notes": notes,
         }
-        match = await suggestions.find_keyed_outfit(user.id, key) if save else None
+        match = await suggestions.find_keyed_outfit(user.id, key) if save or keyed else None
+        if match is not None and keyed:
+            return await self._reload_outfit(match.id)
         if match is not None and scheduled_for is None:
             # Same counting pieces, so this only updates the ride-along ones.
             from app.services.outfit_service import OutfitService
@@ -169,7 +175,9 @@ class StudioService:
                 for position, item in enumerate(ordered)
             ],
         )
-        if save and not mark_worn:
+        if keyed:
+            outfit.identity_key = key
+        elif save and not mark_worn:
             if scheduled_for is None:
                 outfit.identity_key = key
             else:
@@ -189,6 +197,10 @@ class StudioService:
                     adopt_outfit=outfit,
                     identity_key=key,
                 )
+                if match is not None:
+                    self._mark_saved(match, display)
+                    await self.db.flush()
+                    return await self._reload_outfit(match.id)
         self.db.add(outfit)
         await self.db.flush()
 

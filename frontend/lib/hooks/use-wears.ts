@@ -24,8 +24,9 @@ export interface CalendarSuggestion {
   outfit_id: string;
   suggested_for: string;
   occasion: string | null;
-  status?: string;
-  origin?: string;
+  status: string;
+  origin: string;
+  proposed_items: { item_id: string; position: number }[];
 }
 
 /** Every wear from one day to another, both included. */

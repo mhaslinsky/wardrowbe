@@ -29,7 +29,7 @@ type OutfitCardData = FeedbackTarget & Pick<
   Outfit,
   'name' | 'occasion' | 'scheduled_for' | 'reasoning' | 'highlights' | 'card_image_url' |
   'unowned_item_ids' | 'wear_count' | 'hidden_member_ids'
-> & Partial<Pick<Outfit, 'cloned_from_outfit_id' | 'replaces_outfit_id'>> & {
+> & Partial<Pick<Outfit, 'cloned_from_outfit_id' | 'replaces_outfit_id' | 'saved_at'>> & {
   source: Outfit['source'] | 'inspiration';
   is_replacement?: boolean;
   // Outfit records carry the outfit's own rating; legacy outfit payloads only echo it on feedback.
@@ -105,8 +105,8 @@ function getSourceBadge(outfit: OutfitCardData, t: OutfitCardTranslator): {
   };
 }
 
-function getMetaLabel(outfit: OutfitCardData, t: OutfitCardTranslator, locale: string, today: string): string {
-  if (!outfit.scheduled_for) return t('lookbookTemplate');
+function getMetaLabel(outfit: OutfitCardData, t: OutfitCardTranslator, locale: string, today: string): string | null {
+  if (!outfit.scheduled_for) return outfit.saved_at ? t('lookbookTemplate') : null;
   try {
     return formatRelativeDate(outfit.scheduled_for, locale, today);
   } catch {

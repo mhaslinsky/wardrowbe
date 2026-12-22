@@ -97,3 +97,20 @@ it('refreshes the wears and calendar suggestions whenever an outfit changes', ()
   invalidateOutfitCaches(client, 'look')
   for (const key of keys) expect(client.getQueryState(key)?.isInvalidated).toBe(true)
 })
+
+it('replaces with the pieces that were suggested, which the outfit itself may not hold', async () => {
+  wears = [entry('logged', '2026-10-24', ['coat'])]
+  const get = vi.mocked(api.get).getMockImplementation()!
+  vi.mocked(api.get).mockImplementation(async (path, options) => {
+    if (path === '/suggestions') return options!.params!.date_from
+      ? [{ id: 'row', outfit_id: 'other', suggested_for: '2026-10-24', occasion: 'casual', status: 'skipped', origin: 'scheduled', proposed_items: [{ item_id: 'shirt', position: 0 }, { item_id: 'grey-socks', position: 1 }] }]
+      : []
+    if (path === '/outfits/other') return { id: 'other', name: 'Other look', occasion: 'casual', status: 'pending', items: [piece('shirt'), piece('socks')] }
+    if (path === '/items') return { items: [piece('shirt'), piece('grey-socks'), piece('socks')], total: 3, page: 1, has_more: false }
+    return get(path, options)
+  })
+  show(<DayOutfits />)
+  fireEvent.click(await screen.findByRole('button', { name: 'replace' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Other look' }))
+  await waitFor(() => expect(api.post).toHaveBeenCalledWith('/outfits/other/wore', { date: '2026-10-24', item_ids: ['shirt', 'grey-socks'] }))
+})

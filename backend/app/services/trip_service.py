@@ -569,7 +569,6 @@ class TripService:
                         occasion=outfit.occasion,
                         reasoning=outfit.reasoning,
                         ai_raw_response=outfit.ai_raw_response,
-                        adopt_outfit=outfit,
                     )
                     day_plan = {
                         "date": day.isoformat(),
@@ -579,8 +578,6 @@ class TripService:
                         "low": day_weather.window_min,
                         "high": day_weather.window_max,
                     }
-                    if suggestion.outfit_id != outfit.id:
-                        day_plan["legacy_outfit_id"] = str(outfit.id)
                     days.append(day_plan)
                 trip = Trip(
                     user_id=user.id,
