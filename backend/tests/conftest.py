@@ -201,6 +201,7 @@ async def _ensure_test_db():
 async def before_cutover(async_engine):
     """The schema and rows as they are when the data migration runs: no key required."""
     async with async_engine.begin() as connection:
+        await connection.execute(text("SET LOCAL lock_timeout = '10s'"))
         await connection.execute(text("DROP INDEX uq_outfits_user_identity_key"))
         await connection.execute(
             text("ALTER TABLE outfits ALTER COLUMN identity_key DROP NOT NULL")
@@ -210,6 +211,7 @@ async def before_cutover(async_engine):
             yield
     finally:
         async with async_engine.begin() as connection:
+            await connection.execute(text("SET LOCAL lock_timeout = '10s'"))
             # Keyless and duplicate rows cannot stay once the rule is back.
             await connection.execute(text("TRUNCATE outfits CASCADE"))
             await connection.execute(

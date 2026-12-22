@@ -287,6 +287,7 @@ async def test_merged_outfit_appears_once(client, db_session, test_user, auth_he
     assert body["wardrobe"]["total_outfits"] == 1
 
 
+@pytest.mark.usefixtures("before_cutover")
 async def test_outfit_total_counts_keyed_records_and_average_keeps_unkeyed_ratings(
     client, db_session, test_user, auth_headers
 ):

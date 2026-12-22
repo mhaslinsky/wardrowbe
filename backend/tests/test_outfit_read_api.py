@@ -289,13 +289,22 @@ async def test_replacements_flag_swap_onto_another_suggestions_pieces(
     )
 
 
+@pytest.mark.parametrize("scenario", ["rewear", "earlier-suggestion"])
+async def test_a_wear_of_a_suggested_outfit_is_not_a_replacement(
+    client, db_session, test_user, auth_headers, scenario
+):
+    await _wear_and_list_replacements(client, db_session, test_user, auth_headers, scenario)
+
+
 @pytest.mark.usefixtures("before_cutover")
-@pytest.mark.parametrize(
-    "scenario", ["rewear", "earlier-suggestion", "repeat-row", "modified-repeat-row"]
-)
+@pytest.mark.parametrize("scenario", ["repeat-row", "modified-repeat-row"])
 async def test_replacements_exclude_unmodified_legacy_copies(
     client, db_session, test_user, auth_headers, scenario
 ):
+    await _wear_and_list_replacements(client, db_session, test_user, auth_headers, scenario)
+
+
+async def _wear_and_list_replacements(client, db_session, test_user, auth_headers, scenario):
     items = await wardrobe(db_session, test_user.id, "t-shirt", "jeans")
     pieces = list(items.values())
     today = get_user_today(test_user)

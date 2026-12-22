@@ -49,7 +49,6 @@ async def _snapshot(db_session, items):
     return result
 
 
-@pytest.mark.usefixtures("before_cutover")
 @pytest.mark.parametrize("wear_route", ["outfits", "ha"])
 async def test_undo_after_ha_laundry(client, db_session, test_user, wear_route):
     app.dependency_overrides[get_current_user] = lambda: test_user
@@ -141,8 +140,8 @@ async def test_undo_after_ha_laundry(client, db_session, test_user, wear_route):
         confirmed_id, unconfirmed_id = item_ids
         undone = await client.post(undo_url, json={"washed_item_ids": [str(confirmed_id)]})
         assert undone.status_code == 200, undone.text
-        # Only the /wore route logs onto a copy here; the keyed outfit keeps its status.
-        assert undone.json()["status"] == ("accepted" if wear_route == "ha" else "skipped")
+        # A keyed outfit keeps its status when a wear is undone.
+        assert undone.json()["status"] == "accepted"
         after = await _snapshot(db_session, items)
         assert after[unconfirmed_id] == before[unconfirmed_id]
         assert after[confirmed_id] == {

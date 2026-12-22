@@ -160,7 +160,6 @@ async def test_undo_replays_count_after_switch_from_manual(undo_client, db_sessi
     await undo(undo_client, db_session, worn, item, state=(True, 0, 0, True), last_wash=None)
 
 
-@pytest.mark.usefixtures("before_cutover")
 @pytest.mark.parametrize("washed", [False, True], ids=["still-dirty", "wash-cleared-dirt"])
 async def test_manual_undo_after_count_dirt(undo_client, db_session, test_user, washed):
     await set_mode(undo_client, "count")
@@ -177,7 +176,6 @@ async def test_manual_undo_after_count_dirt(undo_client, db_session, test_user, 
         db_session,
         worn,
         item,
-        status="skipped",
         state=(False, 1, 1, False) if washed else (True, 0, 1, False),
         last_wash=None,
     )

@@ -1,6 +1,6 @@
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 import pytest_asyncio
@@ -35,6 +35,8 @@ async def pieces(db_session, test_user):
 
 
 async def _outfit(db, user, pieces, *, worn=False, rating=None, keyed=True, saved_at=None, **extra):
+    if not keyed:
+        extra.setdefault("identity_key", None)
     outfit = Outfit(
         user_id=user.id,
         name=extra.pop("name", "Original"),
@@ -327,7 +329,10 @@ async def test_frozen_copy_refuses_collision_when_rekeying_original(
     stale_key = (await _stored(db_session, original_id)).identity_key
     db_session.add(UserPreference(user_id=test_user.id, outfit_identity_types={"socks": True}))
     await db_session.commit()
-    other_id = await _outfit(db_session, test_user, selected, keyed=False)
+    # A placeholder until the outfit's ID, which its real key may need, is known.
+    other_id = await _outfit(
+        db_session, test_user, selected, keyed=False, identity_key=str(uuid4())
+    )
     other = await _stored(db_session, other_id)
     current_key = outfit_identity_key(selected, {"socks": True}, other_id)
     other.identity_key = current_key
@@ -361,16 +366,26 @@ async def test_frozen_copy_refuses_collision_when_rekeying_original(
     ("worn", "keyed", "existing"),
     [
         (False, True, False),
-        (False, False, False),
         (False, True, True),
         (True, True, False),
         (True, True, True),
     ],
-    ids=["rekey", "unkeyed", "reuse", "frozen-copy", "frozen-reuse"],
+    ids=["rekey", "reuse", "frozen-copy", "frozen-reuse"],
 )
 async def test_edit_branches_preserve_unique_stored_keys(
     client, db_session, test_user, auth_headers, pieces, worn, keyed, existing
 ):
+    await _edit_twice(client, db_session, test_user, auth_headers, pieces, worn, keyed, existing)
+
+
+@pytest.mark.usefixtures("before_cutover")
+async def test_editing_an_unkeyed_outfit_preserves_unique_stored_keys(
+    client, db_session, test_user, auth_headers, pieces
+):
+    await _edit_twice(client, db_session, test_user, auth_headers, pieces, False, False, False)
+
+
+async def _edit_twice(client, db_session, test_user, auth_headers, pieces, worn, keyed, existing):
     shirt, shoes, new_shoes, socks, new_socks = pieces
     outfit_id = await _outfit(db_session, test_user, [shirt, shoes, socks], worn=worn, keyed=keyed)
     if existing:

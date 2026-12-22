@@ -43,5 +43,6 @@ def _refuse_unready_outfits() -> None:
         listed = ", ".join(str(one) for one in [*missing, *shared][:LISTED_IDS])
         raise RuntimeError(
             f"outfits is not ready: {len(missing)} with no key, {len(shared)} sharing one. "
-            f"IDs: {listed}"
+            f"IDs: {listed}. Run the outfit data migration first "
+            "(python -m app.cli.migrate_outfits --apply)."
         )
