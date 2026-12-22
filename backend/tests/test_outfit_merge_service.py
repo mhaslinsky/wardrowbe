@@ -377,6 +377,57 @@ async def test_never_suggest_is_dropped_when_the_result_has_a_wear_or_a_good_rat
     assert [entry.never_mark for entry in report.outfits] == [evidence != "none"]
 
 
+# Each case: what the surviving outfit held, what the merged one held, and the day of the mark
+# that stays (None when it goes). Days count from EARLY.
+NEVER_CASES = {
+    "worn-then-never": ({"worn": 1, "never": 2}, {}, 2),
+    "never-then-worn": ({"never": 1, "worn": 2}, {}, None),
+    "never-then-rated-five": ({"rated": (5, 2)}, {"never": 1}, None),
+    "rated-five-then-never": ({"rated": (5, 1)}, {"never": 2}, 2),
+    "other-outfit-worn-before-the-mark": ({"worn": 1}, {"never": 2}, 2),
+    "other-outfit-worn-after-the-mark": ({"worn": 3}, {"never": 2}, None),
+    "one-of-two-wears-after-the-mark": ({"worn": 1}, {"never": 2, "worn": 3}, None),
+    "two-marks": ({"never": 2, "worn": 1}, {"never": 3}, 3),
+    "a-newer-low-rating-wins": ({"rated": (5, 1)}, {"rated": (3, 4), "never": 2}, 2),
+}
+
+
+@pytest.mark.parametrize(
+    ("survivor_held", "merged_held", "kept_day"), NEVER_CASES.values(), ids=NEVER_CASES
+)
+async def test_never_suggest_stays_when_it_is_the_latest_decision(
+    db_session, tmp_path, survivor_held, merged_held, kept_day
+):
+    user = await seed_user(db_session)
+    items = await closet(db_session, user)
+    ids = []
+    for place, held in enumerate((survivor_held, merged_held)):
+        fields = {}
+        if "never" in held:
+            fields["never_at"] = EARLY + timedelta(days=held["never"])
+        if "rated" in held:
+            rating, day = held["rated"]
+            fields.update(rating=rating, rated_at=EARLY + timedelta(days=day))
+        ids.append(await outfit(db_session, user, items, place, **fields))
+        if "worn" in held:
+            # Both wears share a local day, so the merge also collapses them.
+            logged = EARLY + timedelta(days=held["worn"])
+            await wear(db_session, user, ids[place], items, created_at=logged)
+
+    report = await merge(db_session, user, *ids, root=tmp_path)
+
+    [kept] = await rows(db_session, Outfit, user)
+    expected = None if kept_day is None else EARLY + timedelta(days=kept_day)
+    assert kept.never_at == expected
+    marked = {
+        outfit_id
+        for outfit_id, held in zip(ids, (survivor_held, merged_held), strict=True)
+        if "never" in held
+    }
+    lost = {entry.outfit_id for entry in report.outfits if entry.never_mark}
+    assert lost == (marked if kept_day is None else set())
+
+
 async def test_a_file_two_outfits_share_is_not_listed_for_removal(db_session, tmp_path):
     user = await seed_user(db_session)
     items = await closet(db_session, user)
