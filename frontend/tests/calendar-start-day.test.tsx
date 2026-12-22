@@ -8,7 +8,7 @@ import { useWearsBetween } from '@/lib/hooks/use-wears'
 vi.mock('@/lib/hooks/use-wears', () => ({
   useWearsBetween: vi.fn(() => ({ data: [] })),
   useSuggestionsBetween: () => ({ data: [] }),
-  useSuggestedOutfits: () => ({ cards: [] }),
+  useSuggestionCards: () => ({}),
   isWornSuggestion: () => false,
 }))
 

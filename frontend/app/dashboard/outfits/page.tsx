@@ -15,7 +15,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { OutfitCard } from '@/components/outfits/outfit-card';
 import { OutfitCalendar } from '@/components/outfit-calendar';
 import { isPairingSuggestion } from '@/lib/outfits/calendar-indicators';
-import { isWornSuggestion, useSuggestedOutfits, useSuggestionsBetween, useWearsBetween } from '@/lib/hooks/use-wears';
+import { isWornSuggestion, useSuggestionCards, useSuggestionsBetween, useWearsBetween } from '@/lib/hooks/use-wears';
+import { cardOutfit } from '@/lib/hooks/use-day-outfits';
 import { BulkActionToolbar, BulkSelection } from '@/components/bulk-action-toolbar';
 import {
   fetchOutfitRecordPage,
@@ -289,14 +290,14 @@ function OutfitsPageContent() {
   );
   const dayWears = selectedDate ? wears.filter((wear) => wear.local_date === selectedDate) : wears;
   // A suggested day also lists what was suggested for it and not worn.
-  const daySuggestions = selectedDate
-    ? suggestions.filter((suggestion) => suggestion.suggested_for === selectedDate
+  const chosenDay = useSuggestionCards(selectedDate ?? '', !!selectedDate && !filters.worn);
+  const daySuggestions = selectedDate && !filters.worn
+    ? (chosenDay.data ?? []).filter((suggestion) => suggestion.suggested_for === selectedDate
         && !isPairingSuggestion(suggestion) && !isWornSuggestion(suggestion, dayWears))
     : [];
-  const suggested = useSuggestedOutfits(daySuggestions);
   const calendarCards = [
     ...dayWears.map((wear) => ({ key: wear.wear_id, outfit: wear.outfit })),
-    ...suggested.cards.map(({ id, outfit }) => ({ key: id, outfit: { ...outfit, scheduled_for: selectedDate } })),
+    ...daySuggestions.map((row) => ({ key: row.id, outfit: cardOutfit(row) })),
   ];
 
   const outfits = useMemo(
@@ -309,8 +310,8 @@ function OutfitsPageContent() {
   const calendarLoading = wearsQuery.isLoading;
   const wornFailed = wearsQuery.isError;
   // A request this view no longer makes keeps its old error.
-  const suggestedFailed = !filters.worn && (suggestionsQuery.isError || suggested.isError);
-  const suggestedLoading = !filters.worn && (suggestionsQuery.isLoading || suggested.isLoading);
+  const suggestedFailed = !filters.worn && (suggestionsQuery.isError || (!!selectedDate && chosenDay.isError));
+  const suggestedLoading = !filters.worn && (suggestionsQuery.isLoading || chosenDay.isLoading);
   const complete = !wornFailed && !suggestedFailed && !suggestedLoading;
 
   const handleToggleSelectMode = () => {

@@ -49,7 +49,7 @@ beforeEach(() => {
   vi.mocked(api.get).mockImplementation(async (path, options) => {
     if (path === '/suggestions') {
       if ((options as { params?: { date?: string } } | undefined)?.params?.date !== state.openOn) return []
-      return state.open.map((id) => ({ id, outfit_id: 'record', status: 'suggested', occasion: 'casual', suggested_for: state.openOn, proposed_items: [{ item_id: 'shirt', layer_type: null, position: 0 }] }))
+      return state.open.map((id) => ({ id, outfit_id: 'record', status: 'suggested', occasion: 'casual', suggested_for: state.openOn, proposed_items: [{ item_id: 'shirt', layer_type: null, position: 0 }], outfit: { ...outfit, id: 'record' }, outfit_rating: null }))
     }
     if (path === '/wears') {
       const params = (options as { params?: { date_from?: string } }).params

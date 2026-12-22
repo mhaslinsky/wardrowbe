@@ -473,7 +473,8 @@ async def http_ai(db_session, test_user, monkeypatch):
             ClothingItem(
                 user_id=test_user.id, type=kind, image_path="test.jpg", status=ItemStatus.ready
             )
-            for kind in ["shirt", "pants"]
+            # A pair of socks per option keeps the options of one reply apart.
+            for kind in ["shirt", "pants", *["socks"] * 5]
         ]
     )
     await db_session.commit()
@@ -487,7 +488,11 @@ async def http_ai(db_session, test_user, monkeypatch):
         body = json.loads(kwargs["content"]) if "content" in kwargs else kwargs["json"]
         prompt = body["messages"][-1]["content"]
         state["prompts"].append(prompt)
-        numbers = [1, 2]
+        listed = [line for line in prompt.splitlines() if line.startswith("[")]
+        numbered = [(int(line.split("]", 1)[0][1:]), "socks" in line) for line in listed]
+        socks = [number for number, is_sock in numbered if is_sock]
+        numbers = [number for number, is_sock in numbered if not is_sock][:2]
+        variants = [[sock] for sock in socks] or [[]]
         if state["replacement"]:
             (line,) = [
                 line
@@ -498,7 +503,8 @@ async def http_ai(db_session, test_user, monkeypatch):
         content = json.dumps(
             {
                 "outfits": [
-                    {"items": numbers, "headline": "Test option"} for _ in range(state["count"])
+                    {"items": numbers + variants[index % len(variants)], "headline": "Test option"}
+                    for index in range(state["count"])
                 ]
             }
         )
@@ -782,9 +788,11 @@ async def test_scheduled_options_saved_with_one_notification(
         )
     )
     number_map = {number: item.id for number, item in enumerate(items, start=1)}
-    option = {"items": [1, 2], "headline": "An option"}
+    option = {"items": [1, 2, 3], "headline": "An option"}
     payload = (
-        option if target in (None, 1) else {"outfits": [option.copy() for _ in range(returned)]}
+        option
+        if target in (None, 1)
+        else {"outfits": [option | {"items": [1, 2, 3 + index]} for index in range(returned)]}
     )
     service = RecommendationService(db_session)
     with (

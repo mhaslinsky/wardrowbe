@@ -148,8 +148,7 @@ it('lists a calendar day from its wears and its suggestions', async () => {
   const look = (id: string, name: string) => ({ ...template, id, name, scheduled_for: null, group_size: 1, hidden_member_ids: [] })
   vi.mocked(api.get).mockImplementation(async (path) => {
     if (path === '/wears') return { wears: [{ wear_id: 'wear', local_date: '2026-10-15', outfit: look('worn', 'Worn look') }], total: 1, page: 1, has_more: false }
-    if (path === '/suggestions') return [{ id: 'row', outfit_id: 'planned', suggested_for: '2026-10-15', occasion: 'casual', origin: 'scheduled', status: 'expired', proposed_items: [] }]
-    if (path === '/outfits/planned') return look('planned', 'Planned look')
+    if (path === '/suggestions') return [{ id: 'row', outfit_id: 'planned', suggested_for: '2026-10-15', occasion: 'casual', origin: 'scheduled', status: 'expired', proposed_items: [], outfit: look('planned', 'Planned look'), outfit_rating: null }]
     return { outfits: [], total: 0, page: 1, has_more: false }
   })
   render(<OutfitsPage />, { wrapper })
@@ -164,11 +163,16 @@ const piece = (id: string) => ({ id, name: id, type: 'shirt' })
 
 function calendar(replies: { wears?: unknown; suggestions?: unknown; outfit?: unknown }) {
   nav.params = new URLSearchParams('view=calendar&month=2026-10')
-  vi.mocked(api.get).mockImplementation(async (path) => {
+  vi.mocked(api.get).mockImplementation(async (path, options) => {
     const pick = async (reply: unknown) => { if (reply instanceof Error) throw reply; return reply }
     if (path === '/wears') return pick(replies.wears ?? { wears: [{ wear_id: 'wear', local_date: '2026-10-15', outfit: calendarLook('worn', 'Worn look') }], total: 1, page: 1, has_more: false })
-    if (path === '/suggestions') return pick(replies.suggestions ?? [])
-    if (path.startsWith('/outfits/')) return pick(replies.outfit ?? calendarLook('planned', 'Planned look'))
+    if (path === '/suggestions') {
+      const rows = await pick(replies.suggestions ?? []) as ReturnType<typeof suggestedRow>[]
+      if (!options?.params?.with_outfits) return rows
+      // Each card holds only the pieces its own suggestion proposed.
+      const look = await pick(replies.outfit ?? calendarLook('planned', 'Planned look')) as ReturnType<typeof calendarLook>
+      return rows.map((row) => ({ ...row, outfit_rating: null, outfit: { ...look, items: look.items.filter((item) => row.proposed_items.some((entry) => entry.item_id === item.id)) } }))
+    }
     return { outfits: [], total: 0, page: 1, has_more: false }
   })
   render(<OutfitsPage />, { wrapper })
@@ -198,4 +202,7 @@ it('gives each suggestion of a day its own card with the pieces it proposed', as
   fireEvent.click((await screen.findByText('15')).closest('button')!)
   await waitFor(() => expect(screen.getAllByText('Planned look')).toHaveLength(2))
   expect(screen.getAllByText('calendar.outfitCount')).toHaveLength(1)
+  // One request draws the whole chosen day.
+  expect(vi.mocked(api.get).mock.calls.filter(([path]) => /^\/(outfits|items)\//.test(path))).toEqual([])
+  expect(vi.mocked(api.get).mock.calls.filter(([, options]) => options?.params?.with_outfits)).toEqual([['/suggestions', expect.objectContaining({ params: { date_from: '2026-10-15', date_to: '2026-10-15', with_outfits: 'true' } })]])
 })

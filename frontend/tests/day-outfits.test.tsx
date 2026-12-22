@@ -34,8 +34,7 @@ vi.mock('@/lib/hooks/use-wears', () => ({
     return { isError: state.fail, data: worn.map((outfit) => ({ wear_id: `wear-${outfit.id}`, local_date: date, outfit })) }
   },
   useWearsBefore: () => ({ data: { pages: [{ total: 0, wears: [] }] } }),
-  useSuggestionsBetween: () => ({ data: state.offered }),
-  useSuggestedOutfits: () => ({ cards: [] }),
+  useSuggestionCards: () => ({ data: state.offered }),
   isWornSuggestion: () => false,
 }))
 vi.mock('@/lib/hooks/use-outfits', () => ({

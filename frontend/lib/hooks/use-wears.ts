@@ -1,8 +1,8 @@
-import { useInfiniteQuery, useQueries, useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useSession } from 'next-auth/react';
 import { api } from '@/lib/api';
 import { queryKeys } from '@/lib/hooks/query-keys';
-import { proposedPieces } from '@/lib/hooks/use-day-outfits';
+import type { SuggestionCard } from '@/lib/hooks/use-day-outfits';
 import type { Outfit } from '@/lib/hooks/use-outfits';
 import { useSetTokenIfAvailable } from '@/lib/hooks/use-session-token';
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from '@/lib/pagination';
@@ -70,28 +70,6 @@ export function useWearsBefore(date: string) {
   });
 }
 
-/** One card per suggestion, each with the pieces it proposed, even when two share an outfit. */
-export function useSuggestedOutfits(suggestions: CalendarSuggestion[]) {
-  const queries = useQueries({
-    queries: suggestions.map((suggestion) => ({
-      // Under the day suggestions key, so a change to any outfit refreshes the card.
-      queryKey: queryKeys.daySuggestions.card(suggestion.id),
-      queryFn: async ({ signal }: { signal: AbortSignal }) => {
-        const outfit = await api.get<Outfit>(`/outfits/${suggestion.outfit_id}`, { signal });
-        const items = suggestion.proposed_items.length
-          ? await proposedPieces(outfit, suggestion.proposed_items, signal)
-          : outfit.items;
-        return { ...outfit, items };
-      },
-    })),
-  });
-  return {
-    cards: queries.flatMap((query, index) => (query.data ? [{ id: suggestions[index].id, outfit: query.data }] : [])),
-    isLoading: queries.some((query) => query.isLoading),
-    isError: queries.some((query) => query.isError),
-  };
-}
-
 /** Whether a wear already shows this suggestion: its outfit, worn with the pieces it proposed. */
 export function isWornSuggestion(suggestion: CalendarSuggestion, wears: WearEntry[]) {
   const proposed = suggestion.proposed_items.map((piece) => piece.item_id);
@@ -101,15 +79,27 @@ export function isWornSuggestion(suggestion: CalendarSuggestion, wears: WearEntr
       || (proposed.length === outfit.items.length && outfit.items.every((item) => proposed.includes(item.id)))));
 }
 
-/** Every suggestion of the days, answered or not. */
-export function useSuggestionsBetween(from: string, to: string, enabled = true) {
+function useSuggestionRange<Row>(from: string, to: string, enabled: boolean, cards: boolean) {
   const { status } = useSession();
   useSetTokenIfAvailable();
 
   return useQuery({
-    queryKey: queryKeys.daySuggestions.range(from, to),
+    queryKey: cards ? queryKeys.daySuggestions.cards(from, to) : queryKeys.daySuggestions.range(from, to),
     enabled: enabled && status !== 'loading',
     queryFn: ({ signal }) =>
-      api.get<CalendarSuggestion[]>('/suggestions', { signal, params: { date_from: from, date_to: to } }),
+      api.get<Row[]>('/suggestions', {
+        signal,
+        params: { date_from: from, date_to: to, ...(cards ? { with_outfits: 'true' } : {}) },
+      }),
   });
+}
+
+/** Every suggestion of the days, answered or not. */
+export function useSuggestionsBetween(from: string, to: string, enabled = true) {
+  return useSuggestionRange<CalendarSuggestion>(from, to, enabled, false);
+}
+
+/** One day's suggestions, each with the card it shows. */
+export function useSuggestionCards(date: string, enabled: boolean) {
+  return useSuggestionRange<SuggestionCard>(date, date, enabled, true);
 }

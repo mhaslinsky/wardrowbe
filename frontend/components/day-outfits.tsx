@@ -5,11 +5,11 @@ import { useState, useEffect, useRef } from 'react';
 import { CalendarCheck } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
-import { useDaySelection, useDaySuggestions, useDismissDaySuggestion, useGenerateDayOptions, useLogDayWear, loggedOutfitName } from '@/lib/hooks/use-day-outfits';
+import { useDaySelection, useDaySuggestions, useDismissDaySuggestion, useGenerateDayOptions, useLogDayWear, loggedOutfitName, cardOutfit } from '@/lib/hooks/use-day-outfits';
 import { useInfiniteOutfits, type Outfit } from '@/lib/hooks/use-outfits';
 import { useItemPages } from '@/lib/hooks/use-items';
 import { isPairingSuggestion } from '@/lib/outfits/calendar-indicators';
-import { isWornSuggestion, useSuggestedOutfits, useSuggestionsBetween, useWearsBefore, useWearsBetween, type WearEntry } from '@/lib/hooks/use-wears';
+import { isWornSuggestion, useSuggestionCards, useWearsBefore, useWearsBetween, type WearEntry } from '@/lib/hooks/use-wears';
 import { useUserToday, useUserProfile } from '@/lib/hooks/use-user';
 import { usePreferences } from '@/lib/hooks/use-preferences';
 import { useTypeLabel } from '@/lib/hooks/use-translated-constants';
@@ -176,14 +176,13 @@ export function DayOutfits({ date: controlledDate, onDateChange }: { date?: stri
   const savedOutfits = saved.data?.pages.flatMap((page) => page.outfits) ?? [];
   // Fetched only once Replace is opened.
   const [replacing, setReplacing] = useState(false);
-  const daySuggested = useSuggestionsBetween(date, date, replacing);
+  const daySuggested = useSuggestionCards(date, replacing);
   const offered = (replacing ? daySuggested.data ?? [] : []).filter((suggestion) =>
     suggestion.status !== 'not_today' && !isPairingSuggestion(suggestion) && !isWornSuggestion(suggestion, wears));
-  const suggested = useSuggestedOutfits(offered);
   const usable = (outfit: Outfit) => outfit.status !== 'rejected' && outfit.status !== 'expired';
   const taken = new Set([...wears.map(({ outfit }) => outfit.id), ...offered.map((suggestion) => suggestion.outfit_id)]);
   const replacements = [
-    ...suggested.cards.filter(({ outfit }) => usable(outfit)).map(({ id, outfit }) => ({ ...outfit, choiceKey: id })),
+    ...offered.map((row) => ({ ...cardOutfit(row), choiceKey: row.id })).filter(usable),
     ...savedOutfits.filter((outfit) => usable(outfit) && !taken.has(outfit.id)),
   ];
   const [year, month, dayOfMonth] = date.split('-').map(Number);
@@ -225,7 +224,7 @@ export function DayOutfits({ date: controlledDate, onDateChange }: { date?: stri
     {notice.date === date && notice.message && <p role="status">{notice.message}</p>}
     {day.isLoading && <p role="status">{common('loading')}</p>}
     {day.isError && <p role="alert">{t('failed')}</p>}
-    {logged && <WornOutfits key={date} wears={wears} date={date} choices={replacements} choicesPending={daySuggested.isLoading || suggested.isLoading} choicesFailed={daySuggested.isError || suggested.isError} onReplaceOpen={setReplacing} disabled={!ready} onNotice={(message) => setNotice({ date, message })} />}
+    {logged && <WornOutfits key={date} wears={wears} date={date} choices={replacements} choicesPending={daySuggested.isLoading} choicesFailed={daySuggested.isError} onReplaceOpen={setReplacing} disabled={!ready} onNotice={(message) => setNotice({ date, message })} />}
     {canSuggest && <Button disabled={!ready || logged || generate.isPending || day.isLoading || day.isError || suggestions.isLoading || suggestions.isError} onClick={() => generate.mutate({ date, occasion: preferences?.default_occasion || 'casual' })}>{t('generate')}</Button>}
     {generate.isError && <p role="alert">{t('generateFailed')}</p>}
     {sections.map(({ title, query, cards, empty, loadMore }) => <div key={title} className="space-y-3">

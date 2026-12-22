@@ -1,14 +1,16 @@
 """A suggestion writes no outfit row of its own (WAR-217)."""
 
 from datetime import timedelta
+from unittest.mock import AsyncMock, patch
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import select, text
+from sqlalchemy import event, select, text
 
 from app.models.outfit import Outfit, OutfitStatus
 from app.models.outfit_record import OutfitSuggestion
 from app.services.recommendation_service import RecommendationService
+from app.services.suggestion_service import SuggestionService
 from app.utils.timezone import get_user_today
 from tests.test_outfit_read_api import suggest
 from tests.test_outfit_read_api import wardrobe as wardrobe_of
@@ -226,3 +228,161 @@ async def test_only_a_rejection_keeps_the_pieces_out_of_todays_next_options(
         test_user, "casual"
     )
     assert rejected == ({items[number].id for number in (1, 2, 3)} if left_out else set())
+
+
+@pytest.mark.parametrize("ranged", [False, True])
+async def test_the_list_carries_each_suggestion_card_in_a_fixed_number_of_queries(
+    client, auth_headers, db_session, test_user, items, ranged
+):
+    today = str(get_user_today(test_user))
+    params = {"date_from": today, "date_to": today} if ranged else {"date": today}
+    params["with_outfits"] = "true"
+    statements = []
+
+    def observe(conn, cursor, statement, *args):
+        statements.append(statement)
+
+    async def read():
+        await db_session.execute(
+            text(
+                "UPDATE outfit_suggestions SET reasoning = 'Mild day', "
+                "ai_raw_response = jsonb_build_object('highlights', jsonb_build_array('Soft'), "
+                "'styling_tip', 'Cuff it') WHERE user_id = :user"
+            ),
+            {"user": test_user.id},
+        )
+        await db_session.commit()
+        statements.clear()
+        engine = db_session.bind.sync_engine
+        event.listen(engine, "before_cursor_execute", observe)
+        try:
+            response = await client.get("/api/v1/suggestions", params=params, headers=auth_headers)
+        finally:
+            event.remove(engine, "before_cursor_execute", observe)
+        assert response.status_code == 200, response.text
+        return response.json(), sum(line.startswith("SELECT") for line in statements)
+
+    await generate(db_session, test_user, items, [[1, 2, 3, 4]])
+    _, one_row = await read()
+    await generate(db_session, test_user, items, [[1, 2, 3, 5], [6, 2, 3]], count=2)
+    rows, three_rows = await read()
+
+    assert one_row == three_rows
+    assert len(rows) == 3
+    for row in rows:
+        card = row["outfit"]
+        assert card["suggestion_id"] == row["id"]
+        assert card["id"] == row["outfit_id"]
+        assert (card["reasoning"], card["highlights"], card["style_notes"]) == (
+            "Mild day",
+            ["Soft"],
+            "Cuff it",
+        )
+        assert card["weather"] and card["source"] == "on_demand"
+        assert [piece["id"] for piece in card["items"]] == [
+            piece["item_id"] for piece in row["proposed_items"]
+        ]
+
+
+async def test_two_identical_options_in_one_reply_are_recorded_once(db_session, test_user, items):
+    options = await generate(db_session, test_user, items, [[1, 2, 3], [3, 2, 1]], count=2)
+
+    _, suggestions = await rows(db_session, test_user)
+
+    assert [option.suggestion_id for option in options] == [row.id for row in suggestions]
+    assert len(options) == 1
+
+
+async def test_a_rejection_comment_with_nothing_open_today_joins_the_outfit_notes(
+    client, auth_headers, db_session, test_user, items
+):
+    (option,) = await generate(db_session, test_user, items, [[1, 2, 3]])
+    await client.post(f"/api/v1/suggestions/{option.suggestion_id}/skip", headers=auth_headers)
+
+    response = await client.post(
+        f"/api/v1/outfits/{option.id}/reject", headers=auth_headers, json={"comment": "Too warm"}
+    )
+
+    assert response.status_code == 200, response.text
+    (outfit,), _ = await rows(db_session, test_user)
+    await db_session.refresh(outfit)
+    assert outfit.notes == "Too warm"
+
+
+async def test_skipping_an_expired_suggestion_answers_closed(
+    client, auth_headers, db_session, test_user, items
+):
+    (option,) = await generate(db_session, test_user, items, [[1, 2, 3]])
+    _, (suggestion,) = await rows(db_session, test_user)
+    suggestion.suggested_for = get_user_today(test_user) - timedelta(days=1)
+    await db_session.commit()
+
+    response = await client.post(
+        f"/api/v1/suggestions/{option.suggestion_id}/skip", headers=auth_headers
+    )
+
+    assert response.status_code == 409, response.text
+    await db_session.refresh(suggestion)
+    assert suggestion.status == "suggested"
+
+
+async def test_the_outfit_skip_route_clears_the_suggestions_own_occasion(
+    client, auth_headers, db_session, test_user, items
+):
+    (option,) = await generate(db_session, test_user, items, [[1, 2, 3]])
+    _, (suggestion,) = await rows(db_session, test_user)
+    suggestion.occasion = "formal"
+    await db_session.commit()
+
+    with patch("app.api.outfits.clear_suggestions", new_callable=AsyncMock) as clear:
+        await client.post(f"/api/v1/outfits/{option.id}/skip", headers=auth_headers)
+
+    clear.assert_awaited_once_with(test_user.id, "formal")
+
+
+@pytest.mark.parametrize("days,expected", [(365, 200), (366, 422)])
+async def test_a_suggestion_range_is_at_most_366_days(
+    client, auth_headers, test_user, days, expected
+):
+    today = get_user_today(test_user)
+
+    response = await client.get(
+        "/api/v1/suggestions",
+        params={"date_from": str(today), "date_to": str(today + timedelta(days=days))},
+        headers=auth_headers,
+    )
+
+    assert response.status_code == expected, response.text
+
+
+async def test_two_requests_recording_the_same_new_pieces_share_one_outfit(
+    db_session, session_maker, test_user, items, keys_required
+):
+    proposal = [
+        {"item_id": str(items[number].id), "layer_type": None, "position": number}
+        for number in (1, 2, 3)
+    ]
+    find = SuggestionService.find_keyed_outfit
+    looked = []
+
+    async def before_the_other_committed(service, user_id, identity_key):
+        looked.append(identity_key)
+        return None if len(looked) == 2 else await find(service, user_id, identity_key)
+
+    with patch.object(SuggestionService, "find_keyed_outfit", before_the_other_committed):
+        for _ in range(2):
+            async with session_maker() as session:
+                await SuggestionService(session).record(
+                    test_user,
+                    proposal,
+                    "on_demand",
+                    get_user_today(test_user),
+                    None,
+                    "casual",
+                    None,
+                    None,
+                )
+                await session.commit()
+
+    (outfit,), suggestions = await rows(db_session, test_user)
+    assert [suggestion.outfit_id for suggestion in suggestions] == [outfit.id] * 2

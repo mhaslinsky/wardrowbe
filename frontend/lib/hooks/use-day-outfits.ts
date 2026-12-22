@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useUserProfile, useUserToday } from '@/lib/hooks/use-user';
-import type { Item, OutfitItem, SuggestRequest } from '@/lib/types';
+import type { SuggestRequest } from '@/lib/types';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/api';
 import type { Outfit } from '@/lib/hooks/use-outfits';
@@ -18,34 +18,19 @@ interface DaySuggestion {
   proposed_items: { item_id: string; layer_type: string | null; position: number }[];
 }
 
-interface SuggestionWear {
-  outfit_id: string;
+// What GET /suggestions adds with with_outfits.
+export interface SuggestionCard extends DaySuggestion {
+  outfit: Outfit;
+  outfit_rating: number | null;
 }
 
-/** The pieces a suggestion proposed, which can differ from its outfit's in what rides along. */
-export async function proposedPieces(
-  outfit: Outfit,
-  proposed: DaySuggestion['proposed_items'],
-  signal?: AbortSignal,
-): Promise<OutfitItem[]> {
-  const ordered = [...proposed].sort((first, second) => first.position - second.position);
-  const items = await Promise.all(ordered.map(async ({ item_id, layer_type, position }): Promise<OutfitItem | null> => {
-    const item = outfit.items.find(({ id }) => id === item_id);
-    if (item) return { ...item, layer_type, position };
-    try {
-      const found = await api.get<Item>(`/items/${item_id}`, { signal });
-      return {
-        id: found.id, type: found.type, subtype: found.subtype ?? null, name: found.name ?? null,
-        primary_color: found.primary_color ?? null, colors: found.colors, needs_wash: found.needs_wash,
-        image_path: found.image_path, thumbnail_path: found.thumbnail_path ?? null, image_url: found.image_url ?? null,
-        thumbnail_url: found.thumbnail_url ?? null, medium_url: found.medium_url, layer_type, position,
-      };
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 404) return null;
-      throw error;
-    }
-  }));
-  return items.filter((item): item is OutfitItem => item !== null);
+/** The card of one suggestion: its own pieces and text, with the outfit's rating. */
+export function cardOutfit({ outfit, outfit_rating }: SuggestionCard): Outfit & { rating: number | null } {
+  return { ...outfit, feedback: null, rating: outfit_rating };
+}
+
+interface SuggestionWear {
+  outfit_id: string;
 }
 
 export function useDaySuggestions(date: string, enabled: boolean) {
@@ -54,25 +39,9 @@ export function useDaySuggestions(date: string, enabled: boolean) {
     queryKey: queryKeys.daySuggestions.forDate(date),
     enabled,
     queryFn: async ({ signal }) => {
-      const suggestions = await api.get<DaySuggestion[]>('/suggestions', { params: { date }, signal });
-      return Promise.all(suggestions.filter(({ status }) => status === 'suggested' || status === 'viewed')
-        .map(async (suggestion) => {
-          const [outfit, record] = await Promise.all([
-            api.get<Outfit>(`/outfits/${suggestion.outfit_id}`, { signal }),
-            api.get<{ rating: number | null }>(`/outfit-records/${suggestion.outfit_id}`, { signal }).catch((error) => {
-              if (error instanceof ApiError && error.status === 404) return null;
-              throw error;
-            }),
-          ]);
-          const items = await proposedPieces(outfit, suggestion.proposed_items, signal);
-          return {
-            suggestionId: suggestion.id,
-            outfit: {
-              ...outfit, occasion: suggestion.occasion ?? outfit.occasion, scheduled_for: suggestion.suggested_for,
-              feedback: null, rating: record ? record.rating : outfit.feedback?.rating ?? null, items,
-            },
-          };
-        }));
+      const suggestions = await api.get<SuggestionCard[]>('/suggestions', { params: { date, with_outfits: 'true' }, signal });
+      return suggestions.filter(({ status }) => status === 'suggested' || status === 'viewed')
+        .map((row) => ({ suggestionId: row.id, outfit: cardOutfit(row) }));
     },
   });
 }

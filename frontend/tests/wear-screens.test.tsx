@@ -103,11 +103,9 @@ it('replaces with the pieces that were suggested, which the outfit itself may no
   const get = vi.mocked(api.get).getMockImplementation()!
   vi.mocked(api.get).mockImplementation(async (path, options) => {
     if (path === '/suggestions') return options!.params!.date_from
-      ? [{ id: 'row', outfit_id: 'other', suggested_for: '2026-10-24', occasion: 'casual', status: 'skipped', origin: 'scheduled', proposed_items: [{ item_id: 'shirt', position: 0 }, { item_id: 'grey-socks', position: 1 }] }]
+      ? [{ id: 'row', outfit_id: 'other', suggested_for: '2026-10-24', occasion: 'casual', status: 'skipped', origin: 'scheduled', proposed_items: [{ item_id: 'shirt', position: 0 }, { item_id: 'grey-socks', position: 1 }], outfit_rating: null, outfit: { id: 'other', name: 'Other look', occasion: 'casual', status: 'pending', items: [piece('shirt'), piece('grey-socks')] } }]
       : []
-    if (path === '/outfits/other') return { id: 'other', name: 'Other look', occasion: 'casual', status: 'pending', items: [piece('shirt'), piece('socks')] }
     if (path === '/items') return { items: [piece('shirt'), piece('grey-socks'), piece('socks')], total: 3, page: 1, has_more: false }
-    if (path === '/items/grey-socks') return piece('grey-socks')
     return get(path, options)
   })
   show(<DayOutfits />)
