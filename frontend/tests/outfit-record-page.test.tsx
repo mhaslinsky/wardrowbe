@@ -10,6 +10,7 @@ const get = vi.hoisted(() => vi.fn())
 const post = vi.hoisted(() => vi.fn())
 const remove = vi.hoisted(() => vi.fn())
 const route = vi.hoisted(() => ({ id: 'o1' }))
+const replace = vi.hoisted(() => vi.fn())
 
 vi.unmock('next-intl')
 vi.mock('@/lib/api', async (original) => ({
@@ -17,7 +18,7 @@ vi.mock('@/lib/api', async (original) => ({
   api: { get, post, put: vi.fn(), patch: vi.fn(), delete: remove },
 }))
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: (path: string) => { route.id = path.split('/').pop()! } }),
+  useRouter: () => ({ replace, push: (path: string) => { route.id = path.split('/').pop()! } }),
   useParams: () => ({ id: route.id }),
 }))
 vi.mock('@/components/outfit-photo', () => ({ OutfitPhoto: () => null }))
@@ -258,4 +259,21 @@ it('disables Delete photo while it runs and then refreshes every outfit', async 
   expect(button).toBeDisabled()
   finish()
   await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['outfit'] }))
+})
+
+it('uses the returned outfit ID for actions reached from a merged ID', async () => {
+  route.id = 'old'
+  const serve = get.getMockImplementation()!
+  get.mockImplementation(async (path: string) => (path === '/outfits/old' ? outfit : serve(path)))
+  post.mockResolvedValue(outfit)
+
+  const view = renderPage()
+  fireEvent.click(await screen.findByRole('button', { name: 'Wear on…' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Log wear' }))
+
+  await waitFor(() => expect(post).toHaveBeenCalled())
+  expect(post.mock.calls[0][0]).toBe('/outfits/o1/wear-today')
+  expect(get).not.toHaveBeenCalledWith('/outfit-records/old')
+  expect(replace).toHaveBeenCalledWith('/dashboard/outfits/o1')
+  view.unmount()
 })

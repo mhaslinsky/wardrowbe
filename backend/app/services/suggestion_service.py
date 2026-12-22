@@ -56,6 +56,26 @@ class OutfitHasWearsError(HTTPException):
         )
 
 
+async def referenced_paths(db: AsyncSession, user_id: UUID) -> set[str]:
+    """Every photo, preview and image file one of the user's rows still names."""
+    found: set[str] = set()
+    for column in (
+        OutfitPhoto.paths,
+        Outfit.selfie_paths,
+        OutfitPreview.paths,
+        PreviewFeedback.paths,
+    ):
+        for stored in await db.scalars(select(column).where(column.class_.user_id == user_id)):
+            found.update(preview_file_paths(stored or {}))
+    for column in (Outfit.image_path, InspirationImport.image_path):
+        found.update(
+            await db.scalars(
+                select(column).where(column.class_.user_id == user_id, column.is_not(None))
+            )
+        )
+    return found
+
+
 class SuggestionService:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
@@ -262,22 +282,8 @@ class SuggestionService:
         cleanup = self.db.sync_session.info.get("preview_cleanup")
         if not cleanup:
             return
-        for column in (
-            OutfitPhoto.paths,
-            Outfit.selfie_paths,
-            OutfitPreview.paths,
-            PreviewFeedback.paths,
-        ):
-            for stored in await self.db.scalars(
-                select(column).where(column.class_.user_id == user_id)
-            ):
-                for path in preview_file_paths(stored or {}):
-                    cleanup.pop(path, None)
-        for column in (Outfit.image_path, InspirationImport.image_path):
-            for path in await self.db.scalars(
-                select(column).where(column.class_.user_id == user_id, column.is_not(None))
-            ):
-                cleanup.pop(path, None)
+        for path in await referenced_paths(self.db, user_id):
+            cleanup.pop(path, None)
 
     async def owned(self, user_id: UUID, suggestion_id: UUID) -> OutfitSuggestion:
         suggestion = await self.db.scalar(
