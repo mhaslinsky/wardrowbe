@@ -241,7 +241,8 @@ class UndoWearService:
         )
         # A deleted pairing's kept suggestion must not come back open.
         kept_pairing = and_(
-            OutfitSuggestion.origin == "manual", OutfitSuggestion.occasion == PAIRING_OCCASION
+            OutfitSuggestion.origin == "manual",
+            OutfitSuggestion.occasion.is_not_distinct_from(PAIRING_OCCASION),
         )
         # One literal status per statement, so loaded rows are updated and not expired.
         for matches, status in ((kept_pairing, "expired"), (~kept_pairing, "suggested")):

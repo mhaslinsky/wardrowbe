@@ -134,9 +134,15 @@ class PairingService:
                 select(OutfitItem.item_id).where(OutfitItem.outfit_id == pairing.id)
             )
         )
-        edited = suggestion is not None and bool(
-            {str(item_id) for item_id in pieces} - proposed_ids(suggestion)
-        )
+        edited = False
+        if suggestion is not None:
+            # A proposed piece that was hard-deleted since is not an edit.
+            proposed = await self.db.scalars(
+                select(ClothingItem.id).where(
+                    ClothingItem.id.in_([UUID(item_id) for item_id in proposed_ids(suggestion)])
+                )
+            )
+            edited = pieces != set(proposed)
         if suggestion is not None:
             await self._remove_suggestion(suggestion, trip_days)
         await self.db.flush()
@@ -163,6 +169,7 @@ class PairingService:
         """Delete an unanswered suggestion; one the person acted on stays as a manual one."""
         if (
             suggestion.status in ("suggested", "viewed", "expired", "skipped")
+            and not suggestion.dismiss_comment
             and suggestion.id not in trip_day_ids(trip_days, "suggestion_id")
             and not await is_referenced(self.db, SUGGESTION_REFERENCES, suggestion.id)
         ):

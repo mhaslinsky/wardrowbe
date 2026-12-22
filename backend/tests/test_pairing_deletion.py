@@ -241,11 +241,18 @@ USES = {
 }
 
 
+async def delete_pairing(scene, pairing):
+    await scene.call("DELETE", f"/pairings/{pairing}")
+
+    body = await scene.call("GET", "/outfits", params={"has_source_item": True})
+    assert pairing not in {row["id"] for row in body["outfits"]}
+
+
 async def delete_and_check(scene, pairing, row_kept, suggestion_kept, *, on_day=False):
     outfits, suggestions = await scene.ids(Outfit), await scene.ids(OutfitSuggestion)
     listed = await scene.listed()
 
-    await scene.call("DELETE", f"/pairings/{pairing}")
+    await delete_pairing(scene, pairing)
 
     assert await scene.ids(Outfit) == outfits - (set() if row_kept else {pairing})
     assert await scene.ids(OutfitSuggestion) == suggestions - (
@@ -279,7 +286,7 @@ async def test_never_still_blocks_after_deletion_and_regeneration(scene, matched
         await scene.look(PIECES)
     pairing = await scene.pairing(PIECES)
     await use_never(scene, pairing)
-    await scene.call("DELETE", f"/pairings/{pairing}")
+    await delete_pairing(scene, pairing)
     suggestions = await scene.ids(OutfitSuggestion)
 
     await scene.pairing(PIECES)
@@ -294,7 +301,7 @@ async def test_undoing_a_wear_after_deletion_does_not_bring_the_pairing_back(sce
         await scene.look(PIECES)
     pairing = await scene.pairing(PIECES)
     wear = await scene.call("POST", f"/suggestions/{pairing}/wear")
-    await scene.call("DELETE", f"/pairings/{pairing}")
+    await delete_pairing(scene, pairing)
     worn = await scene.db.scalar(
         select(ItemHistory.outfit_id).where(ItemHistory.outfit_wear_id == UUID(wear["wear_id"]))
     )
@@ -326,7 +333,7 @@ async def test_a_pairing_with_a_hard_deleted_item_is_removed(scene, gone, matche
     await scene.call("DELETE", f"/items/{scene.closet[gone]}")
     outfits, suggestions = await scene.ids(Outfit), await scene.ids(OutfitSuggestion)
 
-    await scene.call("DELETE", f"/pairings/{pairing}")
+    await delete_pairing(scene, pairing)
 
     assert await scene.ids(Outfit) == outfits - {pairing}
     assert await scene.ids(OutfitSuggestion) == suggestions - {pairing}
@@ -354,6 +361,55 @@ async def test_a_sibling_that_matched_a_never_outfit_takes_nothing_with_it(scene
     second = await scene.pairing(PIECES)
 
     await delete_and_check(scene, second, False, True)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("matched", [False, True], ids=["own", "matched"])
+async def test_a_pairing_with_a_removed_piece_is_kept(scene, matched):
+    if matched:
+        await scene.look(PIECES)
+    pairing = await scene.pairing([*PIECES, "socks"], external=True)
+    await scene.call(
+        "PATCH", f"/outfits/{pairing}", json={"items": [scene.closet[name] for name in PIECES]}
+    )
+
+    await delete_and_check(scene, pairing, True, False)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("matched", [False, True], ids=["own", "matched"])
+async def test_a_not_today_note_survives_wear_undo_and_deletion(scene, matched):
+    if matched:
+        await scene.look(PIECES)
+    pairing = await scene.pairing(PIECES)
+    await scene.call("POST", f"/suggestions/{pairing}/not-today", json={"comment": "Too warm"})
+    wear = await scene.call("POST", f"/suggestions/{pairing}/wear")
+    worn = await scene.db.scalar(
+        select(ItemHistory.outfit_id).where(ItemHistory.outfit_wear_id == UUID(wear["wear_id"]))
+    )
+    await scene.call("POST", f"/outfits/{worn}/undo-wear")
+
+    await delete_pairing(scene, pairing)
+
+    suggestion = await scene.db.get(OutfitSuggestion, UUID(pairing), populate_existing=True)
+    assert (suggestion.dismiss_comment, suggestion.origin) == ("Too warm", "manual")
+
+
+@pytest.mark.asyncio
+async def test_undoing_a_wear_reopens_a_manual_suggestion_with_no_occasion(scene):
+    pairing = await scene.pairing(PIECES)
+    wear = await scene.call("POST", f"/suggestions/{pairing}/wear")
+    suggestion = await scene.db.get(OutfitSuggestion, UUID(pairing), populate_existing=True)
+    suggestion.origin, suggestion.occasion = "manual", None
+    await scene.db.commit()
+    worn = await scene.db.scalar(
+        select(ItemHistory.outfit_id).where(ItemHistory.outfit_wear_id == UUID(wear["wear_id"]))
+    )
+
+    await scene.call("POST", f"/outfits/{worn}/undo-wear")
+
+    suggestion = await scene.db.get(OutfitSuggestion, UUID(pairing), populate_existing=True)
+    assert suggestion.status == "suggested"
 
 
 def foreign_keys_to(table):
