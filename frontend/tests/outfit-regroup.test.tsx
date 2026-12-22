@@ -143,6 +143,18 @@ describe('counting switches', () => {
     expect(done.getByRole('img', { name: 'piece i3' })).toBeInTheDocument()
   })
 
+  it('asks before applying a regroup that loses nothing', async () => {
+    vi.mocked(api.post).mockResolvedValue({ token: 't', results: [combined], lost: nothingLost })
+    const { socks } = renderSettings()
+    fireEvent.click(socks)
+    review()
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'counting.confirm' }))
+    expect(dialog.getByText('counting.combined')).toBeInTheDocument()
+    expect(dialog.queryByText('counting.cannotRestore')).not.toBeInTheDocument()
+    expect(api.post).toHaveBeenCalledTimes(1)
+  })
+
   it('applies a change that regroups nothing without a dialog', async () => {
     vi.mocked(api.post).mockResolvedValue({ token: 't', results: [], lost: nothingLost })
     const { socks } = renderSettings()
