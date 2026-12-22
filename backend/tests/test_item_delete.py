@@ -683,3 +683,19 @@ async def test_two_outfits_that_shrink_into_each_other_keep_the_newer_mark(
 
     row = await db_session.get(Outfit, older, populate_existing=True)
     assert row.never_at == mark
+
+
+async def test_a_marked_survivor_of_two_shrunk_outfits_keeps_its_mark(
+    client, auth_headers, db_session, test_user
+):
+    shirt, pants = await closet(db_session, test_user)
+    mark = datetime(2026, 3, 1, tzinfo=UTC)
+    older = await keyed(db_session, test_user, [shirt, pants], day=1, never_at=mark)
+    await outfit(db_session, test_user, [pants, shirt], day=2)
+    shirt_id = shirt.id
+    await db_session.commit()
+
+    await delete(client, auth_headers, shirt_id)
+
+    row = await db_session.get(Outfit, older, populate_existing=True)
+    assert row.never_at == mark
