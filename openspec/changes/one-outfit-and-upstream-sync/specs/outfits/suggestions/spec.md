@@ -104,6 +104,8 @@ When a wear is logged for a day, that day's other suggested or viewed suggestion
 
 Only the "Never" action SHALL mark an outfit never-suggest, and it SHALL set that suggestion's status to not today. Wearing the outfit or rating it 4 or 5 stars SHALL clear the mark.
 
+Marking it SHALL also set every other open suggestion of the outfit for today or later to skipped, without a response time, and SHALL empty the trip days from today on that held it. Clearing the mark SHALL NOT reopen them. An inspiration that matches the outfit SHALL link to it and record no suggestion.
+
 #### Scenario: Never, then worn anyway
 
 - **GIVEN** an unrated outfit marked never-suggest

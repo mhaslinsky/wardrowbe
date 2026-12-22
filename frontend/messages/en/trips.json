@@ -11,6 +11,7 @@
   "loading": "Loading…",
   "loadFailed": "Could not load trips",
   "empty": "No trips yet",
+  "noOutfit": "No outfit",
   "packing": "Packing list",
   "forecast": "Forecast",
   "climate": "Climate average (1991–2020)",

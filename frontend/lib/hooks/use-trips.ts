@@ -15,7 +15,7 @@ export interface TripRequest {
 }
 export interface Trip extends TripRequest {
   id: string;
-  days: { date: string; outfit_id: string; weather_source: 'forecast' | 'climate'; low: number; high: number }[];
+  days: { date: string; outfit_id?: string; weather_source: 'forecast' | 'climate'; low: number; high: number }[];
   packing: { item_id: string; name: string | null; count: number; days_worn: number }[];
 }
 

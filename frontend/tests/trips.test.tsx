@@ -69,6 +69,14 @@ function fill() {
 function submit() { fireEvent.submit(screen.getByRole('button', { name: 'trips.plan' }).closest('form')!); }
 function writes(method: string) { return vi.mocked(fetch).mock.calls.filter(([, options]) => options?.method === method); }
 
+it('shows a day without an outfit as text, not a link', async () => {
+  saved = [{ ...trip, days: [{ ...trip.days[0], outfit_id: undefined }, trip.days[1]] }];
+  await openPage();
+  expect(await screen.findByText(/trips\.noOutfit/)).toBeVisible();
+  expect(screen.queryByRole('link', { name: '2026-11-01' })).toBeNull();
+  expect(screen.getByRole('link', { name: '2026-11-02' })).toBeVisible();
+});
+
 it('plans four days, links each outfit, lists each packing item once, and resets the form', async () => {
   await openPage();
   expect(screen.getByText('trips.empty')).toBeVisible();

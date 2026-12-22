@@ -25,6 +25,19 @@ class ExternalOutfitService:
     async def get_full_outfit(self, outfit_id: UUID) -> Outfit:
         return await load_full_outfit(self.db, outfit_id)
 
+    async def refuse_never(self, user: User, item_ids: list[UUID]) -> None:
+        """Raise 409 when the counting pieces are an outfit this person marked Never."""
+        outfit = await SuggestionService(self.db).never_outfit(user.id, item_ids)
+        if outfit is not None:
+            label = f'"{outfit.name}"' if outfit.name else f"outfit {outfit.id}"
+            raise HTTPException(
+                409,
+                detail={
+                    "error_code": "OUTFIT_MARKED_NEVER",
+                    "message": f"These pieces are {label}, which is marked Never",
+                },
+            )
+
     async def _prepare_outfit(
         self,
         user: User,
@@ -113,6 +126,7 @@ class ExternalOutfitService:
             for link in authored.items
         ]
         await WearService(self.db).begin(user)
+        await self.refuse_never(user, [link.item_id for link in authored.items])
         suggestion = await SuggestionService(self.db).record(
             user,
             proposed,
@@ -175,4 +189,5 @@ class ExternalOutfitService:
             "palette": palette,
             "notes": notes,
         }
+        await self.refuse_never(user, ordered)
         return await PairingService(self.db).record_pairing(user, outfit, authored)
