@@ -35,6 +35,7 @@ from app.services.ai_service import AIDisabledError
 from app.services.external_outfit_service import ExternalOutfitService
 from app.services.item_service import ItemService
 from app.services.learning_service import LearningService
+from app.services.outfit_notes import revise_note
 from app.services.outfit_rating_service import OutfitRatingService
 from app.services.outfit_repoint import redirected_outfit_id
 from app.services.outfit_service import OutfitListFilters, OutfitService
@@ -974,6 +975,19 @@ async def _add_to_outfit_notes(db: DbSession, outfit: Outfit, note: str) -> None
     record = await OutfitRatingService(db).record_for(outfit)
     if f"\n{note}\n" not in f"\n{record.notes or ''}\n":
         record.notes = "\n".join(filter(None, [record.notes, note]))
+        # The note's time is read from the record that holds it.
+        if record.id != outfit.id:
+            record.responded_at = datetime.now(UTC)
+
+
+async def _revise_outfit_note(db: DbSession, outfit: Outfit, old: str, new: str) -> None:
+    """Keep an edited or cleared note from staying behind in the outfit's notes."""
+    record = await OutfitRatingService(db).record_for(outfit)
+    revised = revise_note(record.notes, old, new)
+    if revised != record.notes:
+        record.notes = revised
+        if new and record.id != outfit.id:
+            record.responded_at = datetime.now(UTC)
 
 
 @router.post("/{outfit_id}/reject", response_model=OutfitResponse)
@@ -1134,6 +1148,9 @@ async def submit_feedback(
         note = request.comment.strip()
         if note and request.comment != feedback.comment:
             outfit.responded_at = datetime.now(UTC)
+        old = (feedback.comment or "").strip()
+        if old and old != note:
+            await _revise_outfit_note(db, outfit, old, note)
         # An unworn outfit has no wear to hold the note, so it joins the outfit's notes.
         if note and not is_worn:
             await _add_to_outfit_notes(db, outfit, note)

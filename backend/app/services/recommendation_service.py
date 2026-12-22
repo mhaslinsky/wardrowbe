@@ -27,12 +27,7 @@ from app.models.outfit import (
     TimeOfDay,
     UserFeedback,
 )
-from app.models.outfit_record import (
-    OutfitIdMap,
-    OutfitSuggestion,
-    OutfitWear,
-    ProposedItem,
-)
+from app.models.outfit_record import OutfitSuggestion, OutfitWear, ProposedItem
 from app.models.preference import UserPreference
 from app.models.user import User
 from app.services.ai_service import AIResponseTruncatedError, AIService, require_internal_ai
@@ -46,6 +41,7 @@ from app.services.item_scorer import (
     stays_above_hot_threshold,
     temperature_band,
 )
+from app.services.outfit_notes import authored_note_lines, split_note_date, wearer_lines
 from app.services.outfit_read_service import identity_pieces
 from app.services.preference_service import PreferenceService
 from app.services.suggestion_cache import pop_suggestion, push_suggestions
@@ -277,21 +273,6 @@ NOTE_LIMIT = 20
 NOTE_ROWS = 100
 
 RecentNote = tuple[datetime | None, UUID, str, list[ClothingItem]]
-
-
-def _split_note_date(line: str) -> tuple[date | None, str]:
-    """Split the "YYYY-MM-DD: text" form that joined notes are stored in."""
-    dated = re.match(r"\s*(\d{4}-\d{2}-\d{2}): (.*)", line)
-    if dated:
-        try:
-            return date.fromisoformat(dated[1]), dated[2].strip()
-        except ValueError:
-            pass
-    return None, line.strip()
-
-
-def _note_lines(notes: str | None) -> set[str]:
-    return {_split_note_date(line)[1] for line in (notes or "").splitlines()}
 
 
 class RecommendationService:
@@ -691,56 +672,35 @@ class RecommendationService:
 
     async def _outfit_notes(self, user: User) -> list[RecentNote]:
         """Each line of an outfit's notes, without the text an outside agent authored."""
-        outfits = list(
-            await self.db.scalars(
-                select(Outfit)
-                .where(Outfit.user_id == user.id, owned_outfit(), Outfit.notes.op("~")(r"[^\s]"))
-                .order_by(func.greatest(Outfit.updated_at, Outfit.responded_at).desc(), Outfit.id)
-                .limit(NOTE_ROWS)
-                .options(selectinload(Outfit.items).selectinload(OutfitItem.item))
-                .execution_options(populate_existing=True)
-            )
+        query = (
+            select(Outfit)
+            .where(Outfit.user_id == user.id, owned_outfit(), Outfit.notes.op("~")(r"[^\s]"))
+            .order_by(func.greatest(Outfit.updated_at, Outfit.responded_at).desc(), Outfit.id)
+            .options(selectinload(Outfit.items).selectinload(OutfitItem.item))
+            .execution_options(populate_existing=True)
         )
-        authored = {
-            outfit.id: _note_lines((outfit.source_payload or {}).get("notes")) for outfit in outfits
-        }
-        suggested = await self.db.execute(
-            select(OutfitSuggestion.outfit_id, OutfitSuggestion.ai_raw_response["notes"].astext)
-            .where(
-                OutfitSuggestion.user_id == user.id,
-                OutfitSuggestion.outfit_id.in_(authored),
-                OutfitSuggestion.ai_raw_response["notes"].astext.is_not(None),
-            )
-            .distinct()
-        )
-        for outfit_id, authored_notes in suggested:
-            authored[outfit_id] |= _note_lines(authored_notes)
-        # A merged outfit's authored fields are kept on its ID map row.
-        merged = await self.db.execute(
-            select(OutfitIdMap.new_outfit_id, OutfitIdMap.merged_payload).where(
-                OutfitIdMap.user_id == user.id,
-                OutfitIdMap.new_outfit_id.in_(authored),
-                OutfitIdMap.merged_payload.is_not(None),
-            )
-        )
-        for outfit_id, payload in merged:
-            for field in ("source_payload", "ai_raw_response"):
-                authored[outfit_id] |= _note_lines((payload.get(field) or {}).get("notes"))
-
         zone = get_user_timezone(user)
-        notes = []
-        for outfit in outfits:
-            pieces = [link.item for link in sorted(outfit.items, key=lambda link: link.position)]
-            for line in (outfit.notes or "").splitlines():
-                written_on, comment = _split_note_date(line)
-                if not comment or comment in authored[outfit.id]:
-                    continue
-                written_at = (
-                    datetime.combine(written_on, time.min, tzinfo=zone)
-                    if written_on
-                    else outfit.responded_at or outfit.updated_at
-                )
-                notes.append((written_at, outfit.id, comment, pieces))
+        notes: list[RecentNote] = []
+        offset = 0
+        # Rows holding only an agent's lines are read past, so they do not crowd out the wearer's.
+        while len(notes) < NOTE_ROWS:
+            outfits = list(await self.db.scalars(query.offset(offset).limit(NOTE_ROWS)))
+            authored = await authored_note_lines(self.db, user.id, outfits)
+            for outfit in outfits:
+                pieces = [
+                    link.item for link in sorted(outfit.items, key=lambda link: link.position)
+                ]
+                for line in wearer_lines(outfit.notes, authored[outfit.id]):
+                    written_on, comment = split_note_date(line)
+                    written_at = (
+                        datetime.combine(written_on, time.min, tzinfo=zone)
+                        if written_on
+                        else outfit.responded_at or outfit.updated_at
+                    )
+                    notes.append((written_at, outfit.id, comment, pieces))
+            if len(outfits) < NOTE_ROWS:
+                break
+            offset += NOTE_ROWS
         return notes
 
     def _format_wearer_preferences(

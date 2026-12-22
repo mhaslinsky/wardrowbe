@@ -1,7 +1,7 @@
 import json
 from datetime import UTC, date, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import select
@@ -503,3 +503,119 @@ async def test_a_merged_agent_note_is_left_out(db_session, test_user, field):
     )
     await db_session.commit()
     assert await recent(db_session, test_user) == [("Mine", ["shirt"])]
+
+
+async def reread(db_session, outfit_id):
+    return await db_session.get(Outfit, UUID(str(outfit_id)), populate_existing=True)
+
+
+async def comments(db_session, user):
+    return [comment for comment, _types in await recent(db_session, user)]
+
+
+@pytest.mark.asyncio
+async def test_an_agent_pairing_note_is_left_out(client, auth_headers, db_session, test_user):
+    holder, (shirt, pants) = await outfit_with(db_session, test_user, "shirt", "pants")
+    await db_session.delete(holder)
+    await db_session.commit()
+    response = await client.post(
+        f"/api/v1/pairings/item/{shirt.id}",
+        headers=auth_headers,
+        json={"items": [str(pants.id)], "notes": "Agent pairing note"},
+    )
+    assert response.status_code == 201, response.text
+    assert await comments(db_session, test_user) == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("frozen_by", ["rating", "wear"])
+async def test_saving_an_edited_agent_outfit_as_new_copies_only_the_wearers_lines(
+    client, auth_headers, db_session, test_user, frozen_by
+):
+    outfit, (shirt, pants) = await outfit_with(
+        db_session,
+        test_user,
+        "shirt",
+        "pants",
+        notes="Agent line\n2026-01-05: Mine",
+        source_payload={"notes": "Agent line"},
+    )
+    outfit.identity_key = ",".join(sorted(str(item.id) for item in (shirt, pants)))
+    if frozen_by == "rating":
+        outfit.rating = 4
+    else:
+        await wear(db_session, outfit, [shirt, pants], None, datetime.now(UTC))
+    _spare, (shoes,) = await outfit_with(db_session, test_user, "shoes")
+    outfit_id, ids = outfit.id, [str(shirt.id), str(shoes.id)]
+    await db_session.commit()
+
+    response = await client.patch(
+        f"/api/v1/outfits/{outfit_id}", headers=auth_headers, json={"items": ids}
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["id"] != str(outfit_id)
+    assert (await reread(db_session, response.json()["id"])).notes == "2026-01-05: Mine"
+    assert set(await comments(db_session, test_user)) == {"Mine"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("edited", "stored"), [("Sleeves are short", "Sleeves are short"), ("", None)]
+)
+async def test_editing_or_clearing_a_note_takes_the_old_line_away(
+    client, auth_headers, db_session, test_user, edited, stored
+):
+    outfit, _items = await outfit_with(db_session, test_user, "shirt")
+    outfit_id = outfit.id
+    await db_session.commit()
+    for comment in ("Sleeves are long", edited):
+        response = await client.post(
+            f"/api/v1/outfits/{outfit_id}/feedback",
+            headers=auth_headers,
+            json={"comment": comment},
+        )
+        assert response.status_code == 200, response.text
+
+    assert (await reread(db_session, outfit_id)).notes == stored
+    assert await comments(db_session, test_user) == ([stored] if stored else [])
+
+
+@pytest.mark.asyncio
+async def test_rows_holding_only_agent_lines_do_not_use_up_the_read(
+    db_session, test_user, monkeypatch
+):
+    monkeypatch.setattr("app.services.recommendation_service.NOTE_ROWS", 2)
+    await outfit_with(db_session, test_user, "shirt", notes="Mine")
+    for _index in range(5):
+        await outfit_with(
+            db_session, test_user, "shirt", notes="Agent", source_payload={"notes": "Agent"}
+        )
+        await db_session.commit()
+    assert await comments(db_session, test_user) == ["Mine"]
+
+
+@pytest.mark.asyncio
+async def test_a_note_added_to_another_record_sorts_as_new(
+    client, auth_headers, db_session, test_user
+):
+    long_ago = datetime.now(UTC) - timedelta(days=30)
+    record, (shirt,) = await outfit_with(db_session, test_user, "shirt", responded_at=long_ago)
+    record.identity_key = str(shirt.id)
+    posted = Outfit(user_id=test_user.id, occasion="casual")
+    db_session.add(posted)
+    await db_session.flush()
+    db_session.add(OutfitItem(outfit_id=posted.id, item_id=shirt.id, position=0))
+    record_id, posted_id = record.id, posted.id
+    await db_session.commit()
+
+    response = await client.post(
+        f"/api/v1/outfits/{posted_id}/feedback",
+        headers=auth_headers,
+        json={"comment": "Newest"},
+    )
+
+    assert response.status_code == 200, response.text
+    stored = await reread(db_session, record_id)
+    assert stored.notes == "Newest"
+    assert stored.responded_at > long_ago + timedelta(days=1)

@@ -26,6 +26,7 @@ from app.schemas.preference import stored_outfit_identity_types
 from app.services.inspiration_service import inspiration_created
 from app.services.learning_service import LearningService
 from app.services.outfit_identity import outfit_identity_key
+from app.services.outfit_notes import authored_note_lines, wearer_lines
 from app.services.outfit_rating_service import OutfitRatingService
 from app.services.studio_service import load_full_outfit, validate_item_ownership
 from app.services.suggestion_service import SuggestionService
@@ -385,12 +386,13 @@ class OutfitService:
                         match.saved_at = datetime.now(UTC)
                     await self._replace_items(match, new_ids)
                     return match, True
+                authored = await authored_note_lines(self.db, user.id, [outfit])
                 new_outfit = Outfit(
                     user_id=user.id,
                     source=OutfitSource.manual,
                     occasion=outfit.occasion,
                     name=outfit.name,
-                    notes=outfit.notes,
+                    notes="\n".join(wearer_lines(outfit.notes, authored[outfit.id])) or None,
                     saved_at=datetime.now(UTC),
                     items=[
                         OutfitItem(
