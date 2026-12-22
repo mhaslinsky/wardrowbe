@@ -13,7 +13,6 @@
     "subtitle": "Choose a shirt, pants, shoes, or any item that must appear in the outfit",
     "title": "Build around a specific piece (optional)"
   },
-  "dismissOutfit": "Dismiss outfit",
   "error": "Failed to generate outfit suggestion. Please try again.",
   "feedback": {
     "commentsOptional": "Comments (optional)",
@@ -54,6 +53,7 @@
     "setDescription": "Set your location in settings for weather-aware suggestions"
   },
   "loveIt": "Love it",
+  "noOpenSuggestions": "No open suggestions",
   "occasionPrompt": "What's the occasion?",
   "options": {
     "allOptions": "Compare All",
@@ -79,6 +79,8 @@
     "title": "{occasion} Outfit",
     "viewItemDetails": "View item details"
   },
+  "saveFailed": "Could not save",
+  "saved": "Saved",
   "startOver": "Start over",
   "subtitle": "Let's find the perfect outfit for your day",
   "tip": "Tip:",
