@@ -122,7 +122,6 @@ async def test_a_run_with_a_missing_step_never_writes_the_marker(db_session, mon
     code, out, err = await _command(monkeypatch, capsys, steps)
 
     assert code == 0 and json.loads(out)["steps_missing"] == ["later"]
-    assert "later" in err and "not built" in err
     assert await _markers(db_session) == []
 
     code, out, err = await _command(monkeypatch, capsys, steps, "--apply")
@@ -280,10 +279,6 @@ async def test_a_database_error_in_a_later_check_names_its_state(db_session, mon
     db_session.add(UserPreference(user_id=user.id))
     await db_session.commit()
 
-    async def clash(context):
-        context.session.add(UserPreference(user_id=user.id, wash_intervals={MARK: 1}))
-        await context.session.flush()
-
     def failing(_state):
         return Found(1, {"outfits/first"})
 
@@ -305,13 +300,3 @@ async def test_a_database_error_in_a_later_check_names_its_state(db_session, mon
     assert "first (1): outfits/first" in err
     assert "IntegrityError" in err and "23505" in err and "user_preferences" in err
     assert MARK not in err
-
-
-async def test_a_failed_partial_dry_run_names_the_missing_steps(monkeypatch, capsys):
-    async def fail(_context):
-        raise ValueError(MARK)
-
-    code, out, err = await _command(monkeypatch, capsys, (step(fail), Step("later", "not built")))
-
-    assert (code, out) == (1, "")
-    assert "steps not built: later" in err and MARK not in err

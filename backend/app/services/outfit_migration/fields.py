@@ -5,6 +5,7 @@ from uuid import UUID
 
 from sqlalchemy import delete, insert, null, or_, select, update
 
+from app.models.item import ItemHistory
 from app.models.outfit import (
     FamilyOutfitRating,
     Outfit,
@@ -82,6 +83,7 @@ async def run(context: MigrationContext) -> None:
                 Outfit.created_at,
                 Outfit.updated_at,
                 Outfit.notes,
+                Outfit.occasion,
                 Outfit.ai_raw_response,
                 Outfit.status,
                 Outfit.source,
@@ -156,6 +158,7 @@ async def run(context: MigrationContext) -> None:
             if value != getattr(survivor, name, None):
                 changes[name][survivor_id] = value
 
+    await _report_lost_occasions(context, rows, survivors)
     await _report_homeless_values(context, outfits, previews, rows, survivors)
     await _fold_family_ratings(context, survivors)
     await _sync_feedback(context, feedback, ratings)
@@ -278,6 +281,23 @@ def _source_payload(survivor, imports):
     return external
 
 
+async def _report_lost_occasions(context: MigrationContext, rows, survivors) -> None:
+    """A merged row's occasion goes with it unless its own suggestion or history holds it."""
+    held = set()
+    for outfit_id, occasion in (
+        (OutfitSuggestion.id, OutfitSuggestion.occasion),
+        (ItemHistory.outfit_id, ItemHistory.occasion),
+    ):
+        query = select(outfit_id, occasion)
+        held.update((await context.session.execute(query)).tuples().all())
+    for row in rows.values():
+        kept = rows[survivors[row.id]].occasion
+        if row.occasion != kept and (row.id, row.occasion) not in held:
+            context.field_findings["value_lost"].append(
+                {**_entry(row), "field": "occasion", "value": row.occasion}
+            )
+
+
 async def _report_homeless_values(
     context: MigrationContext, outfits, previews, rows, survivors
 ) -> None:
@@ -302,11 +322,14 @@ async def _report_homeless_values(
             continue
         survivor_id = survivors[row.id]
         if row.id == survivor_id:
-            names, holders = DATED_FIELDS, [suggestions.get(row.id)]
+            holders = [suggestions.get(row.id)]
         else:
             # Step 4.6 deletes a merged row, so only what it alone says is at risk.
-            names, holders = ("weather_data", "reasoning"), grouped[survivor_id]
-        for name in names:
+            holders = grouped[survivor_id]
+            if not old.worn_at and row.id not in suggestions and _raw_is_dropped(row):
+                entry = {**_entry(row), "field": "ai_raw_response"}
+                context.field_findings["value_without_home"].append(entry)
+        for name in DATED_FIELDS:
             value = getattr(row, name)
             if value is None or any(held and getattr(held, name) == value for held in holders):
                 continue
@@ -316,6 +339,14 @@ async def _report_homeless_values(
             ):
                 continue
             context.field_findings["value_without_home"].append({**_entry(row), "field": name})
+
+
+def _raw_is_dropped(row) -> bool:
+    """Step 4.2b keeps an external or inspiration response; nothing keeps any other."""
+    response = row.ai_raw_response
+    if not response or row.source == OutfitSource.external:
+        return False
+    return "inspiration" not in response
 
 
 async def _fold_family_ratings(context: MigrationContext, survivors) -> None:

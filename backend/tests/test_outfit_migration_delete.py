@@ -148,7 +148,11 @@ async def test_the_delete_loads_no_outfit_through_the_orm(async_engine, db_sessi
         event.remove(Outfit, "load", record)
 
     steps = (*STEPS[:-2], step(start), Step("4.6", "delete", delete.run), step(stop))
-    await run_migration(async_engine, apply=True, steps=steps, now=NOW)
+    try:
+        await run_migration(async_engine, apply=True, steps=steps, now=NOW)
+    finally:
+        if event.contains(Outfit, "load", record):
+            event.remove(Outfit, "load", record)
 
     assert loaded == []
     assert await db_session.scalar(select(func.count()).select_from(Outfit)) == 1
@@ -277,7 +281,6 @@ async def test_every_shape_migrates_and_cannot_run_again(async_engine, db_sessio
 
     report = await run_migration(async_engine, apply=True, steps=STEPS, storage_root=root, now=NOW)
 
-    print(report["counts"])
     assert report["steps_missing"] == []
     assert set(report["invariant_rows"]) == {"4.5a", "4.5b", "4.6 check"}
     assert report["counts"]["outfits_deleted"] > 0
@@ -285,3 +288,14 @@ async def test_every_shape_migrates_and_cannot_run_again(async_engine, db_sessio
     assert await db_session.scalar(select(func.count()).select_from(OutfitMigrationRun)) == 1
     with pytest.raises(MigrationRefusedError, match="already finished"):
         await run_migration(async_engine, apply=True, steps=STEPS, storage_root=root, now=NOW)
+
+
+async def test_an_outfit_the_map_does_not_merge_is_refused(db_session):
+    user = await seed_user(db_session)
+    outfit = await seed_outfit(db_session, user)
+    await db_session.commit()
+
+    with pytest.raises(ValueError, match=f"Not merged.*{outfit.id}"):
+        await delete_merged_outfits(db_session, user.id, [outfit.id])
+
+    assert await db_session.scalar(select(Outfit.id).where(Outfit.id == outfit.id))
