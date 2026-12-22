@@ -1,0 +1,146 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { NextIntlClientProvider } from 'next-intl'
+import { beforeEach, expect, it, vi } from 'vitest'
+import OutfitDetailPage from '@/app/dashboard/outfits/[id]/page'
+
+const get = vi.hoisted(() => vi.fn())
+const post = vi.hoisted(() => vi.fn())
+
+vi.unmock('next-intl')
+vi.mock('@/lib/api', async (original) => ({
+  ...(await original<typeof import('@/lib/api')>()),
+  api: { get, post, put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
+}))
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  useParams: () => ({ id: 'o1' }),
+}))
+vi.mock('@/components/outfit-photo', () => ({ OutfitPhoto: () => null }))
+vi.mock('@/components/outfit-preview', () => ({ OutfitPreview: ({ children }: { children: React.ReactNode }) => children }))
+vi.mock('@/components/shared/lineage-card', () => ({ LineageCard: () => null }))
+vi.mock('@/components/shared/clone-to-lookbook-dialog', () => ({ CloneToLookbookDialog: () => null }))
+vi.mock('@/lib/hooks/use-user', () => ({ useUserToday: () => () => '2026-10-05' }))
+
+const outfit = {
+  id: 'o1', name: 'Look', occasion: 'casual', source: 'on_demand', scheduled_for: null,
+  items: [{ id: 'socks', type: 'socks', name: 'Wool socks' }], feedback: null,
+}
+const wear = (id: string, day: string, photos: unknown[] = []) => ({
+  id, local_date: day, note: null, modification_notes: null,
+  items: [{ id: `${id}-item`, type: 'top', name: `Shirt ${id}`, thumbnail_url: null }], photos,
+})
+const emptyRecord = {
+  id: 'o1', notes: null as string | null, rating: null as number | null, pieces: [] as unknown[],
+  wears: [] as unknown[], photos: [], suggested_dates: [] as unknown[], similar: [] as unknown[],
+}
+let record = emptyRecord
+
+function renderPage() {
+  const messages = Object.fromEntries(
+    ['outfits', 'common', 'history', 'constants', 'suggest'].map((namespace) => [
+      namespace,
+      JSON.parse(readFileSync(resolve(__dirname, '..', 'messages', 'en', `${namespace}.json`), 'utf8')),
+    ]),
+  )
+  return render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <OutfitDetailPage />
+      </QueryClientProvider>
+    </NextIntlClientProvider>,
+  )
+}
+
+beforeEach(() => {
+  record = emptyRecord
+  post.mockReset().mockResolvedValue({})
+  get.mockReset().mockImplementation(async (path: string) => {
+    if (path === '/outfits/o1') return outfit
+    if (path === '/outfit-records/o1') return record
+    throw new Error(`Unexpected request ${path}`)
+  })
+})
+
+it('lists both wears and the photo of a twice-worn outfit', async () => {
+  record = {
+    ...emptyRecord,
+    wears: [
+      wear('w2', '2026-10-04', [{ id: 'p1', urls: { image_url: '/photos/wear.jpg' } }]),
+      wear('w1', '2026-10-01'),
+    ],
+  }
+  renderPage()
+  expect(await screen.findByText('Shirt w2')).toBeInTheDocument()
+  expect(screen.getByText('Shirt w1')).toBeInTheDocument()
+  expect(screen.getByRole('img', { name: 'Photo from Oct 4, 2026' })).toHaveAttribute('src', '/photos/wear.jpg')
+})
+
+it('saves a star from Rate on the page and shows the new rating', async () => {
+  const request = vi.fn(async () => {
+    record = { ...emptyRecord, rating: 4 }
+    return { ok: true }
+  })
+  vi.stubGlobal('fetch', request)
+  renderPage()
+  await screen.findByText('Not worn yet')
+  fireEvent.click(screen.getByRole('button', { name: 'Rate' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Rate 4 stars' }))
+  expect(await screen.findByRole('button', { name: 'Change rating' })).toBeInTheDocument()
+  expect(request).toHaveBeenCalledWith(
+    expect.stringContaining('/outfits/o1/rating'),
+    expect.objectContaining({ method: 'PUT', body: JSON.stringify({ rating: 4 }) }),
+  )
+  vi.unstubAllGlobals()
+})
+
+it('links a shoe-swap outfit as similar and marks the ride-along piece', async () => {
+  record = {
+    ...emptyRecord,
+    pieces: [
+      { id: 'sneakers', type: 'sneakers', name: 'White sneakers', counts: true },
+      { id: 'socks', type: 'socks', name: 'Wool socks', counts: false },
+    ],
+    similar: [{
+      id: 'o2', name: 'Boot day', rating: null, removed_item_ids: ['sneakers'],
+      added_items: [{ id: 'boots', type: 'boots', name: 'Brown boots', thumbnail_url: null }],
+    }],
+  }
+  renderPage()
+  const link = await screen.findByRole('link', { name: /Boot day/ })
+  expect(link).toHaveAttribute('href', '/dashboard/outfits/o2')
+  expect(link).toHaveTextContent('+ Brown boots, − White sneakers')
+  expect(screen.getByText('Rides along')).toBeInTheDocument()
+})
+
+it('shows no wears and the suggested dates of an unworn outfit', async () => {
+  record = {
+    ...emptyRecord,
+    suggested_dates: [{ id: 's1', suggested_for: '2026-10-02', status: 'expired' }],
+  }
+  renderPage()
+  expect(await screen.findByText('Not worn yet')).toBeInTheDocument()
+  expect(screen.getByText('Oct 2, 2026')).toBeInTheDocument()
+  expect(screen.getByText('Expired')).toBeInTheDocument()
+})
+
+it('shows the outfit notes and starts Add note empty', async () => {
+  record = { ...emptyRecord, notes: 'First line\nSecond line' }
+  renderPage()
+  expect(await screen.findByText(/First line/)).toHaveTextContent('First line Second line')
+  fireEvent.click(screen.getByRole('button', { name: 'Add note' }))
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Third line' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Submit' }))
+  await waitFor(() => expect(post).toHaveBeenCalledWith('/outfits/o1/feedback', { comment: 'Third line' }))
+})
+
+it('says so when the record cannot be loaded', async () => {
+  get.mockImplementation(async (path: string) => {
+    if (path === '/outfits/o1') return outfit
+    throw new Error('boom')
+  })
+  renderPage()
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not load outfit history')
+})

@@ -71,11 +71,9 @@
     "deleted": "Outfit eliminato",
     "items": "Capi ({count})",
     "lookbookTemplate": "Modello lookbook",
-    "notWornYet": "Questo look non è ancora stato indossato. Clicca «Indossa oggi» per registrarlo.",
+    "notWornYet": "Non ancora indossato",
     "saveToLookbook": "Salva nel lookbook",
-    "seeAll": "Vedi tutto",
     "stylingTip": "Suggerimento:",
-    "undated": "Non datato",
     "wearOn": "Indossato il…",
     "wearDate": "Data di utilizzo",
     "logWear": "Registra utilizzo",
@@ -85,9 +83,7 @@
     "wearToday": "Indossa oggi",
     "wearTodayError": "Impossibile segnare come indossato oggi",
     "wornCount": "Indossato {count, plural, one {# volta} other {# volte}}",
-    "addNote": "Aggiungi nota",
-    "rateWear": "Vota il look del {date}",
-    "updateWearRating": "Aggiorna il voto del {date}"
+    "addNote": "Aggiungi nota"
   },
   "details": {
     "addedItems": "{count, plural, one {# capo aggiunto dall’IA} other {# capi aggiunti dall’IA}}",
@@ -272,5 +268,23 @@
     "photo": "La mia foto",
     "preview": "Anteprima IA",
     "failed": "Aggiornamento foto non riuscito"
+  },
+  "record": {
+    "rideAlong": "Accessorio di contorno",
+    "photos": "Foto",
+    "wearPhoto": "Foto del {date}",
+    "suggested": "Suggerito il",
+    "similar": "Outfit simili",
+    "unnamed": "Outfit",
+    "loadError": "Impossibile caricare la cronologia",
+    "status": {
+      "suggested": "Suggerito",
+      "viewed": "Visto",
+      "worn": "Indossato",
+      "not_today": "Non oggi",
+      "skipped": "Saltato",
+      "swapped": "Sostituito",
+      "expired": "Scaduto"
+    }
   }
 }
