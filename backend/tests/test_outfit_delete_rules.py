@@ -31,8 +31,8 @@ def _file(storage: Path, user, name=None) -> str:
     return path
 
 
-async def _outfit(db_session, user, **fields):
-    outfit = Outfit(user_id=user.id, occasion="casual", source=OutfitSource.manual, **fields)
+async def _outfit(db_session, user, source=OutfitSource.manual, **fields):
+    outfit = Outfit(user_id=user.id, occasion="casual", source=source, **fields)
     db_session.add(outfit)
     await db_session.commit()
     return outfit
@@ -228,9 +228,14 @@ async def test_legacy_wear_can_be_undone_and_the_outfit_then_deleted(
     assert deleted.status_code == 204, deleted.text
 
 
-async def test_trip_delete_keeps_a_legacy_worn_outfit(client, db_session, test_user, auth_headers):
+@pytest.mark.parametrize("worn", [False, True])
+async def test_trip_delete_removes_a_planned_outfit_only_if_unworn(
+    client, db_session, test_user, auth_headers, worn
+):
     today = date.today()
-    outfit = await _outfit(db_session, test_user, scheduled_for=today)
+    outfit = await _outfit(
+        db_session, test_user, scheduled_for=today, source=OutfitSource.on_demand
+    )
     trip = Trip(
         user_id=test_user.id,
         destination="Boston",
@@ -240,9 +245,36 @@ async def test_trip_delete_keeps_a_legacy_worn_outfit(client, db_session, test_u
         days=[{"outfit_id": str(outfit.id)}],
         packing=[],
     )
-    await _add(db_session, trip, UserFeedback(outfit_id=outfit.id, worn_at=today))
+    rows = [trip]
+    if worn:
+        rows.append(UserFeedback(outfit_id=outfit.id, worn_at=today))
+    await _add(db_session, *rows)
 
     response = await client.delete(f"/api/v1/trips/{trip.id}", headers=auth_headers)
 
     assert response.status_code == 204, response.text
-    assert outfit.id in await _ids(db_session, Outfit.id)
+    assert (outfit.id in await _ids(db_session, Outfit.id)) is worn
+
+
+@pytest.mark.parametrize("second_is_worn", [False, True])
+async def test_bulk_delete_of_two_outfits_sharing_a_file(
+    client, db_session, test_user, auth_headers, storage, second_is_worn
+):
+    path = _file(storage, test_user)
+    paths = {"image_path": path}
+    first = await _outfit(db_session, test_user, selfie_paths=paths)
+    second = await _outfit(db_session, test_user, selfie_paths=paths)
+    rows = [_photo(first, path), _photo(second, path)]
+    if second_is_worn:
+        rows.append(OutfitWear(outfit_id=second.id, user_id=test_user.id, local_date=date.today()))
+    await _add(db_session, *rows)
+
+    response = await client.post(
+        "/api/v1/outfits/bulk/delete",
+        headers=auth_headers,
+        json={"outfit_ids": [str(first.id), str(second.id)]},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["refused_ids"] == ([str(second.id)] if second_is_worn else [])
+    assert (storage / path).exists() is second_is_worn
