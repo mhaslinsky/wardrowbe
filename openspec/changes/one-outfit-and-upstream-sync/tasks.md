@@ -119,7 +119,7 @@ The migration is one script run in one transaction; tasks 4.1 to 4.6 are its ste
 - [ ] 4.2a Migration step 2a: classify every old row and move suggestions with their mapped status
   Design Decision 9, step 2a and its bucket, suggestion and status rules.
 - [ ] 4.2b Migration step 2a, second half: move wears (with same-day collapse), their item history and photos, using the 4.2a classifier and link resolver
-  Design Decision 9, step 2a and its field rules.
+  Design Decision 9, step 2a and its field, wear, link, history, photo and merged payload rules.
   In step 4.2b, before step 3 and before task 4.4 repoints item_history.outfit_id, fill each migrated wear's null item_history.occasion from its own worn copy's outfits.occasion. Same-day collapse keeps the newest non-null value, ordered `created_at DESC, id DESC`.
 - [ ] 4.3 Migration step 2b: move rating, display fields, notes, never, saved and family ratings
   Design Decision 9, step 2b and its field rules. Sets rated_at from the winning feedback row's created_at and never_at from the newest rejection's responded_at (else its updated_at).
