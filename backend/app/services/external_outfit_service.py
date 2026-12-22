@@ -1,10 +1,9 @@
 """Write surface for externally authored suggestions and pairings."""
 
 from datetime import date
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.outfit import PAIRING_OCCASION, Outfit, OutfitItem, OutfitSource, OutfitStatus
@@ -28,17 +27,7 @@ class ExternalOutfitService:
 
     async def refuse_never(self, user: User, item_ids: list[UUID]) -> None:
         """Raise 409 when the counting pieces are an outfit this person marked Never."""
-        key = await SuggestionService(self.db).identity_key_for_items(user.id, item_ids, uuid4())
-        outfit = await self.db.scalar(
-            select(Outfit)
-            .where(
-                Outfit.user_id == user.id,
-                Outfit.identity_key == key,
-                Outfit.never_at.is_not(None),
-            )
-            .order_by(Outfit.created_at, Outfit.id)
-            .limit(1)
-        )
+        outfit = await SuggestionService(self.db).never_outfit(user.id, item_ids)
         if outfit is not None:
             label = f'"{outfit.name}"' if outfit.name else f"outfit {outfit.id}"
             raise HTTPException(

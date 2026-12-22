@@ -68,6 +68,10 @@ class OutfitCard:
     suggestion_id: UUID | None = None
 
 
+# A suggestion the person passed over or banned is not sent.
+WITHDRAWN = "Suggestion is closed"
+
+
 def outfit_card(suggestion: OutfitSuggestion, outfit: Outfit) -> OutfitCard:
     response = suggestion.ai_raw_response if isinstance(suggestion.ai_raw_response, dict) else {}
     text = suggestion_text(suggestion)
@@ -370,11 +374,12 @@ class NotificationDispatcher:
     async def _suggestion_card(
         self, user_id: UUID | str, suggestion_id: UUID | str | None
     ) -> OutfitCard | str:
+        # Read afresh: a job may hold rows from before the person answered.
         suggestion = (
             await self.db.scalar(
-                select(OutfitSuggestion).where(
-                    OutfitSuggestion.id == suggestion_id, OutfitSuggestion.user_id == user_id
-                )
+                select(OutfitSuggestion)
+                .where(OutfitSuggestion.id == suggestion_id, OutfitSuggestion.user_id == user_id)
+                .execution_options(populate_existing=True)
             )
             if suggestion_id is not None
             else None
@@ -382,12 +387,14 @@ class NotificationDispatcher:
         if suggestion is None:
             return "Suggestion not found"
         outfit = await self.db.scalar(
-            select(Outfit).where(
-                owned_outfit(), Outfit.id == suggestion.outfit_id, Outfit.user_id == user_id
-            )
+            select(Outfit)
+            .where(owned_outfit(), Outfit.id == suggestion.outfit_id, Outfit.user_id == user_id)
+            .execution_options(populate_existing=True)
         )
         if outfit is None:
             return "Outfit not found"
+        if outfit.never_at is not None or suggestion.status == "skipped":
+            return WITHDRAWN
         return outfit_card(suggestion, outfit)
 
     async def send_suggestion_notification(
@@ -397,6 +404,8 @@ class NotificationDispatcher:
         if not user:
             raise ValueError("User not found")
         card = await self._suggestion_card(user_id, suggestion_id)
+        if card == WITHDRAWN:
+            return []
         if isinstance(card, str):
             raise ValueError(card)
 

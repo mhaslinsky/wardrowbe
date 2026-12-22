@@ -393,6 +393,41 @@ async def test_matched_external_outfit_stays_pending_after_import_and_delete(
     assert outfit_id in {outfit["id"] for outfit in listed.json()["outfits"]}
 
 
+async def test_a_look_matching_a_never_outfit_links_to_it_and_suggests_nothing(
+    inspiration, client, auth_headers, db_session
+):
+    shirt = await match_shirt(inspiration, db_session)
+    created = await client.post(
+        "/api/v1/outfits/suggestions",
+        headers=auth_headers,
+        json={"items": [str(shirt.id)], "occasion": "casual"},
+    )
+    assert created.status_code == 201, created.text
+    outfit_id = UUID(created.json()["id"])
+    suggestion_id = await db_session.scalar(
+        select(OutfitSuggestion.id).where(OutfitSuggestion.outfit_id == outfit_id)
+    )
+    dismissed = await client.post(
+        f"/api/v1/suggestions/{suggestion_id}/never", headers=auth_headers
+    )
+    assert dismissed.status_code == 200, dismissed.text
+
+    response = await upload_look(inspiration)
+
+    assert response["outfit_id"] == str(outfit_id)
+    look = await db_session.get(InspirationImport, UUID(response["id"]))
+    assert look.outfit_id == outfit_id
+    assert list(
+        await db_session.scalars(
+            select(OutfitSuggestion.id).where(OutfitSuggestion.user_id == inspiration.user.id)
+        )
+    ) == [suggestion_id]
+    day = await client.get("/api/v1/suggestions", headers=auth_headers)
+    assert day.json() == []
+    outfit = await db_session.get(Outfit, outfit_id, populate_existing=True)
+    assert outfit.never_at is not None
+
+
 async def test_deleting_one_import_keeps_other_import_image(
     inspiration, client, auth_headers, db_session
 ):

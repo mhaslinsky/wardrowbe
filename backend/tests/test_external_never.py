@@ -1,18 +1,22 @@
-"""An outside agent cannot suggest pieces that are an outfit marked Never."""
+"""An outfit marked Never is not suggested again, by anyone."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock, patch
 from uuid import UUID, uuid4
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
 from app.models.item import ClothingItem, ItemStatus
 from app.models.notification import Notification
-from app.models.outfit import Outfit
+from app.models.outfit import Outfit, OutfitItem
 from app.models.outfit_record import OutfitSuggestion
 from app.models.trip import Trip
 from app.models.user import User
+from app.services.notification_service import NotificationDispatcher
+from app.services.suggestion_service import SuggestionService
+from app.utils.timezone import get_user_today
 
 pytestmark = pytest.mark.asyncio
 
@@ -134,3 +138,184 @@ async def test_another_persons_never_does_not_matter(client, auth_headers, db_se
     response = await suggest(client, auth_headers, pieces[:2])
 
     assert response.status_code == 201, response.text
+
+
+async def add_suggestion(db, user, outfit_id, days=0, **fields) -> UUID:
+    row = OutfitSuggestion(
+        user_id=user.id,
+        outfit_id=UUID(outfit_id),
+        origin=fields.pop("origin", "scheduled"),
+        suggested_for=get_user_today(user) + timedelta(days=days),
+        occasion="casual",
+        proposed_items=[
+            {"item_id": str(item_id), "position": position, "layer_type": None}
+            for position, item_id in enumerate(
+                await db.scalars(
+                    select(OutfitItem.item_id).where(OutfitItem.outfit_id == UUID(outfit_id))
+                )
+            )
+        ],
+        **fields,
+    )
+    db.add(row)
+    await db.commit()
+    return row.id
+
+
+async def press_never(client, headers, suggestion_id):
+    response = await client.post(f"/api/v1/suggestions/{suggestion_id}/never", headers=headers)
+    assert response.status_code == 200, response.text
+
+
+async def states(db, ids) -> dict:
+    rows = await db.execute(
+        select(OutfitSuggestion.id, OutfitSuggestion.status, OutfitSuggestion.responded_at)
+        .where(OutfitSuggestion.id.in_(ids.values()))
+        .execution_options(populate_existing=True)
+    )
+    found = {row.id: (row.status, row.responded_at is not None) for row in rows}
+    return {name: found[one] for name, one in ids.items()}
+
+
+@pytest_asyncio.fixture
+async def outfits(client, auth_headers, pieces):
+    """Two different outfits' IDs."""
+    made = []
+    for trousers in pieces[1:3]:
+        response = await suggest(client, auth_headers, [pieces[0], trousers])
+        assert response.status_code == 201, response.text
+        made.append(response.json()["id"])
+    return made
+
+
+async def test_never_closes_every_other_open_suggestion_from_today_on(
+    client, auth_headers, db_session, test_user, outfits
+):
+    mine, other = outfits
+    add = add_suggestion
+    ids = {
+        "pressed": await add(db_session, test_user, mine),
+        "today": await add(db_session, test_user, mine, origin="pairing"),
+        "tomorrow": await add(db_session, test_user, mine, 1, status="viewed"),
+        "next-week": await add(db_session, test_user, mine, 7, origin="manual"),
+        "yesterday": await add(db_session, test_user, mine, -1),
+        "worn": await add(db_session, test_user, mine, status="worn"),
+        "another-outfit": await add(db_session, test_user, other),
+    }
+
+    await press_never(client, auth_headers, ids["pressed"])
+
+    closed = ("skipped", False)
+    assert await states(db_session, ids) == {
+        "pressed": ("not_today", True),
+        "today": closed,
+        "tomorrow": closed,
+        "next-week": closed,
+        "yesterday": ("suggested", False),
+        "worn": ("worn", False),
+        "another-outfit": ("suggested", False),
+    }
+    offered = await SuggestionService(db_session).open_for_home_assistant(
+        test_user, get_user_today(test_user)
+    )
+    assert [row.id for row in offered if row.outfit_id == UUID(mine)] == []
+
+    rated = await client.put(
+        f"/api/v1/outfits/{mine}/rating", headers=auth_headers, json={"rating": 5}
+    )
+    assert rated.status_code == 200, rated.text
+    assert (await states(db_session, ids))["tomorrow"] == closed
+
+
+async def test_never_empties_the_trip_days_that_held_the_outfit(
+    client, auth_headers, db_session, test_user, outfits
+):
+    mine, other = outfits
+    today = get_user_today(test_user)
+    plan = [(-1, mine), (0, mine), (1, mine), (2, other)]
+    days = []
+    for offset, outfit_id in plan:
+        suggestion_id = await add_suggestion(
+            db_session, test_user, outfit_id, offset, origin="on_demand"
+        )
+        days.append(
+            {
+                "date": (today + timedelta(days=offset)).isoformat(),
+                "outfit_id": outfit_id,
+                "suggestion_id": str(suggestion_id),
+            }
+        )
+    trip = Trip(
+        user_id=test_user.id,
+        destination="Boston",
+        start_date=today - timedelta(days=1),
+        end_date=today + timedelta(days=2),
+        occasions=["casual"],
+        days=days,
+        packing=[],
+    )
+    db_session.add(trip)
+    await db_session.commit()
+
+    await press_never(client, auth_headers, UUID(days[1]["suggestion_id"]))
+
+    listed = await client.get("/api/v1/trips", headers=auth_headers)
+    assert [day.get("outfit_id") for day in listed.json()[0]["days"]] == [mine, None, None, other]
+    assert [day["suggestion_id"] for day in listed.json()[0]["days"]] == [
+        day["suggestion_id"] for day in days
+    ]
+
+
+async def test_undoing_a_wear_does_not_reopen_what_never_closed(
+    client, auth_headers, db_session, test_user, outfits
+):
+    mine, other = outfits
+    ids = {
+        "pressed": await add_suggestion(db_session, test_user, mine),
+        "closed": await add_suggestion(db_session, test_user, mine),
+        "worn-instead": await add_suggestion(db_session, test_user, other),
+    }
+    await press_never(client, auth_headers, ids["pressed"])
+
+    worn = await client.post(
+        f"/api/v1/suggestions/{ids['worn-instead']}/wear", headers=auth_headers, json={}
+    )
+    assert worn.status_code == 200, worn.text
+    undone = await client.post(
+        f"/api/v1/outfits/{other}/undo-wear",
+        headers=auth_headers,
+        json={"date": get_user_today(test_user).isoformat()},
+    )
+    assert undone.status_code == 200, undone.text
+
+    assert (await states(db_session, ids))["closed"] == ("skipped", False)
+
+
+@pytest.mark.parametrize("reason", ["never", "passed-over"])
+async def test_a_later_send_skips_a_closed_suggestion(db_session, test_user, outfits, reason):
+    mine = outfits[0]
+    suggestion_id = await add_suggestion(db_session, test_user, mine)
+    # Already loaded, as in a job that chose the outfit before the person answered.
+    held = [
+        await db_session.get(Outfit, UUID(mine)),
+        await db_session.get(OutfitSuggestion, suggestion_id),
+    ]
+    model, row_id, values = (
+        (Outfit, UUID(mine), {"never_at": datetime.now(UTC)})
+        if reason == "never"
+        else (OutfitSuggestion, suggestion_id, {"status": "skipped"})
+    )
+    await db_session.execute(
+        update(model)
+        .where(model.id == row_id)
+        .values(**values)
+        .execution_options(synchronize_session=False)
+    )
+
+    with patch.object(NotificationDispatcher, "deliver", AsyncMock(return_value=[])) as deliver:
+        results = await NotificationDispatcher(db_session).send_suggestion_notification(
+            test_user.id, suggestion_id
+        )
+
+    assert held and results == []
+    deliver.assert_not_awaited()
