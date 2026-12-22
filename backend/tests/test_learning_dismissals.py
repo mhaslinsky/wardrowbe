@@ -527,3 +527,28 @@ async def test_wearing_a_dismissed_suggestion_with_a_swap_rebuilds_its_source(
     assert response.status_code == 200, response.text
     immediate = await pair_snapshot(db_session, user_id)
     assert (await _learn(db_session, user_id))[0] == immediate
+
+
+@pytest.mark.parametrize("bulk", [False, True], ids=["single", "bulk"])
+async def test_a_learning_failure_keeps_the_outfit_delete(
+    client, db_session, test_user, auth_headers, bulk
+):
+    items = await _two_items(db_session, test_user.id)
+    outfit = await seed_record(db_session, test_user.id, items)
+    outfit_id = outfit.id
+    await _dismiss(db_session, outfit, items)
+
+    with patch.object(LearningService, "relearn", side_effect=RuntimeError("boom")) as relearn:
+        if bulk:
+            response = await client.post(
+                "/api/v1/outfits/bulk/delete",
+                json={"outfit_ids": [str(outfit_id)]},
+                headers=auth_headers,
+            )
+        else:
+            response = await client.delete(f"/api/v1/outfits/{outfit_id}", headers=auth_headers)
+
+    relearn.assert_awaited_once()
+    assert response.status_code == (200 if bulk else 204), response.text
+    gone = await client.get(f"/api/v1/outfits/{outfit_id}", headers=auth_headers)
+    assert gone.status_code == 404, gone.text
