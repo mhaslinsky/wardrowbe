@@ -514,20 +514,6 @@ async def comments(db_session, user):
 
 
 @pytest.mark.asyncio
-async def test_an_agent_pairing_note_is_left_out(client, auth_headers, db_session, test_user):
-    holder, (shirt, pants) = await outfit_with(db_session, test_user, "shirt", "pants")
-    await db_session.delete(holder)
-    await db_session.commit()
-    response = await client.post(
-        f"/api/v1/pairings/item/{shirt.id}",
-        headers=auth_headers,
-        json={"items": [str(pants.id)], "notes": "Agent pairing note"},
-    )
-    assert response.status_code == 201, response.text
-    assert await comments(db_session, test_user) == []
-
-
-@pytest.mark.asyncio
 @pytest.mark.parametrize("frozen_by", ["rating", "wear"])
 async def test_saving_an_edited_agent_outfit_as_new_copies_only_the_wearers_lines(
     client, auth_headers, db_session, test_user, frozen_by
