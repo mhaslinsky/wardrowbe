@@ -8,6 +8,7 @@ from sqlalchemy import select, text
 
 from app.models.outfit import Outfit, OutfitStatus
 from app.models.outfit_record import OutfitSuggestion
+from app.services.recommendation_service import RecommendationService
 from app.utils.timezone import get_user_today
 from tests.test_outfit_read_api import suggest
 from tests.test_outfit_read_api import wardrobe as wardrobe_of
@@ -204,3 +205,24 @@ async def test_the_suggestion_list_says_where_each_one_came_from(
     )
 
     assert sorted(row["origin"] for row in response.json()) == ["on_demand", "scheduled"]
+
+
+@pytest.mark.parametrize("answer,left_out", [("reject", True), ("not-today", False)])
+async def test_only_a_rejection_keeps_the_pieces_out_of_todays_next_options(
+    client, auth_headers, db_session, test_user, items, answer, left_out
+):
+    (option,) = await generate(db_session, test_user, items, [[1, 2, 3]])
+    path = (
+        f"/api/v1/outfits/{option.id}/reject"
+        if answer == "reject"
+        else f"/api/v1/suggestions/{option.suggestion_id}/not-today"
+    )
+
+    response = await client.post(path, headers=auth_headers)
+
+    assert response.status_code == 200, response.text
+    await db_session.refresh(test_user)
+    rejected = await RecommendationService(db_session)._get_today_rejected_item_ids(
+        test_user, "casual"
+    )
+    assert rejected == ({items[number].id for number in (1, 2, 3)} if left_out else set())
