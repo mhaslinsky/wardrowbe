@@ -35,6 +35,7 @@ from app.services.ai_service import AIDisabledError
 from app.services.external_outfit_service import ExternalOutfitService
 from app.services.item_service import ItemService
 from app.services.learning_service import LearningService
+from app.services.outfit_notes import revise_note
 from app.services.outfit_rating_service import OutfitRatingService
 from app.services.outfit_read_service import replacement_record
 from app.services.outfit_repoint import redirected_outfit_id
@@ -1057,6 +1058,26 @@ async def accept_outfit(
     return response
 
 
+async def _add_to_outfit_notes(db: DbSession, outfit: Outfit, note: str) -> None:
+    """Add the note to the outfit record's notes, unless it is already there."""
+    record = await OutfitRatingService(db).record_for(outfit)
+    if f"\n{note}\n" not in f"\n{record.notes or ''}\n":
+        record.notes = "\n".join(filter(None, [record.notes, note]))
+        # The note's time is read from the record that holds it.
+        if record.id != outfit.id:
+            record.responded_at = datetime.now(UTC)
+
+
+async def _revise_outfit_note(db: DbSession, outfit: Outfit, old: str, new: str) -> None:
+    """Keep an edited or cleared note from staying behind in the outfit's notes."""
+    record = await OutfitRatingService(db).record_for(outfit)
+    revised = revise_note(record.notes, old, new)
+    if revised != record.notes:
+        record.notes = revised
+        if new and record.id != outfit.id:
+            record.responded_at = datetime.now(UTC)
+
+
 @router.post("/{outfit_id}/reject", response_model=OutfitResponse)
 async def reject_outfit(
     outfit_id: UUID,
@@ -1074,11 +1095,10 @@ async def reject_outfit(
         if comment:
             outfit.feedback.comment = comment
     suggestions = SuggestionService(db)
-    suggestions.mark_not_today(
-        await suggestions.open_for_legacy_outfit(current_user.id, outfit),
-        "",
-        datetime.now(UTC),
-    )
+    closed = await suggestions.open_for_legacy_outfit(current_user.id, outfit)
+    suggestions.mark_not_today(closed, comment, datetime.now(UTC))
+    if comment and not closed:
+        await _add_to_outfit_notes(db, outfit, comment)
     await db.commit()
     await clear_suggestions(current_user.id, outfit.occasion)
 
@@ -1165,6 +1185,8 @@ async def submit_feedback(
         await OutfitService(db).require_owned(outfit.id, current_user.id)
     posted = outfit
     posted_outfit_id = outfit.id
+    # The page fills the note box only for a row stamped as worn, so only there is a post an edit.
+    prefilled = outfit.feedback is not None and outfit.feedback.worn_at is not None
     wears = await wears_for_outfit(db, current_user.id, outfit.id)
     logs_wear = bool(request.worn or request.actually_worn is True or request.wore_instead_items)
     wear_id = None
@@ -1253,11 +1275,12 @@ async def submit_feedback(
         changed = request.comment != feedback.comment
         if note and changed:
             outfit.responded_at = datetime.now(UTC)
-        # A note that names no wear joins the outfit's notes.
+        old = (feedback.comment or "").strip()
+        if target is None and prefilled and old and old != note:
+            await _revise_outfit_note(db, outfit, old, note)
+        # A note that names no wear joins the outfit's notes; one that does leaves them alone.
         if note and target is None and (changed or not is_worn):
-            record = await OutfitRatingService(db).record_for(outfit)
-            if f"\n{note}\n" not in f"\n{record.notes or ''}\n":
-                record.notes = "\n".join(filter(None, [record.notes, note]))
+            await _add_to_outfit_notes(db, outfit, note)
         if on_row:
             feedback.comment = request.comment
     if request.actually_worn is not None and not is_worn:
