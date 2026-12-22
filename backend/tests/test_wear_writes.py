@@ -17,10 +17,13 @@ from app.models.outfit import Outfit, OutfitItem, UserFeedback
 from app.models.outfit_record import OutfitPhoto, OutfitSuggestion, OutfitWear
 from app.services.item_service import ItemService
 from app.services.studio_service import StudioService
+from app.services.suggestion_cache import _cache_key, _index_key
 from app.services.suggestion_service import SuggestionService
 from app.utils.timezone import get_user_today
 from tests.test_outfit_wear_history import _items
+from tests.test_selfie_confirm import cache_state as cache_state
 from tests.test_selfie_confirm import photo
+from tests.test_suggestion_cache import mock_redis as mock_redis
 from tests.test_suggestion_rows import keys_required as keys_required
 from tests.test_wear_service import source
 
@@ -387,3 +390,133 @@ async def test_studio_mark_worn_without_a_save_reuses_the_outfit(
 
     assert outfit.id == outfit_id
     assert await outfit_ids(db_session, test_user.id) == {outfit_id}
+
+
+async def selfie(client, auth_headers, user, ids, *, days_ago=0, request_id=None):
+    day = get_user_today(user) - timedelta(days=days_ago)
+    with patch("app.services.selfie_confirm_service.get_user_today", return_value=day):
+        response = await client.post(
+            "/api/v1/selfie/confirm-photo",
+            headers=auth_headers,
+            data={"request_id": str(request_id or uuid4()), "item_ids": json.dumps(ids)},
+            files=photo(),
+        )
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+async def photo_rows(db, user_id):
+    return {
+        (row.outfit_id, row.wear_id, row.paths["image_path"])
+        for row in await db.scalars(
+            select(OutfitPhoto)
+            .where(OutfitPhoto.user_id == user_id)
+            .execution_options(populate_existing=True)
+        )
+    }
+
+
+@pytest.mark.parametrize("action", ["remove", "upload"])
+async def test_a_file_on_two_outfits_leaves_the_other_wears_photo(
+    client, db_session, test_user, auth_headers, storage_root, action
+):
+    ids = await _items(db_session, test_user.id)
+    first = await selfie(client, auth_headers, test_user, ids)
+    (row,) = await db_session.scalars(
+        select(OutfitPhoto).where(OutfitPhoto.user_id == test_user.id)
+    )
+    paths = row.paths
+    other = Outfit(user_id=test_user.id, occasion="casual", selfie_paths=paths)
+    db_session.add(other)
+    await db_session.flush()
+    wear = OutfitWear(
+        outfit_id=other.id, user_id=test_user.id, local_date=get_user_today(test_user)
+    )
+    db_session.add(wear)
+    await db_session.flush()
+    db_session.add(
+        OutfitPhoto(outfit_id=other.id, user_id=test_user.id, wear_id=wear.id, paths=paths)
+    )
+    await db_session.commit()
+    theirs = (other.id, wear.id, paths["image_path"])
+    url = f"/api/v1/outfits/{first['id']}/photo"
+
+    if action == "remove":
+        response = await client.delete(url, headers=auth_headers)
+        assert response.status_code == 204, response.text
+    else:
+        response = await client.put(url, headers=auth_headers, files=photo())
+        assert response.status_code == 200, response.text
+
+    assert theirs in await photo_rows(db_session, test_user.id)
+    assert (Path(storage_root) / paths["image_path"]).is_file()
+
+
+@pytest.mark.parametrize("by_id", [False, True], ids=["card", "by-id"])
+async def test_removing_the_card_photo_shows_the_newest_one_left(
+    client, db_session, test_user, auth_headers, storage_root, by_id
+):
+    ids = await _items(db_session, test_user.id)
+    older = await selfie(client, auth_headers, test_user, ids, days_ago=1)
+    newer = await selfie(client, auth_headers, test_user, ids)
+    newest = await db_session.scalar(
+        select(OutfitPhoto.id).where(OutfitPhoto.wear_id == UUID(newer["wear_id"]))
+    )
+    url = f"/api/v1/outfits/{older['id']}"
+
+    response = await client.delete(
+        f"{url}/photo", headers=auth_headers, params={"photo_id": str(newest)} if by_id else {}
+    )
+
+    assert response.status_code == 204, response.text
+    card = await client.get(url, headers=auth_headers)
+    assert card.json()["selfie_photo"] == older["selfie_photo"]
+
+
+@pytest.mark.parametrize("route", ["wore", "selfie"])
+async def test_the_reply_shows_the_wear_it_names(
+    client, db_session, test_user, auth_headers, storage_root, route
+):
+    ids = await _items(db_session, test_user.id)
+    today = get_user_today(test_user)
+    yesterday = today - timedelta(days=1)
+    if route == "selfie":
+        request_id = uuid4()
+        earlier = await selfie(
+            client, auth_headers, test_user, ids, days_ago=1, request_id=request_id
+        )
+        await selfie(client, auth_headers, test_user, ids)
+        reply = await selfie(
+            client, auth_headers, test_user, ids, days_ago=1, request_id=request_id
+        )
+        assert reply["wear_id"] == earlier["wear_id"]
+    else:
+        latest = await selfie(client, auth_headers, test_user, ids)
+        response = await client.post(
+            f"/api/v1/outfits/{latest['id']}/wore",
+            headers=auth_headers,
+            json={"date": str(yesterday)},
+        )
+        assert response.status_code == 200, response.text
+        reply = response.json()
+
+    assert reply["feedback"]["worn_at"] == str(yesterday)
+
+
+async def test_studio_clears_the_suggestions_of_the_occasion_it_was_asked_for(
+    client, db_session, test_user, auth_headers, keyed_outfit, cache_state
+):
+    ids, outfit_id = keyed_outfit
+    cache_key = _cache_key(test_user.id, "work")
+    cache_state[cache_key] = ["before"]
+    cache_state[_index_key(test_user.id, "work")] = {cache_key}
+
+    response = await client.post(
+        "/api/v1/outfits/studio",
+        headers=auth_headers,
+        json={"items": [str(item_id) for item_id in ids[:2]], "occasion": "work"},
+    )
+
+    assert response.status_code == 201, response.text
+    assert response.json()["id"] == str(outfit_id)
+    assert cache_key not in cache_state
