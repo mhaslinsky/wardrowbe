@@ -184,12 +184,6 @@ async def test_wore_today_logs_todays_scheduled_outfit_once(
         )
     ) == {shirt.id, jeans.id}
 
-    feedback = await _feedback(db_session, outfit.id)
-    assert feedback.worn_at == today
-    assert feedback.accepted is True
-    assert feedback.actually_worn is True
-    await db_session.refresh(outfit)
-    assert outfit.status == OutfitStatus.accepted
     assert await _wear_count(db_session, outfit.id) == 2
     await db_session.refresh(shirt)
     assert shirt.wear_count == 1

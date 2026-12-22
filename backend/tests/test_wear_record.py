@@ -288,30 +288,20 @@ async def test_swap_records_exact_items_and_links_the_worn_key(
         assert (original_suggestion.status, exact.status) == ("suggested", "suggested")
 
 
-@pytest.mark.parametrize("store", ["legacy", "legacy-two", "wear-only"])
-async def test_guard_reads_existing_days_from_either_store(
-    client, db_session, test_user, auth_headers, store
+async def test_guard_reads_an_existing_day_from_its_wear(
+    client, db_session, test_user, auth_headers
 ):
     items = [UUID(value) for value in await _items(db_session, test_user.id)]
     today = get_user_today(test_user)
     original = await source(db_session, test_user, items[:2], day=today)
     rival = await source(db_session, test_user, items[1:], day=today)
-    expected = [original.id]
-    if store == "wear-only":
-        original.identity_key = ",".join(sorted(map(str, items[:2])))
-        row = OutfitWear(user_id=test_user.id, outfit_id=original.id, local_date=today)
-        db_session.add(row)
-        await db_session.flush()
-        db_session.add_all(
-            ItemHistory(item_id=item_id, outfit_wear_id=row.id, worn_at=today)
-            for item_id in items[:2]
-        )
-    else:
-        db_session.add(UserFeedback(outfit_id=original.id, worn_at=today, actually_worn=True))
-        if store == "legacy-two":
-            extra = await source(db_session, test_user, items[::2], day=today)
-            db_session.add(UserFeedback(outfit_id=extra.id, worn_at=today, actually_worn=True))
-            expected.append(extra.id)
+    original.identity_key = ",".join(sorted(map(str, items[:2])))
+    row = OutfitWear(user_id=test_user.id, outfit_id=original.id, local_date=today)
+    db_session.add(row)
+    await db_session.flush()
+    db_session.add_all(
+        ItemHistory(item_id=item_id, outfit_wear_id=row.id, worn_at=today) for item_id in items[:2]
+    )
     await db_session.commit()
     before = await wear_state(db_session, test_user.id)
     repeat = await post_wear(client, auth_headers, original, today)
@@ -320,26 +310,25 @@ async def test_guard_reads_existing_days_from_either_store(
     assert repeat.json()["already_logged"] is True
     refused = await post_wear(client, auth_headers, rival, today)
     assert refused.status_code == 409, refused.text
-    assert refused.json()["detail"]["existing_ids"] == list(map(str, sorted(expected)))
+    assert refused.json()["detail"]["existing_ids"] == [str(original.id)]
     assert await wear_state(db_session, test_user.id) == before
-    if store == "wear-only":
-        instead = await client.post(
-            f"/api/v1/outfits/{original.id}/wore-instead",
-            json={"items": list(map(str, items[:2])), "rating": 3, "comment": "Wore this"},
-            headers=auth_headers,
-        )
-        assert instead.status_code == 200, instead.text
-        assert instead.json()["id"] == str(original.id)
-        assert instead.json()["feedback"]["rating"] == 3
-        assert (await wear_state(db_session, test_user.id))[1][0].note == "Wore this"
-        mirrored = await client.post(
-            f"/api/v1/outfits/{original.id}/feedback",
-            json={"worn": True, "rating": 4, "style_rating": 5},
-            headers=auth_headers,
-        )
-        assert mirrored.status_code == 200, mirrored.text
-        assert mirrored.json()["rating"] == 4
-        assert (await wear_state(db_session, test_user.id))[1][0].style_rating == 5
+    instead = await client.post(
+        f"/api/v1/outfits/{original.id}/wore-instead",
+        json={"items": list(map(str, items[:2])), "rating": 3, "comment": "Wore this"},
+        headers=auth_headers,
+    )
+    assert instead.status_code == 200, instead.text
+    assert instead.json()["id"] == str(original.id)
+    assert instead.json()["feedback"]["rating"] == 3
+    assert (await wear_state(db_session, test_user.id))[1][0].note == "Wore this"
+    mirrored = await client.post(
+        f"/api/v1/outfits/{original.id}/feedback",
+        json={"worn": True, "rating": 4, "style_rating": 5},
+        headers=auth_headers,
+    )
+    assert mirrored.status_code == 200, mirrored.text
+    assert mirrored.json()["rating"] == 4
+    assert (await wear_state(db_session, test_user.id))[1][0].style_rating == 5
 
 
 async def test_wear_and_laundry_rollback_after_flush(
@@ -453,7 +442,7 @@ async def test_referenced_outfit_cannot_be_deleted_by_single_bulk_or_trip(
     assert logged.status_code == 200, logged.text
     before = await wear_state(db_session, test_user.id)
     assert before[1][0].outfit_id == keyed.id
-    assert {row.outfit_id for row in before[2]} == {original.id}
+    assert {row.outfit_id for row in before[2]} == {keyed.id}
     single = await client.delete(f"/api/v1/outfits/{keyed.id}", headers=auth_headers)
     bulk = await client.post(
         "/api/v1/outfits/bulk/delete", headers=auth_headers, json={"outfit_ids": [str(keyed.id)]}
@@ -512,31 +501,6 @@ async def test_stale_suggestion_key_is_restamped_before_wear(
     retry = await post_wear(client, auth_headers, outfit, today)
     assert retry.status_code == 200 and retry.json()["already_logged"] is True
     assert retry.json()["id"] == str(outfit.id)
-
-
-async def test_linked_lookbook_worn_copy_cannot_be_deleted(
-    client, db_session, test_user, auth_headers
-):
-    items = [UUID(value) for value in await _items(db_session, test_user.id)]
-    today = get_user_today(test_user)
-    outfit = await source(db_session, test_user, items[:2], kind="manual")
-    await db_session.commit()
-
-    logged = await post_wear(client, auth_headers, outfit, today)
-    assert logged.status_code == 200, logged.text
-    worn_id = logged.json()["id"]
-    assert worn_id != str(outfit.id)
-    _, (wear,), links, _, _ = await wear_state(db_session, test_user.id)
-    assert wear.outfit_id == outfit.id
-    assert {link.outfit_id for link in links} == {UUID(worn_id)}
-    deleted = await client.delete(f"/api/v1/outfits/{worn_id}", headers=auth_headers)
-    assert deleted.status_code == 409, deleted.text
-    assert deleted.json()["detail"]["error_code"] == "OUTFIT_HAS_WEARS"
-    undone = await client.post(
-        f"/api/v1/outfits/{worn_id}/undo-wear", headers=auth_headers, json={}
-    )
-    assert undone.status_code == 200, undone.text
-    assert (await wear_state(db_session, test_user.id))[1:3] == [[], []]
 
 
 async def test_new_selfie_photo_confirm_preserves_photo_on_existing_wear(

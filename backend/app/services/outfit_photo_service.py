@@ -6,12 +6,10 @@ from fastapi import HTTPException, UploadFile
 from sqlalchemy import case, or_, select
 
 from app.config import get_settings
-from app.models.item import ItemHistory
 from app.models.outfit import Outfit
-from app.models.outfit_record import OutfitPhoto, OutfitWear
+from app.models.outfit_record import OutfitPhoto
 from app.models.preview import preview_file_paths
 from app.services.image_service import ALLOWED_EXTENSIONS
-from app.services.outfit_rating_service import OutfitRatingService
 from app.services.preview_service import PreviewService, delete_preview_files, store_photo, urls
 from app.services.suggestion_service import SuggestionService
 from app.utils.uploads import UploadTooLargeError, read_upload_within_limit
@@ -97,53 +95,21 @@ class OutfitPhotoService:
             query.order_by(OutfitPhoto.created_at.desc(), OutfitPhoto.id.desc()).limit(1)
         )
 
-    async def wear_on(self, user_id, local_date):
-        return await self.db.scalar(
-            select(OutfitWear).where(
-                OutfitWear.user_id == user_id, OutfitWear.local_date == local_date
-            )
-        )
-
-    async def owner_of_copy(self, outfit):
-        """The record ID and wear an unkeyed copy stands for, or None for any other outfit."""
-        record = await OutfitRatingService(self.db).record_for(outfit)
-        if record.id == outfit.id:
-            return None
-        wear = await self.db.scalar(
-            select(OutfitWear)
-            .join(ItemHistory, ItemHistory.outfit_wear_id == OutfitWear.id)
-            .where(ItemHistory.outfit_id == outfit.id, OutfitWear.outfit_id == record.id)
-            .order_by(OutfitWear.local_date.desc())
-            .limit(1)
-        )
-        return record.id, wear
-
     async def remove(self, outfit, photo_id):
-        """Delete one photo of this outfit or its copies, and take it off their cards."""
+        """Delete one photo of this outfit, and take it off the outfit's card."""
         photo = await self.db.scalar(
             select(OutfitPhoto)
-            .where(OutfitPhoto.id == photo_id, OutfitPhoto.user_id == outfit.user_id)
+            .where(
+                OutfitPhoto.id == photo_id,
+                OutfitPhoto.user_id == outfit.user_id,
+                OutfitPhoto.outfit_id == outfit.id,
+            )
             .with_for_update()
         )
-        if photo is not None and photo.outfit_id != outfit.id:
-            holder = await self.db.get(Outfit, photo.outfit_id)
-            owner = await self.owner_of_copy(holder) if holder.identity_key is None else None
-            if owner is None or owner[0] != outfit.id:
-                photo = None
         if photo is None:
             raise HTTPException(404, "Photo not found")
-        mirrors = await self.db.scalars(
-            select(Outfit).where(
-                Outfit.user_id == outfit.user_id, Outfit.selfie_paths == photo.paths
-            )
-        )
-        for mirror in list(mirrors):
-            if mirror.id != outfit.id:
-                # A copy since edited to other pieces belongs elsewhere and keeps its picture.
-                owner = await self.owner_of_copy(mirror) if mirror.identity_key is None else None
-                if owner is None or owner[0] != outfit.id:
-                    continue
-            mirror.selfie_paths = None
+        if outfit.selfie_paths == photo.paths:
+            outfit.selfie_paths = None
         await self.db.delete(photo)
         await self.db.flush()
         self._forget([photo])
@@ -181,20 +147,36 @@ class OutfitPhotoService:
     async def clear(self, outfit):
         """Delete the outfit's card photo row and file, leaving its other photos."""
         removed = []
-        if outfit.selfie_paths:
-            removed = await self._delete(
-                outfit,
-                select(OutfitPhoto).where(
-                    OutfitPhoto.user_id == outfit.user_id,
-                    OutfitPhoto.paths == outfit.selfie_paths,
-                ),
+        paths = outfit.selfie_paths
+        if paths:
+            removed = await self._drop(outfit, OutfitPhoto.paths == paths)
+            self.db.sync_session.info.setdefault("preview_cleanup", {}).update(
+                {path: path for path in preview_file_paths(paths)}
             )
-            if await self._mirroring(outfit, outfit.selfie_paths) is None:
-                self.db.sync_session.info.setdefault("preview_cleanup", {}).update(
-                    {path: path for path in preview_file_paths(outfit.selfie_paths)}
-                )
         outfit.selfie_paths = None
+        await self.db.flush()
+        await SuggestionService(self.db).keep_referenced_files(outfit.user_id)
         return removed
+
+    async def _drop(self, outfit, condition):
+        """Delete this outfit's matching photo rows; another outfit's row is never touched."""
+        query = select(OutfitPhoto).where(OutfitPhoto.outfit_id == outfit.id, condition)
+        removed = list(await self.db.scalars(query.with_for_update()))
+        for photo in removed:
+            await self.db.delete(photo)
+        self._forget(removed)
+        return removed
+
+    async def show_newest(self, outfit):
+        """Put the outfit's newest remaining photo on its card, unless the preview is chosen."""
+        if outfit.card_image_choice == "preview":
+            return
+        outfit.selfie_paths = await self.db.scalar(
+            select(OutfitPhoto.paths)
+            .where(OutfitPhoto.outfit_id == outfit.id)
+            .order_by(OutfitPhoto.created_at.desc(), OutfitPhoto.id.desc())
+            .limit(1)
+        )
 
     async def delete_for_outfit(self, outfit):
         """Delete the photo rows of an outfit being deleted; files go after commit."""
@@ -213,16 +195,13 @@ class OutfitPhotoService:
         paths = {}
         try:
             paths = await asyncio.shield(pending)
-            replaced = await self.clear(outfit)
-            owner = None
-            if wear is None and outfit.identity_key is None:
-                owner = await self.owner_of_copy(outfit)
             if wear is not None:
+                # Another wear's photo stays; only this wear's own one is replaced.
+                await self._drop(outfit, OutfitPhoto.wear_id == wear.id)
                 outfit_id, wear_id = wear.outfit_id, wear.id
-            elif owner is not None:
-                outfit_id, wear_id = owner[0], owner[1].id if owner[1] else None
             else:
                 # Replacing a wear's photo keeps it on that wear in History.
+                replaced = await self.clear(outfit)
                 worn = next((photo for photo in replaced if photo.wear_id is not None), None)
                 outfit_id, wear_id = (worn.outfit_id, worn.wear_id) if worn else (outfit.id, None)
             self.db.add(
@@ -234,6 +213,7 @@ class OutfitPhotoService:
             # drops the column.
             outfit.selfie_paths = paths
             await self.db.flush()
+            await SuggestionService(self.db).keep_referenced_files(outfit.user_id)
             return paths
         except BaseException:
             await self.db.rollback()

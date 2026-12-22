@@ -411,12 +411,12 @@ async def test_delete_wear_race_both_orders(
         assert results["wear"] == (200 if kept else 404)
         assert locked_days == [today - timedelta(days=offset) for offset in (3, 2, 1, 0)]
         assert await db_session.scalar(select(Trip.id).where(Trip.id == trip_id)) is None
-        feedback = await db_session.scalar(
-            select(UserFeedback).where(UserFeedback.outfit_id == outfit_id)
+        worn_on = list(
+            await db_session.scalars(
+                select(OutfitWear.local_date).where(OutfitWear.outfit_id == outfit_id)
+            )
         )
-        assert (feedback is not None) == kept
-        if kept:
-            assert feedback.worn_at == today and feedback.actually_worn
+        assert worn_on == ([today] if kept else [])
         assert await db_session.scalar(select(Outfit.id).where(Outfit.id == outfit_id)) == (
             outfit_id if kept else None
         )

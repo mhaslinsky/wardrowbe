@@ -2,7 +2,6 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import update
 
 from app.models.considering import ItemPurchase
 from app.models.item import ClothingItem, ItemStatus
@@ -204,7 +203,7 @@ async def test_to_rate_paginates_matching_records_only(client, db_session, test_
     ]
 
 
-@pytest.mark.parametrize("target_day_offset", [0, 1], ids=["legacy-copy", "linked-swap"])
+@pytest.mark.parametrize("target_day_offset", [0, 1], ids=["same-day", "other-day"])
 async def test_replacements_include_wore_instead_on_existing_outfit(
     client, db_session, test_user, auth_headers, target_day_offset
 ):
@@ -222,17 +221,10 @@ async def test_replacements_include_wore_instead_on_existing_outfit(
         json={"items": [str(item.id) for item in replacement_items]},
     )
     assert response.status_code == 200, response.text
-    assert response.json()["replaces_outfit_id"] == str(original.outfit_id)
     original_record = await record(client, auth_headers, original.outfit_id)
     assert original_record["is_replacement"] is False
     if target_day_offset:
         assert original_record["suggested_dates"][0]["status"] == "swapped"
-        await db_session.execute(
-            update(Outfit)
-            .where(Outfit.id == UUID(response.json()["id"]))
-            .values(replaces_outfit_id=None)
-        )
-        await db_session.commit()
     body = await record(client, auth_headers, target.outfit_id)
     assert body["is_replacement"] is True
     replacements = await list_records(client, auth_headers, view="all", is_replacement="true")
@@ -540,24 +532,13 @@ async def test_records_stay_behind_auth_and_owner(client, db_session, test_user,
     assert [outfit["id"] for outfit in listed["outfits"]] == [str(owned.outfit_id)]
 
 
-async def test_a_worn_copy_answers_with_its_record(client, db_session, test_user, auth_headers):
+async def test_an_old_row_answers_with_its_record(client, db_session, test_user, auth_headers):
     items = await wardrobe(db_session, test_user.id, "t-shirt", "jeans", "boots")
     today = get_user_today(test_user)
     suggestion = await suggest(db_session, test_user, [items["t-shirt"], items["jeans"]], today)
     saved = await client.post(f"/api/v1/outfits/{suggestion.outfit_id}/save", headers=auth_headers)
     assert saved.status_code == 200, saved.text
-    worn = await client.post(
-        f"/api/v1/outfits/{suggestion.outfit_id}/wear-today",
-        json={"scheduled_for": today.isoformat()},
-        headers=auth_headers,
-    )
-    assert worn.status_code == 200, worn.text
-    copy_id = worn.json()["id"]
-    assert copy_id != str(suggestion.outfit_id)
-
-    body = await record(client, auth_headers, copy_id)
-    assert body["id"] == str(suggestion.outfit_id)
-    assert [wear["local_date"] for wear in body["wears"]] == [today.isoformat()]
+    body = await record(client, auth_headers, suggestion.outfit_id)
 
     unworn_copy = Outfit(user_id=test_user.id, occasion="casual")
     unworn_copy.items = [

@@ -297,19 +297,23 @@ async def test_undo_and_rating_clear_rebuild_from_what_is_left(
         row = (await performance_snapshot(db_session, {"record": record}))["record"]
         return pairs.get("black+navy"), profile, row
 
-    async def undo(outfit_id):
-        response = await client.post(f"/api/v1/outfits/{outfit_id}/undo-wear", headers=auth_headers)
+    async def undo(outfit_id, day):
+        response = await client.post(
+            f"/api/v1/outfits/{outfit_id}/undo-wear",
+            json={"date": str(day)},
+            headers=auth_headers,
+        )
         assert response.status_code == 200, response.text
         assert response.json()["learning_stale"] is False
 
     pair, profile, row = await state()
     assert (pair["paired"], pair["rating_count"]) == (2, 1)
 
-    await undo(second)
+    await undo(second, today)
     pair, profile, row = await state()
     assert (pair["paired"], row["wear"], row["rating"]) == (1, 1.0, 0.75)
 
-    await undo(first)
+    await undo(first, today - timedelta(days=1))
     pair, profile, row = await state()
     assert (pair["paired"], pair["accepted"], pair["rating_count"]) == (1, 0, 1)
     assert (row["wear"], row["acceptance"], row["rating"]) == (None, None, 0.75)
@@ -372,7 +376,6 @@ async def test_one_feedback_post_leaves_the_same_state_as_one_rebuild(
     ids = await _ready(db_session, user_id)
     source = await _studio(client, auth_headers, [ids["navy"], ids["black"]])
 
-    # Logging the wear from the post makes a worn copy, so the route learns from both ids.
     learn = LearningService.process_feedback
     with patch.object(
         LearningService, "process_feedback", autospec=True, side_effect=learn
@@ -383,7 +386,7 @@ async def test_one_feedback_post_leaves_the_same_state_as_one_rebuild(
             headers=auth_headers,
         )
     assert response.status_code == 200, response.text
-    assert learning.await_count == 2
+    assert learning.await_count == 1
     posted = await pair_snapshot(db_session, user_id), await profile_snapshot(db_session, user_id)
 
     assert await _recompute(db_session, user_id) == posted

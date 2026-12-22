@@ -67,7 +67,7 @@ def wash_state(item):
 
 
 async def undo(
-    client, db_session, worn, item, *, confirmed=(), state, last_wash, kept=(), status="accepted"
+    client, db_session, worn, item, *, confirmed=(), state, last_wash, kept=(), status="pending"
 ):
     outfit_id, day = worn
     response = await client.post(
@@ -176,7 +176,6 @@ async def test_manual_undo_after_count_dirt(undo_client, db_session, test_user, 
         db_session,
         worn,
         item,
-        status="skipped",
         state=(False, 1, 1, False) if washed else (True, 0, 1, False),
         last_wash=None,
     )
