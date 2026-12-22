@@ -1,4 +1,4 @@
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from typing import Protocol
 from uuid import UUID
 
@@ -56,6 +56,20 @@ def key_for_rule(
         if counts(item):
             counting_ids.add(item_id)
     return ",".join(sorted(counting_ids or all_ids)) if all_ids else str(outfit_id)
+
+
+def key_keeping_unowned(
+    items: Iterable[OutfitIdentityItem],
+    counts: Callable[[OutfitIdentityItem], bool],
+    outfit_id: UUID,
+    unowned: Collection[UUID],
+) -> str:
+    """The key of these pieces, plus every one not owned yet."""
+    held = list(items)
+    key = key_for_rule(held, counts, outfit_id)
+    # A piece not owned yet always counts, so no outfit without it can match.
+    extra = {str(item.id) for item in held if item.id in unowned}
+    return ",".join(sorted({*key.split(","), *extra})) if extra else key
 
 
 def outfit_identity_key(
