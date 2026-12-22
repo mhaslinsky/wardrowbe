@@ -12,7 +12,9 @@ import { useOccasionLabel } from '@/lib/hooks/use-translated-constants';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
-function ReplacementPicker({ choices, disabled, onChoose }: { choices: Outfit[]; disabled: boolean; onChoose: (choice: Outfit) => void }) {
+type Choice = Outfit & { choiceKey?: string };
+
+function ReplacementPicker({ choices, pending, failed, disabled, onChoose }: { choices: Choice[]; pending?: boolean; failed?: boolean; disabled: boolean; onChoose: (choice: Outfit) => void }) {
   const t = useTranslations('outfits.day');
   const common = useTranslations('common');
   const occasionLabel = useOccasionLabel();
@@ -48,19 +50,26 @@ function ReplacementPicker({ choices, disabled, onChoose }: { choices: Outfit[];
     void load();
     return () => { active = false; };
   }, [queryClient]);
-  const loading = wardrobe.loading;
+  const loading = wardrobe.loading || !!pending;
   const readyIds = new Set(wardrobe.items.filter((item) => !item.is_archived && item.status === 'ready').map((item) => item.id));
   const availableChoices = choices.filter((choice) => choice.items.length > 0 && choice.items.every((item) => readyIds.has(item.id)));
   return <div className="max-h-[60vh] overflow-y-auto space-y-2">
     {loading && <p role="status">{common('loading')}</p>}
     {!loading && wardrobe.failed && <p role="alert">{t('failed')}</p>}
-    {!loading && !wardrobe.failed && !availableChoices.length && <p>{t('empty')}</p>}
-    {!loading && !wardrobe.failed && availableChoices.map((choice) => <Button key={choice.id} variant="outline" className="w-full" disabled={disabled} onClick={() => onChoose(choice)}>{choice.name || occasionLabel(choice.occasion)}</Button>)}
+    {!loading && !wardrobe.failed && failed && <p role="alert">{t('failed')}</p>}
+    {!loading && !wardrobe.failed && !failed && !availableChoices.length && <p>{t('empty')}</p>}
+    {!loading && !wardrobe.failed && availableChoices.map((choice) => {
+      const name = choice.name || occasionLabel(choice.occasion);
+      // Two suggestions of one outfit differ only in their pieces, so name those.
+      const twin = availableChoices.some((other) => other !== choice && other.id === choice.id);
+      const pieces = choice.items.map((item) => item.name).filter(Boolean).join(', ');
+      return <Button key={choice.choiceKey ?? choice.id} variant="outline" className="h-auto w-full whitespace-normal" disabled={disabled} onClick={() => onChoose(choice)}>{twin && pieces ? `${name}: ${pieces}` : name}</Button>;
+    })}
   </div>;
 }
 
-export function UndoWearActions({ outfit, wearId, date, choices, canReplace = true, disabled, onNotice }: {
-  outfit: Outfit; wearId: string; date: string; choices: Outfit[]; canReplace?: boolean; disabled?: boolean; onNotice: (message: string) => void;
+export function UndoWearActions({ outfit, wearId, date, choices, choicesPending, choicesFailed, onReplaceOpen, canReplace = true, disabled, onNotice }: {
+  outfit: Outfit; wearId: string; date: string; choices: Choice[]; choicesPending?: boolean; choicesFailed?: boolean; onReplaceOpen?: (open: boolean) => void; canReplace?: boolean; disabled?: boolean; onNotice: (message: string) => void;
 }) {
   const t = useTranslations('outfits.day');
   const common = useTranslations('common');
@@ -74,6 +83,7 @@ export function UndoWearActions({ outfit, wearId, date, choices, canReplace = tr
   const [items, setItems] = useState<WashedItem[]>([]);
   const [checked, setChecked] = useState<string[]>([]);
   const unavailable = disabled || pending;
+  useEffect(() => { onReplaceOpen?.(replaceOpen); }, [replaceOpen, onReplaceOpen]);
 
   const run = async (chosen?: Outfit, washedItemIds?: string[]) => {
     if (disabled || busy.current) return;
@@ -114,7 +124,7 @@ export function UndoWearActions({ outfit, wearId, date, choices, canReplace = tr
     </div>
     <Dialog open={replaceOpen} onOpenChange={(open) => { if (!pending) setReplaceOpen(open); }}><DialogContent>
       <DialogHeader><DialogTitle>{t('replace')}</DialogTitle></DialogHeader>
-      {replaceOpen && <ReplacementPicker choices={choices} disabled={!!unavailable} onChoose={(choice) => run(choice)} />}
+      {replaceOpen && <ReplacementPicker choices={choices} pending={choicesPending} failed={choicesFailed} disabled={!!unavailable} onChoose={(choice) => run(choice)} />}
     </DialogContent></Dialog>
     <Dialog open={items.length > 0} onOpenChange={(open) => { if (!open && !pending) { setItems([]); setReplacement(undefined); } }}><DialogContent>
       <DialogHeader><DialogTitle>{t('washedSince')}</DialogTitle></DialogHeader>

@@ -148,7 +148,7 @@ it('lists a calendar day from its wears and its suggestions', async () => {
   const look = (id: string, name: string) => ({ ...template, id, name, scheduled_for: null, group_size: 1, hidden_member_ids: [] })
   vi.mocked(api.get).mockImplementation(async (path) => {
     if (path === '/wears') return { wears: [{ wear_id: 'wear', local_date: '2026-10-15', outfit: look('worn', 'Worn look') }], total: 1, page: 1, has_more: false }
-    if (path === '/suggestions') return [{ id: 'row', outfit_id: 'planned', suggested_for: '2026-10-15', occasion: 'casual', origin: 'scheduled', status: 'expired' }]
+    if (path === '/suggestions') return [{ id: 'row', outfit_id: 'planned', suggested_for: '2026-10-15', occasion: 'casual', origin: 'scheduled', status: 'expired', proposed_items: [] }]
     if (path === '/outfits/planned') return look('planned', 'Planned look')
     return { outfits: [], total: 0, page: 1, has_more: false }
   })
@@ -157,4 +157,45 @@ it('lists a calendar day from its wears and its suggestions', async () => {
   expect(await screen.findByText('Planned look')).toBeInTheDocument()
   expect(screen.getByText('Worn look')).toBeInTheDocument()
   expect(api.get).toHaveBeenCalledWith('/suggestions', expect.objectContaining({ params: { date_from: '2026-10-01', date_to: '2026-10-31' } }))
+})
+
+const calendarLook = (id: string, name: string, items: { id: string; name: string; type: string }[] = []) => ({ ...template, id, name, items, scheduled_for: null, group_size: 1, hidden_member_ids: [] })
+const piece = (id: string) => ({ id, name: id, type: 'shirt' })
+
+function calendar(replies: { wears?: unknown; suggestions?: unknown; outfit?: unknown }) {
+  nav.params = new URLSearchParams('view=calendar&month=2026-10')
+  vi.mocked(api.get).mockImplementation(async (path) => {
+    const pick = async (reply: unknown) => { if (reply instanceof Error) throw reply; return reply }
+    if (path === '/wears') return pick(replies.wears ?? { wears: [{ wear_id: 'wear', local_date: '2026-10-15', outfit: calendarLook('worn', 'Worn look') }], total: 1, page: 1, has_more: false })
+    if (path === '/suggestions') return pick(replies.suggestions ?? [])
+    if (path.startsWith('/outfits/')) return pick(replies.outfit ?? calendarLook('planned', 'Planned look'))
+    return { outfits: [], total: 0, page: 1, has_more: false }
+  })
+  render(<OutfitsPage />, { wrapper })
+}
+const suggestedRow = (id: string, pieces: string[]) => ({ id, outfit_id: 'planned', suggested_for: '2026-10-15', occasion: 'casual', origin: 'scheduled', status: 'viewed', proposed_items: pieces.map((item_id, position) => ({ item_id, position, layer_type: null })) })
+
+it('keeps the loaded wears when the suggestions request fails', async () => {
+  calendar({ suggestions: new Error('down') })
+  fireEvent.click((await screen.findByText('15')).closest('button')!)
+  expect(await screen.findByText('Worn look')).toBeInTheDocument()
+  expect(await screen.findByText('calendar.suggestedError')).toBeInTheDocument()
+})
+
+it('never counts zero outfits for a day whose suggested outfit cannot be read', async () => {
+  calendar({ wears: { wears: [], total: 0, page: 1, has_more: false }, suggestions: [suggestedRow('row', [])], outfit: new Error('down') })
+  fireEvent.click((await screen.findByText('15')).closest('button')!)
+  expect(await screen.findByText('calendar.suggestedError')).toBeInTheDocument()
+  expect(screen.queryByText(/calendar\.outfitCount|calendar\.noOutfitsOnDay/)).not.toBeInTheDocument()
+})
+
+it('gives each suggestion of a day its own card with the pieces it proposed', async () => {
+  calendar({
+    wears: { wears: [], total: 0, page: 1, has_more: false },
+    suggestions: [suggestedRow('one', ['shirt', 'red-socks']), suggestedRow('two', ['shirt', 'blue-socks'])],
+    outfit: calendarLook('planned', 'Planned look', [piece('shirt'), piece('red-socks'), piece('blue-socks')]),
+  })
+  fireEvent.click((await screen.findByText('15')).closest('button')!)
+  await waitFor(() => expect(screen.getAllByText('Planned look')).toHaveLength(2))
+  expect(screen.getAllByText('calendar.outfitCount')).toHaveLength(1)
 })

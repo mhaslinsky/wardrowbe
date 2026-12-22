@@ -107,6 +107,7 @@ it('replaces with the pieces that were suggested, which the outfit itself may no
       : []
     if (path === '/outfits/other') return { id: 'other', name: 'Other look', occasion: 'casual', status: 'pending', items: [piece('shirt'), piece('socks')] }
     if (path === '/items') return { items: [piece('shirt'), piece('grey-socks'), piece('socks')], total: 3, page: 1, has_more: false }
+    if (path === '/items/grey-socks') return piece('grey-socks')
     return get(path, options)
   })
   show(<DayOutfits />)

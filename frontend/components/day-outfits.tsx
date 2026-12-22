@@ -8,7 +8,8 @@ import { useRouter } from 'next/navigation';
 import { useDaySelection, useDaySuggestions, useDismissDaySuggestion, useGenerateDayOptions, useLogDayWear, loggedOutfitName } from '@/lib/hooks/use-day-outfits';
 import { useInfiniteOutfits, type Outfit } from '@/lib/hooks/use-outfits';
 import { useItemPages } from '@/lib/hooks/use-items';
-import { useOutfitsById, useSuggestionsBetween, useWearsBefore, useWearsBetween, type WearEntry } from '@/lib/hooks/use-wears';
+import { isPairingSuggestion } from '@/lib/outfits/calendar-indicators';
+import { isWornSuggestion, useSuggestedOutfits, useSuggestionsBetween, useWearsBefore, useWearsBetween, type WearEntry } from '@/lib/hooks/use-wears';
 import { useUserToday, useUserProfile } from '@/lib/hooks/use-user';
 import { usePreferences } from '@/lib/hooks/use-preferences';
 import { useTypeLabel } from '@/lib/hooks/use-translated-constants';
@@ -137,7 +138,7 @@ function DayWearActions({ outfit, date, suggestionId, sendPieces, disabled = fal
   </div>;
 }
 
-function WornOutfits({ wears, date, choices, disabled, onNotice }: { wears: WearEntry[]; date: string; choices: Outfit[]; disabled: boolean; onNotice: (message: string) => void }) {
+function WornOutfits({ wears, date, disabled, onNotice, ...replacing }: { wears: WearEntry[]; date: string; choices: Outfit[]; choicesPending: boolean; choicesFailed: boolean; onReplaceOpen: (open: boolean) => void; disabled: boolean; onNotice: (message: string) => void }) {
   const t = useTranslations('outfits.day');
   return <div className="space-y-3">
     <h3 className="font-semibold">{t('worn')}</h3>
@@ -145,7 +146,7 @@ function WornOutfits({ wears, date, choices, disabled, onNotice }: { wears: Wear
       {wears.map(({ wear_id, outfit }) => <Card key={wear_id}><CardContent className="p-3 space-y-3">
         <OutfitPreview key={outfit.id} outfitId={outfit.id} cardImageUrl={outfit.card_image_url} cardImageIsPreview={outfit.card_image_choice === 'preview'}><OutfitCard outfit={outfit} hideWashWarnings showRating /></OutfitPreview>
         {/* Replacing needs a free day, so it is offered only when this undo leaves none. */}
-        <UndoWearActions outfit={outfit} wearId={wear_id} date={date} choices={choices} canReplace={wears.length === 1} disabled={disabled} onNotice={onNotice} />
+        <UndoWearActions outfit={outfit} wearId={wear_id} date={date} canReplace={wears.length === 1} disabled={disabled} onNotice={onNotice} {...replacing} />
       </CardContent></Card>)}
     </div>
   </div>;
@@ -173,25 +174,18 @@ export function DayOutfits({ date: controlledDate, onDateChange }: { date?: stri
   const logged = wears.length > 0;
   const suggestionCards = canSuggest ? suggestions.data ?? [] : [];
   const savedOutfits = saved.data?.pages.flatMap((page) => page.outfits) ?? [];
-  const replacementIds = new Set(wears.map(({ outfit }) => outfit.id));
-  // Logging closes the day's suggestions, so the picker reads every one, not only the open ones.
-  const daySuggested = useSuggestionsBetween(date, date, wears.length === 1);
-  const offered = (daySuggested.data ?? [])
-    .filter((suggestion) => suggestion.status !== 'not_today' && suggestion.occasion !== 'pairing');
-  // A suggestion's pieces can differ from its outfit's in what rides along, so a choice carries them.
-  const suggestedOutfits = useOutfitsById(Array.from(new Set(offered.map((suggestion) => suggestion.outfit_id))))
-    .map((outfit) => {
-      const proposed = offered.find((suggestion) => suggestion.outfit_id === outfit.id)?.proposed_items ?? [];
-      if (!proposed.length) return outfit;
-      const items = [...proposed].sort((first, second) => first.position - second.position)
-        .map(({ item_id }) => outfit.items.find((item) => item.id === item_id) ?? ({ id: item_id } as Outfit['items'][number]));
-      return { ...outfit, items };
-    });
-  const replacements = [...suggestedOutfits, ...savedOutfits].filter((outfit) => {
-    if (replacementIds.has(outfit.id) || outfit.status === 'rejected' || outfit.status === 'expired') return false;
-    replacementIds.add(outfit.id);
-    return true;
-  });
+  // Fetched only once Replace is opened.
+  const [replacing, setReplacing] = useState(false);
+  const daySuggested = useSuggestionsBetween(date, date, replacing);
+  const offered = (replacing ? daySuggested.data ?? [] : []).filter((suggestion) =>
+    suggestion.status !== 'not_today' && !isPairingSuggestion(suggestion) && !isWornSuggestion(suggestion, wears));
+  const suggested = useSuggestedOutfits(offered);
+  const usable = (outfit: Outfit) => outfit.status !== 'rejected' && outfit.status !== 'expired';
+  const taken = new Set([...wears.map(({ outfit }) => outfit.id), ...offered.map((suggestion) => suggestion.outfit_id)]);
+  const replacements = [
+    ...suggested.cards.filter(({ outfit }) => usable(outfit)).map(({ id, outfit }) => ({ ...outfit, choiceKey: id })),
+    ...savedOutfits.filter((outfit) => usable(outfit) && !taken.has(outfit.id)),
+  ];
   const [year, month, dayOfMonth] = date.split('-').map(Number);
   const dateLabel = date === today ? t('today') : date === tomorrow ? t('tomorrow')
     : new Intl.DateTimeFormat(locale, { weekday: 'short', month: 'short', day: 'numeric' }).format(new Date(year, month - 1, dayOfMonth));
@@ -231,7 +225,7 @@ export function DayOutfits({ date: controlledDate, onDateChange }: { date?: stri
     {notice.date === date && notice.message && <p role="status">{notice.message}</p>}
     {day.isLoading && <p role="status">{common('loading')}</p>}
     {day.isError && <p role="alert">{t('failed')}</p>}
-    {logged && <WornOutfits key={date} wears={wears} date={date} choices={replacements} disabled={!ready} onNotice={(message) => setNotice({ date, message })} />}
+    {logged && <WornOutfits key={date} wears={wears} date={date} choices={replacements} choicesPending={daySuggested.isLoading || suggested.isLoading} choicesFailed={daySuggested.isError || suggested.isError} onReplaceOpen={setReplacing} disabled={!ready} onNotice={(message) => setNotice({ date, message })} />}
     {canSuggest && <Button disabled={!ready || logged || generate.isPending || day.isLoading || day.isError || suggestions.isLoading || suggestions.isError} onClick={() => generate.mutate({ date, occasion: preferences?.default_occasion || 'casual' })}>{t('generate')}</Button>}
     {generate.isError && <p role="alert">{t('generateFailed')}</p>}
     {sections.map(({ title, query, cards, empty, loadMore }) => <div key={title} className="space-y-3">

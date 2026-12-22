@@ -35,7 +35,8 @@ vi.mock('@/lib/hooks/use-wears', () => ({
   },
   useWearsBefore: () => ({ data: { pages: [{ total: 0, wears: [] }] } }),
   useSuggestionsBetween: () => ({ data: state.offered }),
-  useOutfitsById: (ids: string[]) => ids.map(() => state.outfit),
+  useSuggestedOutfits: () => ({ cards: [] }),
+  isWornSuggestion: () => false,
 }))
 vi.mock('@/lib/hooks/use-outfits', () => ({
   useInfiniteOutfits: (filters: unknown) => { state.savedFilters(filters); return { data: { pages: [{ total: 1, outfits: [state.outfit] }] } } },

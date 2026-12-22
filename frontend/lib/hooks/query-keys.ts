@@ -42,6 +42,7 @@ export const queryKeys = {
     all: DAY_SUGGESTIONS,
     forDate: (date: string) => [...DAY_SUGGESTIONS, date] as const,
     range: (from: string, to: string) => [...DAY_SUGGESTIONS, 'range', from, to] as const,
+    card: (suggestionId: string) => [...DAY_SUGGESTIONS, 'card', suggestionId] as const,
   },
 
   items: {

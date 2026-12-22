@@ -2,6 +2,7 @@ import { useInfiniteQuery, useQueries, useQuery } from '@tanstack/react-query';
 import { useSession } from 'next-auth/react';
 import { api } from '@/lib/api';
 import { queryKeys } from '@/lib/hooks/query-keys';
+import { proposedPieces } from '@/lib/hooks/use-day-outfits';
 import type { Outfit } from '@/lib/hooks/use-outfits';
 import { useSetTokenIfAvailable } from '@/lib/hooks/use-session-token';
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from '@/lib/pagination';
@@ -26,7 +27,7 @@ export interface CalendarSuggestion {
   occasion: string | null;
   status: string;
   origin: string;
-  proposed_items: { item_id: string; position: number }[];
+  proposed_items: { item_id: string; layer_type: string | null; position: number }[];
 }
 
 /** Every wear from one day to another, both included. */
@@ -69,14 +70,35 @@ export function useWearsBefore(date: string) {
   });
 }
 
-/** The outfits of these IDs, skipping any still loading or gone. */
-export function useOutfitsById(ids: string[]) {
-  return useQueries({
-    queries: ids.map((id) => ({
-      queryKey: queryKeys.outfit(id),
-      queryFn: () => api.get<Outfit>(`/outfits/${id}`),
+/** One card per suggestion, each with the pieces it proposed, even when two share an outfit. */
+export function useSuggestedOutfits(suggestions: CalendarSuggestion[]) {
+  const queries = useQueries({
+    queries: suggestions.map((suggestion) => ({
+      // Under the day suggestions key, so a change to any outfit refreshes the card.
+      queryKey: queryKeys.daySuggestions.card(suggestion.id),
+      queryFn: async ({ signal }: { signal: AbortSignal }) => {
+        const outfit = await api.get<Outfit>(`/outfits/${suggestion.outfit_id}`, { signal });
+        const items = suggestion.proposed_items.length
+          ? await proposedPieces(outfit, suggestion.proposed_items, signal)
+          : outfit.items;
+        return { ...outfit, items };
+      },
     })),
-  }).flatMap((query) => (query.data ? [query.data] : []));
+  });
+  return {
+    cards: queries.flatMap((query, index) => (query.data ? [{ id: suggestions[index].id, outfit: query.data }] : [])),
+    isLoading: queries.some((query) => query.isLoading),
+    isError: queries.some((query) => query.isError),
+  };
+}
+
+/** Whether a wear already shows this suggestion: its outfit, worn with the pieces it proposed. */
+export function isWornSuggestion(suggestion: CalendarSuggestion, wears: WearEntry[]) {
+  const proposed = suggestion.proposed_items.map((piece) => piece.item_id);
+  return wears.some(({ outfit }) =>
+    outfit.id === suggestion.outfit_id
+    && (!proposed.length
+      || (proposed.length === outfit.items.length && outfit.items.every((item) => proposed.includes(item.id)))));
 }
 
 /** Every suggestion of the days, answered or not. */

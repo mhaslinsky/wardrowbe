@@ -12,6 +12,8 @@
     "confirmTitleAll": "Delete all {count, plural, one {# outfit} other {# outfits}}?"
   },
   "calendar": {
+    "suggestedError": "Could not load suggestions",
+    "wornError": "Could not load worn outfits",
     "legendOnDemand": "On-demand",
     "legendScheduled": "Scheduled",
     "monthlyCount": "{count, plural, one {# outfit} other {# outfits}} this month",
@@ -269,6 +271,7 @@
     "failed": "Photo update failed"
   },
   "record": {
+    "addNoteFor": "Add note for {date}",
     "rideAlong": "Rides along",
     "photos": "Photos",
     "wearPhoto": "Photo from {date}",

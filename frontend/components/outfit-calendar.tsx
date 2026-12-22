@@ -116,6 +116,12 @@ export function OutfitCalendar({
               type="button"
               onClick={() => onSelectDate(day)}
               aria-current={isDayToday ? 'date' : undefined}
+              aria-label={indicators ? [
+                formatDate(day, locale, { month: 'long', day: 'numeric' }),
+                hasScheduled && t('legendScheduled'),
+                hasOnDemand && t('legendOnDemand'),
+                hasWorn && statusLabel('worn'),
+              ].filter(Boolean).join(', ') : undefined}
               className={cn(
                 'relative h-10 w-full rounded-md text-sm transition-colors',
                 'hover:bg-accent hover:text-accent-foreground',

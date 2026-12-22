@@ -12,6 +12,8 @@
     "confirmTitleAll": "すべての{count, plural, one {# 件のコーデ} other {# 件のコーデ}}を削除しますか？"
   },
   "calendar": {
+    "suggestedError": "提案を読み込めませんでした",
+    "wornError": "着用したコーデを読み込めませんでした",
     "legendOnDemand": "オンデマンド",
     "legendScheduled": "スケジュール",
     "monthlyCount": "今月{count, plural, one {# 件のコーデ} other {# 件のコーデ}}",
@@ -269,6 +271,7 @@
     "failed": "写真を更新できませんでした"
   },
   "record": {
+    "addNoteFor": "{date}のメモを追加",
     "rideAlong": "添えアイテム",
     "photos": "写真",
     "wearPhoto": "{date}の写真",

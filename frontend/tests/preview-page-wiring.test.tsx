@@ -23,7 +23,8 @@ vi.mock('@/lib/hooks/use-wears', () => ({
   useWearsBetween: () => ({ data: state.worn ? [{ wear_id: 'wear', local_date: '2026-10-24', outfit }] : [] }),
   useWearsBefore: () => ({ data: { pages: [{ total: 0, wears: [] }] } }),
   useSuggestionsBetween: () => ({ data: [] }),
-  useOutfitsById: () => [],
+  useSuggestedOutfits: () => ({ cards: [] }),
+  isWornSuggestion: () => false,
 }));
 vi.mock('@/lib/hooks/use-outfits', () => ({
   useInfiniteOutfits: () => ({ data: { pages: [{ total: 0, outfits: [] }] } }),

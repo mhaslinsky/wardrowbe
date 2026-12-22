@@ -22,6 +22,32 @@ interface SuggestionWear {
   outfit_id: string;
 }
 
+/** The pieces a suggestion proposed, which can differ from its outfit's in what rides along. */
+export async function proposedPieces(
+  outfit: Outfit,
+  proposed: DaySuggestion['proposed_items'],
+  signal?: AbortSignal,
+): Promise<OutfitItem[]> {
+  const ordered = [...proposed].sort((first, second) => first.position - second.position);
+  const items = await Promise.all(ordered.map(async ({ item_id, layer_type, position }): Promise<OutfitItem | null> => {
+    const item = outfit.items.find(({ id }) => id === item_id);
+    if (item) return { ...item, layer_type, position };
+    try {
+      const found = await api.get<Item>(`/items/${item_id}`, { signal });
+      return {
+        id: found.id, type: found.type, subtype: found.subtype ?? null, name: found.name ?? null,
+        primary_color: found.primary_color ?? null, colors: found.colors, needs_wash: found.needs_wash,
+        image_path: found.image_path, thumbnail_path: found.thumbnail_path ?? null, image_url: found.image_url ?? null,
+        thumbnail_url: found.thumbnail_url ?? null, medium_url: found.medium_url, layer_type, position,
+      };
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) return null;
+      throw error;
+    }
+  }));
+  return items.filter((item): item is OutfitItem => item !== null);
+}
+
 export function useDaySuggestions(date: string, enabled: boolean) {
   useSetTokenIfAvailable();
   return useQuery({
@@ -38,28 +64,12 @@ export function useDaySuggestions(date: string, enabled: boolean) {
               throw error;
             }),
           ]);
-          const pieces = [...suggestion.proposed_items].sort((first, second) => first.position - second.position);
-          const items = await Promise.all(pieces.map(async ({ item_id, layer_type, position }): Promise<OutfitItem | null> => {
-            const item = outfit.items.find(({ id }) => id === item_id);
-            if (item) return { ...item, layer_type, position };
-            try {
-              const proposed = await api.get<Item>(`/items/${item_id}`, { signal });
-              return {
-                id: proposed.id, type: proposed.type, subtype: proposed.subtype ?? null, name: proposed.name ?? null,
-                primary_color: proposed.primary_color ?? null, colors: proposed.colors, needs_wash: proposed.needs_wash,
-                image_path: proposed.image_path, thumbnail_path: proposed.thumbnail_path ?? null, image_url: proposed.image_url ?? null,
-                thumbnail_url: proposed.thumbnail_url ?? null, medium_url: proposed.medium_url, layer_type, position,
-              };
-            } catch (error) {
-              if (error instanceof ApiError && error.status === 404) return null;
-              throw error;
-            }
-          }));
+          const items = await proposedPieces(outfit, suggestion.proposed_items, signal);
           return {
             suggestionId: suggestion.id,
             outfit: {
               ...outfit, occasion: suggestion.occasion ?? outfit.occasion, scheduled_for: suggestion.suggested_for,
-              feedback: null, rating: record ? record.rating : outfit.feedback?.rating ?? null, items: items.filter((item) => item !== null),
+              feedback: null, rating: record ? record.rating : outfit.feedback?.rating ?? null, items,
             },
           };
         }));

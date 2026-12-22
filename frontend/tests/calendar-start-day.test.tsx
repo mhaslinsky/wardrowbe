@@ -8,7 +8,8 @@ import { useWearsBetween } from '@/lib/hooks/use-wears'
 vi.mock('@/lib/hooks/use-wears', () => ({
   useWearsBetween: vi.fn(() => ({ data: [] })),
   useSuggestionsBetween: () => ({ data: [] }),
-  useOutfitsById: () => [],
+  useSuggestedOutfits: () => ({ cards: [] }),
+  isWornSuggestion: () => false,
 }))
 
 const calendarProps = vi.hoisted(() => [] as { year: number; month: number; selectedDate: Date | null }[])

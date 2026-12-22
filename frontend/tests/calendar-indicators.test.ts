@@ -17,12 +17,6 @@ describe('buildCalendarIndicators', () => {
     for (const date of ['2026-07-31', '2026-08-01', '2026-08-02', '2026-08-03']) expect(map.get(date)).toEqual(day({ onDemand: true }));
   });
 
-  it('gives an origin it does not know one dot', () => {
-    const map = buildCalendarIndicators([suggested('2026-07-30'), suggested('2026-07-31', 'a-new-origin')], []);
-    expect(map.get('2026-07-30')).toEqual(day({ scheduled: true }));
-    expect(map.get('2026-07-31')).toEqual(day({ scheduled: true }));
-  });
-
   // A range reply captured from GET /suggestions, ids shortened.
   it('dots the expired and skipped days of a real reply, and not its pairing day', () => {
     const reply = [

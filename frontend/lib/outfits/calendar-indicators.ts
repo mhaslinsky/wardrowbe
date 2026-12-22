@@ -1,5 +1,10 @@
 const ON_DEMAND_ORIGINS = ['on_demand', 'manual', 'external', 'inspiration'];
 
+/** A pairing's suggestion belongs to its source item, not to a day. */
+export function isPairingSuggestion(suggestion: { occasion: string | null; origin?: string }) {
+  return suggestion.occasion === 'pairing' || suggestion.origin === 'pairing';
+}
+
 export interface DayIndicators {
   scheduled: boolean;
   onDemand: boolean;
@@ -19,7 +24,7 @@ export function buildCalendarIndicators(
     return entry;
   };
   for (const suggestion of suggestions) {
-    if (suggestion.occasion === 'pairing' || suggestion.origin === 'pairing') continue;
+    if (isPairingSuggestion(suggestion)) continue;
     const entry = day(suggestion.suggested_for);
     // An origin this page does not know still marks the day, with the first dot.
     if (ON_DEMAND_ORIGINS.includes(suggestion.origin ?? '')) entry.onDemand = true;

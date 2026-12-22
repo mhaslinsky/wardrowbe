@@ -12,6 +12,8 @@
     "confirmTitleAll": "{count, plural, one {Supprimer # tenue ?} other {Supprimer toutes les # tenues ?}}"
   },
   "calendar": {
+    "suggestedError": "Impossible de charger les suggestions",
+    "wornError": "Impossible de charger les tenues portées",
     "legendOnDemand": "À la demande",
     "legendScheduled": "Planifié",
     "monthlyCount": "{count, plural, one {# tenue} other {# tenues}} ce mois-ci",
@@ -269,6 +271,7 @@
     "failed": "Échec de la mise à jour"
   },
   "record": {
+    "addNoteFor": "Ajouter une note pour le {date}",
     "rideAlong": "Pièce d'appoint",
     "photos": "Photos",
     "wearPhoto": "Photo du {date}",

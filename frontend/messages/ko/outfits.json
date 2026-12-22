@@ -12,6 +12,8 @@
     "confirmTitleAll": "{count, plural, other {코디 #개 전체를 삭제하시겠어요?}}"
   },
   "calendar": {
+    "suggestedError": "추천을 불러오지 못했습니다",
+    "wornError": "착용한 코디를 불러오지 못했습니다",
     "legendOnDemand": "즉시",
     "legendScheduled": "예약됨",
     "monthlyCount": "이번 달 {count, plural, other {코디 #개}}",
@@ -269,6 +271,7 @@
     "failed": "사진을 업데이트하지 못했습니다"
   },
   "record": {
+    "addNoteFor": "{date} 메모 추가",
     "rideAlong": "보조 아이템",
     "photos": "사진",
     "wearPhoto": "{date} 사진",

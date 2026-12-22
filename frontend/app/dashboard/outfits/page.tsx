@@ -14,7 +14,8 @@ import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { OutfitCard } from '@/components/outfits/outfit-card';
 import { OutfitCalendar } from '@/components/outfit-calendar';
-import { useOutfitsById, useSuggestionsBetween, useWearsBetween } from '@/lib/hooks/use-wears';
+import { isPairingSuggestion } from '@/lib/outfits/calendar-indicators';
+import { isWornSuggestion, useSuggestedOutfits, useSuggestionsBetween, useWearsBetween } from '@/lib/hooks/use-wears';
 import { BulkActionToolbar, BulkSelection } from '@/components/bulk-action-toolbar';
 import {
   fetchOutfitRecordPage,
@@ -288,17 +289,14 @@ function OutfitsPageContent() {
   );
   const dayWears = selectedDate ? wears.filter((wear) => wear.local_date === selectedDate) : wears;
   // A suggested day also lists what was suggested for it and not worn.
-  const wornIds = new Set(dayWears.map((wear) => wear.outfit.id));
-  const suggestedIds = selectedDate
-    ? Array.from(new Set(suggestions
-        .filter((suggestion) => suggestion.suggested_for === selectedDate && suggestion.occasion !== 'pairing')
-        .map((suggestion) => suggestion.outfit_id)))
-        .filter((id) => !wornIds.has(id))
+  const daySuggestions = selectedDate
+    ? suggestions.filter((suggestion) => suggestion.suggested_for === selectedDate
+        && !isPairingSuggestion(suggestion) && !isWornSuggestion(suggestion, dayWears))
     : [];
-  const suggestedOutfits = useOutfitsById(suggestedIds);
+  const suggested = useSuggestedOutfits(daySuggestions);
   const calendarCards = [
     ...dayWears.map((wear) => ({ key: wear.wear_id, outfit: wear.outfit })),
-    ...suggestedOutfits.map((outfit) => ({ key: outfit.id, outfit: { ...outfit, scheduled_for: selectedDate } })),
+    ...suggested.cards.map(({ id, outfit }) => ({ key: id, outfit: { ...outfit, scheduled_for: selectedDate } })),
   ];
 
   const outfits = useMemo(
@@ -308,8 +306,12 @@ function OutfitsPageContent() {
   const total = listQuery.data?.pages[0]?.total ?? 0;
   const listLoading = listQuery.isLoading;
   const listError = listQuery.isError;
-  const calendarLoading = wearsQuery.isLoading || suggestionsQuery.isLoading;
-  const calendarError = wearsQuery.isError || suggestionsQuery.isError;
+  const calendarLoading = wearsQuery.isLoading;
+  const wornFailed = wearsQuery.isError;
+  // A request this view no longer makes keeps its old error.
+  const suggestedFailed = !filters.worn && (suggestionsQuery.isError || suggested.isError);
+  const suggestedLoading = !filters.worn && (suggestionsQuery.isLoading || suggested.isLoading);
+  const complete = !wornFailed && !suggestedFailed && !suggestedLoading;
 
   const handleToggleSelectMode = () => {
     if (!canSelect) return;
@@ -596,15 +598,15 @@ function OutfitsPageContent() {
           </Card>
 
           <div className="space-y-4">
-            {calendarError ? (
-              <div className="text-center py-8 text-destructive">{t('loadError')}</div>
-            ) : calendarLoading ? (
+            {wornFailed && <p role="alert" className="text-sm text-destructive">{t('calendar.wornError')}</p>}
+            {suggestedFailed && <p role="alert" className="text-sm text-destructive">{t('calendar.suggestedError')}</p>}
+            {calendarLoading ? (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {Array.from({ length: 4 }).map((_, i) => (
                   <Skeleton key={i} className="aspect-[5/4] rounded-lg" />
                 ))}
               </div>
-            ) : selectedDate && calendarCards.length === 0 && !suggestedIds.length ? (
+            ) : selectedDate && calendarCards.length === 0 && complete ? (
               <div className="flex flex-col items-center justify-center py-8 px-4 text-center">
                 <CalendarDays className="h-8 w-8 text-muted-foreground mb-2" />
                 <p className="text-sm text-muted-foreground">
@@ -613,17 +615,20 @@ function OutfitsPageContent() {
               </div>
             ) : (
               <>
+                {suggestedLoading && <Skeleton className="h-6 w-32" />}
                 {selectedDate && (
                   <div className="border-b pb-3">
                     <h2 className="text-lg font-semibold">
                       {formatShortDate(selectedDate, locale)}
                     </h2>
-                    <p className="text-sm text-muted-foreground">
-                      {t('calendar.outfitCount', { count: calendarCards.length })}
-                    </p>
+                    {complete && (
+                      <p className="text-sm text-muted-foreground">
+                        {t('calendar.outfitCount', { count: calendarCards.length })}
+                      </p>
+                    )}
                   </div>
                 )}
-                {!selectedDate && (
+                {!selectedDate && !wornFailed && (
                   <p className="text-sm text-muted-foreground">
                     {t('calendar.monthlyCount', { count: calendarCards.length })}
                   </p>
