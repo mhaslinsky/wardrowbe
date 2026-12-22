@@ -2,7 +2,7 @@ import logging
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, func, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -11,8 +11,8 @@ from app.models.considering import owned_item
 from app.models.item import ClothingItem
 from app.models.learning import StyleInsight, UserLearningProfile
 from app.models.notification import Notification, NotificationStatus
-from app.models.outfit import Outfit, OutfitItem, OutfitSource, OutfitStatus, TimeOfDay
-from app.models.outfit_record import OutfitSuggestion
+from app.models.outfit import Outfit, OutfitItem, OutfitSource, TimeOfDay
+from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.models.schedule import Schedule
 from app.models.user import User
 from app.services.ai_service import AIDisabledError
@@ -492,30 +492,31 @@ async def update_learning_profiles(ctx: dict):
         now = datetime.now(UTC)
         one_hour_ago = now - timedelta(hours=1)
 
-        # Find users with recent feedback who need profile updates
-        # (accepted/rejected outfits in last hour)
+        answers = union_all(
+            select(
+                OutfitSuggestion.user_id.label("user_id"),
+                OutfitSuggestion.responded_at.label("answered_at"),
+            ).where(OutfitSuggestion.status == "not_today"),
+            select(OutfitWear.user_id, OutfitWear.created_at),
+            select(Outfit.user_id, Outfit.rated_at),
+            select(Outfit.user_id, Outfit.never_at),
+        ).subquery()
         result = await db.execute(
-            select(User.id)
-            .join(Outfit, User.id == Outfit.user_id)
-            .where(
-                and_(
-                    User.is_active.is_(True),
-                    Outfit.status.in_([OutfitStatus.accepted, OutfitStatus.rejected]),
-                    Outfit.responded_at >= one_hour_ago,
-                )
-            )
-            .distinct()
+            select(User.id, func.max(answers.c.answered_at))
+            .join(answers, answers.c.user_id == User.id)
+            .where(User.is_active.is_(True), answers.c.answered_at >= one_hour_ago)
+            .group_by(User.id)
         )
-        users_with_recent_feedback = {row[0] for row in result.all()}
+        latest_answers = dict(result.all())
 
-        if not users_with_recent_feedback:
+        if not latest_answers:
             logger.info("No users with recent feedback to update")
             return {"updated": 0}
 
         learning_service = LearningService(db)
         updated_count = 0
 
-        for user_id in users_with_recent_feedback:
+        for user_id, latest_answer in latest_answers.items():
             try:
                 # Check if profile needs update (doesn't exist or is stale)
                 profile_result = await db.execute(
@@ -531,21 +532,13 @@ async def update_learning_profiles(ctx: dict):
 
                 # Answering a suggestion recomputes the profile straight away, so insights are
                 # regenerated whenever they predate the latest answer, not when the profile is old.
-                latest_answer = await db.scalar(
-                    select(func.max(Outfit.responded_at)).where(
-                        Outfit.user_id == user_id,
-                        Outfit.status.in_([OutfitStatus.accepted, OutfitStatus.rejected]),
-                    )
-                )
                 latest_insight = await db.scalar(
                     select(func.max(StyleInsight.created_at)).where(StyleInsight.user_id == user_id)
                 )
 
                 if needs_update:
                     await learning_service.recompute_learning_profile(user_id)
-                if latest_insight is None or (
-                    latest_answer is not None and latest_insight < latest_answer
-                ):
+                if latest_insight is None or latest_insight < latest_answer:
                     await learning_service.generate_insights(user_id)
                     updated_count += 1
                     logger.info(f"Updated learning profile for user {user_id}")

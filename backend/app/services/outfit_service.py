@@ -553,7 +553,13 @@ class OutfitService:
                 clauses.append(Outfit.source.in_(source_values))
 
         if filters.is_lookbook is True:
-            clauses.append(Outfit.scheduled_for.is_(None))
+            # A saved record may be dated; not the inverse of False, which is every dated row.
+            clauses.append(
+                or_(
+                    Outfit.saved_at.is_not(None),
+                    and_(Outfit.source == OutfitSource.manual, Outfit.scheduled_for.is_(None)),
+                )
+            )
         elif filters.is_lookbook is False:
             clauses.append(Outfit.scheduled_for.is_not(None))
 

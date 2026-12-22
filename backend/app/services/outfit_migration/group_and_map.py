@@ -203,16 +203,16 @@ async def _keep_inspirations(context: MigrationContext, outfits, survivors) -> N
         response = outfit.ai_raw_response
         if outfit.id in imported or not isinstance(response, dict) or "inspiration" not in response:
             continue
-        path = inspiration_image_path(outfit.user_id, outfit.id)
         entry = {"user_id": str(outfit.user_id), "outfit_id": str(outfit.id)}
+        if not isinstance(response["inspiration"], dict):
+            context.conflicts["malformed_payload"].append(entry)
+            continue
+        path = inspiration_image_path(outfit.user_id, outfit.id)
         if not (context.storage_root / path).is_file():
             context.conflicts["missing_file"].append({**entry, "path": path})
         # Never overwrite: a newer import of the same pieces may have put its own file here.
         if not outfit.image_path:
             image_paths[outfit.id] = path
-        if not isinstance(response["inspiration"], dict):
-            context.conflicts["malformed_payload"].append(entry)
-            continue
         created.append(
             {
                 "id": outfit.id,

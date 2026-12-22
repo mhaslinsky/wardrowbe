@@ -69,6 +69,8 @@ export function useCloneToLookbook(sourceOutfitId: string) {
       api.post<Outfit>(`/outfits/${sourceOutfitId}/clone-to-lookbook`, payload),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.outfits.all });
+      // The save lands on the source outfit's record, which may be the one on screen.
+      qc.invalidateQueries({ queryKey: queryKeys.outfit(sourceOutfitId) });
     },
   });
 }
@@ -79,7 +81,9 @@ export function useWearToday(templateId: string) {
   return useMutation({
     mutationFn: (payload: { scheduled_for?: string | null }) =>
       api.post<Outfit>(`/outfits/${templateId}/wear-today`, payload),
-    onSuccess: () => {
+    onSuccess: (result) => {
+      qc.invalidateQueries({ queryKey: queryKeys.outfit(templateId) });
+      if (result.id !== templateId) qc.invalidateQueries({ queryKey: queryKeys.outfit(result.id) });
       qc.invalidateQueries({ queryKey: queryKeys.outfits.all });
       qc.invalidateQueries({ queryKey: queryKeys.daySuggestions.all });
       qc.invalidateQueries({ queryKey: queryKeys.calendarOutfits.all });

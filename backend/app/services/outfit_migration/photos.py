@@ -37,7 +37,14 @@ async def move(context: MigrationContext, wear_of, survivors) -> None:
         days = sorted({holder[0].local_date.isoformat() for holder in worn})
         if len(days) > 1:
             context.wear_findings["photo_on_two_days"].append(
-                {"outfit_id": str(outfit_id), "paths": dict(files), "local_dates": days}
+                {
+                    "user_id": str(row.user_id),
+                    "outfit_id": str(outfit_id),
+                    "wear_id": str(wear.id),
+                    "member_ids": [str(holder[1].id) for holder in held],
+                    "paths": dict(files),
+                    "local_dates": days,
+                }
             )
         await session.execute(
             insert(OutfitPhoto).values(

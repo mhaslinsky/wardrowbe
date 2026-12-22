@@ -638,9 +638,11 @@ export default function LearningPage() {
                       ) : (
                         <h4 className="font-medium capitalize">{pref.weather_type}</h4>
                       )}
-                      <p className="text-sm text-muted-foreground mt-1">
-                        {t('weatherPreferences.layers', { count: pref.preferred_layers.toFixed(1) })}
-                      </p>
+                      {pref.preferred_layers !== null && (
+                        <p className="text-sm text-muted-foreground mt-1">
+                          {t('weatherPreferences.layers', { count: pref.preferred_layers.toFixed(1) })}
+                        </p>
+                      )}
                       <Badge variant="outline" className="mt-2">
                         {t('successRate', { percent: Math.round(pref.success_rate * 100) })}
                       </Badge>

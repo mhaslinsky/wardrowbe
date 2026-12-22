@@ -164,6 +164,7 @@ class OutfitResponse(BaseModel):
     id: UUID
     occasion: str
     scheduled_for: date | None = None
+    saved_at: datetime | None = None
     status: str
     name: str | None = None
     replaces_outfit_id: UUID | None = None
@@ -421,6 +422,7 @@ def outfit_to_response(
         id=outfit.id,
         occasion=outfit.occasion,
         scheduled_for=outfit.scheduled_for,
+        saved_at=outfit.saved_at,
         status=outfit.status.value,
         name=outfit.name,
         replaces_outfit_id=outfit.replaces_outfit_id,
@@ -802,6 +804,7 @@ async def bulk_delete_outfits(
     failed = 0
     errors: list[str] = []
     deleted_ids: list[UUID] = []
+    taught_pairs: set[tuple[UUID, UUID]] = set()
     refused_ids: list[UUID] = []
     limit = get_settings().max_bulk_action_count
     next_cursor: UUID | None = None
@@ -864,7 +867,9 @@ async def bulk_delete_outfits(
                 failed += 1
                 continue
 
+            pairs = await LearningService(db).pairs_touched(current_user.id, {outfit_id})
             await SuggestionService(db).delete_outfit(outfit)
+            taught_pairs |= pairs
             deleted_ids.append(outfit_id)
             deleted += 1
         except OutfitHasWearsError as refusal:
@@ -878,7 +883,10 @@ async def bulk_delete_outfits(
             errors.append(f"Failed to delete outfit {outfit_id}")
             failed += 1
 
+    user_id = current_user.id
     await db.commit()
+    if deleted_ids:
+        await _relearn_safely(db, user_id, taught_pairs)
 
     return BulkDeleteOutfitsResponse(
         deleted=deleted,
@@ -939,7 +947,7 @@ async def save_outfit(
     outfit = await OutfitService(db).save(current_user, outfit_id)
     await db.commit()
     response = await outfit_response(db, outfit, viewer_id=current_user.id)
-    return SaveOutfitResponse(**response.model_dump(), saved_at=outfit.saved_at)
+    return SaveOutfitResponse(**response.model_dump() | {"saved_at": outfit.saved_at})
 
 
 @router.post("/{outfit_id}/accept", response_model=OutfitResponse, deprecated=True)
@@ -1035,8 +1043,11 @@ async def delete_outfit(
             detail={"message": "Outfit not found", "error_code": "OUTFIT_NOT_FOUND"},
         )
 
+    user_id = current_user.id
+    pairs = await LearningService(db).pairs_touched(user_id, {outfit.id})
     await SuggestionService(db).delete_outfit(outfit)
     await db.commit()
+    await _relearn_safely(db, user_id, pairs)
 
 
 @router.post("/{outfit_id}/feedback", response_model=FeedbackResponse)
@@ -1114,9 +1125,14 @@ async def submit_feedback(
     if request.style_rating is not None:
         feedback.style_rating = request.style_rating
     if request.comment is not None:
-        # A new note counts as an answer, so the hourly learning job regenerates insights for it.
-        if request.comment.strip() and request.comment != feedback.comment:
+        note = request.comment.strip()
+        if note and request.comment != feedback.comment:
             outfit.responded_at = datetime.now(UTC)
+        # An unworn outfit has no wear to hold the note, so it joins the outfit's notes.
+        if note and not is_worn:
+            record = await OutfitRatingService(db).record_for(outfit)
+            if f"\n{note}\n" not in f"\n{record.notes or ''}\n":
+                record.notes = "\n".join(filter(None, [record.notes, note]))
         feedback.comment = request.comment
     if request.worn_with_modifications is not None:
         feedback.worn_with_modifications = request.worn_with_modifications
@@ -1523,6 +1539,14 @@ async def _run_learning_safely(db: AsyncSession, outfit_id: UUID, user_id: UUID)
         logger.exception("learning process_feedback failed for outfit %s: %s", outfit_id, e)
 
 
+async def _relearn_safely(db: AsyncSession, user_id: UUID, pairs: set[tuple[UUID, UUID]]) -> None:
+    try:
+        await LearningService(db).relearn(user_id, pairs)
+    except Exception:
+        await db.rollback()
+        logger.exception("learning rebuild failed after an outfit delete for user %s", user_id)
+
+
 @router.post("/studio", response_model=OutfitResponse, status_code=status.HTTP_201_CREATED)
 @wear_http()
 async def create_studio_outfit(
@@ -1548,6 +1572,7 @@ async def create_studio_outfit(
         formality=request.formality,
         palette=request.palette,
         notes=request.notes,
+        save=True,
     )
 
     await db.commit()
@@ -1819,13 +1844,19 @@ async def attach_outfit_photo(
 
 @router.delete("/{outfit_id}/photo", status_code=204)
 async def delete_outfit_photo(
-    outfit_id: UUID, db: DbSession, current_user: Annotated[User, Depends(get_current_user)]
+    outfit_id: UUID,
+    db: DbSession,
+    current_user: Annotated[User, Depends(get_current_user)],
+    photo_id: UUID | None = None,
 ):
     from app.services.outfit_photo_service import OutfitPhotoService
 
     service = OutfitPhotoService(db)
     outfit = await service.owned(outfit_id, current_user.id)
-    await service.clear(outfit)
+    if photo_id is None:
+        await service.clear(outfit)
+    else:
+        await service.remove(outfit, photo_id)
     await db.commit()
 
 

@@ -23,6 +23,7 @@ const outfit = vi.hoisted(() => ({
 }))
 const post = vi.hoisted(() => vi.fn())
 const itemsData = vi.hoisted(() => ({ items: [] as any[], total: 1, total_pages: 1 }))
+vi.mock('@/lib/hooks/use-outfit-record', () => ({ useOutfitRecord: () => ({ data: null }) }))
 vi.mock('next/image', () => ({ default: ({ fill, priority, ...props }: any) => <img {...props} /> }))
 vi.mock('@/components/add-item-dialog', () => ({ AddItemDialog: () => null }))
 vi.mock('@/components/analysis-queue-panel', () => ({ AnalysisQueuePanel: () => null }))
