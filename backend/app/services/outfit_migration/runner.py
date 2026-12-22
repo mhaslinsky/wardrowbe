@@ -42,6 +42,10 @@ from app.services.outfit_migration.checks import (
 )
 from app.services.outfit_migration.context import MigrationContext
 from app.services.outfit_migration.report import build_report, stored_report
+from app.services.outfit_migration.rows import (
+    KeepUpdatedAtUnsupportedError,
+    require_keep_updated_at,
+)
 from app.services.outfit_migration.snapshot import take_snapshot
 
 
@@ -235,6 +239,10 @@ async def _run_steps(
 
 async def _preflight(session: AsyncSession) -> None:
     await session.execute(text("SET LOCAL lock_timeout = '10s'"))
+    try:
+        await require_keep_updated_at(session)
+    except KeepUpdatedAtUnsupportedError as error:
+        raise MigrationRefusedError(str(error)) from error
     if await session.scalar(select(func.count()).select_from(OutfitMigrationRun)):
         raise MigrationRefusedError(
             "The migration already finished: outfit_migration_runs has a row"
