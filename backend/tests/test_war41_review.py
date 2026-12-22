@@ -33,7 +33,7 @@ async def delete_pairing(client, auth_headers, pairing_id):
 
 
 @pytest.mark.asyncio
-async def test_the_same_considering_preview_twice_creates_two(
+async def test_the_same_considering_preview_twice_is_one_outfit(
     client, auth_headers, db_session, test_user
 ):
     anchor, _, companion, *_rest = await fixture_items(db_session, test_user)
@@ -44,7 +44,7 @@ async def test_the_same_considering_preview_twice_creates_two(
     second = await client.post(url, headers=auth_headers, json=body)
 
     assert (first.status_code, second.status_code) == (201, 201), second.text
-    assert first.json()["id"] != second.json()["id"]
+    assert first.json()["id"] == second.json()["id"]
 
 
 @pytest.mark.asyncio
@@ -57,14 +57,17 @@ async def test_a_preview_leaves_a_matching_outfit_alone(
         occasion="casual",
         source=OutfitSource.on_demand,
         status=OutfitStatus.pending,
-        items=[OutfitItem(item_id=companion.id, position=0)],
+        items=[
+            OutfitItem(item_id=item.id, position=position)
+            for position, item in enumerate((anchor, companion))
+        ],
     )
-    record.identity_key = str(companion.id)
-    db_session.add(record)
-    # A ride-along anchor keeps the preview's identity equal to the companions'.
+    # A considered piece counts whatever its type, so only an outfit holding it matches.
     anchor.type = "socks"
+    record.identity_key = ",".join(sorted([str(anchor.id), str(companion.id)]))
+    db_session.add(record)
     await db_session.commit()
-    record_id, companion_id = str(record.id), companion.id
+    record_id, anchor_id, companion_id = str(record.id), anchor.id, companion.id
 
     preview = await client.post(
         f"{PATH}/{anchor.id}/outfits",
@@ -73,12 +76,13 @@ async def test_a_preview_leaves_a_matching_outfit_alone(
     )
 
     assert preview.status_code == 201, preview.text
+    assert preview.json()["id"] == record_id
 
     stored = await outfit_row(db_session, record_id)
     linked = await db_session.scalars(
         select(OutfitItem.item_id).where(OutfitItem.outfit_id == stored.id)
     )
-    assert (list(linked), stored.saved_at) == ([companion_id], None)
+    assert (set(linked), stored.saved_at) == ({anchor_id, companion_id}, None)
 
 
 @pytest.mark.asyncio

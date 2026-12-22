@@ -44,3 +44,10 @@ it('purchase badge follows current unowned membership', () => {
   rerender(<OutfitCard outfit={{ ...outfit(1), unowned_item_ids: [] }} />);
   expect(screen.queryByText('unbought')).not.toBeInTheDocument();
 });
+
+it('labels an undated outfit as a template only when it is saved', () => {
+  const { rerender } = render(<OutfitCard outfit={{ ...outfit(1), scheduled_for: null }} />);
+  expect(screen.queryByText('lookbookTemplate')).not.toBeInTheDocument();
+  rerender(<OutfitCard outfit={{ ...outfit(1), scheduled_for: null, saved_at: '2026-10-01T00:00:00Z' }} />);
+  expect(screen.getByText('lookbookTemplate')).toBeVisible();
+});

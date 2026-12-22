@@ -7,6 +7,7 @@ from sqlalchemy import delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import set_committed_value
 
+from app.models.considering import owned_item
 from app.models.item import ClothingItem, ItemHistory
 from app.models.outfit import Outfit, OutfitItem, UserFeedback
 from app.models.outfit_record import (
@@ -91,17 +92,18 @@ class SuggestionService:
     async def identity_key_for_items(
         self, user_id: UUID, item_ids: list[UUID], outfit_id: UUID
     ) -> str:
-        stored_items = await self.db.scalars(
-            select(ClothingItem).where(
-                ClothingItem.user_id == user_id, ClothingItem.id.in_(item_ids)
-            )
-        )
+        theirs = (ClothingItem.user_id == user_id, ClothingItem.id.in_(item_ids))
+        stored_items = await self.db.scalars(select(ClothingItem).where(*theirs))
         identity_types = await self.db.scalar(
             select(UserPreference.outfit_identity_types).where(UserPreference.user_id == user_id)
         )
-        return outfit_identity_key(
+        key = outfit_identity_key(
             stored_items, stored_outfit_identity_types(identity_types), outfit_id
         )
+        # A piece not owned yet always counts, so no outfit without it can match.
+        unowned = await self.db.scalars(select(ClothingItem.id).where(*theirs, ~owned_item()))
+        extra = {str(item_id) for item_id in unowned}
+        return ",".join(sorted({*key.split(","), *extra})) if extra else key
 
     async def find_keyed_outfit(self, user_id: UUID, identity_key: str) -> Outfit | None:
         return await self.db.scalar(

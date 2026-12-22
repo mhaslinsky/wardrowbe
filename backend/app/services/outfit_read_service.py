@@ -317,7 +317,12 @@ class OutfitReadService:
             (row.id, identity_pieces(row.id, row.identity_key), row.name, row.rating)
             for row in await self.db.execute(
                 select(Outfit.id, Outfit.identity_key, Outfit.name, Outfit.rating)
-                .where(Outfit.user_id == user_id, has_outfit_identity(), or_(*near))
+                .where(
+                    Outfit.user_id == user_id,
+                    has_outfit_identity(),
+                    owned_outfit(),
+                    or_(*near),
+                )
                 .order_by(Outfit.created_at.desc(), Outfit.id)
             )
         ]

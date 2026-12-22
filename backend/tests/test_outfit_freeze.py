@@ -182,6 +182,31 @@ async def test_rated_rename_with_full_item_list_after_identity_setting_change(
     assert (stored.name, stored.rating, stored.identity_key) == ("Office", 4, before)
 
 
+@pytest.mark.parametrize("sends_items", [False, True])
+async def test_renaming_a_saved_outfit_with_an_old_key_leaves_its_twin_alone(
+    client, db_session, test_user, auth_headers, pieces, sends_items
+):
+    shirt, shoes, *_rest = pieces
+    saved_at = datetime.now(UTC) - timedelta(days=1)
+    renamed_id = await _outfit(db_session, test_user, [shirt, shoes], saved_at=saved_at)
+    renamed = await _stored(db_session, renamed_id)
+    renamed.identity_key = "key-from-before-a-piece-was-deleted"
+    await db_session.commit()
+    twin_id = await _outfit(db_session, test_user, [shirt, shoes], name="Twin", saved_at=saved_at)
+    changes = {"name": "Office"}
+    if sends_items:
+        changes["items"] = [str(shirt.id), str(shoes.id)]
+
+    response = await client.patch(
+        f"/api/v1/outfits/{renamed_id}", headers=auth_headers, json=changes
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["id"] == str(renamed_id)
+    assert (await _stored(db_session, renamed_id)).name == "Office"
+    assert (await _stored(db_session, twin_id)).name == "Twin"
+
+
 async def test_editing_trip_outfit_keeps_it_out_of_suggestion_resolution(
     client, db_session, test_user, auth_headers, pieces
 ):
@@ -239,7 +264,11 @@ async def test_considering_edit_cannot_copy_unowned_piece_to_match(
     test_user.location_lat = 42
     test_user.location_lon = -71
     match_id = await _outfit(
-        db_session, test_user, [shirt, pants, new_shoes], source=OutfitSource.manual
+        db_session, test_user, [shirt, pants, new_shoes, shelf_socks], source=OutfitSource.manual
+    )
+    match = await db_session.get(Outfit, match_id)
+    match.identity_key = ",".join(
+        sorted(str(piece.id) for piece in [shirt, pants, new_shoes, shelf_socks])
     )
     number_map = dict(
         enumerate(
@@ -267,16 +296,17 @@ async def test_considering_edit_cannot_copy_unowned_piece_to_match(
     )
 
     match = await _stored(db_session, match_id)
-    assert {link.item_id for link in match.items} == {shirt.id, pants.id, new_shoes.id}
+    assert {link.item_id for link in match.items} == {
+        shirt.id,
+        pants.id,
+        new_shoes.id,
+        shelf_socks.id,
+    }
     assert response.status_code == 409, response.text
     assert response.json()["detail"] == {
         "error_code": "OUTFIT_MATCH_UNOWNED_ITEMS",
         "message": "Remove unowned items before saving to an existing outfit.",
     }
-    worn = await client.post(
-        f"/api/v1/outfits/{match_id}/wear-today", headers=auth_headers, json={}
-    )
-    assert worn.status_code == 200, worn.text
 
 
 @pytest.mark.parametrize("worn", [False, True], ids=["unworn", "worn"])
