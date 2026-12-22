@@ -10,6 +10,7 @@ from sqlalchemy import select
 from app.models.item import ClothingItem, ItemStatus
 from app.models.learning import ItemPairScore, StyleInsight, UserLearningProfile
 from app.models.outfit import Outfit, OutfitSource, OutfitStatus
+from app.models.outfit_record import OutfitSuggestion
 from app.models.user import User
 from app.services.learning_service import (
     LearningService,
@@ -732,3 +733,27 @@ def test_layers_dresses_and_suits_are_recorded_under_their_role():
 
 def test_non_types_and_accessories_are_ignored():
     assert slot_composition(["loafers", "unknown", None, "hat", "bag"]) == {}
+
+
+async def test_a_rated_unworn_outfit_takes_its_weather_from_its_newest_suggestion_with_one(
+    db_session, test_user_for_learning
+):
+    user_id = test_user_for_learning.id
+    outfit_id = await _seed_outfit(db_session, user_id, ["navy"], accepted=False, rating=4)
+    for day, weather in ((1, {"temperature": 3}), (2, {"temperature": 28}), (3, None)):
+        db_session.add(
+            OutfitSuggestion(
+                user_id=user_id,
+                outfit_id=outfit_id,
+                suggested_for=date(2026, 3, day),
+                origin="on_demand",
+                weather_data=weather,
+                proposed_items=[],
+                created_at=datetime(2026, 3, day, tzinfo=UTC),
+            )
+        )
+    await db_session.commit()
+
+    (record,) = await LearningService(db_session)._load_records(user_id)
+
+    assert [seen.weather for seen in record.observations] == [{"temperature": 28}]

@@ -556,22 +556,20 @@ async def post_comments(client, headers, outfit_id, *texts):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("edited", "stored"), [("Sleeves are short", "Sleeves are short"), ("", None)]
+    ("posted", "stored"),
+    [("Sleeves are short", "Sleeves are long\nSleeves are short"), ("", "Sleeves are long")],
 )
-async def test_editing_or_clearing_a_worn_note_takes_the_old_line_away(
-    client, auth_headers, db_session, test_user, edited, stored
+async def test_a_note_without_a_wear_leaves_the_earlier_line(
+    client, auth_headers, db_session, test_user, posted, stored
 ):
     outfit, _items = await outfit_with(db_session, test_user, "shirt", notes="Sleeves are long")
-    db_session.add(
-        UserFeedback(outfit_id=outfit.id, comment="Sleeves are long", worn_at=date(2026, 1, 5))
-    )
+    db_session.add(UserFeedback(outfit_id=outfit.id, comment="Sleeves are long"))
     outfit_id = outfit.id
     await db_session.commit()
 
-    await post_comments(client, auth_headers, outfit_id, edited)
+    await post_comments(client, auth_headers, outfit_id, posted)
 
     assert (await reread(db_session, outfit_id)).notes == stored
-    assert await comments(db_session, test_user) == ([stored] if stored else [])
 
 
 @pytest.mark.asyncio

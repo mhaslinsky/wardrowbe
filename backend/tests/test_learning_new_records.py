@@ -1,7 +1,7 @@
 """Learning reads one rating per outfit and each wear from the new records."""
 
 import json
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 from uuid import UUID
@@ -25,6 +25,7 @@ from tests.learning_records import (
     seed_record,
     seed_wear,
 )
+from tests.test_outfit_merge_service import closet, outfit, wear
 
 pytestmark = pytest.mark.asyncio
 
@@ -297,19 +298,23 @@ async def test_undo_and_rating_clear_rebuild_from_what_is_left(
         row = (await performance_snapshot(db_session, {"record": record}))["record"]
         return pairs.get("black+navy"), profile, row
 
-    async def undo(outfit_id):
-        response = await client.post(f"/api/v1/outfits/{outfit_id}/undo-wear", headers=auth_headers)
+    async def undo(outfit_id, day):
+        response = await client.post(
+            f"/api/v1/outfits/{outfit_id}/undo-wear",
+            json={"date": str(day)},
+            headers=auth_headers,
+        )
         assert response.status_code == 200, response.text
         assert response.json()["learning_stale"] is False
 
     pair, profile, row = await state()
     assert (pair["paired"], pair["rating_count"]) == (2, 1)
 
-    await undo(second)
+    await undo(second, today)
     pair, profile, row = await state()
     assert (pair["paired"], row["wear"], row["rating"]) == (1, 1.0, 0.75)
 
-    await undo(first)
+    await undo(first, today - timedelta(days=1))
     pair, profile, row = await state()
     assert (pair["paired"], pair["accepted"], pair["rating_count"]) == (1, 0, 1)
     assert (row["wear"], row["acceptance"], row["rating"]) == (None, None, 0.75)
@@ -373,7 +378,6 @@ async def test_one_feedback_post_leaves_the_same_state_as_one_rebuild(
     ids = await _ready(db_session, user_id)
     source = await _studio(client, auth_headers, [ids["navy"], ids["black"]])
 
-    # Logging the wear from the post makes a worn copy, so the route learns from both ids.
     learn = LearningService.process_feedback
     with patch.object(
         LearningService, "process_feedback", autospec=True, side_effect=learn
@@ -384,8 +388,24 @@ async def test_one_feedback_post_leaves_the_same_state_as_one_rebuild(
             headers=auth_headers,
         )
     assert response.status_code == 200, response.text
-    assert learning.await_count == 2
+    assert learning.await_count == 1
     posted = await pair_snapshot(db_session, user_id), await profile_snapshot(db_session, user_id)
 
     assert await _recompute(db_session, user_id) == posted
     assert (posted[0]["black+navy"]["rating_count"], posted[1]["comfort"]) == (1, 4.0)
+
+
+async def test_a_wear_with_two_occasions_teaches_the_newest_one(db_session, test_user):
+    shirt, pants = await closet(db_session, test_user)
+    outfit_id = await outfit(db_session, test_user, [shirt, pants], rating=5)
+    wear_id = await wear(db_session, test_user, outfit_id, [shirt, pants])
+    rows = list(
+        await db_session.scalars(select(ItemHistory).where(ItemHistory.outfit_wear_id == wear_id))
+    )
+    for place, (row, occasion) in enumerate(zip(rows, ("office", "party"), strict=True)):
+        row.occasion, row.created_at = occasion, datetime(2026, 3, 10, 8 + place, tzinfo=UTC)
+    await db_session.flush()
+
+    [record] = await LearningService(db_session)._load_records(test_user.id)
+
+    assert [seen.occasion for seen in record.observations] == ["party"]

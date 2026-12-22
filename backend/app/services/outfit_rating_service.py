@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -5,14 +6,32 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.considering import owned_outfit
-from app.models.item import ItemHistory
 from app.models.outfit import Outfit, OutfitItem, UserFeedback
-from app.models.outfit_record import OutfitWear
 from app.services.suggestion_service import SuggestionService
 
 # Ratings at or above this clear the outfit's never-suggest flag. Low ratings never set it:
 # suggestions leave 1 and 2 star outfits out through the rating itself.
 CLEARS_NEVER_FROM = 4
+
+
+def never_after_combining(
+    marks: Sequence[datetime],
+    last_wear_logged_at: datetime | None,
+    rating: int | None,
+    rated_at: datetime | None,
+) -> datetime | None:
+    """The never-suggest mark of combined outfits: the latest decision counts.
+
+    A wear is dated by when it was logged, not the day it was worn: logging it is the decision,
+    and it can be logged later for an earlier day.
+    """
+    newest = max(marks, default=None)
+    if newest is None:
+        return None
+    against = [last_wear_logged_at]
+    if rating is not None and rating >= CLEARS_NEVER_FROM:
+        against.append(rated_at)
+    return newest if all(at is None or newest > at for at in against) else None
 
 
 class OutfitRatingService:
@@ -27,20 +46,10 @@ class OutfitRatingService:
     async def record_for(self, outfit: Outfit) -> Outfit:
         """The outfit record that carries the rating for a posted outfit.
 
-        A legacy copy without an identity key points at its record through its wear, else
-        through its counting pieces, as WearService resolves a wear.
+        An outfit without an identity key resolves through its counting pieces, as a wear does.
         """
         if outfit.identity_key is not None:
             return outfit
-        record_id = await self.db.scalar(
-            select(OutfitWear.outfit_id)
-            .join(ItemHistory, ItemHistory.outfit_wear_id == OutfitWear.id)
-            .where(ItemHistory.outfit_id == outfit.id, OutfitWear.user_id == outfit.user_id)
-            .order_by(OutfitWear.local_date.desc())
-            .limit(1)
-        )
-        if record_id is not None:
-            return outfit if record_id == outfit.id else await self.db.get(Outfit, record_id)
         # A preview holding an unowned piece keeps its own rating, as WearService refuses it.
         item_ids = list(
             await self.db.scalars(

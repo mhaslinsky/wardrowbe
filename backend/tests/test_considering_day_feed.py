@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 import pytest
 
 from app.models.item import ClothingItem, ItemStatus
@@ -44,6 +46,7 @@ async def test_day_and_pairing_lists_exclude_shelf_without_ready_flag(
     if view == "saved_chooser":
         saved.source = OutfitSource.manual
         saved.scheduled_for = None
+        saved.saved_at = datetime.now(UTC)
     await db_session.commit()
     filters = {"group": group}
     if view in {"day", "date_from"}:
@@ -94,6 +97,7 @@ async def test_day_and_pairing_lists_exclude_shelf_without_ready_flag(
     assert restored.json()["outfits"][0]["id"] == str(saved.id)
 
 
+@pytest.mark.usefixtures("before_cutover")
 async def test_owned_only_retains_dirty_owned_templates_and_reset_keeps_shelf(
     client, auth_headers, db_session, test_user
 ):
@@ -112,6 +116,11 @@ async def test_owned_only_retains_dirty_owned_templates_and_reset_keeps_shelf(
         outfit = await service.create_suggestion(test_user, item_ids=[item.id], occasion="casual")
         outfit.source = OutfitSource.manual
         outfit.scheduled_for = None
+        if item is shelf:
+            outfit.saved_at = datetime.now(UTC)
+        else:
+            # A look from before identity keys is saved without a saved mark.
+            outfit.identity_key = None
     await db_session.commit()
     params = {"source": "manual", "is_lookbook": True, "owned_only": True}
     response = await client.get("/api/v1/outfits", params=params, headers=auth_headers)

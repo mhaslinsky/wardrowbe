@@ -58,15 +58,15 @@ async def source(db, user, ids, *, day=None, kind="on_demand", status="pending",
         ("on_demand", 0, "pending", False, False, True),
         ("scheduled", 0, "accepted", False, False, True),
         ("on_demand", 0, "skipped", False, False, True),
-        ("external", -1, "pending", False, False, False),
-        ("on_demand", None, "pending", False, False, False),
-        ("manual", None, "pending", False, False, False),
+        ("external", -1, "pending", False, False, True),
+        ("on_demand", None, "pending", False, False, True),
+        ("manual", None, "pending", False, False, True),
         ("manual", 0, "pending", False, False, True),
-        ("manual", -1, "pending", False, False, False),
+        ("manual", -1, "pending", False, False, True),
         ("manual", 0, "pending", False, True, False),
         ("on_demand", 0, "pending", False, True, False),
         ("manual", None, "pending", False, True, False),
-        ("external", None, "pending", True, False, False),
+        ("external", None, "pending", True, False, True),
         ("external", None, "pending", True, True, False),
     ],
 )
@@ -90,16 +90,18 @@ async def test_state_table_and_retry(
     first = await service.log_worn(studio_user, chosen, today, target_ids, caller="test")
     assert isinstance(first, Created)
     assert (first.outfit.id == chosen_id) is in_place
-    assert first.outfit.feedback.worn_at == today
-    assert first.outfit.feedback.actually_worn is True
+    wear = await db_session.get(OutfitWear, first.wear_id)
+    assert (wear.outfit_id, wear.local_date) == (first.outfit.id, today)
+    assert first.outfit.feedback is None
     if not in_place:
-        is_template = kind == "manual" and offset is None
-        assert first.outfit.cloned_from_outfit_id == (chosen_id if is_template else None)
-        assert first.outfit.replaces_outfit_id == (None if is_template else chosen_id)
+        assert first.outfit.scheduled_for is None
+        assert first.outfit.saved_at is None
+        assert first.outfit.source == OutfitSource.scheduled
+        assert first.outfit.cloned_from_outfit_id is None
+        assert first.outfit.replaces_outfit_id is None
         assert first.outfit.ai_raw_response is None
-    if swap:
-        assert first.outfit.feedback.worn_with_modifications is True
-        assert first.outfit.feedback.wore_instead_items == [str(ids[2])]
+    assert wear.worn_with_modifications is swap
+    assert wear.wore_instead_item_ids == ([str(ids[2])] if swap else None)
     await db_session.commit()
     retry = await service.log_worn(studio_user, chosen, today, target_ids, caller="test")
     assert isinstance(retry, AlreadyThis)
@@ -119,17 +121,12 @@ async def test_state_table_and_retry(
         assert item.wear_count == int(item_id in (target_ids or ids[:2]))
 
 
-@pytest.mark.parametrize("saved_from_suggestion", [False, True])
-async def test_transitive_template_root_and_backfill(
-    db_session, studio_user, wardrobe_items, saved_from_suggestion
+async def test_other_pieces_wear_another_outfit_and_a_repeat_finds_it(
+    db_session, studio_user, wardrobe_items
 ):
     ids = [item.id for item in wardrobe_items]
     today = get_user_today(studio_user)
     template = await source(db_session, studio_user, ids[:2], kind="manual")
-    if saved_from_suggestion:
-        original = await source(db_session, studio_user, ids[:2], day=today)
-        template.cloned_from_outfit_id = original.id
-        await db_session.flush()
     service = WearService(db_session)
     first = await service.log_worn(studio_user, template, today, caller="test")
     await db_session.commit()
@@ -138,14 +135,13 @@ async def test_transitive_template_root_and_backfill(
         studio_user, first.outfit, past, [ids[0], ids[2]], caller="test"
     )
     await db_session.commit()
-    assert second.outfit.cloned_from_outfit_id == template.id
+    assert second.outfit.id != first.outfit.id
     retry = await service.log_worn(studio_user, second.outfit, past, caller="test")
     assert isinstance(retry, AlreadyThis)
     assert retry.outfit.id == second.outfit.id
     item = await db_session.get(ClothingItem, ids[0], populate_existing=True)
     assert item.last_worn_at == today
     assert item.wear_count == 2
-    assert first.outfit.feedback.worn_at == today
     assert template.scheduled_for is None
 
 
@@ -213,22 +209,17 @@ async def test_skip_and_double_day(db_session, studio_user, wardrobe_items):
     other_day = await source(db_session, studio_user, ids, day=today - timedelta(days=1))
     service = WearService(db_session)
     await service.log_worn(studio_user, chosen, today, caller="test")
-    assert [outfit.status for outfit in siblings] == [
-        OutfitStatus.skipped
-        if status in (OutfitStatus.pending, OutfitStatus.sent, OutfitStatus.viewed)
-        else status
-        for status in OutfitStatus
-    ]
+    # A wear changes no outfit's status, so the day's other rows stay as they were.
+    assert [outfit.status for outfit in siblings] == list(OutfitStatus)
     assert manual.status == other_day.status == OutfitStatus.pending
-    manual.feedback = UserFeedback(outfit_id=manual.id, worn_at=today, actually_worn=True)
-    await db_session.flush()
     result = await service.log_worn(
         studio_user, other_day, today, [wardrobe_items[2].id], caller="test"
     )
     assert isinstance(result, DayLogged)
-    assert set(result.existing_ids) == {chosen.id, manual.id}
+    assert result.existing_ids == [chosen.id]
 
 
+@pytest.mark.usefixtures("before_cutover")
 async def test_accept_is_not_worn_and_inspiration_not_pending(
     client, db_session, test_user, auth_headers
 ):
@@ -333,22 +324,6 @@ async def wear_case(db_session, test_user):
     return ids, today, chosen
 
 
-async def test_multihop_existing_retry(client, db_session, test_user, auth_headers, wear_case):
-    ids, today, root = wear_case
-    middle = await source(db_session, test_user, ids[:2], day=today)
-    child = await source(db_session, test_user, ids[:2], day=today)
-    middle.replaces_outfit_id = root.id
-    child.replaces_outfit_id = middle.id
-    child.feedback = UserFeedback(outfit_id=child.id, worn_at=today, actually_worn=True)
-    await db_session.commit()
-    response = await client.post(
-        f"/api/v1/outfits/{child.id}/wore", headers=auth_headers, json={"date": str(today)}
-    )
-    assert response.status_code == 200
-    assert response.json()["already_logged"] is True
-    assert response.json()["id"] == str(child.id)
-
-
 async def test_archived_worn_rating(client, db_session, auth_headers, wear_case):
     ids, today, chosen = wear_case
     endpoint = f"/api/v1/outfits/{chosen.id}"
@@ -422,32 +397,29 @@ async def test_undated_wear_today_real_route(client, db_session, auth_headers, w
         json={"scheduled_for": str(today - timedelta(days=1))},
     )
     assert response.status_code == 200
-    assert response.json()["replaces_outfit_id"] == str(chosen.id)
-    assert response.json()["cloned_from_outfit_id"] is None
+    assert response.json()["id"] == str(chosen.id)
 
 
-async def test_template_wore_instead_keeps_both_links(client, db_session, auth_headers, wear_case):
+async def test_template_wore_instead_leaves_the_template_alone(
+    client, db_session, test_user, auth_headers, wear_case
+):
     ids, today, chosen = wear_case
     chosen.source, chosen.scheduled_for = OutfitSource.manual, None
     await db_session.commit()
     response = await client.post(
         f"/api/v1/outfits/{chosen.id}/wore-instead",
         headers=auth_headers,
-        json={"items": [str(ids[2])]},
+        json={"items": [str(ids[2])], "comment": "Too warm"},
     )
     assert response.status_code == 200
-    assert (
-        response.json()["cloned_from_outfit_id"]
-        == response.json()["replaces_outfit_id"]
-        == str(chosen.id)
-    )
-    listed = await client.get(
-        "/api/v1/outfits", headers=auth_headers, params={"is_replacement": True}
-    )
-    assert response.json()["id"] in {outfit["id"] for outfit in listed.json()["outfits"]}
+    wear = await db_session.get(OutfitWear, UUID(response.json()["wear_id"]))
+    assert str(wear.outfit_id) == response.json()["id"] != str(chosen.id)
+    assert (wear.note, wear.wore_instead_item_ids) == ("Too warm", [str(ids[2])])
+    assert response.json()["cloned_from_outfit_id"] is None
+    assert response.json()["replaces_outfit_id"] is None
 
 
-async def test_not_worn_feedback_stays_on_the_original(
+async def test_wore_instead_feedback_leaves_the_posted_outfit_unmarked(
     client, db_session, test_user, auth_headers, wear_case
 ):
     ids, today, chosen = wear_case
@@ -459,8 +431,7 @@ async def test_not_worn_feedback_stays_on_the_original(
         )
     assert response.status_code == 200
     original = await WearService(db_session)._load(test_user.id, chosen.id)
-    assert original.feedback.actually_worn is False
-    assert original.feedback.wore_instead_items == [str(ids[2])]
+    assert original.feedback is None
     assert {call.args[1] for call in learning.await_args_list} == {
         chosen.id,
         UUID(response.json()["outfit_id"]),
@@ -494,32 +465,14 @@ async def test_errored_item_cannot_be_worn(client, db_session, auth_headers, wea
     assert response.status_code == 403
 
 
-@pytest.mark.parametrize("check", ["limit", "skip"])
-async def test_skip_query_is_bounded_and_wore_is_limited(
-    client, db_session, auth_headers, wear_case, check
-):
-    ids, today, chosen = wear_case
-    statements = []
-    execute = db_session.execute
-
-    async def capture(statement, *args, **kwargs):
-        statements.append(str(statement))
-        return await execute(statement, *args, **kwargs)
-
-    with (
-        patch.object(db_session, "execute", side_effect=capture),
-        patch("app.api.outfits.rate_limit_by_user", new_callable=AsyncMock) as limiter,
-    ):
-        assert (
-            await client.post(
-                f"/api/v1/outfits/{chosen.id}/wore", headers=auth_headers, json={"date": str(today)}
-            )
-        ).status_code == 200
-    if check == "limit":
-        limiter.assert_awaited_once()
-        return
-    skip = next(statement for statement in statements if "outfits.status IN" in statement)
-    assert "outfits.scheduled_for =" in skip and "outfits.id =" in skip
+async def test_wore_is_limited(client, auth_headers, wear_case):
+    _, today, chosen = wear_case
+    with patch("app.api.outfits.rate_limit_by_user", new_callable=AsyncMock) as limiter:
+        response = await client.post(
+            f"/api/v1/outfits/{chosen.id}/wore", headers=auth_headers, json={"date": str(today)}
+        )
+    assert response.status_code == 200
+    limiter.assert_awaited_once()
 
 
 WRITERS = ("wore", "ha", "wear-today", "wore-instead", "studio", "feedback")
@@ -728,24 +681,15 @@ async def test_wearing_other_pieces_marks_an_expired_suggestion_swapped(
     assert other_date.wore_instead_item_ids is None
 
 
-@pytest.mark.parametrize("posted", ["wear", "root", "multihop"])
-async def test_retry_never_records_wears(db_session, test_user, posted):
+async def test_retry_never_records_wears(db_session, test_user):
     ids = [UUID(value) for value in await _items(db_session, test_user.id)]
     today = get_user_today(test_user)
-    root = await source(db_session, test_user, ids[:2], kind="manual")
-    wear = await source(db_session, test_user, ids[:2], day=today)
-    wear.cloned_from_outfit_id = root.id
-    if posted == "multihop":
-        middle = await source(db_session, test_user, ids[:2], day=today)
-        middle.cloned_from_outfit_id = root.id
-        wear.cloned_from_outfit_id = middle.id
-    wear.feedback = UserFeedback(outfit_id=wear.id, worn_at=today, actually_worn=True)
+    chosen = await source(db_session, test_user, ids[:2])
+    first = await WearService(db_session).log_worn(test_user, chosen, today, caller="test")
     await db_session.commit()
     with patch.object(ItemService, "record_wears", new_callable=AsyncMock) as record:
-        result = await WearService(db_session).log_worn(
-            test_user, root if posted == "root" else wear, today, ids[:2], caller="test"
-        )
-    assert isinstance(result, AlreadyThis) and result.outfit.id == wear.id
+        result = await WearService(db_session).log_worn(test_user, chosen, today, caller="test")
+    assert isinstance(result, AlreadyThis) and result.wear_id == first.wear_id
     record.assert_not_awaited()
 
 
@@ -812,10 +756,10 @@ async def test_overlapping_writer_pairs(
         assert (
             await db_session.scalar(
                 select(func.count())
-                .select_from(Outfit)
+                .select_from(OutfitWear)
                 .where(
-                    Outfit.user_id == test_user.id,
-                    Outfit.feedback.has(UserFeedback.worn_at == writer_cases[1]),
+                    OutfitWear.user_id == test_user.id,
+                    OutfitWear.local_date == writer_cases[1],
                 )
             )
             == 1
@@ -856,74 +800,6 @@ async def test_ha_wraps_all_core_failures(writer_client, error, status, code):
     assert response.json() == {"ok": False, "error": code}
 
 
-@pytest.mark.parametrize("decision", ["accept", "reject"])
-async def test_skip_preserves_concurrent_decision(db_session, session_maker, test_user, decision):
-    ids = [UUID(value) for value in await _items(db_session, test_user.id)]
-    today = get_user_today(test_user)
-    chosen = await source(db_session, test_user, ids[:2], day=today)
-    rival = await source(db_session, test_user, ids[:2], day=today)
-    chosen_id, rival_id = chosen.id, rival.id
-    await db_session.commit()
-    skip_ready = asyncio.Event()
-    decision_committed = asyncio.Event()
-
-    async def database():
-        async with session_maker() as session:
-            yield session
-
-    async def authenticated():
-        return test_user
-
-    previous = app.dependency_overrides.copy()
-    app.dependency_overrides.update({get_db: database, get_current_user: authenticated})
-    try:
-        async with session_maker() as wear_session:
-            execute = wear_session.execute
-
-            async def interleave(statement, *args, **kwargs):
-                sql = str(statement)
-                skip_statement = "outfits.status IN" in sql and "outfits.scheduled_for" in sql
-                if skip_statement and statement.is_select:
-                    result = await execute(statement, *args, **kwargs)
-                    skip_ready.set()
-                    await decision_committed.wait()
-                    return result
-                if skip_statement and statement.is_update:
-                    skip_ready.set()
-                    await decision_committed.wait()
-                return await execute(statement, *args, **kwargs)
-
-            async def wear():
-                await WearService(wear_session).begin(test_user, today)
-                loaded = await WearService(wear_session)._load(test_user.id, chosen_id)
-                result = await WearService(wear_session).log_worn(
-                    test_user, loaded, today, caller="test"
-                )
-                assert isinstance(result, Created)
-                await wear_session.commit()
-
-            async def decide():
-                await skip_ready.wait()
-                async with AsyncClient(
-                    transport=ASGITransport(app=app), base_url="http://test"
-                ) as client:
-                    response = await client.post(f"/api/v1/outfits/{rival_id}/{decision}")
-                    assert response.status_code == 200, response.text
-                decision_committed.set()
-
-            with patch.object(wear_session, "execute", side_effect=interleave):
-                async with asyncio.timeout(15):
-                    await asyncio.gather(wear(), decide())
-        async with session_maker() as verify:
-            status = await verify.scalar(select(Outfit.status).where(Outfit.id == rival_id))
-            assert status == (
-                OutfitStatus.accepted if decision == "accept" else OutfitStatus.rejected
-            )
-    finally:
-        app.dependency_overrides.clear()
-        app.dependency_overrides.update(previous)
-
-
 async def make_template(db_session, studio_user, wardrobe_items):
     return await StudioService(db_session).create_from_scratch(
         user=studio_user,
@@ -954,14 +830,14 @@ async def test_wash_boundary(
     item.wash_interval = 1
     template = await make_template(db_session, studio_user, wardrobe_items)
     with patch("app.services.studio_service.get_user_today", return_value=date(2026, 10, 23)):
-        wear = await StudioService(db_session).wear_today(
+        await StudioService(db_session).wear_today(
             studio_user, template.id, date(2026, 10, 20) + timedelta(days=offset)
         )
     await db_session.refresh(item)
     assert item.wear_count == 1
     assert item.wears_since_wash == expected_count
     assert item.needs_wash is expected_dirty
-    assert item.last_worn_at == wear.scheduled_for
+    assert item.last_worn_at == date(2026, 10, 20) + timedelta(days=offset)
 
 
 @pytest.mark.asyncio
@@ -1010,8 +886,14 @@ async def test_api_duplicate_and_dated_lists(
     listed = await client.get("/api/v1/outfits", params=filters, headers=auth_headers)
     assert listed.status_code == 200
     listed_ids = {outfit["id"] for outfit in listed.json()["outfits"]}
-    # The wear's copy is left out: GET /wears is where a wear is listed.
-    assert first.json()["id"] not in listed_ids
+    worn = await client.get(
+        "/api/v1/wears",
+        params={"date_from": "2026-10-01", "date_to": "2026-10-01"},
+        headers=auth_headers,
+    )
+    assert [(row["outfit"]["id"], row["local_date"]) for row in worn.json()["wears"]] == [
+        (template_id, "2026-10-01")
+    ]
     assert str(pending.id) not in listed_ids
 
     rejected = await client.post(
@@ -1021,7 +903,7 @@ async def test_api_duplicate_and_dated_lists(
     with patch("app.services.studio_service.get_user_today", return_value=date(2026, 10, 23)):
         defaulted = await client.post(endpoint, json={}, headers=auth_headers)
     assert defaulted.status_code == 200
-    assert defaulted.json()["scheduled_for"] == "2026-10-23"
+    assert defaulted.json()["feedback"]["worn_at"] == "2026-10-23"
 
 
 @pytest.mark.asyncio
@@ -1041,12 +923,7 @@ async def test_concurrent_wear_on_creates_one_row(
         async def execute_and_pause(statement, *args, **kwargs):
             result = await execute(statement, *args, **kwargs)
             if isinstance(statement, Select):
-                columns = statement.column_descriptions
-                if (
-                    len(columns) == 1
-                    and columns[0]["entity"] is Outfit
-                    and "user_feedback.worn_at =" in str(statement)
-                ):
+                if "LEFT OUTER JOIN item_history" in str(statement):
                     checked.set()
                     await release.wait()
             return result
@@ -1098,10 +975,10 @@ async def test_concurrent_wear_on_creates_one_row(
 
     count = await db_session.scalar(
         select(func.count())
-        .select_from(Outfit)
+        .select_from(OutfitWear)
         .where(
-            Outfit.cloned_from_outfit_id == template_id,
-            Outfit.scheduled_for == date(2026, 10, 1),
+            OutfitWear.outfit_id == template_id,
+            OutfitWear.local_date == date(2026, 10, 1),
         )
     )
     assert count == 1

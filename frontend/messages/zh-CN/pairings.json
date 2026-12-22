@@ -6,9 +6,7 @@
     "deleteError": "删除搭配失败",
     "deleted": "搭配已删除",
     "externalBadge": "外部",
-    "rateThisPairing": "评价这组搭配",
-    "tip": "小贴士：",
-    "updateRating": "更新评分"
+    "tip": "小贴士："
   },
   "empty": {
     "description": "从衣柜中选择一件单品，使用「寻找搭配」来发现好看的穿搭组合。",

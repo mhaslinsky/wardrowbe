@@ -43,6 +43,7 @@ from app.schemas.item import (
     AnalysisCompletion,
     AnalysisFailure,
     AnalysisInProgress,
+    ArchiveOnlyItem,
     ArchiveRequest,
     BulkAnalyzeRequest,
     BulkAnalyzeResponse,
@@ -50,6 +51,7 @@ from app.schemas.item import (
     BulkCancelAnalysisResponse,
     BulkDeleteRequest,
     BulkDeleteResponse,
+    BulkFilters,
     BulkPhotoRedrawRequest,
     BulkPhotoRedrawResponse,
     BulkRemoveBackgroundRequest,
@@ -78,7 +80,10 @@ from app.schemas.item import (
 from app.services import photo_redraw_service as photos
 from app.services.export_service import ExportService, ExportTooLargeError
 from app.services.image_service import ImageService
+from app.services.item_delete_service import ItemArchiveOnly
+from app.services.item_delete_service import delete_item as delete_item_and_settle
 from app.services.item_service import ImageJobClaim, ItemService, TagVocabularyError
+from app.services.learning_service import LearningService
 from app.utils.auth import get_current_user
 from app.utils.photo_urls import optional_image_url
 from app.utils.rate_limit import rate_limit_by_user
@@ -118,6 +123,9 @@ async def _resolve_bulk_item_ids(
     rejected with the limit in the message. A select_all cannot be chunked by
     the client, which holds filters rather than ids, so it is walked here: one
     row beyond the cap is fetched to decide has_more without a second query.
+
+    An explicit list sent with filters keeps only what still matches them. IDs that are not
+    the person's stay in it, so the action reports them as failed.
     """
     limit = settings.max_bulk_action_count if limit is None else limit
 
@@ -128,14 +136,16 @@ async def _resolve_bulk_item_ids(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Maximum {limit} items per bulk action",
             )
+        if request.filters:
+            left = await item_service.ids_outside_filter(
+                user_id, item_ids, _bulk_filter(request.filters)
+            )
+            item_ids = [item_id for item_id in item_ids if item_id not in left]
         return item_ids, None, False
 
-    filters = request.filters
     item_ids = await item_service.get_ids_by_filter(
         user_id=user_id,
-        filters=ItemFilter.model_validate(
-            {**filters.model_dump(), "is_archived": filters.is_archived or False} if filters else {}
-        ),
+        filters=_bulk_filter(request.filters),
         excluded_ids=list(request.excluded_ids) if request.excluded_ids else None,
         after_id=request.after_id,
         limit=limit + 1,
@@ -146,6 +156,12 @@ async def _resolve_bulk_item_ids(
     next_cursor = item_ids[-1] if has_more and item_ids else None
     logger.info(f"Bulk {action} select_all: {len(item_ids)} items, has_more={has_more}")
     return item_ids, next_cursor, has_more
+
+
+def _bulk_filter(filters: BulkFilters | None) -> ItemFilter:
+    return ItemFilter.model_validate(
+        {**filters.model_dump(), "is_archived": filters.is_archived or False} if filters else {}
+    )
 
 
 def _refuse_archived(item: ClothingItem) -> None:
@@ -600,6 +616,16 @@ async def bulk_create_items(
     )
 
 
+async def _relearn_after_delete(
+    db: AsyncSession, user_id: UUID, pairs: set[tuple[UUID, UUID]]
+) -> None:
+    try:
+        await LearningService(db).relearn(user_id, pairs)
+    except Exception:
+        await db.rollback()
+        logger.exception("learning rebuild failed after an item delete for user %s", user_id)
+
+
 @router.post("/bulk/delete", response_model=BulkDeleteResponse)
 async def bulk_delete_items(
     request: BulkDeleteRequest,
@@ -607,38 +633,55 @@ async def bulk_delete_items(
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> BulkDeleteResponse:
     item_service = ItemService(db)
-    image_service = ImageService()
-    deleted = 0
-    failed = 0
+    user_id = current_user.id
+    deleted_ids: list[UUID] = []
+    archive_only: list[ArchiveOnlyItem] = []
+    failed_ids: list[UUID] = []
     errors: list[str] = []
 
     # Get item IDs to delete
     item_ids, next_cursor, has_more = await _resolve_bulk_item_ids(
-        item_service, current_user.id, request, "delete"
+        item_service, user_id, request, "delete"
     )
 
-    for item_id in item_ids:
+    kept = set(item_ids)
+    sent = [] if request.select_all else dict.fromkeys(request.item_ids or [])
+    skipped_ids = [item_id for item_id in sent if item_id not in kept]
+
+    for item_id in dict.fromkeys(item_ids):
+        # One transaction per item, so a refusal or an error undoes only its own item.
         try:
-            item = await item_service.get_by_id(item_id, current_user.id)
-            if not item:
+            user = await db.get(User, user_id, populate_existing=True)
+            deletion = await delete_item_and_settle(db, user, item_id)
+            if deletion is None:
                 errors.append(f"Item {item_id} not found or not owned by user")
-                failed += 1
+                failed_ids.append(item_id)
+                await db.rollback()
                 continue
-
-            item = await photos.lock_photo(db, item)
-            image_service.delete_images(photos.retained_paths(item))
-
-            await item_service.delete(item)
-            deleted += 1
-        except Exception as e:
-            logger.error(f"Failed to delete item {item_id}: {e}")
+            await db.commit()
+        except ItemArchiveOnly as refusal:
+            await db.rollback()
+            archive_only.append(ArchiveOnlyItem(id=item_id, reasons=refusal.reasons))
+            errors.append(f"Item {item_id} can only be archived")
+            continue
+        except Exception as error:
+            await db.rollback()
+            logger.error(f"Failed to delete item {item_id}: {error}")
             errors.append(f"Failed to delete item {item_id}")
-            failed += 1
+            failed_ids.append(item_id)
+            continue
+        deleted_ids.append(item_id)
+        await _relearn_after_delete(db, user_id, deletion.pairs)
 
     return BulkDeleteResponse(
-        deleted=deleted,
-        failed=failed,
+        deleted=len(deleted_ids),
+        # The current screen counts everything not deleted as failed.
+        failed=len(failed_ids) + len(archive_only),
         errors=errors,
+        deleted_ids=deleted_ids,
+        archive_only=archive_only,
+        failed_ids=failed_ids,
+        skipped_ids=skipped_ids,
         next_cursor=next_cursor,
         has_more=has_more,
     )
@@ -1455,20 +1498,25 @@ async def delete_item(
     db: DbSession,
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> None:
-    item_service = ItemService(db)
-    item = await item_service.get_by_id(item_id, current_user.id)
-
-    if not item:
+    user_id = current_user.id
+    try:
+        deletion = await delete_item_and_settle(db, current_user, item_id)
+    except ItemArchiveOnly as refusal:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "error_code": "ITEM_ARCHIVE_ONLY",
+                "message": "This item can only be archived",
+                "reasons": refusal.reasons,
+            },
+        ) from None
+    if deletion is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Item not found",
         )
-
-    item = await photos.lock_photo(db, item)
-    image_service = ImageService()
-    image_service.delete_images(photos.retained_paths(item))
-
-    await item_service.delete(item)
+    await db.commit()
+    await _relearn_after_delete(db, user_id, deletion.pairs)
 
 
 @router.post("/{item_id}/archive", response_model=ItemResponse)

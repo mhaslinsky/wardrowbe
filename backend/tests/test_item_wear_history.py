@@ -101,9 +101,7 @@ async def test_outfit_suggested_on_several_days_is_listed_once(
     assert listed["total"] == 1
 
 
-async def test_worn_outfit_listed_once_beside_its_worn_copy(
-    client, db_session, test_user, auth_headers
-):
+async def test_worn_outfit_is_listed_once(client, db_session, test_user, auth_headers):
     items = await wardrobe(db_session, test_user.id, "t-shirt", "jeans", "sneakers")
     pieces = list(items.values())
     today = get_user_today(test_user)
@@ -111,10 +109,6 @@ async def test_worn_outfit_listed_once_beside_its_worn_copy(
         db_session, test_user, pieces, today - timedelta(days=1)
     )
     await wore(client, auth_headers, suggestion.outfit_id, today, pieces)
-    worn_copy = await db_session.scalar(
-        select(Outfit.id).where(Outfit.user_id == test_user.id, Outfit.scheduled_for == today)
-    )
-    assert worn_copy is not None and worn_copy != suggestion.outfit_id
 
     listed = await item_outfits(client, auth_headers, items["jeans"])
     assert [outfit["id"] for outfit in listed["outfits"]] == [str(suggestion.outfit_id)]

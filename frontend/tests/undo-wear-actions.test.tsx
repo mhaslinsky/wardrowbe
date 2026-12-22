@@ -22,7 +22,7 @@ function setup(choices: Outfit[] = [chosen]) {
   const notice = vi.fn()
   function Harness() {
     const [message, setMessage] = useState('')
-    return <QueryClientProvider client={client}><UndoWearActions outfit={outfit} date="2026-10-23" choices={choices} onNotice={(text) => { notice(text); setMessage(text) }} /><p role="status">{message}</p></QueryClientProvider>
+    return <QueryClientProvider client={client}><UndoWearActions outfit={outfit} wearId="wear-1" date="2026-10-23" choices={choices} onNotice={(text) => { notice(text); setMessage(text) }} /><p role="status">{message}</p></QueryClientProvider>
   }
   render(<Harness />)
   return { notice, invalidate }
@@ -31,9 +31,9 @@ it('undoes without wash and invalidates every wear cache', async () => {
   const { notice, invalidate } = setup()
   fireEvent.click(screen.getByRole('button', { name: 'undo' }))
   await waitFor(() => expect(notice).toHaveBeenLastCalledWith('undone'))
-  expect(api.post).toHaveBeenCalledWith('/outfits/logged/undo-wear', { date: '2026-10-23' })
+  expect(api.post).toHaveBeenCalledWith('/wears/wear-1/undo', {})
   const keys = invalidate.mock.calls.map(([filters]) => filters?.queryKey)
-  for (const key of ['outfits', 'calendarOutfits', 'pendingOutfits', 'analytics', 'learning', 'items', 'item', 'wear-stats', 'wear-history', 'wash-history']) expect(keys).toContainEqual([key])
+  for (const key of ['outfits', 'pendingOutfits', 'analytics', 'learning', 'items', 'item', 'wear-stats', 'wear-history', 'wash-history']) expect(keys).toContainEqual([key])
   expect(keys).toContainEqual(['outfit', 'logged'])
 })
 it.each([false, true])('checks every washed item and resends selected ids, empty=%s', async (empty) => {
@@ -46,7 +46,7 @@ it.each([false, true])('checks every washed item and resends selected ids, empty
   fireEvent.click(screen.getByRole('checkbox', { name: 'Pants' }))
   if (empty) fireEvent.click(screen.getByRole('checkbox', { name: 'Shirt' }))
   fireEvent.click(screen.getByRole('button', { name: 'confirm' }))
-  await waitFor(() => expect(api.post).toHaveBeenLastCalledWith('/outfits/logged/undo-wear', { date: '2026-10-23', washed_item_ids: empty ? [] : ['shirt'] }))
+  await waitFor(() => expect(api.post).toHaveBeenLastCalledWith('/wears/wear-1/undo', { washed_item_ids: empty ? [] : ['shirt'] }))
 })
 it('replaces after undo and wash confirmation using the selected date', async () => {
   vi.mocked(api.post).mockRejectedValueOnce(washed)
@@ -56,8 +56,8 @@ it('replaces after undo and wash confirmation using the selected date', async ()
   expect(api.post).toHaveBeenCalledTimes(1)
   fireEvent.click(screen.getByRole('button', { name: 'confirm' }))
   await waitFor(() => expect(notice).toHaveBeenLastCalledWith('logged'))
-  expect(vi.mocked(api.post).mock.calls.map(([path]) => path)).toEqual(['/outfits/logged/undo-wear', '/outfits/logged/undo-wear', '/outfits/saved/wore'])
-  expect(api.post).toHaveBeenLastCalledWith('/outfits/saved/wore', { date: '2026-10-23' })
+  expect(vi.mocked(api.post).mock.calls.map(([path]) => path)).toEqual(['/wears/wear-1/undo', '/wears/wear-1/undo', '/outfits/saved/wore'])
+  expect(api.post).toHaveBeenLastCalledWith('/outfits/saved/wore', { date: '2026-10-23', item_ids: chosen.items.map((item) => item.id) })
 })
 it('leaves the day open with an error when replacement fails', async () => {
   vi.mocked(api.post).mockResolvedValueOnce({ learning_stale: false }).mockRejectedValueOnce(new Error('offline'))
@@ -65,7 +65,7 @@ it('leaves the day open with an error when replacement fails', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'replace' })); fireEvent.click(await screen.findByRole('button', { name: 'Saved' }))
   await waitFor(() => expect(notice).toHaveBeenLastCalledWith('replaceFailed'))
   expect(api.post).toHaveBeenCalledTimes(2)
-  expect(invalidate).toHaveBeenCalledWith({ queryKey: ['calendarOutfits'] })
+  expect(invalidate).toHaveBeenCalledWith({ queryKey: ['outfit-wear-history'] })
 })
 it('reports stale learning', async () => {
   vi.mocked(api.post).mockResolvedValueOnce({ learning_stale: true })

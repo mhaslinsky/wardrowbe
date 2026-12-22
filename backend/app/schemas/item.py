@@ -309,7 +309,7 @@ class BulkFilters(ItemFilter):
 
 
 class BulkSelectionRequest(BaseModel):
-    # Explicit selection
+    # Explicit selection. Sent with filters, it means these items as far as they still match.
     item_ids: list[UUID] | None = None
 
     # Select all with exceptions
@@ -369,10 +369,19 @@ class BulkDeleteRequest(BulkSelectionRequest):
     pass
 
 
+class ArchiveOnlyItem(BaseModel):
+    id: UUID
+    reasons: list[str]
+
+
 class BulkDeleteResponse(BulkBatchResponse):
     deleted: int
     failed: int
     errors: list[str] = Field(default_factory=list)
+    deleted_ids: list[UUID] = Field(default_factory=list)
+    archive_only: list[ArchiveOnlyItem] = Field(default_factory=list)
+    failed_ids: list[UUID] = Field(default_factory=list)
+    skipped_ids: list[UUID] = Field(default_factory=list)
 
 
 class BulkAnalyzeRequest(BulkSelectionRequest):

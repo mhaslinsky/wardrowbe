@@ -5,13 +5,13 @@ from uuid import UUID
 
 from fastapi import HTTPException
 from fastapi.responses import JSONResponse
-from sqlalchemy import or_, select, text, update
+from sqlalchemy import or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.models.considering import owned_item, owned_outfit
+from app.models.considering import owned_item
 from app.models.item import ClothingItem, ItemHistory, ItemStatus
-from app.models.outfit import Outfit, OutfitItem, OutfitSource, OutfitStatus, UserFeedback
+from app.models.outfit import Outfit, OutfitItem, OutfitStatus
 from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.models.user import User
 from app.services.item_service import ItemService
@@ -225,12 +225,10 @@ class WearService:
             raise HTTPException(422, detail="Outfit cannot be worn")
         if not item_ids or len(item_ids) != len(set(item_ids)):
             raise HTTPException(422, detail="Choose unique items")
-        if not await self.db.scalar(
-            select(Outfit.id).where(
-                Outfit.id == outfit.id, Outfit.user_id == user.id, owned_outfit()
-            )
+        if await self.db.scalar(
+            select(ClothingItem.id).where(ClothingItem.id.in_(item_ids), ~owned_item()).limit(1)
         ):
-            raise ItemOwnershipError("Source outfit contains unowned items")
+            raise ItemOwnershipError("Items are unavailable")
         if not availability:
             return
         result = await self.db.execute(
@@ -245,18 +243,6 @@ class WearService:
         if set(result.scalars()) != set(item_ids):
             raise ItemOwnershipError("Items are unavailable")
 
-    async def _root(self, user_id: UUID, outfit: Outfit) -> Outfit:
-        seen = {outfit.id}
-        while parent_id := outfit.cloned_from_outfit_id or outfit.replaces_outfit_id:
-            # A saved template starts its own wear history, even when copied from a suggestion.
-            if outfit.source == OutfitSource.manual and outfit.scheduled_for is None:
-                return outfit
-            if parent_id in seen:
-                raise HTTPException(422, detail="Invalid outfit lineage")
-            seen.add(parent_id)
-            outfit = await self._load(user_id, parent_id)
-        return outfit
-
     async def _logged_day(
         self,
         user_id: UUID,
@@ -264,51 +250,22 @@ class WearService:
         keyed: Outfit | None,
         item_ids: list[UUID],
     ) -> AlreadyThis | DayLogged | None:
-        legacy = {
-            outfit.id: outfit
-            for outfit in await self.db.scalars(
-                select(Outfit)
-                .where(
-                    Outfit.user_id == user_id, Outfit.feedback.has(UserFeedback.worn_at == worn_on)
-                )
-                .options(selectinload(Outfit.items), selectinload(Outfit.feedback))
-                .execution_options(populate_existing=True)
-                .order_by(Outfit.id)
-            )
-        }
         wear_links = await self.db.execute(
-            select(OutfitWear.id, OutfitWear.outfit_id, ItemHistory.outfit_id, ItemHistory.item_id)
+            select(OutfitWear.id, OutfitWear.outfit_id, ItemHistory.item_id)
             .outerjoin(ItemHistory, ItemHistory.outfit_wear_id == OutfitWear.id)
             .where(OutfitWear.user_id == user_id, OutfitWear.local_date == worn_on)
-            .order_by(OutfitWear.id, ItemHistory.outfit_id, ItemHistory.item_id)
+            .order_by(OutfitWear.id, ItemHistory.item_id)
         )
-        wears: dict[UUID, tuple[UUID, UUID | None, set[UUID]]] = {}
-        paired: set[UUID] = set()
-        for wear_id, keyed_id, legacy_id, item_id in wear_links:
-            if legacy_id in legacy:
-                paired.add(legacy_id)
-            _, existing_legacy_id, worn_items = wears.get(wear_id, (keyed_id, None, set()))
+        wears: dict[UUID, tuple[UUID, set[UUID]]] = {}
+        for wear_id, outfit_id, item_id in wear_links:
+            worn_items = wears.setdefault(wear_id, (outfit_id, set()))[1]
             if item_id is not None:
                 worn_items.add(item_id)
-            wears[wear_id] = (
-                keyed_id,
-                existing_legacy_id or (legacy_id if legacy_id in legacy else None),
-                worn_items,
-            )
-
-        requested = set(item_ids)
-        existing_ids = []
-        for wear_id, (keyed_id, legacy_id, worn_items) in wears.items():
-            existing_ids.append(legacy_id or keyed_id)
-            if keyed is not None and keyed.id == keyed_id and worn_items == requested:
-                outfit = legacy[legacy_id] if legacy_id else await self._load(user_id, keyed_id)
-                return AlreadyThis(outfit, wear_id)
-        for legacy_id, outfit in legacy.items():
-            if legacy_id not in paired:
-                existing_ids.append(legacy_id)
-                if {item.item_id for item in outfit.items} == requested:
-                    return AlreadyThis(outfit)
-        return DayLogged(sorted(existing_ids)) if existing_ids else None
+        for wear_id, (outfit_id, worn_items) in wears.items():
+            if keyed is not None and keyed.id == outfit_id and worn_items == set(item_ids):
+                return AlreadyThis(await self._load(user_id, outfit_id), wear_id)
+        existing_ids = sorted({outfit_id for outfit_id, _ in wears.values()})
+        return DayLogged(existing_ids) if existing_ids else None
 
     async def _record_suggestions(
         self,
@@ -354,12 +311,10 @@ class WearService:
         ] or candidates
         requested = {str(item_id) for item_id in item_ids}
         pinned = pinned_row if pinned_row in suggestions else None
+        # A suggestion the caller named for this outfit wins over its open siblings.
         chosen = (
             pinned
-            if pinned in candidates
-            or (
-                pinned is not None and pinned.status == "not_today" and pinned.outfit_id == keyed_id
-            )
+            if pinned is not None and pinned.outfit_id == keyed_id
             else next(
                 (suggestion for suggestion in candidates if proposed_ids(suggestion) == requested),
                 candidates[0] if candidates else None,
@@ -450,6 +405,7 @@ class WearService:
         caller: str,
         source_suggestion_id: UUID | None = None,
         baseline_item_ids: list[UUID] | None = None,
+        occasion: str | None = None,
     ) -> Created | AlreadyThis | DayLogged:
         """Return Created, unchanged AlreadyThis, or DayLogged; the caller commits.
 
@@ -466,9 +422,6 @@ class WearService:
         await self._validate(
             user, source, effective_ids, availability=False, outfit_status=outfit_status
         )
-        was_worn = source.feedback is not None and source.feedback.worn_at is not None
-        is_child = source.scheduled_for is not None and source.cloned_from_outfit_id is not None
-        root = await self._root(user.id, source) if was_worn or is_child else source
         source_ids = {item.item_id for item in source.items}
         suggestions = SuggestionService(self.db)
         worn_key = await suggestions.identity_key_for_items(user.id, effective_ids, source.id)
@@ -477,81 +430,8 @@ class WearService:
         if result is not None:
             return result
         await self._validate(user, source, effective_ids, outfit_status=outfit_status)
-
-        inspiration = "inspiration" in (source.ai_raw_response or {})
-        was_worn = source.feedback is not None and source.feedback.worn_at is not None
-        template = source.source == OutfitSource.manual and source.scheduled_for is None
-        if (
-            not inspiration
-            and not was_worn
-            and not template
-            and source.scheduled_for == worn_on
-            and source_ids == set(effective_ids)
-        ):
-            wear = source
-        else:
-            template_root = root.source == OutfitSource.manual and root.scheduled_for is None
-            wear = Outfit(
-                user_id=user.id,
-                occasion=source.occasion,
-                scheduled_for=worn_on,
-                source=OutfitSource.manual,
-                status=OutfitStatus.pending,
-                cloned_from_outfit_id=root.id if template_root and not inspiration else None,
-                replaces_outfit_id=(
-                    source.id
-                    if caller == "wore_instead"
-                    else None
-                    if template_root and not inspiration
-                    else root.id
-                ),
-                name=source.name,
-                source_item_id=source.source_item_id,
-                ai_raw_response=(
-                    {"_ai_call_id": source.ai_raw_response["_ai_call_id"]}
-                    if source.ai_raw_response and source.ai_raw_response.get("_ai_call_id")
-                    else None
-                ),
-            )
-            self.db.add(wear)
-            await self.db.flush()
-            layers = {item.item_id: item.layer_type for item in source.items}
-            for position, item_id in enumerate(effective_ids):
-                self.db.add(
-                    OutfitItem(
-                        outfit_id=wear.id,
-                        item_id=item_id,
-                        position=position,
-                        layer_type=layers.get(item_id),
-                    )
-                )
-            await self.db.flush()
-            wear = await self._load(user.id, wear.id)
-        wear.status = OutfitStatus.accepted
-        wear.responded_at = datetime.now(UTC)
-        if wear.feedback is None:
-            wear.feedback = UserFeedback(outfit_id=wear.id)
-            self.db.add(wear.feedback)
-        wear.feedback.accepted = True
-        wear.feedback.actually_worn = True
-        wear.feedback.worn_at = worn_on
-        baseline_ids = set(baseline_item_ids) if baseline_item_ids is not None else source_ids
-        if baseline_ids != set(effective_ids):
-            wear.feedback.worn_with_modifications = True
-            wear.feedback.wore_instead_items = [
-                str(item_id) for item_id in effective_ids if item_id not in baseline_ids
-            ]
         if keyed is None:
-            source_key = await suggestions.identity_key_for_items(
-                user.id, list(source_ids), source.id
-            )
-            if source.identity_key != source_key and source_key == worn_key:
-                keyed = source
-            elif wear.identity_key is None:
-                keyed = wear
-            else:
-                raise RuntimeError("No outfit can store the worn items' identity")
-            keyed.identity_key = worn_key
+            keyed = await self._keyed_for(user.id, source, effective_ids, worn_key)
         keyed.never_at = None
         if (
             await self.db.scalar(select(Outfit.id).where(Outfit.id == keyed.id).with_for_update())
@@ -564,12 +444,18 @@ class WearService:
         # Studio and Lookbook wears are independent of any suggestion they happen to match.
         if caller in ("studio", "wear_today"):
             suggestion_occasion = None
+        baseline_ids = set(baseline_item_ids) if baseline_item_ids is not None else source_ids
+        modified = baseline_ids != set(effective_ids)
         wear_row = OutfitWear(
             outfit_id=keyed.id,
             user_id=user.id,
             local_date=worn_on,
-            worn_with_modifications=bool(wear.feedback.worn_with_modifications),
-            wore_instead_item_ids=wear.feedback.wore_instead_items,
+            worn_with_modifications=modified,
+            wore_instead_item_ids=(
+                [str(item_id) for item_id in effective_ids if item_id not in baseline_ids]
+                if modified
+                else None
+            ),
             suggestion_id=suggestion_id,
             swapped_suggestion_id=swapped_suggestion_id,
         )
@@ -579,25 +465,33 @@ class WearService:
             user.id,
             effective_ids,
             worn_on,
-            occasion=suggestion_occasion or source.occasion,
-            outfit_id=wear.id,
+            occasion=suggestion_occasion or occasion or source.occasion,
+            outfit_id=keyed.id,
             outfit_wear_id=wear_row.id,
         )
-        await self.db.execute(
-            update(Outfit)
-            .where(
-                Outfit.user_id == user.id,
-                Outfit.id != wear.id,
-                or_(Outfit.id == source.id, Outfit.scheduled_for == worn_on),
-                Outfit.source.in_(
-                    [OutfitSource.scheduled, OutfitSource.on_demand, OutfitSource.external]
-                ),
-                Outfit.status.in_([OutfitStatus.pending, OutfitStatus.sent, OutfitStatus.viewed]),
-                ~Outfit.feedback.has(UserFeedback.worn_at.is_not(None)),
-                ~Outfit.wears.any(OutfitWear.local_date == worn_on),
-            )
-            .values(status=OutfitStatus.skipped)
-            .execution_options(synchronize_session="fetch")
+        return Created(await self._load(user.id, keyed.id), wear_row.id)
+
+    async def _keyed_for(
+        self, user_id: UUID, source: Outfit, item_ids: list[UUID], worn_key: str
+    ) -> Outfit:
+        """The outfit that takes this key: the unkeyed source with these pieces, else a new one."""
+        source_key = await SuggestionService(self.db).identity_key_for_items(
+            user_id, [item.item_id for item in source.items], source.id
         )
+        if source.identity_key != source_key and source_key == worn_key:
+            source.identity_key = worn_key
+            await self.db.flush()
+            return source
+        layers = {item.item_id: item.layer_type for item in source.items}
+        outfit = Outfit(
+            user_id=user_id,
+            identity_key=worn_key,
+            occasion=source.occasion,
+            items=[
+                OutfitItem(item_id=item_id, position=position, layer_type=layers.get(item_id))
+                for position, item_id in enumerate(item_ids)
+            ],
+        )
+        self.db.add(outfit)
         await self.db.flush()
-        return Created(wear, wear_row.id)
+        return outfit

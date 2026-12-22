@@ -87,7 +87,8 @@ async def test_on_demand_batch_reuses_uncommitted_outfit(
 
     await service.generate_recommendations(test_user, "casual", weather_override=weather, count=2)
     outfits, suggestions = await saved_batch(db_session, user_id)
-    assert len(outfits) == 2
+    # The two options differ only in socks, so they are one outfit.
+    assert len(outfits) == 1
     keyed = [outfit.id for outfit in outfits if outfit.identity_key is not None]
     assert len(keyed) == 1
     assert len(suggestions) == 2
@@ -106,8 +107,7 @@ async def test_on_demand_batch_reuses_uncommitted_outfit(
 
     async with session_maker() as reader:
         outfits, suggestions = await saved_batch(reader, user_id)
-        expected_count = 0 if rollback else 2
-        assert len(outfits) == len(suggestions) == expected_count
+        assert (len(outfits), len(suggestions)) == ((0, 0) if rollback else (1, 2))
 
 
 @pytest.mark.parametrize(
@@ -295,7 +295,7 @@ async def test_scheduled_worker_records_tomorrow(
     )
     assert receipt["status"] == "generated"
     outfits, suggestions = await saved_batch(db_session, test_user.id)
-    assert len(outfits) == len(suggestions) == count
+    assert (len(outfits), len(suggestions)) == (1, count)
     assert {(row.origin, row.suggested_for) for row in suggestions} == {
         ("scheduled", today + timedelta(days=1))
     }

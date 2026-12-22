@@ -9,7 +9,7 @@ from sqlalchemy import delete, text
 from app import models
 from tests.migration_helpers import alembic, insert_at_revision, migration_downgrade
 
-PREVIOUS = "ac1070000002"
+PREVIOUS = "ac1075000001"
 INDEX = "uq_outfits_user_identity_key"
 NOTE = "PRIVATE-TEXT"
 

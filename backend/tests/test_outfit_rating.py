@@ -186,11 +186,6 @@ async def test_rerating_a_pairing_clears_its_old_rating_once_a_keyed_outfit_exis
     assert response.status_code == 200, response.text
     assert response.json()["outfit_id"] == str(record_id)
 
-    pairings = await client.get("/api/v1/pairings")
-    assert pairings.status_code == 200, pairings.text
-    card = next(card for card in pairings.json()["pairings"] if card["id"] == str(pairing_id))
-    assert card["feedback"]["rating"] == 5
-
     record = await stored(db_session, record_id)
     assert (record.rating, record.rated_at is not None) == (5, True)
     pairing = await stored(db_session, pairing_id)

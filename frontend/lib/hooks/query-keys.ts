@@ -9,7 +9,6 @@ import type { PairingFilters } from '@/lib/hooks/use-pairings';
 const ITEMS = ['items'] as const;
 const OUTFITS = ['outfits'] as const;
 const DAY_SUGGESTIONS = ['day-suggestions'] as const;
-const CALENDAR_OUTFITS = ['calendarOutfits'] as const;
 const PENDING_OUTFITS = ['pendingOutfits'] as const;
 const FAMILY_OUTFITS = ['familyOutfits'] as const;
 const ANALYTICS = ['analytics'] as const;
@@ -42,6 +41,8 @@ export const queryKeys = {
   daySuggestions: {
     all: DAY_SUGGESTIONS,
     forDate: (date: string) => [...DAY_SUGGESTIONS, date] as const,
+    range: (from: string, to: string) => [...DAY_SUGGESTIONS, 'range', from, to] as const,
+    cards: (from: string, to: string) => [...DAY_SUGGESTIONS, 'cards', from, to] as const,
   },
 
   items: {
@@ -67,6 +68,11 @@ export const queryKeys = {
   },
 
   outfitWearHistory: ['outfit-wear-history'] as const,
+  // Nested under the wear history key so whatever refreshes History refreshes these too.
+  wears: {
+    range: (from: string, to: string) => ['outfit-wear-history', 'wears', from, to] as const,
+    before: (date: string) => ['outfit-wear-history', 'wears', 'before', date] as const,
+  },
   outfits: {
     all: OUTFITS,
     list: (filters: OutfitFilters, page: number, pageSize: number) =>
@@ -78,13 +84,9 @@ export const queryKeys = {
   },
   everyOutfit: ['outfit'] as const,
   outfit: (outfitId: string) => ['outfit', outfitId] as const,
+  regroupSource: (token: string, outfitId: string) => ['regroup-source', token, outfitId] as const,
   // Nested under the outfit key so every outfit invalidation refreshes the record too.
   outfitRecord: (outfitId: string) => ['outfit', outfitId, 'record'] as const,
-  calendarOutfits: {
-    all: CALENDAR_OUTFITS,
-    month: (year: number, month: number, filters: OutfitFilters) =>
-      [...CALENDAR_OUTFITS, year, month, filters] as const,
-  },
   pendingOutfits: {
     all: PENDING_OUTFITS,
     list: (limit: number) => [...PENDING_OUTFITS, limit] as const,

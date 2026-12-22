@@ -126,8 +126,10 @@ async def test_undo_after_ha_laundry(client, db_session, test_user, wear_route):
             assert state["wash_rows"][0].washed_at == today
         await db_session.commit()
 
-        undo_url = f"/api/v1/outfits/{outfit_id}/undo-wear"
-        refused = await client.post(undo_url)
+        # The same pieces on both days are one outfit, so the day names the wear.
+        worn_outfit_id = outfit_id if wear_route == "ha" else previous.id
+        undo_url = f"/api/v1/outfits/{worn_outfit_id}/undo-wear"
+        refused = await client.post(undo_url, json={"date": str(today)})
         assert refused.status_code == 409, refused.text
         detail = refused.json()["detail"]
         assert detail["error_code"] == "WASH_SINCE_WEAR"
@@ -138,10 +140,10 @@ async def test_undo_after_ha_laundry(client, db_session, test_user, wear_route):
         await db_session.commit()
 
         confirmed_id, unconfirmed_id = item_ids
-        undone = await client.post(undo_url, json={"washed_item_ids": [str(confirmed_id)]})
+        undone = await client.post(
+            undo_url, json={"date": str(today), "washed_item_ids": [str(confirmed_id)]}
+        )
         assert undone.status_code == 200, undone.text
-        # A keyed outfit keeps its status when a wear is undone.
-        assert undone.json()["status"] == "accepted"
         after = await _snapshot(db_session, items)
         assert after[unconfirmed_id] == before[unconfirmed_id]
         assert after[confirmed_id] == {

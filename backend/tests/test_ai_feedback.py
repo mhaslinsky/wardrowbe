@@ -515,22 +515,19 @@ async def test_copied_outfit_preserves_only_call_link(
     if not linked:
         original.ai_raw_response = {"inspiration": {"private": "source"}}
     await db_session.commit()
+    response = dict(original.ai_raw_response)
     if copy == "clone":
-        response = dict(original.ai_raw_response)
         result = await StudioService(db_session).clone_to_lookbook(
             studio_user, original.id, "Saved"
         )
-        assert result.id == original.id
-        assert result.ai_raw_response == response
-        return
     else:
         result = (
             await WearService(db_session).log_worn(
                 studio_user, original, get_user_today(studio_user), caller="wore"
             )
         ).outfit
-    expected = {"_ai_call_id": original.ai_raw_response["_ai_call_id"]} if linked else None
-    assert result.ai_raw_response == expected
+    assert result.id == original.id
+    assert result.ai_raw_response == response
 
 
 @pytest.mark.usefixtures("before_cutover")

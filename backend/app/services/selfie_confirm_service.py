@@ -1,5 +1,5 @@
 import hashlib
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -9,10 +9,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.considering import owned_item
 from app.models.item import ClothingItem, ItemStatus
 from app.models.outfit import Outfit
+from app.models.outfit_record import OutfitWear
 from app.models.selfie_confirm import SelfieConfirm
 from app.models.user import User
 from app.services.studio_service import StudioService, load_full_outfit
-from app.services.wear_service import ItemOwnershipError, WearService
+from app.services.wear_service import (
+    Created,
+    ItemOwnershipError,
+    WearService,
+    require_wear,
+)
 from app.utils.timezone import get_user_today
 
 
@@ -22,7 +28,8 @@ class SelfieConfirmService:
 
     async def confirm(
         self, user: User, request_id: UUID, item_ids: list[UUID]
-    ) -> tuple[Outfit, bool]:
+    ) -> tuple[Outfit, bool, UUID | None]:
+        """Return the outfit, whether a wear was created, and that wear."""
         await WearService(self.db).begin(user)
         if not item_ids or len(item_ids) != len(set(item_ids)):
             raise HTTPException(422, detail="Choose unique items")
@@ -47,10 +54,16 @@ class SelfieConfirmService:
             if previous.outfit_id is None:
                 raise deleted_result
             try:
-                return await load_full_outfit(self.db, previous.outfit_id), False
+                outfit = await load_full_outfit(self.db, previous.outfit_id)
             except NoResultFound:
                 # Deletion can commit after the request lookup.
                 raise deleted_result from None
+            wear_id = await self.db.scalar(
+                select(OutfitWear.id).where(
+                    OutfitWear.outfit_id == outfit.id, OutfitWear.local_date == previous.worn_on
+                )
+            )
+            return outfit, False, wear_id
 
         available = await self.db.scalars(
             select(ClothingItem.id).where(
@@ -64,17 +77,26 @@ class SelfieConfirmService:
         if set(available) != set(item_ids):
             raise ItemOwnershipError("Items are unavailable")
         worn_on = get_user_today(user)
-        new_outfit_id = uuid4()
-        outfit = await StudioService(self.db).create_from_scratch(
+        source = await StudioService(self.db).create_from_scratch(
             user=user,
             item_ids=item_ids,
             occasion="casual",
             name=None,
-            scheduled_for=worn_on,
-            mark_worn=True,
+            scheduled_for=None,
+            mark_worn=False,
             source_item_id=None,
-            outfit_id=new_outfit_id,
+            keyed=True,
         )
+        result = await WearService(self.db).log_worn(
+            user,
+            source,
+            worn_on,
+            item_ids,
+            caller="studio",
+            # The photo shows what was worn, so it is not a change to the matched outfit.
+            baseline_item_ids=item_ids,
+        )
+        outfit = require_wear(result)
         self.db.add(
             SelfieConfirm(
                 user_id=user.id,
@@ -85,4 +107,5 @@ class SelfieConfirmService:
             )
         )
         await self.db.flush()
-        return await load_full_outfit(self.db, outfit.id), outfit.id == new_outfit_id
+        full = await load_full_outfit(self.db, outfit.id)
+        return full, isinstance(result, Created), result.wear_id

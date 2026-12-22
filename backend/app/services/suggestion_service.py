@@ -1,16 +1,20 @@
+from collections.abc import Iterator
 from datetime import UTC, date, datetime
 from typing import Literal
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException
 from sqlalchemy import delete, or_, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import set_committed_value
 
-from app.models.item import ClothingItem, ItemHistory
+from app.models.considering import owned_item
+from app.models.item import ClothingItem, ItemHistory, ItemImage
 from app.models.outfit import Outfit, OutfitItem, UserFeedback
 from app.models.outfit_record import (
     InspirationImport,
+    OutfitIdMap,
     OutfitPhoto,
     OutfitSuggestion,
     OutfitWear,
@@ -18,10 +22,12 @@ from app.models.outfit_record import (
 )
 from app.models.preference import UserPreference
 from app.models.preview import OutfitPreview, PreviewFeedback, preview_file_paths
+from app.models.trip import Trip
 from app.models.user import User
 from app.schemas.preference import stored_outfit_identity_types
 from app.services.ai_call_query_service import linked_call_id
 from app.services.outfit_identity import outfit_identity_key
+from app.services.photo_redraw_service import retained_paths
 from app.utils.timezone import get_user_today
 
 SuggestionOrigin = Literal["scheduled", "on_demand", "pairing", "external", "inspiration", "manual"]
@@ -54,6 +60,53 @@ class OutfitHasWearsError(HTTPException):
         )
 
 
+async def referenced_paths(db: AsyncSession, user_id: UUID) -> set[str]:
+    """Every file one of the user's rows still names, in a column or inside its JSON."""
+    found: set[str] = set()
+    for column in (
+        OutfitPhoto.paths,
+        Outfit.selfie_paths,
+        OutfitPreview.paths,
+        PreviewFeedback.paths,
+    ):
+        for stored in await db.scalars(select(column).where(column.class_.user_id == user_id)):
+            found.update(preview_file_paths(stored or {}))
+    for column in (Outfit.image_path, InspirationImport.image_path):
+        found.update(
+            await db.scalars(
+                select(column).where(column.class_.user_id == user_id, column.is_not(None))
+            )
+        )
+    for column in (
+        Outfit.ai_raw_response,
+        Outfit.source_payload,
+        OutfitSuggestion.ai_raw_response,
+        OutfitSuggestion.proposed_items,
+        InspirationImport.payload,
+        OutfitIdMap.merged_payload,
+    ):
+        for stored in await db.scalars(select(column).where(column.class_.user_id == user_id)):
+            found.update(_strings(stored))
+    for item in await db.scalars(select(ClothingItem).where(ClothingItem.user_id == user_id)):
+        found.update(retained_paths(item).values())
+    images = await db.execute(
+        select(ItemImage.image_path, ItemImage.medium_path, ItemImage.thumbnail_path)
+        .join(ClothingItem, ClothingItem.id == ItemImage.item_id)
+        .where(ClothingItem.user_id == user_id)
+    )
+    found.update(path for row in images for path in row if path)
+    return found
+
+
+def _strings(value) -> Iterator[str]:
+    """Any string in a JSON value may be a path; one that is not matches no file."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict | list):
+        for inner in value.values() if isinstance(value, dict) else value:
+            yield from _strings(inner)
+
+
 class SuggestionService:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
@@ -71,22 +124,37 @@ class SuggestionService:
     async def identity_key_for_items(
         self, user_id: UUID, item_ids: list[UUID], outfit_id: UUID
     ) -> str:
-        stored_items = await self.db.scalars(
-            select(ClothingItem).where(
-                ClothingItem.user_id == user_id, ClothingItem.id.in_(item_ids)
-            )
-        )
+        theirs = (ClothingItem.user_id == user_id, ClothingItem.id.in_(item_ids))
+        stored_items = await self.db.scalars(select(ClothingItem).where(*theirs))
         identity_types = await self.db.scalar(
             select(UserPreference.outfit_identity_types).where(UserPreference.user_id == user_id)
         )
-        return outfit_identity_key(
+        key = outfit_identity_key(
             stored_items, stored_outfit_identity_types(identity_types), outfit_id
         )
+        # A piece not owned yet always counts, so no outfit without it can match.
+        unowned = await self.db.scalars(select(ClothingItem.id).where(*theirs, ~owned_item()))
+        extra = {str(item_id) for item_id in unowned}
+        return ",".join(sorted({*key.split(","), *extra})) if extra else key
 
     async def find_keyed_outfit(self, user_id: UUID, identity_key: str) -> Outfit | None:
         return await self.db.scalar(
             select(Outfit)
             .where(Outfit.user_id == user_id, Outfit.identity_key == identity_key)
+            .order_by(Outfit.created_at, Outfit.id)
+            .limit(1)
+        )
+
+    async def never_outfit(self, user_id: UUID, item_ids: list[UUID]) -> Outfit | None:
+        """The outfit marked Never that these counting pieces make, if there is one."""
+        key = await self.identity_key_for_items(user_id, item_ids, uuid4())
+        return await self.db.scalar(
+            select(Outfit)
+            .where(
+                Outfit.user_id == user_id,
+                Outfit.identity_key == key,
+                Outfit.never_at.is_not(None),
+            )
             .order_by(Outfit.created_at, Outfit.id)
             .limit(1)
         )
@@ -118,25 +186,32 @@ class SuggestionService:
             if adopt_outfit is not None:
                 adopt_outfit.id = outfit_id
                 adopt_outfit.identity_key = identity_key
-                self.db.add(adopt_outfit)
+                outfit = adopt_outfit
             else:
-                self.db.add(
-                    Outfit(
-                        id=outfit_id,
-                        user_id=user.id,
-                        identity_key=identity_key,
-                        occasion=occasion,
-                        items=[
-                            OutfitItem(
-                                item_id=UUID(item["item_id"]),
-                                layer_type=item["layer_type"],
-                                position=item["position"],
-                            )
-                            for item in items
-                        ],
-                    )
+                outfit = Outfit(
+                    id=outfit_id,
+                    user_id=user.id,
+                    identity_key=identity_key,
+                    occasion=occasion,
+                    items=[
+                        OutfitItem(
+                            item_id=UUID(item["item_id"]),
+                            layer_type=item["layer_type"],
+                            position=item["position"],
+                        )
+                        for item in items
+                    ],
                 )
-            matching_outfit_id = outfit_id
+            try:
+                async with self.db.begin_nested():
+                    self.db.add(outfit)
+                matching_outfit_id = outfit_id
+            except IntegrityError:
+                # Another request recorded these pieces first.
+                winner = await self.find_keyed_outfit(user.id, identity_key)
+                if winner is None:
+                    raise
+                matching_outfit_id = winner.id
 
         suggestion = OutfitSuggestion(
             id=suggestion_id,
@@ -252,22 +327,8 @@ class SuggestionService:
         cleanup = self.db.sync_session.info.get("preview_cleanup")
         if not cleanup:
             return
-        for column in (
-            OutfitPhoto.paths,
-            Outfit.selfie_paths,
-            OutfitPreview.paths,
-            PreviewFeedback.paths,
-        ):
-            for stored in await self.db.scalars(
-                select(column).where(column.class_.user_id == user_id)
-            ):
-                for path in preview_file_paths(stored or {}):
-                    cleanup.pop(path, None)
-        for column in (Outfit.image_path, InspirationImport.image_path):
-            for path in await self.db.scalars(
-                select(column).where(column.class_.user_id == user_id, column.is_not(None))
-            ):
-                cleanup.pop(path, None)
+        for path in await referenced_paths(self.db, user_id):
+            cleanup.pop(path, None)
 
     async def owned(self, user_id: UUID, suggestion_id: UUID) -> OutfitSuggestion:
         suggestion = await self.db.scalar(
@@ -299,7 +360,67 @@ class SuggestionService:
                 .execution_options(populate_existing=True)
             )
             outfit.never_at = now
+            await self.withdraw(user.id, outfit.id, get_user_today(user), suggestion.id)
         return suggestion
+
+    async def withdraw(
+        self, user_id: UUID, outfit_id: UUID, today: date, pressed_id: UUID | None = None
+    ) -> None:
+        """Close a Never outfit's open options and empty its trip days, from today on.
+
+        The caller holds a lock that keeps a new option off the outfit until it commits.
+        """
+        from app.services.trip_service import repack
+
+        others = list(
+            await self.db.scalars(
+                select(OutfitSuggestion)
+                .where(
+                    OutfitSuggestion.user_id == user_id,
+                    OutfitSuggestion.outfit_id == outfit_id,
+                    OutfitSuggestion.id.is_distinct_from(pressed_id),
+                    OutfitSuggestion.suggested_for >= today,
+                    OutfitSuggestion.status.in_(OPEN_STATUSES),
+                )
+                .order_by(OutfitSuggestion.id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        )
+        # No response time: it teaches nothing, and undoing a wear does not reopen it.
+        self.mark_skipped(others)
+        closed = {str(row.id) for row in others} | ({str(pressed_id)} if pressed_id else set())
+        trips = await self.db.scalars(
+            select(Trip)
+            .where(Trip.user_id == user_id, Trip.end_date >= today)
+            .order_by(Trip.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        for trip in trips:
+            days = []
+            for day in trip.days:
+                if day.get("date", "") >= today.isoformat() and (
+                    day.get("outfit_id") == str(outfit_id) or day.get("suggestion_id") in closed
+                ):
+                    day = {
+                        name: value
+                        for name, value in day.items()
+                        if name not in ("outfit_id", "legacy_outfit_id")
+                    }
+                days.append(day)
+            if days != trip.days:
+                trip.days = days
+                await repack(self.db, trip)
+        await self.db.flush()
+
+    @staticmethod
+    def mark_skipped(suggestions: list[OutfitSuggestion]) -> None:
+        """Pass over an option without judging it, so learning reads nothing into it."""
+        now = datetime.now(UTC)
+        for suggestion in suggestions:
+            suggestion.status = "skipped"
+            suggestion.updated_at = now
 
     @staticmethod
     def mark_not_today(suggestions: list[OutfitSuggestion], note: str, now: datetime) -> None:

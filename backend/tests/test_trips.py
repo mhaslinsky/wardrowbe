@@ -336,12 +336,12 @@ async def test_four_day_api_plan_and_calendar(client, db_session, test_user, aut
     assert {entry["item_id"]: entry["days_worn"] for entry in trip["packing"]}[str(jeans_id)] == 4
     assert (await client.get("/api/v1/trips", headers=auth_headers)).json()[0]["id"] == trip["id"]
     calendar = await client.get(
-        "/api/v1/outfits?date_from=2027-05-01&date_to=2027-05-04", headers=auth_headers
+        "/api/v1/suggestions?date_from=2027-05-01&date_to=2027-05-04", headers=auth_headers
     )
     assert calendar.status_code == 200, calendar.text
-    assert {entry["id"] for entry in calendar.json()["outfits"]} == {
-        entry["outfit_id"] for entry in trip["days"]
-    }
+    assert [entry["id"] for entry in calendar.json()] == [
+        entry["suggestion_id"] for entry in trip["days"]
+    ]
     suggestions = list(
         await db_session.scalars(
             select(OutfitSuggestion)
@@ -367,6 +367,76 @@ async def test_four_day_api_plan_and_calendar(client, db_session, test_user, aut
         }
 
 
+async def test_a_trip_day_banned_while_planning_stays_empty(
+    client, db_session, test_user, auth_headers
+):
+    from app.models.item import ClothingItem, ItemStatus
+    from app.models.outfit import OutfitSource
+    from app.services.recommendation_service import RecommendationService
+    from app.services.suggestion_service import SuggestionService
+
+    wardrobe = [
+        ClothingItem(user_id=test_user.id, type=kind, image_path="x", status=ItemStatus.ready)
+        for kind in ("shirt", "shirt", "jeans")
+    ]
+    db_session.add_all(wardrobe)
+    await db_session.flush()
+    banned_top, other_top, jeans = [entry.id for entry in wardrobe]
+    key = await SuggestionService(db_session).identity_key_for_items(
+        test_user.id, [banned_top, jeans], uuid4()
+    )
+    db_session.add(
+        Outfit(
+            user_id=test_user.id,
+            occasion="casual",
+            identity_key=key,
+            never_at=datetime.now(UTC),
+        )
+    )
+    await db_session.commit()
+    weather = TripWeather.climate_normal(date(2030, 10, 24), capture()["climate"]["daily"])
+    tops = iter([banned_top, other_top])
+
+    async def generate(service, **kwargs):
+        return [
+            await service._materialize_outfit(
+                {"items": [1, 2]},
+                kwargs["user"],
+                weather,
+                kwargs["occasion"],
+                OutfitSource.on_demand,
+                {1: next(tops), 2: jeans},
+                scheduled_date=kwargs["scheduled_date"],
+                origin=None,
+            )
+        ]
+
+    with (
+        patch.object(TripWeather, "for_dates", AsyncMock(return_value=[(weather, "forecast")] * 2)),
+        patch.object(RecommendationService, "generate_recommendations", generate),
+    ):
+        response = await client.post(
+            "/api/v1/trips", headers=auth_headers, json=request(2).model_dump(mode="json")
+        )
+
+    assert response.status_code == 201, response.text
+    first, second = response.json()["days"]
+    assert ("outfit_id" in first, "suggestion_id" in first) == (False, False)
+    assert second["outfit_id"] and second["suggestion_id"]
+    assert {entry["item_id"] for entry in response.json()["packing"]} == {
+        str(other_top),
+        str(jeans),
+    }
+    assert (
+        await db_session.scalar(
+            select(func.count())
+            .select_from(OutfitSuggestion)
+            .where(OutfitSuggestion.user_id == test_user.id)
+        )
+        == 1
+    )
+
+
 async def test_two_trip_days_with_the_same_pieces_share_one_outfit(
     client, db_session, test_user, auth_headers
 ):
@@ -388,7 +458,7 @@ async def test_two_trip_days_with_the_same_pieces_share_one_outfit(
     assert first["outfit_id"] == second["outfit_id"]
     assert first["suggestion_id"] != second["suggestion_id"]
     assert "legacy_outfit_id" not in first
-    assert second["legacy_outfit_id"] != second["outfit_id"]
+    assert "legacy_outfit_id" not in second
     (record,) = list(
         await db_session.scalars(
             select(Outfit).where(Outfit.user_id == test_user.id, Outfit.identity_key.is_not(None))
@@ -455,19 +525,17 @@ async def test_delete_trip_clears_calendar_when_another_date_reuses_its_outfit(
         (outfit,) = await service.generate_recommendations(
             test_user, "casual", weather_override=weather, scheduled_date=day
         )
-        suggestion = await db_session.get(
-            OutfitSuggestion, service.recorded_suggestion_ids[outfit.id]
-        )
+        suggestion = await db_session.get(OutfitSuggestion, outfit.suggestion_id)
         return outfit, suggestion
 
     async def calendar(day):
         response = await client.get(
-            "/api/v1/outfits",
+            "/api/v1/suggestions",
             headers=auth_headers,
             params={"date_from": day.isoformat(), "date_to": day.isoformat()},
         )
         assert response.status_code == 200, response.text
-        return [outfit["id"] for outfit in response.json()["outfits"]]
+        return [row["outfit_id"] for row in response.json()]
 
     with (
         patch.object(TripWeather, "for_dates", AsyncMock(return_value=[(weather, "forecast")])),
@@ -484,7 +552,7 @@ async def test_delete_trip_clears_calendar_when_another_date_reuses_its_outfit(
         (trip_day,) = trip["days"]
         assert "legacy_outfit_id" not in trip_day
         heir, other_suggestion = await suggest_on(other_date)
-        assert heir.identity_key is None
+        assert str(heir.id) == trip_day["outfit_id"]
         assert str(other_suggestion.outfit_id) == trip_day["outfit_id"]
         assert await calendar(plan.start_date) == [trip_day["outfit_id"]]
 
@@ -530,8 +598,7 @@ async def test_delete_trip_keeps_key_after_counting_piece_edit(
     original_id = UUID(day["outfit_id"])
     original = await db_session.get(Outfit, original_id)
     old_key = original.identity_key
-    remaining_id = recommendations.recorded_suggestion_ids[heir.id]
-    remaining = await db_session.get(OutfitSuggestion, remaining_id)
+    remaining = await db_session.get(OutfitSuggestion, heir.suggestion_id)
     assert remaining.outfit_id == original_id
     original_proposal = list(remaining.proposed_items)
 
@@ -556,9 +623,7 @@ async def test_delete_trip_keeps_key_after_counting_piece_edit(
         await db_session.scalar(select(Outfit.identity_key).where(Outfit.id == original_id))
         == edited_key
     )
-    await db_session.refresh(heir)
     await db_session.refresh(remaining)
-    assert heir.identity_key is None
     assert remaining.outfit_id == original_id
 
 
@@ -1099,3 +1164,54 @@ async def test_user_patch_completes_while_plan_waits_for_ai(
                 release.set()
                 planned = await planning
     assert planned.status_code == 201, planned.text
+
+
+async def test_a_later_trip_day_is_told_about_the_earlier_days(
+    client, db_session, test_user, auth_headers
+):
+    await seed_trip_wardrobe(db_session, test_user)
+    weather = TripWeather.climate_normal(date(2030, 10, 24), capture()["climate"]["daily"])
+    generate_text = AsyncMock(side_effect=ai_reply)
+    with (
+        patch.object(TripWeather, "for_dates", AsyncMock(return_value=[(weather, "forecast")] * 2)),
+        patch("app.services.recommendation_service.AIService.generate_text", generate_text),
+        patch("app.services.trip_service.reuse_limit", return_value=2),
+    ):
+        response = await client.post(
+            "/api/v1/trips", headers=auth_headers, json=request(2).model_dump(mode="json")
+        )
+
+    assert response.status_code == 201, response.text
+    first, second = (call.args[0] for call in generate_text.await_args_list)
+    assert "Recently worn or suggested" not in first
+    assert "Recently worn or suggested" in second
+
+
+async def test_a_trip_days_outfit_link_shows_the_styling_tip_and_highlights(
+    client, db_session, test_user, auth_headers
+):
+    await seed_trip_wardrobe(db_session, test_user)
+    weather = TripWeather.climate_normal(date(2030, 10, 24), capture()["climate"]["daily"])
+
+    def tipped_reply(prompt, **kwargs):
+        reply = ai_reply(prompt)
+        payload = json.loads(reply.content) | {"styling_tip": "Cuff it", "highlights": ["Soft"]}
+        reply.content = json.dumps(payload)
+        return reply
+
+    with (
+        patch.object(TripWeather, "for_dates", AsyncMock(return_value=[(weather, "forecast")])),
+        patch(
+            "app.services.recommendation_service.AIService.generate_text",
+            AsyncMock(side_effect=tipped_reply),
+        ),
+    ):
+        planned = await client.post(
+            "/api/v1/trips", headers=auth_headers, json=request().model_dump(mode="json")
+        )
+    assert planned.status_code == 201, planned.text
+    (day,) = planned.json()["days"]
+
+    linked = await client.get(f"/api/v1/outfits/{day['outfit_id']}", headers=auth_headers)
+
+    assert (linked.json()["style_notes"], linked.json()["highlights"]) == ("Cuff it", ["Soft"])

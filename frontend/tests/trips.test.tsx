@@ -69,6 +69,14 @@ function fill() {
 function submit() { fireEvent.submit(screen.getByRole('button', { name: 'trips.plan' }).closest('form')!); }
 function writes(method: string) { return vi.mocked(fetch).mock.calls.filter(([, options]) => options?.method === method); }
 
+it('shows a day without an outfit as text, not a link', async () => {
+  saved = [{ ...trip, days: [{ ...trip.days[0], outfit_id: undefined }, trip.days[1]] }];
+  await openPage();
+  expect(await screen.findByText(/trips\.noOutfit/)).toBeVisible();
+  expect(screen.queryByRole('link', { name: '2026-11-01' })).toBeNull();
+  expect(screen.getByRole('link', { name: '2026-11-02' })).toBeVisible();
+});
+
 it('plans four days, links each outfit, lists each packing item once, and resets the form', async () => {
   await openPage();
   expect(screen.getByText('trips.empty')).toBeVisible();
@@ -161,7 +169,7 @@ it('refreshes trips, calendar and outfit caches after both writes', async () => 
   await waitFor(() => expect(result.current.trips.isSuccess).toBe(true));
   await act(async () => { await result.current.plan.mutateAsync(trip); });
   await act(async () => { await result.current.remove.mutateAsync(trip.id); });
-  for (const prefix of ['trips', 'calendarOutfits', 'outfits', 'pendingOutfits']) {
+  for (const prefix of ['trips', 'outfits', 'pendingOutfits']) {
     expect(invalidate.mock.calls.filter(([filter]) => filter?.queryKey?.[0] === prefix)).toHaveLength(2);
   }
 });

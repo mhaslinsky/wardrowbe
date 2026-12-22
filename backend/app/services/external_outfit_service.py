@@ -7,9 +7,11 @@ from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.outfit import PAIRING_OCCASION, Outfit, OutfitItem, OutfitSource, OutfitStatus
-from app.models.outfit_record import ProposedItem
+from app.models.outfit_record import OutfitSuggestion, ProposedItem
 from app.models.user import User
+from app.services.pairing_service import PairingService
 from app.services.studio_service import load_full_outfit, validate_item_ownership
+from app.services.suggested_outfit import SuggestedOutfit, suggested_outfits
 from app.services.suggestion_service import SuggestionService
 from app.services.wear_service import WearService
 from app.utils.garment_vocabulary import is_suggestion_type, suggestion_rejection_message
@@ -22,6 +24,19 @@ class ExternalOutfitService:
 
     async def get_full_outfit(self, outfit_id: UUID) -> Outfit:
         return await load_full_outfit(self.db, outfit_id)
+
+    async def refuse_never(self, user: User, item_ids: list[UUID]) -> None:
+        """Raise 409 when the counting pieces are an outfit this person marked Never."""
+        outfit = await SuggestionService(self.db).never_outfit(user.id, item_ids)
+        if outfit is not None:
+            label = f'"{outfit.name}"' if outfit.name else f"outfit {outfit.id}"
+            raise HTTPException(
+                409,
+                detail={
+                    "error_code": "OUTFIT_MARKED_NEVER",
+                    "message": f"These pieces are {label}, which is marked Never",
+                },
+            )
 
     async def _prepare_outfit(
         self,
@@ -82,7 +97,7 @@ class ExternalOutfitService:
         palette: list[str] | None = None,
         notes: str | None = None,
         for_response: bool = False,
-    ) -> Outfit:
+    ) -> Outfit | SuggestedOutfit:
         """Persist an authored suggestion; item positions follow the request order."""
         authored = await self._prepare_outfit(
             user,
@@ -111,6 +126,7 @@ class ExternalOutfitService:
             for link in authored.items
         ]
         await WearService(self.db).begin(user)
+        await self.refuse_never(user, [link.item_id for link in authored.items])
         suggestion = await SuggestionService(self.db).record(
             user,
             proposed,
@@ -122,10 +138,11 @@ class ExternalOutfitService:
             ai_raw_response=payload,
             adopt_outfit=authored,
         )
-        if authored.id != suggestion.outfit_id:
-            self.db.add(authored)
-            await self.db.flush()
-        return await self.get_full_outfit(authored.id if for_response else suggestion.outfit_id)
+        if not for_response:
+            return await self.get_full_outfit(suggestion.outfit_id)
+        await self.db.refresh(suggestion)
+        (view,) = await suggested_outfits(self.db, user.id, [suggestion])
+        return view
 
     async def create_pairing(
         self,
@@ -140,8 +157,8 @@ class ExternalOutfitService:
         formality: str | None = None,
         palette: list[str] | None = None,
         notes: str | None = None,
-    ) -> Outfit:
-        """Persist an authored pairing; the source item leads when absent from item_ids."""
+    ) -> OutfitSuggestion | None:
+        """Suggest an authored pairing; the source item leads when absent from item_ids."""
         ordered = (
             list(dict.fromkeys(item_ids))
             if source_item_id in item_ids
@@ -163,6 +180,14 @@ class ExternalOutfitService:
             palette=palette,
             notes=notes,
         )
-        self.db.add(outfit)
-        await self.db.flush()
-        return outfit
+        # Kept on the suggestion, because a matched outfit's own fields are not overwritten.
+        authored = {
+            "source": "external",
+            "style_notes": style_notes,
+            "season": season,
+            "formality": formality,
+            "palette": palette,
+            "notes": notes,
+        }
+        await self.refuse_never(user, ordered)
+        return await PairingService(self.db).record_pairing(user, outfit, authored)

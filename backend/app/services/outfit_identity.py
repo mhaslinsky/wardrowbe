@@ -1,10 +1,12 @@
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from typing import Protocol
 from uuid import UUID
 
 from app.utils.garment_vocabulary import ITEM_ROLE
 
 _RIDE_ALONG_ROLES = frozenset({"socks", "neckwear", "accessory", "underwear"})
+# The least an outfit is made of, so no setting can stop these counting.
+_MINIMUM_ROLES = frozenset({"base_top", "bottom", "suit", "full_body", "footwear"})
 
 
 class OutfitIdentityItem(Protocol):
@@ -20,22 +22,45 @@ def default_ride_along_types() -> frozenset[str]:
     return frozenset(kind for kind, role in ITEM_ROLE.items() if role in _RIDE_ALONG_ROLES)
 
 
-def outfit_identity_key(
-    items: Iterable[OutfitIdentityItem],
+def minimum_counting_types() -> frozenset[str]:
+    """The item types that always count toward an outfit."""
+    return frozenset(kind for kind, role in ITEM_ROLE.items() if role in _MINIMUM_ROLES)
+
+
+def counting_rule(
     type_settings: Mapping[str, bool] | None,
+) -> Callable[[OutfitIdentityItem], bool]:
+    """Whether a piece counts toward its outfit, under these settings."""
+    overrides = type_settings if type_settings is not None else {}
+    ride_alongs = default_ride_along_types()
+    minimum = minimum_counting_types()
+    return lambda item: (
+        item.type in minimum or overrides.get(item.type, item.type not in ride_alongs)
+    )
+
+
+def key_for_rule(
+    items: Iterable[OutfitIdentityItem],
+    counts: Callable[[OutfitIdentityItem], bool],
     outfit_id: UUID,
 ) -> str:
     """Join sorted, distinct counting item UUIDs with commas.
 
     Use every item UUID if none count, or the outfit UUID itself if there are no items.
     """
-    overrides = type_settings if type_settings is not None else {}
-    ride_alongs = default_ride_along_types()
     all_ids = set()
     counting_ids = set()
     for item in items:
         item_id = str(item.id)
         all_ids.add(item_id)
-        if overrides.get(item.type, item.type not in ride_alongs):
+        if counts(item):
             counting_ids.add(item_id)
     return ",".join(sorted(counting_ids or all_ids)) if all_ids else str(outfit_id)
+
+
+def outfit_identity_key(
+    items: Iterable[OutfitIdentityItem],
+    type_settings: Mapping[str, bool] | None,
+    outfit_id: UUID,
+) -> str:
+    return key_for_rule(items, counting_rule(type_settings), outfit_id)

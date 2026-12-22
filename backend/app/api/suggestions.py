@@ -7,10 +7,17 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import select
 
+from app.api.outfits import (
+    OutfitResponse,
+    _unowned_ids,
+    outfit_previews,
+    outfit_response,
+    replacement_ids,
+)
 from app.database import DbSession
 from app.models.considering import owned_item
 from app.models.item import ClothingItem
-from app.models.outfit_record import OutfitWear
+from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.models.user import User
 from app.schemas.suggestion import (
     DismissRequest,
@@ -19,8 +26,13 @@ from app.schemas.suggestion import (
     SuggestionWearResponse,
 )
 from app.services.learning_service import LearningService
+from app.services.suggested_outfit import suggested_outfits
 from app.services.suggestion_cache import clear_suggestions
-from app.services.suggestion_service import SuggestionService
+from app.services.suggestion_service import (
+    OPEN_STATUSES,
+    SuggestionClosedError,
+    SuggestionService,
+)
 from app.services.wear_service import AlreadyThis, WearService, require_wear, wear_http
 from app.utils.auth import get_current_user
 from app.utils.rate_limit import rate_limit_by_user
@@ -29,16 +41,60 @@ from app.utils.timezone import get_user_today
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/suggestions", tags=["Suggestions"])
+MAX_RANGE_DAYS = 366
 
 
-@router.get("", response_model=list[SuggestionRead])
+class SuggestionRow(SuggestionRead):
+    # Both are filled only with with_outfits: the card this suggestion shows.
+    outfit: OutfitResponse | None = None
+    outfit_rating: int | None = None
+
+
+async def _rows(
+    db: DbSession, user: User, reads: list[SuggestionRead], suggestions: list[OutfitSuggestion]
+) -> list[SuggestionRow]:
+    """Each row with its card, in a fixed number of queries."""
+    views = await suggested_outfits(db, user.id, suggestions)
+    unowned = await _unowned_ids(db, views)
+    replacements = await replacement_ids(db, views, user.id)
+    previews = await outfit_previews(db, views)
+    rows = [
+        SuggestionRow(
+            **read.model_dump(),
+            outfit=await outfit_response(
+                db,
+                view,
+                viewer_id=user.id,
+                unowned_ids=unowned,
+                worn={},
+                replacements=replacements,
+                previews=previews,
+            ),
+            outfit_rating=view.rating,
+        )
+        for read, view in zip(reads, views, strict=True)
+    ]
+    return rows
+
+
+@router.get("", response_model=list[SuggestionRow])
 async def list_suggestions(
     response: Response,
     db: DbSession,
     user: Annotated[User, Depends(get_current_user)],
     date: Date | None = None,
+    date_from: Date | None = None,
+    date_to: Date | None = None,
+    with_outfits: bool = False,
 ) -> list[SuggestionRead]:
     today = get_user_today(user)
+    if date_from is not None or date_to is not None:
+        if date is not None or date_from is None or date_to is None:
+            raise HTTPException(422, "Give date, or date_from with date_to")
+        if (date_to - date_from).days >= MAX_RANGE_DAYS:
+            raise HTTPException(422, f"A range is at most {MAX_RANGE_DAYS} days")
+        response.headers["Cache-Control"] = "no-store"
+        return await _range(db, user, today, date_from, date_to, with_outfits)
     day = date or today
     response.headers["Cache-Control"] = "no-store"
     if day < today:
@@ -50,12 +106,39 @@ async def list_suggestions(
     suggestions = await service.open_for_day(user, day)
     await service.mark_viewed(user.id, [suggestion.id for suggestion in suggestions])
     await db.commit()
-    return [SuggestionRead.model_validate(suggestion) for suggestion in suggestions]
+    reads = [SuggestionRead.model_validate(suggestion) for suggestion in suggestions]
+    return await _rows(db, user, reads, suggestions) if with_outfits else reads
+
+
+async def _range(
+    db: DbSession, user: User, today: Date, date_from: Date, date_to: Date, with_outfits: bool
+) -> list[SuggestionRead]:
+    """Every suggestion of the days, answered or not; reading a range marks nothing viewed."""
+    rows = await db.scalars(
+        select(OutfitSuggestion)
+        .where(
+            OutfitSuggestion.user_id == user.id,
+            OutfitSuggestion.suggested_for >= date_from,
+            OutfitSuggestion.suggested_for <= date_to,
+        )
+        .order_by(OutfitSuggestion.suggested_for, OutfitSuggestion.created_at, OutfitSuggestion.id)
+    )
+    suggestions = list(rows)
+    reads = [
+        SuggestionRead.model_validate(row).model_copy(
+            update={"status": SuggestionService.effective_status(row, today)}
+        )
+        for row in suggestions
+    ]
+    return await _rows(db, user, reads, suggestions) if with_outfits else reads
 
 
 async def _dismiss(
     db: DbSession, user: User, suggestion_id: UUID, request: DismissRequest | None, *, never: bool
 ) -> SuggestionRead:
+    if never:
+        # Waits for other writers that take the wear-entry lock, trip planning among them.
+        await WearService(db).begin(user)
     suggestion = await SuggestionService(db).dismiss(
         user, suggestion_id, never=never, comment=request.comment if request else None
     )
@@ -79,6 +162,27 @@ async def not_today(
     request: DismissRequest | None = None,
 ) -> SuggestionRead:
     return await _dismiss(db, user, suggestion_id, request, never=False)
+
+
+@router.post("/{suggestion_id}/skip", response_model=SuggestionRead)
+async def skip(
+    suggestion_id: UUID,
+    db: DbSession,
+    user: Annotated[User, Depends(get_current_user)],
+) -> SuggestionRead:
+    """Pass over one option; the outfit and its other suggestions are left alone."""
+    service = SuggestionService(db)
+    suggestion = await service.owned(user.id, suggestion_id)
+    status = service.effective_status(suggestion, get_user_today(user))
+    if status in OPEN_STATUSES:
+        service.mark_skipped([suggestion])
+    elif status != "skipped":
+        raise SuggestionClosedError()
+    read = SuggestionRead.model_validate(suggestion)
+    user_id, occasion = user.id, suggestion.occasion
+    await db.commit()
+    await clear_suggestions(user_id, occasion)
+    return read
 
 
 @router.post("/{suggestion_id}/never", response_model=SuggestionRead)

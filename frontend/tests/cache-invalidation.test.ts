@@ -64,42 +64,30 @@ async function invalidatedKeys<V>(
 }
 
 const ITEM_ONLY = [['items'], ['item', 'i1']]
-const PHOTO_CHANGE = [
-  ['items'],
-  ['item', 'i1'],
+// Everything that draws an outfit; the wears sit under the wear history key.
+const VIEWS = [
   ['outfits'],
-  queryKeys.daySuggestions.all,
   queryKeys.outfitWearHistory,
   ['outfit'],
-  ['calendarOutfits'],
+  queryKeys.daySuggestions.all,
   ['pendingOutfits'],
-  ['familyOutfits'],
   ['pairings'],
-  ['learning'],
-  ['analytics'],
-  ['wear-history'],
 ]
+const PHOTO_CHANGE = [...ITEM_ONLY, ...VIEWS, ['familyOutfits'], ['learning'], ['analytics'], ['wear-history']]
+
+// A deleted item leaves its outfits, so every view that draws them goes stale.
+const ITEM_DELETED = [['items'], ['item-types'], ...PHOTO_CHANGE.slice(2)]
 const OUTFIT_LISTS = [
   ['outfits'],
   queryKeys.outfitWearHistory,
   ['day-suggestions'],
-  ['calendarOutfits'],
   ['pendingOutfits'],
   ['analytics'],
   ['pairings'],
 ]
 const ITEM_WEAR = [['items'], ['item', 'i1'], ['wear-stats', 'i1'], ['wear-history', 'i1']]
 const EVERY_ITEM_WEAR = [['items'], ['item'], ['wear-stats'], ['wear-history']]
-const OUTFIT_AND_LISTS = [
-  ['outfits'],
-  queryKeys.outfitWearHistory,
-  ['day-suggestions'],
-  ['outfit', 'o1'],
-  ['calendarOutfits'],
-  ['pendingOutfits'],
-  ['analytics'],
-  ['pairings'],
-]
+const OUTFIT_AND_LISTS = [...OUTFIT_LISTS, ['outfit', 'o1']]
 
 describe('mutation cache invalidation', () => {
   const file = new File(['x'], 'x.jpg', { type: 'image/jpeg' })
@@ -109,28 +97,28 @@ describe('mutation cache invalidation', () => {
   })
 
   it.each([
-    ['useUpdateItem', () => invalidatedKeys(useUpdateItem, { id: 'i1', data: {} }), [...ITEM_ONLY, queryKeys.daySuggestions.all]],
+    ['useUpdateItem', () => invalidatedKeys(useUpdateItem, { id: 'i1', data: {} }), [...ITEM_ONLY, ...VIEWS]],
     [
       'useUpdateItem (name)',
       () => invalidatedKeys(useUpdateItem, { id: 'i1', data: { name: 'Renamed shirt' } }),
-      [...ITEM_ONLY, queryKeys.daySuggestions.all, queryKeys.outfitWearHistory],
+      [...ITEM_ONLY, ...VIEWS],
     ],
-    ['useDeleteItem', () => invalidatedKeys(useDeleteItem, 'i1'), [['items'], ['item-types'], queryKeys.outfitWearHistory]],
+    ['useDeleteItem', () => invalidatedKeys(useDeleteItem, 'i1'), ITEM_DELETED],
     [
       'useBulkDeleteItems',
       () => invalidatedKeys(useBulkDeleteItems, { item_ids: ['i1'] }),
-      [['items'], ['item-types'], queryKeys.outfitWearHistory],
+      ITEM_DELETED,
     ],
     [
       'useLogWear',
       () => invalidatedKeys(useLogWear, { id: 'i1' }),
-      [...ITEM_WEAR, ['outfits'], queryKeys.daySuggestions.all, ['calendarOutfits']],
+      [...ITEM_WEAR, ...VIEWS],
     ],
     ['useAddItemImage', () => invalidatedKeys(useAddItemImage, { itemId: 'i1', file }), ITEM_ONLY],
     [
       'useDeleteItemImage',
       () => invalidatedKeys(useDeleteItemImage, { itemId: 'i1', imageId: 'm1' }),
-      ITEM_ONLY,
+      PHOTO_CHANGE,
     ],
     [
       'useSetPrimaryImage',
@@ -140,7 +128,7 @@ describe('mutation cache invalidation', () => {
     [
       'useLogWash',
       () => invalidatedKeys(useLogWash, { id: 'i1' }),
-      [['items'], ['item', 'i1'], ['wash-history', 'i1'], ['outfits'], queryKeys.daySuggestions.all, ['calendarOutfits']],
+      [...ITEM_ONLY, ['wash-history', 'i1'], ...VIEWS],
     ],
     [
       'useRemoveBackground',
@@ -173,7 +161,7 @@ describe('mutation cache invalidation', () => {
     [
       'useCreateStudioOutfit',
       () => invalidatedKeys(useCreateStudioOutfit, { items: ['i1'], occasion: 'casual' }),
-      [['outfits'], ['analytics'], ['learning']],
+      [...VIEWS, ['analytics'], ['learning']],
     ],
     [
       'useCreateStudioOutfit (worn)',
@@ -183,21 +171,12 @@ describe('mutation cache invalidation', () => {
           occasion: 'casual',
           mark_worn: true,
         }),
-      [['outfits'], ['analytics'], ['learning'], ['day-suggestions'], queryKeys.outfitWearHistory, ...EVERY_ITEM_WEAR],
+      [...VIEWS, ['analytics'], ['learning'], ...EVERY_ITEM_WEAR],
     ],
     [
       'useCreateWoreInstead',
       () => invalidatedKeys(() => useCreateWoreInstead('o1'), { items: ['i1'] }),
-      [
-        ['outfits'],
-        queryKeys.outfitWearHistory,
-        ['outfit', 'o1'],
-        ['pendingOutfits'],
-        ['calendarOutfits'],
-        ['analytics'],
-        ['learning'],
-        ...EVERY_ITEM_WEAR,
-      ],
+      [...VIEWS, ['analytics'], ['learning'], ...EVERY_ITEM_WEAR],
     ],
     [
       'useWearToday',
@@ -205,7 +184,7 @@ describe('mutation cache invalidation', () => {
         vi.mocked(api.post).mockResolvedValueOnce({ id: 'o2' })
         return invalidatedKeys(() => useWearToday('o1'), {})
       },
-      [['outfit', 'o1'], ['outfit', 'o2'], ['outfits'], ['day-suggestions'], ['calendarOutfits'], queryKeys.outfitWearHistory, ...EVERY_ITEM_WEAR],
+      [...VIEWS, ...EVERY_ITEM_WEAR],
     ],
     [
       'usePatchOutfit',
@@ -213,7 +192,7 @@ describe('mutation cache invalidation', () => {
         vi.mocked(api.patch).mockResolvedValueOnce({ id: 'o1' })
         return invalidatedKeys(usePatchOutfit, { id: 'o1', payload: { name: 'New outfit name', items: ['i1', 'i2'] } })
       },
-      [['outfit', 'o1'], ['outfits'], queryKeys.daySuggestions.all, queryKeys.outfitWearHistory, ['pairings']],
+      VIEWS,
     ],
     [
       'usePatchOutfit (saved as another outfit)',
@@ -221,12 +200,12 @@ describe('mutation cache invalidation', () => {
         vi.mocked(api.patch).mockResolvedValueOnce({ id: 'o2' })
         return invalidatedKeys(usePatchOutfit, { id: 'o1', payload: { items: ['i1', 'i3'] } })
       },
-      [['outfit', 'o1'], ['outfit', 'o2'], ['outfits'], queryKeys.daySuggestions.all, queryKeys.outfitWearHistory, ['pairings']],
+      VIEWS,
     ],
     [
       'useDismissDaySuggestion',
       () => invalidatedKeys(useDismissDaySuggestion, { suggestionId: 's1', action: 'never' as const }),
-      [queryKeys.daySuggestions.all, ['learning']],
+      [...VIEWS, ['learning'], queryKeys.trips.all],
     ],
     ['useDeleteOutfit', () => invalidatedKeys(useDeleteOutfit, 'o1'), OUTFIT_LISTS],
     ['useDeletePairing', () => invalidatedKeys(useDeletePairing, 'o1'), OUTFIT_AND_LISTS],
@@ -243,6 +222,8 @@ describe('mutation cache invalidation', () => {
   ])('%s invalidates the same keys', async (_name, run, expected) => {
     const { keys, historyInvalidated } = await run()
     expect(historyInvalidated).toBe(expected.includes(queryKeys.outfitWearHistory))
-    expect(keys).toEqual(expected)
+    // Order does not matter; a missing or an extra refresh both fail.
+    const distinct = (list: unknown[]) => Array.from(new Set(list.map((key) => JSON.stringify(key)))).sort()
+    expect(distinct(keys)).toEqual(distinct(expected))
   })
 })

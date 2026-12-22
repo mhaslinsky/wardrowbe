@@ -1,4 +1,5 @@
 import asyncio
+import json
 import subprocess
 import sys
 from datetime import timedelta
@@ -14,12 +15,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.main import app
+from app.models.considering import ItemPurchase
 from app.models.item import ClothingItem, ItemHistory, ItemStatus
 from app.models.learning import ItemPairScore, OutfitPerformance, UserLearningProfile
-from app.models.outfit import Outfit, UserFeedback
+from app.models.outfit import Outfit, OutfitItem, OutfitSource, OutfitStatus, UserFeedback
+from app.models.outfit_record import OutfitPhoto, OutfitWear
 from app.services.suggestion_cache import _cache_key, _index_key
 from app.utils.auth import get_current_user
 from app.utils.timezone import get_user_today
+from tests.test_image_undo_replace import _jpeg_bytes
 from tests.test_outfit_wear_history import _items
 from tests.test_wear_service import source
 
@@ -102,8 +106,8 @@ async def test_corrected_wear_replay_midnight_and_learning(
     outfit = first.json()
     assert cache_key not in cache_state
     assert {item["id"] for item in outfit["items"]} == set(ids[1:])
-    assert outfit["scheduled_for"] == str(get_user_today(test_user))
-    assert outfit["status"] == "accepted"
+    assert outfit["scheduled_for"] is None
+    assert outfit["feedback"]["worn_at"] == str(get_user_today(test_user))
     assert outfit["feedback"]["actually_worn"] is True
     assert await counts(db_session, test_user.id) == (1, 1, 2)
     for item_id in ids:
@@ -156,7 +160,7 @@ async def test_corrected_wear_replay_midnight_and_learning(
     assert deleted.status_code == 410
     assert deleted.json()["detail"] == {
         "error_code": "CONFIRM_RESULT_DELETED",
-        "worn_on": outfit["scheduled_for"],
+        "worn_on": outfit["feedback"]["worn_at"],
     }
     assert await counts(db_session, test_user.id) == (0, 1, 0)
 
@@ -398,7 +402,7 @@ async def test_delete_between_replay_lookup_and_load(confirm_client, db_session,
     assert replay.result().status_code == 410, replay.result().text
     assert replay.result().json()["detail"] == {
         "error_code": "CONFIRM_RESULT_DELETED",
-        "worn_on": outfit["scheduled_for"],
+        "worn_on": outfit["feedback"]["worn_at"],
     }
     assert await counts(db_session, test_user.id) == (0, 1, 0)
     assert list(
@@ -406,3 +410,128 @@ async def test_delete_between_replay_lookup_and_load(confirm_client, db_session,
             select(ClothingItem.wear_count).where(ClothingItem.user_id == test_user.id)
         )
     ) == [0, 0, 0]
+
+
+def photo():
+    return {"image": ("me.jpg", _jpeg_bytes(), "image/jpeg")}
+
+
+async def keyed_outfit(db, user, ids, **fields):
+    outfit = Outfit(
+        user_id=user.id,
+        occasion="work",
+        source=OutfitSource.manual,
+        identity_key=",".join(sorted(ids)),
+        items=[
+            OutfitItem(item_id=UUID(item_id), position=position)
+            for position, item_id in enumerate(ids)
+        ],
+        **fields,
+    )
+    db.add(outfit)
+    await db.commit()
+    return outfit.id
+
+
+async def stored(db, user_id):
+    """The user's outfit rows by id, and their wears, read fresh."""
+    outfits = await db.scalars(
+        select(Outfit).where(Outfit.user_id == user_id).execution_options(populate_existing=True)
+    )
+    wears = await db.scalars(select(OutfitWear).where(OutfitWear.user_id == user_id))
+    return {outfit.id: outfit for outfit in outfits}, list(wears)
+
+
+async def photo_wears(db, user_id):
+    return list(
+        await db.execute(
+            select(OutfitPhoto.outfit_id, OutfitPhoto.wear_id).where(OutfitPhoto.user_id == user_id)
+        )
+    )
+
+
+@pytest.mark.parametrize("match", [False, True], ids=["new-pieces", "matched"])
+async def test_confirmed_selfie_adds_a_wear_with_its_photo(
+    confirm_client, db_session, test_user, storage_root, match
+):
+    ids = await _items(db_session, test_user.id)
+    record_id = await keyed_outfit(db_session, test_user, ids) if match else None
+    response = await confirm_client.post(
+        "/api/v1/selfie/confirm-photo",
+        data={"request_id": str(uuid4()), "item_ids": json.dumps(ids)},
+        files=photo(),
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["selfie_photo"]
+    outfits, [wear] = await stored(db_session, test_user.id)
+    record = outfits[wear.outfit_id]
+    assert record.identity_key == ",".join(sorted(ids))
+    assert record.saved_at is None
+    assert wear.local_date == get_user_today(test_user)
+    assert await photo_wears(db_session, test_user.id) == [(record.id, wear.id)]
+    assert set(outfits) == {record.id} == {UUID(response.json()["id"])}
+    assert response.json()["wear_id"] == str(wear.id)
+    if match:
+        assert record.id == record_id
+
+
+async def test_selfie_of_an_outfit_worn_that_day_reports_that_wear(
+    confirm_client, db_session, test_user, storage_root
+):
+    ids = await _items(db_session, test_user.id)
+    record_id = await keyed_outfit(db_session, test_user, ids)
+    logged = await confirm_client.post(f"/api/v1/outfits/{record_id}/wear-today", json={})
+    assert logged.status_code == 200, logged.text
+    existing_id = logged.json()["id"]
+    before_outfits, before_wears = await stored(db_session, test_user.id)
+    before_ids, before_wear_ids = set(before_outfits), [wear.id for wear in before_wears]
+
+    response = await confirm_client.post(
+        "/api/v1/selfie/confirm-photo",
+        data={"request_id": str(uuid4()), "item_ids": json.dumps(ids)},
+        files=photo(),
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["id"] == existing_id
+    outfits, wears = await stored(db_session, test_user.id)
+    assert set(outfits) == before_ids
+    assert [wear.id for wear in wears] == before_wear_ids
+    assert await photo_wears(db_session, test_user.id) == []
+
+
+async def test_selfie_wears_a_matched_outfit_that_was_rejected(
+    confirm_client, db_session, test_user
+):
+    ids = await _items(db_session, test_user.id)
+    record_id = await keyed_outfit(db_session, test_user, ids, status=OutfitStatus.rejected)
+    response = await confirm_client.post(URL, json=payload(ids))
+    assert response.status_code == 200, response.text
+    _outfits, [wear] = await stored(db_session, test_user.id)
+    assert wear.outfit_id == record_id
+    assert wear.worn_with_modifications is False
+
+
+async def test_selfie_leaves_a_match_with_a_considering_ride_along_as_it_is(
+    confirm_client, db_session, test_user
+):
+    ids = await _items(db_session, test_user.id)
+    shelf = ClothingItem(
+        user_id=test_user.id, type="socks", image_path="test.jpg", status=ItemStatus.ready
+    )
+    db_session.add(shelf)
+    await db_session.flush()
+    db_session.add(ItemPurchase(item_id=shelf.id))
+    record_id = await keyed_outfit(db_session, test_user, ids)
+    db_session.add(OutfitItem(outfit_id=record_id, item_id=shelf.id, position=len(ids)))
+    await db_session.commit()
+    response = await confirm_client.post(URL, json=payload(ids))
+    assert response.status_code == 200, response.text
+    # The reply is the outfit, which keeps the piece that did not go along.
+    assert {item["id"] for item in response.json()["items"]} == {*ids, str(shelf.id)}
+    outfits, [wear] = await stored(db_session, test_user.id)
+    assert wear.outfit_id == record_id
+    held = await db_session.scalars(
+        select(OutfitItem.item_id).where(OutfitItem.outfit_id == record_id)
+    )
+    assert set(held) == {shelf.id, *(UUID(item_id) for item_id in ids)}
+    assert set(outfits) == {record_id} == {UUID(response.json()["id"])}

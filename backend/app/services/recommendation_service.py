@@ -18,14 +18,12 @@ from app.models.considering import owned_item, owned_outfit
 from app.models.item import ClothingItem, ItemHistory, ItemStatus
 from app.models.learning import ItemPairScore, UserLearningProfile
 from app.models.outfit import (
-    LIVE_OUTFIT_STATUSES,
     FamilyOutfitRating,
     Outfit,
     OutfitItem,
     OutfitSource,
     OutfitStatus,
     TimeOfDay,
-    UserFeedback,
 )
 from app.models.outfit_record import OutfitSuggestion, OutfitWear, ProposedItem
 from app.models.preference import UserPreference
@@ -44,8 +42,9 @@ from app.services.item_scorer import (
 from app.services.outfit_notes import authored_note_lines, split_note_date, wearer_lines
 from app.services.outfit_read_service import identity_pieces
 from app.services.preference_service import PreferenceService
+from app.services.suggested_outfit import SuggestedOutfit, load_pieces, suggested_outfits
 from app.services.suggestion_cache import pop_suggestion, push_suggestions
-from app.services.suggestion_service import SuggestionOrigin, SuggestionService
+from app.services.suggestion_service import OPEN_STATUSES, SuggestionOrigin, SuggestionService
 from app.services.wear_service import WearService
 from app.services.weather_service import (
     GeocodingServiceError,
@@ -268,6 +267,8 @@ def suggests_underwear(preferences: UserPreference | None) -> bool:
     return bool(preferences and preferences.suggest_underwear)
 
 
+# Set on a suggestion that POST /outfits/{id}/reject answered.
+REJECTED_MARK = "rejected"
 NOTE_LIMIT = 20
 # Read more rows than are returned, because repeats of one note collapse into one.
 NOTE_ROWS = 100
@@ -281,49 +282,46 @@ class RecommendationService:
         self.weather_service = WeatherService()
         self._defer_commit = False
         self.telemetry_feature = "outfit_suggestion"
-        # Lets a caller act on the exact suggestion written for each outfit it was handed.
-        self.recorded_suggestion_ids: dict[UUID, UUID] = {}
 
-    async def _day_suggestions(self, user_id: UUID, day: date) -> list[Outfit]:
+    async def _day_suggestions(self, user_id: UUID, day: date) -> list[SuggestedOutfit]:
         include_underwear = suggests_underwear(
             await PreferenceService(self.db).get_preferences(user_id)
         )
-        result = await self.db.execute(
-            select(Outfit)
-            .where(
-                Outfit.user_id == user_id,
-                Outfit.scheduled_for == day,
-                # External authors can save outfits containing shelf items.
-                owned_outfit(),
-                Outfit.source.in_(
-                    [OutfitSource.scheduled, OutfitSource.on_demand, OutfitSource.external]
-                ),
-                Outfit.status.in_(LIVE_OUTFIT_STATUSES),
-                ~Outfit.wears.any(OutfitWear.local_date == day),
-                # WAR-220: an old copy of a wear carries only the stamp.
-                ~Outfit.feedback.has(UserFeedback.worn_at == day),
-                (Outfit.ai_raw_response.is_(None) | ~Outfit.ai_raw_response.has_key("inspiration")),
+        statuses = list(OPEN_STATUSES)
+        if day < get_user_today(await self.db.get(User, user_id)):
+            statuses.append("expired")
+        suggestions = list(
+            await self.db.scalars(
+                select(OutfitSuggestion)
+                .where(
+                    OutfitSuggestion.user_id == user_id,
+                    OutfitSuggestion.suggested_for == day,
+                    OutfitSuggestion.status.in_(statuses),
+                    OutfitSuggestion.origin.in_(["scheduled", "on_demand", "external"]),
+                    # Pieces already worn that day are not offered again.
+                    ~OutfitSuggestion.outfit.has(Outfit.wears.any(OutfitWear.local_date == day)),
+                )
+                .order_by(
+                    (OutfitSuggestion.origin == "scheduled").desc(),
+                    OutfitSuggestion.created_at,
+                    OutfitSuggestion.id,
+                )
+                .execution_options(populate_existing=True)
             )
-            .order_by(
-                (Outfit.source == OutfitSource.scheduled).desc(),
-                Outfit.created_at,
-                Outfit.id,
-            )
-            .options(
-                selectinload(Outfit.items).selectinload(OutfitItem.item),
-                selectinload(Outfit.feedback),
-                selectinload(Outfit.family_ratings).selectinload(FamilyOutfitRating.user),
-            )
-            .execution_options(populate_existing=True)
         )
         outfits = [
             outfit
-            for outfit in result.scalars().all()
-            if all(
+            for outfit, suggestion in zip(
+                await suggested_outfits(self.db, user_id, suggestions), suggestions, strict=True
+            )
+            # External authors can suggest outfits containing shelf items.
+            if len(outfit.items) == len(suggestion.proposed_items)
+            and all(
                 is_suggestion_type(link.item.type, include_underwear=include_underwear)
                 for link in outfit.items
             )
         ]
+        outfits = await self._without_shelf_pieces(outfits)
         # Options saved in one request share created_at, so the clash order is applied here,
         # on the saved items, with scheduled outfits still first.
         outfits.sort(
@@ -333,6 +331,21 @@ class RecommendationService:
             )
         )
         return outfits
+
+    async def _without_shelf_pieces(self, outfits: list[SuggestedOutfit]) -> list[SuggestedOutfit]:
+        shelf = set(
+            await self.db.scalars(
+                select(ClothingItem.id).where(
+                    ClothingItem.id.in_(
+                        [link.item_id for outfit in outfits for link in outfit.items]
+                    ),
+                    ~owned_item(),
+                )
+            )
+        )
+        return [
+            outfit for outfit in outfits if not any(link.item_id in shelf for link in outfit.items)
+        ]
 
     @staticmethod
     def _outfit_is_eligible(never_at: datetime | None, rating: int | None) -> bool:
@@ -361,7 +374,7 @@ class RecommendationService:
         occasion: str,
         exclude_items: list[UUID] | None = None,
         include_items: list[UUID] | None = None,
-    ) -> list[Outfit]:
+    ) -> list[SuggestedOutfit]:
         """Top up a day to the preferred number of options, or return existing options on lock timeout.
 
         Past days are read-only; invalid dates or unavailable forecasts raise ValueError.
@@ -393,19 +406,11 @@ class RecommendationService:
                 else 3
             )
             existing = await self._day_suggestions(user.id, day)
-            eligible_by_pieces: dict[frozenset[str], int] = {}
-            for outfit in existing:
-                pieces = frozenset(str(link.item_id) for link in outfit.items)
-                eligible_by_pieces[pieces] = eligible_by_pieces.get(pieces, 0) + 1
-            open_count = 0
-            for suggestion in await self._eligible_open_suggestions(user, day):
-                # A pairing is not one of the day's options.
-                if suggestion.origin == "pairing":
-                    continue
-                pieces = frozenset(item["item_id"] for item in suggestion.proposed_items)
-                if eligible_by_pieces.get(pieces, 0):
-                    open_count += 1
-                    eligible_by_pieces[pieces] -= 1
+            listed = {outfit.suggestion_id for outfit in existing}
+            open_count = sum(
+                suggestion.id in listed
+                for suggestion in await self._eligible_open_suggestions(user, day)
+            )
             logged = await self.db.scalar(
                 select(OutfitWear.id)
                 .where(OutfitWear.user_id == user.id, OutfitWear.local_date == day)
@@ -733,22 +738,30 @@ class RecommendationService:
         return {row[0]: row[1] for row in result.all()}
 
     async def _get_today_rejected_item_ids(self, user: User, occasion: str) -> set[UUID]:
-        user_today = get_user_today(user)
-        result = await self.db.execute(
-            select(OutfitItem.item_id)
-            .join(Outfit, OutfitItem.outfit_id == Outfit.id)
-            .where(
-                and_(
-                    owned_outfit(),
-                    Outfit.user_id == user.id,
-                    Outfit.status == OutfitStatus.rejected,
-                    Outfit.scheduled_for == user_today,
-                    Outfit.occasion == occasion,
+        dismissed = await self.db.scalars(
+            select(OutfitSuggestion.proposed_items).where(
+                OutfitSuggestion.user_id == user.id,
+                OutfitSuggestion.status == "not_today",
+                OutfitSuggestion.ai_raw_response.has_key(REJECTED_MARK),
+                OutfitSuggestion.suggested_for == get_user_today(user),
+                OutfitSuggestion.occasion == occasion,
+            )
+        )
+        return {
+            item_id for proposal in await self._owned_proposals(dismissed) for item_id in proposal
+        }
+
+    async def _owned_proposals(self, proposals) -> list[frozenset[UUID]]:
+        """Each proposal's item IDs, leaving out any that hold a piece still on the shelf."""
+        sets = [frozenset(UUID(entry["item_id"]) for entry in proposal) for proposal in proposals]
+        shelf = set(
+            await self.db.scalars(
+                select(ClothingItem.id).where(
+                    ClothingItem.id.in_(frozenset().union(*sets)), ~owned_item()
                 )
             )
-            .distinct()
         )
-        return set(result.scalars().all())
+        return [item_ids for item_ids in sets if not item_ids & shelf]
 
     async def _get_recently_worn_outfit_combinations(
         self, user: User, days: int = 7
@@ -780,30 +793,19 @@ class RecommendationService:
 
         cutoff_time = datetime.now(UTC) - timedelta(hours=hours)
 
-        query = (
-            select(Outfit)
+        proposals = await self.db.scalars(
+            select(OutfitSuggestion.proposed_items)
             .where(
-                and_(
-                    owned_outfit(),
-                    Outfit.user_id == user.id,
-                    Outfit.created_at >= cutoff_time,
-                )
+                OutfitSuggestion.user_id == user.id,
+                OutfitSuggestion.created_at >= cutoff_time,
             )
-            .order_by(Outfit.created_at.desc())
+            .order_by(OutfitSuggestion.created_at.desc())
             .limit(10)
-            .options(selectinload(Outfit.items))
         )
 
-        result = await self.db.execute(query)
-        recent_outfits = list(result.scalars().all())
-
-        combinations = set()
-        for outfit in recent_outfits:
-            item_ids = frozenset(outfit_item.item_id for outfit_item in outfit.items)
-            if len(item_ids) >= 2:
-                combinations.add(item_ids)
-
-        return combinations
+        return {
+            item_ids for item_ids in await self._owned_proposals(proposals) if len(item_ids) >= 2
+        }
 
     def _format_items_for_prompt(
         self,
@@ -1283,7 +1285,15 @@ class RecommendationService:
         origin: SuggestionOrigin | None,
         allow_three_stars: bool = False,
         check_eligibility: bool = False,
-    ) -> Outfit:
+        written: dict[frozenset[UUID], SuggestedOutfit] | None = None,
+    ) -> Outfit | SuggestedOutfit:
+        # Checked before anything is written: every reply that shows these expects text.
+        for value in (
+            outfit_data.get("headline") or outfit_data.get("reasoning"),
+            outfit_data.get("styling_tip") or outfit_data.get("style_notes"),
+        ):
+            if value is not None and not isinstance(value, str):
+                raise EmptyOutfitError("AI styling text is not text")
         selected_numbers = outfit_data.get("items", [])
         valid_ids = []
 
@@ -1356,6 +1366,9 @@ class RecommendationService:
         )
         if not valid_ids:
             raise EmptyOutfitError("No wearable items remain after layering repair")
+        # A reply can name one set of pieces twice, which is still one suggestion.
+        if written is not None and (earlier := written.get(frozenset(valid_ids))) is not None:
+            return earlier
         valid_ids = canonical_item_order(valid_ids, item_type_map)
         if considering_anchor_id is not None:
             from app.services.considering_preview_service import ConsideringPreviewService
@@ -1388,9 +1401,13 @@ class RecommendationService:
         outfit_id = uuid4()
         suggestion_service = SuggestionService(self.db)
         check_eligibility = check_eligibility or origin in ("on_demand", "scheduled")
+        preview = considering_anchor_id is not None and origin is None
+        if preview:
+            # Held until commit so two requests cannot both create the row for these pieces.
+            await WearService(self.db).begin(user)
         identity_key = (
             await suggestion_service.identity_key(user, proposed_items, outfit_id)
-            if origin is not None or check_eligibility
+            if origin is not None or check_eligibility or preview
             else None
         )
         if check_eligibility:
@@ -1400,67 +1417,97 @@ class RecommendationService:
                     raise IneligibleOutfitError("Outfit is excluded from suggestions")
                 if resolved.rating == 3 and not allow_three_stars:
                     raise ThreeStarOutfitError("Outfit is available as a fallback")
+        if preview:
+            match = await suggestion_service.find_keyed_outfit(user.id, identity_key)
+            if match is not None:
+                return await self._load_materialized(match.id)
         suggested_for = scheduled_date or get_user_today(user)
         weather_data = weather.to_dict()
-        outfit = Outfit(
-            id=outfit_id,
-            user_id=user.id,
-            occasion=occasion,
-            weather_data=weather_data,
-            scheduled_for=suggested_for,
-            reasoning=reasoning,
-            style_notes=style_notes,
-            ai_raw_response=outfit_data,
-            source=source,
-            status=OutfitStatus.pending,
-            items=[
-                OutfitItem(
-                    item_id=UUID(item["item_id"]),
-                    position=item["position"],
-                    layer_type=item["layer_type"],
-                )
-                for item in proposed_items
-            ],
-        )
-        self.db.add(outfit)
-        if origin is not None:
-            try:
-                recorded = await suggestion_service.record(
-                    user,
-                    proposed_items,
-                    origin,
-                    suggested_for,
-                    weather_data,
-                    occasion,
-                    reasoning,
-                    outfit_data,
-                    adopt_outfit=outfit,
-                    identity_key=identity_key,
-                )
-                self.recorded_suggestion_ids[outfit_id] = recorded.id
-            except DBAPIError:
-                logger.exception("Could not write suggestion for outfit %s", outfit_id)
-                raise
+        if preview:
+            outfit = Outfit(
+                id=outfit_id,
+                user_id=user.id,
+                occasion=occasion,
+                weather_data=weather_data,
+                identity_key=identity_key,
+                source_item_id=considering_anchor_id,
+                reasoning=reasoning,
+                style_notes=style_notes,
+                ai_raw_response=outfit_data,
+                source=OutfitSource.manual,
+                status=OutfitStatus.pending,
+                items=[
+                    OutfitItem(
+                        item_id=UUID(item["item_id"]),
+                        position=item["position"],
+                        layer_type=item["layer_type"],
+                    )
+                    for item in proposed_items
+                ],
+            )
+            self.db.add(outfit)
+            await self._save()
+            logger.info(f"Created preview outfit {outfit.id} with {len(valid_ids)} items")
+            return await self._load_materialized(outfit.id)
 
+        if origin is None:
+            # The caller records it, so nothing is written for it here.
+            (pieces,) = await load_pieces(self.db, user.id, [proposed_items])
+            return SuggestedOutfit(
+                id=outfit_id,
+                user_id=user.id,
+                items=pieces,
+                occasion=occasion,
+                scheduled_for=suggested_for,
+                source=source,
+                created_at=datetime.now(UTC),
+                reasoning=reasoning,
+                style_notes=style_notes,
+                ai_raw_response=outfit_data,
+                weather_data=weather_data,
+            )
+
+        try:
+            recorded = await suggestion_service.record(
+                user,
+                proposed_items,
+                origin,
+                suggested_for,
+                weather_data,
+                occasion,
+                reasoning,
+                outfit_data,
+                identity_key=identity_key,
+            )
+        except DBAPIError:
+            logger.exception("Could not write a suggestion for user %s", user.id)
+            raise
+        await self._save()
+        await self.db.refresh(recorded)
+        (view,) = await suggested_outfits(self.db, user.id, [recorded])
+        if written is not None:
+            written[frozenset(valid_ids)] = view
+
+        logger.info(f"Suggested outfit {view.id} with {len(valid_ids)} items")
+        return view
+
+    async def _save(self) -> None:
         if self._defer_commit:
             await self.db.flush()
         else:
             await self.db.commit()
-        await self.db.refresh(outfit)
 
+    async def _load_materialized(self, outfit_id: UUID) -> Outfit:
         result = await self.db.execute(
             select(Outfit)
-            .where(Outfit.id == outfit.id)
+            .where(Outfit.id == outfit_id)
             .options(
                 selectinload(Outfit.items).selectinload(OutfitItem.item),
                 selectinload(Outfit.feedback),
                 selectinload(Outfit.family_ratings).selectinload(FamilyOutfitRating.user),
             )
         )
-        outfit = result.scalar_one()
-
-        logger.info(f"Created outfit {outfit.id} with {len(valid_ids)} items")
-        return outfit
+        return result.scalar_one()
 
     async def generate_recommendations(
         self,
@@ -1478,6 +1525,7 @@ class RecommendationService:
         *,
         origin: SuggestionOrigin | None = "on_demand",
         check_eligibility: bool = False,
+        planned: list[frozenset[UUID]] | None = None,
     ) -> list[Outfit]:
         preferences = user.preferences
         include_underwear = suggests_underwear(preferences)
@@ -1629,6 +1677,7 @@ class RecommendationService:
             considering_anchor_id=considering_anchor_id,
             include_underwear=include_underwear,
             origin=origin,
+            written={},
             check_eligibility=check_eligibility,
         )
         fallbacks: list[tuple[dict, dict[int, UUID]]] = []
@@ -1720,7 +1769,8 @@ class RecommendationService:
         suggested_combinations = await self._get_recently_suggested_outfit_combinations(
             user, hours=12
         )
-        avoid_combinations = worn_combinations | suggested_combinations
+        # `planned` holds options the caller has chosen and not recorded yet.
+        avoid_combinations = worn_combinations | suggested_combinations | set(planned or [])
 
         preferences_text = self._format_preferences_for_prompt(
             preferences,
@@ -1834,7 +1884,9 @@ class RecommendationService:
                         raise
                     logger.warning("AI outfit option has nothing left to wear, skipping")
                     continue
-                outfits.append(outfit)
+                # Two options can share an outfit and differ in socks.
+                if all(not _same_option(chosen, outfit) for chosen in outfits):
+                    outfits.append(outfit)
             if not outfits and fallbacks:
                 if origin in ("on_demand", "scheduled") and any(
                     suggestion.origin != "pairing"
@@ -1851,7 +1903,8 @@ class RecommendationService:
                     except IneligibleOutfitError:
                         rejected_ineligible = True
                         continue
-                    outfits.append(outfit)
+                    if all(not _same_option(chosen, outfit) for chosen in outfits):
+                        outfits.append(outfit)
                     if len(outfits) == count:
                         break
             if not outfits:
@@ -1922,6 +1975,12 @@ class RecommendationService:
         if not outfits:
             raise ThreeStarFallbackBlockedError("No eligible outfit was found")
         return outfits[0]
+
+
+def _same_option(first, second) -> bool:
+    return first.id == second.id and {link.item_id for link in first.items} == {
+        link.item_id for link in second.items
+    }
 
 
 class InsufficientWardrobeError(Exception):

@@ -53,7 +53,7 @@ import { RejectNoteDialog } from '@/components/reject-note-dialog';
 import { useOccasionLabel, useWeatherConditionLabel, useTypeLabel } from '@/lib/hooks/use-translated-constants';
 import { useItem, useItemTypes } from '@/lib/hooks/use-items';
 import { CLOTHING_TYPE_VALUES, ITEM_ROLE } from '@/lib/generated/garment-vocabulary';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { applySessionToken } from '@/lib/hooks/use-session-token';
 import { useSaveOutfit } from '@/lib/hooks/use-outfits';
 import { ClothingTypeValue, CurrentWeather, Item, Outfit, SuggestRequest } from '@/lib/types';
@@ -278,26 +278,19 @@ function WeatherOverrideSection({
 
 type DismissAction = 'not-today' | 'never';
 
-// A generated outfit row paired with the open suggestion record that answers it.
+// A generated option that is still open.
 interface SuggestedOutfit {
   outfit: Outfit;
   suggestionId: string;
-  recordOutfitId: string;
 }
 
-// Generated rows carry no suggestion id, so pair them by date and exact pieces, one record each.
-function openSuggestionsFor(
-  outfits: Outfit[],
-  records: { suggestionId: string; outfit: Outfit }[],
-): SuggestedOutfit[] {
-  const pairingKey = (outfit: Outfit) => [outfit.scheduled_for, ...outfit.items.map((item) => item.id).sort()].join();
-  const unclaimed = [...records];
-  return outfits.flatMap((outfit) => {
-    const index = unclaimed.findIndex((record) => pairingKey(record.outfit) === pairingKey(outfit));
-    if (index < 0) return [];
-    const [record] = unclaimed.splice(index, 1);
-    return [{ outfit, suggestionId: record.suggestionId, recordOutfitId: record.outfit.id }];
-  });
+function openOptions(outfits: Outfit[], records: { suggestionId: string }[]): SuggestedOutfit[] {
+  const open = new Set(records.map((record) => record.suggestionId));
+  return outfits.flatMap((outfit) =>
+    outfit.suggestion_id && open.has(outfit.suggestion_id)
+      ? [{ outfit, suggestionId: outfit.suggestion_id }]
+      : [],
+  );
 }
 
 function SuggestionActions({
@@ -321,7 +314,7 @@ function SuggestionActions({
   return (
     <div className="flex flex-wrap items-start justify-center gap-1">
       <WearActions
-        outfit={{ ...suggestion.outfit, id: suggestion.recordOutfitId }}
+        outfit={suggestion.outfit}
         suggestionId={suggestion.suggestionId}
         date={date}
         disabled={wearPending}
@@ -337,7 +330,7 @@ function SuggestionActions({
           </>
         )}
       />
-      <Button size="sm" className="px-2 text-xs" variant="outline" disabled={save.isPending || save.isSuccess} onClick={() => save.mutate(suggestion.recordOutfitId)}>
+      <Button size="sm" className="px-2 text-xs" variant="outline" disabled={save.isPending || save.isSuccess} onClick={() => save.mutate(suggestion.outfit.id)}>
         {save.isSuccess ? t('saved') : tCommon('save')}
       </Button>
       {save.isError && <p role="alert" className="w-full text-center text-sm text-destructive">{t('saveFailed')}</p>}
@@ -535,7 +528,7 @@ function OutfitResultsView({
           <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none py-0.5">
             {outfits.map((opt, idx) => (
               <button
-                key={opt.id}
+                key={opt.suggestion_id}
                 type="button"
                 onClick={() => onSelectOption(idx)}
                 className={cn(
@@ -571,7 +564,7 @@ function OutfitResultsView({
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {outfits.map((opt, idx) => (
               <OutfitCard
-                key={opt.id}
+                key={opt.suggestion_id}
                 outfit={opt}
                 baseItemId={baseItemId}
                 temperatureUnit={temperatureUnit}
@@ -614,12 +607,16 @@ function OutfitResultsView({
   );
 }
 
-// suggest-options materialises all three looks up front, so any the user walks away from
-// would otherwise sit in history as pending forever.
-async function discardAlternatives(outfits: Outfit[]) {
-  await Promise.all(outfits.filter((outfit) => !outfit.feedback?.worn_at).map(async (outfit) => {
-    const current = await api.get<Outfit>(`/outfits/${outfit.id}`);
-    if (!current.feedback?.worn_at) await api.post(`/outfits/${outfit.id}/skip`);
+// suggest-options records all three looks up front, so any the user walks away from
+// would otherwise stay open.
+async function discardAlternatives(options: SuggestedOutfit[]) {
+  await Promise.all(options.map(async ({ suggestionId }) => {
+    try {
+      await api.post(`/suggestions/${suggestionId}/skip`);
+    } catch (error) {
+      // Worn or dismissed in the meantime, so there is nothing left to pass over.
+      if (!(error instanceof ApiError) || error.status !== 409) throw error;
+    }
   }));
 }
 
@@ -675,7 +672,7 @@ function SuggestContent() {
   const dismissTargetId = useRef<string | null>(null);
   const dismiss = useDismissDaySuggestion();
   const daySuggestions = useDaySuggestions(date, ready && date >= today);
-  const shown = openSuggestionsFor(outfits, daySuggestions.data ?? []);
+  const shown = openOptions(outfits, daySuggestions.data ?? []);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -720,7 +717,7 @@ function SuggestContent() {
       const refreshed = await daySuggestions.refetch();
       if (currentDate.current !== request.date) return;
       if (refreshed.isError) throw refreshed.error;
-      if (!openSuggestionsFor(result, refreshed.data ?? []).length) setError(t('noOpenSuggestions'));
+      if (!openOptions(result, refreshed.data ?? []).length) setError(t('noOpenSuggestions'));
       setOutfits(result);
       setActiveOptionIndex(0);
     } catch (err) {
@@ -735,7 +732,7 @@ function SuggestContent() {
   const handleTryAnother = async () => {
     if (wearPending) return;
     try {
-      await discardAlternatives(outfits);
+      await discardAlternatives(shown);
     } catch { setError(dayMessages('failed')); return; }
     setOutfits([]);
     handleGenerate();
@@ -772,7 +769,7 @@ function SuggestContent() {
   const handleNewRequest = async () => {
     if (wearPending) return;
     try {
-      await discardAlternatives(outfits);
+      await discardAlternatives(shown);
     } catch { setError(dayMessages('failed')); return; }
     setOutfits([]);
     setActiveOptionIndex(0);

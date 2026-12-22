@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { useItemTypes } from '@/lib/hooks/use-items';
 import { useTypeLabel } from '@/lib/hooks/use-translated-constants';
@@ -11,6 +12,10 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 
 const rideAlongRoles = new Set(['socks', 'neckwear', 'accessory', 'underwear']);
+/** What a switch shows for a type with no stored value. */
+export const countsByDefault = (type: string) => !rideAlongRoles.has(ITEM_ROLE[type]);
+// The server's minimum: no setting stops these counting.
+const fixedRoles = new Set(['base_top', 'bottom', 'suit', 'full_body', 'footwear']);
 
 interface WashingSettingsProps {
   values: Record<string, number>;
@@ -20,10 +25,12 @@ interface WashingSettingsProps {
   onChange: (values: Record<string, number>) => void;
   onModeChange: (modes: Record<string, LaundryMode>) => void;
   onIdentityTypeChange: (identityTypes: Record<string, boolean>) => void;
+  switchesLocked?: boolean;
+  children?: ReactNode;
 }
 
 export function WashingSettings({
-  values, defaults, modes, identityTypes, onChange, onModeChange, onIdentityTypeChange,
+  values, defaults, modes, identityTypes, onChange, onModeChange, onIdentityTypeChange, switchesLocked, children,
 }: WashingSettingsProps) {
   const translate = useTranslations('settings');
   const typeLabel = useTypeLabel();
@@ -82,15 +89,20 @@ export function WashingSettings({
                   <Switch
                     id={`outfit-identity-${type}`}
                     aria-label={translate('washing.countsTowardOutfitForType', { type: typeLabel(type) })}
-                    checked={identityTypes[type] ?? !rideAlongRoles.has(ITEM_ROLE[type])}
+                    checked={fixedRoles.has(ITEM_ROLE[type]) || (identityTypes[type] ?? countsByDefault(type))}
+                    disabled={switchesLocked || fixedRoles.has(ITEM_ROLE[type])}
                     onCheckedChange={(counts) => onIdentityTypeChange({ ...identityTypes, [type]: counts })}
                   />
                   <Label htmlFor={`outfit-identity-${type}`}>{translate('washing.countsTowardOutfit')}</Label>
+                  {fixedRoles.has(ITEM_ROLE[type]) && (
+                    <span className="text-xs text-muted-foreground">{translate('counting.fixed')}</span>
+                  )}
                 </div>
               </div>
             ))}
           </div>
         )}
+        {children}
       </CardContent>
     </Card>
   );

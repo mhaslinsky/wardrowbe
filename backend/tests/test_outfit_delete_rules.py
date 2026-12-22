@@ -199,7 +199,7 @@ async def test_bulk_delete_removes_unworn_and_names_refused(
     assert not (storage / unworn_path).exists()
 
 
-async def test_legacy_wear_can_be_undone_and_the_outfit_then_deleted(
+async def test_a_wear_can_be_undone_and_the_outfit_then_deleted(
     client, db_session, test_user, auth_headers
 ):
     item = ClothingItem(
@@ -215,7 +215,6 @@ async def test_legacy_wear_can_be_undone_and_the_outfit_then_deleted(
     await _add(
         db_session,
         OutfitItem(outfit_id=outfit.id, item_id=item.id, position=0),
-        UserFeedback(outfit_id=outfit.id, worn_at=date.today()),
     )
     wear = OutfitWear(outfit_id=outfit.id, user_id=test_user.id, local_date=date.today())
     await _add(db_session, wear)

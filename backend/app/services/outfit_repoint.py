@@ -5,11 +5,10 @@ Shared by the one-outfit migration, item deletion and regrouping.
 
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping
-from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from uuid import UUID
 
-from sqlalchemy import delete, exists, or_, select, text, update
+from sqlalchemy import delete, exists, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import Base
@@ -33,7 +32,7 @@ from app.models.outfit_record import (
 from app.models.preview import OutfitPreview, PreviewFeedback, preview_file_paths
 from app.models.selfie_confirm import SelfieConfirm
 from app.models.trip import Trip
-from app.services.outfit_migration.rows import update_outfits
+from app.services.outfit_migration.rows import keep_updated_at, update_outfits
 
 # Every foreign key to outfits.id is here or in EXEMPT.
 MOVED_COLUMNS = (
@@ -53,6 +52,31 @@ LINK_COLUMNS = ("replaces_outfit_id", "cloned_from_outfit_id")
 LINK_CHANGES = ("set", "cleared", "inherited")
 # The rows of a merged outfit that are deleted with it.
 EXEMPT = ("user_feedback.outfit_id", "outfit_items.outfit_id")
+
+# When a split moves wears to another outfit, what each reference to the old one goes with.
+ON_SPLIT = {
+    "outfit_wears.outfit_id": "wear",
+    "item_history.outfit_id": "wear",
+    "selfie_confirms.outfit_id": "wear",
+    # Only photos of a wear move; one of the outfit itself stays.
+    "outfit_photos.outfit_id": "wear",
+    # Repeats the newest photo, so each side gets its own.
+    "outfits.selfie_paths": "wear",
+    "outfit_suggestions.outfit_id": "suggestion",
+    "notifications.outfit_id": "suggestion",
+    "trip_days": "suggestion",
+    "family_outfit_ratings.outfit_id": "stays",
+    "user_feedback.outfit_id": "stays",
+    "outfit_items.outfit_id": "stays",
+    "outfit_previews.outfit_id": "stays",
+    "preview_feedback.outfit_id": "stays",
+    "outfit_performances.outfit_id": "stays",
+    "inspiration_imports.outfit_id": "stays",
+    "outfits.image_path": "stays",
+    "outfits.replaces_outfit_id": "stays",
+    "outfits.cloned_from_outfit_id": "stays",
+    "outfit_id_map.new_outfit_id": "stays",
+}
 
 
 def _name(column) -> str:
@@ -82,14 +106,6 @@ class Repointed:
     )
     dropped: list[dict] = field(default_factory=list)
     cut_links: list[dict] = field(default_factory=list)
-
-
-@asynccontextmanager
-async def keep_updated_at(session: AsyncSession, table: str):
-    """A database trigger stamps updated_at on every update, whatever the statement sets."""
-    await session.execute(text(f"ALTER TABLE {table} DISABLE TRIGGER update_{table}_updated_at"))
-    yield
-    await session.execute(text(f"ALTER TABLE {table} ENABLE TRIGGER update_{table}_updated_at"))
 
 
 async def redirected_outfit_id(
@@ -147,8 +163,7 @@ async def delete_merged_outfits(
     """Delete one user's merged outfits with their feedback and items; call after repoint_outfits.
 
     Each ID needs its outfit_id_map row pointing to the outfit it merged into.
-    Flushes and never commits. Later in the same transaction, do not call repoint_outfits or
-    update_outfits: Postgres refuses ALTER TABLE while deferred key checks are pending.
+    Flushes and never commits.
     """
     ids = set(merged_ids)
     if not ids:
@@ -314,7 +329,7 @@ async def _move(session: AsyncSession, column, merged_into, result: Repointed) -
             continue
         statement = update(model).where(column.in_(merged)).values({column.key: survivor, **kept})
         if model is Notification:
-            async with keep_updated_at(session, model.__tablename__):
+            async with keep_updated_at(session):
                 moved = await session.execute(statement)
         else:
             moved = await session.execute(statement)

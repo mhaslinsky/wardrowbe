@@ -7,6 +7,7 @@ import pytest_asyncio
 
 from app.models.item import ClothingItem, ItemStatus
 from app.models.outfit import OutfitSource, OutfitStatus
+from app.models.outfit_record import OutfitWear
 from app.models.user import User
 from app.services.studio_service import (
     ItemOwnershipError,
@@ -159,10 +160,10 @@ async def test_create_from_scratch_mark_worn(
         )
     await db_session.commit()
 
-    assert outfit.scheduled_for == worn_on
-    assert outfit.feedback.worn_at == worn_on
-    assert outfit.status == OutfitStatus.accepted
-    assert outfit.responded_at is not None
+    wear = await db_session.get(OutfitWear, service.wear_id)
+    assert (wear.outfit_id, wear.local_date) == (outfit.id, worn_on)
+    assert outfit.scheduled_for is None
+    assert outfit.feedback.worn_at is None
     await db_session.refresh(shirt)
     assert shirt.wear_count == 1
     assert shirt.wears_since_wash == 1
@@ -289,10 +290,9 @@ async def test_wear_today(db_session, studio_user, wardrobe_items):
     wear = await service.wear_today(user=studio_user, template_id=template.id, scheduled_for=today)
     await db_session.commit()
 
-    assert wear.scheduled_for == today
-    assert wear.cloned_from_outfit_id == template.id
+    assert (await db_session.get(OutfitWear, service.wear_id)).local_date == today
+    assert wear.id == template.id
     assert len(wear.items) == 3
-    assert wear.status == OutfitStatus.accepted
     assert template.status == OutfitStatus.pending
 
     await db_session.refresh(shirt)
@@ -324,7 +324,8 @@ async def test_wear_today_defaults_to_the_users_local_day(db_session, studio_use
         )
     await db_session.commit()
 
-    assert wear.scheduled_for == date(2019, 12, 31)
+    assert wear.id == template.id
+    assert (await db_session.get(OutfitWear, service.wear_id)).local_date == date(2019, 12, 31)
     await db_session.refresh(shirt)
     assert shirt.last_worn_at == date(2019, 12, 31)
 
@@ -381,11 +382,13 @@ async def test_wore_instead(db_session, studio_user, wardrobe_items):
     )
     await db_session.commit()
 
-    assert replacement.replaces_outfit_id == original.id
+    assert replacement.id != original.id
+    assert replacement.replaces_outfit_id is None
     assert replacement.name is None
     assert len(replacement.items) == 2
-    assert replacement.feedback.rating == 5
-    assert replacement.status == OutfitStatus.accepted
+    assert replacement.rating == 5
+    wear = await db_session.get(OutfitWear, service.wear_id)
+    assert (wear.outfit_id, wear.note) == (replacement.id, "Liked this better")
 
     await db_session.refresh(original)
     assert original.status == OutfitStatus.pending

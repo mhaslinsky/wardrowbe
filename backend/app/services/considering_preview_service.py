@@ -60,5 +60,6 @@ class ConsideringPreviewService:
             scheduled_for=None,
             mark_worn=False,
             source_item_id=anchor_id,
+            keyed=True,
         )
         return await service.get_full_outfit(outfit.id)

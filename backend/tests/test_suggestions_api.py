@@ -195,8 +195,9 @@ async def test_considering_preview_does_not_record_suggestions(
     )
     assert response.status_code == 201, response.text
     outfits, suggestions = await saved_batch(db_session, test_user.id)
-    assert len(outfits) == 2
-    assert all(outfit.identity_key is None for outfit in outfits)
+    # The two options differ only by socks, so they are one outfit.
+    assert len(outfits) == 1
+    assert outfits[0].identity_key is not None
     assert suggestions == []
 
 
@@ -227,7 +228,7 @@ async def test_trip_plan_records_suggestion_on_resolved_outfit(
         assert str(resolved.id) == day["outfit_id"]
         assert "legacy_outfit_id" not in day
         assert resolved.identity_key
-        assert resolved.scheduled_for == today
+        assert resolved.scheduled_for is None
         assert suggestion.outfit_id == resolved.id
         assert str(suggestion.id) == day["suggestion_id"]
         assert suggestion.suggested_for == today
@@ -245,7 +246,9 @@ async def test_studio_item_edit_preserves_suggestion_identity(
     original = (
         await service.generate_recommendations(test_user, "casual", weather_override=weather)
     )[0]
-    original_id, original_key = original.id, original.identity_key
+    original_id = original.id
+    stored = await db_session.get(Outfit, original_id)
+    original_key = stored.identity_key
     assert original_key
     original_items = [entry.item_id for entry in original.items]
     before = {row.id for row in (await saved_batch(db_session, user_id))[1]}
@@ -266,9 +269,9 @@ async def test_studio_item_edit_preserves_suggestion_identity(
         },
     )
     assert response.status_code == 200, response.text
-    await db_session.refresh(original)
+    await db_session.refresh(stored)
     if not counting_piece:
-        assert original.identity_key == original_key
+        assert stored.identity_key == original_key
         return
 
     await service.generate_recommendations(test_user, "casual", weather_override=weather)
@@ -276,7 +279,7 @@ async def test_studio_item_edit_preserves_suggestion_identity(
     _, suggestions = await saved_batch(db_session, user_id)
     [repeat] = [row for row in suggestions if row.id not in before]
     assert repeat.outfit_id != original_id
-    assert original.identity_key == ",".join(
+    assert stored.identity_key == ",".join(
         sorted(
             str(replacement.id) if piece == str(replaced.id) else piece
             for piece in original_key.split(",")

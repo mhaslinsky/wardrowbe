@@ -17,8 +17,14 @@ vi.mock('@/lib/hooks/use-preferences', () => ({ usePreferences: () => ({ data: p
 vi.mock('@/lib/hooks/use-day-outfits', async (original) => ({
   ...await original<typeof import('@/lib/hooks/use-day-outfits')>(),
   useDaySelection: () => ({ today: '2026-10-24', date: '2026-10-24', ready: true, setDate: vi.fn() }),
-  useDayOutfits: () => ({ data: { pages: [{ total: 1, outfits: state.worn ? [{ ...outfit, feedback: { worn_at: '2026-10-24' } }] : [] }] } }),
   useGenerateDayOptions: () => ({}), useLogDayWear: () => ({}),
+}));
+vi.mock('@/lib/hooks/use-wears', () => ({
+  useWearsBetween: () => ({ data: state.worn ? [{ wear_id: 'wear', local_date: '2026-10-24', outfit }] : [] }),
+  useWearsBefore: () => ({ data: { pages: [{ total: 0, wears: [] }] } }),
+  useSuggestionsBetween: () => ({ data: [] }),
+  useSuggestionCards: () => ({}),
+  isWornSuggestion: () => false,
 }));
 vi.mock('@/lib/hooks/use-outfits', () => ({
   useInfiniteOutfits: () => ({ data: { pages: [{ total: 0, outfits: [] }] } }),
@@ -37,7 +43,7 @@ beforeEach(() => {
   state.worn = false;
   vi.mocked(fetch).mockReset().mockImplementation(async (input) => {
     const payload = String(input).startsWith('/api/v1/suggestions?')
-      ? state.worn ? [] : [{ id: 'suggestion', outfit_id: outfit.id, status: 'viewed', suggested_for: '2026-10-24', occasion: 'casual', proposed_items: [{ item_id: 'shirt', position: 0, layer_type: null }] }]
+      ? state.worn ? [] : [{ id: 'suggestion', outfit_id: outfit.id, status: 'viewed', suggested_for: '2026-10-24', occasion: 'casual', proposed_items: [{ item_id: 'shirt', position: 0, layer_type: null }], outfit, outfit_rating: null }]
       : input === '/api/v1/outfits/one' ? outfit : { image_url: '/preview', medium_url: '/medium', stale: false };
     return { ok: true, status: 200, json: async () => payload } as Response;
   });

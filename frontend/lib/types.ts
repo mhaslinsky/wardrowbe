@@ -373,6 +373,8 @@ export interface OutfitPhotoFields {
 }
 
 export interface Outfit extends OutfitPhotoFields {
+  // Set when the reply shows one suggestion, which is what a dismissal or skip answers.
+  suggestion_id?: string | null;
   unowned_item_ids?: string[];
   id: string;
   occasion: string;
@@ -397,6 +399,7 @@ export interface Outfit extends OutfitPhotoFields {
   family_rating_average: number | null;
   family_rating_count: number | null;
   is_starter_suggestion: boolean;
+  is_replacement?: boolean;
   created_at: string;
 }
 
@@ -450,10 +453,12 @@ export interface Pairing
     | 'family_rating_count'
     | 'created_at'
   > {
+  // The matched outfit; `id` is the pairing's own and only delete uses it.
+  outfit_id: string;
   scheduled_for: string;
   source_item: SourceItem | null;
   items: PairingItem[];
-  feedback: Pick<FeedbackSummary, 'rating' | 'comment' | 'worn_at'> | null;
+  feedback: Pick<FeedbackSummary, 'rating' | 'worn_at'> | null;
 }
 
 export interface PairingListResponse {

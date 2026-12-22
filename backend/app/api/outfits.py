@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, status
 from pydantic import BaseModel, ConfigDict, Field, computed_field
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, select
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -14,7 +14,7 @@ from app.api.pagination import PaginationParams
 from app.config import get_settings
 from app.database import DbSession
 from app.models.considering import ItemPurchase
-from app.models.item import ClothingItem, ItemHistory
+from app.models.item import ClothingItem
 from app.models.outfit import (
     FamilyOutfitRating,
     Outfit,
@@ -23,7 +23,7 @@ from app.models.outfit import (
     TimeOfDay,
     UserFeedback,
 )
-from app.models.outfit_record import OutfitWear
+from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.models.user import User
 from app.schemas.outfit import (
     MAX_AUTHORING_TEXT_LENGTH,
@@ -35,11 +35,13 @@ from app.services.ai_service import AIDisabledError
 from app.services.external_outfit_service import ExternalOutfitService
 from app.services.item_service import ItemService
 from app.services.learning_service import LearningService
-from app.services.outfit_notes import revise_note
 from app.services.outfit_rating_service import OutfitRatingService
+from app.services.outfit_read_service import replacement_record
 from app.services.outfit_repoint import redirected_outfit_id
-from app.services.outfit_service import OutfitListFilters, OutfitService
+from app.services.outfit_service import OutfitListFilters, OutfitService, family_visible
+from app.services.outfit_text import OutfitText, outfit_texts, own_text
 from app.services.recommendation_service import (
+    REJECTED_MARK,
     AIRecommendationError,
     InsufficientWardrobeError,
     RecommendationService,
@@ -47,9 +49,16 @@ from app.services.recommendation_service import (
 from app.services.studio_service import (
     ItemOwnershipError,
     StudioService,
+    load_full_outfit,
 )
+from app.services.suggested_outfit import SuggestedOutfit
 from app.services.suggestion_cache import clear_suggestions
-from app.services.suggestion_service import OutfitHasWearsError, SuggestionService
+from app.services.suggestion_service import (
+    OPEN_STATUSES,
+    OutfitHasWearsError,
+    SuggestionService,
+    proposed_ids,
+)
 from app.services.undo_wear_service import (
     UndoWearService,
     select_wear,
@@ -63,6 +72,7 @@ from app.utils.auth import get_current_user
 from app.utils.photo_urls import optional_image_url
 from app.utils.rate_limit import rate_limit_by_user
 from app.utils.scales import RATING_MAX, RATING_MIN
+from app.utils.timezone import get_user_today
 
 # Request fields named "date" hide the type inside their class body.
 DateType = date
@@ -194,7 +204,12 @@ class OutfitResponse(BaseModel):
     family_rating_average: float | None = None
     family_rating_count: int | None = None
     is_starter_suggestion: bool = False
+    is_replacement: bool = False
     created_at: datetime
+    # Set when the reply shows one suggestion, which is what a client then answers.
+    suggestion_id: UUID | None = None
+    # Set by the routes that log a wear.
+    wear_id: UUID | None = None
 
 
 class WearOutfitResponse(OutfitResponse):
@@ -425,12 +440,21 @@ async def worn_blocks(
     return {outfit.id: block for (outfit, _), block in zip(shown, blocks, strict=True)}
 
 
+async def replacement_ids(db: AsyncSession, outfits: list[Outfit], viewer_id: UUID) -> set[UUID]:
+    """The viewer's own outfits that a wear marks as a replacement."""
+    own = [outfit.id for outfit in outfits if outfit.user_id == viewer_id]
+    if not own:
+        return set()
+    return set(await db.scalars(select(Outfit.id).where(Outfit.id.in_(own), replacement_record())))
+
+
 def outfit_to_response(
     outfit: Outfit,
     wore_instead_items_map: dict[str, list[WoreInsteadItem]] | None = None,
     is_starter_suggestion: bool = False,
     *,
     viewer_id: UUID,
+    text: OutfitText,
 ) -> OutfitResponse:
     items = [
         outfit_item_response(link.item, link.layer_type, link.position)
@@ -444,17 +468,11 @@ def outfit_to_response(
             wore_instead = wore_instead_items_map[str(outfit.id)]
         feedback_summary = FeedbackSummary(
             rating=outfit.feedback.rating,
-            comment=outfit.feedback.comment,
+            comment=outfit.feedback.comment if outfit.user_id == viewer_id else None,
             worn_at=outfit.feedback.worn_at,
             actually_worn=outfit.feedback.actually_worn,
             wore_instead_items=wore_instead,
         )
-
-    highlights = None
-    if outfit.ai_raw_response and isinstance(outfit.ai_raw_response, dict):
-        raw_highlights = outfit.ai_raw_response.get("highlights")
-        if raw_highlights and isinstance(raw_highlights, list):
-            highlights = raw_highlights
 
     family_ratings_list = None
     family_rating_average = None
@@ -491,14 +509,14 @@ def outfit_to_response(
         replaces_outfit_id=outfit.replaces_outfit_id,
         cloned_from_outfit_id=outfit.cloned_from_outfit_id,
         source=outfit.source.value,
-        reasoning=outfit.reasoning,
-        style_notes=outfit.style_notes,
+        reasoning=text.reasoning,
+        style_notes=text.style_notes,
         season=outfit.season,
         formality=outfit.formality,
         palette=outfit.palette,
-        notes=outfit.notes,
-        highlights=highlights,
-        weather=outfit.weather_data,
+        notes=outfit.notes if outfit.user_id == viewer_id else None,
+        highlights=text.highlights,
+        weather=text.weather,
         items=items,
         feedback=feedback_summary,
         family_ratings=family_ratings_list,
@@ -506,6 +524,7 @@ def outfit_to_response(
         family_rating_count=family_rating_count,
         is_starter_suggestion=is_starter_suggestion,
         created_at=outfit.created_at,
+        suggestion_id=outfit.suggestion_id if isinstance(outfit, SuggestedOutfit) else None,
     )
 
 
@@ -522,6 +541,17 @@ async def _unowned_ids(db: AsyncSession, outfits: list[Outfit]) -> set[UUID]:
     )
 
 
+async def outfit_previews(db: AsyncSession, outfits: list[Outfit]) -> dict:
+    """The stored previews of the outfits that show one, with one query for all of them."""
+    from app.models.preview import OutfitPreview
+
+    wanted = [outfit.id for outfit in outfits if outfit.card_image_choice == "preview"]
+    if not wanted:
+        return {}
+    rows = await db.scalars(select(OutfitPreview).where(OutfitPreview.outfit_id.in_(wanted)))
+    return {row.outfit_id: row for row in rows}
+
+
 async def outfit_response(
     db: AsyncSession,
     outfit: Outfit,
@@ -531,24 +561,56 @@ async def outfit_response(
     viewer_id: UUID,
     unowned_ids: set[UUID] | None = None,
     worn: dict[UUID, FeedbackSummary] | None = None,
+    replacements: set[UUID] | None = None,
+    texts: dict[UUID, OutfitText] | None = None,
+    previews: dict | None = None,
 ) -> OutfitResponse:
+    if replacements is None:
+        replacements = await replacement_ids(db, [outfit], viewer_id)
     if worn is None:
         worn = await worn_blocks(db, [outfit], viewer_id)
     if unowned_ids is None:
         unowned_ids = await _unowned_ids(db, [outfit])
+    # A suggestion's card shows that suggestion's text, and several can share one outfit.
+    if isinstance(outfit, SuggestedOutfit):
+        text = own_text(outfit)
+    else:
+        text = (await outfit_texts(db, [outfit]) if texts is None else texts)[outfit.id]
     response = outfit_to_response(
-        outfit, wore_instead_items_map, is_starter_suggestion, viewer_id=viewer_id
+        outfit, wore_instead_items_map, is_starter_suggestion, viewer_id=viewer_id, text=text
     )
     response.feedback = worn.get(outfit.id, response.feedback)
+    response.is_replacement = outfit.id in replacements
     if outfit.user_id == viewer_id and outfit.card_image_choice == "preview":
         from app.models.preview import OutfitPreview
         from app.services.outfit_photo_service import photo_fields
 
-        preview = await db.get(OutfitPreview, outfit.id)
+        preview = (
+            await db.get(OutfitPreview, outfit.id) if previews is None else previews.get(outfit.id)
+        )
         response.card_image_url = photo_fields(outfit, preview.paths if preview else None)[
             "card_image_url"
         ]
     response.unowned_item_ids = [item.id for item in response.items if item.id in unowned_ids]
+    return response
+
+
+async def named_wear_block(
+    db: AsyncSession, outfit: Outfit, wear_id: UUID | None, viewer_id: UUID
+) -> dict[UUID, FeedbackSummary] | None:
+    """The named wear's feedback for the outfit reply; None leaves the latest wear's."""
+    if wear_id is None:
+        return None
+    wear = await db.get(OutfitWear, wear_id)
+    return {outfit.id: (await wear_feedback(db, [(outfit, wear)], viewer_id))[0]}
+
+
+async def wear_response(
+    db: AsyncSession, outfit: Outfit, wear_id: UUID | None, viewer_id: UUID
+) -> OutfitResponse:
+    worn = await named_wear_block(db, outfit, wear_id, viewer_id)
+    response = await outfit_response(db, outfit, viewer_id=viewer_id, worn=worn)
+    response.wear_id = wear_id
     return response
 
 
@@ -700,6 +762,8 @@ async def suggest_outfit_options(
 
     wore_instead_map = await fetch_wore_instead_items_map(db, outfits, user_id=current_user.id)
     unowned_ids = await _unowned_ids(db, outfits)
+    worn = await worn_blocks(db, outfits, current_user.id)
+    replacements = await replacement_ids(db, outfits, current_user.id)
     return [
         await outfit_response(
             db,
@@ -708,6 +772,8 @@ async def suggest_outfit_options(
             is_starter_suggestion=is_starter,
             unowned_ids=unowned_ids,
             viewer_id=current_user.id,
+            worn=worn,
+            replacements=replacements,
         )
         for outfit in outfits
     ]
@@ -732,7 +798,11 @@ async def create_external_suggestion(
     db: DbSession,
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> OutfitResponse:
-    """Persist an externally-authored suggestion; available regardless of the AI flags."""
+    """Persist an externally-authored suggestion; available regardless of the AI flags.
+
+    Answers 409 OUTFIT_MARKED_NEVER, storing nothing, when the counting pieces are an outfit
+    marked Never. Logging a wear of that outfit, or rating it 4 or 5 stars, clears the mark.
+    """
     await rate_limit_by_user(
         str(current_user.id), "external_suggestion", max_requests=20, window_seconds=60
     )
@@ -840,6 +910,9 @@ async def list_outfits(
 
     unowned_ids = await _unowned_ids(db, outfits)
     worn = await worn_blocks(db, outfits, current_user.id)
+    replacements = await replacement_ids(db, outfits, current_user.id)
+    texts = await outfit_texts(db, outfits)
+    previews = await outfit_previews(db, outfits)
     outfit_responses = [
         await outfit_response(
             db,
@@ -848,6 +921,9 @@ async def list_outfits(
             unowned_ids=unowned_ids,
             viewer_id=current_user.id,
             worn=worn,
+            replacements=replacements,
+            texts=texts,
+            previews=previews,
         )
         for outfit in outfits
     ]
@@ -1023,13 +1099,62 @@ async def save_outfit(
     return SaveOutfitResponse(**response.model_dump() | {"saved_at": outfit.saved_at})
 
 
+async def _own_outfit(db: AsyncSession, user_id: UUID, outfit_id: UUID) -> Outfit:
+    outfit = await db.scalar(
+        select(Outfit).where(Outfit.id == outfit_id, Outfit.user_id == user_id)
+    )
+    if outfit is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"message": "Outfit not found", "error_code": "OUTFIT_NOT_FOUND"},
+        )
+    return outfit
+
+
+async def _todays_suggestions(
+    db: AsyncSession, user: User, outfit_id: UUID
+) -> list[OutfitSuggestion]:
+    """The outfit's open day option for today, at most one; pairings are answered elsewhere."""
+    rows = list(
+        await db.scalars(
+            select(OutfitSuggestion)
+            .where(
+                OutfitSuggestion.user_id == user.id,
+                OutfitSuggestion.outfit_id == outfit_id,
+                OutfitSuggestion.suggested_for == get_user_today(user),
+                OutfitSuggestion.status.in_(OPEN_STATUSES),
+                OutfitSuggestion.origin != "pairing",
+            )
+            .order_by(OutfitSuggestion.created_at, OutfitSuggestion.id)
+            .with_for_update()
+        )
+    )
+    pieces = {
+        str(item_id)
+        for item_id in await db.scalars(
+            select(OutfitItem.item_id).where(OutfitItem.outfit_id == outfit_id)
+        )
+    }
+    # Sock variants share the outfit, so the one with the outfit's own pieces wins.
+    exact = [row for row in rows if proposed_ids(row) == pieces]
+    return (exact or rows)[:1]
+
+
 @router.post("/{outfit_id}/accept", response_model=OutfitResponse, deprecated=True)
 async def accept_outfit(
     outfit_id: UUID,
     db: DbSession,
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> OutfitResponse:
-    outfit = await OutfitService(db).save(current_user, outfit_id, legacy_accept=True)
+    existing = await _own_outfit(db, current_user.id, outfit_id)
+    # A keyed outfit is shared by its suggestions, so accepting only saves it.
+    legacy = existing.identity_key is None
+    outfit = await OutfitService(db).save(current_user, outfit_id, legacy_accept=legacy)
+    if not legacy:
+        await SuggestionService(db).mark_viewed(
+            current_user.id,
+            [row.id for row in await _todays_suggestions(db, current_user, outfit_id)],
+        )
     await db.commit()
 
     response = await outfit_response(
@@ -1052,16 +1177,6 @@ async def _add_to_outfit_notes(db: DbSession, outfit: Outfit, note: str) -> None
             record.responded_at = datetime.now(UTC)
 
 
-async def _revise_outfit_note(db: DbSession, outfit: Outfit, old: str, new: str) -> None:
-    """Keep an edited or cleared note from staying behind in the outfit's notes."""
-    record = await OutfitRatingService(db).record_for(outfit)
-    revised = revise_note(record.notes, old, new)
-    if revised != record.notes:
-        record.notes = revised
-        if new and record.id != outfit.id:
-            record.responded_at = datetime.now(UTC)
-
-
 @router.post("/{outfit_id}/reject", response_model=OutfitResponse)
 async def reject_outfit(
     outfit_id: UUID,
@@ -1069,8 +1184,26 @@ async def reject_outfit(
     current_user: Annotated[User, Depends(get_current_user)],
     request: RejectRequest | None = None,
 ) -> OutfitResponse:
-    outfit = await OutfitService(db).set_status(outfit_id, current_user.id, OutfitStatus.rejected)
     comment = (request.comment or "").strip() if request else ""
+    existing = await _own_outfit(db, current_user.id, outfit_id)
+    if existing.identity_key is not None:
+        await OutfitService(db).require_owned(outfit_id, current_user.id)
+        answered = await _todays_suggestions(db, current_user, outfit_id)
+        SuggestionService.mark_not_today(answered, comment, datetime.now(UTC))
+        for row in answered:
+            # Unlike "Not today", a rejection also keeps these pieces out of today's next options.
+            row.ai_raw_response = {**(row.ai_raw_response or {}), REJECTED_MARK: True}
+        if comment and not answered:
+            await _add_to_outfit_notes(db, existing, comment)
+        await db.commit()
+        for row in answered:
+            await clear_suggestions(current_user.id, row.occasion)
+        full = await load_full_outfit(db, outfit_id)
+        response = await outfit_response(db, full, viewer_id=current_user.id)
+        await _run_learning_safely(db, outfit_id, current_user.id)
+        return response
+
+    outfit = await OutfitService(db).set_status(outfit_id, current_user.id, OutfitStatus.rejected)
     if comment and outfit.feedback is None:
         outfit.feedback = UserFeedback(outfit_id=outfit.id)
         db.add(outfit.feedback)
@@ -1103,8 +1236,19 @@ async def skip_outfit(
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> OutfitResponse:
     service = OutfitService(db)
-    outfit = await service.set_status(outfit_id, current_user.id, OutfitStatus.skipped)
-    await clear_suggestions(current_user.id, outfit.occasion)
+    existing = await _own_outfit(db, current_user.id, outfit_id)
+    if existing.identity_key is None:
+        outfit = await service.set_status(outfit_id, current_user.id, OutfitStatus.skipped)
+        occasions = {outfit.occasion}
+    else:
+        await service.require_owned(outfit_id, current_user.id)
+        skipped = await _todays_suggestions(db, current_user, outfit_id)
+        SuggestionService.mark_skipped(skipped)
+        occasions = {row.occasion for row in skipped}
+        await db.commit()
+        outfit = await load_full_outfit(db, outfit_id)
+    for occasion in occasions:
+        await clear_suggestions(current_user.id, occasion)
     return await outfit_response(
         db,
         outfit,
@@ -1169,8 +1313,6 @@ async def submit_feedback(
         await OutfitService(db).require_owned(outfit.id, current_user.id)
     posted = outfit
     posted_outfit_id = outfit.id
-    # The page fills the note box only for a row stamped as worn, so only there is a post an edit.
-    prefilled = outfit.feedback is not None and outfit.feedback.worn_at is not None
     wears = await wears_for_outfit(db, current_user.id, outfit.id)
     logs_wear = bool(request.worn or request.actually_worn is True or request.wore_instead_items)
     wear_id = None
@@ -1186,18 +1328,9 @@ async def submit_feedback(
             request.wore_instead_items or None,
             caller="feedback",
         )
-        wear = require_wear(wear_result)
+        outfit = require_wear(wear_result)
         wear_id = wear_result.wear_id
-        if request.actually_worn is False and request.wore_instead_items and wear.id != outfit.id:
-            if outfit.feedback is None:
-                outfit.feedback = UserFeedback(outfit_id=outfit.id)
-                db.add(outfit.feedback)
-            outfit.feedback.actually_worn = False
-            outfit.feedback.wore_instead_items = [
-                str(item_id) for item_id in request.wore_instead_items
-            ]
-        outfit = wear
-        target = await db.get(OutfitWear, wear_id) if wear_id else None
+        target = await db.get(OutfitWear, wear_id)
     else:
         needs_wear = any(
             getattr(request, field) is not None
@@ -1208,20 +1341,14 @@ async def submit_feedback(
                 "modification_notes",
             )
         )
-        target = _addressed_wear(outfit, wears, request.wear_id, request.date, needs_wear)
+        target = _addressed_wear(wears, request.wear_id, request.date, needs_wear)
         if needs_wear and target is None:
             raise undo_conflict("NOT_WORN", "Outfit is not worn")
 
     is_worn = logs_wear or bool(wears)
-    # WAR-220: the wear's old copy or stamp still shows these fields, so write both.
-    face = await _stamped_row(db, current_user.id, target) if target and not logs_wear else None
-    if face is not None:
-        outfit = face
-    on_row = target is None or logs_wear or face is not None
-
-    if outfit.feedback:
-        feedback = outfit.feedback
-    else:
+    feedback = outfit.feedback
+    # What is said about a wear lives on the wear; only the outfit's own answers need a row.
+    if feedback is None and target is None:
         feedback = UserFeedback(outfit_id=outfit.id)
         outfit.feedback = feedback
         db.add(feedback)
@@ -1245,28 +1372,15 @@ async def submit_feedback(
             )
         )
         await OutfitRatingService(db).set_rating(posted if about_wear else outfit, request.rating)
-    if on_row:
-        if request.comfort_rating is not None:
-            feedback.comfort_rating = request.comfort_rating
-        if request.style_rating is not None:
-            feedback.style_rating = request.style_rating
-        if request.worn_with_modifications is not None:
-            feedback.worn_with_modifications = request.worn_with_modifications
-        if request.modification_notes is not None:
-            feedback.modification_notes = request.modification_notes
-    if request.comment is not None:
+    if request.comment is not None and target is None:
         note = request.comment.strip()
         changed = request.comment != feedback.comment
         if note and changed:
             outfit.responded_at = datetime.now(UTC)
-        old = (feedback.comment or "").strip()
-        if target is None and prefilled and old and old != note:
-            await _revise_outfit_note(db, outfit, old, note)
-        # A note that names no wear joins the outfit's notes; one that does leaves them alone.
-        if note and target is None and (changed or not is_worn):
+        # A note that names no wear joins the outfit's notes.
+        if note and (changed or not is_worn):
             await _add_to_outfit_notes(db, outfit, note)
-        if on_row:
-            feedback.comment = request.comment
+        feedback.comment = request.comment
     if request.actually_worn is not None and not is_worn:
         feedback.actually_worn = request.actually_worn
     wear_fields = {
@@ -1286,7 +1400,8 @@ async def submit_feedback(
         target.updated_at = datetime.now(UTC)
     rating = (await OutfitRatingService(db).record_for(posted)).rating
     await db.commit()
-    await db.refresh(feedback)
+    if feedback is not None:
+        await db.refresh(feedback)
     if target is not None:
         await db.refresh(target)
     response = _feedback_response(feedback, target, rating)
@@ -1299,36 +1414,15 @@ async def submit_feedback(
 
 
 def _addressed_wear(
-    outfit: Outfit,
     wears: list[OutfitWear],
     wear_id: UUID | None,
     day: date | None,
     needs_wear: bool,
 ) -> OutfitWear | None:
     """The wear a request is about, or None when it is about the outfit."""
-    # WAR-220: an old copy's ID names its wear without a selector.
-    is_copy = bool(wears) and all(wear.outfit_id != outfit.id for wear in wears)
-    if wear_id is None and day is None and not (needs_wear or is_copy):
+    if wear_id is None and day is None and not needs_wear:
         return None
     return select_wear(wears, wear_id, day)
-
-
-async def _stamped_row(db: AsyncSession, user_id: UUID, wear: OutfitWear) -> Outfit | None:
-    """WAR-220: the old copy of a wear, or its outfit when that carries the wear stamp."""
-    copies = select(ItemHistory.outfit_id).where(ItemHistory.outfit_wear_id == wear.id)
-    rows = list(
-        await db.scalars(
-            select(Outfit)
-            .where(
-                Outfit.user_id == user_id,
-                or_(Outfit.id == wear.outfit_id, Outfit.id.in_(copies)),
-                Outfit.feedback.has(UserFeedback.worn_at == wear.local_date),
-            )
-            .options(selectinload(Outfit.feedback))
-            .execution_options(populate_existing=True)
-        )
-    )
-    return next((row for row in rows if row.id != wear.outfit_id), rows[0] if rows else None)
 
 
 def _feedback_response(
@@ -1389,9 +1483,6 @@ async def get_feedback(
     wear = select_wear(wears, wear_id, day)
     rating = (await OutfitRatingService(db).record_for(outfit)).rating
     feedback = outfit.feedback
-    if wear is not None:
-        face = await _stamped_row(db, current_user.id, wear)
-        feedback = face.feedback if face else feedback
     if feedback is None and wear is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -1453,7 +1544,7 @@ async def submit_family_rating(
     if not outfit:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Outfit not found")
 
-    if outfit.scheduled_for is None:
+    if not await db.scalar(select(family_visible()).where(Outfit.id == outfit.id)):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={
@@ -1642,7 +1733,7 @@ async def log_outfit_worn(
     await clear_suggestions(current_user.id, outfit.occasion)
     full = await StudioService(db).get_full_outfit(outfit.id)
     return WearOutfitResponse(
-        **(await outfit_response(db, full, viewer_id=current_user.id)).model_dump(),
+        **(await wear_response(db, full, result.wear_id, current_user.id)).model_dump(),
         already_logged=isinstance(result, AlreadyThis),
     )
 
@@ -1756,10 +1847,11 @@ async def create_studio_outfit(
 
     await db.commit()
     await _run_learning_safely(db, outfit.id, current_user.id)
-    await clear_suggestions(current_user.id, outfit.occasion)
+    # A reused outfit keeps its own occasion, so clear the one that was asked for.
+    await clear_suggestions(current_user.id, request.occasion)
 
     full = await service.get_full_outfit(outfit.id)
-    return await outfit_response(db, full, viewer_id=current_user.id)
+    return await wear_response(db, full, service.wear_id, current_user.id)
 
 
 @router.post("/{outfit_id}/wore-instead", response_model=OutfitResponse)
@@ -1784,15 +1876,12 @@ async def create_wore_instead_outfit(
         comment=request.comment,
         scheduled_for=request.scheduled_for,
     )
-    if request.rating is not None:
-        await OutfitRatingService(db).set_rating(replacement, request.rating)
-
     await db.commit()
     await _run_learning_safely(db, replacement.id, current_user.id)
     await clear_suggestions(current_user.id, replacement.occasion)
 
     full = await service.get_full_outfit(replacement.id)
-    return await outfit_response(db, full, viewer_id=current_user.id)
+    return await wear_response(db, full, service.wear_id, current_user.id)
 
 
 @router.post("/{outfit_id}/clone-to-lookbook", response_model=OutfitResponse)
@@ -1852,7 +1941,7 @@ async def wear_outfit_today(
 
     full = await service.get_full_outfit(wear.id)
     return WearOutfitResponse(
-        **(await outfit_response(db, full, viewer_id=current_user.id)).model_dump(),
+        **(await wear_response(db, full, service.wear_id, current_user.id)).model_dump(),
         already_logged=already_logged,
     )
 
@@ -2032,10 +2121,14 @@ async def delete_outfit_photo(
 
     service = OutfitPhotoService(db)
     outfit = await service.owned(outfit_id, current_user.id)
+    had_card = outfit.selfie_paths is not None
     if photo_id is None:
         await service.clear(outfit)
     else:
         await service.remove(outfit, photo_id)
+    if had_card and outfit.selfie_paths is None:
+        await db.flush()
+        await service.show_newest(outfit)
     await db.commit()
 
 

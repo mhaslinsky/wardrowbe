@@ -13,11 +13,11 @@ from app.models.outfit import (
     OutfitItem,
     OutfitSource,
     OutfitStatus,
-    UserFeedback,
 )
 from app.models.outfit_record import OutfitWear
 from app.models.user import User
 from app.services.learning_service import LearningService
+from app.services.outfit_rating_service import OutfitRatingService
 from app.services.suggestion_service import SuggestionService
 from app.services.wear_service import (
     AlreadyThis,
@@ -71,6 +71,8 @@ class StudioService:
     def __init__(self, db: AsyncSession):
         self.db = db
         self.learning = LearningService(db)
+        # The wear the last wear call wrote or found.
+        self.wear_id: UUID | None = None
 
     def _order_items_canonically(self, items: list[ClothingItem]) -> list[ClothingItem]:
         type_map = {item.id: (item.type or "") for item in items}
@@ -108,8 +110,12 @@ class StudioService:
         *,
         outfit_id: UUID | None = None,
         save: bool = False,
+        keyed: bool = False,
     ) -> Outfit:
-        """Create an outfit; with save it reuses the one with these pieces and marks it saved."""
+        """Create an outfit; with save it reuses the one with these pieces and marks it saved.
+
+        With keyed it returns the one with these pieces unchanged, or creates it with their key.
+        """
         if mark_worn:
             await WearService(self.db).begin(user, scheduled_for)
             # Reject shelf items before creating the outfit or its acceptance feedback.
@@ -125,7 +131,7 @@ class StudioService:
             if available != set(item_ids):
                 raise ItemOwnershipError("Items are unavailable")
             scheduled_for = scheduled_for or get_user_today(user)
-        elif save:
+        elif save or keyed:
             await WearService(self.db).begin(user)
         items = await validate_item_ownership(self.db, user.id, item_ids)
         ordered = self._order_items_canonically(items)
@@ -140,8 +146,12 @@ class StudioService:
             "palette": palette,
             "notes": notes,
         }
-        match = await suggestions.find_keyed_outfit(user.id, key) if save else None
-        if match is not None and scheduled_for is None:
+        match = None
+        if save or keyed or mark_worn:
+            match = await suggestions.find_keyed_outfit(user.id, key)
+        if match is not None and keyed:
+            return await self._reload_outfit(match.id)
+        if match is not None and scheduled_for is None and not mark_worn:
             # Same counting pieces, so this only updates the ride-along ones.
             from app.services.outfit_service import OutfitService
 
@@ -150,70 +160,80 @@ class StudioService:
             await self.db.flush()
             return await self._reload_outfit(match.id)
 
-        outfit = Outfit(
-            id=new_id,
-            user_id=user.id,
-            occasion=occasion,
-            scheduled_for=scheduled_for,
-            source=OutfitSource.manual,
-            status=OutfitStatus.pending,
-            responded_at=None,
-            name=name,
-            source_item_id=source_item_id,
-            season=season,
-            formality=formality,
-            palette=palette,
-            notes=notes,
-            items=[
-                OutfitItem(item_id=item.id, position=position)
-                for position, item in enumerate(ordered)
-            ],
-        )
-        if save and not mark_worn:
-            if scheduled_for is None:
+        if match is None or not mark_worn:
+            outfit = Outfit(
+                id=new_id,
+                user_id=user.id,
+                occasion=occasion,
+                scheduled_for=None if mark_worn else scheduled_for,
+                source=OutfitSource.manual,
+                status=OutfitStatus.pending,
+                responded_at=None,
+                name=name,
+                source_item_id=source_item_id,
+                season=season,
+                formality=formality,
+                palette=palette,
+                notes=notes,
+                items=[
+                    OutfitItem(item_id=item.id, position=position)
+                    for position, item in enumerate(ordered)
+                ],
+            )
+            if keyed or mark_worn:
                 outfit.identity_key = key
-            else:
-                # A planned look is a dated suggestion on the outfit with these pieces.
-                await suggestions.record(
-                    user,
-                    [
-                        {"item_id": str(item.id), "layer_type": None, "position": position}
-                        for position, item in enumerate(ordered)
-                    ],
-                    origin="manual",
-                    suggested_for=scheduled_for,
-                    weather=None,
-                    occasion=occasion,
-                    reasoning=None,
-                    ai_raw_response=None,
-                    adopt_outfit=outfit,
-                    identity_key=key,
-                )
-        self.db.add(outfit)
-        await self.db.flush()
+            elif save:
+                if scheduled_for is None:
+                    outfit.identity_key = key
+                else:
+                    # A planned look is a dated suggestion on the outfit with these pieces.
+                    recorded = await suggestions.record(
+                        user,
+                        [
+                            {"item_id": str(item.id), "layer_type": None, "position": position}
+                            for position, item in enumerate(ordered)
+                        ],
+                        origin="manual",
+                        suggested_for=scheduled_for,
+                        weather=None,
+                        occasion=occasion,
+                        reasoning=None,
+                        ai_raw_response=None,
+                        adopt_outfit=outfit,
+                        identity_key=key,
+                    )
+                    if recorded.outfit_id != outfit.id:
+                        # Another request can have made the outfit since the first look.
+                        match = await self.db.get(Outfit, recorded.outfit_id)
+                        self._mark_saved(match, display)
+                        await self.db.flush()
+                        return await self._reload_outfit(match.id)
+            self.db.add(outfit)
+            await self.db.flush()
 
-        feedback = self.learning.create_synthetic_feedback(
-            outfit_id=outfit.id, accepted=True, worn_at=None
-        )
-        self.db.add(feedback)
-
-        await self.db.flush()
+            feedback = self.learning.create_synthetic_feedback(
+                outfit_id=outfit.id, accepted=True, worn_at=None
+            )
+            self.db.add(feedback)
+            await self.db.flush()
+        else:
+            outfit = match
         if mark_worn:
             source = await self._reload_outfit(outfit.id)
             result = await WearService(self.db).log_worn(
-                user, source, scheduled_for, item_ids, caller="studio"
+                user,
+                source,
+                scheduled_for,
+                item_ids,
+                caller="studio",
+                baseline_item_ids=item_ids,
+                occasion=occasion,
             )
-            logged = require_wear(result)
-        await self.db.flush()
+            outfit = require_wear(result)
+            self.wear_id = result.wear_id
         record = await suggestions.find_keyed_outfit(user.id, key)
-        # A wear logged before outfit records can leave these pieces without one.
         if save and record is not None:
             self._mark_saved(record, display)
-        if mark_worn and isinstance(result, AlreadyThis):
-            await self.db.delete(source)
-            await self.db.flush()
-            return await self._reload_outfit(logged.id)
-
         await self.db.flush()
         return await self._reload_outfit(outfit.id)
 
@@ -253,17 +273,13 @@ class StudioService:
             caller="wore_instead",
         )
         replacement = require_wear(result)
-        if (rating is not None or comment is not None) and replacement.feedback is None:
-            replacement.feedback = UserFeedback(outfit_id=replacement.id)
-            self.db.add(replacement.feedback)
+        self.wear_id = result.wear_id
         if rating is not None:
-            replacement.feedback.rating = rating
+            await OutfitRatingService(self.db).set_rating(replacement, rating)
         if comment is not None:
-            replacement.feedback.comment = comment
-            if result.wear_id is not None:
-                wear = await self.db.get(OutfitWear, result.wear_id)
-                wear.note = comment
-                wear.updated_at = datetime.now(UTC)
+            wear = await self.db.get(OutfitWear, result.wear_id)
+            wear.note = comment
+            wear.updated_at = datetime.now(UTC)
         await self.db.flush()
         return await self._reload_outfit(replacement.id)
 
@@ -301,4 +317,6 @@ class StudioService:
         result = await WearService(self.db).log_worn(
             user, template, target_date, caller="wear_today"
         )
-        return require_wear(result), isinstance(result, AlreadyThis)
+        outfit = require_wear(result)
+        self.wear_id = result.wear_id
+        return outfit, isinstance(result, AlreadyThis)

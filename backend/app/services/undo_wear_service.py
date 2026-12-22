@@ -7,13 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models.item import ClothingItem, ItemHistory, WashHistory
-from app.models.outfit import (
-    PAIRING_OCCASION,
-    Outfit,
-    OutfitItem,
-    OutfitStatus,
-    UserFeedback,
-)
+from app.models.outfit import PAIRING_OCCASION, Outfit, OutfitItem
 from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.models.preference import UserPreference
 from app.models.user import User
@@ -27,18 +21,11 @@ def undo_conflict(code: str, message: str, **details: object) -> HTTPException:
 
 
 async def wears_for_outfit(db: AsyncSession, user_id: UUID, outfit_id: UUID) -> list[OutfitWear]:
-    """The wears of an outfit, oldest first; an old worn copy's ID finds the wear it stands for."""
-    # WAR-220: drop the history match once no worn copies are written.
-    copied = select(ItemHistory.outfit_wear_id).where(
-        ItemHistory.outfit_id == outfit_id, ItemHistory.outfit_wear_id.is_not(None)
-    )
+    """The wears of an outfit, oldest first."""
     return list(
         await db.scalars(
             select(OutfitWear)
-            .where(
-                OutfitWear.user_id == user_id,
-                or_(OutfitWear.outfit_id == outfit_id, OutfitWear.id.in_(copied)),
-            )
+            .where(OutfitWear.user_id == user_id, OutfitWear.outfit_id == outfit_id)
             .order_by(OutfitWear.local_date, OutfitWear.id)
         )
     )
@@ -198,34 +185,6 @@ class UndoWearService:
                     )
                 )
                 rebuild_wash_state(item, wears_left, laundry_modes, restored_mark)
-        # WAR-220: the copy and the wear stamp only exist while both ways are written.
-        linked_outfits = {row.outfit_id for row in target_rows if row.outfit_id is not None}
-        stamped = list(
-            await self.db.scalars(
-                select(Outfit)
-                .where(
-                    Outfit.id.in_({wear.outfit_id, *linked_outfits}),
-                    Outfit.user_id == user.id,
-                    Outfit.feedback.has(UserFeedback.worn_at == undone_date),
-                )
-                .options(selectinload(Outfit.feedback))
-                .execution_options(populate_existing=True)
-            )
-        )
-        for outfit in stamped:
-            if outfit.identity_key is None:
-                outfit.status = OutfitStatus.skipped
-            for field in (
-                "accepted",
-                "worn_at",
-                "actually_worn",
-                "wore_instead_items",
-                "modification_notes",
-                "comfort_rating",
-                "style_rating",
-            ):
-                setattr(outfit.feedback, field, None)
-            outfit.feedback.worn_with_modifications = False
         for history in target_rows:
             await self.db.delete(history)
         await self.db.flush()
@@ -239,12 +198,8 @@ class UndoWearService:
         await self.db.flush()
         await self._restore_suggestions(user.id, suggestion_ids, undone_date)
         await self.db.flush()
-        learning = LearningService(self.db)
-        for outfit_id in sorted({keyed_id, *linked_outfits}):
-            await learning.refresh_outfit_performance(user.id, outfit_id)
-        # WAR-220: answer with the old copy while wears still have one.
-        copies = linked_outfits - {keyed_id}
-        return await self._reload(copies.pop() if len(copies) == 1 else keyed_id)
+        await LearningService(self.db).refresh_outfit_performance(user.id, keyed_id)
+        return await self._reload(keyed_id)
 
     async def _reload(self, outfit_id: UUID) -> Outfit:
         return await self.db.scalar(
@@ -262,16 +217,6 @@ class UndoWearService:
     async def _restore_suggestions(
         self, user_id: UUID, suggestion_ids: set[UUID], day: date
     ) -> None:
-        # WAR-220: imported history can leave another wear only as a stamp.
-        another_legacy_wear = (
-            select(Outfit.id)
-            .join(Outfit.feedback)
-            .where(
-                Outfit.user_id == user_id,
-                UserFeedback.worn_at == OutfitSuggestion.suggested_for,
-            )
-            .exists()
-        )
         another_day_wear = (
             select(OutfitWear.id)
             .where(
@@ -317,8 +262,9 @@ class UndoWearService:
                         and_(
                             OutfitSuggestion.suggested_for == day,
                             OutfitSuggestion.status == "skipped",
+                            # Only a wear stamps a response on what it skips; passing does not.
+                            OutfitSuggestion.responded_at.is_not(None),
                             ~another_day_wear,
-                            ~another_legacy_wear,
                         ),
                     ),
                 )

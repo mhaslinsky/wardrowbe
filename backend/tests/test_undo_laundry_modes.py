@@ -67,7 +67,7 @@ def wash_state(item):
 
 
 async def undo(
-    client, db_session, worn, item, *, confirmed=(), state, last_wash, kept=(), status="accepted"
+    client, db_session, worn, item, *, confirmed=(), state, last_wash, kept=(), status="pending"
 ):
     outfit_id, day = worn
     response = await client.post(
