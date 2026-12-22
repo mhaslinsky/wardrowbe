@@ -1,12 +1,14 @@
 """Readers of "worn" on rows shaped like the outfit migration's output (WAR-246)."""
 
 from datetime import timedelta
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import select
 
+from app.models.considering import ItemPurchase
 from app.models.item import ItemHistory
 from app.models.outfit import Outfit, OutfitItem, OutfitSource, OutfitStatus
 from app.models.outfit_record import OutfitSuggestion, OutfitWear
@@ -259,3 +261,99 @@ async def test_a_suggestion_worn_without_a_piece_that_counts_is_a_replacement(
     assert (wear.suggestion_id, suggestion.status) == (suggestion.id, "swapped")
     listed = await list_records(client, auth_headers, view="all", is_replacement="true")
     assert [row["id"] for row in listed["outfits"]] == [response.json()["outfit_id"]]
+
+
+async def ha_suggestion(db, user, outfit, pieces, **fields):
+    suggestion = OutfitSuggestion(
+        user_id=user.id,
+        outfit_id=outfit.id,
+        suggested_for=TODAY,
+        origin="scheduled",
+        proposed_items=[
+            {"item_id": str(item.id), "position": position, "layer_type": None}
+            for position, item in enumerate(pieces)
+        ],
+        **fields,
+    )
+    db.add(suggestion)
+    await db.commit()
+    return suggestion
+
+
+async def ha_wore_today(client, user):
+    with _ha_settings(user), _clock(NOW):
+        return await client.post(WORE_TODAY, json={}, headers={"X-HA-Token": TOKEN})
+
+
+async def logged_pieces(db, outfit):
+    wear = await db.scalar(select(OutfitWear).where(OutfitWear.outfit_id == outfit.id))
+    pieces = set(
+        await db.scalars(select(ItemHistory.item_id).where(ItemHistory.outfit_wear_id == wear.id))
+    )
+    return wear, pieces
+
+
+async def test_home_assistant_links_the_suggestion_it_shows(client, db_session, test_user, clothes):
+    plain = [clothes["t-shirt"], clothes["jeans"]]
+    with_socks = [*plain, clothes["socks"]]
+    outfit = await outfit_of(db_session, test_user, plain, source=OutfitSource.scheduled)
+    other = await ha_suggestion(
+        db_session, test_user, outfit, plain, created_at=NOW - timedelta(hours=2)
+    )
+    # A deleted piece leaves what is logged matching the older suggestion better than this one.
+    deleted = SimpleNamespace(id=uuid4())
+    shown = await ha_suggestion(
+        db_session,
+        test_user,
+        outfit,
+        [*with_socks, deleted],
+        created_at=NOW - timedelta(hours=1),
+    )
+    response = await ha_wore_today(client, test_user)
+
+    assert response.status_code == 200, response.text
+    wear, pieces = await logged_pieces(db_session, outfit)
+    assert wear.suggestion_id == shown.id
+    assert pieces == {item.id for item in with_socks}
+    await db_session.refresh(other)
+    assert other.status != "worn"
+
+
+@pytest.mark.parametrize("gone", ["considering", "deleted"])
+async def test_home_assistant_leaves_out_a_piece_no_longer_owned(
+    client, db_session, test_user, clothes, gone
+):
+    pieces = [clothes["t-shirt"], clothes["jeans"]]
+    outfit = await outfit_of(db_session, test_user, pieces, source=OutfitSource.scheduled)
+    # The outfit does not hold the socks: a shelf piece on the outfit refuses the whole wear,
+    # here as in the app.
+    await ha_suggestion(db_session, test_user, outfit, [*pieces, clothes["socks"]])
+    if gone == "considering":
+        db_session.add(ItemPurchase(item_id=clothes["socks"].id, state="considering"))
+    else:
+        await db_session.delete(clothes["socks"])
+    kept = {item.id for item in pieces}
+    await db_session.commit()
+
+    response = await ha_wore_today(client, test_user)
+
+    assert response.status_code == 200, response.text
+    wear, logged = await logged_pieces(db_session, outfit)
+    assert logged == kept
+    assert not wear.worn_with_modifications
+
+
+async def test_home_assistant_has_no_outfit_when_no_piece_is_left(
+    client, db_session, test_user, clothes
+):
+    outfit = await outfit_of(
+        db_session, test_user, [clothes["jeans"]], source=OutfitSource.scheduled
+    )
+    await ha_suggestion(db_session, test_user, outfit, [clothes["socks"]])
+    db_session.add(ItemPurchase(item_id=clothes["socks"].id, state="considering"))
+    await db_session.commit()
+
+    response = await ha_wore_today(client, test_user)
+
+    assert response.status_code == 404, response.text
+    assert response.json() == {"ok": False, "error": "no_outfit_today"}
