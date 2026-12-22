@@ -3,6 +3,7 @@
 import json
 from datetime import date, timedelta
 from pathlib import Path
+from unittest.mock import patch
 from uuid import UUID
 
 import pytest
@@ -13,6 +14,7 @@ from app.models.learning import OutfitPerformance
 from app.models.outfit import Outfit, OutfitItem, OutfitSource, OutfitStatus, UserFeedback
 from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.services.learning_service import LearningService
+from app.services.suggestion_service import SuggestionService
 from app.utils.timezone import get_user_today
 from tests.learning_records import (
     learn_parity,
@@ -322,20 +324,66 @@ async def test_undo_and_rating_clear_rebuild_from_what_is_left(
     assert (profile["feedback_count"], profile["rating"], profile["colors"]) == (0, None, {})
 
 
+async def test_clearing_through_an_unkeyed_copy_drops_the_records_own_pairs(
+    client, db_session, test_user, auth_headers
+):
+    user_id = test_user.id
+    items = await seed_items(db_session, user_id, ("navy", "black", "white"))
+    items["white"].type = "socks"
+    await db_session.commit()
+    navy, black, socks = (str(items[color].id) for color in ("navy", "black", "white"))
+    record = await db_session.get(
+        Outfit, UUID(await _studio(client, auth_headers, [navy, black, socks]))
+    )
+    record.identity_key = await SuggestionService(db_session).identity_key_for_items(
+        user_id, [UUID(navy), UUID(black), UUID(socks)], record.id
+    )
+    copy = Outfit(
+        user_id=user_id,
+        occasion="casual",
+        status=OutfitStatus.pending,
+        source=OutfitSource.on_demand,
+    )
+    db_session.add(copy)
+    await db_session.flush()
+    db_session.add_all(
+        OutfitItem(outfit_id=copy.id, item_id=UUID(item_id), position=position)
+        for position, item_id in enumerate((navy, black))
+    )
+    await db_session.commit()
+    copy_id = copy.id
+
+    async def rate(rating):
+        response = await client.put(
+            f"/api/v1/outfits/{copy_id}/rating", json={"rating": rating}, headers=auth_headers
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["outfit_id"] != str(copy_id)
+        return set(await pair_snapshot(db_session, user_id))
+
+    assert await rate(4) == {"black+navy", "black+white", "navy+white"}
+    assert await rate(None) == set()
+
+
 async def test_one_feedback_post_leaves_the_same_state_as_one_rebuild(
     client, db_session, test_user, auth_headers
 ):
-    user_id, today = test_user.id, get_user_today(test_user)
+    user_id = test_user.id
     ids = await _ready(db_session, user_id)
     source = await _studio(client, auth_headers, [ids["navy"], ids["black"]])
-    worn = await _wore(client, auth_headers, source, today)
 
-    response = await client.post(
-        f"/api/v1/outfits/{worn}/feedback",
-        json={"rating": 5, "comfort_rating": 4},
-        headers=auth_headers,
-    )
+    # Logging the wear from the post makes a worn copy, so the route learns from both ids.
+    learn = LearningService.process_feedback
+    with patch.object(
+        LearningService, "process_feedback", autospec=True, side_effect=learn
+    ) as learning:
+        response = await client.post(
+            f"/api/v1/outfits/{source}/feedback",
+            json={"worn": True, "rating": 5, "comfort_rating": 4},
+            headers=auth_headers,
+        )
     assert response.status_code == 200, response.text
+    assert learning.await_count == 2
     posted = await pair_snapshot(db_session, user_id), await profile_snapshot(db_session, user_id)
 
     assert await _recompute(db_session, user_id) == posted

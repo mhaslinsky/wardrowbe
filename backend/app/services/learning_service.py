@@ -216,11 +216,7 @@ class LearningService:
         outfit_id: UUID,
         user_id: UUID,
     ) -> None:
-        result = await self.db.execute(
-            select(Outfit)
-            .where(owned_outfit(), Outfit.id == outfit_id)
-            .options(selectinload(Outfit.items))
-        )
+        result = await self.db.execute(select(Outfit).where(owned_outfit(), Outfit.id == outfit_id))
         posted = result.scalar_one_or_none()
 
         if not posted:
@@ -231,7 +227,16 @@ class LearningService:
         # A copy whose record is another outfit loses any performance row of its own.
         for each_id in sorted(outfit_ids):
             await self.refresh_outfit_performance(posted.user_id, each_id)
-        pairs = _item_pairs(link.item_id for link in posted.items)
+        # Stored pieces come from the rows themselves: a record with no signal left is not loaded.
+        stored: dict[UUID, list[UUID]] = {}
+        links = await self.db.execute(
+            select(OutfitItem.outfit_id, OutfitItem.item_id).where(
+                OutfitItem.outfit_id.in_(outfit_ids)
+            )
+        )
+        for linked_id, item_id in links.all():
+            stored.setdefault(linked_id, []).append(item_id)
+        pairs = set().union(*(_item_pairs(item_ids) for item_ids in stored.values()))
         for loaded in await self._load_records(posted.user_id, Outfit.id.in_(outfit_ids)):
             pairs |= loaded.all_pairs
         await self.rebuild_pair_scores(posted.user_id, pairs)
