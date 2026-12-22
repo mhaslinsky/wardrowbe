@@ -130,7 +130,7 @@ async def test_a_selfie_log_counts_as_hand_made_and_a_considering_preview_does_n
 ):
     wardrobe = await _wardrobe(db_session)
     piece = await wardrobe.item(shelved="considering")
-    preview = await wardrobe.row("preview", [piece], **LOOK)
+    preview = await wardrobe.row("preview", [piece], **TEMPLATE, source_item_id=piece.id)
     selfie = await wardrobe.row("selfie", **LOOK)
     db_session.add(
         SelfieConfirm(
@@ -199,14 +199,20 @@ async def test_a_hand_made_name_beats_newer_copies_and_suggestions(async_engine,
     await wardrobe.row("ai", pieces, name="AI name", season="winter", updated_at=_at(90))
     await wardrobe.row("template", pieces, **TEMPLATE, name="Renamed", updated_at=_at(10))
     await wardrobe.copy("copy", "template", DAY, pieces, name="Old name", formality="smart")
-    wardrobe.rows["copy"].updated_at = _at(50)
-    survivor_id = wardrobe.rows["ai"].id
+    survivor_id, copy_id = wardrobe.rows["ai"].id, wardrobe.rows["copy"].id
+    await db_session.flush()
+    # The trigger would replace the time set here.
+    await db_session.execute(text("ALTER TABLE outfits DISABLE TRIGGER USER"))
+    await db_session.execute(update(Outfit).where(Outfit.id == copy_id).values(updated_at=_at(50)))
+    await db_session.execute(text("ALTER TABLE outfits ENABLE TRIGGER USER"))
 
     report = await _migrate(async_engine, db_session)
 
     [survivor] = await _outfits(db_session, survivor_id)
     assert (survivor.name, survivor.season, survivor.formality) == ("Renamed", "winter", "smart")
-    lost = [e["value"] for e in report["fields"]["value_lost"] if e["field"] == "name"]
+    assert (await db_session.get(Outfit, copy_id)).updated_at == _at(50)
+    entries = report["fields"]["value_lost"]
+    lost = [entry["value"] for entry in entries if entry["field"] == "name"]
     assert sorted(lost) == ["AI name", "Old name"]
 
 
@@ -437,7 +443,8 @@ async def test_survivors_lose_their_dated_columns_and_unhomed_values_are_reporte
         assert getattr(suggested, name) is None
     assert (suggested.updated_at, template.reasoning) == (_at(7), None)
     assert await db_session.scalar(select(OutfitSuggestion.reasoning)) == "Because"
-    assert [(e["outfit_id"], e["field"]) for e in report["fields"]["value_without_home"]] == [
+    homeless = report["fields"]["value_without_home"]
+    assert [(entry["outfit_id"], entry["field"]) for entry in homeless] == [
         (str(ids[1]), "reasoning")
     ]
 
@@ -471,8 +478,8 @@ async def test_an_undated_considering_preview_is_not_saved(async_engine, db_sess
     wardrobe = await _wardrobe(db_session)
     shelved = await wardrobe.item(shelved="considering")
     bought = await wardrobe.item(shelved="bought", answered=_at(365))
-    await wardrobe.row("on_shelf", [shelved], **TEMPLATE)
-    await wardrobe.row("bought_later", [bought], **TEMPLATE)
+    await wardrobe.row("on_shelf", [shelved], **TEMPLATE, source_item_id=shelved.id)
+    await wardrobe.row("bought_later", [bought], **TEMPLATE, source_item_id=bought.id)
     await wardrobe.row("template", **TEMPLATE)
     ids = {name: row.id for name, row in wardrobe.rows.items()}
 
@@ -482,3 +489,63 @@ async def test_an_undated_considering_preview_is_not_saved(async_engine, db_sess
     on_shelf, bought_later, template = await _outfits(db_session, *ids.values())
     assert (on_shelf.saved_at, bought_later.saved_at) == (None, None)
     assert template.saved_at is not None
+
+
+async def test_a_preview_choice_whose_files_are_missing_is_unset(async_engine, db_session):
+    wardrobe = await _wardrobe(db_session)
+    row = await wardrobe.row("gone", card_image_choice="preview")
+    db_session.add(
+        OutfitPreview(
+            outfit_id=row.id, user_id=wardrobe.user.id, paths={"image_path": "previews/gone.jpg"}
+        )
+    )
+    row_id = row.id
+
+    await _migrate(async_engine, db_session)
+
+    [gone] = await _outfits(db_session, row_id)
+    assert gone.card_image_choice == "automatic"
+
+
+@pytest.mark.parametrize("original_deleted", [False, True])
+async def test_a_lookbook_copy_of_a_considering_suggestion_is_saved(
+    async_engine, db_session, original_deleted
+):
+    wardrobe = await _wardrobe(db_session)
+    pieces = [await wardrobe.item(shelved="considering")]
+    link = {}
+    if not original_deleted:
+        original = await wardrobe.row("original", pieces, source=OutfitSource.on_demand)
+        link = {"cloned_from_outfit_id": original.id}
+    copy = await wardrobe.row("copy", pieces, **TEMPLATE, **link, name="Kept")
+    survivor_id = wardrobe.rows.get("original", copy).id
+    copy_id, made_at = copy.id, copy.created_at
+
+    report = await _migrate(async_engine, db_session)
+
+    [survivor] = await _outfits(db_session, survivor_id)
+    assert (survivor.saved_at, survivor.name) == (made_at, "Kept")
+    assert (await db_session.get(Outfit, copy_id)).source == OutfitSource.manual
+    assert survivor_id in await _saved_outfit_ids(db_session)
+    doubtful = report["fields"]["hand_made_uncertain"]
+    expected = [(str(copy_id), "shelf_piece")] if original_deleted else []
+    assert [(entry["outfit_id"], entry["reason"]) for entry in doubtful] == expected
+
+
+async def test_a_merged_rows_unhomed_reasoning_and_weather_are_reported(async_engine, db_session):
+    wardrobe = await _wardrobe(db_session)
+    pieces = [await wardrobe.item()]
+    await wardrobe.row("survivor", pieces, reasoning="Kept")
+    merged = await wardrobe.row(
+        "merged", pieces, **TEMPLATE, reasoning="Lost", weather_data={"t": 1}
+    )
+    await wardrobe.row("repeat", pieces, **TEMPLATE, reasoning="Kept")
+    merged_id = merged.id
+
+    report = await _migrate(async_engine, db_session)
+
+    homeless = report["fields"]["value_without_home"]
+    assert sorted((entry["outfit_id"], entry["field"]) for entry in homeless) == [
+        (str(merged_id), "reasoning"),
+        (str(merged_id), "weather_data"),
+    ]

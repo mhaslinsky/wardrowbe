@@ -15,7 +15,11 @@ from app.models.outfit_record import InspirationImport, OutfitIdMap, OutfitSugge
 from app.models.preview import OutfitPreview
 from app.models.user import User
 from app.schemas.outfit import MAX_AUTHORING_TEXT_LENGTH
-from app.services.outfit_migration.authorship import hand_made, saved_times
+from app.services.outfit_migration.authorship import (
+    considering_previews,
+    hand_made,
+    saved_times,
+)
 from app.services.outfit_migration.classify import Bucket, classify_outfits, outfit_pieces
 from app.services.outfit_migration.context import MigrationContext
 from app.services.outfit_migration.external_payload import external_payload
@@ -57,7 +61,8 @@ async def run(context: MigrationContext) -> None:
         .tuples()
         .all()
     )
-    made = await hand_made(context, outfits, pieces)
+    previews = await considering_previews(context, outfits, pieces)
+    made = await hand_made(context, outfits, pieces, previews)
     saved = await saved_times(context, outfits, survivors, made)
 
     rows = {
@@ -113,7 +118,9 @@ async def run(context: MigrationContext) -> None:
             "rated_at": rated_at,
             "saved_at": saved.get(survivor_id),
             "source_payload": _source_payload(survivor, imports),
-            **_display(context, survivor, members, tiers, any(r.id in previewed for r in members)),
+            **_display(
+                context, survivor, members, tiers, any(row.id in previewed for row in members)
+            ),
             "notes": notes,
             **dict.fromkeys(DATED_FIELDS),
             "status": "pending",
@@ -131,7 +138,7 @@ async def run(context: MigrationContext) -> None:
             if value != getattr(survivor, name, None):
                 changes[name][survivor_id] = value
 
-    await _report_homeless_values(context, outfits, pieces, [rows[one] for one in groups])
+    await _report_homeless_values(context, outfits, previews, rows, survivors)
     await _fold_family_ratings(context, survivors)
     await _sync_feedback(context, feedback, ratings)
     # The dated columns go last, after everything that reads them.
@@ -243,26 +250,36 @@ def _source_payload(survivor, imports):
     return external_payload(survivor) if survivor.source == OutfitSource.external else None
 
 
-async def _report_homeless_values(context: MigrationContext, outfits, pieces, survivors) -> None:
+async def _report_homeless_values(
+    context: MigrationContext, outfits, previews, rows, survivors
+) -> None:
     suggestions = {
         row.id: row
         for row in await context.session.execute(
             select(
                 OutfitSuggestion.id,
+                OutfitSuggestion.outfit_id,
                 OutfitSuggestion.suggested_for.label("scheduled_for"),
                 *(getattr(OutfitSuggestion, name) for name in DATED_FIELDS[1:]),
             )
         )
     }
-    for row in survivors:
-        old, held = outfits[row.id], pieces.get(row.id)
-        preview = held is not None and (held.on_shelf or held.bought_after)
-        if old.bucket in (Bucket.undone, Bucket.considering_preview) or preview:
+    grouped = defaultdict(list)
+    for suggestion in suggestions.values():
+        grouped[suggestion.outfit_id].append(suggestion)
+    for row in rows.values():
+        old = outfits[row.id]
+        if old.bucket in (Bucket.undone, Bucket.considering_preview) or row.id in previews:
             continue
-        own = suggestions.get(row.id)
-        for name in DATED_FIELDS:
+        survivor_id = survivors[row.id]
+        if row.id == survivor_id:
+            names, holders = DATED_FIELDS, [suggestions.get(row.id)]
+        else:
+            # Step 4.6 deletes a merged row, so only what it alone says is at risk.
+            names, holders = ("weather_data", "reasoning"), grouped[survivor_id]
+        for name in names:
             value = getattr(row, name)
-            if value is None or (own and getattr(own, name) == value):
+            if value is None or any(held and getattr(held, name) == value for held in holders):
                 continue
             # The row's own wear holds its day and that it was answered.
             if old.worn_at and (
