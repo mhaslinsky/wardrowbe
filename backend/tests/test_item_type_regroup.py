@@ -1,5 +1,6 @@
 """Changing an item's type, by hand or by the tagger, regroups the outfits that hold it."""
 
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -339,15 +340,20 @@ class TestTagger:
     ):
         extra = await waiting_item_in_two_outfits(db_session, test_user)
 
+        item_id = extra.id
+
         async def archived_meanwhile(*_args, **_kwargs):
+            # Or the route sees the row from before the tagger marked it as started.
+            db_session.expire_all()
             response = await client.post(
-                f"/api/v1/items/{extra.id}/archive", json={}, headers=auth_headers
+                f"/api/v1/items/{item_id}/archive", json={}, headers=auth_headers
             )
             assert response.status_code == 200, response.text
             await db_session.commit()
             return ClothingTags(type="belt", confidence=0.9)
 
-        await tagger(extra, AsyncMock(side_effect=archived_meanwhile))
+        waiting = SimpleNamespace(id=item_id)
+        await tagger(waiting, AsyncMock(side_effect=archived_meanwhile))
 
-        row = await stored(db_session, extra)
+        row = await db_session.get(ClothingItem, item_id, populate_existing=True)
         assert (row.type, row.status) == ("belt", ItemStatus.archived)
