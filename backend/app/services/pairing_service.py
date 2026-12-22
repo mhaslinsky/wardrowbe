@@ -32,6 +32,7 @@ from app.services.outfit_references import (
     trip_day_ids,
 )
 from app.services.outfit_service import outfits_using_item
+from app.services.outfit_text import own_text
 from app.services.suggestion_service import SuggestionService, proposed_ids
 from app.services.wear_service import WearService
 from app.utils.clothing import covered_body_slots, deduplicate_by_body_slot, repair_top_layers
@@ -100,7 +101,7 @@ class PairingService:
             suggested_for=outfit.scheduled_for,
             weather=None,
             occasion=outfit.occasion,
-            reasoning=outfit.reasoning,
+            reasoning=own_text(outfit).reasoning,
             ai_raw_response=ai_raw_response,
             adopt_outfit=outfit,
             identity_key=key,

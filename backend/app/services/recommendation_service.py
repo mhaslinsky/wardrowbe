@@ -1287,6 +1287,13 @@ class RecommendationService:
         check_eligibility: bool = False,
         written: dict[frozenset[UUID], SuggestedOutfit] | None = None,
     ) -> Outfit | SuggestedOutfit:
+        # Checked before anything is written: every reply that shows these expects text.
+        for value in (
+            outfit_data.get("headline") or outfit_data.get("reasoning"),
+            outfit_data.get("styling_tip") or outfit_data.get("style_notes"),
+        ):
+            if value is not None and not isinstance(value, str):
+                raise EmptyOutfitError("AI styling text is not text")
         selected_numbers = outfit_data.get("items", [])
         valid_ids = []
 
@@ -1896,7 +1903,8 @@ class RecommendationService:
                     except IneligibleOutfitError:
                         rejected_ineligible = True
                         continue
-                    outfits.append(outfit)
+                    if all(not _same_option(chosen, outfit) for chosen in outfits):
+                        outfits.append(outfit)
                     if len(outfits) == count:
                         break
             if not outfits:
