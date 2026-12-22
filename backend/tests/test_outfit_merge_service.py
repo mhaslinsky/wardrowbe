@@ -5,7 +5,8 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import select
+import pytest_asyncio
+from sqlalchemy import select, text
 
 from app.models.item import ClothingItem, ItemHistory, ItemStatus
 from app.models.outfit import FamilyOutfitRating, Outfit, OutfitItem, OutfitSource
@@ -20,6 +21,26 @@ pytestmark = pytest.mark.asyncio
 
 EARLY = datetime(2026, 2, 1, 12, tzinfo=UTC)
 DAY = date(2026, 3, 10)
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def keys_required(db_session):
+    """The cutover's rule (WAR-8): every outfit has a key, unique per person."""
+    # The test database keeps rows from earlier tests, so key those first.
+    await db_session.execute(
+        text("UPDATE outfits SET identity_key = id::text WHERE identity_key IS NULL")
+    )
+    await db_session.execute(text("ALTER TABLE outfits ALTER COLUMN identity_key SET NOT NULL"))
+    await db_session.commit()
+    await db_session.execute(
+        text("CREATE UNIQUE INDEX uq_test_outfit_key ON outfits (user_id, identity_key)")
+    )
+    await db_session.commit()
+    yield
+    await db_session.rollback()
+    await db_session.execute(text("DROP INDEX uq_test_outfit_key"))
+    await db_session.execute(text("ALTER TABLE outfits ALTER COLUMN identity_key DROP NOT NULL"))
+    await db_session.commit()
 
 
 async def outfit(db, user, items, day=0, **fields):
