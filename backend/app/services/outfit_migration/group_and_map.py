@@ -5,13 +5,14 @@ from uuid import UUID
 
 from sqlalchemy import func, insert, select, update
 
+from app.models.considering import owned_item
 from app.models.item import ClothingItem
 from app.models.outfit import Outfit, OutfitItem
 from app.models.outfit_record import InspirationImport, OutfitIdMap
 from app.models.preference import UserPreference
 from app.schemas.preference import stored_outfit_identity_types
 from app.services.inspiration_service import inspiration_image_path
-from app.services.outfit_identity import outfit_identity_key
+from app.services.outfit_identity import counting_rule, key_keeping_unowned
 from app.services.outfit_migration.context import MigrationContext
 from app.services.outfit_migration.rows import update_outfits
 from app.services.outfit_plan import OutfitGroup, OutfitPlan
@@ -45,6 +46,7 @@ async def run(context: MigrationContext) -> None:
 async def _identity_keys(context: MigrationContext, outfits):
     """Each outfit's key, and the owned pieces that its key leaves out."""
     session = context.session
+    unowned = set(await session.scalars(select(ClothingItem.id).where(~owned_item())))
     type_settings = {
         user_id: stored_outfit_identity_types(stored)
         for user_id, stored in await session.execute(
@@ -67,7 +69,8 @@ async def _identity_keys(context: MigrationContext, outfits):
 
     keys, ride_alongs = {}, {}
     for outfit in outfits:
-        key = outfit_identity_key(owned[outfit.id], type_settings.get(outfit.user_id), outfit.id)
+        counts = counting_rule(type_settings.get(outfit.user_id))
+        key = key_keeping_unowned(owned[outfit.id], counts, outfit.id, unowned)
         keys[outfit.id] = key
         counted = set(key.split(","))
         ride_alongs[outfit.id] = tuple(

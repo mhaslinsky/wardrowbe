@@ -6,7 +6,7 @@ from uuid import UUID
 
 from app.schemas.preference import stored_outfit_identity_types
 from app.services.ai_call_query_service import linked_call_id
-from app.services.outfit_identity import outfit_identity_key
+from app.services.outfit_identity import counting_rule, key_keeping_unowned
 from app.services.outfit_migration.check_state import Found, State, by_column, when
 
 # Dated rows of these sources are always suggestions; an on-demand one can be a preview.
@@ -34,6 +34,13 @@ def grouping(state: State) -> Found:
     held_now = _pieces(state.after["outfit_items"])
     map_users = {row["old_outfit_id"]: row["user_id"] for row in state.after["outfit_id_map"]}
 
+    # Read from the old rows, not from what the migration worked out.
+    unowned = {
+        UUID(row["item_id"])
+        for row in state.before.tables["item_purchases"]
+        if row["state"] in ("considering", "passed")
+    }
+
     keys = {}
     for outfit_id, row in old.items():
         owned = [
@@ -42,7 +49,9 @@ def grouping(state: State) -> Found:
             if items[piece["item_id"]]["user_id"] == row["user_id"]
         ]
         settings = stored_outfit_identity_types(state.before.identity_settings.get(row["user_id"]))
-        keys[outfit_id] = outfit_identity_key(owned, settings, UUID(outfit_id))
+        keys[outfit_id] = key_keeping_unowned(
+            owned, counting_rule(settings), UUID(outfit_id), unowned
+        )
 
     holders = defaultdict(set)
     for survivor, members in state.groups.items():
