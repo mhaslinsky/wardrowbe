@@ -18,11 +18,13 @@ from app.models.outfit_record import (
     OutfitWear,
 )
 from app.models.preview import OutfitPreview
+from app.models.trip import Trip
 from app.models.user import User
 from app.services import outfit_merge_service
 from app.services.outfit_merge_service import MergeGroup, merge_outfits
 from app.services.outfit_notes import authored_note_lines
 from app.services.recommendation_service import RecommendationService
+from app.utils.timezone import get_user_today
 from tests.outfit_migration_helpers import seed_user, write_file
 
 pytestmark = pytest.mark.asyncio
@@ -424,6 +426,43 @@ async def test_never_suggest_stays_when_it_is_the_latest_decision(
     }
     lost = {entry.outfit_id for entry in report.outfits if entry.never_mark}
     assert lost == (marked if kept_day is None else set())
+
+
+@pytest.mark.parametrize("kept", [True, False], ids=["never-stays", "never-goes"])
+async def test_a_combined_never_outfit_offers_nothing_from_either_side(db_session, tmp_path, kept):
+    user = await seed_user(db_session)
+    items = await closet(db_session, user)
+    today = get_user_today(user)
+    survivor = await outfit(db_session, user, items)
+    marked = await outfit(db_session, user, items, 1, never_at=EARLY + timedelta(days=2))
+    logged = EARLY + timedelta(days=1 if kept else 3)
+    await wear(db_session, user, survivor, items, created_at=logged)
+    open_one = await suggestion(db_session, user, survivor, today)
+    db_session.add(
+        Trip(
+            user_id=user.id,
+            destination="Boston",
+            start_date=today,
+            end_date=today,
+            occasions=["casual"],
+            days=[
+                {
+                    "date": today.isoformat(),
+                    "outfit_id": str(survivor),
+                    "suggestion_id": str(open_one),
+                }
+            ],
+            packing=[],
+        )
+    )
+    await db_session.flush()
+
+    await merge(db_session, user, survivor, marked, root=tmp_path)
+
+    [row] = await rows(db_session, OutfitSuggestion, user)
+    [trip] = await rows(db_session, Trip, user)
+    assert row.status == ("skipped" if kept else "suggested")
+    assert ("outfit_id" in trip.days[0]) is not kept
 
 
 async def test_a_file_two_outfits_share_is_not_listed_for_removal(db_session, tmp_path):

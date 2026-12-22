@@ -11,6 +11,7 @@
   "loading": "불러오는 중…",
   "loadFailed": "여행을 불러올 수 없습니다",
   "empty": "아직 여행이 없습니다",
+  "noOutfit": "코디 없음",
   "packing": "준비물 목록",
   "forecast": "일기 예보",
   "climate": "기후 평균 (1991–2020)",

@@ -100,8 +100,12 @@ In **Settings > Recommendation Settings > Outfit options per day**, choose 1 to 
 2. Choose the occasion. To include a particular piece, open **Build around a specific piece (optional)** and choose it from your wardrobe.
 3. Select **Get Suggestion**. Compare the options with **Compare All**, or look at one with **Focus View**. Read the weather information and styling advice before choosing.
 4. Use **Generate 3 New Looks** or **Try Another** when you want other options. Each option has **I wore this**, **Swap a piece**, **Not today**, **Never** and **Save**. **Save** keeps the outfit under **Lookbook** on the **Outfits** page.
-5. **Not today** passes on the option for that date. **Never** also keeps that outfit out of future suggestions. Both ask **What was wrong?** Add an optional note, such as "too dressy for sweatpants", then confirm. Ctrl+Enter or Cmd+Enter also sends it. Later suggestions take the note into account. If you use Home Assistant, a dismissed suggestion also leaves the today view, and its "wore today" action logs today's suggestion with the pieces you still own.
+5. **Not today** passes on the option for that date. **Never** also keeps that outfit out of future suggestions. It withdraws the outfit's other open suggestions for today and later, including scheduled notifications not yet sent, and trip days that held it show **No outfit**. Wearing the outfit or rating it 4 or 5 stars allows it again but does not bring those back. Both ask **What was wrong?** Add an optional note, such as "too dressy for sweatpants", then confirm. Ctrl+Enter or Cmd+Enter also sends it. Later suggestions take the note into account. If you use Home Assistant, a dismissed suggestion also leaves the today view, and its "wore today" action logs today's suggestion with the pieces you still own.
 6. The page lists only suggestions that are still open for the selected date. If a request for new options leaves none open, it shows **No open suggestions**.
+
+Integrations that write their own suggestions use `POST /api/v1/outfits/suggestions` and `POST /api/v1/pairings/item/{id}`. When the pieces that count are an outfit you marked **Never**, even with different socks, both answer 409 with `error_code` `OUTFIT_MARKED_NEVER` and the outfit's name in the message, and store nothing. Wearing that outfit or rating it 4 or 5 stars clears the mark.
+
+An inspiration photo that matches such an outfit is saved and linked to it, with no suggestion.
 
 You can use **Override weather** to try a different temperature or condition. **Reset** clears that override.
 

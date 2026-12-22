@@ -136,6 +136,9 @@ async def _range(
 async def _dismiss(
     db: DbSession, user: User, suggestion_id: UUID, request: DismissRequest | None, *, never: bool
 ) -> SuggestionRead:
+    if never:
+        # Waits for other writers that take the wear-entry lock, trip planning among them.
+        await WearService(db).begin(user)
     suggestion = await SuggestionService(db).dismiss(
         user, suggestion_id, never=never, comment=request.comment if request else None
     )

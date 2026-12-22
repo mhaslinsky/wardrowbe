@@ -22,10 +22,8 @@ from tests.test_suggestion_eligibility import items as items
 @pytest_asyncio.fixture
 async def keys_required(db_session):
     """The cutover's rule (WAR-8): every outfit has a key, unique per person."""
-    # The test database keeps rows from earlier tests, so key those first.
-    await db_session.execute(
-        text("UPDATE outfits SET identity_key = id::text WHERE identity_key IS NULL")
-    )
+    # The test database keeps rows from earlier tests, whose keys may be missing or repeated.
+    await db_session.execute(text("UPDATE outfits SET identity_key = id::text"))
     await db_session.execute(text("ALTER TABLE outfits ALTER COLUMN identity_key SET NOT NULL"))
     await db_session.execute(
         text("CREATE UNIQUE INDEX uq_test_outfit_key ON outfits (user_id, identity_key)")

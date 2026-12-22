@@ -54,9 +54,11 @@ export function useDismissDaySuggestion() {
       const path = `/suggestions/${suggestionId}/${action}`;
       return comment ? api.post<DaySuggestion>(path, { comment }) : api.post<DaySuggestion>(path);
     },
-    onSettled: () => {
+    onSettled: (_data, _error, { action }) => {
       invalidateOutfitViews(queryClient);
       queryClient.invalidateQueries({ queryKey: queryKeys.learning.all });
+      // Never empties trip days and reworks the packing list.
+      if (action === 'never') queryClient.invalidateQueries({ queryKey: queryKeys.trips.all });
     },
   });
 }

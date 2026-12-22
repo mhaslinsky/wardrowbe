@@ -367,6 +367,76 @@ async def test_four_day_api_plan_and_calendar(client, db_session, test_user, aut
         }
 
 
+async def test_a_trip_day_banned_while_planning_stays_empty(
+    client, db_session, test_user, auth_headers
+):
+    from app.models.item import ClothingItem, ItemStatus
+    from app.models.outfit import OutfitSource
+    from app.services.recommendation_service import RecommendationService
+    from app.services.suggestion_service import SuggestionService
+
+    wardrobe = [
+        ClothingItem(user_id=test_user.id, type=kind, image_path="x", status=ItemStatus.ready)
+        for kind in ("shirt", "shirt", "jeans")
+    ]
+    db_session.add_all(wardrobe)
+    await db_session.flush()
+    banned_top, other_top, jeans = [entry.id for entry in wardrobe]
+    key = await SuggestionService(db_session).identity_key_for_items(
+        test_user.id, [banned_top, jeans], uuid4()
+    )
+    db_session.add(
+        Outfit(
+            user_id=test_user.id,
+            occasion="casual",
+            identity_key=key,
+            never_at=datetime.now(UTC),
+        )
+    )
+    await db_session.commit()
+    weather = TripWeather.climate_normal(date(2030, 10, 24), capture()["climate"]["daily"])
+    tops = iter([banned_top, other_top])
+
+    async def generate(service, **kwargs):
+        return [
+            await service._materialize_outfit(
+                {"items": [1, 2]},
+                kwargs["user"],
+                weather,
+                kwargs["occasion"],
+                OutfitSource.on_demand,
+                {1: next(tops), 2: jeans},
+                scheduled_date=kwargs["scheduled_date"],
+                origin=None,
+            )
+        ]
+
+    with (
+        patch.object(TripWeather, "for_dates", AsyncMock(return_value=[(weather, "forecast")] * 2)),
+        patch.object(RecommendationService, "generate_recommendations", generate),
+    ):
+        response = await client.post(
+            "/api/v1/trips", headers=auth_headers, json=request(2).model_dump(mode="json")
+        )
+
+    assert response.status_code == 201, response.text
+    first, second = response.json()["days"]
+    assert ("outfit_id" in first, "suggestion_id" in first) == (False, False)
+    assert second["outfit_id"] and second["suggestion_id"]
+    assert {entry["item_id"] for entry in response.json()["packing"]} == {
+        str(other_top),
+        str(jeans),
+    }
+    assert (
+        await db_session.scalar(
+            select(func.count())
+            .select_from(OutfitSuggestion)
+            .where(OutfitSuggestion.user_id == test_user.id)
+        )
+        == 1
+    )
+
+
 async def test_two_trip_days_with_the_same_pieces_share_one_outfit(
     client, db_session, test_user, auth_headers
 ):
