@@ -804,6 +804,14 @@ class PreviewService:
             )
             paths = await asyncio.shield(pending_store)
             await self.lock_user(user_id)
+            # A merge while the picture was drawn moves the claimed row to the surviving outfit.
+            outfit_id = await self.db.scalar(
+                select(OutfitPreview.outfit_id).where(
+                    OutfitPreview.user_id == user_id, OutfitPreview.claim_id == claim_id
+                )
+            )
+            if outfit_id is None:
+                raise HTTPException(409, "Preview changed")
             await self.db.execute(select(Outfit.id).where(Outfit.id == outfit_id).with_for_update())
             outfit = await self.outfit(outfit_id, user_id)
             record = await self.db.get(
@@ -888,7 +896,7 @@ class PreviewService:
             if claim_id is not None:
                 await self.db.execute(
                     update(OutfitPreview)
-                    .where(OutfitPreview.outfit_id == outfit_id, OutfitPreview.claim_id == claim_id)
+                    .where(OutfitPreview.claim_id == claim_id)
                     .values(claim_id=None, started_at=None)
                 )
                 await self.db.commit()

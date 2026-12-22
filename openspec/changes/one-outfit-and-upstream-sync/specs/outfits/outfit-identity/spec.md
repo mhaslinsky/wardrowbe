@@ -76,7 +76,7 @@ The clothing types ported from upstream SHALL have these roles: leggings and ove
 
 ### Requirement: Changing a setting regroups from wear records
 
-When a user changes which types count, the system SHALL recompute every outfit's identity, using each wear's recorded items for worn outfits and the stored pieces for unworn ones, and SHALL merge or split outfits so each wear sits on the outfit matching what was worn. This and buying a considered piece are the only changes allowed to move wears off a worn or rated outfit. The system SHALL report every merge and split a settings change makes. A purchase reports the combined outfits; what else it moved is logged.
+When a user changes which types count, the system SHALL recompute every outfit's identity, using each wear's recorded items for worn outfits and the stored pieces for unworn ones, and SHALL merge or split outfits so each wear sits on the outfit matching what was worn. This, buying a considered piece and changing an item's type are the only changes allowed to move wears off a worn or rated outfit. The system SHALL report every merge and split a settings change makes. A purchase reports the combined outfits; what else it moved is logged.
 
 A piece not owned yet always counts. When the user buys it, the system SHALL combine the outfits that hold it with those that now have the same counting pieces, in the same transaction, and the combined outfit SHALL include the piece, in place of one of its type that does not count, except for loose accessories.
 
@@ -120,7 +120,7 @@ When an item's type changes, by the person or by the tagger, and whether it coun
 
 ### Requirement: A split from a type change keeps the outfit's values on each side
 
-When an item's type change splits an outfit, each new outfit SHALL start with the source's rating and rating time, the person's own note lines, its family ratings with their dates and its never-suggest mark. Wears that join an existing outfit SHALL follow the merge rules. A side that ends marked never-suggest SHALL have no open suggestion for today or later.
+When an item's type change splits an outfit, each new outfit SHALL start with the source's rating and rating time, the person's own note lines, its family ratings with their dates and its never-suggest mark. Wears that join an existing outfit SHALL follow the merge rules. A side that ends marked never-suggest SHALL have no open suggestion for today or later. A copied mark SHALL afterwards follow the ordinary rule: a later wear or a 4 or 5 rating on that side clears it.
 
 #### Scenario: Socks turn out to be shoes
 

@@ -250,8 +250,8 @@ async def _save_tags(
             # The type changed since the lock was decided on, so decide again.
             if not retypes and not keep_type and type_before != peek.type:
                 raise RegroupBusy
-            # Each attempt sets this before analysing, so empty means it was cancelled.
-            keep_type = keep_type or item.ai_started_at is None
+            # Each attempt sets this before analysing: empty means cancelled, unless archived.
+            keep_type = keep_type or (item.ai_started_at is None and not item.is_archived)
 
             for field, value in ai_fields.items():
                 if field == "type" and keep_type:
@@ -377,9 +377,34 @@ async def _relearn(ctx: dict, user_id: UUID, regrouped: Regrouped) -> None:
         logger.exception("learning rebuild failed after a type change for user %s", user_id)
 
 
+# Keeping the analysis only saves a second call, so no Redis error may touch the tagging.
 async def _stored_analysis(ctx: dict, key: str | None) -> ClothingTags | None:
-    stored = await ctx["redis"].get(key) if key else None
-    return ClothingTags.model_validate_json(stored) if stored else None
+    if key is None:
+        return None
+    try:
+        stored = await ctx["redis"].get(key)
+        return ClothingTags.model_validate_json(stored) if stored else None
+    except Exception:
+        logger.warning("Could not read a kept analysis", exc_info=True)
+        return None
+
+
+async def _keep_analysis(ctx: dict, key: str | None, tags: ClothingTags) -> None:
+    if key is None:
+        return
+    try:
+        await ctx["redis"].set(key, tags.model_dump_json(), ex=ANALYSIS_KEPT_SECONDS)
+    except Exception:
+        logger.warning("Could not keep an analysis", exc_info=True)
+
+
+async def _drop_analysis(ctx: dict, key: str | None) -> None:
+    if key is None:
+        return
+    try:
+        await ctx["redis"].delete(key)
+    except Exception:
+        logger.warning("Could not drop a kept analysis", exc_info=True)
 
 
 async def tag_item_image(
@@ -477,22 +502,27 @@ async def tag_item_image(
                 ai_service.analyze_image(path, locale=locale),
                 timeout=_tagging_call_budget(ai_service),
             )
-            if key:
-                await ctx["redis"].set(key, tags.model_dump_json(), ex=ANALYSIS_KEPT_SECONDS)
+            await _keep_analysis(ctx, key, tags)
 
         logger.info(
             f"AI analysis complete for item {item_id}: type={tags.type}, color={tags.primary_color}"
         )
 
         try:
-            await _save_tags(ctx, item_id, tags, replace, keep_type=False)
+            try:
+                await _save_tags(ctx, item_id, tags, replace, keep_type=False)
+            except RegroupBusy:
+                if not _is_final_attempt(ctx):
+                    raise
+                logger.warning(f"Still busy; saved tags of item {item_id} without type {tags.type}")
+                await _save_tags(ctx, item_id, tags, replace, keep_type=True)
         except RegroupBusy:
-            if not _is_final_attempt(ctx):
-                raise
-            logger.warning(f"Still busy; saved tags of item {item_id} without type {tags.type}")
-            await _save_tags(ctx, item_id, tags, replace, keep_type=True)
-        if key:
-            await ctx["redis"].delete(key)
+            raise
+        except BaseException:
+            # Kept for busy retries only: the analysis itself may be what cannot be saved.
+            await _drop_analysis(ctx, key)
+            raise
+        await _drop_analysis(ctx, key)
         logger.info(f"Updated item {item_id} with AI tags (status=ready)")
 
         return {

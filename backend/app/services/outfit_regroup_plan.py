@@ -24,7 +24,7 @@ from app.services.outfit_migration.fields import (
     newest_rating_first,
 )
 from app.services.outfit_migration.notes import joined_lines
-from app.services.outfit_notes import authored_note_lines, wearer_lines
+from app.services.outfit_notes import authored_note_lines, split_note_date
 from app.services.outfit_rating_service import never_after_combining
 from app.services.wear_list_service import wear_occasions
 from app.utils.timezone import resolve_timezone
@@ -102,6 +102,8 @@ class RegroupPlan:
     pieces: dict[UUID, list[UUID]]
     # A new outfit made from moved wears starts with what the outfit they left had.
     split_keeps_values: bool = False
+    # Outfits whose notes are dropped before the merge, as another holds the same words.
+    repeated_notes: list[UUID] = field(default_factory=list)
 
     def token(self, settings: dict[str, bool]) -> str:
         """Changes when the settings or anything the plan would do changes."""
@@ -213,8 +215,6 @@ async def plan_regroup(
         session, user_id, closet, keys, affected, wears, wear_keys, moves
     )
     ordered_moves = list(moves.values())
-    if split_keeps_values:
-        await _copy_notes(session, user_id, ordered_moves)
     wears_under = defaultdict(list)
     for wear in wears:
         if wear.id in wear_keys:
@@ -222,8 +222,11 @@ async def plan_regroup(
     results = _results(
         outfits, pieces, keys, ordered_moves, affected, wears_under, split_keeps_values
     )
-    copied = ordered_moves if split_keeps_values else []
-    lost = await _losses(session, user_id, outfits, results, wears_under, copied)
+    copied, repeats = [], []
+    if split_keeps_values:
+        copied = ordered_moves
+        repeats = await _copy_notes(session, user_id, ordered_moves, results)
+    lost = await _losses(session, user_id, outfits, results, wears_under, copied, repeats)
     listed = {one for result in results for one in result.made_of}
     listed.update(move.source_id for move in ordered_moves)
     return RegroupPlan(
@@ -234,25 +237,60 @@ async def plan_regroup(
         {one: outfits[one].name for one in sorted(listed)},
         {one: pieces[one] for one in sorted(listed)},
         split_keeps_values,
+        repeats,
     )
 
 
-async def _copy_notes(session: AsyncSession, user_id: UUID, moves: list[WearMove]) -> None:
-    sources = list(
-        await session.scalars(
-            select(Outfit).where(Outfit.id.in_({move.source_id for move in moves}))
-        )
-    )
-    authored = await authored_note_lines(session, user_id, sources)
-    notes = {
-        source.id: "\n".join(wearer_lines(source.notes, authored[source.id]))
-        # Untouched when nothing is an agent's, so joining the sides again repeats nothing.
-        if authored[source.id]
-        else source.notes
-        for source in sources
+async def _copy_notes(
+    session: AsyncSession, user_id: UUID, moves: list[WearMove], results: list[Result]
+) -> list[UUID]:
+    """Give each move the person's own notes; returns the outfits whose notes only repeat.
+
+    A side copied from an outfit with an agent's lines holds the same words without them, so
+    joining the two again would write those words twice.
+    """
+    ids = {move.source_id for move in moves}
+    ids.update(one for result in results for one in result.made_of)
+    outfits = list(await session.scalars(select(Outfit).where(Outfit.id.in_(ids))))
+    authored = await authored_note_lines(session, user_id, outfits)
+    stored = {outfit.id: outfit.notes for outfit in outfits}
+    own = {
+        outfit.id: _without(outfit.notes, authored[outfit.id])
+        if authored[outfit.id]
+        else outfit.notes
+        for outfit in outfits
     }
     for move in moves:
-        move.notes = notes[move.source_id] or None
+        move.notes = own[move.source_id] or None
+
+    repeats = []
+    for result in results:
+        held = [(stored[one], own[one]) for one in result.made_of]
+        held += [(moves[index].notes, moves[index].notes) for index in result.moves]
+
+        repeats += [one for one in result.made_of if _repeated(stored[one], held)]
+        for index in result.moves:
+            if _repeated(moves[index].notes, held):
+                moves[index].notes = None
+    return repeats
+
+
+def _repeated(notes: str | None, held: list[tuple[str | None, str | None]]) -> bool:
+    """Whether these notes are only the person's words of another one's (stored, own) pair."""
+    text = (notes or "").strip()
+    return bool(text) and any(
+        text == (own or "").strip() and text != (stored or "").strip() for stored, own in held
+    )
+
+
+def _without(notes: str | None, authored: set[str]) -> str:
+    """The notes less an agent's lines, with the person's blank lines where they were."""
+    kept = [
+        line
+        for line in (notes or "").splitlines()
+        if not (text := split_note_date(line)[1]) or text not in authored
+    ]
+    return "\n".join(kept).strip("\n")
 
 
 def _in_order(worn: list[UUID], source_pieces: list[UUID]) -> list[UUID]:
@@ -387,7 +425,7 @@ def _rated(rows) -> list[tuple]:
     )
 
 
-async def _losses(session, user_id: UUID, outfits, results, wears_under, copied) -> Losses:
+async def _losses(session, user_id: UUID, outfits, results, wears_under, copied, repeats) -> Losses:
     lost = Losses()
     zone = resolve_timezone(await session.scalar(select(User.timezone).where(User.id == user_id)))
     family = defaultdict(list)
@@ -408,7 +446,7 @@ async def _losses(session, user_id: UUID, outfits, results, wears_under, copied)
             if rating != result.rating
         ]
         incoming = [copied[index] for index in result.moves] if copied else []
-        if len(rows) > 1:
+        if rows:
             copies = [
                 SimpleNamespace(
                     id=move.source_id,
@@ -417,9 +455,8 @@ async def _losses(session, user_id: UUID, outfits, results, wears_under, copied)
                 )
                 for move in incoming
             ]
-            joined = joined_lines(
-                sorted([*rows, *copies], key=lambda row: (row.created_at, row.id)), zone
-            )
+            joining = [row for row in rows if row.id not in repeats] + copies
+            joined = joined_lines(sorted(joining, key=lambda row: (row.created_at, row.id)), zone)
             noted = [row for row in rows if (row.notes or "").strip()]
             # The merge keeps one text as it was written; anything else it has rewritten.
             if joined is not None and joined.strip() not in {row.notes.strip() for row in noted}:
