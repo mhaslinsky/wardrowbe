@@ -1122,8 +1122,14 @@ async def submit_feedback(
     if request.style_rating is not None:
         feedback.style_rating = request.style_rating
     if request.comment is not None:
-        if request.comment.strip() and request.comment != feedback.comment:
+        note = request.comment.strip()
+        if note and request.comment != feedback.comment:
             outfit.responded_at = datetime.now(UTC)
+        # An unworn outfit has no wear to hold the note, so it joins the outfit's notes.
+        if note and not is_worn:
+            record = await OutfitRatingService(db).record_for(outfit)
+            if f"\n{note}\n" not in f"\n{record.notes or ''}\n":
+                record.notes = "\n".join(filter(None, [record.notes, note]))
         feedback.comment = request.comment
     if request.worn_with_modifications is not None:
         feedback.worn_with_modifications = request.worn_with_modifications
@@ -1835,13 +1841,19 @@ async def attach_outfit_photo(
 
 @router.delete("/{outfit_id}/photo", status_code=204)
 async def delete_outfit_photo(
-    outfit_id: UUID, db: DbSession, current_user: Annotated[User, Depends(get_current_user)]
+    outfit_id: UUID,
+    db: DbSession,
+    current_user: Annotated[User, Depends(get_current_user)],
+    photo_id: UUID | None = None,
 ):
     from app.services.outfit_photo_service import OutfitPhotoService
 
     service = OutfitPhotoService(db)
     outfit = await service.owned(outfit_id, current_user.id)
-    await service.clear(outfit)
+    if photo_id is None:
+        await service.clear(outfit)
+    else:
+        await service.remove(outfit, photo_id)
     await db.commit()
 
 

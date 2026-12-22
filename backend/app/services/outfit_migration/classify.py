@@ -93,7 +93,7 @@ def _bucket(row, pieces: Pieces) -> Bucket:
     return Bucket.unknown if writes and pieces.foreign else shape
 
 
-async def _pieces(session: AsyncSession) -> dict[UUID, Pieces]:
+async def outfit_pieces(session: AsyncSession) -> dict[UUID, Pieces]:
     rows = await session.execute(
         select(
             OutfitItem.outfit_id,
@@ -122,7 +122,7 @@ async def _pieces(session: AsyncSession) -> dict[UUID, Pieces]:
 
 async def classify_outfits(session: AsyncSession) -> dict[UUID, OldOutfit]:
     """Every old outfit row by ID, oldest first."""
-    pieces = await _pieces(session)
+    pieces = await outfit_pieces(session)
     rows = await session.execute(
         select(
             Outfit.id,

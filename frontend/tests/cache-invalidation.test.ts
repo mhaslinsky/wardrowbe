@@ -201,8 +201,11 @@ describe('mutation cache invalidation', () => {
     ],
     [
       'useWearToday',
-      () => invalidatedKeys(() => useWearToday('o1'), {}),
-      [['outfits'], ['day-suggestions'], ['calendarOutfits'], queryKeys.outfitWearHistory, ...EVERY_ITEM_WEAR],
+      () => {
+        vi.mocked(api.post).mockResolvedValueOnce({ id: 'o2' })
+        return invalidatedKeys(() => useWearToday('o1'), {})
+      },
+      [['outfit', 'o1'], ['outfit', 'o2'], ['outfits'], ['day-suggestions'], ['calendarOutfits'], queryKeys.outfitWearHistory, ...EVERY_ITEM_WEAR],
     ],
     [
       'usePatchOutfit',

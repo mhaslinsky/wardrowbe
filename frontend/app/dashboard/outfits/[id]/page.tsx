@@ -16,12 +16,10 @@ import {
   ChevronLeft,
   Loader2,
   Pencil,
-  Star,
   Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
-import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -30,17 +28,19 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { FeedbackDialog } from '@/components/feedback-dialog';
-import { RateOutfitAction } from '@/components/outfits/rate-outfit-action';
+import { OutfitCardRating } from '@/components/outfits/outfit-card-rating';
+import { OutfitRecordSections } from '@/components/outfit-record-sections';
+import { useOutfitRecord } from '@/lib/hooks/use-outfit-record';
 import { SourceBadge } from '@/components/shared/source-badge';
 import { LineageCard } from '@/components/shared/lineage-card';
 import { CloneToLookbookDialog } from '@/components/shared/clone-to-lookbook-dialog';
-import { useDeleteOutfit, useOutfit, useOutfits } from '@/lib/hooks/use-outfits';
+import { useDeleteOutfit, useOutfit } from '@/lib/hooks/use-outfits';
 import { useWearToday } from '@/lib/hooks/use-studio';
 import { useUserToday } from '@/lib/hooks/use-user';
 import { useOutfitTitle } from '@/lib/hooks/use-outfit-title';
 import { useOccasionLabel, useTypeLabel } from '@/lib/hooks/use-translated-constants';
 import { getErrorMessage } from '@/lib/api';
-import { formatDate, formatRelativeDate } from '@/lib/utils';
+import { formatRelativeDate } from '@/lib/utils';
 
 export default function OutfitDetailPage() {
   const typeLabel = useTypeLabel();
@@ -54,6 +54,7 @@ export default function OutfitDetailPage() {
   const outfitId = params?.id;
 
   const { data: outfit, isLoading } = useOutfit(outfitId);
+  const { data: record, isError: recordFailed } = useOutfitRecord(outfitId);
   const deleteMutation = useDeleteOutfit();
   const wearTodayMutation = useWearToday(outfitId ?? '');
   const getUserToday = useUserToday();
@@ -68,13 +69,6 @@ export default function OutfitDetailPage() {
   const isTemplate =
     outfit !== undefined && outfit !== null && outfit.scheduled_for === null;
   const isWorn = !!outfit?.feedback?.worn_at;
-
-  const { data: wearInstancesData } = useOutfits(
-    isTemplate && outfitId ? { cloned_from_outfit_id: outfitId, worn: true } : {},
-    1,
-    10
-  );
-  const latestWear = isTemplate ? wearInstancesData?.outfits[0] : undefined;
 
   if (isLoading || !outfit) {
     return (
@@ -139,6 +133,9 @@ export default function OutfitDetailPage() {
           <p className="text-xs text-muted-foreground mt-1 truncate">
             {item.name || typeLabel(item.type)}
           </p>
+          {record?.ride_along_item_ids.includes(item.id) && (
+            <Badge variant="outline">{t('record.rideAlong')}</Badge>
+          )}
         </Link>
       ))}
     </div>
@@ -203,6 +200,10 @@ export default function OutfitDetailPage() {
 
       <LineageCard outfit={outfit} />
 
+      {(record?.notes ?? outfit.notes) && (
+        <p className="rounded-lg border p-3 text-sm whitespace-pre-line">{record?.notes ?? outfit.notes}</p>
+      )}
+
       <Card>
         <CardContent className="p-4">
           <h2 className="text-sm font-semibold text-muted-foreground mb-3 uppercase tracking-wide">
@@ -234,12 +235,10 @@ export default function OutfitDetailPage() {
         </DialogContent>
       </Dialog>
       <div className="flex flex-wrap gap-2">
-        {isWorn ? <RateOutfitAction key={outfit.id} outfit={outfit} /> : (
-          <Button variant="outline" onClick={() => setFeedbackOpen(true)}>
-            {t('detail.addNote')}
-          </Button>
-        )}
-        {latestWear && <RateOutfitAction key={latestWear.id} outfit={latestWear} showWearDate />}
+        <OutfitCardRating outfitId={outfit.id} rating={record ? record.rating : outfit.feedback?.rating ?? null} />
+        <Button variant="outline" size="sm" onClick={() => setFeedbackOpen(true)}>
+          {t('detail.addNote')}
+        </Button>
         {(isTemplate || !!outfit.saved_at) && (
           <Button onClick={() => { setWearDate(getUserToday()); setWearOpen(true); }} disabled={!!outfit.unowned_item_ids?.length || wearTodayMutation.isPending}>
             {wearTodayMutation.isPending ? (
@@ -275,57 +274,17 @@ export default function OutfitDetailPage() {
         </Button>
       </div>
 
-      {isTemplate && wearInstancesData && wearInstancesData.total > 0 && (
-        <Card>
-          <CardContent className="p-4">
-            <h2 className="text-sm font-semibold text-muted-foreground mb-3 uppercase tracking-wide">
-              {t('detail.wornCount', { count: wearInstancesData.total })}
-            </h2>
-            <div className="space-y-2">
-              {wearInstancesData.outfits.map((wear) => (
-                <Link
-                  key={wear.id}
-                  href={`/dashboard/outfits/${wear.id}`}
-                  className="flex items-center justify-between rounded-lg border px-3 py-2 hover:bg-muted/50"
-                >
-                  <span className="text-sm">
-                    {wear.scheduled_for
-                      ? formatDate(wear.scheduled_for, locale, {
-                          month: 'short',
-                          day: 'numeric',
-                          year: 'numeric',
-                        })
-                      : t('detail.undated')}
-                  </span>
-                  {wear.feedback?.rating && (
-                    <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                      <Star className="h-3 w-3 fill-yellow-400 text-yellow-400" />
-                      {wear.feedback.rating}
-                    </div>
-                  )}
-                </Link>
-              ))}
-            </div>
-            {wearInstancesData.has_more && (
-              <Button variant="link" size="sm" asChild className="mt-2 px-0">
-                <Link href={`/dashboard/outfits?filter=worn&cloned_from=${outfit.id}`}>
-                  {t('detail.seeAll')}
-                </Link>
-              </Button>
-            )}
-          </CardContent>
-        </Card>
+      {recordFailed && <p role="alert" className="text-sm text-destructive">{t('record.loadError')}</p>}
+      {record && (
+        <OutfitRecordSections
+          record={record}
+          outfitId={outfit.id}
+          shownPhotoUrl={outfit.card_image_choice === 'preview' && outfit.card_image_url ? undefined : outfit.selfie_photo?.image_url}
+        />
       )}
 
-      {isTemplate && wearInstancesData && wearInstancesData.total === 0 && (
-        <Alert className="border-muted">
-          <AlertDescription className="text-sm text-muted-foreground">
-            {t('detail.notWornYet')}
-          </AlertDescription>
-        </Alert>
-      )}
-
-      {!isWorn && feedbackOpen && <FeedbackDialog outfit={outfit} open noteOnly onClose={() => setFeedbackOpen(false)} />}
+      {/* An unworn note is appended, so its field starts empty. */}
+      {feedbackOpen && <FeedbackDialog outfit={{ id: outfit.id, items: outfit.items, feedback: isWorn ? outfit.feedback : null }} open noteOnly onClose={() => setFeedbackOpen(false)} />}
 
       {!isTemplate && (
         <CloneToLookbookDialog

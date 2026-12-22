@@ -9,6 +9,7 @@ const fixture = vi.hoisted(() => ({
   selfie_photo: { image_url: '/photos/users/me/preview-photo/files/11111111-1111-4111-8111-111111111111/previews/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.jpg' },
   items: [{ id: 'shirt', type: 'shirt', name: 'Blue shirt', thumbnail_url: '/photos/images/11111111-1111-4111-8111-111111111111/shirt_thumb.jpg' }],
 }));
+vi.mock('@/lib/hooks/use-outfit-record', () => ({ useOutfitRecord: () => ({ data: null }) }))
 vi.mock('next/navigation', () => ({ useParams: () => ({ id: 'look' }), useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('@/lib/hooks/use-outfits', () => ({
   useOutfit: () => ({ data: fixture, isLoading: false }),

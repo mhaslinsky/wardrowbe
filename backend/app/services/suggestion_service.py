@@ -245,9 +245,9 @@ class SuggestionService:
         cleanup.update({path: path for path in own_images if path})
         await self.db.delete(outfit)
         await self.db.flush()
-        await self._keep_referenced_files(outfit.user_id)
+        await self.keep_referenced_files(outfit.user_id)
 
-    async def _keep_referenced_files(self, user_id: UUID) -> None:
+    async def keep_referenced_files(self, user_id: UUID) -> None:
         """Unqueue files that a remaining row still points at."""
         cleanup = self.db.sync_session.info.get("preview_cleanup")
         if not cleanup:
