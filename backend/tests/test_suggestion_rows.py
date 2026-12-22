@@ -1,6 +1,7 @@
 """A suggestion writes no outfit row of its own (WAR-217)."""
 
 from datetime import timedelta
+from unittest.mock import AsyncMock, patch
 
 import pytest
 import pytest_asyncio
@@ -289,3 +290,65 @@ async def test_two_identical_options_in_one_reply_are_recorded_once(db_session, 
 
     assert [option.suggestion_id for option in options] == [row.id for row in suggestions]
     assert len(options) == 1
+
+
+async def test_a_rejection_comment_with_nothing_open_today_joins_the_outfit_notes(
+    client, auth_headers, db_session, test_user, items
+):
+    (option,) = await generate(db_session, test_user, items, [[1, 2, 3]])
+    await client.post(f"/api/v1/suggestions/{option.suggestion_id}/skip", headers=auth_headers)
+
+    response = await client.post(
+        f"/api/v1/outfits/{option.id}/reject", headers=auth_headers, json={"comment": "Too warm"}
+    )
+
+    assert response.status_code == 200, response.text
+    (outfit,), _ = await rows(db_session, test_user)
+    await db_session.refresh(outfit)
+    assert outfit.notes == "Too warm"
+
+
+async def test_skipping_an_expired_suggestion_answers_closed(
+    client, auth_headers, db_session, test_user, items
+):
+    (option,) = await generate(db_session, test_user, items, [[1, 2, 3]])
+    _, (suggestion,) = await rows(db_session, test_user)
+    suggestion.suggested_for = get_user_today(test_user) - timedelta(days=1)
+    await db_session.commit()
+
+    response = await client.post(
+        f"/api/v1/suggestions/{option.suggestion_id}/skip", headers=auth_headers
+    )
+
+    assert response.status_code == 409, response.text
+    await db_session.refresh(suggestion)
+    assert suggestion.status == "suggested"
+
+
+async def test_the_outfit_skip_route_clears_the_suggestions_own_occasion(
+    client, auth_headers, db_session, test_user, items
+):
+    (option,) = await generate(db_session, test_user, items, [[1, 2, 3]])
+    _, (suggestion,) = await rows(db_session, test_user)
+    suggestion.occasion = "formal"
+    await db_session.commit()
+
+    with patch("app.api.outfits.clear_suggestions", new_callable=AsyncMock) as clear:
+        await client.post(f"/api/v1/outfits/{option.id}/skip", headers=auth_headers)
+
+    clear.assert_awaited_once_with(test_user.id, "formal")
+
+
+@pytest.mark.parametrize("days,expected", [(365, 200), (366, 422)])
+async def test_a_suggestion_range_is_at_most_366_days(
+    client, auth_headers, test_user, days, expected
+):
+    today = get_user_today(test_user)
+
+    response = await client.get(
+        "/api/v1/suggestions",
+        params={"date_from": str(today), "date_to": str(today + timedelta(days=days))},
+        headers=auth_headers,
+    )
+
+    assert response.status_code == expected, response.text

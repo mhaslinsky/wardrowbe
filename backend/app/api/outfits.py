@@ -1139,6 +1139,8 @@ async def reject_outfit(
         for row in answered:
             # Unlike "Not today", a rejection also keeps these pieces out of today's next options.
             row.ai_raw_response = {**(row.ai_raw_response or {}), REJECTED_MARK: True}
+        if comment and not answered:
+            await _add_to_outfit_notes(db, existing, comment)
         await db.commit()
         for row in answered:
             await clear_suggestions(current_user.id, row.occasion)
@@ -1183,12 +1185,16 @@ async def skip_outfit(
     existing = await _own_outfit(db, current_user.id, outfit_id)
     if existing.identity_key is None:
         outfit = await service.set_status(outfit_id, current_user.id, OutfitStatus.skipped)
+        occasions = {outfit.occasion}
     else:
         await service.require_owned(outfit_id, current_user.id)
-        SuggestionService.mark_skipped(await _todays_suggestions(db, current_user, outfit_id))
+        skipped = await _todays_suggestions(db, current_user, outfit_id)
+        SuggestionService.mark_skipped(skipped)
+        occasions = {row.occasion for row in skipped}
         await db.commit()
         outfit = await load_full_outfit(db, outfit_id)
-    await clear_suggestions(current_user.id, outfit.occasion)
+    for occasion in occasions:
+        await clear_suggestions(current_user.id, occasion)
     return await outfit_response(
         db,
         outfit,

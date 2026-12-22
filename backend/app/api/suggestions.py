@@ -36,6 +36,7 @@ from app.utils.timezone import get_user_today
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/suggestions", tags=["Suggestions"])
+MAX_RANGE_DAYS = 366
 
 
 class SuggestionRow(SuggestionRead):
@@ -81,6 +82,8 @@ async def list_suggestions(
     if date_from is not None or date_to is not None:
         if date is not None or date_from is None or date_to is None:
             raise HTTPException(422, "Give date, or date_from with date_to")
+        if (date_to - date_from).days >= MAX_RANGE_DAYS:
+            raise HTTPException(422, f"A range is at most {MAX_RANGE_DAYS} days")
         response.headers["Cache-Control"] = "no-store"
         return await _range(db, user, today, date_from, date_to, with_outfits)
     day = date or today
@@ -158,9 +161,10 @@ async def skip(
     """Pass over one option; the outfit and its other suggestions are left alone."""
     service = SuggestionService(db)
     suggestion = await service.owned(user.id, suggestion_id)
-    if suggestion.status in OPEN_STATUSES:
+    status = service.effective_status(suggestion, get_user_today(user))
+    if status in OPEN_STATUSES:
         service.mark_skipped([suggestion])
-    elif suggestion.status != "skipped":
+    elif status != "skipped":
         raise SuggestionClosedError()
     read = SuggestionRead.model_validate(suggestion)
     user_id, occasion = user.id, suggestion.occasion
