@@ -6,6 +6,7 @@ import pytest
 from sqlalchemy import select, text, update
 from sqlalchemy.exc import IntegrityError
 
+from app.models.notification import Notification
 from app.models.outfit import Outfit
 from app.services.outfit_migration.rows import KeepUpdatedAtUnsupportedError
 from app.services.outfit_migration.runner import MigrationRefusedError, run_migration
@@ -15,6 +16,8 @@ from tests.outfit_migration_helpers import seed_outfit, seed_user
 from tests.test_outfit_repoint import EARLY, _group
 
 SETTING = text("SELECT coalesce(current_setting('wardrowbe.keep_updated_at', true), '')")
+# Long enough for a free row, so only a held lock runs it out.
+SHORT_LOCK_WAIT = text("SET LOCAL lock_timeout = '500ms'")
 OLD_FUNCTION = """
 CREATE OR REPLACE FUNCTION update_updated_at_column() RETURNS TRIGGER AS $$
 BEGIN
@@ -37,7 +40,16 @@ async def pointing_group(db_session):
     """A user's two outfits to merge, and a third that points at the merged one."""
     user, survivor, merged = await _group(db_session, updated_at=EARLY)
     pointer = await seed_outfit(db_session, user, replaces_outfit_id=merged.id, updated_at=EARLY)
+    # A re-point moves notifications too, so their table must stay writable as well.
+    await notify(db_session, user.id, merged.id)
     return user.id, {merged.id: survivor.id}, pointer.id
+
+
+async def notify(db_session, user_id, outfit_id):
+    notification = Notification(user_id=user_id, outfit_id=outfit_id, channel="ntfy", payload={})
+    db_session.add(notification)
+    await db_session.flush()
+    return notification.id
 
 
 async def test_an_ordinary_update_after_a_repoint_still_moves_updated_at(db_session):
@@ -62,12 +74,16 @@ async def test_another_outfit_can_be_written_while_a_repoint_is_uncommitted(
     user_id, merges, _ = await pointing_group(db_session)
     bystander = await seed_outfit(db_session, await seed_user(db_session))
     bystander_id = bystander.id
+    theirs = await notify(db_session, bystander.user_id, bystander_id)
     await db_session.commit()
 
     await repoint_outfits(db_session, user_id, merges)
     async with session_maker() as other:
-        await other.execute(text("SET LOCAL lock_timeout = '500ms'"))
+        await other.execute(SHORT_LOCK_WAIT)
         await other.execute(rename(bystander_id))
+        await other.execute(
+            update(Notification).where(Notification.id == theirs).values(channel="email")
+        )
         await other.commit()
     await db_session.commit()
 
@@ -79,7 +95,7 @@ async def test_two_users_can_repoint_in_two_open_transactions(db_session, sessio
 
     await repoint_outfits(db_session, first_user, first_merges)
     async with session_maker() as other:
-        await other.execute(text("SET LOCAL lock_timeout = '500ms'"))
+        await other.execute(SHORT_LOCK_WAIT)
         await repoint_outfits(other, second_user, second_merges)
         await other.commit()
     await db_session.commit()
