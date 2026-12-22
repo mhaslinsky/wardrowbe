@@ -4,18 +4,24 @@ Shared by the one-outfit migration, item deletion and regrouping.
 """
 
 from collections import Counter, defaultdict
-from collections.abc import Mapping
-from contextlib import asynccontextmanager
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from uuid import UUID
 
-from sqlalchemy import delete, exists, or_, select, text, update
+from sqlalchemy import delete, exists, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.database import Base
 from app.models.item import ItemHistory
 from app.models.learning import OutfitPerformance
 from app.models.notification import Notification
-from app.models.outfit import FamilyOutfitRating, Outfit, OutfitSource
+from app.models.outfit import (
+    FamilyOutfitRating,
+    Outfit,
+    OutfitItem,
+    OutfitSource,
+    UserFeedback,
+)
 from app.models.outfit_record import (
     InspirationImport,
     OutfitIdMap,
@@ -26,7 +32,7 @@ from app.models.outfit_record import (
 from app.models.preview import OutfitPreview, PreviewFeedback, preview_file_paths
 from app.models.selfie_confirm import SelfieConfirm
 from app.models.trip import Trip
-from app.services.outfit_migration.rows import update_outfits
+from app.services.outfit_migration.rows import keep_updated_at, update_outfits
 
 # Every foreign key to outfits.id is here or in EXEMPT.
 MOVED_COLUMNS = (
@@ -77,14 +83,6 @@ class Repointed:
     cut_links: list[dict] = field(default_factory=list)
 
 
-@asynccontextmanager
-async def keep_updated_at(session: AsyncSession, table: str):
-    """A database trigger stamps updated_at on every update, whatever the statement sets."""
-    await session.execute(text(f"ALTER TABLE {table} DISABLE TRIGGER update_{table}_updated_at"))
-    yield
-    await session.execute(text(f"ALTER TABLE {table} ENABLE TRIGGER update_{table}_updated_at"))
-
-
 async def redirected_outfit_id(
     session: AsyncSession, user_id: UUID, outfit_id: UUID
 ) -> UUID | None:
@@ -132,6 +130,67 @@ async def repoint_outfits(
         result.moved["outfit_id_map.new_outfit_id"] += moved.rowcount
     await session.flush()
     return result
+
+
+async def delete_merged_outfits(
+    session: AsyncSession, user_id: UUID, merged_ids: Iterable[UUID]
+) -> int:
+    """Delete one user's merged outfits with their feedback and items; call after repoint_outfits.
+
+    Each ID needs its outfit_id_map row pointing to the outfit it merged into.
+    Flushes and never commits.
+    """
+    ids = set(merged_ids)
+    if not ids:
+        return 0
+    await session.flush()
+    await _refuse_delete(session, user_id, ids)
+    for model in (UserFeedback, OutfitItem):
+        await session.execute(delete(model.__table__).where(model.outfit_id.in_(ids)))
+    deleted = await session.execute(delete(Outfit.__table__).where(Outfit.id.in_(ids)))
+    await session.flush()
+    return deleted.rowcount
+
+
+async def _refuse_delete(session: AsyncSession, user_id: UUID, ids: set[UUID]) -> None:
+    owned = set(
+        await session.scalars(
+            select(Outfit.id).where(Outfit.id.in_(ids), Outfit.user_id == user_id)
+        )
+    )
+    if foreign := ids - owned:
+        raise ValueError(f"Not outfits of user {user_id}: {sorted(map(str, foreign))}")
+    survivors = await session.scalars(
+        select(OutfitIdMap.new_outfit_id).where(OutfitIdMap.new_outfit_id.in_(ids))
+    )
+    if kept := {str(one) for one in survivors}:
+        raise ValueError(f"Survivors in outfit_id_map: {sorted(kept)}")
+
+    mapped = await session.scalars(
+        select(OutfitIdMap.old_outfit_id).where(
+            OutfitIdMap.old_outfit_id.in_(ids),
+            OutfitIdMap.new_outfit_id != OutfitIdMap.old_outfit_id,
+        )
+    )
+    if unmapped := ids - set(mapped):
+        raise ValueError(f"Not merged in outfit_id_map: {sorted(map(str, unmapped))}")
+
+    # Read from the models: an ON DELETE rule would remove or unlink these rows in silence.
+    held = []
+    for table in Base.metadata.sorted_tables:
+        for key in table.foreign_keys:
+            column = key.parent
+            if key.column.table.name != "outfits" or f"{table.name}.{column.name}" in EXEMPT:
+                continue
+            query = select(*table.primary_key.columns).where(column.in_(ids))
+            if table.name == "outfits":
+                query = query.where(table.c.id.not_in(ids))
+            held.extend(
+                f"{table.name}/{'/'.join(map(str, row))}.{column.name}"
+                for row in await session.execute(query)
+            )
+    if held:
+        raise ValueError(f"Rows still point at outfits to delete: {sorted(held)}")
 
 
 async def _check_outfits(session: AsyncSession, user_id: UUID, merges) -> None:
@@ -245,7 +304,7 @@ async def _move(session: AsyncSession, column, merged_into, result: Repointed) -
             continue
         statement = update(model).where(column.in_(merged)).values({column.key: survivor, **kept})
         if model is Notification:
-            async with keep_updated_at(session, model.__tablename__):
+            async with keep_updated_at(session):
                 moved = await session.execute(statement)
         else:
             moved = await session.execute(statement)
