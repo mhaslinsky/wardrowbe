@@ -145,23 +145,36 @@ STATUSES = {
 
 
 # The answers a person gave; an accepted outfit does not override them.
-ANSWERS = ("worn", "not_today", "swapped", "expired")
+ANSWERS = ("worn", "not_today", "swapped", "skipped", "expired")
 
 
-def _styling_tip(pairing: Pairing) -> str | None:
-    response = pairing.suggestion.ai_raw_response or {}
-    tip = response.get("style_notes", response.get("styling_tip"))
-    if tip:
-        return tip
+def _own_record(pairing: Pairing) -> dict | None:
+    """What was written for this pairing, never for another one on the same outfit."""
+    if pairing.suggestion.ai_raw_response:
+        return pairing.suggestion.ai_raw_response
     merged = pairing.merged_payload or {}
-    for kept in (merged.get("source_payload"), merged.get("ai_raw_response")):
-        if tip := (kept or {}).get("style_notes") or (kept or {}).get("styling_tip"):
-            return tip
-    # Another outfit's text may be a different pairing's tip.
+    if kept := merged.get("source_payload") or merged.get("ai_raw_response"):
+        return kept
+    # The migration fills this before it folds other rows' fields into the columns.
+    if pairing.outfit.id == pairing.suggestion.id:
+        return pairing.outfit.source_payload or None
+    return None
+
+
+def _authored_fields(pairing: Pairing) -> dict:
+    record = _own_record(pairing)
+    names = ("season", "formality", "palette", "notes")
+    if record is not None:
+        return {
+            "style_notes": record.get("style_notes") or record.get("styling_tip"),
+            **{name: record.get(name) for name in names},
+        }
     outfit = pairing.outfit
-    if outfit.id != pairing.suggestion.id:
-        return None
-    return outfit.style_notes or (outfit.source_payload or {}).get("style_notes")
+    return {
+        # A matched outfit's tip may be another pairing's.
+        "style_notes": outfit.style_notes if outfit.id == pairing.suggestion.id else None,
+        **{name: getattr(outfit, name) for name in names},
+    }
 
 
 def _status(pairing: Pairing) -> OutfitStatus:
@@ -196,10 +209,12 @@ def pairing_to_response(pairing: Pairing) -> PairingResponse:
         )
 
     feedback = outfit.feedback
-    # A migrated, unworn pairing keeps its note on the suggestion.
-    comment = (feedback.comment if feedback else None) or suggestion.dismiss_comment
+    # A migrated, unworn pairing keeps its note on the suggestion; a cleared one stays cleared.
+    comment = feedback.comment if feedback else None
+    if comment is None:
+        comment = suggestion.dismiss_comment
     feedback_summary = None
-    if feedback or comment or outfit.rating is not None:
+    if feedback or comment is not None or outfit.rating is not None:
         feedback_summary = FeedbackSummary(
             rating=outfit.rating,
             comment=comment,
@@ -212,11 +227,6 @@ def pairing_to_response(pairing: Pairing) -> PairingResponse:
         highlights = None
     # An outside agent's pairing is marked, or predates the marker and has no response.
     external = not response or response.get("source") == "external"
-    authored = response if external else {}
-    attributes = {
-        name: authored.get(name) or getattr(outfit, name)
-        for name in ("season", "formality", "palette", "notes")
-    }
 
     family_ratings_list = None
     family_rating_average = None
@@ -248,8 +258,7 @@ def pairing_to_response(pairing: Pairing) -> PairingResponse:
         status=_status(pairing).value,
         source="external" if external else "pairing",
         reasoning=suggestion.reasoning,
-        style_notes=_styling_tip(pairing),
-        **attributes,
+        **_authored_fields(pairing),
         highlights=highlights,
         source_item=source_item_response,
         items=items,

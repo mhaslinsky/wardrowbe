@@ -23,6 +23,7 @@ export function PairingCard({ pairing, onFeedback, onPreview }: PairingCardProps
   const typeLabel = useTypeLabel();
   const t = useTranslations('pairings.card');
   const tNote = useTranslations('suggest.feedback');
+  const tCommon = useTranslations('common');
   const deletePairing = useDeletePairing(pairing.outfit_id);
 
   const handleDelete = async () => {
@@ -63,6 +64,7 @@ export function PairingCard({ pairing, onFeedback, onPreview }: PairingCardProps
             variant="ghost"
             size="icon"
             className="h-6 w-6 text-muted-foreground hover:text-destructive"
+            aria-label={tCommon('delete')}
             onClick={handleDelete}
             disabled={deletePairing.isPending}
           >

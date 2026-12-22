@@ -244,6 +244,7 @@ async def migrated_pairing(db_session, user, outfit_id, pieces, **fields):
         ("not_today", "rejected"),
         ("swapped", "skipped"),
         ("expired", "expired"),
+        ("skipped", "skipped"),
     ],
 )
 async def test_the_suggestions_answer_wins_over_an_accepted_outfit(
@@ -272,47 +273,86 @@ async def test_authored_attributes_show_before_the_matched_outfits(client, auth_
 
     assert (card["season"], card["formality"], card["palette"], card["notes"]) == (
         "summer",
-        "formal",
+        None,
         ["red"],
         "Mine",
     )
 
 
+# The matched outfit's columns after other rows were folded into it.
+FOLDED = {"style_notes": "Folded tip", "season": "winter"}
+
+
 @pytest.mark.asyncio
-async def test_a_pairing_never_shows_another_pairings_styling_tip(
-    client, auth_headers, db_session, test_user, pieces
+@pytest.mark.parametrize(
+    ("response", "merged", "own_row", "source_payload", "expected"),
+    [
+        ({"styling_tip": "Generated"}, None, False, None, ("Generated", None)),
+        (
+            {"source": "external", "style_notes": "Agent", "season": "summer"},
+            None,
+            False,
+            None,
+            ("Agent", "summer"),
+        ),
+        (
+            None,
+            {"source_payload": {"style_notes": "Merged", "season": "spring"}},
+            False,
+            None,
+            ("Merged", "spring"),
+        ),
+        (
+            None,
+            None,
+            True,
+            {"style_notes": "Before the fold", "season": None},
+            ("Before the fold", None),
+        ),
+        (None, None, False, {"style_notes": "Another's"}, (None, "winter")),
+        (None, None, True, None, ("Folded tip", "winter")),
+    ],
+    ids=["generated", "agent", "merged", "folded-survivor", "no-record", "no-record-own-row"],
+)
+async def test_a_card_reads_its_authored_fields_from_its_own_record(
+    client,
+    auth_headers,
+    db_session,
+    test_user,
+    pieces,
+    response,
+    merged,
+    own_row,
+    source_payload,
+    expected,
 ):
     look = await make_look(client, auth_headers, pieces)
     outfit = await db_session.get(Outfit, UUID(look))
-    outfit.style_notes = "The outfit's tip"
-    outfit.source_payload = {"style_notes": "Another pairing's tip"}
-    await migrated_pairing(db_session, test_user, look, pieces)
-
-    (card,) = await listed(client, auth_headers)
-
-    assert card["style_notes"] is None
-
-
-@pytest.mark.asyncio
-async def test_a_merged_pairing_shows_its_own_kept_styling_tip(
-    client, auth_headers, db_session, test_user, pieces
-):
-    look = await make_look(client, auth_headers, pieces)
-    suggestion = await migrated_pairing(db_session, test_user, look, pieces)
-    db_session.add(
-        OutfitIdMap(
-            old_outfit_id=suggestion.id,
-            new_outfit_id=UUID(look),
-            user_id=test_user.id,
-            reason="merged",
-            merged_payload={"source_payload": {"style_notes": "Its own tip"}},
-        )
+    outfit.style_notes, outfit.season = FOLDED["style_notes"], FOLDED["season"]
+    outfit.source_payload = source_payload
+    suggestion = await migrated_pairing(
+        db_session,
+        test_user,
+        look,
+        pieces,
+        ai_raw_response=response,
+        **({"id": UUID(look)} if own_row else {}),
     )
-    await db_session.commit()
+    if merged:
+        db_session.add(
+            OutfitIdMap(
+                old_outfit_id=suggestion.id,
+                new_outfit_id=UUID(look),
+                user_id=test_user.id,
+                reason="merged",
+                merged_payload=merged,
+            )
+        )
+        await db_session.commit()
 
     (card,) = await listed(client, auth_headers)
 
-    assert card["style_notes"] == "Its own tip"
+    assert (card["style_notes"], card["season"]) == expected
 
 
 @pytest.mark.asyncio
@@ -330,6 +370,12 @@ async def test_a_migrated_pairings_note_shows_until_the_outfit_has_a_comment(
     )
     (card,) = await listed(client, auth_headers)
     assert card["feedback"]["comment"] == "New note"
+
+    await client.post(
+        f"/api/v1/outfits/{look}/feedback", json={"comment": ""}, headers=auth_headers
+    )
+    (card,) = await listed(client, auth_headers)
+    assert not card["feedback"]["comment"]
 
 
 @pytest.mark.asyncio

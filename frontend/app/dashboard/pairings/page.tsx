@@ -143,7 +143,8 @@ export default function PairingsPage() {
               <PairingCard
                 key={pairing.id}
                 pairing={pairing}
-                onFeedback={() => setFeedbackOutfit({ ...pairing, id: pairing.outfit_id })}
+                // A note is added to the outfit's notes, so the field starts empty.
+                onFeedback={() => setFeedbackOutfit({ ...pairing, id: pairing.outfit_id, feedback: null })}
                 onPreview={() => setPreviewOutfit({ ...pairing, id: pairing.outfit_id })}
               />
             ))}

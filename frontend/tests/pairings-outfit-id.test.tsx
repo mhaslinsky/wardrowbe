@@ -8,17 +8,27 @@ import { api } from '@/lib/api'
 vi.mock('@/lib/api', () => ({
   api: { get: vi.fn(), delete: vi.fn() },
   setAccessToken: vi.fn(),
+  getAccessToken: () => null,
+  API_BASE_PATH: '/api/v1',
+  ApiError: class extends Error {},
 }))
 vi.mock('@/lib/hooks/use-items', () => ({ useItemTypes: () => ({ data: [] }) }))
-const rate = vi.fn()
-vi.mock('@/lib/hooks/use-history', () => ({
-  useRateHistoryOutfit: (outfitId: string) => ({
-    isPending: false,
-    mutateAsync: async (rating: number | null) => rate(outfitId, rating),
-  }),
+// The stars' label carries the rating, so a test can read which stars show.
+vi.mock('next-intl', () => ({
+  useLocale: () => 'en',
+  useTranslations: () =>
+    Object.assign(
+      (key: string, values?: { rating?: number }) =>
+        values?.rating === undefined ? key : `${key} ${values.rating}`,
+      { has: () => true },
+    ),
 }))
 vi.mock('@/components/feedback-dialog', () => ({
-  FeedbackDialog: ({ outfit }: { outfit: { id: string } }) => <div>rating {outfit.id}</div>,
+  FeedbackDialog: ({ outfit }: { outfit: { id: string; feedback: unknown } }) => (
+    <div>
+      note {outfit.id} {outfit.feedback === null ? 'empty' : 'prefilled'}
+    </div>
+  ),
 }))
 vi.mock('@/components/outfit-preview-dialog', () => ({
   OutfitPreviewDialog: ({ outfit }: { outfit: { id: string } }) => <div>preview {outfit.id}</div>,
@@ -36,19 +46,18 @@ const matched = {
   feedback: { rating: 4, comment: null, worn_at: null },
 }
 
+function pageOf(feedback: typeof matched.feedback) {
+  const pairing = { ...matched, feedback }
+  return { pairings: [pairing], total: 1, page: 1, page_size: 20, has_more: false }
+}
+
 function wrapper({ children }: { children: ReactNode }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>
 }
 
 async function renderPage() {
-  vi.mocked(api.get).mockResolvedValue({
-    pairings: [matched],
-    total: 1,
-    page: 1,
-    page_size: 20,
-    has_more: false,
-  })
+  vi.mocked(api.get).mockResolvedValue(pageOf(matched.feedback))
   render(<PairingsPage />, { wrapper })
   await screen.findByText('badge')
 }
@@ -56,7 +65,7 @@ async function renderPage() {
 afterEach(() => {
   vi.mocked(api.get).mockReset()
   vi.mocked(api.delete).mockReset()
-  rate.mockReset()
+  vi.mocked(global.fetch).mockReset()
 })
 
 describe('a pairing matched to an existing outfit', () => {
@@ -64,7 +73,7 @@ describe('a pairing matched to an existing outfit', () => {
     await renderPage()
 
     fireEvent.click(screen.getByRole('button', { name: 'addNote' }))
-    expect(screen.getByText('rating outfit-1')).toBeInTheDocument()
+    expect(screen.getByText('note outfit-1 empty')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'shirt' }))
     expect(screen.getByText('preview outfit-1')).toBeInTheDocument()
@@ -72,22 +81,29 @@ describe('a pairing matched to an existing outfit', () => {
 
   it('shows the stars of an outfit with no feedback row and changes them', async () => {
     await renderPage()
-    expect(screen.getByRole('img', { name: 'ratedStars' })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'ratedStars 4' })).toBeInTheDocument()
+    vi.mocked(global.fetch).mockImplementation(async () => {
+      // The refetch after rating returns what the server now holds.
+      vi.mocked(api.get).mockResolvedValue(pageOf({ rating: 2, comment: null, worn_at: null }))
+      return new Response('{}', { status: 200 })
+    })
 
     fireEvent.click(screen.getByRole('button', { name: 'changeRating' }))
     const [, twoStars] = within(screen.getByRole('dialog')).getAllByRole('button', { name: 'rateStars' })
     fireEvent.click(twoStars)
 
-    await waitFor(() => expect(rate).toHaveBeenCalledWith('outfit-1', 2))
+    expect(await screen.findByRole('img', { name: 'ratedStars 2' })).toBeInTheDocument()
+    expect(global.fetch).toHaveBeenCalledWith(
+      expect.stringContaining('/outfits/outfit-1/rating'),
+      expect.objectContaining({ method: 'PUT', body: JSON.stringify({ rating: 2 }) }),
+    )
   })
 
   it('deletes by its own ID', async () => {
     vi.mocked(api.delete).mockResolvedValue(undefined)
     await renderPage()
 
-    const [trash] = screen.getAllByRole('button')
-      .filter((button) => button.querySelector('.lucide-trash-2, .lucide-trash2'))
-    fireEvent.click(trash)
+    fireEvent.click(screen.getByRole('button', { name: 'delete' }))
 
     await waitFor(() => expect(api.delete).toHaveBeenCalledWith('/pairings/pairing-1'))
   })
