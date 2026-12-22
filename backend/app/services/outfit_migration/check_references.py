@@ -106,7 +106,7 @@ def _links(state: State, failed: set[str]) -> None:
                 continue
             own = state.old_outfits[survivor][column]
             expected = own and state.survivor(own)
-            if expected == survivor:
+            if expected == survivor != own:
                 expected = None
             actual = row[column]
             if expected:

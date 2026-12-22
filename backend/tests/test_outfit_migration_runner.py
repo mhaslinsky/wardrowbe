@@ -90,9 +90,9 @@ async def test_apply_refuses_and_names_every_missing_step(async_engine):
     with pytest.raises(MigrationRefusedError) as refusal:
         await run_migration(async_engine, apply=True)
 
-    for missing in ("4.6 (delete", "4.6 check"):
+    for missing in ("4.5b", "4.6 (delete", "4.6 check"):
         assert missing in str(refusal.value)
-    assert "4.5" not in str(refusal.value)
+    assert "4.5a" not in str(refusal.value)
     assert "4.1" not in str(refusal.value)
     assert "4.2a" not in str(refusal.value)
     assert "4.2b" not in str(refusal.value)

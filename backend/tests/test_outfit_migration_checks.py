@@ -1,40 +1,373 @@
-"""Step 4.5 of the one-outfit data migration: the result is compared with a snapshot."""
+"""Step 4.5a of the one-outfit data migration: the result is compared with a snapshot."""
+
+from datetime import date
+from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import update
+from sqlalchemy import delete, insert, select, update
 
+from app.models.item import ClothingItem, ItemHistory, WashHistory
+from app.models.learning import OutfitPerformance
 from app.models.notification import Notification
-from app.services.outfit_migration import STEPS, run_migration
+from app.models.outfit import FamilyOutfitRating, Outfit, OutfitItem, OutfitSource
+from app.models.outfit_record import OutfitIdMap, OutfitSuggestion, OutfitWear
+from app.models.preview import OutfitPreview, PreviewFeedback
+from app.models.selfie_confirm import SelfieConfirm
+from app.models.trip import Trip
+from app.services.outfit_migration import STEPS, Step, run_migration
+from app.services.outfit_migration.check_state import Phase
+from app.services.outfit_migration.checks import STRUCTURE_CHECKS, MigrationCheckError
 from tests.outfit_migration_helpers import (
+    CREATED,
     empty_database,  # noqa: F401
+    seed_user,
     step,
     table_contents,
 )
-from tests.test_outfit_migration_repoint import _duplicates
-from tests.test_outfit_migration_suggestions import NOW
+from tests.test_outfit_migration_suggestions import DAY, NOW, Wardrobe
+
+NOTE = "Too tight\n\nWith the brown belt"
+TO_4_5A = STEPS[:6]
 
 
-async def test_a_notification_moved_to_the_wrong_survivor_fails(async_engine, db_session):
-    wardrobe, _survivor, merged = await _duplicates(db_session)
-    other = await wardrobe.row("other", [await wardrobe.item()])
-    notification = Notification(
-        user_id=wardrobe.user.id, outfit_id=merged.id, channel="ntfy", payload={}
+async def _seed(db_session) -> dict:
+    """One group of three rows with every kind of reference, beside two outfits of their own."""
+    wardrobe = Wardrobe(db_session, await seed_user(db_session))
+    user_id, relative = wardrobe.user.id, await seed_user(db_session)
+    shirt = await wardrobe.item()
+    await wardrobe.row(
+        "template", [await wardrobe.item()], source=OutfitSource.manual, scheduled_for=None
     )
-    db_session.add(notification)
+    survivor = await wardrobe.row("survivor", [shirt], notes=NOTE)
+    merged = await wardrobe.row("merged", [shirt])
+    other = await wardrobe.row("other", [await wardrobe.item()])
+    worn = await wardrobe.copy("worn", "template", DAY, [shirt], occasion="work")
+    linked = await wardrobe.row("linked", [await wardrobe.item()], replaces_outfit_id=merged.id)
+
+    notification = Notification(user_id=user_id, outfit_id=merged.id, channel="ntfy", payload={})
+    unlinked = Notification(user_id=user_id, outfit_id=None, channel="ntfy", payload={})
+    trip = Trip(
+        user_id=user_id,
+        destination="Oslo",
+        start_date=DAY,
+        end_date=DAY,
+        occasions=["casual"],
+        days=[{"outfit_id": str(merged.id), "legacy_outfit_id": str(worn.id)}, {"note": "rest"}],
+        packing=[],
+    )
+    history = ItemHistory(item_id=shirt.id, outfit_id=worn.id, worn_at=DAY)
+    loose = ItemHistory(item_id=shirt.id, outfit_id=None, worn_at=DAY)
+    wash = WashHistory(item_id=shirt.id, washed_at=DAY)
+    records = [notification, unlinked, trip, history, loose, wash]
+    records.append(
+        SelfieConfirm(
+            user_id=user_id,
+            request_id=uuid4(),
+            payload_hash="hash",
+            worn_on=DAY,
+            outfit_id=merged.id,
+        )
+    )
+    previews = {}
+    for name, outfit in (("survivor", survivor), ("merged", merged)):
+        previews[name] = OutfitPreview(outfit_id=outfit.id, user_id=user_id, paths={})
+        records += [
+            previews[name],
+            FamilyOutfitRating(outfit_id=outfit.id, user_id=relative.id, rating=4),
+            OutfitPerformance(
+                outfit_id=outfit.id, user_id=user_id, occasion="casual", computed_at=CREATED
+            ),
+            PreviewFeedback(
+                user_id=user_id,
+                outfit_id=outfit.id,
+                kind="comment",
+                note=name,
+                preview_created_at=CREATED,
+            ),
+        ]
+    db_session.add_all(records)
     await db_session.commit()
-    notification_id, other_id = notification.id, other.id
+
+    ids = {name: row.id for name, row in wardrobe.rows.items()}
+    ids |= {
+        "user": user_id,
+        "shirt": shirt.id,
+        "notification": notification.id,
+        "unlinked": unlinked.id,
+        "trip": trip.id,
+        "history": history.id,
+        "loose": loose.id,
+        "wash": wash.id,
+    }
+    assert linked.id == ids["linked"] and other.id == ids["other"]
+    return ids
+
+
+async def _delete_merged(context):
+    merged = select(OutfitIdMap.old_outfit_id).where(
+        OutfitIdMap.old_outfit_id != OutfitIdMap.new_outfit_id
+    )
+    await context.session.execute(delete(Outfit.__table__).where(Outfit.id.in_(merged)))
+
+
+AFTER_DELETE = Step("later", "check again", phase=Phase.after_delete, checks=STRUCTURE_CHECKS)
+
+
+async def test_a_clean_run_passes_both_phases(async_engine, db_session):
+    await _seed(db_session)
+
+    report = await run_migration(
+        async_engine,
+        apply=True,
+        steps=(*TO_4_5A, step(_delete_merged), AFTER_DELETE),
+        now=NOW,
+    )
+
+    assert report["checks"][-3:] == ["invariants_4.5a", "invariants_later", "deferred_constraints"]
+    for rows in report["invariant_rows"].values():
+        assert set(rows) == set(STRUCTURE_CHECKS)
+        assert all(rows.values())
+
+
+async def test_an_empty_database_passes_both_phases(async_engine):
+    report = await run_migration(async_engine, apply=True, steps=(*TO_4_5A, AFTER_DELETE))
+
+    assert report["invariant_rows"]["4.5a"]["grouping"] == 0
+
+
+async def _fail(async_engine, extra, *, steps_after=()) -> MigrationCheckError:
+    """Run with one step that breaks something, and prove nothing was kept."""
     before = await table_contents(async_engine)
+    steps = (*STEPS[:5], step(extra), STEPS[5], *steps_after)
 
-    async def misdirect(context):
-        await context.session.execute(
-            update(Notification)
-            .where(Notification.id == notification_id)
-            .values(outfit_id=other_id)
-        )
-
-    with pytest.raises(Exception, match=f"references.*notifications/{notification_id}"):
-        await run_migration(
-            async_engine, apply=True, steps=(*STEPS[:5], step(misdirect), STEPS[5]), now=NOW
-        )
+    with pytest.raises(MigrationCheckError) as failure:
+        await run_migration(async_engine, apply=True, steps=steps, now=NOW)
 
     assert await table_contents(async_engine) == before
+    return failure.value
+
+
+def _set(model, row_id, **values):
+    async def run(context, ids):
+        resolved = {
+            name: value(ids) if callable(value) else value for name, value in values.items()
+        }
+        await context.session.execute(
+            update(model.__table__).where(model.id == ids[row_id]).values(**resolved)
+        )
+
+    return run
+
+
+def _remove(model, column, row_id):
+    async def run(context, ids):
+        await context.session.execute(
+            delete(model.__table__).where(getattr(model, column) == ids[row_id])
+        )
+
+    return run
+
+
+def _add(model, **values):
+    async def run(context, ids):
+        await context.session.execute(
+            insert(model.__table__).values(
+                **{name: value(ids) if callable(value) else value for name, value in values.items()}
+            )
+        )
+
+    return run
+
+
+def _id(name):
+    return lambda ids: ids[name]
+
+
+def _trip_day(**changes):
+    async def run(context, ids):
+        days = await context.session.scalar(select(Trip.days).where(Trip.id == ids["trip"]))
+        first = days[0] | {name: value and str(ids[value]) for name, value in changes.items()}
+        await context.session.execute(
+            update(Trip).where(Trip.id == ids["trip"]).values(days=[first, *days[1:]])
+        )
+
+    return run
+
+
+BREAKS = [
+    # references
+    (
+        "references",
+        "notifications/{notification}",
+        _set(Notification, "notification", outfit_id=_id("other")),
+    ),
+    ("references", "outfits/{linked}", _set(Outfit, "linked", replaces_outfit_id=_id("other"))),
+    ("references", "outfits/{survivor}", _set(Outfit, "survivor", replaces_outfit_id=_id("other"))),
+    ("references", "trips/{trip}/days/0", _trip_day(outfit_id="other")),
+    ("references", "trips/{trip}/days/0", _trip_day(legacy_outfit_id="merged")),
+    ("references", "outfit_previews/{survivor}", _remove(OutfitPreview, "outfit_id", "survivor")),
+    (
+        "references",
+        "outfit_performances/{survivor}",
+        _remove(OutfitPerformance, "outfit_id", "survivor"),
+    ),
+    ("references", "outfit_items/{merged}/{shirt}", _remove(OutfitItem, "outfit_id", "merged")),
+    ("references", "outfit_items/{other}", _remove(OutfitItem, "outfit_id", "other")),
+    # suggestion links
+    (
+        "suggestion_links",
+        "notifications/{notification}",
+        _set(Notification, "notification", suggestion_id=None),
+    ),
+    (
+        "suggestion_links",
+        "notifications/{unlinked}",
+        _set(Notification, "unlinked", suggestion_id=_id("other")),
+    ),
+    ("suggestion_links", "trips/{trip}/days/0", _trip_day(suggestion_id="other")),
+    # grouping
+    ("grouping", "outfits/{survivor}", _set(Outfit, "survivor", identity_key="wrong")),
+    ("grouping", "outfits/{other}", _remove(OutfitIdMap, "old_outfit_id", "other")),
+    ("grouping", "outfits/{survivor}", _remove(OutfitItem, "outfit_id", "survivor")),
+    # wears and history
+    ("wears", "outfits/{worn}", _set(OutfitWear, "worn", local_date=date(2026, 1, 1))),
+    ("wears", "outfits/{worn}", _set(OutfitWear, "worn", user_id=_id("user"), id=uuid4())),
+    ("history", "item_history/{loose}", _remove(ItemHistory, "id", "loose")),
+    ("history", "item_history/{history}", _set(ItemHistory, "history", occasion="party")),
+    ("history", "item_history/{history}", _set(ItemHistory, "history", outfit_wear_id=None)),
+    ("history", "item_history/{loose}", _set(ItemHistory, "loose", occasion="work")),
+    # laundry
+    ("laundry", "clothing_items/{shirt}", _set(ClothingItem, "shirt", wears_since_wash=7)),
+    ("laundry", "wash_history/{wash}", _remove(WashHistory, "id", "wash")),
+    # suggestions
+    ("suggestions", "outfits/{other}", _remove(OutfitSuggestion, "id", "other")),
+    (
+        "suggestions",
+        "outfit_suggestions/{other}",
+        _set(OutfitSuggestion, "other", proposed_items=[]),
+    ),
+    (
+        "suggestions",
+        "outfit_suggestions/{other}",
+        _set(OutfitSuggestion, "other", suggested_for=DAY),
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("check", "row", "breaks"),
+    BREAKS,
+    ids=[f"{check}-{number}" for number, (check, _row, _breaks) in enumerate(BREAKS)],
+)
+async def test_a_broken_result_fails_the_check_and_names_the_row(
+    async_engine, db_session, check, row, breaks
+):
+    ids = await _seed(db_session)
+
+    async def extra(context):
+        await breaks(context, ids)
+
+    failure = await _fail(async_engine, extra)
+
+    expected = row.format(**ids)
+    assert any(one.startswith(expected) for one in failure.failures[check]), failure.failures
+    assert f"{check} (" in str(failure)
+
+
+async def test_a_reference_left_on_a_merged_outfit_fails(async_engine, db_session):
+    ids = await _seed(db_session)
+    added = uuid4()
+
+    failure = await _fail(
+        async_engine,
+        lambda context: _add(
+            Notification,
+            id=added,
+            user_id=_id("user"),
+            outfit_id=_id("merged"),
+            channel="ntfy",
+            payload={},
+        )(context, ids),
+    )
+
+    assert failure.failures["references"] == [f"notifications/{added}"]
+
+
+async def test_two_failures_are_reported_together_without_stored_text(async_engine, db_session):
+    ids = await _seed(db_session)
+
+    async def extra(context):
+        await _set(ClothingItem, "shirt", wears_since_wash=7)(context, ids)
+        await _remove(ItemHistory, "id", "loose")(context, ids)
+
+    failure = await _fail(async_engine, extra)
+
+    assert failure.failures == {
+        "history": [f"item_history/{ids['loose']}"],
+        "laundry": [f"clothing_items/{ids['shirt']}"],
+    }
+    assert "brown belt" not in str(failure)
+
+
+async def test_a_merged_row_that_survives_the_delete_fails(async_engine, db_session):
+    ids = await _seed(db_session)
+
+    async def nothing(_context):
+        pass
+
+    failure = await _fail(async_engine, nothing, steps_after=(AFTER_DELETE,))
+
+    assert any(
+        one.startswith(f"outfit_items/{ids['merged']}/") for one in failure.failures["references"]
+    )
+
+
+async def test_a_link_that_already_pointed_at_itself_passes(async_engine, db_session):
+    ids = await _seed(db_session)
+    await db_session.execute(
+        update(Outfit).where(Outfit.id == ids["other"]).values(replaces_outfit_id=ids["other"])
+    )
+    await db_session.commit()
+
+    await run_migration(async_engine, apply=True, steps=TO_4_5A, now=NOW)
+
+    link = select(Outfit.replaces_outfit_id).where(Outfit.id == ids["other"])
+    assert await db_session.scalar(link) == UUID(str(ids["other"]))
+
+
+async def test_a_wear_the_snapshot_cannot_explain_fails(async_engine, db_session):
+    ids = await _seed(db_session)
+    added = uuid4()
+
+    failure = await _fail(
+        async_engine,
+        lambda context: _add(
+            OutfitWear, id=added, outfit_id=_id("other"), user_id=_id("user"), local_date=DAY
+        )(context, ids),
+    )
+
+    assert failure.failures == {"wears": [f"outfit_wears/{added}"]}
+
+
+async def test_another_users_trip_day_on_a_merged_outfit_fails(async_engine, db_session):
+    ids = await _seed(db_session)
+    other = await seed_user(db_session)
+    trip = Trip(
+        user_id=other.id,
+        destination="Oslo",
+        start_date=DAY,
+        end_date=DAY,
+        occasions=["casual"],
+        days=[{"outfit_id": str(ids["merged"])}],
+        packing=[],
+    )
+    db_session.add(trip)
+    await db_session.commit()
+    trip_id = trip.id
+
+    async def nothing(_context):
+        pass
+
+    failure = await _fail(async_engine, nothing)
+
+    assert failure.failures == {"references": [f"trips/{trip_id}/days/0"]}

@@ -3,16 +3,18 @@
 Nothing here comes from a step or the classifier, so a fault in one cannot repeat itself here.
 """
 
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.services.outfit_migration import check_content, check_records, check_references
-from app.services.outfit_migration.check_losses import reported_losses
-from app.services.outfit_migration.check_state import Phase, read_state
+from app.services.outfit_migration import check_records, check_references
+from app.services.outfit_migration.check_state import Found, Phase, State, read_state
 from app.services.outfit_migration.snapshot import Snapshot
 
-CHECKS = {
+Checks = Mapping[str, Callable[[State], Found]]
+
+STRUCTURE_CHECKS: Checks = {
     "references": check_references.references,
     "suggestion_links": check_references.suggestion_links,
     "grouping": check_records.grouping,
@@ -20,10 +22,6 @@ CHECKS = {
     "history": check_records.history,
     "laundry": check_records.laundry,
     "suggestions": check_records.suggestions,
-    "text": check_content.text,
-    "photos": check_content.photos,
-    "files": check_content.files,
-    "values": check_content.values,
 }
 
 
@@ -43,13 +41,12 @@ async def run_checks(
     snapshot: Snapshot,
     storage_root: Path,
     phase: Phase,
-    report: dict,
+    checks: Checks,
 ) -> dict[str, int]:
     """Run every check and return how many rows each looked at."""
     await session.flush()
     state = await read_state(session, snapshot, storage_root, phase)
-    found = {name: check(state) for name, check in CHECKS.items()}
-    found["reported_losses"] = reported_losses(state, report)
+    found = {name: check(state) for name, check in checks.items()}
     failures = {name: sorted(one.failed) for name, one in found.items() if one.failed}
     if failures:
         raise MigrationCheckError(failures)
