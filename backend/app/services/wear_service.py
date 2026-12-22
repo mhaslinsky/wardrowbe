@@ -407,6 +407,7 @@ class WearService:
         caller: str,
         source_suggestion_id: UUID | None = None,
         baseline_item_ids: list[UUID] | None = None,
+        occasion: str | None = None,
     ) -> Created | AlreadyThis | DayLogged:
         """Return Created, unchanged AlreadyThis, or DayLogged; the caller commits.
 
@@ -466,7 +467,7 @@ class WearService:
             user.id,
             effective_ids,
             worn_on,
-            occasion=suggestion_occasion or source.occasion,
+            occasion=suggestion_occasion or occasion or source.occasion,
             outfit_id=keyed.id,
             outfit_wear_id=wear_row.id,
         )

@@ -225,6 +225,7 @@ class StudioService:
                 item_ids,
                 caller="studio",
                 baseline_item_ids=item_ids,
+                occasion=occasion,
             )
             outfit = require_wear(result)
             self.wear_id = result.wear_id
