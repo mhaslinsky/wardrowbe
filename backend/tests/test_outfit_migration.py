@@ -1,57 +1,30 @@
 """Step 1 of the one-outfit data migration."""
 
-import asyncio
 import json
-import subprocess
-import sys
-from datetime import UTC, date, datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
-from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
 import pytest
-import pytest_asyncio
-from sqlalchemy import func, inspect, select, text, update
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import func, select, text, update
 
-from app.cli import migrate_outfits
 from app.models.item import ClothingItem
-from app.models.outfit import Outfit, OutfitItem, OutfitSource
-from app.models.outfit_record import (
-    InspirationImport,
-    OutfitIdMap,
-    OutfitMigrationRun,
-    OutfitWear,
-)
+from app.models.outfit import Outfit, OutfitSource
+from app.models.outfit_record import InspirationImport, OutfitIdMap
 from app.models.preference import UserPreference
-from app.models.preview import OutfitPreview, PreviewFeedback, PreviewPhoto
-from app.models.user import User
-from app.services.outfit_migration import STEPS, MigrationRefusedError, Step, run_migration
+from app.services.outfit_migration import STEPS, run_migration
 from app.services.suggestion_service import SuggestionService
-from tests.conftest import migration_environment
-from tests.identity_helpers import add_users_with_identities
+from tests.outfit_migration_helpers import (
+    CREATED,
+    empty_database,  # noqa: F401
+    seed_outfit,
+    seed_user,
+    step,
+    table_contents,
+    write_file,
+)
 
-CREATED = datetime(2026, 1, 1, tzinfo=UTC)
 PAYLOAD = {"slots": [], "items": []}
-
-
-@pytest_asyncio.fixture(autouse=True)
-async def _empty_database(db_session):
-    # The migration reads every user, and a committed run blocks the next one.
-    statement = text("TRUNCATE users, outfit_id_map, outfit_migration_runs CASCADE")
-    await db_session.execute(statement)
-    await db_session.commit()
-    yield
-    await db_session.rollback()
-    await db_session.execute(statement)
-    await db_session.commit()
-
-
-async def _user(db_session) -> User:
-    name = uuid4().hex
-    user = User(external_id=name, email=f"{name}@example.com", display_name="Migrating")
-    await add_users_with_identities(db_session, user)
-    return user
 
 
 async def _item(db_session, user, kind="shirt", **fields) -> ClothingItem:
@@ -61,37 +34,9 @@ async def _item(db_session, user, kind="shirt", **fields) -> ClothingItem:
     return item
 
 
-async def _outfit(db_session, user, items=(), *, day=0, **fields) -> Outfit:
-    fields.setdefault("id", uuid4())
-    fields.setdefault("source", OutfitSource.manual)
-    outfit = Outfit(
-        user_id=user.id,
-        occasion="casual",
-        created_at=CREATED + timedelta(days=day),
-        items=[
-            OutfitItem(item_id=item.id, position=position) for position, item in enumerate(items)
-        ],
-        **fields,
-    )
-    db_session.add(outfit)
-    await db_session.flush()
-    return outfit
-
-
 @pytest.fixture
 def storage(tmp_path) -> Path:
     return tmp_path
-
-
-def _file(storage, path, content=b"photo") -> Path:
-    target = storage / path
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_bytes(content)
-    return target
-
-
-def _step(run) -> Step:
-    return Step("test", "test step", run)
 
 
 async def _migrate(async_engine, *, apply=True, steps=STEPS[:1], **options):
@@ -109,32 +54,16 @@ async def _column(db_session, column) -> dict:
     return dict((await db_session.execute(select(Outfit.id, column))).tuples().all())
 
 
-async def _tables(async_engine) -> dict[str, list[str]]:
-    """Every row of every table, read on a connection of its own."""
-    async with async_engine.connect() as connection:
-        names = await connection.scalars(
-            text("SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY 1")
-        )
-        return {
-            name: list(
-                await connection.scalars(
-                    text(f'SELECT to_jsonb(entry)::text FROM "{name}" AS entry ORDER BY 1')
-                )
-            )
-            for name in names.all()
-        }
-
-
 def _inspiration(**fields) -> dict:
     return {"source": OutfitSource.external, "ai_raw_response": {"inspiration": PAYLOAD}, **fields}
 
 
 async def test_lookbook_outfit_and_worn_copy_share_a_group(async_engine, db_session):
-    user = await _user(db_session)
+    user = await seed_user(db_session)
     shirt = await _item(db_session, user)
     trousers = await _item(db_session, user, "pants")
-    lookbook = await _outfit(db_session, user, [shirt, trousers])
-    worn = await _outfit(
+    lookbook = await seed_outfit(db_session, user, [shirt, trousers])
+    worn = await seed_outfit(
         db_session, user, [trousers, shirt], day=3, cloned_from_outfit_id=lookbook.id
     )
     await db_session.commit()
@@ -148,9 +77,9 @@ async def test_lookbook_outfit_and_worn_copy_share_a_group(async_engine, db_sess
 
 
 async def test_item_less_outfits_are_each_their_own_group(async_engine, db_session):
-    user = await _user(db_session)
-    first = await _outfit(db_session, user)
-    second = await _outfit(db_session, user, day=1)
+    user = await seed_user(db_session)
+    first = await seed_outfit(db_session, user)
+    second = await seed_outfit(db_session, user, day=1)
     await db_session.commit()
 
     report = await _migrate(async_engine)
@@ -171,13 +100,13 @@ async def test_item_less_outfits_are_each_their_own_group(async_engine, db_sessi
 async def test_every_outfit_is_mapped_and_only_survivors_and_singles_are_keyed(
     async_engine, db_session
 ):
-    user = await _user(db_session)
-    other = await _user(db_session)
+    user = await seed_user(db_session)
+    other = await seed_user(db_session)
     shirt = await _item(db_session, user)
     theirs = await _item(db_session, other)
-    survivor = await _outfit(db_session, user, [shirt])
-    merged = await _outfit(db_session, user, [shirt], day=1)
-    single = await _outfit(db_session, other, [theirs])
+    survivor = await seed_outfit(db_session, user, [shirt])
+    merged = await seed_outfit(db_session, user, [shirt], day=1)
+    single = await seed_outfit(db_session, other, [theirs])
     await db_session.commit()
 
     report = await _migrate(async_engine)
@@ -206,11 +135,11 @@ async def test_every_outfit_is_mapped_and_only_survivors_and_singles_are_keyed(
 
 
 async def test_a_created_at_tie_goes_to_the_lowest_id(async_engine, db_session):
-    user = await _user(db_session)
+    user = await seed_user(db_session)
     shirt = await _item(db_session, user)
     low, high = sorted([uuid4(), uuid4()])
-    await _outfit(db_session, user, [shirt], id=high)
-    await _outfit(db_session, user, [shirt], id=low)
+    await seed_outfit(db_session, user, [shirt], id=high)
+    await seed_outfit(db_session, user, [shirt], id=low)
     await db_session.commit()
 
     await _migrate(async_engine)
@@ -226,13 +155,13 @@ async def test_a_created_at_tie_goes_to_the_lowest_id(async_engine, db_session):
 async def test_the_users_identity_types_decide_the_group(
     async_engine, db_session, identity_types, merged
 ):
-    user = await _user(db_session)
+    user = await seed_user(db_session)
     if identity_types is not None:
         db_session.add(UserPreference(user_id=user.id, outfit_identity_types=identity_types))
     shirt = await _item(db_session, user)
     socks = await _item(db_session, user, "socks")
-    plain = await _outfit(db_session, user, [shirt])
-    with_socks = await _outfit(db_session, user, [shirt, socks], day=1)
+    plain = await seed_outfit(db_session, user, [shirt])
+    with_socks = await seed_outfit(db_session, user, [shirt, socks], day=1)
     await db_session.commit()
 
     report = await _migrate(async_engine)
@@ -246,15 +175,15 @@ async def test_the_users_identity_types_decide_the_group(
 
 
 async def test_keys_match_the_live_key_function(async_engine, db_session):
-    user = await _user(db_session)
+    user = await seed_user(db_session)
     db_session.add(
         UserPreference(user_id=user.id, outfit_identity_types={"socks": "yes", "belt": True})
     )
     archived = await _item(db_session, user, is_archived=True)
     socks = await _item(db_session, user, "socks")
     belt = await _item(db_session, user, "belt")
-    outfit = await _outfit(db_session, user, [archived, socks, belt])
-    ride_along_only = await _outfit(db_session, user, [socks])
+    outfit = await seed_outfit(db_session, user, [archived, socks, belt])
+    ride_along_only = await seed_outfit(db_session, user, [socks])
     await db_session.commit()
 
     await _migrate(async_engine)
@@ -269,13 +198,13 @@ async def test_keys_match_the_live_key_function(async_engine, db_session):
 
 
 async def test_only_the_owners_items_count(async_engine, db_session):
-    user = await _user(db_session)
-    other = await _user(db_session)
+    user = await seed_user(db_session)
+    other = await seed_user(db_session)
     shirt = await _item(db_session, user)
     foreign = await _item(db_session, other, "pants")
-    own = await _outfit(db_session, user, [shirt])
-    mixed = await _outfit(db_session, user, [shirt, foreign], day=1)
-    all_foreign = await _outfit(db_session, user, [foreign], day=2)
+    own = await seed_outfit(db_session, user, [shirt])
+    mixed = await seed_outfit(db_session, user, [shirt, foreign], day=1)
+    all_foreign = await seed_outfit(db_session, user, [foreign], day=2)
     await db_session.commit()
 
     report = await _migrate(async_engine)
@@ -292,10 +221,10 @@ async def test_only_the_owners_items_count(async_engine, db_session):
 
 
 async def test_changed_and_merged_away_stored_keys_are_reported(async_engine, db_session):
-    user = await _user(db_session)
+    user = await seed_user(db_session)
     shirt = await _item(db_session, user)
-    survivor = await _outfit(db_session, user, [shirt], identity_key="stale")
-    merged = await _outfit(db_session, user, [shirt], day=1, identity_key=str(shirt.id))
+    survivor = await seed_outfit(db_session, user, [shirt], identity_key="stale")
+    merged = await seed_outfit(db_session, user, [shirt], day=1, identity_key=str(shirt.id))
     await db_session.commit()
 
     report = await _migrate(async_engine)
@@ -312,10 +241,10 @@ async def test_changed_and_merged_away_stored_keys_are_reported(async_engine, db
 async def test_an_inspiration_image_path_is_copied_to_the_explicit_field(
     async_engine, db_session, storage
 ):
-    user = await _user(db_session)
-    look = await _outfit(db_session, user, **_inspiration())
+    user = await seed_user(db_session)
+    look = await seed_outfit(db_session, user, **_inspiration())
     path = f"inspiration/{user.id}/{look.id}.jpg"
-    _file(storage, path)
+    write_file(storage, path)
     await db_session.commit()
 
     report = await _migrate(async_engine, storage_root=storage)
@@ -327,8 +256,8 @@ async def test_an_inspiration_image_path_is_copied_to_the_explicit_field(
 async def test_a_missing_inspiration_file_is_reported_not_an_error(
     async_engine, db_session, storage
 ):
-    user = await _user(db_session)
-    look = await _outfit(db_session, user, **_inspiration())
+    user = await seed_user(db_session)
+    look = await seed_outfit(db_session, user, **_inspiration())
     await db_session.commit()
 
     report = await _migrate(async_engine, storage_root=storage)
@@ -342,10 +271,10 @@ async def test_a_missing_inspiration_file_is_reported_not_an_error(
 async def test_a_newer_imports_file_on_a_legacy_outfit_is_left_alone(
     async_engine, db_session, storage
 ):
-    user = await _user(db_session)
+    user = await seed_user(db_session)
     newer_id = uuid4()
     newer_path = f"inspiration/{user.id}/{newer_id}.jpg"
-    look = await _outfit(db_session, user, **_inspiration(image_path=newer_path))
+    look = await seed_outfit(db_session, user, **_inspiration(image_path=newer_path))
     own_path = f"inspiration/{user.id}/{look.id}.jpg"
     db_session.add(
         InspirationImport(
@@ -356,8 +285,8 @@ async def test_a_newer_imports_file_on_a_legacy_outfit_is_left_alone(
             image_path=newer_path,
         )
     )
-    own_file = _file(storage, own_path, b"original")
-    newer_file = _file(storage, newer_path, b"newer")
+    own_file = write_file(storage, own_path, b"original")
+    newer_file = write_file(storage, newer_path, b"newer")
     await db_session.commit()
 
     await _migrate(async_engine, storage_root=storage)
@@ -375,10 +304,10 @@ async def test_a_newer_imports_file_on_a_legacy_outfit_is_left_alone(
 
 
 async def test_a_merged_inspiration_keeps_its_own_import_row(async_engine, db_session, storage):
-    user = await _user(db_session)
+    user = await seed_user(db_session)
     shirt = await _item(db_session, user)
-    survivor = await _outfit(db_session, user, [shirt])
-    look = await _outfit(db_session, user, [shirt], day=2, **_inspiration())
+    survivor = await seed_outfit(db_session, user, [shirt])
+    look = await seed_outfit(db_session, user, [shirt], day=2, **_inspiration())
     existing_id, unlinked_id = uuid4(), uuid4()
     db_session.add_all(
         [
@@ -422,8 +351,10 @@ async def test_a_merged_inspiration_keeps_its_own_import_row(async_engine, db_se
 async def test_a_payload_that_is_not_an_object_gets_no_import_row(
     async_engine, db_session, storage
 ):
-    user = await _user(db_session)
-    look = await _outfit(db_session, user, ai_raw_response={"inspiration": ["not", "an object"]})
+    user = await seed_user(db_session)
+    look = await seed_outfit(
+        db_session, user, ai_raw_response={"inspiration": ["not", "an object"]}
+    )
     await db_session.commit()
 
     report = await _migrate(async_engine, storage_root=storage)
@@ -435,11 +366,13 @@ async def test_a_payload_that_is_not_an_object_gets_no_import_row(
 
 
 async def test_updated_at_does_not_move(async_engine, db_session, storage):
-    user = await _user(db_session)
+    user = await seed_user(db_session)
     shirt = await _item(db_session, user)
     backdated = CREATED - timedelta(days=30)
-    first = await _outfit(db_session, user, [shirt], updated_at=backdated)
-    second = await _outfit(db_session, user, [shirt], day=1, updated_at=backdated, **_inspiration())
+    first = await seed_outfit(db_session, user, [shirt], updated_at=backdated)
+    second = await seed_outfit(
+        db_session, user, [shirt], day=1, updated_at=backdated, **_inspiration()
+    )
     await db_session.commit()
 
     await _migrate(async_engine, storage_root=storage)
@@ -453,188 +386,34 @@ async def test_updated_at_does_not_move(async_engine, db_session, storage):
 
 
 async def _seed_merge_with_inspiration(db_session) -> None:
-    user = await _user(db_session)
+    user = await seed_user(db_session)
     shirt = await _item(db_session, user)
-    await _outfit(db_session, user, [shirt])
-    await _outfit(db_session, user, [shirt], day=1, identity_key="stale", **_inspiration())
+    await seed_outfit(db_session, user, [shirt])
+    await seed_outfit(db_session, user, [shirt], day=1, identity_key="stale", **_inspiration())
     await db_session.commit()
 
 
 async def test_a_dry_run_changes_no_table(async_engine, db_session, storage):
     await _seed_merge_with_inspiration(db_session)
-    before = await _tables(async_engine)
+    before = await table_contents(async_engine)
 
     report = await _migrate(async_engine, apply=False, storage_root=storage)
 
-    assert await _tables(async_engine) == before
+    assert await table_contents(async_engine) == before
     assert report["mode"] == "dry_run"
     assert report["counts"]["merged"] == 1
     assert report["counts"]["imports_created"] == 1
     assert report["steps_run"] == ["4.1"]
 
 
-async def test_a_dry_run_stops_at_the_first_step_not_built(async_engine):
-    async def unreachable(_context):
-        raise AssertionError("ran past a missing step")
-
-    steps = (STEPS[0], Step("4.2", "not built"), _step(unreachable))
-
-    report = await _migrate(async_engine, apply=False, steps=steps)
-
-    assert report["steps_run"] == ["4.1"]
-    assert report["steps_missing"] == ["4.2"]
-
-
 async def test_a_failure_after_the_step_rolls_everything_back(async_engine, db_session, storage):
     await _seed_merge_with_inspiration(db_session)
-    before = await _tables(async_engine)
+    before = await table_contents(async_engine)
 
     async def fail(_context):
         raise ValueError("injected")
 
     with pytest.raises(ValueError, match="injected"):
-        await _migrate(async_engine, steps=(STEPS[0], _step(fail)), storage_root=storage)
+        await _migrate(async_engine, steps=(STEPS[0], step(fail)), storage_root=storage)
 
-    assert await _tables(async_engine) == before
-
-
-async def test_apply_refuses_and_names_every_missing_step(async_engine):
-    with pytest.raises(MigrationRefusedError) as refusal:
-        await run_migration(async_engine, apply=True)
-
-    for task in ("4.2", "4.3", "4.4", "4.5", "4.6"):
-        assert task in str(refusal.value)
-    assert "4.1" not in str(refusal.value)
-
-
-async def test_a_step_runs_under_a_lock_timeout(async_engine):
-    seen = []
-
-    async def look(context):
-        seen.append(await context.session.scalar(text("SHOW lock_timeout")))
-
-    await _migrate(async_engine, steps=(_step(look),))
-
-    assert seen == ["10s"]
-
-
-@pytest.mark.parametrize(
-    ("row", "message"),
-    [
-        (
-            lambda user: OutfitMigrationRun(started_at=CREATED, finished_at=CREATED, report={}),
-            "already finished",
-        ),
-        (
-            lambda user: OutfitIdMap(old_outfit_id=uuid4(), new_outfit_id=uuid4(), user_id=user.id),
-            "outfit_id_map is not empty",
-        ),
-    ],
-    ids=["finished_run", "mapped"],
-)
-@pytest.mark.parametrize("apply", [False, True], ids=["dry_run", "apply"])
-async def test_a_run_is_refused_after_an_earlier_one(async_engine, db_session, apply, row, message):
-    user = await _user(db_session)
-    db_session.add(row(user))
-    await db_session.commit()
-
-    with pytest.raises(MigrationRefusedError, match=message):
-        await _migrate(async_engine, apply=apply)
-
-
-@pytest.mark.parametrize("apply", [False, True], ids=["dry_run", "apply"])
-async def test_a_broken_deferred_reference_fails_the_run(async_engine, db_session, apply):
-    user = await _user(db_session)
-    await db_session.commit()
-
-    async def break_reference(context):
-        context.session.add(OutfitWear(outfit_id=uuid4(), user_id=user.id, local_date=date.min))
-
-    with pytest.raises(IntegrityError, match="fk_outfit_wears_outfit_id"):
-        await _migrate(async_engine, apply=apply, steps=(_step(break_reference),))
-
-
-@pytest.mark.parametrize("ending", ["commit", "rollback"])
-async def test_a_step_cannot_end_the_transaction(async_engine, db_session, ending):
-    user = await _user(db_session)
-    await db_session.commit()
-    before = await _tables(async_engine)
-
-    async def end_early(context):
-        context.session.add(UserPreference(user_id=user.id))
-        await context.session.flush()
-        await getattr(context.session, ending)()
-
-    with pytest.raises(RuntimeError, match="must not"):
-        await _migrate(async_engine, steps=(_step(end_early),))
-
-    assert await _tables(async_engine) == before
-
-
-@pytest.mark.parametrize(
-    "model", [Outfit, OutfitPreview, PreviewFeedback, PreviewPhoto, User], ids=lambda m: m.__name__
-)
-async def test_a_step_cannot_delete_through_the_orm(async_engine, db_session, storage_root, model):
-    user = await _user(db_session)
-    selfie = _file(Path(storage_root), f"{user.id}/selfie.jpg")
-    paths = {"front": f"{user.id}/selfie.jpg"}
-    outfit = await _outfit(db_session, user, selfie_paths=paths)
-    records = {
-        Outfit: outfit,
-        User: user,
-        OutfitPreview: OutfitPreview(outfit_id=outfit.id, user_id=user.id, paths=paths),
-        PreviewPhoto: PreviewPhoto(user_id=user.id, paths=paths),
-        PreviewFeedback: PreviewFeedback(
-            user_id=user.id, outfit_id=outfit.id, kind="comment", note="kept", paths=paths
-        ),
-    }
-    db_session.add_all(records.values())
-    await db_session.commit()
-    before = await _tables(async_engine)
-    identity = inspect(records[model]).identity
-
-    async def delete(context):
-        await context.session.delete(await context.session.get(model, identity))
-
-    with pytest.raises(RuntimeError, match="must not delete"):
-        await _migrate(async_engine, steps=(_step(delete),))
-
-    assert await _tables(async_engine) == before
-    assert selfie.is_file()
-
-
-def test_the_command_refuses_to_apply_before_opening_a_session(monkeypatch, capsys):
-    engine = Mock(dispose=AsyncMock())
-    monkeypatch.setattr(migrate_outfits, "engine", engine)
-    monkeypatch.setattr(sys, "argv", ["migrate_outfits", "--apply"])
-
-    assert migrate_outfits.main() == 1
-
-    assert "4.2" in capsys.readouterr().err
-    assert engine.connect.call_count == 0
-
-
-@pytest.mark.parametrize("arguments", [["--steps", "4.1"], ["--step=4.1"]])
-def test_the_command_takes_no_step_list(monkeypatch, arguments):
-    monkeypatch.setattr(sys, "argv", ["migrate_outfits", *arguments])
-
-    with pytest.raises(SystemExit) as exit_info:
-        migrate_outfits.main()
-
-    assert exit_info.value.code == 2
-
-
-async def test_the_command_is_a_dry_run_by_default(db_session):
-    await _seed_merge_with_inspiration(db_session)
-
-    completed = await asyncio.to_thread(
-        subprocess.run,
-        [sys.executable, "-m", "app.cli.migrate_outfits"],
-        env=migration_environment(),
-        capture_output=True,
-        text=True,
-    )
-
-    assert completed.returncode == 0, completed.stderr
-    assert json.loads(completed.stdout)["mode"] == "dry_run"
-    assert await _mapping(db_session) == {}
+    assert await table_contents(async_engine) == before
