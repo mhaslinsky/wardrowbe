@@ -2,16 +2,20 @@
 
 import asyncio
 from datetime import UTC, datetime
+from pathlib import Path
 from unittest.mock import patch
+from uuid import uuid4
 
 import pytest
 from sqlalchemy import select, text
 
+from app.config import get_settings
 from app.models.considering import ItemPurchase
 from app.models.outfit import Outfit, OutfitItem
 from app.models.outfit_record import OutfitIdMap, OutfitSuggestion
 from app.models.preview import OutfitPreview
 from app.utils.timezone import get_user_today
+from tests.outfit_migration_helpers import write_file
 from tests.test_outfit_merge_service import closet, suggestion, wear
 from tests.test_outfit_merge_service import keys_required as keys_required
 from tests.test_outfit_regroup_preview import ids, keyed
@@ -176,24 +180,75 @@ async def test_two_shelf_pieces_bought_one_after_the_other(
     assert sorted(map(str, await pieces(db_session, real))) == expected
 
 
-async def test_the_survivors_drawn_preview_is_dropped(client, auth_headers, db_session, test_user):
-    real, _preview, _worn, belt = await belt_pair(db_session, test_user)
-    row = await db_session.get(Outfit, real)
-    row.card_image_choice = "preview"
-    db_session.add(OutfitPreview(outfit_id=real, user_id=test_user.id, paths={}))
+async def draw(db, user, outfit_id, hours, *, finished=True):
+    """A drawing of the outfit; a later one is newer. Returns its file, or None while unfinished."""
+    name = f"{user.id}/previews/{uuid4().hex}.jpg" if finished else None
+    if name:
+        write_file(Path(get_settings().storage_path), name)
+    db.add(
+        OutfitPreview(
+            outfit_id=outfit_id,
+            user_id=user.id,
+            paths={"front": name} if name else {},
+            created_at=datetime(2026, 3, 1, hours, tzinfo=UTC),
+        )
+    )
+    (await db.get(Outfit, outfit_id)).card_image_choice = "preview"
+    await db.flush()
+    return name
+
+
+@pytest.mark.parametrize(
+    ("survivor", "folded"),
+    [(None, "finished"), ("newer", "finished"), ("finished", None), ("finished", "unfinished")],
+    ids=["only-the-preview-drawn", "survivors-is-newer", "only-the-survivors", "unfinished"],
+)
+async def test_only_a_drawing_that_shows_the_bought_piece_is_kept(
+    client, auth_headers, db_session, test_user, survivor, folded
+):
+    real, preview, _worn, belt = await belt_pair(db_session, test_user)
+    lacking = with_belt = None
+    if folded:
+        finished = folded == "finished"
+        with_belt = await draw(db_session, test_user, preview, 1, finished=finished)
+    if survivor:
+        lacking = await draw(db_session, test_user, real, 2 if survivor == "newer" else 1)
     belt_id = belt.id
     await db_session.commit()
 
     assert (await buy(client, auth_headers, belt_id)).status_code == 200
 
-    assert (
-        await db_session.scalar(
-            select(OutfitPreview.outfit_id).where(OutfitPreview.outfit_id == real)
-        )
-        is None
+    drawn = await db_session.scalar(
+        select(OutfitPreview.paths).where(OutfitPreview.outfit_id == real)
     )
     choice = await db_session.scalar(select(Outfit.card_image_choice).where(Outfit.id == real))
-    assert choice == "automatic"
+    root = Path(get_settings().storage_path)
+    assert lacking is None or not (root / lacking).exists()
+    if with_belt:
+        assert drawn == {"front": with_belt} and (root / with_belt).exists()
+        assert choice == "preview"
+    else:
+        assert not (drawn or {}).get("front")
+        assert choice == "automatic"
+
+
+async def test_a_second_belt_still_on_the_shelf_is_not_replaced(
+    client, auth_headers, db_session, test_user
+):
+    shirt, chinos, waiting, bought = await closet(
+        db_session, test_user, "shirt", "chinos", "belt", "belt"
+    )
+    await shelve(db_session, waiting)
+    await shelve(db_session, bought)
+    real = await keyed(db_session, test_user, [shirt, chinos, waiting])
+    await keyed(db_session, test_user, [shirt, chinos, waiting, bought], day=1)
+    expected, bought_id = ids(shirt, chinos, waiting, bought), bought.id
+    await db_session.commit()
+
+    response = await buy(client, auth_headers, bought_id)
+
+    assert response.status_code == 200, response.text
+    assert sorted(map(str, await pieces(db_session, real))) == expected
 
 
 async def test_a_survivor_that_ends_never_has_no_open_suggestion(
