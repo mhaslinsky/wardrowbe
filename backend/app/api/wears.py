@@ -24,6 +24,7 @@ from app.models.outfit import OutfitStatus
 from app.models.outfit_record import OutfitWear
 from app.models.user import User
 from app.services.outfit_photo_service import photo_fields
+from app.services.outfit_text import OutfitText, outfit_texts
 from app.services.undo_wear_service import UndoWearService
 from app.services.wear_list_service import WearEntry, WearListService
 from app.services.wear_service import WearService, wear_http
@@ -46,9 +47,11 @@ class WearListResponse(BaseModel):
     has_more: bool
 
 
-def _as_worn(entry: WearEntry, feedback, unowned: set[UUID], viewer_id: UUID) -> OutfitResponse:
+def _as_worn(
+    entry: WearEntry, feedback, unowned: set[UUID], viewer_id: UUID, text: OutfitText
+) -> OutfitResponse:
     """The outfit reply as it was on the day of one wear."""
-    reply = outfit_to_response(entry.outfit, viewer_id=viewer_id)
+    reply = outfit_to_response(entry.outfit, viewer_id=viewer_id, text=text)
     # The card shows this wear's photo, never one from another day.
     shown = entry.outfit
     photo = photo_fields(_Photo(entry.photo_paths, shown.card_image_choice), entry.preview_paths)
@@ -109,13 +112,14 @@ async def list_wears(
         db, [(entry.outfit, entry.wear) for entry in entries], current_user.id
     )
     replacements = await replacement_ids(db, [entry.outfit for entry in entries], current_user.id)
+    texts = await outfit_texts(db, [entry.outfit for entry in entries])
     replies = [
         WearEntryResponse(
             wear_id=entry.wear.id,
             local_date=entry.wear.local_date,
-            outfit=_as_worn(entry, block, unowned, current_user.id).model_copy(
-                update={"is_replacement": entry.outfit.id in replacements}
-            ),
+            outfit=_as_worn(
+                entry, block, unowned, current_user.id, texts[entry.outfit.id]
+            ).model_copy(update={"is_replacement": entry.outfit.id in replacements}),
         )
         for entry, block in zip(entries, blocks, strict=True)
     ]

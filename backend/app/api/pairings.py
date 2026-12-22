@@ -14,6 +14,7 @@ from app.models.user import User
 from app.schemas.outfit import MAX_AUTHORING_TEXT_LENGTH, OutfitAttributeFields
 from app.services.ai_service import AIDisabledError
 from app.services.external_outfit_service import ExternalOutfitService
+from app.services.outfit_text import OutfitText, outfit_texts
 from app.services.pairing_service import (
     AIGenerationError,
     InsufficientItemsError,
@@ -129,7 +130,7 @@ class GeneratePairingsResponse(BaseModel):
     pairings: list[PairingResponse]
 
 
-def pairing_to_response(outfit: Outfit) -> PairingResponse:
+def pairing_to_response(outfit: Outfit, text: OutfitText) -> PairingResponse:
     items = []
     for outfit_item in sorted(outfit.items, key=lambda x: x.position):
         item = outfit_item.item
@@ -170,13 +171,6 @@ def pairing_to_response(outfit: Outfit) -> PairingResponse:
             worn_at=outfit.feedback.worn_at,
         )
 
-    # Extract highlights from ai_raw_response
-    highlights = None
-    if outfit.ai_raw_response and isinstance(outfit.ai_raw_response, dict):
-        raw_highlights = outfit.ai_raw_response.get("highlights")
-        if raw_highlights and isinstance(raw_highlights, list):
-            highlights = raw_highlights
-
     family_ratings_list = None
     family_rating_average = None
     family_rating_count = None
@@ -205,13 +199,13 @@ def pairing_to_response(outfit: Outfit) -> PairingResponse:
         scheduled_for=outfit.scheduled_for,
         status=outfit.status.value,
         source=outfit.source.value,
-        reasoning=outfit.reasoning,
-        style_notes=outfit.style_notes,
+        reasoning=text.reasoning,
+        style_notes=text.style_notes,
         season=outfit.season,
         formality=outfit.formality,
         palette=outfit.palette,
         notes=outfit.notes,
-        highlights=highlights,
+        highlights=text.highlights,
         source_item=source_item_response,
         items=items,
         feedback=feedback_summary,
@@ -220,6 +214,11 @@ def pairing_to_response(outfit: Outfit) -> PairingResponse:
         family_rating_count=family_rating_count,
         created_at=outfit.created_at,
     )
+
+
+async def _pairing_responses(db: DbSession, pairings: list[Outfit]) -> list[PairingResponse]:
+    texts = await outfit_texts(db, pairings)
+    return [pairing_to_response(pairing, texts[pairing.id]) for pairing in pairings]
 
 
 @router.post("/generate/{item_id}", response_model=GeneratePairingsResponse)
@@ -261,7 +260,7 @@ async def generate_pairings(
 
     return GeneratePairingsResponse(
         generated=len(pairings),
-        pairings=[pairing_to_response(p) for p in pairings],
+        pairings=await _pairing_responses(db, pairings),
     )
 
 
@@ -283,7 +282,7 @@ async def list_pairings(
     )
 
     return PairingListResponse(
-        pairings=[pairing_to_response(p) for p in pairings],
+        pairings=await _pairing_responses(db, pairings),
         total=total,
         page=pagination.page,
         page_size=pagination.page_size,
@@ -307,7 +306,7 @@ async def list_item_pairings(
     )
 
     return PairingListResponse(
-        pairings=[pairing_to_response(p) for p in pairings],
+        pairings=await _pairing_responses(db, pairings),
         total=total,
         page=pagination.page,
         page_size=pagination.page_size,
@@ -381,7 +380,8 @@ async def create_external_pairing(
     await db.commit()
 
     full = await service.get_full_outfit(outfit.id)
-    return pairing_to_response(full)
+    (response,) = await _pairing_responses(db, [full])
+    return response
 
 
 @router.delete("/{pairing_id}", status_code=status.HTTP_204_NO_CONTENT)
