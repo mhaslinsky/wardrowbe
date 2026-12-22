@@ -336,7 +336,9 @@ class RecommendationService:
         shelf = set(
             await self.db.scalars(
                 select(ClothingItem.id).where(
-                    ClothingItem.id.in_([link.item_id for o in outfits for link in o.items]),
+                    ClothingItem.id.in_(
+                        [link.item_id for outfit in outfits for link in outfit.items]
+                    ),
                     ~owned_item(),
                 )
             )
