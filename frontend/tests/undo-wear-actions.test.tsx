@@ -31,7 +31,7 @@ it('undoes without wash and invalidates every wear cache', async () => {
   const { notice, invalidate } = setup()
   fireEvent.click(screen.getByRole('button', { name: 'undo' }))
   await waitFor(() => expect(notice).toHaveBeenLastCalledWith('undone'))
-  expect(api.post).toHaveBeenCalledWith('/outfits/logged/undo-wear', {})
+  expect(api.post).toHaveBeenCalledWith('/outfits/logged/undo-wear', { date: '2026-10-23' })
   const keys = invalidate.mock.calls.map(([filters]) => filters?.queryKey)
   for (const key of ['outfits', 'calendarOutfits', 'pendingOutfits', 'analytics', 'learning', 'items', 'item', 'wear-stats', 'wear-history', 'wash-history']) expect(keys).toContainEqual([key])
   expect(keys).toContainEqual(['outfit', 'logged'])
@@ -46,7 +46,7 @@ it.each([false, true])('checks every washed item and resends selected ids, empty
   fireEvent.click(screen.getByRole('checkbox', { name: 'Pants' }))
   if (empty) fireEvent.click(screen.getByRole('checkbox', { name: 'Shirt' }))
   fireEvent.click(screen.getByRole('button', { name: 'confirm' }))
-  await waitFor(() => expect(api.post).toHaveBeenLastCalledWith('/outfits/logged/undo-wear', { washed_item_ids: empty ? [] : ['shirt'] }))
+  await waitFor(() => expect(api.post).toHaveBeenLastCalledWith('/outfits/logged/undo-wear', { date: '2026-10-23', washed_item_ids: empty ? [] : ['shirt'] }))
 })
 it('replaces after undo and wash confirmation using the selected date', async () => {
   vi.mocked(api.post).mockRejectedValueOnce(washed)
