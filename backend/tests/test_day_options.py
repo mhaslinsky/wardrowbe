@@ -283,6 +283,7 @@ async def test_readonly_days(db_session, test_user, day_generation, offset, logg
     db_session.add(outfit)
     await db_session.flush()
     if logged:
+        db_session.add(OutfitWear(outfit_id=outfit.id, user_id=test_user.id, local_date=day))
         db_session.add(
             UserFeedback(
                 outfit_id=outfit.id,

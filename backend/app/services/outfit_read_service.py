@@ -2,14 +2,15 @@ from collections import defaultdict
 from datetime import UTC, date, datetime
 from uuid import UUID
 
-from sqlalchemy import Integer, and_, cast, func, literal, or_, select
+from sqlalchemy import Integer, String, and_, cast, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import aliased, selectinload
+from sqlalchemy.orm import selectinload
 
 from app.models.considering import owned_item, owned_outfit
 from app.models.item import ClothingItem, ItemHistory
 from app.models.outfit import Outfit, OutfitItem
 from app.models.outfit_record import OutfitPhoto, OutfitSuggestion, OutfitWear
+from app.models.preference import UserPreference
 from app.models.preview import OutfitPreview
 from app.models.user import User
 from app.schemas.outfit_record import (
@@ -23,10 +24,12 @@ from app.schemas.outfit_record import (
     SuggestedDateResponse,
     WornItemResponse,
 )
+from app.services.outfit_identity import _RIDE_ALONG_ROLES
 from app.services.outfit_photo_service import OutfitPhotoService, photo_fields
 from app.services.outfit_rating_service import OutfitRatingService
 from app.services.preview_service import urls
 from app.services.suggestion_service import SuggestionService
+from app.utils.garment_vocabulary import ITEM_ROLE
 from app.utils.timezone import resolve_timezone
 from app.utils.washing import never_washed
 
@@ -60,18 +63,6 @@ def near_identity(pieces: frozenset[str]):
 
 
 def replacement_record():
-    legacy = aliased(Outfit)
-    legacy_replacement = (
-        select(ItemHistory.id)
-        .join(legacy, ItemHistory.outfit_id == legacy.id)
-        .where(
-            ItemHistory.outfit_wear_id == OutfitWear.id,
-            legacy.user_id == OutfitWear.user_id,
-            legacy.replaces_outfit_id.is_not(None),
-            OutfitWear.worn_with_modifications,
-        )
-        .exists()
-    )
     swapped_suggestion = (
         select(OutfitSuggestion.id)
         .where(
@@ -83,9 +74,22 @@ def replacement_record():
     # A swap onto another suggestion's pieces links the destination suggestion,
     # so only swapped_suggestion_id records that the wear was a swap.
     landed_swap = OutfitWear.swapped_suggestion_id.is_not(None)
-    return Outfit.replaces_outfit_id.is_not(None) | Outfit.wears.any(
-        swapped_suggestion | landed_swap | legacy_replacement
+    ride_along_types = [kind for kind, role in ITEM_ROLE.items() if role in _RIDE_ALONG_ROLES]
+    wore_counting_piece = (
+        select(ClothingItem.id)
+        .outerjoin(UserPreference, UserPreference.user_id == ClothingItem.user_id)
+        .where(
+            ClothingItem.user_id == OutfitWear.user_id,
+            OutfitWear.wore_instead_item_ids.has_key(cast(ClothingItem.id, String)),
+            func.coalesce(
+                UserPreference.outfit_identity_types[ClothingItem.type].as_boolean(),
+                ClothingItem.type.not_in(ride_along_types),
+            ),
+        )
+        .correlate(OutfitWear)
+        .exists()
     )
+    return Outfit.wears.any(swapped_suggestion | landed_swap | wore_counting_piece)
 
 
 def has_outfit_identity():
