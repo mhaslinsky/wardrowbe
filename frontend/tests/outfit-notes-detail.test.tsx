@@ -8,6 +8,7 @@ import OutfitDetailPage from '@/app/dashboard/outfits/[id]/page'
 import { OutfitCard } from '@/components/outfits/outfit-card'
 import type { Outfit } from '@/lib/hooks/use-outfits'
 
+vi.mock('@/lib/hooks/use-outfit-record', () => ({ useOutfitRecord: () => ({ data: null }) }))
 vi.mock('@/components/outfit-photo', () => ({ OutfitPhoto: () => null }))
 
 vi.unmock('next-intl')
@@ -30,12 +31,10 @@ const outfit = vi.hoisted(() => ({
   ],
   feedback: null as Outfit['feedback'],
 }))
-const useWearInstances = vi.hoisted(() => vi.fn())
 const submitFeedback = vi.hoisted(() => vi.fn().mockResolvedValue({}))
 
 vi.mock('@/lib/hooks/use-outfits', () => ({
   useOutfit: () => ({ data: outfit, isLoading: false }),
-  useOutfits: useWearInstances,
   useSubmitFeedback: () => ({ mutateAsync: submitFeedback, isPending: false }),
   useDeleteOutfit: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }))
@@ -77,41 +76,22 @@ function wornOutfit(id: string, wornAt: string, rating: number | null): Outfit {
 beforeEach(() => {
   outfit.scheduled_for = '2026-10-05'
   outfit.feedback = null
-  useWearInstances.mockReset().mockReturnValue({ data: undefined })
   submitFeedback.mockClear()
 })
 
 it.each([null, '2026-10-05'])('opens note feedback for outfit dated %s', (scheduled) => {
   outfit.scheduled_for = scheduled
-  useWearInstances.mockReturnValue({ data: { outfits: [], total: 0 } })
   renderOutfit()
-  expect(screen.queryByRole('button', { name: /^(Rate|Update)/ })).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Add note' }))
   expect(screen.getByRole('dialog')).toBeVisible()
   expect(screen.queryByText('Overall Rating')).not.toBeInTheDocument()
 })
 
-it.each([[null, 'Rate'], [4, 'Update']] as const)('opens stars for a worn outfit with rating %s', (rating, label) => {
+it.each([[null, 'Rate'], [4, 'Change rating']] as const)('opens stars on the page for rating %s', (rating, label) => {
   outfit.feedback = wornOutfit('o1', '2026-10-05', rating).feedback
-  renderOutfit()
+  renderOutfit(<QueryClientProvider client={new QueryClient()}><OutfitDetailPage /></QueryClientProvider>)
   fireEvent.click(screen.getByRole('button', { name: label }))
-  expect(screen.getByText('Overall Rating')).toBeVisible()
-})
-
-it('rates the latest wear from a lookbook outfit and names its date', async () => {
-  outfit.scheduled_for = null
-  const latest = wornOutfit('latest', '2026-10-05', 4)
-  const previous = wornOutfit('previous', '2026-10-04', null)
-  useWearInstances.mockReturnValue({ data: { outfits: [latest, previous], total: 2 } })
-  renderOutfit()
-  expect(useWearInstances).toHaveBeenCalledWith({ cloned_from_outfit_id: 'o1', worn: true }, 1, 10)
-  fireEvent.click(screen.getByRole('button', { name: /Update.*Oct 5, 2026/ }))
-  expect(screen.getByText('Overall Rating')).toBeVisible()
-  fireEvent.click(screen.getByRole('button', { name: 'Submit' }))
-  await waitFor(() => expect(submitFeedback).toHaveBeenCalledWith({
-    outfitId: latest.id,
-    feedback: { rating: 4, comment: '' },
-  }))
+  expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Rate 5 stars' })).toBeVisible()
 })
 
 it.each([[null, 'Rate'], [4, 'Change rating']] as const)('opens stars from a worn outfit card with rating %s', (rating, label) => {

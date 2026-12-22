@@ -161,11 +161,17 @@ Wardrowbe suggests unrated outfits and ones rated 4 or 5 stars. For **Get option
 
 Choose **I wore this** to log the selected outfit, or **Swap a piece** to replace a garment before logging. The picker loads all clean, ready wardrobe items and lists matching replacements alphabetically after the current piece. Wait for **Loading...** to finish before logging. If loading fails, an error appears and logging stays disabled. You can record today or a past day. Logging the same pieces again returns the existing wear and counts laundry once. To log different pieces on that date, use **Undo** or **Replace** first. **Undo** keeps the outfit's **Overall Rating**. If you swapped onto another suggestion's pieces, that outfit appears under **Replacements**, and **Undo** brings both cards back for today's or tomorrow's suggestions. Check **Washed since?** when asked about laundry in between.
 
-On a suggestion, **I wore this** logs the wear for the selected day in one step. The logged outfit appears under **Worn**. When you swap a piece that counts toward the outfit, the resulting outfit opens after logging. Swapping a piece that rides along, such as socks by default, updates the wear and keeps the same outfit. To rate a logged wear from its outfit page, choose **Rate**, or **Update** to change an existing rating. Set **Overall Rating**, add optional notes, and choose **Submit**. For unworn outfits, choose **Add note** on the outfit page.
+On a suggestion, **I wore this** logs the wear for the selected day in one step. The logged outfit appears under **Worn**. When you swap a piece that counts toward the outfit, the resulting outfit opens after logging. Swapping a piece that rides along, such as socks by default, updates the wear and keeps the same outfit. To write a note about an outfit, choose **Add note** on its page. A note goes under a wear only when you add it from that wear's own page. Otherwise it joins the outfit's notes, on a new line under the earlier ones.
 
-Every outfit card in **Outfits** and the daily view has **Rate**, whether or not you wore the outfit. Select a star to save the outfit's rating without leaving the page; the card then shows the stars. In **To rate**, a rated outfit leaves the list instead. Choose **Change rating** to pick a different star, or **Clear rating** to remove it.
+Every outfit page, and every outfit card in **Outfits** and the daily view, has **Rate**, whether or not you wore the outfit. Select a star to save the outfit's rating without leaving the page; the card then shows the stars. In **To rate**, a rated outfit leaves the list instead. Choose **Change rating** to pick a different star, or **Clear rating** to remove it.
 
-On a lookbook outfit page, **Rate wear on [date]** opens the most recent wear. If you already rated it, choose **Update rating for [date]**. To rate a different wear, open it from the list of wears on the lookbook page.
+An outfit has one rating, shared by all its wears. The outfit page also shows:
+
+- the outfit's notes and photos, each photo with **Delete photo**
+- the pieces, with **Rides along** on pieces such as socks that do not make it a different outfit
+- every wear date with the pieces, photos and notes of that day, or **Not worn yet**
+- **Suggested on**, the dates the outfit was suggested and what happened to each
+- **Similar outfits**, which differ by one counting piece swapped, added or removed. Select one to open it.
 
 **History** lists logged wears, newest first. Each wear shows the garments worn and a photo when available. Choose **Rate** and select a star to save the outfit's rating. Choose **Clear rating** to remove it.
 
@@ -191,7 +197,7 @@ Use **Show on card** to choose the picture shown in the outfit list:
 - **My photo** uses the attached outfit photo.
 - **AI preview** uses the saved generated preview.
 
-If the selected picture is unavailable, the card shows garment thumbnails. **Delete photo** removes the attached photo while keeping the outfit and its AI preview. Deleting the outfit also deletes its attached photo. An outfit with a wear can't be deleted: undo its wears first. When you delete several outfits at once, the unworn ones are deleted and the worn ones stay. Deleting an outfit also removes the dates it was suggested. Family outfit cards show garment thumbnails; they do not show your attached photo or AI preview.
+If the selected picture is unavailable, the card shows garment thumbnails. **Delete photo** removes the attached photo while keeping the outfit and its AI preview. Deleting the outfit also deletes its attached photo. Deleting an unworn copy keeps a photo its outfit still shows. An outfit with a wear can't be deleted: undo its wears first. When you delete several outfits at once, the unworn ones are deleted and the worn ones stay. Deleting an outfit also removes the dates it was suggested. Family outfit cards show garment thumbnails; they do not show your attached photo or AI preview.
 
 Sources: [outfit builder](../frontend/app/dashboard/outfits/new/page.tsx), [outfits page](../frontend/app/dashboard/outfits/page.tsx), [outfit detail](../frontend/app/dashboard/outfits/[id]/page.tsx), [daily view](../frontend/components/day-outfits.tsx), [wear corrections](../frontend/components/undo-wear-actions.tsx), [history](../frontend/app/dashboard/history/page.tsx), [selfie page](../frontend/app/dashboard/selfie/page.tsx), [outfit photo controls](../frontend/components/outfit-photo.tsx), [outfit photo storage](../backend/app/services/outfit_photo_service.py), [feedback dialog](../frontend/components/feedback-dialog.tsx), [History rating action](../frontend/components/outfit-history-card.tsx), [card rating](../frontend/components/outfits/outfit-card-rating.tsx).
 
