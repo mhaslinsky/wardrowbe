@@ -19,6 +19,8 @@ const trip: Trip = {
   packing: [{ item_id: 'shoes', name: 'Boots', count: 1, days_worn: 4 },
     { item_id: 'shirt', name: null, count: 1, days_worn: 1 }],
 };
+// A trip planned before the outfit merge also carries the old copy's ID.
+Object.assign(trip.days[0], { legacy_outfit_id: 'old-copy' });
 let client: ReturnType<typeof createQueryClient>;
 let saved: Trip[];
 let failure: { status: number; detail: unknown } | undefined;

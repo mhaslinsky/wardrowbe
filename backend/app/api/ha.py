@@ -14,13 +14,12 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Request, Response, status
 from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import or_, select
-from sqlalchemy.orm import selectinload
 
 from app.config import get_settings
 from app.database import DbSession
 from app.models.considering import owned_item
 from app.models.item import ClothingItem, ItemHistory
-from app.models.outfit import LIVE_OUTFIT_STATUSES, Outfit, OutfitItem, OutfitSource
+from app.models.outfit import Outfit, OutfitItem
 from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.models.user import User
 from app.services.image_service import IMAGE_MIME_TYPES, ImageService
@@ -113,34 +112,27 @@ async def wore_today(request: Request, db: DbSession) -> JSONResponse:
         return map_wear_error(DayLogged([record.outfit_id]), ha=True, worn_on=today)
     if record is None:
         return _error(status.HTTP_404_NOT_FOUND, "no_outfit_today")
-    remaining_ids = set(
+    proposal = _proposed_item_ids(record)
+    still_owned = set(
         await db.scalars(
-            select(ClothingItem.id).where(ClothingItem.id.in_(_proposed_item_ids(record)))
+            select(ClothingItem.id).where(
+                ClothingItem.user_id == user.id, ClothingItem.id.in_(proposal), owned_item()
+            )
         )
     )
-    scheduled = await db.scalars(
-        select(Outfit)
-        .where(
-            Outfit.user_id == user.id,
-            Outfit.source == OutfitSource.scheduled,
-            Outfit.scheduled_for == today,
-            Outfit.status.in_(LIVE_OUTFIT_STATUSES),
-        )
-        .options(selectinload(Outfit.items))
-        .execution_options(populate_existing=True)
-        .order_by(Outfit.created_at.desc(), Outfit.id.desc())
-    )
-    outfit = next(
-        (
-            candidate
-            for candidate in scheduled
-            if {item.item_id for item in candidate.items} == remaining_ids
-        ),
-        None,
-    )
-    if outfit is None:
+    item_ids = [item_id for item_id in proposal if item_id in still_owned]
+    if not item_ids:
         return _error(status.HTTP_404_NOT_FOUND, "no_outfit_today")
-    result = await wear_service.log_worn(user, outfit, today, caller="ha")
+    source = await wear_service._load(user.id, record.outfit_id)
+    result = await wear_service.log_worn(
+        user,
+        source,
+        today,
+        item_ids,
+        caller="ha",
+        source_suggestion_id=record.id,
+        baseline_item_ids=item_ids,
+    )
     if isinstance(result, DayLogged):
         await db.commit()
         return map_wear_error(result, ha=True, worn_on=today)
