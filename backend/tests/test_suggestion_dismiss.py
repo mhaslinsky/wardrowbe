@@ -240,6 +240,7 @@ async def test_rejecting_a_dated_outfit_marks_its_suggestion_not_today(
 
 
 @pytest.mark.parametrize("open_suggestion", [True, False], ids=["suggested", "unsuggested"])
+@pytest.mark.usefixtures("before_cutover")
 async def test_a_legacy_reject_note_reaches_the_ai_once(
     client, db_session, test_user, auth_headers, open_suggestion
 ):

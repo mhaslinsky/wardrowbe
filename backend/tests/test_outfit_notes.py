@@ -624,6 +624,7 @@ async def test_rows_holding_only_agent_lines_do_not_use_up_the_read(
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("before_cutover")
 async def test_a_note_added_to_another_record_sorts_as_new(
     client, auth_headers, db_session, test_user
 ):
