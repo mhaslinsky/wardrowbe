@@ -1,5 +1,7 @@
 from uuid import uuid4
 
+import pytest
+
 from app.models.outfit import Outfit, OutfitItem
 from app.models.outfit_record import OutfitPhoto
 from app.models.user import User
@@ -116,6 +118,7 @@ async def test_a_photo_already_stored_on_a_copy_is_read_on_its_wear(
     assert [url.rsplit("/", 1)[1] for url in on_outfit] == [loose["image_path"].rsplit("/", 1)[1]]
 
 
+@pytest.mark.usefixtures("before_cutover")
 async def test_deleting_a_planned_copy_keeps_the_photo_on_its_record(
     client, db_session, test_user, auth_headers
 ):

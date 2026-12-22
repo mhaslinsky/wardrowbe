@@ -271,8 +271,8 @@ async def test_catalog_round_trip_and_upgrade_by_revision(db_session, committed_
         assert await _catalog(db_session) == fresh
     finally:
         await db_session.rollback()
-        # The legacy rows have no identity key, which head requires.
-        await db_session.execute(delete(models.Outfit).where(models.Outfit.user_id == user_id))
+        # Downgrading dropped every identity key, which head requires.
+        await db_session.execute(text("TRUNCATE outfits CASCADE"))
         await db_session.commit()
         alembic("upgrade", "head")
 

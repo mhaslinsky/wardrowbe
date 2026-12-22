@@ -141,6 +141,7 @@ async def keyed_outfit(db, user, items):
     return outfit.id
 
 
+@pytest.mark.usefixtures("before_cutover")
 async def test_rating_an_unkeyed_copy_rates_the_keyed_outfit_with_its_pieces(
     client, db_session, signed_in, wardrobe_items, no_learning
 ):

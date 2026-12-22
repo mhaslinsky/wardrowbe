@@ -161,6 +161,7 @@ async def test_record_creates_then_reuses_outfit(db_session, test_user, proposal
     ]
 
 
+@pytest.mark.usefixtures("before_cutover")
 async def test_lookup_trusts_oldest_stamped_key(db_session, test_user, proposal_batch):
     _, _, items = proposal_batch
     service = SuggestionService(db_session)
@@ -350,6 +351,7 @@ async def test_open_queries_and_viewed_updates(db_session, test_user, session_ma
     assert (chosen.viewed_at, chosen.updated_at) == (viewed_at, updated_at)
 
 
+@pytest.mark.usefixtures("before_cutover")
 async def test_record_adopts_unkeyed_outfit(db_session, test_user, proposal_batch):
     _, _, items = proposal_batch
     outfit = Outfit(user_id=test_user.id, occasion="casual")

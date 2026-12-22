@@ -141,6 +141,7 @@ async def test_unavailable_bans_do_not_use_prompt_slots(db_session, test_user, w
     assert line.endswith(": [1, 2, 4]")
 
 
+@pytest.mark.usefixtures("before_cutover")
 async def test_never_prompt_uses_stored_pieces_for_legacy_outfit(db_session, test_user, wardrobe):
     outfit = await seed_outfit(db_session, test_user, wardrobe, 4, datetime.now(UTC))
     outfit.identity_key = None

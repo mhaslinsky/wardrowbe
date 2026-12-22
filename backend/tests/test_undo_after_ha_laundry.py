@@ -49,6 +49,7 @@ async def _snapshot(db_session, items):
     return result
 
 
+@pytest.mark.usefixtures("before_cutover")
 @pytest.mark.parametrize("wear_route", ["outfits", "ha"])
 async def test_undo_after_ha_laundry(client, db_session, test_user, wear_route):
     app.dependency_overrides[get_current_user] = lambda: test_user

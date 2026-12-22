@@ -270,6 +270,7 @@ async def test_worn_as_suggested_share_uses_suggestion_statuses(
     }
 
 
+@pytest.mark.usefixtures("before_cutover")
 async def test_merged_outfit_appears_once(client, db_session, test_user, auth_headers):
     survivor = add_outfit(db_session, test_user.id)
     for day in (1, 2):
@@ -333,6 +334,7 @@ async def test_generated_counts_repeat_suggestions_of_an_older_outfit(
     assert body["wardrobe"]["outfits_this_month"] == 3
 
 
+@pytest.mark.usefixtures("before_cutover")
 async def test_legacy_worn_copy_does_not_add_a_second_wear(
     client, db_session, test_user, auth_headers
 ):

@@ -289,6 +289,7 @@ async def test_replacements_flag_swap_onto_another_suggestions_pieces(
     )
 
 
+@pytest.mark.usefixtures("before_cutover")
 @pytest.mark.parametrize(
     "scenario", ["rewear", "earlier-suggestion", "repeat-row", "modified-repeat-row"]
 )
@@ -621,6 +622,7 @@ async def test_a_note_sent_from_a_copy_and_then_its_record_is_added_once(
     assert (await record(client, auth_headers, suggestion.outfit_id))["notes"] == "Too warm\nWarm"
 
 
+@pytest.mark.usefixtures("before_cutover")
 async def test_a_copy_lists_its_own_ride_along_pieces(client, db_session, test_user, auth_headers):
     items = await wardrobe(db_session, test_user.id, "t-shirt", "jeans", "socks")
     other_socks = await wardrobe(db_session, test_user.id, "socks")

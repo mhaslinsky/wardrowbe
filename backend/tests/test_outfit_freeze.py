@@ -182,6 +182,7 @@ async def test_rated_rename_with_full_item_list_after_identity_setting_change(
     assert (stored.name, stored.rating, stored.identity_key) == ("Office", 4, before)
 
 
+@pytest.mark.usefixtures("before_cutover")
 async def test_editing_trip_outfit_keeps_it_out_of_suggestion_resolution(
     client, db_session, test_user, auth_headers, pieces
 ):
@@ -452,6 +453,7 @@ async def test_rated_counting_swap_keeps_original_rating(
     assert {link.item_id for link in original.items} == {shirt.id, shoes.id}
 
 
+@pytest.mark.usefixtures("before_cutover")
 async def test_save_suggestion_marks_record_without_answering_suggestion(
     client, db_session, test_user, auth_headers, pieces
 ):
@@ -493,6 +495,7 @@ async def test_save_already_saved_is_noop(client, db_session, test_user, auth_he
     assert (await _stored(db_session, outfit_id)).saved_at == saved_at
 
 
+@pytest.mark.usefixtures("before_cutover")
 async def test_save_unkeyed_manual_outfit(client, db_session, test_user, auth_headers, pieces):
     outfit_id = await _outfit(
         db_session, test_user, pieces[:2], keyed=False, source=OutfitSource.manual
@@ -588,6 +591,7 @@ async def test_outfit_patch_rejects_invalid_edits(
     }
 
 
+@pytest.mark.usefixtures("before_cutover")
 async def test_legacy_accept_saves_record_and_updates_legacy_status(
     client, db_session, test_user, auth_headers, pieces
 ):
