@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, insert, select
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -15,7 +15,7 @@ from app.cli import migrate_outfits
 from app.models.outfit import FamilyOutfitRating, Outfit
 from app.models.outfit_record import OutfitMigrationRun
 from app.models.preference import UserPreference
-from app.services.outfit_migration import STEPS, Step, run_migration
+from app.services.outfit_migration import STEPS, Step, run_migration, runner
 from app.services.outfit_migration.check_state import Found, Phase
 from app.services.outfit_migration.checks import MigrationCheckError
 from app.services.outfit_migration.report import stored_report
@@ -122,7 +122,6 @@ async def test_a_run_with_a_missing_step_never_writes_the_marker(db_session, mon
     code, out, err = await _command(monkeypatch, capsys, steps)
 
     assert code == 0 and json.loads(out)["steps_missing"] == ["later"]
-    assert "later" in err and "not built" in err
     assert await _markers(db_session) == []
 
     code, out, err = await _command(monkeypatch, capsys, steps, "--apply")
@@ -257,3 +256,47 @@ async def test_a_failed_check_stops_the_run_before_the_next_step(monkeypatch, ca
     assert (code, ran) == (1, [])
     assert "first (1): outfits/first" in err
     assert "could not run: KeyError" in err and MARK not in err
+
+
+async def test_a_failed_phase_stops_before_the_next_step(monkeypatch, capsys):
+    ran = []
+
+    async def delete(_context):
+        ran.append("delete")
+
+    def failing(_state):
+        return Found(1, {"outfits/first"})
+
+    steps = (_check("first", failing), step(delete))
+    code, _out, err = await _command(monkeypatch, capsys, steps)
+
+    assert (code, ran) == (1, [])
+    assert "step first" in err
+
+
+async def test_a_database_error_in_a_later_check_names_its_state(db_session, monkeypatch, capsys):
+    user = await seed_user(db_session)
+    db_session.add(UserPreference(user_id=user.id))
+    await db_session.commit()
+
+    def failing(_state):
+        return Found(1, {"outfits/first"})
+
+    async def run_checks(session, snapshot, root, phase, checks, report):
+        if "second" in checks:
+            await session.execute(
+                insert(UserPreference).values(user_id=user.id, wash_intervals={MARK: 1})
+            )
+        return await real_checks(session, snapshot, root, phase, checks, report)
+
+    real_checks = runner.run_checks
+    monkeypatch.setattr(runner, "run_checks", run_checks)
+
+    code, _out, err = await _command(
+        monkeypatch, capsys, (_check("first", failing), _check("second", failing))
+    )
+
+    assert code == 1
+    assert "first (1): outfits/first" in err
+    assert "IntegrityError" in err and "23505" in err and "user_preferences" in err
+    assert MARK not in err

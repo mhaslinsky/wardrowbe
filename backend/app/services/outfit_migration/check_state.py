@@ -115,5 +115,6 @@ async def read_state(
 ) -> State:
     foreign_keys = await outfit_foreign_keys(session)
     names = {*TABLES, *WRITTEN, *(table for table, _column, _primary in foreign_keys)}
+    names |= snapshot.every_table.keys()
     after = {name: await read_rows(session, name) for name in sorted(names)}
     return State(snapshot, after, foreign_keys, storage_root, phase, report)

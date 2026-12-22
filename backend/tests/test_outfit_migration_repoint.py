@@ -100,7 +100,7 @@ async def test_only_the_same_users_missing_links_are_filled(async_engine, db_ses
 
     async def link_one(context):
         # Suggestions only exist mid-run, so the preset link is written between the steps.
-        async with keep_updated_at(context.session, "notifications"):
+        async with keep_updated_at(context.session):
             await context.session.execute(
                 update(Notification)
                 .where(Notification.id == preset_id)

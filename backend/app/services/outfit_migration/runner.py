@@ -22,10 +22,19 @@ from app.models.outfit_record import (
 )
 from app.models.preview import OutfitPreview, PreviewFeedback, PreviewPhoto
 from app.models.user import User
-from app.services.outfit_migration import fields, group_and_map, repoint, suggestions, wears
+from app.services.outfit_migration import (
+    delete,
+    deleted_rows,
+    fields,
+    group_and_map,
+    repoint,
+    suggestions,
+    wears,
+)
 from app.services.outfit_migration.check_state import Phase
 from app.services.outfit_migration.checks import (
     CONTENT_CHECKS,
+    DELETE_CHECKS,
     STRUCTURE_CHECKS,
     Checks,
     MigrationCheckError,
@@ -33,6 +42,10 @@ from app.services.outfit_migration.checks import (
 )
 from app.services.outfit_migration.context import MigrationContext
 from app.services.outfit_migration.report import build_report, stored_report
+from app.services.outfit_migration.rows import (
+    KeepUpdatedAtUnsupportedError,
+    require_keep_updated_at,
+)
 from app.services.outfit_migration.snapshot import take_snapshot
 
 
@@ -58,9 +71,13 @@ STEPS = (
     Step("4.4", "re-point references", repoint.run),
     Step("4.5a", "check structure", phase=Phase.before_delete, checks=STRUCTURE_CHECKS),
     Step("4.5b", "check content", phase=Phase.before_delete, checks=CONTENT_CHECKS),
-    Step("4.6", "delete merged outfits"),
-    # Unbuilt until the delete is built. It then runs both halves of 4.5 again.
-    Step("4.6 check", "check after the delete", phase=Phase.after_delete),
+    Step("4.6", "delete merged outfits", delete.run),
+    Step(
+        "4.6 check",
+        "check after the delete",
+        phase=Phase.after_delete,
+        checks={**STRUCTURE_CHECKS, **CONTENT_CHECKS, **DELETE_CHECKS},
+    ),
 )
 
 
@@ -162,6 +179,10 @@ async def _run_steps(
             steps_missing=[step.task for step in steps if not step.built],
         )
 
+    if any(step.run is delete.run for step in ready):
+        progress.phase = "snapshot"
+        context.original_rows = await deleted_rows.read(session)
+
     snapshot = None
     if any(step.checks for step in ready):
         progress.phase = "snapshot"
@@ -218,6 +239,10 @@ async def _run_steps(
 
 async def _preflight(session: AsyncSession) -> None:
     await session.execute(text("SET LOCAL lock_timeout = '10s'"))
+    try:
+        await require_keep_updated_at(session)
+    except KeepUpdatedAtUnsupportedError as error:
+        raise MigrationRefusedError(str(error)) from error
     if await session.scalar(select(func.count()).select_from(OutfitMigrationRun)):
         raise MigrationRefusedError(
             "The migration already finished: outfit_migration_runs has a row"
