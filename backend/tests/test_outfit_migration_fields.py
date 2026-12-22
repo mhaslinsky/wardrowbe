@@ -567,3 +567,29 @@ async def test_a_named_copy_of_a_preview_stays_saved_after_its_original_is_delet
     assert [(entry["outfit_id"], entry["reason"]) for entry in doubtful] == [
         (str(copy_id), "shelf_piece")
     ]
+
+
+async def test_a_worn_suggestion_of_a_later_bought_piece_reports_what_it_loses(
+    async_engine, db_session
+):
+    wardrobe = await _wardrobe(db_session)
+    bought = await wardrobe.item(shelved="bought", answered=_at(365))
+    worn = await wardrobe.row(
+        "worn",
+        [bought],
+        source=OutfitSource.on_demand,
+        status=OutfitStatus.accepted,
+        scheduled_for=DAY,
+        reasoning="Lost",
+        weather_data={"t": 1},
+        feedback=UserFeedback(worn_at=DAY),
+    )
+    worn_id = worn.id
+
+    report = await _migrate(async_engine, db_session)
+
+    homeless = report["fields"]["value_without_home"]
+    assert sorted((entry["outfit_id"], entry["field"]) for entry in homeless) == [
+        (str(worn_id), "reasoning"),
+        (str(worn_id), "weather_data"),
+    ]

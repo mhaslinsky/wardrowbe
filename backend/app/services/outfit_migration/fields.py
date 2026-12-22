@@ -269,7 +269,8 @@ async def _report_homeless_values(
         grouped[suggestion.outfit_id].append(suggestion)
     for row in rows.values():
         old = outfits[row.id]
-        if old.bucket in (Bucket.undone, Bucket.considering_preview) or row.id in previews:
+        unworn_preview = row.id in previews and not old.worn_at
+        if old.bucket in (Bucket.undone, Bucket.considering_preview) or unworn_preview:
             continue
         survivor_id = survivors[row.id]
         if row.id == survivor_id:
