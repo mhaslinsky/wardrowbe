@@ -13,6 +13,7 @@ from app.models.preview import preview_file_paths
 from app.services.image_service import ALLOWED_EXTENSIONS
 from app.services.outfit_rating_service import OutfitRatingService
 from app.services.preview_service import PreviewService, delete_preview_files, store_photo, urls
+from app.services.suggestion_service import SuggestionService
 from app.utils.uploads import UploadTooLargeError, read_upload_within_limit
 
 logger = logging.getLogger(__name__)
@@ -118,7 +119,7 @@ class OutfitPhotoService:
         return record.id, wear
 
     async def remove(self, outfit, photo_id):
-        """Delete one photo of this outfit or of its copies, and take it off every card."""
+        """Delete one photo of this outfit or its copies, and take it off their cards."""
         photo = await self.db.scalar(
             select(OutfitPhoto)
             .where(OutfitPhoto.id == photo_id, OutfitPhoto.user_id == outfit.user_id)
@@ -131,14 +132,22 @@ class OutfitPhotoService:
                 photo = None
         if photo is None:
             raise HTTPException(404, "Photo not found")
-        for mirror in await self.db.scalars(
+        mirrors = await self.db.scalars(
             select(Outfit).where(
                 Outfit.user_id == outfit.user_id, Outfit.selfie_paths == photo.paths
             )
-        ):
+        )
+        for mirror in list(mirrors):
+            if mirror.id != outfit.id:
+                # A copy since edited to other pieces belongs elsewhere and keeps its picture.
+                owner = await self.owner_of_copy(mirror) if mirror.identity_key is None else None
+                if owner is None or owner[0] != outfit.id:
+                    continue
             mirror.selfie_paths = None
         await self.db.delete(photo)
+        await self.db.flush()
         self._forget([photo])
+        await SuggestionService(self.db).keep_referenced_files(outfit.user_id)
 
     def _forget(self, photos):
         cleanup = self.db.sync_session.info.setdefault("preview_cleanup", {})

@@ -245,3 +245,17 @@ it('marks the swapped ride-along piece of a copy', async () => {
   renderPage()
   expect(await screen.findByText('Rides along')).toBeInTheDocument()
 })
+
+it('disables Delete photo while it runs and then refreshes every outfit', async () => {
+  record = { ...emptyRecord, wears: [wear('w1', '2026-10-01', [{ id: 'p1', urls: { image_url: '/photos/wear.jpg' } }])] }
+  let finish = () => {}
+  remove.mockImplementation(() => new Promise<void>((resolve) => { finish = resolve }))
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const invalidate = vi.spyOn(client, 'invalidateQueries')
+  renderPage(client)
+  const button = await screen.findByRole('button', { name: 'Delete photo' })
+  fireEvent.click(button)
+  expect(button).toBeDisabled()
+  finish()
+  await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['outfit'] }))
+})

@@ -3,12 +3,14 @@
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 import { toast } from 'sonner';
 import { StarRatingDisplay } from '@/components/shared/star-rating';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { api } from '@/lib/api';
 import { invalidateOutfitCaches } from '@/lib/hooks/cache-invalidation';
+import { queryKeys } from '@/lib/hooks/query-keys';
 import type { OutfitRecordDetail, RecordPhoto } from '@/lib/hooks/use-outfit-record';
 import { useTypeLabel } from '@/lib/hooks/use-translated-constants';
 import { formatDate } from '@/lib/utils';
@@ -24,7 +26,12 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function Photos({ photos, alt, onRemove }: { photos: RecordPhoto[]; alt: string; onRemove: (id: string) => void }) {
+function Photos({ photos, alt, removing, onRemove }: {
+  photos: RecordPhoto[];
+  alt: string;
+  removing: boolean;
+  onRemove: (id: string) => void;
+}) {
   const t = useTranslations('outfits.photo');
   if (!photos.length) return null;
   return (
@@ -35,7 +42,7 @@ function Photos({ photos, alt, onRemove }: { photos: RecordPhoto[]; alt: string;
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={photo.urls.medium_url || photo.urls.image_url} alt={alt} className="max-h-48 rounded-lg bg-muted object-contain" />
           </a>
-          <Button variant="ghost" size="sm" onClick={() => onRemove(photo.id)}>{t('remove')}</Button>
+          <Button variant="ghost" size="sm" disabled={removing} onClick={() => onRemove(photo.id)}>{t('remove')}</Button>
         </div>
       ))}
     </div>
@@ -53,12 +60,18 @@ export function OutfitRecordSections({ record, outfitId, shownPhotoUrl }: {
   const locale = useLocale();
   const photoText = useTranslations('outfits.photo');
   const client = useQueryClient();
+  const [removing, setRemoving] = useState(false);
   const removePhoto = async (photoId: string) => {
+    setRemoving(true);
     try {
       await api.delete(`/outfits/${record.id}/photo?photo_id=${photoId}`);
       invalidateOutfitCaches(client, outfitId);
+      // The photo can also sit on a copy's page or its record's.
+      client.invalidateQueries({ queryKey: queryKeys.everyOutfit });
     } catch {
       toast.error(photoText('failed'));
+    } finally {
+      setRemoving(false);
     }
   };
   const day = (value: string) =>
@@ -71,7 +84,7 @@ export function OutfitRecordSections({ record, outfitId, shownPhotoUrl }: {
     <>
       {otherPhotos.length > 0 && (
         <Section title={t('photos')}>
-          <Photos photos={otherPhotos} alt={t('photos')} onRemove={removePhoto} />
+          <Photos photos={otherPhotos} alt={t('photos')} removing={removing} onRemove={removePhoto} />
         </Section>
       )}
 
@@ -98,7 +111,7 @@ export function OutfitRecordSections({ record, outfitId, shownPhotoUrl }: {
                 {wear.modification_notes && (
                   <p className="text-sm text-muted-foreground whitespace-pre-line">{wear.modification_notes}</p>
                 )}
-                <Photos photos={wear.photos.filter(notShownAbove)} alt={t('wearPhoto', { date: day(wear.local_date) })} onRemove={removePhoto} />
+                <Photos photos={wear.photos.filter(notShownAbove)} alt={t('wearPhoto', { date: day(wear.local_date) })} removing={removing} onRemove={removePhoto} />
               </li>
             ))}
           </ul>
