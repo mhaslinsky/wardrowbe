@@ -436,7 +436,9 @@ async def test_rating_with_a_wear_id_rates_the_outfit_not_its_copy(
     await db_session.refresh(outfit)
     await db_session.refresh(stamp)
     assert (outfit.rating, own.rating, stamp.rating) == (5, 5, None)
-    read = await client.get(f"/api/v1/outfits/{outfit.id}/feedback", params={"wear_id": str(wear.id)})
+    read = await client.get(
+        f"/api/v1/outfits/{outfit.id}/feedback", params={"wear_id": str(wear.id)}
+    )
     assert read.json()["rating"] == 5
 
 

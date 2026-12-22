@@ -1163,9 +1163,7 @@ async def submit_feedback(
                 request.modification_notes,
             )
         )
-        await OutfitRatingService(db).set_rating(
-            posted if about_wear else outfit, request.rating
-        )
+        await OutfitRatingService(db).set_rating(posted if about_wear else outfit, request.rating)
     if on_row:
         if request.comfort_rating is not None:
             feedback.comfort_rating = request.comfort_rating
