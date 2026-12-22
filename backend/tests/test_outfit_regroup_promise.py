@@ -2,18 +2,23 @@
 
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
+from uuid import UUID
 
 import pytest
 from sqlalchemy import select
 
+from app.models.item import ItemHistory
+from app.models.notification import Notification
 from app.models.outfit import FamilyOutfitRating, Outfit, OutfitItem
-from app.models.outfit_record import OutfitIdMap, OutfitWear
+from app.models.outfit_record import OutfitIdMap, OutfitPhoto, OutfitSuggestion, OutfitWear
 from app.models.preference import UserPreference
+from app.models.trip import Trip
 from tests.outfit_migration_helpers import seed_user
 from tests.test_outfit_merge_service import DAY, closet, outfit, wear
 from tests.test_outfit_merge_service import keys_required as keys_required
 from tests.test_outfit_regroup_apply import apply, belt_history
 from tests.test_outfit_regroup_preview import ids, keyed, preview, set_types, sock_pair
+from tests.test_outfit_regroup_references import day, notification, trip
 
 MARKED = datetime(2026, 3, 1, tzinfo=UTC)
 
@@ -148,23 +153,88 @@ async def read(db, user_id):
             )
         ).all()
     )
-    return outfits, wears, family, merged
+    history = dict(
+        (
+            await db.execute(
+                select(ItemHistory.id, ItemHistory.outfit_wear_id)
+                .join(OutfitWear, OutfitWear.id == ItemHistory.outfit_wear_id)
+                .where(OutfitWear.user_id == user_id)
+            )
+        ).all()
+    )
+    return outfits, wears, family, merged, history
+
+
+async def decorate(db, user):
+    """A trip, a notification and a photo on every suggestion and wear there is."""
+    wears = (
+        await db.execute(
+            select(OutfitWear.id, OutfitWear.outfit_id).where(OutfitWear.user_id == user.id)
+        )
+    ).all()
+    for wear_id, outfit_id in wears:
+        photo = {"image_path": f"{user.id}/{wear_id}.jpg"}
+        db.add(OutfitPhoto(outfit_id=outfit_id, user_id=user.id, wear_id=wear_id, paths=photo))
+        (await db.get(Outfit, outfit_id)).selfie_paths = photo
+    suggested = (
+        await db.execute(
+            select(OutfitSuggestion.id, OutfitSuggestion.outfit_id).where(
+                OutfitSuggestion.user_id == user.id
+            )
+        )
+    ).all()
+    for suggestion_id, outfit_id in suggested:
+        await notification(db, user, outfit_id, suggestion_id)
+        await trip(db, user, day(outfit_id, suggestion_id))
+
+
+async def followed(db, user_id):
+    """Everything that goes with a wear or a suggestion is on the same outfit as it."""
+    suggested = dict(
+        (
+            await db.execute(
+                select(OutfitSuggestion.id, OutfitSuggestion.outfit_id).where(
+                    OutfitSuggestion.user_id == user_id
+                )
+            )
+        ).all()
+    )
+    for outfit_id, suggestion_id in await db.execute(
+        select(Notification.outfit_id, Notification.suggestion_id).where(
+            Notification.user_id == user_id
+        )
+    ):
+        assert outfit_id == suggested[suggestion_id]
+    for days in await db.scalars(select(Trip.days).where(Trip.user_id == user_id)):
+        for entry in days:
+            assert entry["outfit_id"] == str(suggested[UUID(entry["suggestion_id"])])
+    for photo_outfit, wear_outfit in await db.execute(
+        select(OutfitPhoto.outfit_id, OutfitWear.outfit_id)
+        .join(OutfitWear, OutfitWear.id == OutfitPhoto.wear_id)
+        .where(OutfitPhoto.user_id == user_id)
+    ):
+        assert photo_outfit == wear_outfit
 
 
 def built(before, after):
     """The preview's report, worked out from nothing but the two readings."""
-    old_outfits, old_wears, old_family, _none = before
-    outfits, wears, family, merged = after
+    old_outfits, old_wears, old_family, _none, old_history = before
+    outfits, wears, family, merged, history = after
+    # Where each old wear is now: a combined one left its history rows on the one kept.
+    now_on = {old_history[row]: history[row] for row in old_history}
     results, lost = [], defaultdict(list)
     for outfit_id, now in outfits.items():
         existed = outfit_id in old_outfits
         made_of = [outfit_id] if existed else []
         made_of += [old for old, new in merged.items() if new == outfit_id]
-        moved = defaultdict(list)
-        for wear_id, row in wears.items():
-            source = old_wears[wear_id].outfit_id
-            if row.outfit_id == outfit_id and source != outfit_id and source not in made_of:
-                moved[source].append(str(wear_id))
+        moved = {}
+        for wear_id, old in old_wears.items():
+            source = old.outfit_id
+            target = wears[now_on.get(wear_id, wear_id)].outfit_id
+            if target == outfit_id and source != outfit_id and source not in made_of:
+                held = moved.setdefault(source, [])
+                if wear_id in wears:
+                    held.append(str(wear_id))
         if not moved and len(made_of) < 2:
             if existed:
                 assert (now["rating"], now["never_at"]) == (
@@ -231,7 +301,8 @@ def built(before, after):
         }
         held = {row.local_date for row in wears.values() if row.outfit_id == outfit_id}
         lost["same_day_wears"] += [
-            {"outfit_id": shown, "date": day.isoformat()} for day in gone & held
+            {"outfit_id": shown, "item_ids": sorted(now["items"]), "date": day.isoformat()}
+            for day in gone & held
         ]
     return results, lost
 
@@ -247,6 +318,8 @@ def comparable(results, lost):
         result["wears_moved_in"] = sorted(result["wears_moved_in"], key=str)
         if isinstance(result["never_at"], str):
             result["never_at"] = datetime.fromisoformat(result["never_at"])
+    for entry in lost.get("same_day_wears", []):
+        entry["item_ids"] = sorted(entry["item_ids"])
     names = (
         "ratings",
         "notes",
@@ -280,6 +353,7 @@ async def test_apply_leaves_what_the_preview_said(
 ):
     user_id = test_user.id
     types = await setup(db_session, test_user)
+    await decorate(db_session, test_user)
     await db_session.commit()
     before = await read(db_session, user_id)
     report = await preview(client, auth_headers, types)
@@ -288,6 +362,7 @@ async def test_apply_leaves_what_the_preview_said(
 
     assert response.status_code == 200, response.text
     after = await read(db_session, user_id)
+    await followed(db_session, user_id)
     assert comparable(report["results"], report["lost"]) == comparable(*built(before, after))
     saved = await db_session.scalar(
         select(UserPreference.outfit_identity_types).where(UserPreference.user_id == user_id)

@@ -168,10 +168,13 @@ async def apply_outfit_types(
         regrouped = await apply_regroup(db, current_user, settings, data.token)
     except (RegroupPlanChanged, RegroupBusy) as refusal:
         await db.rollback()
-        code = "REGROUP_PLAN_CHANGED" if isinstance(refusal, RegroupPlanChanged) else "REGROUP_BUSY"
+        code, message = (
+            ("REGROUP_PLAN_CHANGED", "Preview the change again")
+            if isinstance(refusal, RegroupPlanChanged)
+            else ("REGROUP_BUSY", "Try again in a moment")
+        )
         raise HTTPException(
-            status.HTTP_409_CONFLICT,
-            detail={"error_code": code, "message": "Preview the change again"},
+            status.HTTP_409_CONFLICT, detail={"error_code": code, "message": message}
         ) from None
     except Exception:
         await db.rollback()
@@ -182,7 +185,10 @@ async def apply_outfit_types(
     except Exception:
         await db.rollback()
         logger.exception("learning rebuild failed after a regroup for user %s", user_id)
-    return RegroupReport.of(regrouped.plan, settings)
+    report = RegroupReport.of(regrouped.plan, settings)
+    # The plan now names the new outfits, which the previewed token did not cover.
+    report.token = data.token
+    return report
 
 
 @router.post("/excluded-items/{item_id}", response_model=dict)

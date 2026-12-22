@@ -33,13 +33,9 @@ class PreferenceService:
         )
         return result.scalar_one_or_none()
 
-    async def get_or_create_preferences(self, user_id: uuid.UUID) -> UserPreference:
-        preferences = await self.get_preferences(user_id)
-        if preferences:
-            return preferences
-
-        # Create default preferences
-        preferences = UserPreference(
+    @staticmethod
+    def default_preferences(user_id: uuid.UUID) -> UserPreference:
+        return UserPreference(
             user_id=user_id,
             color_favorites=[],
             color_avoid=[],
@@ -56,6 +52,13 @@ class PreferenceService:
             excluded_item_ids=[],
             excluded_combinations=[],
         )
+
+    async def get_or_create_preferences(self, user_id: uuid.UUID) -> UserPreference:
+        preferences = await self.get_preferences(user_id)
+        if preferences:
+            return preferences
+
+        preferences = self.default_preferences(user_id)
         self.db.add(preferences)
         await self.db.commit()
         await self.db.refresh(preferences)

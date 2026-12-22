@@ -53,6 +53,31 @@ LINK_CHANGES = ("set", "cleared", "inherited")
 # The rows of a merged outfit that are deleted with it.
 EXEMPT = ("user_feedback.outfit_id", "outfit_items.outfit_id")
 
+# When a split moves wears to another outfit, what each reference to the old one goes with.
+ON_SPLIT = {
+    "outfit_wears.outfit_id": "wear",
+    "item_history.outfit_id": "wear",
+    "selfie_confirms.outfit_id": "wear",
+    # Only photos of a wear move; one of the outfit itself stays.
+    "outfit_photos.outfit_id": "wear",
+    # Repeats the newest photo, so each side gets its own.
+    "outfits.selfie_paths": "wear",
+    "outfit_suggestions.outfit_id": "suggestion",
+    "notifications.outfit_id": "suggestion",
+    "trip_days": "suggestion",
+    "family_outfit_ratings.outfit_id": "stays",
+    "user_feedback.outfit_id": "stays",
+    "outfit_items.outfit_id": "stays",
+    "outfit_previews.outfit_id": "stays",
+    "preview_feedback.outfit_id": "stays",
+    "outfit_performances.outfit_id": "stays",
+    "inspiration_imports.outfit_id": "stays",
+    "outfits.image_path": "stays",
+    "outfits.replaces_outfit_id": "stays",
+    "outfits.cloned_from_outfit_id": "stays",
+    "outfit_id_map.new_outfit_id": "stays",
+}
+
 
 def _name(column) -> str:
     return f"{column.class_.__tablename__}.{column.key}"
