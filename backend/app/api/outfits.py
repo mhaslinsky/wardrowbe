@@ -33,7 +33,6 @@ from app.schemas.outfit import (
 )
 from app.services.ai_service import AIDisabledError
 from app.services.external_outfit_service import ExternalOutfitService
-from app.services.inspiration_service import InspirationService
 from app.services.item_service import ItemService
 from app.services.learning_service import LearningService
 from app.services.outfit_rating_service import OutfitRatingService
@@ -244,6 +243,8 @@ class BulkDeleteOutfitsResponse(BaseModel):
     deleted: int
     failed: int
     errors: list[str] = Field(default_factory=list)
+    deleted_ids: list[UUID] = Field(default_factory=list)
+    refused_ids: list[UUID] = Field(default_factory=list)
     next_cursor: UUID | None = None
     has_more: bool = False
 
@@ -799,6 +800,8 @@ async def bulk_delete_outfits(
     deleted = 0
     failed = 0
     errors: list[str] = []
+    deleted_ids: list[UUID] = []
+    refused_ids: list[UUID] = []
     limit = get_settings().max_bulk_action_count
     next_cursor: UUID | None = None
     has_more = False
@@ -846,7 +849,6 @@ async def bulk_delete_outfits(
                 detail=f"Maximum {limit} outfits per bulk action",
             )
 
-    deleted_outfits = []
     for outfit_id in outfit_ids:
         try:
             result = await db.execute(
@@ -862,9 +864,13 @@ async def bulk_delete_outfits(
                 continue
 
             await SuggestionService(db).delete_outfit(outfit)
-            deleted_outfits.append(outfit)
+            deleted_ids.append(outfit_id)
             deleted += 1
-        except (DBAPIError, OutfitHasWearsError):
+        except OutfitHasWearsError as refusal:
+            refused_ids.append(outfit_id)
+            errors.append(f"Outfit {outfit_id}: {refusal.detail['message']}")
+            failed += 1
+        except DBAPIError:
             raise
         except Exception as e:
             logger.error(f"Failed to delete outfit {outfit_id}: {e}")
@@ -873,13 +879,12 @@ async def bulk_delete_outfits(
 
     await db.commit()
 
-    for outfit in deleted_outfits:
-        InspirationService(db).cleanup_image(outfit)
-
     return BulkDeleteOutfitsResponse(
         deleted=deleted,
         failed=failed,
         errors=errors,
+        deleted_ids=deleted_ids,
+        refused_ids=refused_ids,
         next_cursor=next_cursor,
         has_more=has_more,
     )
@@ -1029,7 +1034,6 @@ async def delete_outfit(
 
     await SuggestionService(db).delete_outfit(outfit)
     await db.commit()
-    InspirationService(db).cleanup_image(outfit)
 
 
 @router.post("/{outfit_id}/feedback", response_model=FeedbackResponse)

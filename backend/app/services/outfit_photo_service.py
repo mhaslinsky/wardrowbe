@@ -149,9 +149,13 @@ class OutfitPhotoService:
         return removed
 
     async def delete_for_outfit(self, outfit):
-        """Delete every photo row of an outfit being deleted; files go after commit."""
+        """Delete the photo rows of an outfit being deleted; files go after commit."""
         await self._delete(outfit, select(OutfitPhoto).where(OutfitPhoto.outfit_id == outfit.id))
-        await self.clear(outfit)
+        if outfit.selfie_paths:
+            self.db.sync_session.info.setdefault("preview_cleanup", {}).update(
+                {path: path for path in preview_file_paths(outfit.selfie_paths)}
+            )
+        outfit.selfie_paths = None
 
     async def save(self, outfit, data, filename, *, wear=None):
         """Store a photo for the outfit, or for a wear when given, and make it the card photo."""

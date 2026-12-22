@@ -8,9 +8,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import set_committed_value
 
 from app.models.item import ClothingItem, ItemHistory
-from app.models.outfit import Outfit, OutfitItem
-from app.models.outfit_record import OutfitSuggestion, OutfitWear, ProposedItem
+from app.models.outfit import Outfit, OutfitItem, UserFeedback
+from app.models.outfit_record import (
+    InspirationImport,
+    OutfitPhoto,
+    OutfitSuggestion,
+    OutfitWear,
+    ProposedItem,
+)
 from app.models.preference import UserPreference
+from app.models.preview import OutfitPreview, PreviewFeedback, preview_file_paths
 from app.models.user import User
 from app.schemas.preference import stored_outfit_identity_types
 from app.services.ai_call_query_service import linked_call_id
@@ -215,6 +222,10 @@ class SuggestionService:
                         ItemHistory.outfit_wear_id.is_not(None),
                     )
                     .exists(),
+                    # Wears logged before outfit_wears existed live only here.
+                    select(UserFeedback.id)
+                    .where(UserFeedback.outfit_id == outfit.id, UserFeedback.worn_at.is_not(None))
+                    .exists(),
                 )
             )
         ):
@@ -225,7 +236,36 @@ class SuggestionService:
         from app.services.outfit_photo_service import OutfitPhotoService
 
         await OutfitPhotoService(self.db).delete_for_outfit(outfit)
+        cleanup = self.db.sync_session.info.setdefault("preview_cleanup", {})
+        own_images = [outfit.image_path]
+        if (outfit.ai_raw_response or {}).get("inspiration"):
+            own_images.append(f"inspiration/{outfit.user_id}/{outfit.id}.jpg")
+        cleanup.update({path: path for path in own_images if path})
         await self.db.delete(outfit)
+        await self.db.flush()
+        await self._keep_referenced_files(outfit.user_id)
+
+    async def _keep_referenced_files(self, user_id: UUID) -> None:
+        """Unqueue files that a remaining row still points at."""
+        cleanup = self.db.sync_session.info.get("preview_cleanup")
+        if not cleanup:
+            return
+        for column in (
+            OutfitPhoto.paths,
+            Outfit.selfie_paths,
+            OutfitPreview.paths,
+            PreviewFeedback.paths,
+        ):
+            for stored in await self.db.scalars(
+                select(column).where(column.class_.user_id == user_id)
+            ):
+                for path in preview_file_paths(stored or {}):
+                    cleanup.pop(path, None)
+        for column in (Outfit.image_path, InspirationImport.image_path):
+            for path in await self.db.scalars(
+                select(column).where(column.class_.user_id == user_id, column.is_not(None))
+            ):
+                cleanup.pop(path, None)
 
     async def owned(self, user_id: UUID, suggestion_id: UUID) -> OutfitSuggestion:
         suggestion = await self.db.scalar(
