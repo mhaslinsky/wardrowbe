@@ -58,6 +58,28 @@ A suggestion still suggested or viewed after its date SHALL read as expired at o
 - **THEN** the suggestion's status is expired
 - **AND** its outfit can still be rated
 
+### Requirement: The migration turns old dated outfits into suggestions
+
+The migration SHALL give every old outfit row exactly one bucket and report the count of each. Each old suggestion and planned Studio look SHALL become a suggestion under the old row's ID on its surviving outfit. A worn copy, an undated outfit, a considering preview and an undone or skipped hand-made row SHALL NOT become a suggestion. A row that fits no bucket SHALL fail the migration.
+
+#### Scenario: A different outfit was worn that day
+
+- **GIVEN** an old suggestion replaced by a copy of a different outfit, worn on the suggestion's date
+- **WHEN** the migration runs
+- **THEN** the suggestion's status is swapped
+
+#### Scenario: The same outfit was worn another day
+
+- **GIVEN** an old unanswered suggestion replaced by a copy of the same outfit, worn on a later date
+- **WHEN** the migration runs
+- **THEN** the suggestion keeps its own status, or expired if its date has passed
+
+#### Scenario: An undone wear
+
+- **GIVEN** an old hand-made dated row whose wear was undone
+- **WHEN** the migration runs
+- **THEN** it gets no suggestion and is reported
+
 ### Requirement: "Not today" affects only that day
 
 Dismissing a suggestion with "Not today" SHALL set only that suggestion's status and SHALL NOT stop the outfit from being suggested on another day.

@@ -1,6 +1,7 @@
 """What the steps share. Plain values only, never ORM objects."""
 
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID
 
@@ -17,11 +18,15 @@ CONFLICT_KINDS = (
     "malformed_payload",
 )
 
+FLAG_KINDS = ("considering_preview", "ambiguous_preview", "undone", "worn_without_date")
+
 
 @dataclass
 class MigrationContext:
     session: AsyncSession
     storage_root: Path
+    # The one instant that decides each user's local date.
+    now: datetime = field(default_factory=lambda: datetime.now(UTC))
     # Each outfit's identity_key as it was before this run.
     stored_keys: dict[UUID, str | None] = field(default_factory=dict)
     plans: list[OutfitPlan] = field(default_factory=list)
@@ -32,3 +37,7 @@ class MigrationContext:
     unlinked_imports: list[dict] = field(default_factory=list)
     counts: dict[str, int] = field(default_factory=dict)
     checks: list[str] = field(default_factory=list)
+    buckets: dict[str, int] = field(default_factory=dict)
+    flags: dict[str, list[dict]] = field(default_factory=lambda: {kind: [] for kind in FLAG_KINDS})
+    # Feedback rows whose comment already moved, so a later step leaves them.
+    moved_feedback_ids: list[UUID] = field(default_factory=list)

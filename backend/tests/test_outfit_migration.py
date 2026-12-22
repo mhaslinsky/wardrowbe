@@ -406,6 +406,9 @@ async def test_a_deleted_legacy_look_stays_deleted_after_the_migration(
         ai_raw_response={"inspiration": PAYLOAD, "_ai_call_id": None},
         source=OutfitSource.external,
     )
+    photo = write_file(storage, f"inspiration/{test_user.id}/{look.id}.jpg")
+    await db_session.commit()
+    await _migrate(async_engine)
     suggestion = OutfitSuggestion(
         user_id=test_user.id,
         outfit_id=look.id,
@@ -413,9 +416,7 @@ async def test_a_deleted_legacy_look_stays_deleted_after_the_migration(
         origin="inspiration",
     )
     db_session.add(suggestion)
-    photo = write_file(storage, f"inspiration/{test_user.id}/{look.id}.jpg")
     await db_session.commit()
-    await _migrate(async_engine)
 
     deleted = await client.delete(f"/api/v1/inspiration/{look.id}", headers=auth_headers)
     listed = await client.get("/api/v1/inspiration", headers=auth_headers)

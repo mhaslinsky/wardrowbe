@@ -116,9 +116,11 @@ The migration is one script run in one transaction; tasks 4.1 to 4.6 are its ste
 
 - [ ] 4.1 Migration step 1: group outfits by identity, pick survivors, write the ID map and explicit inspiration image paths, inside one transaction with the dry run
   Design Decision 9, step 1. Item-less outfits are their own group. Also creates each legacy inspiration's inspiration_imports row under its original ID and re-points existing import rows to the survivor. Writes identity_key for every surviving and ungrouped outfit, so 4.7 can make it NOT NULL.
-- [ ] 4.2 Migration step 2a: move suggestions (with status mapping), wears (with same-day collapse) and photos
+- [ ] 4.2a Migration step 2a: classify every old row and move suggestions with their mapped status
+  Design Decision 9, step 2a and its bucket, suggestion and status rules.
+- [ ] 4.2b Migration step 2a, second half: move wears (with same-day collapse), their item history and photos, using the 4.2a classifier and link resolver
   Design Decision 9, step 2a and its field rules.
-  In step 2a, before step 3 and before task 4.4 repoints item_history.outfit_id, fill each migrated wear's null item_history.occasion from its own worn copy's outfits.occasion. Same-day collapse keeps the newest non-null value, ordered `created_at DESC, id DESC`.
+  In step 4.2b, before step 3 and before task 4.4 repoints item_history.outfit_id, fill each migrated wear's null item_history.occasion from its own worn copy's outfits.occasion. Same-day collapse keeps the newest non-null value, ordered `created_at DESC, id DESC`.
 - [ ] 4.3 Migration step 2b: move rating, display fields, notes, never, saved and family ratings
   Design Decision 9, step 2b and its field rules. Sets rated_at from the winning feedback row's created_at and never_at from the newest rejection's responded_at (else its updated_at).
 - [ ] 4.4 Migration step 3: re-point notifications, selfie confirms, preview feedback, previews, item history, outfit performances and trip days, and redirect old outfit IDs
@@ -212,15 +214,16 @@ The migration is one script run in one transaction; tasks 4.1 to 4.6 are its ste
     {"task": "3.44", "ticket": "WAR-234", "noPr": null, "dependsOn": ["3.11"], "complexity": "standard", "gate": "mutation"},
     {"task": "3.45", "ticket": "WAR-235", "noPr": null, "dependsOn": ["3.41"], "complexity": "judgment", "gate": "mutation"},
     {"task": "4.1", "ticket": "WAR-37", "noPr": null, "dependsOn": ["3.13", "3.18"], "complexity": "judgment", "gate": "mutation"},
-    {"task": "4.2", "ticket": "WAR-13", "noPr": null, "dependsOn": ["4.1"], "complexity": "judgment", "gate": "mutation"},
-    {"task": "4.3", "ticket": "WAR-12", "noPr": null, "dependsOn": ["4.2"], "complexity": "judgment", "gate": "mutation"},
+    {"task": "4.2a", "ticket": "WAR-13", "noPr": null, "dependsOn": ["4.1"], "complexity": "judgment", "gate": "mutation"},
+    {"task": "4.2b", "ticket": "WAR-240", "noPr": null, "dependsOn": ["4.2a"], "complexity": "judgment", "gate": "mutation"},
+    {"task": "4.3", "ticket": "WAR-12", "noPr": null, "dependsOn": ["4.2b"], "complexity": "judgment", "gate": "mutation"},
     {"task": "4.4", "ticket": "WAR-11", "noPr": null, "dependsOn": ["4.3", "3.23"], "complexity": "standard", "gate": "mutation"},
     {"task": "4.5", "ticket": "WAR-10", "noPr": null, "dependsOn": ["4.4"], "complexity": "judgment", "gate": "mutation"},
     {"task": "4.6", "ticket": "WAR-9", "noPr": null, "dependsOn": ["4.5"], "complexity": "standard", "gate": "mutation"},
     {"task": "4.7", "ticket": "WAR-8", "noPr": null, "dependsOn": ["4.6"], "complexity": "mechanical", "gate": "mutation"},
-    {"task": "4.8", "ticket": "WAR-44", "noPr": null, "dependsOn": ["3.12", "3.13", "4.2", "4.4", "4.6"], "complexity": "judgment", "gate": "mutation"},
+    {"task": "4.8", "ticket": "WAR-44", "noPr": null, "dependsOn": ["3.12", "3.13", "4.2a", "4.2b", "4.4", "4.6"], "complexity": "judgment", "gate": "mutation"},
     {"task": "4.9", "ticket": "WAR-35", "noPr": null, "dependsOn": ["3.18"], "complexity": "standard", "gate": "mutation"},
-    {"task": "4.10", "ticket": "WAR-7", "noPr": "OPS", "dependsOn": ["3.32", "3.33", "3.34", "3.35", "3.2", "3.3", "3.4", "3.5", "3.6", "3.7", "3.8", "3.9", "3.10", "3.11", "3.12", "3.13", "3.14", "3.15", "3.16", "3.17", "3.18", "3.19", "3.20", "3.21", "3.22", "3.23", "3.24", "3.25", "3.26", "3.27", "3.28", "3.29", "3.30", "3.31", "4.1", "4.2", "4.3", "4.4", "4.5", "4.6", "4.7", "4.8"], "complexity": "judgment", "gate": "none"},
+    {"task": "4.10", "ticket": "WAR-7", "noPr": "OPS", "dependsOn": ["3.32", "3.33", "3.34", "3.35", "3.2", "3.3", "3.4", "3.5", "3.6", "3.7", "3.8", "3.9", "3.10", "3.11", "3.12", "3.13", "3.14", "3.15", "3.16", "3.17", "3.18", "3.19", "3.20", "3.21", "3.22", "3.23", "3.24", "3.25", "3.26", "3.27", "3.28", "3.29", "3.30", "3.31", "4.1", "4.2a", "4.2b", "4.3", "4.4", "4.5", "4.6", "4.7", "4.8"], "complexity": "judgment", "gate": "none"},
     {"task": "4.11", "ticket": "WAR-34", "noPr": "OPS", "dependsOn": ["3.1", "4.10"], "complexity": "judgment", "gate": "none"},
     {"task": "4.12", "ticket": "WAR-6", "noPr": "OPS", "dependsOn": ["4.11"], "complexity": "standard", "gate": "none"},
     {"task": "4.13", "ticket": "WAR-5", "noPr": "OPS", "dependsOn": ["4.11"], "complexity": "standard", "gate": "none"},
