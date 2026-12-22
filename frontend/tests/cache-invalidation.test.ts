@@ -74,6 +74,9 @@ const VIEWS = [
   ['pairings'],
 ]
 const PHOTO_CHANGE = [...ITEM_ONLY, ...VIEWS, ['familyOutfits'], ['learning'], ['analytics'], ['wear-history']]
+
+// A deleted item leaves its outfits, so every view that draws them goes stale.
+const ITEM_DELETED = [['items'], ['item-types'], ...PHOTO_CHANGE.slice(2)]
 const OUTFIT_LISTS = [
   ['outfits'],
   queryKeys.outfitWearHistory,
@@ -100,11 +103,11 @@ describe('mutation cache invalidation', () => {
       () => invalidatedKeys(useUpdateItem, { id: 'i1', data: { name: 'Renamed shirt' } }),
       [...ITEM_ONLY, ...VIEWS],
     ],
-    ['useDeleteItem', () => invalidatedKeys(useDeleteItem, 'i1'), [['items'], ['item-types'], ...VIEWS]],
+    ['useDeleteItem', () => invalidatedKeys(useDeleteItem, 'i1'), ITEM_DELETED],
     [
       'useBulkDeleteItems',
       () => invalidatedKeys(useBulkDeleteItems, { item_ids: ['i1'] }),
-      [['items'], ['item-types'], ...VIEWS],
+      ITEM_DELETED,
     ],
     [
       'useLogWear',

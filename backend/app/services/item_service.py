@@ -214,6 +214,16 @@ class ItemService:
 
         return items, total
 
+    async def ids_outside_filter(
+        self, user_id: UUID, item_ids: list[UUID], filters: ItemFilter
+    ) -> set[UUID]:
+        """Which of these IDs are the person's items but no longer match the filters."""
+        theirs = select(ClothingItem.id).where(
+            ClothingItem.user_id == user_id, ClothingItem.id.in_(item_ids)
+        )
+        matching = self._apply_filters(theirs, user_id, filters)
+        return set(await self.db.scalars(theirs)) - set(await self.db.scalars(matching))
+
     async def get_ids_by_filter(
         self,
         user_id: UUID,

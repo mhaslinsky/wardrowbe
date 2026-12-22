@@ -1,4 +1,30 @@
 {
+  "filtersButton": "필터",
+  "archive": {
+    "skipped": "{count, plural, one {#개는 이 보기에 더 이상 없어요} other {#개는 이 보기에 더 이상 없어요}}",
+    "restoreNamed": "{name} 복원",
+    "stays": "{count, plural, one {#개는 보관 상태 유지} other {#개는 보관 상태 유지}}",
+    "refusedTitle": "이 아이템은 삭제할 수 없어요",
+    "refusedWorn": "이 아이템이나 코디를 착용한 적이 있어 보관만 할 수 있어요.",
+    "refusedRated": "평가한 코디에 있어 보관만 할 수 있어요.",
+    "staysArchived": "기록이 있어 보관 상태로 남아요.",
+    "action": "보관",
+    "done": "보관했어요",
+    "error": "보관하지 못했어요",
+    "restore": "복원",
+    "restored": "복원했어요",
+    "restoreError": "복원하지 못했어요",
+    "filter": "보관함",
+    "empty": "보관한 아이템이 없어요",
+    "resultTitle": "일부 아이템은 삭제되지 않았어요",
+    "deleted": "{count, plural, one {#개 삭제됨} other {#개 삭제됨}}",
+    "archiveOnly": "{count, plural, one {#개는 보관만 가능} other {#개는 보관만 가능}}",
+    "failed": "{count, plural, one {#개 삭제 실패} other {#개 삭제 실패}}",
+    "all": "모두 보관",
+    "doneMany": "{count, plural, one {#개 보관함} other {#개 보관함}}",
+    "errorMany": "{count, plural, one {#개를 보관하지 못했어요} other {#개를 보관하지 못했어요}}",
+    "close": "닫기"
+  },
   "actions": {
     "addItem": "아이템 추가",
     "export": "내보내기"
