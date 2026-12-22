@@ -258,6 +258,8 @@ export interface BulkDeleteOutfitsResponse {
   deleted: number;
   failed: number;
   errors: string[];
+  deleted_ids: string[];
+  refused_ids: string[];
 }
 
 export interface BulkOutfitOperationParams {
