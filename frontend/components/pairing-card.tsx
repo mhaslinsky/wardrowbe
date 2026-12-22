@@ -22,7 +22,7 @@ interface PairingCardProps {
 export function PairingCard({ pairing, onFeedback, onPreview }: PairingCardProps) {
   const typeLabel = useTypeLabel();
   const t = useTranslations('pairings.card');
-  const deletePairing = useDeletePairing();
+  const deletePairing = useDeletePairing(pairing.outfit_id);
 
   const handleDelete = async () => {
     try {

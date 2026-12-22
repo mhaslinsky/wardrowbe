@@ -7,8 +7,9 @@ from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.outfit import PAIRING_OCCASION, Outfit, OutfitItem, OutfitSource, OutfitStatus
-from app.models.outfit_record import ProposedItem
+from app.models.outfit_record import OutfitSuggestion, ProposedItem
 from app.models.user import User
+from app.services.pairing_service import PairingService
 from app.services.studio_service import load_full_outfit, validate_item_ownership
 from app.services.suggestion_service import SuggestionService
 from app.services.wear_service import WearService
@@ -140,8 +141,8 @@ class ExternalOutfitService:
         formality: str | None = None,
         palette: list[str] | None = None,
         notes: str | None = None,
-    ) -> Outfit:
-        """Persist an authored pairing; the source item leads when absent from item_ids."""
+    ) -> OutfitSuggestion | None:
+        """Suggest an authored pairing; the source item leads when absent from item_ids."""
         ordered = (
             list(dict.fromkeys(item_ids))
             if source_item_id in item_ids
@@ -163,6 +164,13 @@ class ExternalOutfitService:
             palette=palette,
             notes=notes,
         )
-        self.db.add(outfit)
-        await self.db.flush()
-        return outfit
+        # Kept on the suggestion, because a matched outfit's own fields are not overwritten.
+        authored = {
+            "source": "external",
+            "style_notes": style_notes,
+            "season": season,
+            "formality": formality,
+            "palette": palette,
+            "notes": notes,
+        }
+        return await PairingService(self.db).record_pairing(user, outfit, authored)

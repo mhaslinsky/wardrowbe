@@ -11,6 +11,7 @@ import { queryKeys } from '@/lib/hooks/query-keys';
 interface DaySuggestion {
   id: string;
   outfit_id: string;
+  origin: string;
   status: string;
   occasion: string | null;
   suggested_for: string;
@@ -60,6 +61,7 @@ export function useDaySuggestions(date: string, enabled: boolean) {
           }));
           return {
             suggestionId: suggestion.id,
+            origin: suggestion.origin,
             outfit: {
               ...outfit, occasion: suggestion.occasion ?? outfit.occasion, scheduled_for: suggestion.suggested_for,
               feedback: null, rating: record ? record.rating : outfit.feedback?.rating ?? null, items: items.filter((item) => item !== null),

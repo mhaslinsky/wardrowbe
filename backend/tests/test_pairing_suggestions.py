@@ -1,0 +1,171 @@
+"""WAR-237: the Pairings pages read pairing suggestions."""
+
+from uuid import UUID
+
+import pytest
+import pytest_asyncio
+from sqlalchemy import select, text
+
+from app.models.outfit import Outfit, OutfitSource
+from app.models.outfit_record import OutfitSuggestion
+from app.models.trip import Trip
+from app.utils.timezone import get_user_today
+from tests.test_pairing_identity import create_generated, create_pairing
+from tests.test_pairing_identity import pieces as pieces
+
+
+@pytest_asyncio.fixture
+async def keys_required(db_session):
+    """The cutover's rule (WAR-8): every outfit row has an identity key."""
+    # The test database keeps rows from earlier tests, so key those first.
+    await db_session.execute(
+        text("UPDATE outfits SET identity_key = id::text WHERE identity_key IS NULL")
+    )
+    await db_session.execute(text("ALTER TABLE outfits ALTER COLUMN identity_key SET NOT NULL"))
+    await db_session.commit()
+    yield
+    await db_session.rollback()
+    await db_session.execute(text("ALTER TABLE outfits ALTER COLUMN identity_key DROP NOT NULL"))
+    await db_session.commit()
+
+
+@pytest.mark.asyncio
+async def test_generating_the_same_pairing_twice_succeeds_with_keys_required(
+    client, auth_headers, pieces, keys_required
+):
+    await create_generated(client, auth_headers, pieces)
+    await create_generated(client, auth_headers, pieces)
+
+    listed = await client.get(f"/api/v1/pairings/item/{pieces[0]}", headers=auth_headers)
+
+    assert listed.json()["total"] == 2
+
+
+async def make_look(client, auth_headers, pieces, **fields):
+    response = await client.post(
+        "/api/v1/outfits/studio",
+        json={"items": pieces, "occasion": "casual", "name": "Look", **fields},
+        headers=auth_headers,
+    )
+    return response.json()["id"]
+
+
+async def listed(client, auth_headers, path="/api/v1/pairings"):
+    response = await client.get(path, headers=auth_headers)
+    return response.json()["pairings"]
+
+
+@pytest.mark.asyncio
+async def test_a_matched_pairing_is_listed_under_its_source_item(client, auth_headers, pieces):
+    look = await make_look(client, auth_headers, pieces)
+    pairing = await create_pairing(client, auth_headers, pieces)
+
+    (row,) = await listed(client, auth_headers, f"/api/v1/pairings/item/{pieces[0]}")
+
+    assert (row["id"], row["outfit_id"]) == (pairing["id"], look)
+    assert row["id"] != look
+    assert row["source"] == "external"
+    assert [item["id"] for item in row["items"]] == pieces
+
+
+@pytest.mark.asyncio
+async def test_a_matched_pairing_keeps_its_authored_fields_off_the_outfit(
+    client, auth_headers, db_session, pieces
+):
+    look = await make_look(client, auth_headers, pieces)
+
+    response = await client.post(
+        f"/api/v1/pairings/item/{pieces[0]}",
+        json={"items": pieces[1:], "style_notes": "Tuck it", "season": "summer"},
+        headers=auth_headers,
+    )
+
+    assert response.json()["style_notes"] == "Tuck it"
+    outfit = await db_session.get(Outfit, UUID(look), populate_existing=True)
+    assert (outfit.style_notes, outfit.season, outfit.source) == (None, None, OutfitSource.manual)
+    suggestion = await db_session.get(OutfitSuggestion, UUID(response.json()["id"]))
+    assert suggestion.ai_raw_response["season"] == "summer"
+
+
+@pytest.mark.asyncio
+async def test_deleting_a_matched_pairing_leaves_the_outfit_and_clears_both_pages(
+    client, auth_headers, db_session, pieces
+):
+    look = await make_look(client, auth_headers, pieces)
+    pairing = await create_pairing(client, auth_headers, pieces)
+    before = await client.get(f"/api/v1/outfits/{look}", headers=auth_headers)
+
+    response = await client.delete(f"/api/v1/pairings/{pairing['id']}", headers=auth_headers)
+
+    assert response.status_code == 204, response.text
+    assert await listed(client, auth_headers) == []
+    day = await client.get("/api/v1/suggestions", headers=auth_headers)
+    assert day.json() == []
+    after = await client.get(f"/api/v1/outfits/{look}", headers=auth_headers)
+    assert after.json() == before.json()
+
+
+@pytest.mark.asyncio
+async def test_a_migrated_pairing_suggestion_is_listed(
+    client, auth_headers, db_session, test_user, pieces
+):
+    look = await make_look(client, auth_headers, pieces)
+    # What step 4.2a writes for an old pairing merged into another outfit.
+    suggestion = OutfitSuggestion(
+        user_id=test_user.id,
+        outfit_id=UUID(look),
+        origin="pairing",
+        status="viewed",
+        suggested_for=get_user_today(test_user),
+        source_item_id=UUID(pieces[0]),
+        occasion="pairing",
+        reasoning="Old pairing",
+        proposed_items=[
+            {"item_id": item_id, "layer_type": None, "position": position}
+            for position, item_id in enumerate(pieces)
+        ],
+        ai_raw_response={"headline": "Old pairing", "styling_tip": "Roll the sleeves"},
+    )
+    db_session.add(suggestion)
+    await db_session.commit()
+
+    (row,) = await listed(client, auth_headers)
+
+    assert (row["id"], row["outfit_id"]) == (str(suggestion.id), look)
+    assert (row["source"], row["style_notes"]) == ("pairing", "Roll the sleeves")
+
+
+@pytest.mark.asyncio
+async def test_deleting_a_trip_keeps_the_pairing_it_planned(
+    client, auth_headers, db_session, test_user, pieces
+):
+    pairing = await create_pairing(client, auth_headers, pieces)
+    today = get_user_today(test_user)
+    trip = Trip(
+        user_id=test_user.id,
+        destination="Lisbon",
+        start_date=today,
+        end_date=today,
+        occasions=["casual"],
+        days=[
+            {"date": str(today), "suggestion_id": pairing["id"], "outfit_id": pairing["outfit_id"]}
+        ],
+        packing=[],
+    )
+    db_session.add(trip)
+    await db_session.commit()
+
+    response = await client.delete(f"/api/v1/trips/{trip.id}", headers=auth_headers)
+
+    assert response.status_code == 204, response.text
+    assert [row["id"] for row in await listed(client, auth_headers)] == [pairing["id"]]
+    assert await db_session.scalar(select(Outfit.id).where(Outfit.id == UUID(pairing["id"])))
+
+
+@pytest.mark.asyncio
+async def test_day_suggestions_say_which_are_pairings(client, auth_headers, pieces):
+    pairing = await create_pairing(client, auth_headers, pieces)
+
+    day = await client.get("/api/v1/suggestions", headers=auth_headers)
+
+    assert [(row["id"], row["origin"]) for row in day.json()] == [(pairing["id"], "pairing")]

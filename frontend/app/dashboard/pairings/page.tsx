@@ -143,8 +143,8 @@ export default function PairingsPage() {
               <PairingCard
                 key={pairing.id}
                 pairing={pairing}
-                onFeedback={() => setFeedbackOutfit(pairing)}
-                onPreview={() => setPreviewOutfit(pairing)}
+                onFeedback={() => setFeedbackOutfit({ ...pairing, id: pairing.outfit_id })}
+                onPreview={() => setPreviewOutfit({ ...pairing, id: pairing.outfit_id })}
               />
             ))}
           </div>
