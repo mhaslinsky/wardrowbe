@@ -1,3 +1,4 @@
+from collections.abc import Iterator
 from datetime import UTC, date, datetime
 from typing import Literal
 from uuid import UUID, uuid4
@@ -9,10 +10,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import set_committed_value
 
 from app.models.considering import owned_item
-from app.models.item import ClothingItem, ItemHistory
+from app.models.item import ClothingItem, ItemHistory, ItemImage
 from app.models.outfit import Outfit, OutfitItem, UserFeedback
 from app.models.outfit_record import (
     InspirationImport,
+    OutfitIdMap,
     OutfitPhoto,
     OutfitSuggestion,
     OutfitWear,
@@ -24,6 +26,7 @@ from app.models.user import User
 from app.schemas.preference import stored_outfit_identity_types
 from app.services.ai_call_query_service import linked_call_id
 from app.services.outfit_identity import outfit_identity_key
+from app.services.photo_redraw_service import retained_paths
 from app.utils.timezone import get_user_today
 
 SuggestionOrigin = Literal["scheduled", "on_demand", "pairing", "external", "inspiration", "manual"]
@@ -57,7 +60,7 @@ class OutfitHasWearsError(HTTPException):
 
 
 async def referenced_paths(db: AsyncSession, user_id: UUID) -> set[str]:
-    """Every photo, preview and image file one of the user's rows still names."""
+    """Every file one of the user's rows still names, in a column or inside its JSON."""
     found: set[str] = set()
     for column in (
         OutfitPhoto.paths,
@@ -73,7 +76,34 @@ async def referenced_paths(db: AsyncSession, user_id: UUID) -> set[str]:
                 select(column).where(column.class_.user_id == user_id, column.is_not(None))
             )
         )
+    for column in (
+        Outfit.ai_raw_response,
+        Outfit.source_payload,
+        OutfitSuggestion.ai_raw_response,
+        OutfitSuggestion.proposed_items,
+        InspirationImport.payload,
+        OutfitIdMap.merged_payload,
+    ):
+        for stored in await db.scalars(select(column).where(column.class_.user_id == user_id)):
+            found.update(_strings(stored))
+    for item in await db.scalars(select(ClothingItem).where(ClothingItem.user_id == user_id)):
+        found.update(retained_paths(item).values())
+    images = await db.execute(
+        select(ItemImage.image_path, ItemImage.medium_path, ItemImage.thumbnail_path)
+        .join(ClothingItem, ClothingItem.id == ItemImage.item_id)
+        .where(ClothingItem.user_id == user_id)
+    )
+    found.update(path for row in images for path in row if path)
     return found
+
+
+def _strings(value) -> Iterator[str]:
+    """Any string in a JSON value may be a path; one that is not matches no file."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict | list):
+        for inner in value.values() if isinstance(value, dict) else value:
+            yield from _strings(inner)
 
 
 class SuggestionService:

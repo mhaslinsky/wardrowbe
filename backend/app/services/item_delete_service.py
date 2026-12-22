@@ -7,11 +7,11 @@ from datetime import UTC, datetime
 from typing import Literal
 from uuid import UUID
 
-from sqlalchemy import delete, exists, or_, select, update
+from sqlalchemy import delete, exists, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.item import ClothingItem, ItemHistory, ItemImage
-from app.models.outfit import Outfit, OutfitItem
+from app.models.item import ItemHistory
+from app.models.outfit import Outfit, OutfitItem, UserFeedback
 from app.models.outfit_record import OutfitIdMap, OutfitSuggestion, OutfitWear
 from app.models.preview import OutfitPreview
 from app.models.user import User
@@ -74,7 +74,14 @@ async def _archive_reasons(db: AsyncSession, item_id: UUID) -> list[ArchiveReaso
         )
     )
     rated = await db.scalar(
-        select(exists().where(Outfit.id.in_(holding), Outfit.rating.is_not(None)))
+        select(
+            or_(
+                exists().where(Outfit.id.in_(holding), Outfit.rating.is_not(None)),
+                exists().where(
+                    UserFeedback.outfit_id.in_(holding), UserFeedback.rating.is_not(None)
+                ),
+            )
+        )
     )
     found = (("worn", worn), ("rated_outfit", rated))
     return [reason for reason, holds in found if holds]
@@ -113,9 +120,11 @@ async def _settle_outfits(db: AsyncSession, user: User, item_id: UUID) -> ItemDe
         key = await suggestions.identity_key_for_items(user.id, piece_ids, outfit_id)
         by_key[key].append(holders[outfit_id])
 
+    # Emptied outfits go first: an old key of theirs can be another's new one.
+    await _delete_emptied(db, user.id, [one for one in holders if one not in pieces])
+
     groups = []
     kept_marks = {}
-    rekeys = {}
     for key, shrunk in by_key.items():
         existing = (
             await db.execute(
@@ -133,12 +142,13 @@ async def _settle_outfits(db: AsyncSession, user: User, item_id: UUID) -> ItemDe
             kept_marks[survivor] = existing.never_at
         else:
             survivor, merged = ordered[0].id, [row.id for row in ordered[1:]]
-            rekeys[survivor] = key
             # Losing only a ride-along keeps the key, so it is the same outfit and stays marked.
-            if ordered[0].identity_key == key:
-                kept_marks[survivor] = ordered[0].never_at
-        if merged:
-            groups.append(MergeGroup(survivor, tuple(merged), key, "item_deleted"))
+            unchanged = ordered[0].identity_key == key
+            kept_marks[survivor] = ordered[0].never_at if unchanged else None
+            if unchanged and not merged:
+                continue
+        # Every changed key goes through the one call, which can swap and chain them.
+        groups.append(MergeGroup(survivor, tuple(merged), key, "item_deleted"))
 
     if groups:
         report = await merge_outfits(db, user.id, groups)
@@ -149,19 +159,19 @@ async def _settle_outfits(db: AsyncSession, user: User, item_id: UUID) -> ItemDe
         logger.info("Merge removed rows of user %s: %s", user.id, removed)
         logger.info("Merge of user %s kept %d notes too long to edit", user.id, report.long_notes)
 
-    # The merge takes every mark in the group; an outfit that already had the key keeps its own.
-    for outfit_id, never_at in kept_marks.items():
-        if any(group.survivor_id == outfit_id for group in groups):
-            await db.execute(update(Outfit).where(Outfit.id == outfit_id).values(never_at=never_at))
-    for outfit_id, key in rekeys.items():
-        row = holders[outfit_id]
-        changes = {} if row.identity_key == key else {"identity_key": key, "never_at": None}
-        if row.card_image_choice == "preview":
-            changes["card_image_choice"] = "automatic"
-        if changes:
-            await db.execute(update(Outfit).where(Outfit.id == outfit_id).values(**changes))
-
-    await _delete_emptied(db, user.id, [one for one in holders if one not in pieces])
+    # The merge takes every mark in its group, so each survivor's own is put back.
+    for group in groups:
+        await db.execute(
+            update(Outfit)
+            .where(Outfit.id == group.survivor_id)
+            .values(never_at=kept_marks[group.survivor_id])
+        )
+    # A merge can have brought a photo choice; only a choice of the dropped preview changes.
+    await db.execute(
+        update(Outfit)
+        .where(Outfit.id.in_(holders), Outfit.card_image_choice == "preview")
+        .values(card_image_choice="automatic")
+    )
     return result
 
 
@@ -180,6 +190,9 @@ async def _delete_emptied(db: AsyncSession, user_id: UUID, outfit_ids: list[UUID
     for outfit_id in outfit_ids:
         outfit = await db.get(Outfit, outfit_id, populate_existing=True)
         await SuggestionService(db).delete_outfit(outfit)
+    # The merge may ALTER TABLE, which Postgres refuses while deferred key checks are pending.
+    await db.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
+    await db.execute(text("SET CONSTRAINTS ALL DEFERRED"))
 
 
 async def _leave_suggestions(db: AsyncSession, user_id: UUID, item_id: UUID) -> None:
@@ -207,14 +220,4 @@ async def _queue_files(db: AsyncSession, user_id: UUID, paths: list[str]) -> Non
     """Remove these files after the commit, unless a remaining row still names them."""
     cleanup = db.sync_session.info.setdefault("preview_cleanup", {})
     cleanup.update({path: path for path in paths})
-    for other in await db.scalars(select(ClothingItem).where(ClothingItem.user_id == user_id)):
-        for path in photos.retained_paths(other).values():
-            cleanup.pop(path, None)
-    for row in await db.execute(
-        select(ItemImage.image_path, ItemImage.medium_path, ItemImage.thumbnail_path)
-        .join(ClothingItem, ClothingItem.id == ItemImage.item_id)
-        .where(ClothingItem.user_id == user_id)
-    ):
-        for path in row:
-            cleanup.pop(path, None)
     await SuggestionService(db).keep_referenced_files(user_id)

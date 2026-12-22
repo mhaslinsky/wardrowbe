@@ -116,19 +116,20 @@ An item that appears in any wear's item records, or in any worn or rated outfit,
 
 ### Requirement: An outfit that matches another after an item delete folds into it
 
-When an item delete leaves an outfit matching an existing one, the outfit SHALL fold into it, moving its suggestions, notes, photos, previews and family ratings. Its never-suggest mark SHALL carry over only when the receiving outfit has no wear and no 4 or 5 rating.
+When an item delete leaves an outfit matching an existing one, the outfit SHALL fold into it, moving its suggestions, notes, photos and family ratings. The outfit that already had those pieces SHALL keep its own display fields and never-suggest mark. An outfit that held the item SHALL lose its preview, and SHALL lose its never-suggest mark only when its main pieces change.
 
-#### Scenario: A fold never bans a worn outfit
+#### Scenario: A fold keeps the receiving outfit's mark
 
-- **GIVEN** an unworn outfit marked never-suggest that, after a deleted piece, matches an outfit rated 5
+- **GIVEN** an unworn outfit marked never-suggest that, after a deleted piece, matches an unmarked outfit
 - **WHEN** the fold runs
-- **THEN** the rated outfit is not marked never-suggest
+- **THEN** the receiving outfit is not marked never-suggest
 
-#### Scenario: A fold never bans an unrated worn outfit
+#### Scenario: Losing a ride-along keeps the mark
 
-- **GIVEN** an unworn outfit marked never-suggest that, after a deleted piece, matches an unrated outfit with one wear
-- **WHEN** the fold runs
-- **THEN** the worn outfit is not marked never-suggest
+- **GIVEN** an outfit marked never-suggest that holds socks
+- **WHEN** the user deletes the socks
+- **THEN** the outfit is still marked never-suggest
+- **AND** its preview is gone
 
 ### Requirement: Saving and deleting outfits
 

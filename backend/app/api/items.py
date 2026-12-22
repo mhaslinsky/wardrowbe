@@ -632,7 +632,7 @@ async def bulk_delete_items(
         item_service, user_id, request, "delete"
     )
 
-    for item_id in item_ids:
+    for item_id in dict.fromkeys(item_ids):
         # One transaction per item, so a refusal or an error undoes only its own item.
         try:
             user = await db.get(User, user_id, populate_existing=True)
