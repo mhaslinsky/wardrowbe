@@ -61,7 +61,7 @@ beforeEach(() => {
     if (path === '/outfits/suggest-options') {
       state.open = ['first', 'other']
       state.openOn = (body as { date: string }).date
-      return [outfit, second]
+      return [outfit, second].map((row) => ({ ...row, scheduled_for: state.openOn }))
     }
     if (path.endsWith('/wear')) { state.worn = true; state.open = []; return { outfit_id: 'record' } }
     return {}

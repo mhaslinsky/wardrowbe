@@ -285,15 +285,15 @@ interface SuggestedOutfit {
   recordOutfitId: string;
 }
 
-// Generated rows carry no suggestion id, so pair them by exact pieces, one record each.
+// Generated rows carry no suggestion id, so pair them by date and exact pieces, one record each.
 function openSuggestionsFor(
   outfits: Outfit[],
   records: { suggestionId: string; outfit: Outfit }[],
 ): SuggestedOutfit[] {
-  const pieces = (outfit: Outfit) => outfit.items.map((item) => item.id).sort().join();
+  const pairingKey = (outfit: Outfit) => [outfit.scheduled_for, ...outfit.items.map((item) => item.id).sort()].join();
   const unclaimed = [...records];
   return outfits.flatMap((outfit) => {
-    const index = unclaimed.findIndex((record) => pieces(record.outfit) === pieces(outfit));
+    const index = unclaimed.findIndex((record) => pairingKey(record.outfit) === pairingKey(outfit));
     if (index < 0) return [];
     const [record] = unclaimed.splice(index, 1);
     return [{ outfit, suggestionId: record.suggestionId, recordOutfitId: record.outfit.id }];
@@ -316,6 +316,7 @@ function SuggestionActions({
   t: Translator;
 }) {
   const dayMessages = useTranslations('outfits.day');
+  const tCommon = useTranslations('common');
   const save = useSaveOutfit();
   return (
     <div className="flex flex-wrap items-start justify-center gap-1">
@@ -336,8 +337,8 @@ function SuggestionActions({
           </>
         )}
       />
-      <Button size="sm" className="px-2 text-xs" variant="outline" disabled={save.isPending || save.isSuccess} onClick={() => save.mutate(suggestion.outfit.id)}>
-        {save.isSuccess ? t('saved') : t('save')}
+      <Button size="sm" className="px-2 text-xs" variant="outline" disabled={save.isPending || save.isSuccess} onClick={() => save.mutate(suggestion.recordOutfitId)}>
+        {save.isSuccess ? t('saved') : tCommon('save')}
       </Button>
       {save.isError && <p role="alert" className="w-full text-center text-sm text-destructive">{t('saveFailed')}</p>}
     </div>

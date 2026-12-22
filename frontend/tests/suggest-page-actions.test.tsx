@@ -18,7 +18,13 @@ vi.mock('@/lib/hooks/use-preferences', () => ({ usePreferences: () => ({ data: {
 // The day view shows the same suggestions; leaving it out keeps every control here unambiguous.
 vi.mock('@/components/day-outfits', async (original) => ({
   ...await original<typeof import('@/components/day-outfits')>(),
-  DayOutfits: () => null,
+  DayOutfits: ({ date, onDateChange }: { date: string; onDateChange: (date: string) => void }) => (
+    <>
+      <span onClick={() => onDateChange('2026-10-24')}>today</span>
+      <span onClick={() => onDateChange('2026-10-25')}>tomorrow</span>
+      <span>{date}</span>
+    </>
+  ),
 }))
 vi.mock('@/components/shared/item-picker', () => ({ ItemPicker: () => null }))
 vi.mock('@/components/shared/occasion-chips', () => ({ OccasionChips: () => null }))
@@ -99,7 +105,7 @@ it('Never posts to the suggestion with the typed note', async () => {
 it('Save saves the generated outfit', async () => {
   await generate()
   await click('save')
-  expect(posted()).toEqual([['/outfits/row-1/save']])
+  expect(posted()).toEqual([['/outfits/record-blue/save']])
   expect(await screen.findByRole('button', { name: 'saved' })).toBeDisabled()
 })
 
@@ -132,5 +138,41 @@ it('says so when no generated outfit is still open', async () => {
 
 it.each(['de', 'en', 'fr', 'it', 'ja', 'ko', 'zh-CN', 'zh-TW'])('%s carries the new strings', async (locale) => {
   const messages = (await import(`../messages/${locale}/suggest.json`)).default
-  for (const key of ['save', 'saved', 'saveFailed', 'noOpenSuggestions']) expect(messages[key]).toBeTruthy()
+  for (const key of ['saved', 'saveFailed', 'noOpenSuggestions']) expect(messages[key]).toBeTruthy()
+})
+
+it('does not pair a row with the same pieces open on another date', async () => {
+  const get = vi.mocked(api.get).getMockImplementation()!
+  vi.mocked(api.get).mockImplementation(async (path, options) => {
+    const date = (options as { params?: { date?: string } } | undefined)?.params?.date
+    if (path === '/suggestions' && date === '2026-10-25') return [{ ...record('tomorrows', 'blue'), suggested_for: date }]
+    return get(path, options)
+  })
+  await generate()
+  await act(async () => { fireEvent.click(screen.getByText('tomorrow')) })
+  await waitFor(() => expect(api.get).toHaveBeenCalledWith('/outfit-records/record-blue', expect.anything()))
+  await waitFor(() => expect(queryClient.isFetching()).toBe(0))
+  expect(screen.queryByRole('button', { name: 'notToday' })).toBeNull()
+  expect(posted()).toEqual([])
+  await act(async () => { fireEvent.click(screen.getByText('today')) })
+  expect(await screen.findByText('blue')).toBeVisible()
+})
+
+it('drops a card whose dismissal was refused because it is already answered', async () => {
+  await generate()
+  vi.mocked(api.post).mockImplementationOnce(async () => { open = ['red']; throw new Error('already answered') })
+  await dismiss('notToday')
+  await waitFor(() => expect(screen.queryByText('blue')).toBeNull())
+  expect(screen.getByText('red')).toBeVisible()
+})
+
+it('generates again after the last open option is dismissed', async () => {
+  vi.mocked(api.post).mockImplementation(async (path) => {
+    if (path === '/outfits/suggest-options') { open = ['blue']; return generated }
+    open = []
+    return {}
+  })
+  await generate()
+  await dismiss('notToday')
+  await waitFor(() => expect(vi.mocked(api.post).mock.calls.filter(([path]) => path === '/outfits/suggest-options')).toHaveLength(2))
 })
