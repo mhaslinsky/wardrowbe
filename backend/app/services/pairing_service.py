@@ -4,7 +4,7 @@ import re
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import and_, select
+from sqlalchemy import and_, exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -19,11 +19,12 @@ from app.models.outfit import (
     OutfitSource,
     OutfitStatus,
 )
+from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.models.user import User
 from app.services.ai_service import AIResponseTruncatedError, AIService, require_internal_ai
 from app.services.ai_telemetry_service import CallContext
 from app.services.outfit_service import outfits_using_item
-from app.services.suggestion_service import SuggestionService
+from app.services.suggestion_service import OPEN_STATUSES, SuggestionService, proposed_ids
 from app.services.wear_service import WearService
 from app.utils.clothing import covered_body_slots, deduplicate_by_body_slot, repair_top_layers
 from app.utils.garment_vocabulary import (
@@ -90,6 +91,38 @@ class PairingService:
         suggestion.source_item_id = outfit.source_item_id
         # On a match the pairing's own row stays unkeyed; the pairings pages still read it.
         await self.db.flush()
+
+    async def delete_matched_suggestion(self, pairing: Outfit) -> None:
+        """Drop the open suggestion this pairing left on another outfit; the caller commits."""
+        rows = await self.db.scalars(
+            select(OutfitSuggestion)
+            .where(
+                OutfitSuggestion.user_id == pairing.user_id,
+                OutfitSuggestion.outfit_id != pairing.id,
+                OutfitSuggestion.origin == "pairing",
+                OutfitSuggestion.source_item_id == pairing.source_item_id,
+                OutfitSuggestion.suggested_for == pairing.scheduled_for,
+                OutfitSuggestion.status.in_(OPEN_STATUSES),
+                ~exists().where(
+                    or_(
+                        OutfitWear.suggestion_id == OutfitSuggestion.id,
+                        OutfitWear.swapped_suggestion_id == OutfitSuggestion.id,
+                    )
+                ),
+            )
+            .order_by(OutfitSuggestion.created_at, OutfitSuggestion.id)
+            .with_for_update()
+        )
+        pieces = {
+            str(item_id)
+            for item_id in await self.db.scalars(
+                select(OutfitItem.item_id).where(OutfitItem.outfit_id == pairing.id)
+            )
+        }
+        # Identical pairings each own one suggestion, so only one goes.
+        match = next((row for row in rows if proposed_ids(row) == pieces), None)
+        if match is not None:
+            await self.db.delete(match)
 
     async def get_available_items(self, user: User, exclude_item_id: UUID) -> list[ClothingItem]:
         query = select(ClothingItem).where(

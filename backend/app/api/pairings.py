@@ -408,5 +408,7 @@ async def delete_pairing(
             detail="Pairing not found",
         )
 
+    await WearService(db).begin(current_user)
+    await PairingService(db).delete_matched_suggestion(pairing)
     await SuggestionService(db).delete_outfit(pairing)
     await db.commit()
