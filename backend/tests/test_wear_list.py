@@ -133,16 +133,24 @@ async def test_wears_are_filtered_by_date(client, db_session, test_user, auth_he
 async def test_a_wear_is_counted_once_while_a_copy_exists(
     client, db_session, test_user, auth_headers
 ):
-    shirt, jeans, sneakers, _ = await closet(db_session, test_user)
-    outfit = await record(db_session, test_user, [shirt, jeans])
-    day = get_user_today(test_user)
-    # Changed pieces make log_worn write a copy beside the wear.
-    await wore(client, auth_headers, outfit.id, day, [shirt, sneakers])
+    shirt, jeans, *_ = await closet(db_session, test_user)
+    saved = await client.post(
+        "/api/v1/outfits/studio",
+        json={"items": [str(shirt.id), str(jeans.id)], "occasion": "casual", "name": "Look"},
+        headers=auth_headers,
+    )
+    outfit_id = saved.json()["id"]
+    # An undated outfit is never its own wear, so log_worn writes a copy beside it.
+    await wore(client, auth_headers, outfit_id, get_user_today(test_user), [shirt, jeans])
 
     (entry,) = (await wears(client, auth_headers))["wears"]
     listed = await get(client, auth_headers, "/outfits", worn=True)
     grouped = await get(client, auth_headers, "/outfits", group=True)
+    every = await get(client, auth_headers, "/outfits")
 
+    # The copy would show the same wear a second time.
+    assert [row["id"] for row in every["outfits"]] == [outfit_id]
+    assert entry["outfit"]["id"] == outfit_id
     assert listed["total"] == 1
     assert [row["id"] for row in listed["outfits"]] == [entry["outfit"]["id"]]
     assert sum(row["wear_count"] for row in grouped["outfits"]) == 1
@@ -189,3 +197,29 @@ async def test_the_ai_filter_reads_suggestions_only(client, db_session, test_use
     body = await list_records(client, auth_headers, view="all", source="scheduled,on_demand")
 
     assert [row["id"] for row in body["outfits"]] == [str(suggested.outfit_id)]
+
+
+async def test_a_copy_keeps_its_own_wears_date(client, db_session, test_user, auth_headers):
+    shirt, jeans, *_ = await closet(db_session, test_user)
+    items = [str(shirt.id), str(jeans.id)]
+    saved = await client.post(
+        "/api/v1/outfits/studio",
+        json={"items": items, "occasion": "casual", "name": "Look"},
+        headers=auth_headers,
+    )
+    today = get_user_today(test_user)
+    days = [today - timedelta(days=1), today]
+    copies = []
+    for day in days:
+        logged = await client.post(
+            f"/api/v1/outfits/{saved.json()['id']}/wore",
+            json={"date": str(day), "item_ids": items},
+            headers=auth_headers,
+        )
+        copies.append(logged.json()["id"])
+
+    shown = [await get(client, auth_headers, f"/outfits/{copy}") for copy in copies]
+    record_reply = await get(client, auth_headers, f"/outfits/{saved.json()['id']}")
+
+    assert [reply["feedback"]["worn_at"] for reply in shown] == [str(day) for day in days]
+    assert record_reply["feedback"]["worn_at"] == str(today)
