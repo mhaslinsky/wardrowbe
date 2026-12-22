@@ -59,10 +59,15 @@ async def _dismiss(
     suggestion = await SuggestionService(db).dismiss(
         user, suggestion_id, never=never, comment=request.comment if request else None
     )
-    occasion = suggestion.occasion
+    user_id, outfit_id, occasion = user.id, suggestion.outfit_id, suggestion.occasion
     read = SuggestionRead.model_validate(suggestion)
     await db.commit()
-    await clear_suggestions(user.id, occasion)
+    try:
+        await LearningService(db).process_feedback(outfit_id, user_id)
+    except Exception:
+        await db.rollback()
+        logger.exception("learning process_feedback failed for outfit %s", outfit_id)
+    await clear_suggestions(user_id, occasion)
     return read
 
 

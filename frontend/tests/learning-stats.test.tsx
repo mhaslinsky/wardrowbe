@@ -25,7 +25,7 @@ const learningData = vi.hoisted(() => ({
     color_preferences: [],
     style_preferences: [],
     occasion_patterns: [],
-    weather_preferences: [] as { weather_type: string; preferred_layers: number; success_rate: number }[],
+    weather_preferences: [] as { weather_type: string; preferred_layers: number | null; success_rate: number }[],
     last_computed_at: null as string | null,
   },
   best_pairs: [],
@@ -66,6 +66,16 @@ describe('learning stats', () => {
     render(<LearningPage />, { wrapper })
 
     expect(screen.getByText('out of 10 stars')).toBeInTheDocument()
+  })
+
+  it('shows no layers line for a bucket with no layer estimate', () => {
+    learningData.profile.weather_preferences = [
+      { weather_type: 'cold', preferred_layers: null, success_rate: 0 },
+    ]
+    render(<LearningPage />, { wrapper })
+
+    expect(screen.getByRole('heading', { name: messages('learning').weatherTypeCold })).toBeInTheDocument()
+    expect(screen.queryByText(/layers/)).not.toBeInTheDocument()
   })
 
   it('capitalises only the raw weather type, not its translation', () => {

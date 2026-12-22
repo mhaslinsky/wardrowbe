@@ -58,7 +58,7 @@ Rewrite PRs merge to `deploy/home`; CT107 is not redeployed from the first secti
 - [ ] 3.14 Item deletion: archive-only for items in any wear or any worn or rated outfit; hard delete re-keys or folds only unworn, unrated outfits
   Enforced in the item delete code path; the outfit_items.item_id and item_history.item_id cascades stay. Fold rule and never-merge rule: design Decisions 4 and 10. Folds use the shared re-point-then-SQL-delete routine from 4.4 and 4.6 and record old IDs in outfit_id_map.
 - [x] 3.15 Learning reads ratings once per outfit and each wear with the existing weights (#225, 4b2e14e)
-- [ ] 3.16 Learning reads suggestion dismissals as weak signals and never-suggest as a rejection, including the hourly learning job in workers/notifications.py
+- [ ] 3.16 Learning reads Not today dismissals as weak signals (skipped, swapped and expired carry none) and never-suggest as a rejection, including the hourly learning job in workers/notifications.py
 - [ ] 3.17 Move pairings and studio onto the outfit API
   Follows 3.12, not the dismiss task: studio edits check accepted or rejected status (studio_service.py:312) to decide whether pieces may change, which becomes the freeze rule.
 - [x] 3.18 Move inspiration and external outfits, including the external suggestion endpoint and inspiration delete, onto the outfit and suggestion APIs, with explicit image paths (#194, ee3c08c)
