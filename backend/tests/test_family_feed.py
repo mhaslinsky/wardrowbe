@@ -484,6 +484,23 @@ async def test_a_pinned_counting_swap_keeps_the_suggestions_occasion(
     assert await feed_occasions(client, db_session, studio_user) == ["work"]
 
 
+async def test_wearing_an_already_swapped_suggestion_leaves_it_swapped(
+    client, db_session, studio_user, wardrobe_items
+):
+    pieces = [item.id for item in wardrobe_items[:2]]
+    swapped = await open_suggestion(db_session, studio_user, pieces, "work")
+    swapped.status = "swapped"
+    swapped_id = swapped.id
+    await outfit_occasion(db_session, swapped.outfit_id, "sporty")
+
+    wear_id = await wear_route(client, db_session, studio_user, swapped_id, pieces)
+
+    db_session.expire_all()
+    assert (await db_session.get(OutfitSuggestion, swapped_id)).status == "swapped"
+    assert (await db_session.get(OutfitWear, wear_id)).suggestion_id is None
+    assert await history_occasions(db_session, wear_id) == ["work", "work"]
+
+
 async def test_an_unpinned_counting_swap_keeps_the_suggestions_occasion(
     client, db_session, studio_user, wardrobe_items
 ):
