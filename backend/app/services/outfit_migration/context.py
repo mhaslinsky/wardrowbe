@@ -70,5 +70,8 @@ class MigrationContext:
     moved_references: dict[str, int] = field(default_factory=dict)
     dropped_rows: list[dict] = field(default_factory=list)
     cut_links: list[dict] = field(default_factory=list)
+    # Every table as it was before the first step, and what step 4.6 found gone from it.
+    original_rows: dict[str, dict] = field(default_factory=dict)
+    deleted_rows: dict[str, dict] = field(default_factory=dict)
     # Feedback rows whose comment already moved, so a later step leaves them.
     moved_feedback_ids: list[UUID] = field(default_factory=list)
