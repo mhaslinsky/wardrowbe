@@ -55,7 +55,7 @@ Before any merge, the migration SHALL give each inspiration import its own recor
 
 ### Requirement: Old statuses map onto the new suggestion statuses
 
-The migration SHALL map pending and sent to suggested, viewed to viewed, rejected to not today, skipped to skipped and expired to expired. Accepted SHALL map to worn when worn, else to viewed, and SHALL mark the outfit saved. Then each row still suggested or viewed and dated before its user's local date at the run SHALL become expired.
+The migration SHALL give each suggestion the first status that applies: worn when the row has its own wear; not today when it was rejected; a copy's status when a worn copy decides it; otherwise pending and sent become suggested, viewed and accepted become viewed, skipped stays skipped and expired stays expired. A row then suggested or viewed and dated before its user's local date at the run SHALL become expired. An accepted suggestion SHALL mark the outfit saved.
 
 #### Scenario: An old accepted suggestion never worn
 
@@ -69,6 +69,16 @@ The migration SHALL map pending and sent to suggested, viewed to viewed, rejecte
 - **GIVEN** a suggestion for Nov 2 that was rejected
 - **WHEN** the migration runs in December
 - **THEN** its suggestion status is not today
+
+### Requirement: A same-day worn copy decides its suggestion's status
+
+When a worn copy replaces a suggestion that has no wear and was not rejected, and was worn on the suggestion's own date, the migration SHALL map the suggestion to worn if the copy has the same survivor and to swapped if it does not. A copy worn on another date SHALL change nothing.
+
+#### Scenario: Another outfit worn that day
+
+- **GIVEN** a suggestion for Nov 2 and a copy of different pieces that replaced it, worn Nov 2
+- **WHEN** the migration runs
+- **THEN** the suggestion status is swapped
 
 ### Requirement: Merge conflicts resolve by fixed rules and are reported
 

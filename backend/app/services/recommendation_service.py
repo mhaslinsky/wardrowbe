@@ -389,6 +389,9 @@ class RecommendationService:
                 eligible_by_pieces[pieces] = eligible_by_pieces.get(pieces, 0) + 1
             open_count = 0
             for suggestion in await self._eligible_open_suggestions(user, day):
+                # A pairing is not one of the day's options.
+                if suggestion.origin == "pairing":
+                    continue
                 pieces = frozenset(item["item_id"] for item in suggestion.proposed_items)
                 if eligible_by_pieces.get(pieces, 0):
                     open_count += 1
@@ -1782,8 +1785,11 @@ class RecommendationService:
                     continue
                 outfits.append(outfit)
             if not outfits and fallbacks:
-                if origin in ("on_demand", "scheduled") and await self._eligible_open_suggestions(
-                    user, scheduled_date or get_user_today(user)
+                if origin in ("on_demand", "scheduled") and any(
+                    suggestion.origin != "pairing"
+                    for suggestion in await self._eligible_open_suggestions(
+                        user, scheduled_date or get_user_today(user)
+                    )
                 ):
                     return []
                 for proposal, proposal_numbers in fallbacks:

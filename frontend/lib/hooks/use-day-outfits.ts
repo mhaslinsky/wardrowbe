@@ -78,7 +78,10 @@ export function useDismissDaySuggestion() {
       const path = `/suggestions/${suggestionId}/${action}`;
       return comment ? api.post<DaySuggestion>(path, { comment }) : api.post<DaySuggestion>(path);
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.daySuggestions.all }),
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.daySuggestions.all });
+      queryClient.invalidateQueries({ queryKey: queryKeys.learning.all });
+    },
   });
 }
 

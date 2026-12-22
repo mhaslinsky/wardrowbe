@@ -263,5 +263,5 @@ it('offers Undo and Replace together on each worn card', () => {
 
 it('requests owned saved templates independently of laundry readiness', () => {
   render(<DayOutfits />, { wrapper })
-  expect(state.savedFilters).toHaveBeenCalledWith({ source: 'manual', is_lookbook: true, owned_only: true })
+  expect(state.savedFilters).toHaveBeenCalledWith({ is_lookbook: true, owned_only: true })
 })

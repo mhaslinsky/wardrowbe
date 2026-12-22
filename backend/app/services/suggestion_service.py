@@ -104,6 +104,7 @@ class SuggestionService:
         adopt_outfit: Outfit | None = None,
         *,
         identity_key: str | None = None,
+        suggestion_id: UUID | None = None,
     ) -> OutfitSuggestion:
         outfit_id = adopt_outfit.id if adopt_outfit is not None else uuid4()
         if outfit_id is None:
@@ -138,6 +139,7 @@ class SuggestionService:
             matching_outfit_id = outfit_id
 
         suggestion = OutfitSuggestion(
+            id=suggestion_id,
             user_id=user.id,
             outfit_id=matching_outfit_id,
             origin=origin,

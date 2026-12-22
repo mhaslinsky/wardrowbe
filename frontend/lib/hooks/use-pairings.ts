@@ -11,6 +11,7 @@ import {
   GeneratePairingsResponse,
 } from '@/lib/types';
 import { queryKeys } from '@/lib/hooks/query-keys';
+import { invalidateOutfitCaches } from '@/lib/hooks/cache-invalidation';
 import { DEFAULT_PAGE_SIZE } from '@/lib/pagination';
 
 export interface PairingFilters {
@@ -94,8 +95,8 @@ export function useDeletePairing() {
       applySessionToken(session);
       return api.delete(`/pairings/${pairingId}`);
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.pairings.all });
+    onSuccess: (_, pairingId) => {
+      invalidateOutfitCaches(queryClient, pairingId);
     },
   });
 }
