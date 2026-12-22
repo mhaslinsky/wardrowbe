@@ -697,3 +697,92 @@ async def test_similar_outfits_leave_out_outfits_with_unowned_pieces(
 
     assert response.status_code == 200, response.text
     assert [row["id"] for row in response.json()["similar"]] == [str(owned_id)]
+
+
+async def buy(client, headers, item):
+    response = await client.post(f"{PATH}/{item.id}/bought", headers=headers)
+    assert response.status_code == 200, response.text
+
+
+async def saved_outfits(db, user_id):
+    return {row.id: row for row in await outfit_rows(db, user_id) if row.saved_at is not None}
+
+
+async def test_buying_a_piece_gives_its_outfits_their_normal_key(
+    client, auth_headers, db_session, test_user
+):
+    _, _, pants, shoes, _ = await fixture_items(db_session, test_user)
+    [socks] = await considering(db_session, test_user, "socks")
+    preview_id = UUID((await preview(client, auth_headers, socks, pants, shoes))["id"])
+    normal_key = key_of(pants, shoes)
+
+    await buy(client, auth_headers, socks)
+
+    [row] = await outfit_rows(db_session, test_user.id)
+    assert (row.id, row.identity_key) == (preview_id, normal_key)
+
+
+@pytest.mark.parametrize("edit", ["name", "name-and-items"])
+async def test_renaming_a_bought_preview_edits_the_outfit_of_its_pieces(
+    client, auth_headers, db_session, test_user, edit
+):
+    _, _, pants, shoes, _ = await fixture_items(db_session, test_user)
+    [socks] = await considering(db_session, test_user, "socks")
+    preview_id = UUID((await preview(client, auth_headers, socks, pants, shoes))["id"])
+    twin_id = (await keyed(db_session, test_user, [pants, shoes])).id
+    body = {"name": "Office"}
+    if edit == "name-and-items":
+        body["items"] = [str(item.id) for item in (socks, pants, shoes)]
+    await buy(client, auth_headers, socks)
+
+    response = await client.patch(f"/api/v1/outfits/{preview_id}", headers=auth_headers, json=body)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["id"] == str(twin_id)
+    names = {row.id: row.name for row in await outfit_rows(db_session, test_user.id)}
+    assert names == {preview_id: None, twin_id: "Office"}
+
+
+@pytest.mark.parametrize("deleted", [False, True], ids=["bought", "bought-then-deleted"])
+async def test_saving_an_agents_outfit_after_buying_keeps_one_saved_outfit_of_its_pieces(
+    client, auth_headers, db_session, test_user, deleted
+):
+    _, _, pants, shoes, _ = await fixture_items(db_session, test_user)
+    [socks] = await considering(db_session, test_user, "socks")
+    authored = await client.post(
+        "/api/v1/outfits/suggestions",
+        headers=auth_headers,
+        json={"items": [str(item.id) for item in (socks, pants, shoes)], "occasion": "casual"},
+    )
+    assert authored.status_code == 201, authored.text
+    authored_id = authored.json()["id"]
+    await db_session.commit()
+    twin_id = (await keyed(db_session, test_user, [pants, shoes])).id
+    await client.post(f"/api/v1/outfits/{twin_id}/save", headers=auth_headers)
+    await buy(client, auth_headers, socks)
+    if deleted:
+        removed = await client.delete(f"/api/v1/items/{socks.id}", headers=auth_headers)
+        assert removed.status_code in (200, 204), removed.text
+
+    response = await client.post(f"/api/v1/outfits/{authored_id}/save", headers=auth_headers)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["id"] == str(twin_id)
+    assert list(await saved_outfits(db_session, test_user.id)) == [twin_id]
+
+
+async def test_saving_after_the_considered_item_is_deleted_takes_the_normal_key(
+    client, auth_headers, db_session, test_user
+):
+    _, _, pants, shoes, _ = await fixture_items(db_session, test_user)
+    [socks] = await considering(db_session, test_user, "socks")
+    preview_id = UUID((await preview(client, auth_headers, socks, pants, shoes))["id"])
+    normal_key = key_of(pants, shoes)
+    removed = await client.delete(f"/api/v1/items/{socks.id}", headers=auth_headers)
+    assert removed.status_code in (200, 204), removed.text
+
+    response = await client.post(f"/api/v1/outfits/{preview_id}/save", headers=auth_headers)
+
+    assert response.status_code == 200, response.text
+    saved = await saved_outfits(db_session, test_user.id)
+    assert [(row.id, row.identity_key) for row in saved.values()] == [(preview_id, normal_key)]
