@@ -6,13 +6,16 @@ import pytest
 import pytest_asyncio
 from sqlalchemy import select, text
 
-from app.models.outfit import Outfit, OutfitSource, OutfitStatus
+from app.models.outfit import Outfit, OutfitItem, OutfitSource, OutfitStatus
 from app.models.outfit_record import OutfitIdMap, OutfitSuggestion, OutfitWear
 from app.models.trip import Trip
+from app.services.recommendation_service import RecommendationService
 from app.utils.timezone import get_user_today
+from tests.recommendation_helpers import generation_fakes, weather
 from tests.test_considering import purchase
 from tests.test_pairing_identity import create_generated, create_pairing
 from tests.test_pairing_identity import pieces as pieces
+from tests.test_suggestion_eligibility import items as items
 
 
 @pytest_asyncio.fixture
@@ -444,3 +447,41 @@ async def test_the_pairings_filter_hides_a_pairing_holding_a_shelf_piece(
 
     assert await listed(client, auth_headers) == []
     assert response.json()["outfits"] == []
+
+
+@pytest.mark.parametrize("matched", [False, True])
+async def test_an_agents_pairing_notes_never_reach_a_prompt(
+    client, auth_headers, db_session, test_user, items, matched
+):
+    ids = [items[number].id for number in (1, 2, 3)]
+    if matched:
+        # Notes that already hold the agent's line beside the wearer's, as a folded record does.
+        db_session.add(
+            Outfit(
+                user_id=test_user.id,
+                occasion="casual",
+                identity_key=",".join(sorted(map(str, ids))),
+                notes="Mine\nAgent words",
+                items=[
+                    OutfitItem(item_id=item_id, position=position)
+                    for position, item_id in enumerate(ids)
+                ],
+            )
+        )
+        await db_session.commit()
+    created = await client.post(
+        f"/api/v1/pairings/item/{ids[0]}",
+        json={"items": [str(item_id) for item_id in ids], "notes": "Agent words"},
+        headers=auth_headers,
+    )
+    assert created.status_code == 201, created.text
+    await db_session.refresh(test_user, ["preferences"])
+
+    service = RecommendationService(db_session)
+    numbers = {number: item.id for number, item in items.items()}
+    with generation_fakes(service, {"outfits": [{"items": [1, 2, 3]}]}, numbers) as (ai, _, _):
+        await service.generate_recommendations(test_user, "casual", weather_override=weather())
+
+    notes = await service._get_recent_outfit_notes(test_user)
+    assert [note["comment"] for note in notes] == (["Mine"] if matched else [])
+    assert "Agent words" not in str(ai.generate_text.call_args)
