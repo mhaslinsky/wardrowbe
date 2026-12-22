@@ -209,35 +209,6 @@ async def test_an_item_worn_once_as_a_ride_along_lists_that_outfit_once(
     assert [row["id"] for row in response.json()["outfits"]] == [str(outfit.id)]
 
 
-@pytest.mark.parametrize("origin,expected", [("pairing", "accepted"), ("on_demand", "pending")])
-async def test_a_pairing_card_is_accepted_after_a_wear_from_that_pairing(
-    client, db_session, test_user, auth_headers, clothes, origin, expected
-):
-    today = get_user_today(test_user)
-    pieces = [clothes["t-shirt"], clothes["jeans"]]
-    outfit = await outfit_of(
-        db_session,
-        test_user,
-        pieces,
-        source=OutfitSource.pairing,
-        source_item_id=clothes["t-shirt"].id,
-        scheduled_for=today,
-    )
-    suggestion = OutfitSuggestion(
-        user_id=test_user.id, outfit_id=outfit.id, suggested_for=today, origin=origin
-    )
-    db_session.add(suggestion)
-    await db_session.flush()
-    wear = await worn(db_session, outfit, today, pieces)
-    wear.suggestion_id = suggestion.id
-    await db_session.commit()
-
-    response = await client.get("/api/v1/pairings", headers=auth_headers)
-
-    assert response.status_code == 200, response.text
-    assert [row["status"] for row in response.json()["pairings"]] == [expected]
-
-
 async def test_the_scheduled_fallback_finds_a_suggestion_by_the_target_date(
     db_session, test_user, clothes
 ):

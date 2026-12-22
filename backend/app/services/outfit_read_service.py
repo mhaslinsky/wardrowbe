@@ -24,12 +24,11 @@ from app.schemas.outfit_record import (
     SuggestedDateResponse,
     WornItemResponse,
 )
-from app.services.outfit_identity import _RIDE_ALONG_ROLES
+from app.services.outfit_identity import default_ride_along_types
 from app.services.outfit_photo_service import OutfitPhotoService, photo_fields
 from app.services.outfit_rating_service import OutfitRatingService
 from app.services.preview_service import urls
 from app.services.suggestion_service import SuggestionService
-from app.utils.garment_vocabulary import ITEM_ROLE
 from app.utils.timezone import resolve_timezone
 from app.utils.washing import never_washed
 
@@ -74,7 +73,6 @@ def replacement_record():
     # A swap onto another suggestion's pieces links the destination suggestion,
     # so only swapped_suggestion_id records that the wear was a swap.
     landed_swap = OutfitWear.swapped_suggestion_id.is_not(None)
-    ride_along_types = [kind for kind, role in ITEM_ROLE.items() if role in _RIDE_ALONG_ROLES]
     wore_counting_piece = (
         select(ClothingItem.id)
         .outerjoin(UserPreference, UserPreference.user_id == ClothingItem.user_id)
@@ -83,7 +81,7 @@ def replacement_record():
             OutfitWear.wore_instead_item_ids.has_key(cast(ClothingItem.id, String)),
             func.coalesce(
                 UserPreference.outfit_identity_types[ClothingItem.type].as_boolean(),
-                ClothingItem.type.not_in(ride_along_types),
+                ClothingItem.type.not_in(default_ride_along_types()),
             ),
         )
         .correlate(OutfitWear)

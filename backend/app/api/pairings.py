@@ -6,12 +6,10 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, Field, computed_field
 from sqlalchemy import and_, select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.pagination import PaginationParams
 from app.database import DbSession
-from app.models.outfit import PAIRING_SOURCE_CLAUSE, Outfit, OutfitStatus
-from app.models.outfit_record import OutfitSuggestion, OutfitWear
+from app.models.outfit import PAIRING_SOURCE_CLAUSE, Outfit
 from app.models.user import User
 from app.schemas.outfit import MAX_AUTHORING_TEXT_LENGTH, OutfitAttributeFields
 from app.services.ai_service import AIDisabledError
@@ -131,21 +129,7 @@ class GeneratePairingsResponse(BaseModel):
     pairings: list[PairingResponse]
 
 
-async def _worn_pairing_ids(db: AsyncSession, outfits: list[Outfit]) -> set[UUID]:
-    """The outfits with a wear logged from their pairing suggestion."""
-    return set(
-        await db.scalars(
-            select(OutfitWear.outfit_id)
-            .join(OutfitSuggestion, OutfitSuggestion.id == OutfitWear.suggestion_id)
-            .where(
-                OutfitWear.outfit_id.in_([outfit.id for outfit in outfits]),
-                OutfitSuggestion.origin == "pairing",
-            )
-        )
-    )
-
-
-def pairing_to_response(outfit: Outfit, worn: bool = False) -> PairingResponse:
+def pairing_to_response(outfit: Outfit) -> PairingResponse:
     items = []
     for outfit_item in sorted(outfit.items, key=lambda x: x.position):
         item = outfit_item.item
@@ -219,7 +203,7 @@ def pairing_to_response(outfit: Outfit, worn: bool = False) -> PairingResponse:
         id=outfit.id,
         occasion=outfit.occasion,
         scheduled_for=outfit.scheduled_for,
-        status=OutfitStatus.accepted.value if worn else outfit.status.value,
+        status=outfit.status.value,
         source=outfit.source.value,
         reasoning=outfit.reasoning,
         style_notes=outfit.style_notes,
@@ -298,9 +282,8 @@ async def list_pairings(
         item_id=item_id,
     )
 
-    worn = await _worn_pairing_ids(db, pairings)
     return PairingListResponse(
-        pairings=[pairing_to_response(p, p.id in worn) for p in pairings],
+        pairings=[pairing_to_response(p) for p in pairings],
         total=total,
         page=pagination.page,
         page_size=pagination.page_size,
@@ -323,9 +306,8 @@ async def list_item_pairings(
         page_size=pagination.page_size,
     )
 
-    worn = await _worn_pairing_ids(db, pairings)
     return PairingListResponse(
-        pairings=[pairing_to_response(p, p.id in worn) for p in pairings],
+        pairings=[pairing_to_response(p) for p in pairings],
         total=total,
         page=pagination.page,
         page_size=pagination.page_size,
