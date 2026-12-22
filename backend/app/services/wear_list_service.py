@@ -46,6 +46,18 @@ async def latest_wears(db: AsyncSession, outfit_ids: Sequence[UUID]) -> dict[UUI
     }
 
 
+async def wear_occasions(db: AsyncSession, wear_ids: list[UUID]) -> dict[UUID, str]:
+    """A wear's occasion is that of its newest history row, by created_at and then ID."""
+    occasions: dict[UUID, str] = {}
+    for wear_id, occasion in await db.execute(
+        select(ItemHistory.outfit_wear_id, ItemHistory.occasion)
+        .where(ItemHistory.outfit_wear_id.in_(wear_ids), ItemHistory.occasion.is_not(None))
+        .order_by(ItemHistory.created_at.desc(), ItemHistory.id.desc())
+    ):
+        occasions.setdefault(wear_id, occasion)
+    return occasions
+
+
 class WearListService:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
@@ -99,16 +111,14 @@ class WearListService:
             )
         }
         worn: dict[UUID, dict[UUID, ClothingItem]] = defaultdict(dict)
-        occasions: dict[UUID, str] = {}
-        for wear_id, occasion, item in await self.db.execute(
-            select(ItemHistory.outfit_wear_id, ItemHistory.occasion, ClothingItem)
+        occasions = await wear_occasions(self.db, wear_ids)
+        for wear_id, item in await self.db.execute(
+            select(ItemHistory.outfit_wear_id, ClothingItem)
             .join(ClothingItem, ClothingItem.id == ItemHistory.item_id)
             .where(ItemHistory.outfit_wear_id.in_(wear_ids))
             .order_by(ItemHistory.created_at.desc(), ItemHistory.id.desc())
         ):
             worn[wear_id][item.id] = item
-            if occasion:
-                occasions.setdefault(wear_id, occasion)
         photos: dict[UUID, dict] = {}
         for wear_id, paths in await self.db.execute(
             select(OutfitPhoto.wear_id, OutfitPhoto.paths)

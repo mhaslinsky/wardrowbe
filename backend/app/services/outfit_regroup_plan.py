@@ -17,9 +17,14 @@ from app.models.outfit import FamilyOutfitRating, Outfit, OutfitItem
 from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.models.user import User
 from app.services.outfit_identity import OutfitIdentityItem, key_for_rule
-from app.services.outfit_migration.fields import newest_family_rating, newest_rating_first
+from app.services.outfit_migration.fields import (
+    DISPLAY_FIELDS,
+    newest_family_rating,
+    newest_rating_first,
+)
 from app.services.outfit_migration.notes import joined_lines
 from app.services.outfit_rating_service import CLEARS_NEVER_FROM
+from app.services.wear_list_service import wear_occasions
 from app.utils.timezone import resolve_timezone
 
 CountingRule = Callable[[OutfitIdentityItem], bool]
@@ -59,6 +64,8 @@ class Result:
     moves: list[int]
     # Moved wears still there afterwards; one day's wears become one.
     moved_wear_ids: list[UUID]
+    # A hash of what the merge reads but the report does not show, so an edit changes the token.
+    unshown: str
 
     @property
     def combines(self) -> bool:
@@ -144,16 +151,15 @@ async def plan_regroup(
             .order_by(OutfitWear.local_date, OutfitWear.created_at, OutfitWear.id)
         )
     ).all()
-    worn, occasions = defaultdict(list), {}
-    for wear_id, piece_id, occasion in await session.execute(
-        select(ItemHistory.outfit_wear_id, ItemHistory.item_id, ItemHistory.occasion)
+    worn = defaultdict(list)
+    for wear_id, piece_id in await session.execute(
+        select(ItemHistory.outfit_wear_id, ItemHistory.item_id)
         .join(OutfitWear, OutfitWear.id == ItemHistory.outfit_wear_id)
         .where(OutfitWear.user_id == user_id)
         .order_by(ItemHistory.id)
     ):
         worn[wear_id].append(piece_id)
-        if occasion:
-            occasions[wear_id] = occasion
+    occasions = await wear_occasions(session, [wear.id for wear in wears])
 
     wears_of = defaultdict(list)
     for wear in wears:
@@ -319,6 +325,7 @@ def _result(outfits, pieces, moves, key, members, incoming, wears) -> Result:
             for wear_id in moves[index].wear_ids
             if wear_id in remaining
         ],
+        unshown=_unshown(rows),
     )
     # An outfit that combines nothing keeps its mark, however it was worn or rated.
     if result.combines:
@@ -326,6 +333,11 @@ def _result(outfits, pieces, moves, key, members, incoming, wears) -> Result:
         marks = [row.never_at for row in rows if row.never_at]
         result.never_at = None if cleared or not marks else max(marks)
     return result
+
+
+def _unshown(rows) -> str:
+    content = [[getattr(row, name) for name in (*DISPLAY_FIELDS, "notes")] for row in rows]
+    return hashlib.sha256(json.dumps(content, default=str).encode()).hexdigest()
 
 
 def _rated(rows) -> list[tuple]:
@@ -374,7 +386,7 @@ async def _losses(session, user_id: UUID, outfits, results, wears_under) -> Loss
 
         days = Counter(wear.local_date for wear in wears_under[result.key])
         lost.same_day_wears += [
-            {"outfit_id": result.outfit_id, "date": day}
+            {"outfit_id": result.outfit_id, "item_ids": result.item_ids, "date": day}
             for day, held in sorted(days.items())
             if held > 1
         ]

@@ -11,7 +11,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models.family import Family, FamilyInvite, FamilyRole
-from app.models.item import ItemHistory
 from app.models.outfit import FamilyOutfitRating, Outfit
 from app.models.outfit_record import OutfitPhoto, OutfitWear
 from app.models.user import User
@@ -25,6 +24,7 @@ from app.schemas.family import (
 from app.schemas.outfit_record import OutfitPhotoResponse
 from app.services.outfit_read_service import OutfitReadService
 from app.services.preview_service import urls
+from app.services.wear_list_service import wear_occasions
 
 INVITE_TTL = timedelta(days=7)
 
@@ -286,7 +286,7 @@ class FamilyService:
                 )
             )
         ratings = await self.outfit_ratings(outfit_ids)
-        occasions = await self._wear_occasions([wear for wear, _ in rows])
+        occasions = await wear_occasions(self.db, [wear.id for wear, _ in rows])
         entries = []
         for wear, outfit in rows:
             outfit_ratings = ratings[outfit.id]
@@ -310,19 +310,6 @@ class FamilyService:
                 )
             )
         return entries, total or 0
-
-    async def _wear_occasions(self, wears: list[OutfitWear]) -> dict[UUID, str]:
-        occasions: dict[UUID, str] = {}
-        for wear_id, occasion in await self.db.execute(
-            select(ItemHistory.outfit_wear_id, ItemHistory.occasion)
-            .where(
-                ItemHistory.outfit_wear_id.in_([wear.id for wear in wears]),
-                ItemHistory.occasion.is_not(None),
-            )
-            .order_by(ItemHistory.created_at.desc(), ItemHistory.id.desc())
-        ):
-            occasions.setdefault(wear_id, occasion)
-        return occasions
 
     async def outfit_ratings(
         self, outfit_ids: list[UUID]
