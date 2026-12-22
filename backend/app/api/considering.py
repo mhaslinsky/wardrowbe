@@ -1,3 +1,4 @@
+import logging
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
@@ -28,6 +29,8 @@ from app.services.buy_check_service import get_buy_check
 from app.services.considering_preview_service import ConsideringPreviewService
 from app.services.considering_service import ConsideringService, download_image
 from app.services.fit_evidence_service import get_fit_evidence
+from app.services.learning_service import LearningService
+from app.services.outfit_regroup_service import RegroupBusy, combined_outfits
 from app.services.outfit_text import outfit_texts
 from app.services.recommendation_service import (
     AIRecommendationError,
@@ -37,6 +40,7 @@ from app.services.recommendation_service import (
 from app.utils.auth import get_current_user
 from app.utils.rate_limit import rate_limit_by_user
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/considering", tags=["Considering"])
 router.include_router(product_import_router)
 ShelfUser = Annotated[User, Depends(get_current_user)]
@@ -146,7 +150,24 @@ async def edit_considering(
 
 @router.post("/{item_id}/bought", response_model=ConsideringResponse)
 async def buy_considering(item_id: UUID, db: DbSession, current_user: ShelfUser):
-    return await ConsideringService(db).transition(current_user.id, item_id, "bought")
+    user_id = current_user.id
+    service = ConsideringService(db)
+    try:
+        purchase, regrouped = await service.buy(current_user, item_id)
+    except RegroupBusy:
+        await db.rollback()
+        raise HTTPException(
+            409, detail={"error_code": "REGROUP_BUSY", "message": "Try again in a moment"}
+        ) from None
+    await db.commit()
+    response = await service.response(user_id, purchase)
+    response.combined = combined_outfits(regrouped.plan)
+    try:
+        await LearningService(db).relearn(user_id, regrouped.pairs)
+    except Exception:
+        await db.rollback()
+        logger.exception("learning rebuild failed after a purchase for user %s", user_id)
+    return response
 
 
 @router.post("/{item_id}/passed", response_model=ConsideringResponse)

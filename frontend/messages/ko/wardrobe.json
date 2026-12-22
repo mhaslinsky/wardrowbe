@@ -487,6 +487,8 @@
     "emptyPassed": "보류한 상품이 없습니다.",
     "bought": "구매했어요",
     "buyConfirm": "이 상품을 옷장으로 옮길까요?",
+    "busy": "처리 중이에요. 다시 시도하세요.",
+    "combined": "{count, plural, other {코디 #개를 합쳤어요}}",
     "inWardrobe": "옷장에 추가했어요",
     "pass": "보류하기",
     "reason": "이유",

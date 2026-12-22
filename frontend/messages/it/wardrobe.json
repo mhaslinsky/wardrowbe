@@ -487,6 +487,8 @@
     "emptyPassed": "Nessun articolo scartato.",
     "bought": "Acquistato",
     "buyConfirm": "Spostare questo articolo nel guardaroba?",
+    "busy": "Occupato. Riprova.",
+    "combined": "{count, plural, one {# outfit unito} other {# outfit uniti}}",
     "inWardrobe": "Aggiunto al guardaroba",
     "pass": "Scarta",
     "reason": "Motivo",

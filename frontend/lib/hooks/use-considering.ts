@@ -16,6 +16,15 @@ export interface ConsideringEntry {
   currency: string;
   planned_size: string | null;
   item: Item;
+  // Only the reply to a purchase fills it.
+  combined?: CombinedOutfits[];
+}
+export interface CombinedOutfits {
+  outfit_id: string;
+  from_ids: string[];
+}
+export function combinedCount(combined: CombinedOutfits[] | undefined) {
+  return (combined ?? []).reduce((count, group) => count + 1 + group.from_ids.length, 0);
 }
 export interface PurchaseEdit {
   name: string | null;

@@ -41,7 +41,7 @@ from app.services.outfit_repoint import delete_merged_outfits, repoint_outfits
 from app.services.suggestion_service import SuggestionService, referenced_paths
 from app.utils.timezone import get_user_today, resolve_timezone
 
-MergeReason = Literal["item_deleted", "types_changed"]
+MergeReason = Literal["item_deleted", "types_changed", "item_bought"]
 
 
 @dataclass(frozen=True)

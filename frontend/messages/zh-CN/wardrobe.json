@@ -487,6 +487,8 @@
     "emptyPassed": "暂无已放弃的单品。",
     "bought": "已购买",
     "buyConfirm": "将这件单品移入衣橱？",
+    "busy": "正忙，请重试。",
+    "combined": "{count, plural, other {已合并 # 套穿搭}}",
     "inWardrobe": "已加入衣橱",
     "pass": "放弃",
     "reason": "原因",

@@ -154,6 +154,8 @@ The migration is one script run in one transaction; tasks 4.1 to 4.6 are its ste
   Chains after `ac1075000001`. Fails on any NULL or duplicate key, so it runs only after 4.6's commit.
 - [ ] 4.8 Changing which types count regroups the user's outfits from their wear records and reports merges and splits
   Design Decision 10: the split keeps the outfit's own data on the original; merges use current fields and the never-merge rule. Regroups use the shared re-point-then-SQL-delete routine from 4.4 and 4.6. Updates docs/user-guide.md and all 8 locale files under frontend/messages in the same PR.
+- [ ] 4.8a Buying a considered piece combines the outfits that become the same (WAR-258)
+  Uses the regroup plan and apply, limited to the bought piece.
 - [ ] 4.9 Move the agent-config `wardrowbe` skill's suggest helper to the new suggestion API (agent-config repository; approve, do not merge)
   The lane stops at an approved PR and does not merge it, whatever its size; 4.11 merges it because the old API stays live until then.
 - [ ] 4.10 Rehearse the cutover on a restored CT107 dump (ops, no PR)
@@ -256,8 +258,9 @@ The migration is one script run in one transaction; tasks 4.1 to 4.6 are its ste
     {"task": "4.6", "ticket": "WAR-9", "noPr": null, "dependsOn": ["4.5b"], "complexity": "standard", "gate": "mutation"},
     {"task": "4.7", "ticket": "WAR-8", "noPr": null, "dependsOn": ["4.6"], "complexity": "mechanical", "gate": "mutation"},
     {"task": "4.8", "ticket": "WAR-44", "noPr": null, "dependsOn": ["3.52", "3.12", "3.13", "4.2a", "4.2b", "4.4", "4.6", "3.55"], "complexity": "judgment", "gate": "mutation"},
+    {"task": "4.8a", "ticket": "WAR-258", "noPr": null, "dependsOn": ["4.8"], "complexity": "judgment", "gate": "mutation"},
     {"task": "4.9", "ticket": "WAR-35", "noPr": null, "dependsOn": ["3.18"], "complexity": "standard", "gate": "mutation"},
-    {"task": "4.10", "ticket": "WAR-7", "noPr": "OPS", "dependsOn": ["3.32", "3.33", "3.34", "3.35", "3.2", "3.3", "3.4", "3.5", "3.6", "3.7", "3.8", "3.9", "3.10", "3.11", "3.12", "3.13", "3.14", "3.15", "3.16", "3.17", "3.18", "3.19", "3.20", "3.21", "3.22", "3.23", "3.24", "3.25", "3.26", "3.27", "3.28", "3.29", "3.30", "3.31", "3.47", "3.48", "3.49", "3.50", "3.52", "3.53", "4.1", "4.2a", "4.2b", "4.3", "4.4", "4.5a", "4.5b", "4.5c", "4.6", "4.7", "4.8", "3.54", "3.46", "3.51", "3.55"], "complexity": "judgment", "gate": "none"},
+    {"task": "4.10", "ticket": "WAR-7", "noPr": "OPS", "dependsOn": ["3.32", "3.33", "3.34", "3.35", "3.2", "3.3", "3.4", "3.5", "3.6", "3.7", "3.8", "3.9", "3.10", "3.11", "3.12", "3.13", "3.14", "3.15", "3.16", "3.17", "3.18", "3.19", "3.20", "3.21", "3.22", "3.23", "3.24", "3.25", "3.26", "3.27", "3.28", "3.29", "3.30", "3.31", "3.47", "3.48", "3.49", "3.50", "3.52", "3.53", "4.1", "4.2a", "4.2b", "4.3", "4.4", "4.5a", "4.5b", "4.5c", "4.6", "4.7", "4.8", "4.8a", "3.54", "3.46", "3.51", "3.55"], "complexity": "judgment", "gate": "none"},
     {"task": "4.11", "ticket": "WAR-34", "noPr": "OPS", "dependsOn": ["3.1", "4.10"], "complexity": "judgment", "gate": "none"},
     {"task": "4.12", "ticket": "WAR-6", "noPr": "OPS", "dependsOn": ["4.11"], "complexity": "standard", "gate": "none"},
     {"task": "4.13", "ticket": "WAR-5", "noPr": "OPS", "dependsOn": ["4.11"], "complexity": "standard", "gate": "none"},

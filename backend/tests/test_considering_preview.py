@@ -665,15 +665,18 @@ async def test_saving_a_bought_preview_never_makes_a_second_outfit_of_its_pieces
     normal_key = key_of(pants, shoes)
     bought = await client.post(f"{PATH}/{socks.id}/bought", headers=auth_headers)
     assert bought.status_code == 200, bought.text
+    target = other_id if existing else preview_id
+    # The purchase itself leaves one outfit of these pieces.
+    [row] = await outfit_rows(db_session, test_user.id)
+    assert (row.id, row.identity_key) == (target, normal_key)
 
     response = await client.post(
-        f"/api/v1/outfits/{preview_id}/clone-to-lookbook",
+        f"/api/v1/outfits/{target}/clone-to-lookbook",
         headers=auth_headers,
         json={"name": "Kept"},
     )
 
     assert response.status_code in (200, 201), response.text
-    target = other_id if existing else preview_id
     assert response.json()["id"] == str(target)
     saved = [row for row in await outfit_rows(db_session, test_user.id) if row.saved_at is not None]
     assert [(row.id, row.identity_key) for row in saved] == [(target, normal_key)]
@@ -735,12 +738,15 @@ async def test_renaming_a_bought_preview_edits_the_outfit_of_its_pieces(
         body["items"] = [str(item.id) for item in (socks, pants, shoes)]
     await buy(client, auth_headers, socks)
 
-    response = await client.patch(f"/api/v1/outfits/{preview_id}", headers=auth_headers, json=body)
+    followed = await client.get(f"/api/v1/outfits/{preview_id}", headers=auth_headers)
+    assert followed.json()["id"] == str(twin_id)
+
+    response = await client.patch(f"/api/v1/outfits/{twin_id}", headers=auth_headers, json=body)
 
     assert response.status_code == 200, response.text
     assert response.json()["id"] == str(twin_id)
     names = {row.id: row.name for row in await outfit_rows(db_session, test_user.id)}
-    assert names == {preview_id: None, twin_id: "Office"}
+    assert names == {twin_id: "Office"}
 
 
 @pytest.mark.parametrize("deleted", [False, True], ids=["bought", "bought-then-deleted"])
@@ -766,16 +772,12 @@ async def test_saving_an_agents_outfit_after_buying_keeps_one_saved_outfit_of_it
 
     response = await client.post(f"/api/v1/outfits/{authored_id}/save", headers=auth_headers)
 
-    if deleted:
-        # The delete merged the two at once, and only reading follows an old ID.
-        assert response.status_code == 404, response.text
-        redirect = await db_session.get(OutfitIdMap, UUID(authored_id), populate_existing=True)
-        assert redirect.new_outfit_id == twin_id
-        followed = await client.get(f"/api/v1/outfits/{authored_id}", headers=auth_headers)
-        assert followed.json()["id"] == str(twin_id)
-    else:
-        assert response.status_code == 200, response.text
-        assert response.json()["id"] == str(twin_id)
+    # The purchase merged the two at once, and only reading follows an old ID.
+    assert response.status_code == 404, response.text
+    redirect = await db_session.get(OutfitIdMap, UUID(authored_id), populate_existing=True)
+    assert redirect.new_outfit_id == twin_id
+    followed = await client.get(f"/api/v1/outfits/{authored_id}", headers=auth_headers)
+    assert followed.json()["id"] == str(twin_id)
     assert list(await saved_outfits(db_session, test_user.id)) == [twin_id]
 
 

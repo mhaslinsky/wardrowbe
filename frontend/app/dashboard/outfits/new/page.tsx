@@ -193,7 +193,8 @@ export default function StudioEditorPage() {
       try {
         // The save lands on another outfit when the new pieces match one or this outfit's pieces are frozen.
         const saved = await patchMutation.mutateAsync({
-          id: editId,
+          // An old address can name an outfit since combined into the one that loaded.
+          id: editOutfit?.id ?? editId,
           payload: {
             name: state.name.trim() || undefined,
             items: state.items.map((i) => i.id),

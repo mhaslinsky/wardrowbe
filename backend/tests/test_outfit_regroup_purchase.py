@@ -1,0 +1,323 @@
+"""Buying a considered piece combines the outfits that become the same (WAR-258)."""
+
+import asyncio
+from datetime import UTC, datetime
+from unittest.mock import patch
+
+import pytest
+from sqlalchemy import select, text
+
+from app.models.considering import ItemPurchase
+from app.models.outfit import Outfit, OutfitItem
+from app.models.outfit_record import OutfitIdMap, OutfitSuggestion
+from app.models.preview import OutfitPreview
+from app.utils.timezone import get_user_today
+from tests.test_outfit_merge_service import closet, suggestion, wear
+from tests.test_outfit_merge_service import keys_required as keys_required
+from tests.test_outfit_regroup_preview import ids, keyed
+from tests.test_outfit_regroup_references import until_one_waits
+
+SHELF = "/api/v1/considering"
+
+
+async def shelve(db, item):
+    db.add(ItemPurchase(item_id=item.id, state="considering"))
+    await db.flush()
+
+
+async def buy(client, auth_headers, item_id):
+    return await client.post(f"{SHELF}/{item_id}/bought", headers=auth_headers)
+
+
+async def outfits(db, user_id):
+    rows = await db.execute(select(Outfit.__table__).where(Outfit.user_id == user_id))
+    return {row.id: row for row in rows}
+
+
+async def pieces(db, outfit_id):
+    rows = await db.scalars(
+        select(OutfitItem.item_id)
+        .where(OutfitItem.outfit_id == outfit_id)
+        .order_by(OutfitItem.position)
+    )
+    return list(rows)
+
+
+async def state(db, item_id):
+    return await db.scalar(select(ItemPurchase.state).where(ItemPurchase.item_id == item_id))
+
+
+async def belt_pair(db, user, *, preview_first=False):
+    """The same shirt, chinos and boots: one outfit worn and one previewed with a shelf belt."""
+    shirt, chinos, boots, belt = await closet(db, user, "shirt", "chinos", "boots", "belt")
+    await shelve(db, belt)
+    early, late = (1, 0) if preview_first else (0, 1)
+    real = await keyed(
+        db, user, [shirt, chinos, boots], day=early, name="Office", rating=3, notes="smart"
+    )
+    preview = await keyed(
+        db, user, [shirt, chinos, boots, belt], day=late, name="With belt", rating=5, notes="belted"
+    )
+    for outfit_id, month in ((real, 1), (preview, 2)):
+        row = await db.get(Outfit, outfit_id)
+        row.rated_at = datetime(2026, month, 1, tzinfo=UTC)
+    await db.flush()
+    return real, preview, [shirt, chinos, boots], belt
+
+
+@pytest.mark.parametrize("preview_first", [False, True], ids=["real-older", "preview-older"])
+async def test_buying_the_belt_leaves_one_outfit_with_both_stories_and_the_belt(
+    client, auth_headers, db_session, test_user, preview_first
+):
+    user_id = test_user.id
+    real, preview, worn, belt = await belt_pair(db_session, test_user, preview_first=preview_first)
+    belt_id, expected = belt.id, ids(*worn, belt)
+    await wear(db_session, test_user, real, worn)
+    await db_session.commit()
+
+    response = await buy(client, auth_headers, belt_id)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["combined"] == [{"outfit_id": str(real), "from_ids": [str(preview)]}]
+    [(outfit_id, row)] = (await outfits(db_session, user_id)).items()
+    assert (outfit_id, row.rating) == (real, 5)
+    assert "smart" in row.notes and "belted" in row.notes
+    assert sorted(map(str, await pieces(db_session, real))) == expected
+    redirect = await db_session.scalar(
+        select(OutfitIdMap.reason).where(OutfitIdMap.old_outfit_id == preview)
+    )
+    assert redirect == "item_bought"
+    assert await state(db_session, belt_id) == "bought"
+
+
+async def test_the_name_edited_latest_wins(client, auth_headers, db_session, test_user):
+    user_id = test_user.id
+    real, _preview, _worn, belt = await belt_pair(db_session, test_user)
+    belt_id = belt.id
+    await db_session.commit()
+
+    assert (await buy(client, auth_headers, belt_id)).status_code == 200
+
+    assert (await outfits(db_session, user_id))[real].name == "With belt"
+
+
+async def test_a_lone_preview_only_changes_its_key(client, auth_headers, db_session, test_user):
+    user_id = test_user.id
+    shirt, chinos, belt = await closet(db_session, test_user, "shirt", "chinos", "belt")
+    await shelve(db_session, belt)
+    only = await keyed(db_session, test_user, [shirt, chinos, belt])
+    belt_id, expected = belt.id, ",".join(ids(shirt, chinos))
+    await db_session.commit()
+
+    response = await buy(client, auth_headers, belt_id)
+
+    assert response.json()["combined"] == []
+    assert (await outfits(db_session, user_id))[only].identity_key == expected
+    assert belt_id in await pieces(db_session, only)
+
+
+async def test_a_counting_piece_combines_nothing(client, auth_headers, db_session, test_user):
+    user_id = test_user.id
+    shirt, chinos, boots = await closet(db_session, test_user, "shirt", "chinos", "boots")
+    await shelve(db_session, boots)
+    await keyed(db_session, test_user, [shirt, chinos])
+    await keyed(db_session, test_user, [shirt, chinos, boots], day=1)
+    boots_id = boots.id
+    await db_session.commit()
+    before = await outfits(db_session, user_id)
+
+    response = await buy(client, auth_headers, boots_id)
+
+    assert response.json()["combined"] == []
+    assert await outfits(db_session, user_id) == before
+
+
+@pytest.mark.parametrize(
+    ("held", "bought", "kept"),
+    [("belt", "belt", False), ("socks", "belt", True), ("accessories", "accessories", True)],
+    ids=["same-type-replaces", "another-type-adds", "generic-type-adds"],
+)
+async def test_the_bought_piece_takes_the_place_of_one_of_its_type(
+    client, auth_headers, db_session, test_user, held, bought, kept
+):
+    shirt, chinos, old, new = await closet(db_session, test_user, "shirt", "chinos", held, bought)
+    await shelve(db_session, new)
+    real = await keyed(db_session, test_user, [shirt, chinos, old])
+    await keyed(db_session, test_user, [shirt, chinos, new], day=1)
+    old_id, new_id = old.id, new.id
+    await db_session.commit()
+
+    assert (await buy(client, auth_headers, new_id)).status_code == 200
+
+    stored = await pieces(db_session, real)
+    assert new_id in stored and (old_id in stored) is kept
+    assert len(stored) == (4 if kept else 3)
+
+
+async def test_two_shelf_pieces_bought_one_after_the_other(
+    client, auth_headers, db_session, test_user
+):
+    user_id = test_user.id
+    shirt, chinos, belt, socks = await closet(
+        db_session, test_user, "shirt", "chinos", "belt", "socks"
+    )
+    for item in (belt, socks):
+        await shelve(db_session, item)
+    real = await keyed(db_session, test_user, [shirt, chinos])
+    await keyed(db_session, test_user, [shirt, chinos, belt], day=1)
+    await keyed(db_session, test_user, [shirt, chinos, socks], day=2)
+    belt_id, socks_id, expected = belt.id, socks.id, ids(shirt, chinos, belt, socks)
+    await db_session.commit()
+
+    for item_id in (belt_id, socks_id):
+        assert (await buy(client, auth_headers, item_id)).status_code == 200
+
+    assert list(await outfits(db_session, user_id)) == [real]
+    assert sorted(map(str, await pieces(db_session, real))) == expected
+
+
+async def test_the_survivors_drawn_preview_is_dropped(client, auth_headers, db_session, test_user):
+    real, _preview, _worn, belt = await belt_pair(db_session, test_user)
+    row = await db_session.get(Outfit, real)
+    row.card_image_choice = "preview"
+    db_session.add(OutfitPreview(outfit_id=real, user_id=test_user.id, paths={}))
+    belt_id = belt.id
+    await db_session.commit()
+
+    assert (await buy(client, auth_headers, belt_id)).status_code == 200
+
+    assert (
+        await db_session.scalar(
+            select(OutfitPreview.outfit_id).where(OutfitPreview.outfit_id == real)
+        )
+        is None
+    )
+    choice = await db_session.scalar(select(Outfit.card_image_choice).where(Outfit.id == real))
+    assert choice == "automatic"
+
+
+async def test_a_survivor_that_ends_never_has_no_open_suggestion(
+    client, auth_headers, db_session, test_user
+):
+    real, preview, _worn, belt = await belt_pair(db_session, test_user)
+    for outfit_id in (real, preview):
+        row = await db_session.get(Outfit, outfit_id)
+        row.rating, row.rated_at = None, None
+    (await db_session.get(Outfit, preview)).never_at = datetime(2026, 3, 1, tzinfo=UTC)
+    offered = await suggestion(db_session, test_user, real, day=get_user_today(test_user))
+    belt_id = belt.id
+    await db_session.commit()
+
+    assert (await buy(client, auth_headers, belt_id)).status_code == 200
+
+    status = await db_session.scalar(
+        select(OutfitSuggestion.status).where(OutfitSuggestion.id == offered)
+    )
+    assert status == "skipped"
+
+
+async def unchanged_after_failure(db, user_id, belt_id, before):
+    db.expire_all()
+    assert await state(db, belt_id) == "considering"
+    assert await outfits(db, user_id) == before
+
+
+@pytest.mark.parametrize("held", ["purchase", "outfit"])
+async def test_busy_leaves_the_piece_on_the_shelf(
+    client, auth_headers, db_session, async_engine, test_user, held
+):
+    user_id = test_user.id
+    real, _preview, _worn, belt = await belt_pair(db_session, test_user)
+    belt_id = belt.id
+    await db_session.commit()
+    before = await outfits(db_session, user_id)
+    await db_session.commit()
+    query, row_id = (
+        ("SELECT 1 FROM item_purchases WHERE item_id = :id FOR UPDATE", belt_id)
+        if held == "purchase"
+        else ("SELECT 1 FROM outfits WHERE id = :id FOR UPDATE", real)
+    )
+
+    async with async_engine.connect() as other:
+        await other.execute(text(query), {"id": row_id})
+        with patch("app.services.outfit_regroup_service.LOCK_TIMEOUT", "100ms"):
+            response = await buy(client, auth_headers, belt_id)
+        await other.rollback()
+
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"]["error_code"] == "REGROUP_BUSY"
+    await unchanged_after_failure(db_session, user_id, belt_id, before)
+
+
+async def test_a_failure_in_the_merge_buys_nothing(client, auth_headers, db_session, test_user):
+    user_id = test_user.id
+    _real, _preview, _worn, belt = await belt_pair(db_session, test_user)
+    belt_id = belt.id
+    await db_session.commit()
+    before = await outfits(db_session, user_id)
+
+    with patch(
+        "app.services.outfit_regroup_service.merge_outfits", side_effect=RuntimeError("boom")
+    ):
+        try:
+            response = await buy(client, auth_headers, belt_id)
+        except RuntimeError:
+            pass
+        else:
+            assert response.status_code == 500
+
+    # What the request's session does on any error.
+    await db_session.rollback()
+    await unchanged_after_failure(db_session, user_id, belt_id, before)
+
+
+async def test_rating_after_buying_lands_on_the_one_that_is_left(
+    client, auth_headers, db_session, test_user
+):
+    user_id = test_user.id
+    real, preview, _worn, belt = await belt_pair(db_session, test_user)
+    belt_id = belt.id
+    await db_session.commit()
+    assert (await buy(client, auth_headers, belt_id)).status_code == 200
+
+    response = await client.put(
+        f"/api/v1/outfits/{real}/rating", json={"rating": 2}, headers=auth_headers
+    )
+    old = await client.get(f"/api/v1/outfit-records/{preview}", headers=auth_headers)
+
+    assert response.status_code == 200, response.text
+    assert (await outfits(db_session, user_id))[real].rating == 2
+    assert old.status_code == 200 and old.json()["id"] == str(real)
+
+
+async def test_a_preview_takes_the_wear_lock_before_the_purchase_row(
+    client, auth_headers, db_session, async_engine, test_user
+):
+    user_id = test_user.id
+    shirt, belt = await closet(db_session, test_user, "shirt", "belt")
+    await shelve(db_session, belt)
+    shirt_id, belt_id = shirt.id, belt.id
+    await db_session.commit()
+
+    async with async_engine.connect() as other:
+        await other.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+            {"key": f"{user_id}:wear-entry"},
+        )
+        previewing = asyncio.create_task(
+            client.post(
+                f"{SHELF}/{belt_id}/outfits",
+                headers=auth_headers,
+                json={"companion_ids": [str(shirt_id)]},
+            )
+        )
+        await until_one_waits(other)
+        # Refused at once if the preview already held the purchase row.
+        await other.execute(
+            text("SELECT 1 FROM item_purchases WHERE item_id = :id FOR UPDATE NOWAIT"),
+            {"id": belt_id},
+        )
+        await other.rollback()
+        response = await previewing
+
+    assert response.status_code in (200, 201), response.text

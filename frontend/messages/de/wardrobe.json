@@ -487,6 +487,8 @@
     "emptyPassed": "Keine verworfenen Artikel.",
     "bought": "Gekauft",
     "buyConfirm": "Diesen Artikel in den Kleiderschrank verschieben?",
+    "busy": "Gerade beschäftigt. Bitte erneut versuchen.",
+    "combined": "{count, plural, one {# Outfit zusammengeführt} other {# Outfits zusammengeführt}}",
     "inWardrobe": "Zum Kleiderschrank hinzugefügt",
     "pass": "Verwerfen",
     "reason": "Grund",

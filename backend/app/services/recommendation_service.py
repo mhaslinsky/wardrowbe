@@ -1375,6 +1375,8 @@ class RecommendationService:
 
             if considering_anchor_id not in valid_ids or len(valid_ids) < 2:
                 raise EmptyOutfitError("No companions selected for the anchor")
+            # Held until commit: before the purchase row, as buying takes the two.
+            await WearService(self.db).begin(user)
             try:
                 await ConsideringPreviewService(self.db).validate(
                     user.id,
@@ -1402,9 +1404,6 @@ class RecommendationService:
         suggestion_service = SuggestionService(self.db)
         check_eligibility = check_eligibility or origin in ("on_demand", "scheduled")
         preview = considering_anchor_id is not None and origin is None
-        if preview:
-            # Held until commit so two requests cannot both create the row for these pieces.
-            await WearService(self.db).begin(user)
         identity_key = (
             await suggestion_service.identity_key(user, proposed_items, outfit_id)
             if origin is not None or check_eligibility or preview
@@ -1534,7 +1533,7 @@ class RecommendationService:
             from app.services.considering_preview_service import ConsideringPreviewService
 
             await ConsideringPreviewService(self.db).validate(
-                user.id, considering_anchor_id, [], allow_bought=True
+                user.id, considering_anchor_id, [], allow_bought=True, lock=False
             )
             anchor = await self.db.get(ClothingItem, considering_anchor_id)
             if not is_suggestion_type(anchor.type, include_underwear=include_underwear):

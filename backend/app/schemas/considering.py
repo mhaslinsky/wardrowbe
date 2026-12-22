@@ -32,10 +32,18 @@ class PassRequest(BaseModel):
     reason: str = Field(min_length=1, max_length=2000)
 
 
+class CombinedOutfits(BaseModel):
+    outfit_id: UUID
+    # The outfits folded into it, which no longer exist.
+    from_ids: list[UUID]
+
+
 class ConsideringResponse(PurchaseFields):
     state: Literal["considering", "passed", "bought"]
     passed_reason: str | None
     item: ItemResponse
+    # Filled only by the purchase that combined them.
+    combined: list[CombinedOutfits] = []
 
 
 class ConsideringPreviewRequest(BaseModel):

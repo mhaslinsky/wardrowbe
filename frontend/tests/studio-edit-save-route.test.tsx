@@ -58,3 +58,12 @@ it('opens the same outfit after a plain edit', async () => {
   await saveChanges();
   expect(state.push).toHaveBeenCalledWith('/dashboard/outfits/rated-outfit');
 });
+
+it('saves under the ID the server answered with, not the old one in the address', async () => {
+  const old = state.outfit;
+  state.outfit = { ...old, id: 'combined-into' };
+  state.patch.mockResolvedValue(state.outfit);
+  await saveChanges();
+  expect(state.patch).toHaveBeenCalledWith(expect.objectContaining({ id: 'combined-into' }));
+  state.outfit = old;
+});

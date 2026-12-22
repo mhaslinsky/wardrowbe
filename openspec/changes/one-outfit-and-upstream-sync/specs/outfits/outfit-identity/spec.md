@@ -76,7 +76,9 @@ The clothing types ported from upstream SHALL have these roles: leggings and ove
 
 ### Requirement: Changing a setting regroups from wear records
 
-When a user changes which types count, the system SHALL recompute every outfit's identity, using each wear's recorded items for worn outfits and the stored pieces for unworn ones, and SHALL merge or split outfits so each wear sits on the outfit matching what was worn. This is the only change allowed to move wears off a worn or rated outfit. The system SHALL report every merge and split.
+When a user changes which types count, the system SHALL recompute every outfit's identity, using each wear's recorded items for worn outfits and the stored pieces for unworn ones, and SHALL merge or split outfits so each wear sits on the outfit matching what was worn. This and buying a considered piece are the only changes allowed to move wears off a worn or rated outfit. The system SHALL report every merge and split.
+
+A piece not owned yet always counts. When the user buys it, the system SHALL combine the outfits that hold it with those that now have the same counting pieces, in the same transaction, and the combined outfit SHALL include the piece, in place of one of its type that does not count, except for loose accessories.
 
 #### Scenario: Turning a type on splits an outfit
 
@@ -84,6 +86,12 @@ When a user changes which types count, the system SHALL recompute every outfit's
 - **WHEN** the user makes belts count
 - **THEN** the wears end up on two outfits, one per belt
 - **AND** the user sees which outfit was split
+
+#### Scenario: Buying a belt combines two outfits
+
+- **GIVEN** an outfit of a shirt, chinos and boots, and another of the same pieces with a considered belt
+- **WHEN** the user buys the belt, which does not count
+- **THEN** one outfit remains, holding the belt, with the newest rating and both notes
 
 #### Scenario: Unworn outfit re-keys from its pieces
 
