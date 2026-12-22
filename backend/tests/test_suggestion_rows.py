@@ -280,3 +280,12 @@ async def test_the_list_carries_each_suggestion_card_in_a_fixed_number_of_querie
         assert [piece["id"] for piece in card["items"]] == [
             piece["item_id"] for piece in row["proposed_items"]
         ]
+
+
+async def test_two_identical_options_in_one_reply_are_recorded_once(db_session, test_user, items):
+    options = await generate(db_session, test_user, items, [[1, 2, 3], [3, 2, 1]], count=2)
+
+    _, suggestions = await rows(db_session, test_user)
+
+    assert [option.suggestion_id for option in options] == [row.id for row in suggestions]
+    assert len(options) == 1
