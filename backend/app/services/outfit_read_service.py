@@ -25,7 +25,7 @@ from app.schemas.outfit_record import (
     WornItemResponse,
 )
 from app.services.outfit_identity import default_ride_along_types
-from app.services.outfit_photo_service import OutfitPhotoService, photo_fields
+from app.services.outfit_photo_service import photo_fields
 from app.services.outfit_rating_service import OutfitRatingService
 from app.services.preview_service import urls
 from app.services.suggestion_service import SuggestionService
@@ -254,7 +254,7 @@ class OutfitReadService:
         worn_items = await self._worn_items(
             [wear.id for wears in wears_by_outfit.values() for wear in wears]
         )
-        wear_photos, outfit_photos = await self._photos(user_id, outfits)
+        wear_photos, outfit_photos = await self._photos(outfits)
         suggestions = await self._suggestions(outfit_ids)
         timezone = await self.db.scalar(select(User.timezone).where(User.id == user_id))
         local_today = datetime.now(UTC).astimezone(resolve_timezone(timezone)).date()
@@ -366,32 +366,11 @@ class OutfitReadService:
             )
         return items_by_wear
 
-    async def _copy_owners(self, user_id: UUID, outfits: list[Outfit]):
-        """Copies holding a photo, mapped to the listed record and wear each stands for."""
-        wanted = {outfit.id for outfit in outfits}
-        item_ids = {link.item_id for outfit in outfits for link in outfit.items}
-        copies = await self.db.scalars(
-            select(Outfit).where(
-                Outfit.user_id == user_id,
-                Outfit.identity_key.is_(None),
-                Outfit.photos.any(),
-                Outfit.items.any(OutfitItem.item_id.in_(item_ids)),
-            )
-        )
-        photos = OutfitPhotoService(self.db)
-        owners = {}
-        for copy in list(copies):
-            owner = await photos.owner_of_copy(copy)
-            if owner is not None and owner[0] in wanted:
-                owners[copy.id] = owner
-        return owners
-
     async def _photos(
-        self, user_id: UUID, outfits: list[Outfit]
+        self, outfits: list[Outfit]
     ) -> tuple[dict[UUID, list[OutfitPhotoResponse]], dict[UUID, list[OutfitPhotoResponse]]]:
         """Group photos by their wear, or by their outfit when no wear is linked."""
-        owners = await self._copy_owners(user_id, outfits)
-        outfit_ids = [outfit.id for outfit in outfits] + list(owners)
+        outfit_ids = [outfit.id for outfit in outfits]
         wear_photos: dict[UUID, list[OutfitPhotoResponse]] = defaultdict(list)
         outfit_photos: dict[UUID, list[OutfitPhotoResponse]] = defaultdict(list)
         for photo in await self.db.scalars(
@@ -400,9 +379,6 @@ class OutfitReadService:
             .order_by(OutfitPhoto.created_at, OutfitPhoto.id)
         ):
             outfit_id, wear_id = photo.outfit_id, photo.wear_id
-            if outfit_id in owners:
-                outfit_id, wear = owners[outfit_id]
-                wear_id = wear_id or (wear.id if wear else None)
             response = OutfitPhotoResponse(
                 id=photo.id,
                 wear_id=wear_id,

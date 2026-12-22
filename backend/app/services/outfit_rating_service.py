@@ -5,9 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.considering import owned_outfit
-from app.models.item import ItemHistory
 from app.models.outfit import Outfit, OutfitItem, UserFeedback
-from app.models.outfit_record import OutfitWear
 from app.services.suggestion_service import SuggestionService
 
 # Ratings at or above this clear the outfit's never-suggest flag. Low ratings never set it:
@@ -27,20 +25,10 @@ class OutfitRatingService:
     async def record_for(self, outfit: Outfit) -> Outfit:
         """The outfit record that carries the rating for a posted outfit.
 
-        A legacy copy without an identity key points at its record through its wear, else
-        through its counting pieces, as WearService resolves a wear.
+        An outfit without an identity key resolves through its counting pieces, as a wear does.
         """
         if outfit.identity_key is not None:
             return outfit
-        record_id = await self.db.scalar(
-            select(OutfitWear.outfit_id)
-            .join(ItemHistory, ItemHistory.outfit_wear_id == OutfitWear.id)
-            .where(ItemHistory.outfit_id == outfit.id, OutfitWear.user_id == outfit.user_id)
-            .order_by(OutfitWear.local_date.desc())
-            .limit(1)
-        )
-        if record_id is not None:
-            return outfit if record_id == outfit.id else await self.db.get(Outfit, record_id)
         # A preview holding an unowned piece keeps its own rating, as WearService refuses it.
         item_ids = list(
             await self.db.scalars(

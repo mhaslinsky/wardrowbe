@@ -19,6 +19,7 @@ from app.config import get_settings
 from app.database import DbSession
 from app.models.considering import owned_item
 from app.models.item import ClothingItem, ItemStatus
+from app.models.outfit_record import OutfitWear
 from app.models.user import User
 from app.schemas.item import ItemResponse
 from app.services.ai_service import AIDisabledError, get_ai_service
@@ -160,18 +161,19 @@ async def _confirm_outfit(
 
     new_paths = {}
     try:
-        outfit, created = await SelfieConfirmService(db).confirm(
+        outfit, created, wear_id = await SelfieConfirmService(db).confirm(
             current_user, request.request_id, request.item_ids
         )
         if photo is not None and created:
             from app.services.outfit_photo_service import OutfitPhotoService
 
             service = OutfitPhotoService(db)
-            wear = await service.wear_on(current_user.id, outfit.scheduled_for)
+            wear = await db.get(OutfitWear, wear_id)
             if wear is None:
                 raise RuntimeError("The confirmed selfie has no wear")
             new_paths = await service.save(outfit, *photo, wear=wear)
         response = await outfit_response(db, outfit, viewer_id=current_user.id)
+        response.wear_id = wear_id
         outfit_id, user_id, occasion = outfit.id, current_user.id, outfit.occasion
         await db.commit()
     except BaseException:

@@ -33,29 +33,17 @@ class WearEntry:
 
 
 async def latest_wears(db: AsyncSession, outfit_ids: Sequence[UUID]) -> dict[UUID, OutfitWear]:
-    """The wear each outfit row shows: its own latest, else the one it is a copy of."""
+    """The latest wear of each outfit."""
     newest = (OutfitWear.local_date.desc(), OutfitWear.id.desc())
-    latest: dict[UUID, OutfitWear] = {}
-    for wear in await db.scalars(
-        select(OutfitWear)
-        .where(OutfitWear.outfit_id.in_(outfit_ids))
-        .distinct(OutfitWear.outfit_id)
-        .order_by(OutfitWear.outfit_id, *newest)
-    ):
-        latest[wear.outfit_id] = wear
-    # WAR-220: a copy has no wears of its own, only history that points at one.
-    rest = [outfit_id for outfit_id in outfit_ids if outfit_id not in latest]
-    if rest:
-        rows = await db.execute(
-            select(ItemHistory.outfit_id, OutfitWear)
-            .join(OutfitWear, OutfitWear.id == ItemHistory.outfit_wear_id)
-            .where(ItemHistory.outfit_id.in_(rest))
-            .distinct(ItemHistory.outfit_id)
-            .order_by(ItemHistory.outfit_id, *newest)
+    return {
+        wear.outfit_id: wear
+        for wear in await db.scalars(
+            select(OutfitWear)
+            .where(OutfitWear.outfit_id.in_(outfit_ids))
+            .distinct(OutfitWear.outfit_id)
+            .order_by(OutfitWear.outfit_id, *newest)
         )
-        for outfit_id, wear in rows:
-            latest[outfit_id] = wear
-    return latest
+    }
 
 
 class WearListService:

@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, status
 from pydantic import BaseModel, ConfigDict, Field, computed_field
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, select
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -14,7 +14,7 @@ from app.api.pagination import PaginationParams
 from app.config import get_settings
 from app.database import DbSession
 from app.models.considering import ItemPurchase
-from app.models.item import ClothingItem, ItemHistory
+from app.models.item import ClothingItem
 from app.models.outfit import (
     FamilyOutfitRating,
     Outfit,
@@ -35,7 +35,6 @@ from app.services.ai_service import AIDisabledError
 from app.services.external_outfit_service import ExternalOutfitService
 from app.services.item_service import ItemService
 from app.services.learning_service import LearningService
-from app.services.outfit_notes import revise_note
 from app.services.outfit_rating_service import OutfitRatingService
 from app.services.outfit_repoint import redirected_outfit_id
 from app.services.outfit_service import OutfitListFilters, OutfitService, family_visible
@@ -206,6 +205,8 @@ class OutfitResponse(BaseModel):
     created_at: datetime
     # Set when the reply shows one suggestion, which is what a client then answers.
     suggestion_id: UUID | None = None
+    # Set by the routes that log a wear.
+    wear_id: UUID | None = None
 
 
 class WearOutfitResponse(OutfitResponse):
@@ -1113,16 +1114,6 @@ async def _add_to_outfit_notes(db: DbSession, outfit: Outfit, note: str) -> None
             record.responded_at = datetime.now(UTC)
 
 
-async def _revise_outfit_note(db: DbSession, outfit: Outfit, old: str, new: str) -> None:
-    """Keep an edited or cleared note from staying behind in the outfit's notes."""
-    record = await OutfitRatingService(db).record_for(outfit)
-    revised = revise_note(record.notes, old, new)
-    if revised != record.notes:
-        record.notes = revised
-        if new and record.id != outfit.id:
-            record.responded_at = datetime.now(UTC)
-
-
 @router.post("/{outfit_id}/reject", response_model=OutfitResponse)
 async def reject_outfit(
     outfit_id: UUID,
@@ -1253,8 +1244,6 @@ async def submit_feedback(
         await OutfitService(db).require_owned(outfit.id, current_user.id)
     posted = outfit
     posted_outfit_id = outfit.id
-    # The page fills the note box only for a row stamped as worn, so only there is a post an edit.
-    prefilled = outfit.feedback is not None and outfit.feedback.worn_at is not None
     wears = await wears_for_outfit(db, current_user.id, outfit.id)
     logs_wear = bool(request.worn or request.actually_worn is True or request.wore_instead_items)
     wear_id = None
@@ -1270,18 +1259,9 @@ async def submit_feedback(
             request.wore_instead_items or None,
             caller="feedback",
         )
-        wear = require_wear(wear_result)
+        outfit = require_wear(wear_result)
         wear_id = wear_result.wear_id
-        if request.actually_worn is False and request.wore_instead_items and wear.id != outfit.id:
-            if outfit.feedback is None:
-                outfit.feedback = UserFeedback(outfit_id=outfit.id)
-                db.add(outfit.feedback)
-            outfit.feedback.actually_worn = False
-            outfit.feedback.wore_instead_items = [
-                str(item_id) for item_id in request.wore_instead_items
-            ]
-        outfit = wear
-        target = await db.get(OutfitWear, wear_id) if wear_id else None
+        target = await db.get(OutfitWear, wear_id)
     else:
         needs_wear = any(
             getattr(request, field) is not None
@@ -1292,20 +1272,14 @@ async def submit_feedback(
                 "modification_notes",
             )
         )
-        target = _addressed_wear(outfit, wears, request.wear_id, request.date, needs_wear)
+        target = _addressed_wear(wears, request.wear_id, request.date, needs_wear)
         if needs_wear and target is None:
             raise undo_conflict("NOT_WORN", "Outfit is not worn")
 
     is_worn = logs_wear or bool(wears)
-    # WAR-220: the wear's old copy or stamp still shows these fields, so write both.
-    face = await _stamped_row(db, current_user.id, target) if target and not logs_wear else None
-    if face is not None:
-        outfit = face
-    on_row = target is None or logs_wear or face is not None
-
-    if outfit.feedback:
-        feedback = outfit.feedback
-    else:
+    feedback = outfit.feedback
+    # What is said about a wear lives on the wear; only the outfit's own answers need a row.
+    if feedback is None and target is None:
         feedback = UserFeedback(outfit_id=outfit.id)
         outfit.feedback = feedback
         db.add(feedback)
@@ -1329,28 +1303,15 @@ async def submit_feedback(
             )
         )
         await OutfitRatingService(db).set_rating(posted if about_wear else outfit, request.rating)
-    if on_row:
-        if request.comfort_rating is not None:
-            feedback.comfort_rating = request.comfort_rating
-        if request.style_rating is not None:
-            feedback.style_rating = request.style_rating
-        if request.worn_with_modifications is not None:
-            feedback.worn_with_modifications = request.worn_with_modifications
-        if request.modification_notes is not None:
-            feedback.modification_notes = request.modification_notes
-    if request.comment is not None:
+    if request.comment is not None and target is None:
         note = request.comment.strip()
         changed = request.comment != feedback.comment
         if note and changed:
             outfit.responded_at = datetime.now(UTC)
-        old = (feedback.comment or "").strip()
-        if target is None and prefilled and old and old != note:
-            await _revise_outfit_note(db, outfit, old, note)
-        # A note that names no wear joins the outfit's notes; one that does leaves them alone.
-        if note and target is None and (changed or not is_worn):
+        # A note that names no wear joins the outfit's notes.
+        if note and (changed or not is_worn):
             await _add_to_outfit_notes(db, outfit, note)
-        if on_row:
-            feedback.comment = request.comment
+        feedback.comment = request.comment
     if request.actually_worn is not None and not is_worn:
         feedback.actually_worn = request.actually_worn
     wear_fields = {
@@ -1370,7 +1331,8 @@ async def submit_feedback(
         target.updated_at = datetime.now(UTC)
     rating = (await OutfitRatingService(db).record_for(posted)).rating
     await db.commit()
-    await db.refresh(feedback)
+    if feedback is not None:
+        await db.refresh(feedback)
     if target is not None:
         await db.refresh(target)
     response = _feedback_response(feedback, target, rating)
@@ -1383,36 +1345,15 @@ async def submit_feedback(
 
 
 def _addressed_wear(
-    outfit: Outfit,
     wears: list[OutfitWear],
     wear_id: UUID | None,
     day: date | None,
     needs_wear: bool,
 ) -> OutfitWear | None:
     """The wear a request is about, or None when it is about the outfit."""
-    # WAR-220: an old copy's ID names its wear without a selector.
-    is_copy = bool(wears) and all(wear.outfit_id != outfit.id for wear in wears)
-    if wear_id is None and day is None and not (needs_wear or is_copy):
+    if wear_id is None and day is None and not needs_wear:
         return None
     return select_wear(wears, wear_id, day)
-
-
-async def _stamped_row(db: AsyncSession, user_id: UUID, wear: OutfitWear) -> Outfit | None:
-    """WAR-220: the old copy of a wear, or its outfit when that carries the wear stamp."""
-    copies = select(ItemHistory.outfit_id).where(ItemHistory.outfit_wear_id == wear.id)
-    rows = list(
-        await db.scalars(
-            select(Outfit)
-            .where(
-                Outfit.user_id == user_id,
-                or_(Outfit.id == wear.outfit_id, Outfit.id.in_(copies)),
-                Outfit.feedback.has(UserFeedback.worn_at == wear.local_date),
-            )
-            .options(selectinload(Outfit.feedback))
-            .execution_options(populate_existing=True)
-        )
-    )
-    return next((row for row in rows if row.id != wear.outfit_id), rows[0] if rows else None)
 
 
 def _feedback_response(
@@ -1473,9 +1414,6 @@ async def get_feedback(
     wear = select_wear(wears, wear_id, day)
     rating = (await OutfitRatingService(db).record_for(outfit)).rating
     feedback = outfit.feedback
-    if wear is not None:
-        face = await _stamped_row(db, current_user.id, wear)
-        feedback = face.feedback if face else feedback
     if feedback is None and wear is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -1726,7 +1664,8 @@ async def log_outfit_worn(
     await clear_suggestions(current_user.id, outfit.occasion)
     full = await StudioService(db).get_full_outfit(outfit.id)
     return WearOutfitResponse(
-        **(await outfit_response(db, full, viewer_id=current_user.id)).model_dump(),
+        **(await outfit_response(db, full, viewer_id=current_user.id)).model_dump()
+        | {"wear_id": result.wear_id},
         already_logged=isinstance(result, AlreadyThis),
     )
 
@@ -1843,7 +1782,9 @@ async def create_studio_outfit(
     await clear_suggestions(current_user.id, outfit.occasion)
 
     full = await service.get_full_outfit(outfit.id)
-    return await outfit_response(db, full, viewer_id=current_user.id)
+    response = await outfit_response(db, full, viewer_id=current_user.id)
+    response.wear_id = service.wear_id
+    return response
 
 
 @router.post("/{outfit_id}/wore-instead", response_model=OutfitResponse)
@@ -1868,15 +1809,14 @@ async def create_wore_instead_outfit(
         comment=request.comment,
         scheduled_for=request.scheduled_for,
     )
-    if request.rating is not None:
-        await OutfitRatingService(db).set_rating(replacement, request.rating)
-
     await db.commit()
     await _run_learning_safely(db, replacement.id, current_user.id)
     await clear_suggestions(current_user.id, replacement.occasion)
 
     full = await service.get_full_outfit(replacement.id)
-    return await outfit_response(db, full, viewer_id=current_user.id)
+    response = await outfit_response(db, full, viewer_id=current_user.id)
+    response.wear_id = service.wear_id
+    return response
 
 
 @router.post("/{outfit_id}/clone-to-lookbook", response_model=OutfitResponse)
@@ -1936,7 +1876,8 @@ async def wear_outfit_today(
 
     full = await service.get_full_outfit(wear.id)
     return WearOutfitResponse(
-        **(await outfit_response(db, full, viewer_id=current_user.id)).model_dump(),
+        **(await outfit_response(db, full, viewer_id=current_user.id)).model_dump()
+        | {"wear_id": service.wear_id},
         already_logged=already_logged,
     )
 
