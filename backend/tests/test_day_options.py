@@ -279,6 +279,9 @@ async def test_readonly_days(db_session, test_user, day_generation, offset, logg
     day = get_user_today(test_user) + timedelta(days=offset)
     suggestion = await seed_day_option(db_session, test_user, day)
     if logged:
+        db_session.add(
+            OutfitWear(outfit_id=suggestion.outfit_id, user_id=test_user.id, local_date=day)
+        )
         suggestion.status = "worn"
         db_session.add(
             UserFeedback(

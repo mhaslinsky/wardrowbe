@@ -26,6 +26,7 @@ from app.schemas.preference import stored_outfit_identity_types
 from app.services.inspiration_service import inspiration_created
 from app.services.learning_service import LearningService
 from app.services.outfit_identity import outfit_identity_key
+from app.services.outfit_notes import authored_note_lines, wearer_lines
 from app.services.outfit_rating_service import OutfitRatingService
 from app.services.studio_service import load_full_outfit, validate_item_ownership
 from app.services.suggestion_service import SuggestionService
@@ -78,8 +79,19 @@ async def outfits_using_item(db: AsyncSession, user_id: UUID, item_id: UUID) -> 
             ).where(Outfit.user_id == user_id, outfit_holds_item(item_id))
         )
     ).all()
+    # A piece that only rode along is on the wear's history and not on the outfit.
+    wears = (
+        await db.execute(
+            select(OutfitWear.outfit_id, ItemHistory.outfit_id)
+            .join(ItemHistory, ItemHistory.outfit_wear_id == OutfitWear.id)
+            .where(OutfitWear.user_id == user_id, ItemHistory.item_id == item_id)
+        )
+    ).all()
     matched = {row.id for row in candidates if row.identity_key is not None or row.is_pairing}
-    unkeyed = [row.id for row in candidates if row.id not in matched]
+    matched.update(outfit_id for outfit_id, _ in wears)
+    # WAR-220: an old copy is already listed as the outfit its wear belongs to.
+    copies = {copy_id for outfit_id, copy_id in wears if copy_id != outfit_id}
+    unkeyed = [row.id for row in candidates if row.id not in matched | copies]
     if not unkeyed:
         return Outfit.id.in_(matched)
 
@@ -435,12 +447,13 @@ class OutfitService:
                         match.saved_at = datetime.now(UTC)
                     await self._replace_items(match, new_ids)
                     return match, True
+                authored = await authored_note_lines(self.db, user.id, [outfit])
                 new_outfit = Outfit(
                     user_id=user.id,
                     source=OutfitSource.manual,
                     occasion=outfit.occasion,
                     name=outfit.name,
-                    notes=outfit.notes,
+                    notes="\n".join(wearer_lines(outfit.notes, authored[outfit.id])) or None,
                     saved_at=datetime.now(UTC),
                     items=[
                         OutfitItem(
