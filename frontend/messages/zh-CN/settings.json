@@ -284,6 +284,8 @@
     "unsure": "无法确认是否已保存",
     "previewFailed": "无法加载预览",
     "madeOf": "组成来源",
-    "sameDay": "合并为一次的穿着记录"
+    "sameDay": "合并为一次的穿着记录",
+    "willBeNever": "将标记为“不再推荐”",
+    "markedNever": "已标记为“不再推荐”"
   }
 }

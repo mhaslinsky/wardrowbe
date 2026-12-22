@@ -76,12 +76,14 @@ async function lookUp(path: string) {
 
 const nothingLost = {
   ratings: [], notes: [], never_marks: [], family_ratings: [], same_day_wears: [],
+  gained_ratings: [], gained_never_marks: [],
 }
 const report = {
   token: 'token-1',
   results: [combined, split],
   lost: {
     ratings: [{}], notes: [{}], never_marks: ['o2'], family_ratings: [{}],
+    gained_ratings: [], gained_never_marks: [] as string[],
     same_day_wears: [{ outfit_id: 'o1', item_ids: ['i1'], date: '2026-03-04' }],
   },
 }
@@ -328,6 +330,29 @@ describe('counting switches', () => {
     const dialog = within(await screen.findByRole('dialog'))
     await waitFor(() => expect(dialog.getByRole('button', { name: 'counting.apply' })).toBeEnabled())
     expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('says which outfit will take a Never mark, and then that it did', async () => {
+    vi.mocked(api.post).mockResolvedValue({
+      ...report,
+      lost: { ...report.lost, gained_never_marks: ['o1'] },
+    })
+    const { socks } = await renderSettings()
+    fireEvent.click(socks)
+    review()
+
+    const preview = within(await screen.findByRole('dialog'))
+    const [marked, other] = preview.getAllByRole('listitem')
+    expect(within(marked).getByText('counting.willBeNever')).toBeInTheDocument()
+    expect(within(other).queryByText('counting.willBeNever')).not.toBeInTheDocument()
+    expect(preview.queryByText('counting.markedNever')).not.toBeInTheDocument()
+    await tapApply()
+
+    const done = within(await screen.findByRole('dialog', { name: 'counting.done' }))
+    const [markedAfter, otherAfter] = done.getAllByRole('listitem')
+    expect(within(markedAfter).getByText('counting.markedNever')).toBeInTheDocument()
+    expect(within(otherAfter).queryByText('counting.markedNever')).not.toBeInTheDocument()
+    expect(done.queryByText('counting.willBeNever')).not.toBeInTheDocument()
   })
 
   it('offers Apply only once the pictures are there', async () => {

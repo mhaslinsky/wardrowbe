@@ -115,16 +115,20 @@ function Pieces({ name, itemIds, lookups }: { name?: string | null; itemIds: str
   );
 }
 
-function Results({ results, lookups }: { results: RegroupResult[]; lookups: Lookups }) {
+function Results({ report, lookups, applied }: { report: RegroupReport; lookups: Lookups; applied?: boolean }) {
   const translate = useTranslations('settings');
   return (
     <ul className="space-y-3">
-      {results.map((result, index) => {
+      {report.results.map((result, index) => {
         // New outfits have no ID in a preview, so the row is known by its place.
         const combined = result.made_of.length + result.wears_moved_in.length > 1;
+        const gainsNever = !!result.outfit_id && report.lost.gained_never_marks.includes(result.outfit_id);
         return (
           <li key={index} className="space-y-2 rounded-md border p-3">
             <p className="text-xs font-medium">{translate(combined ? 'counting.combined' : 'counting.split')}</p>
+            {gainsNever && (
+              <p className="text-sm font-medium text-destructive">{translate(applied ? 'counting.markedNever' : 'counting.willBeNever')}</p>
+            )}
             <Pieces itemIds={result.item_ids} lookups={lookups} />
             <div className="space-y-2 border-l pl-3">
               <p className="text-xs text-muted-foreground">{translate('counting.madeOf')}</p>
@@ -159,7 +163,7 @@ function ConfirmDialog({ report, applying, onApply, onCancel }: {
     <Dialog open onOpenChange={(open) => !open && !applying && onCancel()}>
       <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto">
         <DialogHeader><DialogTitle>{translate('counting.confirm')}</DialogTitle></DialogHeader>
-        <Results results={report.results} lookups={lookups} />
+        <Results report={report} lookups={lookups} />
         {losses.length > 0 && (
           <div className="text-sm">
             <p className="font-medium">{translate('counting.cannotRestore')}</p>
@@ -185,7 +189,7 @@ function ReportDialog({ report, lookups, onClose }: { report: RegroupReport; loo
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto">
         <DialogHeader><DialogTitle>{translate('counting.done')}</DialogTitle></DialogHeader>
-        <Results results={report.results} lookups={lookups} />
+        <Results report={report} lookups={lookups} applied />
         {report.lost.same_day_wears.length > 0 && (
           <div className="space-y-2">
             <p className="text-sm font-medium">{translate('counting.sameDay')}</p>

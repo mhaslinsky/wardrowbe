@@ -284,6 +284,8 @@
     "unsure": "Enregistrement incertain",
     "previewFailed": "Aperçu indisponible",
     "madeOf": "Composée de",
-    "sameDay": "Ports réunis en un seul"
+    "sameDay": "Ports réunis en un seul",
+    "willBeNever": "Sera marquée « Jamais »",
+    "markedNever": "Marquée « Jamais »"
   }
 }

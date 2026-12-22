@@ -284,6 +284,8 @@
     "unsure": "Non è chiaro se sia stato salvato",
     "previewFailed": "Impossibile caricare l'anteprima",
     "madeOf": "Composto da",
-    "sameDay": "Utilizzi riuniti in uno"
+    "sameDay": "Utilizzi riuniti in uno",
+    "willBeNever": "Sarà segnato come «Mai»",
+    "markedNever": "Segnato come «Mai»"
   }
 }

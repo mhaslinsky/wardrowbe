@@ -284,6 +284,8 @@
     "unsure": "저장됐는지 확인할 수 없어요",
     "previewFailed": "미리보기를 불러오지 못했어요",
     "madeOf": "구성",
-    "sameDay": "하나로 합친 착용 기록"
+    "sameDay": "하나로 합친 착용 기록",
+    "willBeNever": "'다시 추천 안 함'으로 표시돼요",
+    "markedNever": "'다시 추천 안 함'으로 표시했어요"
   }
 }

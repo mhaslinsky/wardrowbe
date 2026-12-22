@@ -284,6 +284,8 @@
     "unsure": "Couldn't tell if it was saved",
     "previewFailed": "Couldn't load the preview",
     "madeOf": "Made of",
-    "sameDay": "Wears combined into one"
+    "sameDay": "Wears combined into one",
+    "willBeNever": "Will be marked Never",
+    "markedNever": "Marked Never"
   }
 }

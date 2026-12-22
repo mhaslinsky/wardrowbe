@@ -284,6 +284,8 @@
     "unsure": "無法確認是否已儲存",
     "previewFailed": "無法載入預覽",
     "madeOf": "組成來源",
-    "sameDay": "合併為一次的穿著紀錄"
+    "sameDay": "合併為一次的穿著紀錄",
+    "willBeNever": "將標記為「不再推薦」",
+    "markedNever": "已標記為「不再推薦」"
   }
 }

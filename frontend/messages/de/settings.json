@@ -284,6 +284,8 @@
     "unsure": "Unklar, ob gespeichert wurde",
     "previewFailed": "Vorschau konnte nicht geladen werden",
     "madeOf": "Besteht aus",
-    "sameDay": "Zusammengefasste Trageeinträge"
+    "sameDay": "Zusammengefasste Trageeinträge",
+    "willBeNever": "Wird als „Nie“ markiert",
+    "markedNever": "Als „Nie“ markiert"
   }
 }
