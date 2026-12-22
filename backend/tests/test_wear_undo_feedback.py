@@ -396,3 +396,60 @@ async def test_wear_leaves_another_outfit_worn_that_day(db_session, studio_user,
 
     await db_session.refresh(other)
     assert other.status == OutfitStatus.pending
+
+
+async def test_rating_with_a_wear_id_rates_the_outfit_not_its_copy(
+    client, db_session, studio_user, wardrobe_items
+):
+    today = get_user_today(studio_user)
+    outfit = await record(db_session, studio_user, wardrobe_items[:1])
+    wear = await worn(db_session, outfit, today, [])
+    copy = Outfit(
+        user_id=studio_user.id,
+        occasion="casual",
+        source=OutfitSource.manual,
+        status=OutfitStatus.accepted,
+        scheduled_for=today,
+    )
+    db_session.add(copy)
+    await db_session.flush()
+    stamp = UserFeedback(outfit_id=copy.id, worn_at=today)
+    db_session.add_all(
+        [
+            stamp,
+            ItemHistory(
+                item_id=wardrobe_items[0].id,
+                outfit_id=copy.id,
+                outfit_wear_id=wear.id,
+                worn_at=today,
+            ),
+        ]
+    )
+    await db_session.commit()
+
+    response = await feedback(client, outfit, wear_id=str(wear.id), rating=5)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["rating"] == 5
+    own = await db_session.scalar(select(UserFeedback).where(UserFeedback.outfit_id == outfit.id))
+    await db_session.refresh(own)
+    await db_session.refresh(outfit)
+    await db_session.refresh(stamp)
+    assert (outfit.rating, own.rating, stamp.rating) == (5, 5, None)
+    read = await client.get(f"/api/v1/outfits/{outfit.id}/feedback", params={"wear_id": str(wear.id)})
+    assert read.json()["rating"] == 5
+
+
+async def test_logging_with_a_wear_id_and_another_date_writes_nothing(
+    client, db_session, studio_user, wardrobe_items
+):
+    today = get_user_today(studio_user)
+    outfit = await record(db_session, studio_user, wardrobe_items[:1])
+    wear = await worn(db_session, outfit, today, wardrobe_items[:1])
+    other = str(today - timedelta(days=1))
+
+    response = await feedback(client, outfit, worn=True, wear_id=str(wear.id), date=other)
+
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"]["error_code"] == "WEAR_DATE_MISMATCH"
+    assert await wear_ids(db_session, outfit) == {wear.id}
