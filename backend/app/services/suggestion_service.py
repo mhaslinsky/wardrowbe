@@ -360,22 +360,25 @@ class SuggestionService:
                 .execution_options(populate_existing=True)
             )
             outfit.never_at = now
-            await self._withdraw(user, outfit.id, suggestion)
+            await self.withdraw(user.id, outfit.id, get_user_today(user), suggestion.id)
         return suggestion
 
-    async def _withdraw(self, user: User, outfit_id: UUID, pressed: OutfitSuggestion) -> None:
-        """Close the outfit's open options and empty its trip days, from today on.
+    async def withdraw(
+        self, user_id: UUID, outfit_id: UUID, today: date, pressed_id: UUID | None = None
+    ) -> None:
+        """Close a Never outfit's open options and empty its trip days, from today on.
 
-        The caller holds the outfit's row lock, so an option being recorded is committed and seen.
+        The caller holds a lock that keeps a new option off the outfit until it commits.
         """
-        today = get_user_today(user)
+        from app.services.trip_service import repack
+
         others = list(
             await self.db.scalars(
                 select(OutfitSuggestion)
                 .where(
-                    OutfitSuggestion.user_id == user.id,
+                    OutfitSuggestion.user_id == user_id,
                     OutfitSuggestion.outfit_id == outfit_id,
-                    OutfitSuggestion.id != pressed.id,
+                    OutfitSuggestion.id.is_distinct_from(pressed_id),
                     OutfitSuggestion.suggested_for >= today,
                     OutfitSuggestion.status.in_(OPEN_STATUSES),
                 )
@@ -386,10 +389,10 @@ class SuggestionService:
         )
         # No response time: it teaches nothing, and undoing a wear does not reopen it.
         self.mark_skipped(others)
-        closed = {str(row.id) for row in (pressed, *others)}
+        closed = {str(row.id) for row in others} | ({str(pressed_id)} if pressed_id else set())
         trips = await self.db.scalars(
             select(Trip)
-            .where(Trip.user_id == user.id, Trip.end_date >= today)
+            .where(Trip.user_id == user_id, Trip.end_date >= today)
             .order_by(Trip.id)
             .with_for_update()
             .execution_options(populate_existing=True)
@@ -408,6 +411,8 @@ class SuggestionService:
                 days.append(day)
             if days != trip.days:
                 trip.days = days
+                await repack(self.db, trip)
+        await self.db.flush()
 
     @staticmethod
     def mark_skipped(suggestions: list[OutfitSuggestion]) -> None:

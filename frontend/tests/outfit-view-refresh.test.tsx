@@ -92,3 +92,13 @@ it.each(mutations)('refreshes the wears after %s', async (_name, useHook, input)
   })
   expect(client.getQueryState(wears)?.isInvalidated).toBe(true)
 })
+
+it('refreshes trips after Never', async () => {
+  const client = new QueryClient()
+  const invalidate = vi.spyOn(client, 'invalidateQueries')
+  const { result } = renderHook(() => useDismissDaySuggestion(), {
+    wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+  })
+  await act(async () => { await result.current.mutateAsync({ suggestionId: 'one', action: 'never' }) })
+  expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.trips.all })
+})

@@ -137,7 +137,7 @@ async def _dismiss(
     db: DbSession, user: User, suggestion_id: UUID, request: DismissRequest | None, *, never: bool
 ) -> SuggestionRead:
     if never:
-        # Serializes with trip planning and deletion and with anything recording a suggestion.
+        # Waits for other writers that take the wear-entry lock, trip planning among them.
         await WearService(db).begin(user)
     suggestion = await SuggestionService(db).dismiss(
         user, suggestion_id, never=never, comment=request.comment if request else None

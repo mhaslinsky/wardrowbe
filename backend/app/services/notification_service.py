@@ -393,7 +393,7 @@ class NotificationDispatcher:
         )
         if outfit is None:
             return "Outfit not found"
-        if outfit.never_at is not None or suggestion.status == "skipped":
+        if outfit.never_at is not None or suggestion.status in ("skipped", "not_today"):
             return WITHDRAWN
         return outfit_card(suggestion, outfit)
 

@@ -8,6 +8,7 @@ import pytest
 import pytest_asyncio
 from sqlalchemy import func, select, update
 
+from app.api.auth import create_access_token
 from app.models.item import ClothingItem, ItemStatus
 from app.models.notification import Notification
 from app.models.outfit import Outfit, OutfitItem
@@ -17,6 +18,7 @@ from app.models.user import User
 from app.services.notification_service import NotificationDispatcher
 from app.services.suggestion_service import SuggestionService
 from app.utils.timezone import get_user_today
+from tests.identity_helpers import add_users_with_identities
 
 pytestmark = pytest.mark.asyncio
 
@@ -119,21 +121,19 @@ async def test_wearing_the_outfit_lifts_the_refusal(client, auth_headers, db_ses
 
 
 async def test_another_persons_never_does_not_matter(client, auth_headers, db_session, pieces):
-    outfit_id = await never_outfit(client, auth_headers, db_session, pieces[:2])
-    mine = await db_session.get(Outfit, UUID(outfit_id))
     other = User(external_id=f"other-{uuid4()}", email=f"{uuid4()}@example.com", display_name="O")
-    db_session.add(other)
-    await db_session.flush()
-    db_session.add(
-        Outfit(
-            user_id=other.id,
-            occasion="casual",
-            identity_key=mine.identity_key,
-            never_at=datetime.now(UTC),
-        )
-    )
-    mine.never_at = None
+    (identity,) = await add_users_with_identities(db_session, other)
+    theirs = [
+        ClothingItem(user_id=other.id, type=kind, image_path="x.jpg", status=ItemStatus.ready)
+        for kind in ("shirt", "pants")
+    ]
+    db_session.add_all(theirs)
     await db_session.commit()
+    other_headers = {"Authorization": f"Bearer {create_access_token(other.id, identity.id)}"}
+    outfit_id = await never_outfit(
+        client, other_headers, db_session, [str(item.id) for item in theirs]
+    )
+    assert (await db_session.get(Outfit, UUID(outfit_id))).user_id == other.id
 
     response = await suggest(client, auth_headers, pieces[:2])
 
@@ -252,7 +252,7 @@ async def test_never_empties_the_trip_days_that_held_the_outfit(
         end_date=today + timedelta(days=2),
         occasions=["casual"],
         days=days,
-        packing=[],
+        packing=[{"item_id": "stale", "name": None, "count": 1, "days_worn": 4}],
     )
     db_session.add(trip)
     await db_session.commit()
@@ -264,6 +264,9 @@ async def test_never_empties_the_trip_days_that_held_the_outfit(
     assert [day["suggestion_id"] for day in listed.json()[0]["days"]] == [
         day["suggestion_id"] for day in days
     ]
+    # Yesterday's outfit and the other one share the shirt and differ in trousers.
+    worn = sorted(entry["days_worn"] for entry in listed.json()[0]["packing"])
+    assert worn == [1, 1, 2]
 
 
 async def test_undoing_a_wear_does_not_reopen_what_never_closed(
@@ -291,7 +294,7 @@ async def test_undoing_a_wear_does_not_reopen_what_never_closed(
     assert (await states(db_session, ids))["closed"] == ("skipped", False)
 
 
-@pytest.mark.parametrize("reason", ["never", "passed-over"])
+@pytest.mark.parametrize("reason", ["never", "passed-over", "not-today"])
 async def test_a_later_send_skips_a_closed_suggestion(db_session, test_user, outfits, reason):
     mine = outfits[0]
     suggestion_id = await add_suggestion(db_session, test_user, mine)
@@ -303,7 +306,11 @@ async def test_a_later_send_skips_a_closed_suggestion(db_session, test_user, out
     model, row_id, values = (
         (Outfit, UUID(mine), {"never_at": datetime.now(UTC)})
         if reason == "never"
-        else (OutfitSuggestion, suggestion_id, {"status": "skipped"})
+        else (
+            OutfitSuggestion,
+            suggestion_id,
+            {"status": "skipped" if reason == "passed-over" else "not_today"},
+        )
     )
     await db_session.execute(
         update(model)
