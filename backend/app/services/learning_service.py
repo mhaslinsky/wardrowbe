@@ -376,6 +376,9 @@ class LearningService:
                             OutfitSuggestion.outfit_id.in_([outfit.id for outfit in outfits]),
                             OutfitSuggestion.status == "not_today",
                         ),
+                        OutfitSuggestion.outfit_id.in_(
+                            [outfit.id for outfit in outfits if outfit.rating is not None]
+                        ),
                     ),
                 )
                 .order_by(OutfitSuggestion.responded_at, OutfitSuggestion.id)
@@ -420,9 +423,14 @@ class LearningService:
                 )
             worn_before = bool(observations)
             if not worn_before and outfit.rating is not None:
-                observations.append(
-                    _Observation("rated", stored, outfit.occasion, outfit.weather_data)
-                )
+                forecasts = [
+                    suggestion
+                    for suggestion in suggestions.values()
+                    if suggestion.outfit_id == outfit.id and suggestion.weather_data
+                ]
+                newest = max(forecasts, key=lambda row: (row.created_at, row.id), default=None)
+                weather = newest.weather_data if newest else outfit.weather_data
+                observations.append(_Observation("rated", stored, outfit.occasion, weather))
 
             dismissals = [
                 suggestion
