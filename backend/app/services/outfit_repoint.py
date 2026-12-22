@@ -5,11 +5,10 @@ Shared by the one-outfit migration, item deletion and regrouping.
 
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping
-from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from uuid import UUID
 
-from sqlalchemy import delete, exists, or_, select, text, update
+from sqlalchemy import delete, exists, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import Base
@@ -33,7 +32,7 @@ from app.models.outfit_record import (
 from app.models.preview import OutfitPreview, PreviewFeedback, preview_file_paths
 from app.models.selfie_confirm import SelfieConfirm
 from app.models.trip import Trip
-from app.services.outfit_migration.rows import update_outfits
+from app.services.outfit_migration.rows import keep_updated_at, update_outfits
 
 # Every foreign key to outfits.id is here or in EXEMPT.
 MOVED_COLUMNS = (
@@ -82,14 +81,6 @@ class Repointed:
     )
     dropped: list[dict] = field(default_factory=list)
     cut_links: list[dict] = field(default_factory=list)
-
-
-@asynccontextmanager
-async def keep_updated_at(session: AsyncSession, table: str):
-    """A database trigger stamps updated_at on every update, whatever the statement sets."""
-    await session.execute(text(f"ALTER TABLE {table} DISABLE TRIGGER update_{table}_updated_at"))
-    yield
-    await session.execute(text(f"ALTER TABLE {table} ENABLE TRIGGER update_{table}_updated_at"))
 
 
 async def redirected_outfit_id(
@@ -147,8 +138,7 @@ async def delete_merged_outfits(
     """Delete one user's merged outfits with their feedback and items; call after repoint_outfits.
 
     Each ID needs its outfit_id_map row pointing to the outfit it merged into.
-    Flushes and never commits. Later in the same transaction, do not call repoint_outfits or
-    update_outfits: Postgres refuses ALTER TABLE while deferred key checks are pending.
+    Flushes and never commits.
     """
     ids = set(merged_ids)
     if not ids:
@@ -314,7 +304,7 @@ async def _move(session: AsyncSession, column, merged_into, result: Repointed) -
             continue
         statement = update(model).where(column.in_(merged)).values({column.key: survivor, **kept})
         if model is Notification:
-            async with keep_updated_at(session, model.__tablename__):
+            async with keep_updated_at(session):
                 moved = await session.execute(statement)
         else:
             moved = await session.execute(statement)

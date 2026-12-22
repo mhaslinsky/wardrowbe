@@ -46,7 +46,7 @@ async def _link_notifications(session: AsyncSession) -> int:
             OutfitSuggestion.user_id == Notification.user_id,
         ),
     )
-    async with outfit_repoint.keep_updated_at(session, "notifications"):
+    async with outfit_repoint.keep_updated_at(session):
         filled = await session.execute(
             update(Notification)
             .where(*unlinked)
