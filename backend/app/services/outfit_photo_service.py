@@ -108,13 +108,8 @@ class OutfitPhotoService:
         )
         if photo is None:
             raise HTTPException(404, "Photo not found")
-        # Migrated rows can share one file, so every card on it loses it.
-        for mirror in await self.db.scalars(
-            select(Outfit).where(
-                Outfit.user_id == outfit.user_id, Outfit.selfie_paths == photo.paths
-            )
-        ):
-            mirror.selfie_paths = None
+        if outfit.selfie_paths == photo.paths:
+            outfit.selfie_paths = None
         await self.db.delete(photo)
         await self.db.flush()
         self._forget([photo])
