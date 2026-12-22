@@ -342,6 +342,8 @@ async def test_a_pairing_with_a_hard_deleted_item_is_removed(scene, gone, matche
     await scene.call("DELETE", f"/items/{scene.closet[gone]}")
     outfits, suggestions = await scene.ids(Outfit), await scene.ids(OutfitSuggestion)
 
+    assert pairing in await scene.listed()
+
     await delete_pairing(scene, pairing)
 
     assert await scene.ids(Outfit) == outfits - {pairing}
