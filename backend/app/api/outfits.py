@@ -37,7 +37,7 @@ from app.services.item_service import ItemService
 from app.services.learning_service import LearningService
 from app.services.outfit_rating_service import OutfitRatingService
 from app.services.outfit_repoint import redirected_outfit_id
-from app.services.outfit_service import OutfitListFilters, OutfitService
+from app.services.outfit_service import OutfitListFilters, OutfitService, family_visible
 from app.services.recommendation_service import (
     REJECTED_MARK,
     AIRecommendationError,
@@ -1514,7 +1514,7 @@ async def submit_family_rating(
     if not outfit:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Outfit not found")
 
-    if outfit.scheduled_for is None:
+    if not await db.scalar(select(family_visible()).where(Outfit.id == outfit.id)):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={
