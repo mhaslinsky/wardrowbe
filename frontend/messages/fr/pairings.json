@@ -6,9 +6,7 @@
     "deleteError": "Échec de la suppression de la combinaison",
     "deleted": "Combinaison supprimée",
     "externalBadge": "Externe",
-    "rateThisPairing": "Noter cette combinaison",
-    "tip": "Conseil :",
-    "updateRating": "Mettre à jour la note"
+    "tip": "Conseil :"
   },
   "empty": {
     "description": "Sélectionnez un article de votre garde-robe et utilisez « Trouver des combinaisons » pour découvrir des tenues qui fonctionnent bien ensemble.",

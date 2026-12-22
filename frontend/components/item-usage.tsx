@@ -17,8 +17,10 @@ const PAGE_SIZE = 5;
 
 interface UsageEntry {
   id: string;
+  key?: string;
   title: string;
   scheduledFor: string | null;
+  savedAt?: string | null;
   items: OutfitItem[];
 }
 
@@ -44,7 +46,7 @@ function UsageList({ label, entries, hasMore, loadingMore, onLoadMore }: UsageLi
       </p>
       <ul aria-labelledby={labelId} className="space-y-0.5">
         {entries.map((entry) => (
-          <li key={entry.id}>
+          <li key={entry.key ?? entry.id}>
             <Link
               href={`/dashboard/outfits/${entry.id}`}
               className="-mx-1.5 flex items-center gap-2 rounded-md px-1.5 py-1 text-xs transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -69,7 +71,9 @@ function UsageList({ label, entries, hasMore, loadingMore, onLoadMore }: UsageLi
               </span>
               <span className="min-w-0 flex-1 truncate font-medium">{entry.title}</span>
               <span className="whitespace-nowrap text-muted-foreground">
-                {entry.scheduledFor ? formatDate(entry.scheduledFor, locale) : t('lookbook')}
+                {entry.scheduledFor
+                  ? formatDate(entry.scheduledFor, locale)
+                  : entry.savedAt && t('lookbook')}
               </span>
               <span className="sr-only">
                 {entry.items.map((item) => item.name || typeLabel(item.type)).join(', ')}
@@ -114,12 +118,15 @@ export function ItemUsage({ itemId }: { itemId: string }) {
       id: outfit.id,
       title: getTitle(outfit),
       scheduledFor: outfit.scheduled_for,
+      savedAt: outfit.saved_at,
       items: outfit.items,
     }));
   const pairingEntries: UsageEntry[] = pairingPages
     .flatMap((page) => page.pairings)
     .map((pairing) => ({
-      id: pairing.id,
+      // Two pairings can match one outfit, so the row is keyed by the pairing.
+      key: pairing.id,
+      id: pairing.outfit_id,
       title: getTitle({ ...pairing, name: null, replaces_outfit_id: null }),
       scheduledFor: pairing.scheduled_for,
       items: pairing.items,

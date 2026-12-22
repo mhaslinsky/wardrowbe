@@ -116,17 +116,17 @@ An item that appears in any wear's item records, or in any worn or rated outfit,
 
 ### Requirement: An outfit that matches another after an item delete folds into it
 
-When an item delete leaves an outfit matching an existing one, the outfit SHALL fold into it, moving its suggestions, notes, photos, previews and family ratings. Its never-suggest mark SHALL carry over only when the receiving outfit has no wear and no 4 or 5 rating.
+When an item delete leaves an outfit matching an existing one, the outfit SHALL fold into it, moving its suggestions, notes, photos, previews and family ratings. The newest never-suggest mark of the two SHALL carry over only when it was set after every wear of the combined outfit was logged, and after the winning rating was set if that rating is 4 or 5.
 
 #### Scenario: A fold never bans a worn outfit
 
-- **GIVEN** an unworn outfit marked never-suggest that, after a deleted piece, matches an outfit rated 5
+- **GIVEN** an unworn outfit marked never-suggest that, after a deleted piece, matches an outfit rated 5 after that mark was set
 - **WHEN** the fold runs
 - **THEN** the rated outfit is not marked never-suggest
 
 #### Scenario: A fold never bans an unrated worn outfit
 
-- **GIVEN** an unworn outfit marked never-suggest that, after a deleted piece, matches an unrated outfit with one wear
+- **GIVEN** an unworn outfit marked never-suggest that, after a deleted piece, matches an unrated outfit with one wear logged after that mark
 - **WHEN** the fold runs
 - **THEN** the worn outfit is not marked never-suggest
 

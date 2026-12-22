@@ -40,8 +40,9 @@ export function useDaySuggestions(date: string, enabled: boolean) {
     queryFn: async ({ signal }) => {
       const suggestions = await api.get<DaySuggestionCard[]>('/suggestions', { params: { date, with_outfits: 'true' }, signal });
       return suggestions.filter(({ status }) => status === 'suggested' || status === 'viewed')
-        .map(({ id, outfit, outfit_rating }) => ({
+        .map(({ id, origin, outfit, outfit_rating }) => ({
           suggestionId: id,
+          origin,
           outfit: { ...outfit, feedback: null, rating: outfit_rating },
         }));
     },
