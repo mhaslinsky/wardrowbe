@@ -10,8 +10,8 @@ from sqlalchemy import select
 
 from app.config import get_settings
 from app.models.item import ClothingItem, ItemHistory
-from app.models.outfit import FamilyOutfitRating, Outfit, OutfitItem
-from app.models.outfit_record import OutfitIdMap, OutfitSuggestion
+from app.models.outfit import FamilyOutfitRating, Outfit, OutfitItem, UserFeedback
+from app.models.outfit_record import InspirationImport, OutfitIdMap, OutfitSuggestion
 from app.models.preview import OutfitPreview
 from app.services.item_service import ItemService
 from tests.outfit_migration_helpers import write_file
@@ -341,3 +341,222 @@ async def test_a_never_mark_goes_only_when_the_key_changes(
 
     row = await db_session.get(Outfit, outfit_id, populate_existing=True)
     assert row.never_at == (mark if marked else None)
+
+
+async def stored(db, user, items, key, **fields):
+    """An outfit whose stored key was made under older item types."""
+    outfit_id = await outfit(db, user, items, **fields)
+    row = await db.get(Outfit, outfit_id)
+    row.identity_key = key
+    await db.flush()
+    return outfit_id
+
+
+async def test_a_holder_of_an_old_key_does_not_block_another_rekey(
+    client, auth_headers, db_session, test_user
+):
+    extra, pants, liner = await closet(db_session, test_user, "socks", "pants", "socks")
+    # Both socks rode along when this one was keyed.
+    wide = await stored(db_session, test_user, [extra, pants, liner], key_of(pants), day=1)
+    extra_id, pants_id, liner_id, user_id = extra.id, pants.id, liner.id, test_user.id
+    await db_session.commit()
+    for item_id, kind in ((extra_id, "jacket"), (liner_id, "shirt")):
+        edited = await client.patch(f"{ITEMS}/{item_id}", headers=auth_headers, json={"type": kind})
+        assert edited.status_code == 200, edited.text
+    narrow = await outfit(db_session, test_user, [extra, pants], day=2)
+    row = await db_session.get(Outfit, narrow)
+    row.identity_key = ",".join(sorted([str(extra_id), str(pants_id)]))
+    # A second one with the same remaining pieces makes those two a merge.
+    await stored(db_session, test_user, [extra, pants], str(uuid4()), day=3)
+    await db_session.commit()
+
+    await delete(client, auth_headers, extra_id)
+
+    assert await current_keys(db_session, user_id) == {
+        wide: ",".join(sorted([str(pants_id), str(liner_id)])),
+        narrow: str(pants_id),
+    }
+
+
+@pytest.mark.parametrize("shape", ["swap", "chain"])
+async def test_holders_can_take_each_others_old_keys(
+    client, auth_headers, db_session, test_user, shape
+):
+    gone, *kept = await closet(db_session, test_user, "shirt", "pants", "jacket", "dress")
+    first, second, third = kept
+    old = {
+        "swap": [str(second.id), str(first.id)],
+        "chain": [str(uuid4()), str(first.id), str(second.id)],
+    }[shape]
+    expected = {}
+    for piece, key in zip(kept, old, strict=False):
+        expected[await stored(db_session, test_user, [gone, piece], key)] = str(piece.id)
+    gone_id, user_id = gone.id, test_user.id
+    await db_session.commit()
+
+    await delete(client, auth_headers, gone_id)
+
+    assert await current_keys(db_session, user_id) == expected
+
+
+async def test_an_emptied_outfit_holding_a_final_key_goes_first(
+    client, auth_headers, db_session, test_user
+):
+    gone, pants, shoes = await closet(db_session, test_user, "shirt", "pants", "sneakers")
+    emptied = await stored(db_session, test_user, [gone], str(pants.id))
+    shrunk = await keyed(db_session, test_user, [gone, pants])
+    # A merge that has a link to move, after the delete of the emptied outfit.
+    kept = await keyed(db_session, test_user, [shoes])
+    merged = await keyed(db_session, test_user, [gone, shoes])
+    linked = await keyed(db_session, test_user, [pants, shoes], replaces_outfit_id=merged)
+    gone_id, pants_id, user_id = gone.id, pants.id, test_user.id
+    await db_session.commit()
+
+    await delete(client, auth_headers, gone_id)
+
+    keys = await current_keys(db_session, user_id)
+    assert set(keys) == {shrunk, kept, linked}
+    assert keys[shrunk] == str(pants_id)
+    assert emptied not in keys
+    row = await db_session.get(Outfit, linked, populate_existing=True)
+    assert row.replaces_outfit_id == kept
+
+
+async def test_a_single_rekey_keeps_what_the_outfit_holds(
+    client, auth_headers, db_session, test_user
+):
+    shirt, pants = await closet(db_session, test_user)
+    when = datetime(2026, 3, 2, tzinfo=UTC)
+    fields = {
+        "name": "Office",
+        "notes": "Sleeves are long\n\nTuck it in",
+        "rated_at": when,
+        "saved_at": when,
+        "season": "fall",
+    }
+    outfit_id = await keyed(db_session, test_user, [shirt, pants], **fields)
+    shirt_id = shirt.id
+    await db_session.commit()
+
+    await delete(client, auth_headers, shirt_id)
+
+    row = await db_session.get(Outfit, outfit_id, populate_existing=True)
+    assert {name: getattr(row, name) for name in fields} == fields
+    assert (row.rating, row.occasion) == (None, "casual")
+
+
+async def test_a_photo_choice_the_merge_takes_is_kept(client, auth_headers, db_session, test_user):
+    shirt, pants = await closet(db_session, test_user)
+    older = await keyed(db_session, test_user, [shirt, pants], day=1, card_image_choice="preview")
+    await stored(
+        db_session,
+        test_user,
+        [shirt, pants],
+        str(uuid4()),
+        day=2,
+        card_image_choice="photo",
+        selfie_paths={"image_path": "a/previews/b.jpg"},
+    )
+    shirt_id = shirt.id
+    await db_session.commit()
+
+    await delete(client, auth_headers, shirt_id)
+
+    row = await db_session.get(Outfit, older, populate_existing=True)
+    assert row.card_image_choice == "photo"
+
+
+async def test_an_owner_rating_held_only_in_feedback_refuses(
+    client, auth_headers, db_session, test_user
+):
+    shirt, pants = await closet(db_session, test_user)
+    outfit_id = await keyed(db_session, test_user, [shirt, pants])
+    db_session.add(UserFeedback(outfit_id=outfit_id, rating=4))
+    shirt_id = shirt.id
+    await db_session.commit()
+
+    await refused(client, auth_headers, db_session, test_user, shirt_id, ["rated_outfit"])
+
+
+async def test_a_repeated_id_in_a_bulk_delete_is_handled_once(
+    client, auth_headers, db_session, test_user
+):
+    (shirt,) = await closet(db_session, test_user, "shirt")
+    shirt_id = shirt.id
+    await db_session.commit()
+
+    response = await client.post(
+        f"{ITEMS}/bulk/delete",
+        headers=auth_headers,
+        json={"item_ids": [str(shirt_id), str(shirt_id)]},
+    )
+
+    body = response.json()
+    assert (body["deleted_ids"], body["failed_ids"]) == ([str(shirt_id)], [])
+    assert (body["deleted"], body["failed"], body["errors"]) == (1, 0, [])
+
+
+JSON_COLUMNS = (
+    "outfit_response",
+    "outfit_source",
+    "suggestion_response",
+    "suggestion_proposal",
+    "import_payload",
+    "map_payload",
+)
+
+
+@pytest.mark.parametrize("column", JSON_COLUMNS)
+async def test_a_file_a_json_column_names_stays(
+    client, auth_headers, db_session, test_user, storage_root, column
+):
+    shirt, pants = await closet(db_session, test_user)
+    path = f"{test_user.id}/{uuid4().hex}.jpg"
+    shirt.thumbnail_path = path
+    write_file(Path(storage_root), path)
+    named = {"items": [{"image_path": path}]}
+    outfit_id = await keyed(
+        db_session,
+        test_user,
+        [pants],
+        ai_raw_response=named if column == "outfit_response" else None,
+        source_payload=named if column == "outfit_source" else None,
+    )
+    if column.startswith("suggestion"):
+        db_session.add(
+            OutfitSuggestion(
+                user_id=test_user.id,
+                outfit_id=outfit_id,
+                origin="on_demand",
+                suggested_for=date(2026, 3, 10),
+                proposed_items=[{"item_id": str(pants.id), "position": 0, "image_path": path}]
+                if column == "suggestion_proposal"
+                else [],
+                ai_raw_response=named if column == "suggestion_response" else None,
+            )
+        )
+    elif column == "import_payload":
+        db_session.add(
+            InspirationImport(
+                id=uuid4(),
+                user_id=test_user.id,
+                image_path=f"inspiration/{test_user.id}/a.jpg",
+                payload=named,
+            )
+        )
+    elif column == "map_payload":
+        db_session.add(
+            OutfitIdMap(
+                old_outfit_id=uuid4(),
+                user_id=test_user.id,
+                new_outfit_id=outfit_id,
+                reason="item_deleted",
+                merged_payload=named,
+            )
+        )
+    shirt_id = shirt.id
+    await db_session.commit()
+
+    await delete(client, auth_headers, shirt_id)
+
+    assert _exists(path)
