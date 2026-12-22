@@ -24,14 +24,41 @@ class Row:
     [
         ((None, "  "), None),
         (("Runs tight", "Runs tight"), "Runs tight"),
+        (("2026-01-05: Too warm", "Too warm"), "2026-01-05: Too warm"),
+        (("2026-01-05: Too warm",), "2026-01-05: Too warm"),
         (
-            ("2026-01-05: Too warm\nRoll the sleeves", "Too warm\n2026-01-09: Roll the sleeves"),
-            "2026-01-05: Too warm\n2026-02-01: Roll the sleeves",
+            ("2026-01-05: Too warm\nIn the sun\n\nand indoors", "Runs tight"),
+            "2026-01-05: Too warm\nIn the sun\n\nand indoors\n2026-02-01: Runs tight",
+        ),
+        (
+            ("2026-01-05: Too warm\nIn the sun", "2026-01-09: Too warm\nIn the sun"),
+            "2026-01-05: Too warm\nIn the sun",
+        ),
+        (
+            ("2026-01-05: Too warm\nIn the sun", "2026-01-09: Too warm"),
+            "2026-01-05: Too warm\nIn the sun\n2026-01-09: Too warm",
+        ),
+        (("2026-01-05: ", "Runs tight"), "Runs tight"),
+        (("2026-01-05: ",), None),
+        (
+            ("2026-13-45: Not a day", "Runs tight"),
+            "2026-02-01: 2026-13-45: Not a day\n2026-02-01: Runs tight",
         ),
     ],
-    ids=["none", "one-line", "already-dated"],
+    ids=[
+        "none",
+        "one-line",
+        "same-note-dated-once",
+        "one-dated-alone",
+        "lines-stay-under-their-date",
+        "same-long-note-once",
+        "shorter-note-is-another",
+        "empty-body-beside-another",
+        "empty-body-alone",
+        "impossible-date-is-text",
+    ],
 )
-def test_joined_lines_keeps_each_line_once_and_dates_it_once(notes, expected):
+def test_joined_lines_keeps_each_note_once_and_in_shape(notes, expected):
     assert joined_lines([Row(text) for text in notes], ZONE) == expected
 
 

@@ -1,9 +1,8 @@
 """Joins a group's notes and unmoved comments, for step 4.3."""
 
-import re
 from zoneinfo import ZoneInfo
 
-_DATED = re.compile(r"\s*\d{4}-\d{2}-\d{2}: (.*)")
+from app.services.outfit_notes import split_note_date
 
 
 def joined_notes(survivor_id, members, feedback, moved, zone: ZoneInfo) -> str | None:
@@ -32,20 +31,39 @@ def _dated(written_at, text: str, zone: ZoneInfo) -> str:
 
 
 def joined_lines(members, zone: ZoneInfo) -> str | None:
-    """Join notes that may already be joined: each line once, in the order of the members."""
-    lines: dict[str, tuple] = {}
+    """Join notes that may already be joined: each note once, in the order of the members."""
+    notes: dict[str, tuple] = {}
     for row in members:
-        for line in (row.notes or "").splitlines():
-            if dated := _DATED.match(line):
-                lines.setdefault(dated[1].strip(), (None, line))
-            elif line.strip():
-                lines.setdefault(line.strip(), (row.created_at, line.strip()))
-    if len(lines) == 1:
-        return next(iter(lines.values()))[1]
-    return (
-        "\n".join(
-            line if written_at is None else _dated(written_at, line, zone)
-            for written_at, line in lines.values()
-        )
-        or None
+        for written_at, body, lines in _notes_of(row):
+            if body:
+                notes.setdefault(body, (written_at, "\n".join(lines).rstrip()))
+    if not notes:
+        return None
+    if len(notes) == 1:
+        return next(iter(notes.values()))[1]
+    return "\n".join(
+        text if written_at is None else _dated(written_at, text, zone)
+        for written_at, text in notes.values()
     )
+
+
+def _notes_of(row) -> list[tuple]:
+    """Split a row's notes into (date to add, text without its date, stored lines).
+
+    A dated line starts a note and the undated lines after it belong to it.
+    """
+    found, dated = [], None
+    for line in (row.notes or "").splitlines():
+        written_on, body = split_note_date(line)
+        if written_on:
+            dated = [body], [line]
+            found.append(dated)
+        elif dated:
+            dated[0].append(line)
+            dated[1].append(line)
+        elif body:
+            found.append(([body], [body], row.created_at))
+    return [
+        (rest[0] if rest else None, "\n".join(bodies).strip(), lines)
+        for bodies, lines, *rest in found
+    ]
