@@ -458,9 +458,11 @@ async def test_referenced_outfit_cannot_be_deleted_by_single_bulk_or_trip(
     bulk = await client.post(
         "/api/v1/outfits/bulk/delete", headers=auth_headers, json={"outfit_ids": [str(keyed.id)]}
     )
-    for response in (single, bulk):
-        assert response.status_code == 409, response.text
-        assert response.json()["detail"]["error_code"] == "OUTFIT_HAS_WEARS"
+    assert single.status_code == 409, single.text
+    assert single.json()["detail"]["error_code"] == "OUTFIT_HAS_WEARS"
+    assert bulk.status_code == 200, bulk.text
+    assert bulk.json()["refused_ids"] == [str(keyed.id)]
+    assert bulk.json()["deleted_ids"] == []
     assert await wear_state(db_session, test_user.id) == before
 
     removed = await client.delete(f"/api/v1/trips/{trip.id}", headers=auth_headers)
