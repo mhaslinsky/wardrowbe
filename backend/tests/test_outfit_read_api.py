@@ -281,12 +281,22 @@ async def test_replacements_flag_swap_onto_another_suggestions_pieces(
     )
 
 
-@pytest.mark.parametrize(
-    "scenario", ["rewear", "earlier-suggestion", "repeat-row", "modified-repeat-row"]
-)
+@pytest.mark.parametrize("scenario", ["rewear", "earlier-suggestion"])
+async def test_a_wear_of_a_suggested_outfit_is_not_a_replacement(
+    client, db_session, test_user, auth_headers, scenario
+):
+    await _wear_and_list_replacements(client, db_session, test_user, auth_headers, scenario)
+
+
+@pytest.mark.usefixtures("before_cutover")
+@pytest.mark.parametrize("scenario", ["repeat-row", "modified-repeat-row"])
 async def test_replacements_exclude_unmodified_legacy_copies(
     client, db_session, test_user, auth_headers, scenario
 ):
+    await _wear_and_list_replacements(client, db_session, test_user, auth_headers, scenario)
+
+
+async def _wear_and_list_replacements(client, db_session, test_user, auth_headers, scenario):
     items = await wardrobe(db_session, test_user.id, "t-shirt", "jeans")
     pieces = list(items.values())
     today = get_user_today(test_user)
@@ -532,6 +542,7 @@ async def test_records_stay_behind_auth_and_owner(client, db_session, test_user,
     assert [outfit["id"] for outfit in listed["outfits"]] == [str(owned.outfit_id)]
 
 
+@pytest.mark.usefixtures("before_cutover")
 async def test_an_old_row_answers_with_its_record(client, db_session, test_user, auth_headers):
     items = await wardrobe(db_session, test_user.id, "t-shirt", "jeans", "boots")
     today = get_user_today(test_user)
@@ -603,6 +614,7 @@ async def test_a_note_sent_from_a_copy_and_then_its_record_is_added_once(
     assert (await record(client, auth_headers, suggestion.outfit_id))["notes"] == "Too warm\nWarm"
 
 
+@pytest.mark.usefixtures("before_cutover")
 async def test_a_copy_lists_its_own_ride_along_pieces(client, db_session, test_user, auth_headers):
     items = await wardrobe(db_session, test_user.id, "t-shirt", "jeans", "socks")
     other_socks = await wardrobe(db_session, test_user.id, "socks")

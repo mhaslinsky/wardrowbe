@@ -151,7 +151,7 @@ The migration is one script run in one transaction; tasks 4.1 to 4.6 are its ste
 - [x] 4.6 Migration step 5: delete merged outfit rows with SQL Core after the reference check, then re-run the invariants before commit (#249, 5fbd787)
   Design Decision 9, step 5. Never deletes an Outfit through the ORM (preview.py:122-125 would delete its selfie files). delete_merged_outfits in services/outfit_repoint.py is the delete item deletion and regrouping call after repoint_outfits. The finished-run marker is written after this step and the constraint check.
 - [ ] 4.7 Alembic revision that makes the identity key NOT NULL and adds the unique (user, identity key) index, applied at cutover
-  Chains after `ac1075000001`. Fails on any NULL or duplicate key, so it runs only after 4.6's commit.
+  Revision `ac1070000003`, chained after `ac1075000001`. Fails on any NULL or duplicate key, so it runs only after 4.6's commit.
 - [ ] 4.8 Changing which types count regroups the user's outfits from their wear records and reports merges and splits
   Design Decision 10: the split keeps the outfit's own data on the original; merges use current fields and the never-merge rule. Regroups use the shared re-point-then-SQL-delete routine from 4.4 and 4.6. Updates docs/user-guide.md and all 8 locale files under frontend/messages in the same PR.
 - [ ] 4.9 Move the agent-config `wardrowbe` skill's suggest helper to the new suggestion API (agent-config repository; approve, do not merge)

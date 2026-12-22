@@ -16,7 +16,6 @@ from tests.migration_helpers import alembic, insert_at_revision
 DAY = date(2026, 12, 1)
 PREVIOUS = "ac1056000001"
 REVISION = "ac1070000001"
-SWAP_SOURCE_REVISION = "ac1070000002"
 NEW_TABLES = {
     "outfit_suggestions",
     "outfit_wears",
@@ -220,7 +219,7 @@ async def test_catalog_round_trip_and_upgrade_by_revision(db_session, committed_
     try:
         alembic("downgrade", REVISION)
         fresh = await _catalog(db_session)
-        alembic("upgrade", SWAP_SOURCE_REVISION)
+        alembic("upgrade", "head")
         assert await _catalog(db_session) == head
         alembic("downgrade", REVISION)
         assert await _catalog(db_session) == fresh
@@ -272,6 +271,9 @@ async def test_catalog_round_trip_and_upgrade_by_revision(db_session, committed_
         assert await _catalog(db_session) == fresh
     finally:
         await db_session.rollback()
+        # Downgrading dropped every identity key, which head requires.
+        await db_session.execute(text("TRUNCATE outfits CASCADE"))
+        await db_session.commit()
         alembic("upgrade", "head")
 
 

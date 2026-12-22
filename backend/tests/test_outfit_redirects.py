@@ -42,6 +42,7 @@ async def test_an_existing_row_wins_over_the_map(
     assert response.json()["id"] == str(row.id)
 
 
+@pytest.mark.usefixtures("before_cutover")
 async def test_a_row_without_a_record_is_not_redirected(
     client, db_session, test_user, auth_headers
 ):

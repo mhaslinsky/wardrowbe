@@ -229,6 +229,7 @@ class TestThumbsButtonsReachPairScores:
         assert await _feedback(db_session, outfit.id) is None
 
     @pytest.mark.asyncio
+    @pytest.mark.usefixtures("before_cutover")
     async def test_a_reject_note_is_saved_as_feedback(
         self, client, db_session, test_user, auth_headers
     ):
@@ -275,6 +276,7 @@ class TestThumbsButtonsReachPairScores:
         assert (await db_session.get(Outfit, outfit.id)).status == OutfitStatus.pending
 
     @pytest.mark.asyncio
+    @pytest.mark.usefixtures("before_cutover")
     async def test_accepting_after_a_reject_note_updates_the_feedback(
         self, client, db_session, test_user, auth_headers
     ):
@@ -290,6 +292,7 @@ class TestThumbsButtonsReachPairScores:
         assert (feedback.accepted, feedback.comment) == (True, "meh")
 
     @pytest.mark.asyncio
+    @pytest.mark.usefixtures("before_cutover")
     async def test_rejecting_without_a_note_updates_existing_feedback(
         self, client, db_session, test_user, auth_headers
     ):

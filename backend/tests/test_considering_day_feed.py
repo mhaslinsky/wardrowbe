@@ -97,6 +97,7 @@ async def test_day_and_pairing_lists_exclude_shelf_without_ready_flag(
     assert restored.json()["outfits"][0]["id"] == str(saved.id)
 
 
+@pytest.mark.usefixtures("before_cutover")
 async def test_owned_only_retains_dirty_owned_templates_and_reset_keeps_shelf(
     client, auth_headers, db_session, test_user
 ):

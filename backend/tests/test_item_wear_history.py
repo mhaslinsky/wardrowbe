@@ -1,5 +1,6 @@
 from datetime import timedelta
 
+import pytest
 from sqlalchemy import delete, func, select
 
 from app.models.outfit import Outfit, OutfitItem, OutfitSource, OutfitStatus
@@ -73,6 +74,7 @@ async def test_item_worn_twice_shows_two_wears_with_their_dates_and_outfit(
         ]
 
 
+@pytest.mark.usefixtures("before_cutover")
 async def test_outfit_suggested_on_several_days_is_listed_once(
     client, db_session, test_user, auth_headers
 ):
