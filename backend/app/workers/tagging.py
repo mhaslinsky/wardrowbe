@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from contextlib import nullcontext
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -15,6 +16,10 @@ from app.models.user import User
 from app.services.ai_service import AIService, ClothingTags, repeats_identically
 from app.services.ai_telemetry_service import CallContext
 from app.services.item_service import status_unless_archived
+from app.services.item_type_regroup import regroup_after_type_change
+from app.services.learning_service import LearningService
+from app.services.outfit_regroup_service import RegroupBusy, Regrouped, busy_if_locked
+from app.services.wear_service import WearService
 from app.utils.locale import DEFAULT_LOCALE
 from app.utils.washing import clear_unneeded_wash_state
 from app.workers.db import get_db_session
@@ -22,6 +27,9 @@ from app.workers.db import get_db_session
 logger = logging.getLogger(__name__)
 
 TAGGING_MAX_TRIES = 3
+
+# Longer than the retries of one job can take.
+ANALYSIS_KEPT_SECONDS = 24 * 60 * 60
 
 # Margin left below job_timeout so the in-job call budget always fires before
 # arq's own kill (which does not retry - see _tagging_call_budget).
@@ -195,101 +203,26 @@ def _ai_may_set(
     return current in _NOTHING
 
 
-async def tag_item_image(
-    ctx: dict, item_id: str, image_path: str, replace: bool = False
-) -> dict[str, Any]:
-    """
-    Analyze an item's image and update it with AI-generated tags.
-
-    Args:
-        ctx: arq context
-        item_id: UUID of the item to tag
-        image_path: Path to the image file
-        replace: overwrite the AI's earlier tags (except those a person edited) instead
-            of only filling the empty ones
-
-    Returns:
-        Dict with status and tags
-    """
-    logger.info(f"Starting AI tagging for item {item_id}")
-
-    if not get_settings().effective_ai_vision_enabled:
-        logger.info(f"Internal vision disabled; skipping AI tagging for item {item_id}")
-        await mark_item_tagging_skipped(ctx, item_id)
-        return {"status": "skipped", "reason": "vision disabled", "item_id": item_id}
-
-    path = Path(image_path)
+async def _save_tags(
+    ctx: dict, item_id: str, tags: ClothingTags, replace: bool, keep_type: bool
+) -> None:
+    """Write the tags and, where the type crosses the counting line, regroup in one commit."""
+    db = get_db_session(ctx)
     try:
-        # Get user's AI endpoints from preferences, and mark this attempt as started
-        ai_endpoints = None
-        locale = DEFAULT_LOCALE
-        db = get_db_session(ctx)
-        try:
-            # Get the item to find user_id
-            result = await db.execute(select(ClothingItem).where(ClothingItem.id == UUID(item_id)))
-            item = result.scalar_one_or_none()
-            if item is None:
-                raise ItemVanishedError(f"Item {item_id} not visible to worker")
-            if item.is_archived:
-                logger.info(f"Skipping AI tagging for archived item {item_id}")
-                if item.status == ItemStatus.processing:
-                    item.status = ItemStatus.archived
-                    await db.commit()
-                return {"status": "skipped", "reason": "archived", "item_id": item_id}
-
-            # The queued path predates any photo change since queueing, and a rotate keeps
-            # the old file for cached URLs, so its existence proves nothing.
-            if item.image_path:
-                current = Path(get_settings().storage_path) / item.image_path
-                if current.exists():
-                    path = current
-            if not path.exists():
-                error_msg = f"Image not found: {path}"
-                logger.error(error_msg)
-                await update_item_status_to_error(ctx, item_id, error_msg)
-                return {"status": "error", "error": "Image not found"}
-
-            locale_result = await db.execute(select(User.locale).where(User.id == item.user_id))
-            locale = locale_result.scalar_one_or_none() or DEFAULT_LOCALE
-
-            # Overwritten on every attempt (not set-once), so a retry's backoff wait
-            # reads as "queued for retry," not "still analyzing."
-            item.ai_started_at = datetime.now(UTC)
-            # Cleared with it, because the pair must describe one attempt: a
-            # re-analysis that kept the earlier completion would measure a
-            # duration across two runs.
-            item.ai_completed_at = None
-
-            pref_result = await db.execute(
-                select(UserPreference).where(UserPreference.user_id == item.user_id)
-            )
-            prefs = pref_result.scalar_one_or_none()
-            if prefs and prefs.ai_endpoints:
-                ai_endpoints = prefs.ai_endpoints
-                logger.info(
-                    f"Using {len(ai_endpoints)} custom AI endpoints for user {item.user_id}"
+        peek = (
+            await db.execute(
+                select(ClothingItem.user_id, ClothingItem.type).where(
+                    ClothingItem.id == UUID(item_id)
                 )
-
-            await db.commit()
-        finally:
-            await db.close()
-
-        # Analyze with AI (uses custom endpoints if available)
-        ai_service = AIService(
-            endpoints=ai_endpoints,
-            telemetry=CallContext(item.user_id, "item_tagging", "item", UUID(item_id)),
-        )
-        tags = await asyncio.wait_for(
-            ai_service.analyze_image(path, locale=locale), timeout=_tagging_call_budget(ai_service)
-        )
-
-        logger.info(
-            f"AI analysis complete for item {item_id}: type={tags.type}, color={tags.primary_color}"
-        )
-
-        # Update item in database
-        db = get_db_session(ctx)
-        try:
+            )
+        ).first()
+        if peek is None:
+            raise ItemVanishedError(f"Item {item_id} not visible to worker")
+        retypes = not keep_type and tags.type != peek.type
+        async with busy_if_locked(db) if retypes else nullcontext():
+            if retypes:
+                user = await db.get(User, peek.user_id)
+                await WearService(db).begin(user)
             result = await db.execute(
                 select(ClothingItem).where(ClothingItem.id == UUID(item_id)).with_for_update()
             )
@@ -298,8 +231,8 @@ async def tag_item_image(
             if item is None:
                 raise ItemVanishedError(f"Item {item_id} not visible to worker")
 
-            # Unguarded by design: worst case after a cancel this backfills tags onto an
-            # item the user already moved past, which is harmless (unlike the error path).
+            # Unguarded by design: after a cancel this still backfills tags, but not the type,
+            # which could regroup outfits on an item the user already moved past.
             # Update item fields - only update if user hasn't already set a value
             # Always update: ai_processed, ai_confidence, status, ai_raw_response
             # Conditionally update: type, subtype, primary_color, colors, pattern, material, style, formality, season
@@ -314,8 +247,15 @@ async def tag_item_image(
             if replace and "subtype" in kept and item.subtype and item.type not in _UNSET_LABEL:
                 kept |= {"type"}
             type_before = item.type
+            # The type changed since the lock was decided on, so decide again.
+            if not retypes and not keep_type and type_before != peek.type:
+                raise RegroupBusy
+            # Each attempt sets this before analysing: empty means cancelled, unless archived.
+            keep_type = keep_type or (item.ai_started_at is None and not item.is_archived)
 
             for field, value in ai_fields.items():
+                if field == "type" and keep_type:
+                    continue
                 # Always update AI metadata fields (including tags JSONB and description)
                 if field in (
                     "ai_processed",
@@ -412,17 +352,184 @@ async def tag_item_image(
 
             item.ai_completed_at = datetime.now(UTC)
 
+            regrouped = None
+            if retypes:
+                regrouped = await regroup_after_type_change(
+                    db, user, UUID(item_id), type_before, item.type
+                )
             await db.commit()
-            logger.info(f"Updated item {item_id} with AI tags (status=ready)")
+    finally:
+        await db.close()
 
-            return {
-                "status": "success",
-                "item_id": item_id,
-                "tags": tags.model_dump(exclude={"raw_response"}),
-            }
+    if regrouped is not None:
+        await _relearn(ctx, peek.user_id, regrouped)
 
+
+async def _relearn(ctx: dict, user_id: UUID, regrouped: Regrouped) -> None:
+    # The tags are saved, so a failure here must not run the job again.
+    try:
+        db = get_db_session(ctx)
+        try:
+            await LearningService(db).relearn(user_id, regrouped.pairs)
         finally:
             await db.close()
+    except Exception:
+        logger.exception("learning rebuild failed after a type change for user %s", user_id)
+
+
+# Keeping the analysis only saves a second call, so no Redis error may touch the tagging.
+async def _stored_analysis(ctx: dict, key: str | None) -> ClothingTags | None:
+    if key is None:
+        return None
+    try:
+        stored = await ctx["redis"].get(key)
+        return ClothingTags.model_validate_json(stored) if stored else None
+    except Exception:
+        logger.warning("Could not read a kept analysis", exc_info=True)
+        return None
+
+
+async def _keep_analysis(ctx: dict, key: str | None, tags: ClothingTags) -> None:
+    if key is None:
+        return
+    try:
+        await ctx["redis"].set(key, tags.model_dump_json(), ex=ANALYSIS_KEPT_SECONDS)
+    except Exception:
+        logger.warning("Could not keep an analysis", exc_info=True)
+
+
+async def _drop_analysis(ctx: dict, key: str | None) -> None:
+    if key is None:
+        return
+    try:
+        await ctx["redis"].delete(key)
+    except Exception:
+        logger.warning("Could not drop a kept analysis", exc_info=True)
+
+
+async def tag_item_image(
+    ctx: dict, item_id: str, image_path: str, replace: bool = False
+) -> dict[str, Any]:
+    """
+    Analyze an item's image and update it with AI-generated tags.
+
+    Args:
+        ctx: arq context
+        item_id: UUID of the item to tag
+        image_path: Path to the image file
+        replace: overwrite the AI's earlier tags (except those a person edited) instead
+            of only filling the empty ones
+
+    Returns:
+        Dict with status and tags
+    """
+    logger.info(f"Starting AI tagging for item {item_id}")
+
+    if not get_settings().effective_ai_vision_enabled:
+        logger.info(f"Internal vision disabled; skipping AI tagging for item {item_id}")
+        await mark_item_tagging_skipped(ctx, item_id)
+        return {"status": "skipped", "reason": "vision disabled", "item_id": item_id}
+
+    path = Path(image_path)
+    try:
+        # Get user's AI endpoints from preferences, and mark this attempt as started
+        ai_endpoints = None
+        locale = DEFAULT_LOCALE
+        db = get_db_session(ctx)
+        try:
+            # Get the item to find user_id
+            result = await db.execute(select(ClothingItem).where(ClothingItem.id == UUID(item_id)))
+            item = result.scalar_one_or_none()
+            if item is None:
+                raise ItemVanishedError(f"Item {item_id} not visible to worker")
+            if item.is_archived:
+                logger.info(f"Skipping AI tagging for archived item {item_id}")
+                if item.status == ItemStatus.processing:
+                    item.status = ItemStatus.archived
+                    await db.commit()
+                return {"status": "skipped", "reason": "archived", "item_id": item_id}
+
+            # The queued path predates any photo change since queueing, and a rotate keeps
+            # the old file for cached URLs, so its existence proves nothing.
+            if item.image_path:
+                current = Path(get_settings().storage_path) / item.image_path
+                if current.exists():
+                    path = current
+            if not path.exists():
+                error_msg = f"Image not found: {path}"
+                logger.error(error_msg)
+                await update_item_status_to_error(ctx, item_id, error_msg)
+                return {"status": "error", "error": "Image not found"}
+
+            locale_result = await db.execute(select(User.locale).where(User.id == item.user_id))
+            locale = locale_result.scalar_one_or_none() or DEFAULT_LOCALE
+
+            # Overwritten on every attempt (not set-once), so a retry's backoff wait
+            # reads as "queued for retry," not "still analyzing."
+            item.ai_started_at = datetime.now(UTC)
+            # Cleared with it, because the pair must describe one attempt: a
+            # re-analysis that kept the earlier completion would measure a
+            # duration across two runs.
+            item.ai_completed_at = None
+
+            pref_result = await db.execute(
+                select(UserPreference).where(UserPreference.user_id == item.user_id)
+            )
+            prefs = pref_result.scalar_one_or_none()
+            if prefs and prefs.ai_endpoints:
+                ai_endpoints = prefs.ai_endpoints
+                logger.info(
+                    f"Using {len(ai_endpoints)} custom AI endpoints for user {item.user_id}"
+                )
+
+            await db.commit()
+        finally:
+            await db.close()
+
+        key = (
+            f"tagging-analysis:{ctx['job_id']}:{path.name}"
+            if ctx.get("job_id") and ctx.get("redis") is not None
+            else None
+        )
+        tags = await _stored_analysis(ctx, key)
+        if tags is None:
+            # Analyze with AI (uses custom endpoints if available)
+            ai_service = AIService(
+                endpoints=ai_endpoints,
+                telemetry=CallContext(item.user_id, "item_tagging", "item", UUID(item_id)),
+            )
+            tags = await asyncio.wait_for(
+                ai_service.analyze_image(path, locale=locale),
+                timeout=_tagging_call_budget(ai_service),
+            )
+            await _keep_analysis(ctx, key, tags)
+
+        logger.info(
+            f"AI analysis complete for item {item_id}: type={tags.type}, color={tags.primary_color}"
+        )
+
+        try:
+            try:
+                await _save_tags(ctx, item_id, tags, replace, keep_type=False)
+            except RegroupBusy:
+                if not _is_final_attempt(ctx):
+                    raise
+                logger.warning(f"Still busy; saved tags of item {item_id} without type {tags.type}")
+                await _save_tags(ctx, item_id, tags, replace, keep_type=True)
+        except RegroupBusy:
+            raise
+        except BaseException:
+            # Kept for busy retries only: the analysis itself may be what cannot be saved.
+            await _drop_analysis(ctx, key)
+            raise
+        await _drop_analysis(ctx, key)
+        logger.info(f"Updated item {item_id} with AI tags (status=ready)")
+
+        return {
+            "status": "success",
+            "item_id": item_id,
+            "tags": tags.model_dump(exclude={"raw_response"}),
+        }
 
     except asyncio.CancelledError:
         # A cancelled attempt (worker shutdown, or cancel_item_analysis's abort) must

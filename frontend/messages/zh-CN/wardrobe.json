@@ -273,7 +273,9 @@
       "logWear": "记录穿着",
       "wearLogged": "已记录穿着",
       "wearLogError": "记录穿着失败",
-      "washed": "单品已标记为已清洗"
+      "washed": "单品已标记为已清洗",
+      "outfitsRegrouped": "穿搭：合并 {combined}，拆分 {split}",
+      "busy": "正忙，请重试。"
     },
     "brand": "品牌",
     "name": "名称",

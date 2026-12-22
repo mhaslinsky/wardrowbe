@@ -1,6 +1,7 @@
 import asyncio
 import logging
 from collections.abc import Sequence
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Annotated, Any
@@ -68,6 +69,7 @@ from app.schemas.item import (
     ItemListResponse,
     ItemResponse,
     ItemUpdate,
+    ItemUpdateResponse,
     LogWashRequest,
     LogWearRequest,
     PhotoRedrawRequest,
@@ -83,7 +85,10 @@ from app.services.image_service import ImageService
 from app.services.item_delete_service import ItemArchiveOnly
 from app.services.item_delete_service import delete_item as delete_item_and_settle
 from app.services.item_service import ImageJobClaim, ItemService, TagVocabularyError
+from app.services.item_type_regroup import combined_and_split, regroup_after_type_change
 from app.services.learning_service import LearningService
+from app.services.outfit_regroup_service import RegroupBusy, busy_if_locked
+from app.services.wear_service import WearService
 from app.utils.auth import get_current_user
 from app.utils.photo_urls import optional_image_url
 from app.utils.rate_limit import rate_limit_by_user
@@ -1460,13 +1465,13 @@ async def get_item(
     return ItemResponse.model_validate(item)
 
 
-@router.patch("/{item_id}", response_model=ItemResponse)
+@router.patch("/{item_id}", response_model=ItemUpdateResponse)
 async def update_item(
     item_id: UUID,
     item_data: ItemUpdate,
     db: DbSession,
     current_user: Annotated[User, Depends(get_current_user)],
-) -> ItemResponse:
+) -> ItemUpdateResponse:
     item_service = ItemService(db)
     item = await item_service.get_by_id(item_id, current_user.id)
 
@@ -1476,20 +1481,60 @@ async def update_item(
             detail="Item not found",
         )
 
+    user_id = current_user.id
     update_data = item_data.model_dump(exclude_unset=True)
+    # Only an edit that could change the type takes the wear lock, and before the item row.
+    retypes = update_data.get("type") not in (None, item.type)
+    try:
+        async with busy_if_locked(db) if retypes else nullcontext():
+            old_type = item.type
+            if retypes:
+                await WearService(db).begin(current_user)
+                await db.refresh(item, ["type"], with_for_update=True)
+                old_type = item.type
+            item = await _apply_edit(db, item, item_data, update_data)
+            regrouped = (
+                await regroup_after_type_change(db, current_user, item_id, old_type, item.type)
+                if retypes
+                else None
+            )
+    except RegroupBusy:
+        await db.rollback()
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            detail={"error_code": "REGROUP_BUSY", "message": "Try again in a moment"},
+        ) from None
+
+    if regrouped is None:
+        return ItemUpdateResponse.model_validate(item)
+    combined, split = combined_and_split(regrouped)
+    await db.commit()
+    item = await item_service.get_by_id(item_id, user_id)
+    response = ItemUpdateResponse.model_validate(item)
+    response.outfits_combined, response.outfits_split = combined, split
+    try:
+        await LearningService(db).relearn(user_id, regrouped.pairs)
+    except Exception:
+        await db.rollback()
+        logger.exception("learning rebuild failed after a type change for user %s", user_id)
+    return response
+
+
+async def _apply_edit(
+    db: AsyncSession, item: ClothingItem, item_data: ItemUpdate, update_data: dict
+) -> ClothingItem:
     if any(_has_tag_content(f, update_data.get(f)) for f in TAG_WRITEBACK_FIELDS):
         item.tagging_status = TaggingStatus.tagged
         item.tagged_by = TaggedBy.manual
         item.tagged_at = datetime.now(UTC)
 
     try:
-        item = await item_service.update(item, item_data)
+        return await ItemService(db).update(item, item_data)
     except TagVocabularyError as error:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail={"message": str(error), "error_code": "INVALID_TAG_VALUE"},
         ) from error
-    return ItemResponse.model_validate(item)
 
 
 @router.delete("/{item_id}", status_code=status.HTTP_204_NO_CONTENT)

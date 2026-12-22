@@ -273,7 +273,9 @@
       "logWear": "Noter un port",
       "wearLogged": "Port enregistré",
       "wearLogError": "Échec de l'enregistrement du port",
-      "washed": "Article marqué comme lavé"
+      "washed": "Article marqué comme lavé",
+      "outfitsRegrouped": "Tenues : {combined} combinées, {split} séparées",
+      "busy": "Occupé. Réessayez."
     },
     "brand": "Marque",
     "name": "Nom",
