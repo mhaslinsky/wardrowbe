@@ -288,10 +288,11 @@ interface SuggestedOutfit {
 // Generated rows carry no suggestion id, so pair them by date and exact pieces, one record each.
 function openSuggestionsFor(
   outfits: Outfit[],
-  records: { suggestionId: string; outfit: Outfit }[],
+  records: { suggestionId: string; origin?: string; outfit: Outfit }[],
 ): SuggestedOutfit[] {
   const pairingKey = (outfit: Outfit) => [outfit.scheduled_for, ...outfit.items.map((item) => item.id).sort()].join();
-  const unclaimed = [...records];
+  // A pairing with the same pieces must not answer for a generated option.
+  const unclaimed = records.filter((record) => record.origin !== 'pairing');
   return outfits.flatMap((outfit) => {
     const index = unclaimed.findIndex((record) => pairingKey(record.outfit) === pairingKey(outfit));
     if (index < 0) return [];

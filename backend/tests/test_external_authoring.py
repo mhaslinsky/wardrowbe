@@ -17,6 +17,7 @@ from app.config import Settings
 from app.models.item import ClothingItem, ItemStatus
 from app.models.outfit import Outfit, OutfitItem, OutfitSource, OutfitStatus
 from app.models.user import User
+from tests.pairing_helpers import suggest_pairing
 
 
 def _make_item(user_id, item_type="shirt", **kwargs) -> ClothingItem:
@@ -438,7 +439,7 @@ async def test_generated_pairing_listing_unchanged(
     )
     outfit.items.append(OutfitItem(item_id=shirt.id, position=0))
     outfit.items.append(OutfitItem(item_id=jeans.id, position=1))
-    db_session.add(outfit)
+    db_session.add(suggest_pairing(outfit))
     await db_session.commit()
 
     listed = await client.get("/api/v1/pairings", headers=auth_headers)
@@ -520,7 +521,7 @@ async def test_generated_pairing_survives_source_item_deletion(
     )
     outfit.items.append(OutfitItem(item_id=shirt_id, position=0))
     outfit.items.append(OutfitItem(item_id=jeans_id, position=1))
-    db_session.add(outfit)
+    db_session.add(suggest_pairing(outfit))
     await db_session.commit()
     # The API shares this session in tests; drop the hand-built rows from the identity map so the
     # request sees what a fresh production session would, rather than OutfitItem objects the

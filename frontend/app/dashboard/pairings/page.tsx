@@ -1,5 +1,7 @@
 'use client';
 
+import { redirect } from 'next/navigation';
+import { PAIRINGS_ENABLED } from '@/lib/feature-switches';
 import { useState } from 'react';
 import { Sparkles, Layers } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -16,7 +18,6 @@ import {
 import { usePairings } from '@/lib/hooks/use-pairings';
 import { useItemTypes } from '@/lib/hooks/use-items';
 import { PairingCard } from '@/components/pairing-card';
-import { FeedbackDialog } from '@/components/feedback-dialog';
 import { OutfitPreviewDialog } from '@/components/outfit-preview-dialog';
 import { Pairing } from '@/lib/types';
 import { DEFAULT_PAGE_SIZE } from '@/lib/pagination';
@@ -68,12 +69,11 @@ function LoadingSkeleton() {
   );
 }
 
-export default function PairingsPage() {
+function Pairings() {
   const t = useTranslations('pairings');
   const tc = useTranslations('common');
   const typeLabel = useTypeLabel();
   const [sourceType, setSourceType] = useState<string | undefined>(undefined);
-  const [feedbackOutfit, setFeedbackOutfit] = useState<Pairing | null>(null);
   const [previewOutfit, setPreviewOutfit] = useState<Pairing | null>(null);
 
   const { data, isLoading, isError, hasNextPage, fetchNextPage, isFetchingNextPage } =
@@ -143,8 +143,7 @@ export default function PairingsPage() {
               <PairingCard
                 key={pairing.id}
                 pairing={pairing}
-                onFeedback={() => setFeedbackOutfit(pairing)}
-                onPreview={() => setPreviewOutfit(pairing)}
+                onPreview={() => setPreviewOutfit({ ...pairing, id: pairing.outfit_id })}
               />
             ))}
           </div>
@@ -164,15 +163,6 @@ export default function PairingsPage() {
         </>
       )}
 
-      {/* Feedback dialog */}
-      {feedbackOutfit && (
-        <FeedbackDialog
-          outfit={feedbackOutfit}
-          open={!!feedbackOutfit}
-          onClose={() => setFeedbackOutfit(null)}
-        />
-      )}
-
       {/* Preview dialog */}
       {previewOutfit && (
         <OutfitPreviewDialog
@@ -183,4 +173,9 @@ export default function PairingsPage() {
       )}
     </div>
   );
+}
+
+export default function PairingsPage() {
+  if (!PAIRINGS_ENABLED) redirect('/dashboard/outfits');
+  return <Pairings />;
 }

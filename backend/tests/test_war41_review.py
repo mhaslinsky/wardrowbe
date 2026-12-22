@@ -213,10 +213,13 @@ async def test_a_never_outfit_gets_no_pairing_suggestion(
     stored.never_at = datetime.now(UTC)
     await db_session.commit()
 
-    pairing = await create_pairing(client, auth_headers, pieces)
+    response = await client.post(
+        f"/api/v1/pairings/item/{pieces[0]}", json={"items": pieces[1:]}, headers=auth_headers
+    )
 
+    assert response.status_code == 409, response.text
     assert await pairing_suggestions(db_session, test_user.id) == []
-    assert await listed_pairings(client, auth_headers) == [pairing["id"]]
+    assert await listed_pairings(client, auth_headers) == []
 
 
 @pytest.mark.asyncio
