@@ -9,7 +9,7 @@ from sqlalchemy import select
 from app.models.considering import ItemPurchase
 from app.models.item import ClothingItem, ItemHistory, ItemStatus
 from app.models.outfit import Outfit, OutfitItem, UserFeedback
-from app.models.outfit_record import OutfitSuggestion, OutfitWear
+from app.models.outfit_record import OutfitIdMap, OutfitSuggestion, OutfitWear
 from app.models.user import User
 from app.services.recommendation_service import (
     AIRecommendationError,
@@ -484,3 +484,22 @@ async def test_new_note_sources_are_private_and_skip_shelf_pieces(db_session, te
     await wear(db_session, outfit, [shirt, shelf], "Worn with a loaner", now)
     await db_session.commit()
     assert await recent(db_session, test_user) == [("Worn with a loaner", ["shirt"])]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("field", ["source_payload", "ai_raw_response"])
+async def test_a_merged_agent_note_is_left_out(db_session, test_user, field):
+    outfit, _items = await outfit_with(
+        db_session, test_user, "shirt", notes="2026-01-05: Merged agent line\nMine"
+    )
+    db_session.add(
+        OutfitIdMap(
+            old_outfit_id=uuid4(),
+            new_outfit_id=outfit.id,
+            user_id=test_user.id,
+            reason="merged",
+            merged_payload={field: {"notes": "Merged agent line"}},
+        )
+    )
+    await db_session.commit()
+    assert await recent(db_session, test_user) == [("Mine", ["shirt"])]

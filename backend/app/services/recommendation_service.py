@@ -27,7 +27,12 @@ from app.models.outfit import (
     TimeOfDay,
     UserFeedback,
 )
-from app.models.outfit_record import OutfitSuggestion, OutfitWear, ProposedItem
+from app.models.outfit_record import (
+    OutfitIdMap,
+    OutfitSuggestion,
+    OutfitWear,
+    ProposedItem,
+)
 from app.models.preference import UserPreference
 from app.models.user import User
 from app.services.ai_service import AIResponseTruncatedError, AIService, require_internal_ai
@@ -710,6 +715,17 @@ class RecommendationService:
         )
         for outfit_id, authored_notes in suggested:
             authored[outfit_id] |= _note_lines(authored_notes)
+        # A merged outfit's authored fields are kept on its ID map row.
+        merged = await self.db.execute(
+            select(OutfitIdMap.new_outfit_id, OutfitIdMap.merged_payload).where(
+                OutfitIdMap.user_id == user.id,
+                OutfitIdMap.new_outfit_id.in_(authored),
+                OutfitIdMap.merged_payload.is_not(None),
+            )
+        )
+        for outfit_id, payload in merged:
+            for field in ("source_payload", "ai_raw_response"):
+                authored[outfit_id] |= _note_lines((payload.get(field) or {}).get("notes"))
 
         zone = get_user_timezone(user)
         notes = []
