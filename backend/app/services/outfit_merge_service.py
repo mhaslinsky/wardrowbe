@@ -24,6 +24,7 @@ from app.models.outfit_record import (
 )
 from app.models.preview import OutfitPreview, preview_file_paths
 from app.models.user import User
+from app.schemas.outfit import MAX_AUTHORING_TEXT_LENGTH
 from app.services.outfit_migration.check_deleted import unlisted_rows
 from app.services.outfit_migration.deleted_rows import Rows, read, removed
 from app.services.outfit_migration.fields import (
@@ -71,6 +72,8 @@ class MergeReport:
     # Every row the merge removed, by table and primary key, as it was before.
     removed: Rows
     cut_links: list[dict]
+    # Joined notes longer than the edit form accepts; they are kept whole.
+    long_notes: int
 
 
 @dataclass
@@ -182,7 +185,12 @@ async def merge_outfits(
         or entry.suggestion_links
         or entry.never_mark
     ]
-    return MergeReport(lost, sorted(candidates - named), report_rows, moved.cut_links)
+    long_notes = sum(
+        combined["notes"] != outfits[survivor_id].notes
+        and len(combined["notes"] or "") > MAX_AUTHORING_TEXT_LENGTH
+        for survivor_id, combined in values.items()
+    )
+    return MergeReport(lost, sorted(candidates - named), report_rows, moved.cut_links, long_notes)
 
 
 async def _removed_rows(session, user_id: UUID, groups, before: Rows) -> Rows:

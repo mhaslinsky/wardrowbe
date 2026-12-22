@@ -21,6 +21,7 @@ from app.models.preview import OutfitPreview
 from app.models.user import User
 from app.services import outfit_merge_service
 from app.services.outfit_merge_service import MergeGroup, merge_outfits
+from app.services.outfit_notes import authored_note_lines
 from tests.outfit_migration_helpers import seed_user, write_file
 
 pytestmark = pytest.mark.asyncio
@@ -207,7 +208,7 @@ async def test_a_payload_the_survivor_does_not_hold_is_kept(db_session, tmp_path
     await merge(db_session, user, survivor, merged, root=tmp_path)
 
     [row] = await rows(db_session, OutfitIdMap, user)
-    assert row.merged_payload == (None if held else {"source_payload": payload})
+    assert row.merged_payload == (None if held else {"source_payload": {"notes": "agent words"}})
 
 
 async def test_a_cleared_newer_rating_does_not_beat_an_older_five(db_session, tmp_path):
@@ -746,3 +747,48 @@ async def test_a_stored_json_null_palette_becomes_sql_null_when_the_row_is_writt
     await merge(db_session, user, survivor, merged, root=tmp_path)
 
     assert await db_session.scalar(select(Outfit.palette.is_(None)).where(Outfit.id == survivor))
+
+
+async def test_a_merged_agent_outfit_keeps_its_notes_marked_as_the_agents(db_session, tmp_path):
+    user = await seed_user(db_session)
+    items = await closet(db_session, user)
+    survivor = await outfit(db_session, user, items)
+    inspiration = {"title": "Look"}
+    merged = await outfit(
+        db_session,
+        user,
+        items,
+        1,
+        source=OutfitSource.external,
+        notes="Agent tip",
+        source_payload={"inspiration": inspiration, **AUTHORED, "notes": "Agent tip"},
+    )
+    db_session.add(
+        InspirationImport(id=merged, user_id=user.id, outfit_id=merged, payload=inspiration)
+    )
+    await db_session.flush()
+
+    await merge(db_session, user, survivor, merged, root=tmp_path)
+
+    [row] = await rows(db_session, OutfitIdMap, user)
+    assert row.merged_payload == {"source_payload": {"notes": "Agent tip"}}
+    [kept] = await rows(db_session, Outfit, user)
+    assert kept.notes == "Agent tip"
+    authored = await authored_note_lines(db_session, user.id, [kept])
+    assert authored[kept.id] == {"Agent tip"}
+
+
+@pytest.mark.parametrize(("length", "counted"), [(900, 0), (1500, 1)], ids=["short", "long"])
+async def test_a_joined_note_past_the_edit_forms_limit_is_counted_not_cut(
+    db_session, tmp_path, length, counted
+):
+    user = await seed_user(db_session)
+    items = await closet(db_session, user)
+    survivor = await outfit(db_session, user, items, notes="a" * length)
+    merged = await outfit(db_session, user, items, 1, notes="b" * length)
+
+    report = await merge(db_session, user, survivor, merged, root=tmp_path)
+
+    [kept] = await rows(db_session, Outfit, user)
+    assert len(kept.notes) > 2 * length
+    assert report.long_notes == counted

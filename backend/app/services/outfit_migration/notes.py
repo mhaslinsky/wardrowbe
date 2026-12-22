@@ -44,24 +44,31 @@ def joined_lines(members, zone: ZoneInfo) -> str | None:
     blocks: dict[str, tuple] = {}
     for row in members:
         outfit_day = row.created_at.astimezone(zone).date()
-        for written_on, lines in _blocks(row.notes or ""):
-            stored = "\n".join(lines).strip("\n")
+        for written_on, lines in _blocks((row.notes or "").rstrip("\r\n")):
+            # Blank lines after a block are kept: they are what separates it from the next.
+            stored = "\n".join(lines).lstrip("\n")
             first = split_note_date(lines[0])[1] if written_on else lines[0]
             whole = "\n".join(line.rstrip() for line in (first, *lines[1:])).strip()
             if not whole:
                 continue
             block = (written_on or outfit_day, written_on is None, stored)
             # The dated copy wins over the undated one, then the earliest date.
-            if whole not in blocks or block[1::-1] < blocks[whole][1::-1]:
+            if whole not in blocks or _rank(block) < _rank(blocks[whole]):
                 blocks[whole] = block
     if not blocks:
         return None
     if len(blocks) == 1:
-        return next(iter(blocks.values()))[2]
+        return next(iter(blocks.values()))[2].rstrip("\n")
     return "\n".join(
         f"{day.isoformat()}: {stored}" if undated else stored
         for day, undated, stored in sorted(blocks.values(), key=lambda block: block[0])
-    )
+    ).rstrip("\n")
+
+
+def _rank(block: tuple) -> tuple:
+    """Lower wins between copies: dated, then earlier, then with more space after it."""
+    day, undated, stored = block
+    return undated, day, len(stored.rstrip("\n")) - len(stored)
 
 
 def _blocks(notes: str) -> list[tuple]:

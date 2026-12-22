@@ -2,11 +2,15 @@
 
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 import pytest
 
+from app.models.outfit import OutfitSource
+from app.services.outfit_migration.external_payload import FIELDS
 from app.services.outfit_migration.fields import preview_has_files
+from app.services.outfit_migration.merged_payloads import kept_payload
 from app.services.outfit_migration.notes import joined_lines
 from tests.outfit_migration_helpers import write_file
 
@@ -117,3 +121,107 @@ def test_joining_twice_gives_the_same_text_as_joining_once():
 
     assert joined(row(once, 3)) == once
     assert joined(row(once, 3), first, second) == once
+
+
+LOOK = {"title": "Look"}
+AGENT = {"notes": "agent words", "name": "Sunday", "style_notes": None}
+LEFT = {"notes": "agent words", "name": "Sunday"}
+
+
+def payload_row(**fields):
+    empty = {
+        "source": OutfitSource.external,
+        "ai_raw_response": None,
+        "source_payload": None,
+        "image_path": None,
+        **dict.fromkeys(FIELDS),
+    }
+    return SimpleNamespace(**{**empty, **fields})
+
+
+def imported(payload=LOOK):
+    return SimpleNamespace(payload=payload, image_path=None)
+
+
+BOTH = {"inspiration": LOOK, "created_by": "inspiration", **AGENT}
+
+
+@pytest.mark.parametrize(
+    ("row_fields", "survivor_fields", "imports", "expected"),
+    [
+        (
+            {"source_payload": BOTH},
+            {},
+            [imported()],
+            {"source_payload": LEFT | {"created_by": "inspiration"}},
+        ),
+        (
+            {"ai_raw_response": BOTH},
+            {},
+            [imported()],
+            {"ai_raw_response": LEFT | {"created_by": "inspiration"}},
+        ),
+        (
+            {"source_payload": BOTH},
+            {"source_payload": {"inspiration": LOOK}},
+            [],
+            {"source_payload": LEFT | {"created_by": "inspiration"}},
+        ),
+        (
+            {"source_payload": {"inspiration": LOOK, "created_by": "inspiration"}},
+            {},
+            [imported()],
+            {},
+        ),
+        (
+            {"source": OutfitSource.manual, "ai_raw_response": {"inspiration": LOOK}},
+            {},
+            [imported()],
+            {},
+        ),
+        (
+            {
+                "source_payload": {"notes": "stored"},
+                "ai_raw_response": {"inspiration": LOOK, "tip": "raw"},
+            },
+            {},
+            [imported()],
+            {"source_payload": {"notes": "stored"}, "ai_raw_response": {"tip": "raw"}},
+        ),
+        ({"source_payload": BOTH}, {"source_payload": BOTH}, [], {}),
+        (
+            {"source_payload": {"notes": "mine", "name": "Sunday"}},
+            {"source_payload": {"notes": "other", "name": "Sunday"}},
+            [],
+            {"source_payload": {"notes": "mine"}},
+        ),
+        (
+            {"source_payload": {"inspiration": LOOK}},
+            {},
+            [],
+            {"source_payload": {"inspiration": LOOK}},
+        ),
+    ],
+    ids=[
+        "own-import-holds-inspiration-only",
+        "raw-beside-an-import",
+        "survivor-payload-holds-inspiration-only",
+        "only-the-marker-is-left",
+        "repeat-import",
+        "both-columns",
+        "everything-held",
+        "same-key-other-value",
+        "no-import",
+    ],
+)
+def test_a_holder_covers_only_the_values_it_holds(row_fields, survivor_fields, imports, expected):
+    survivor = payload_row(**survivor_fields)
+    assert kept_payload(payload_row(**row_fields), survivor, (), imports) == expected
+
+
+def test_a_joined_note_keeps_the_blank_lines_between_its_blocks():
+    written = "2026-01-05: Too warm\n\n\n2026-01-09: Boxy"
+    once = joined(row(written, 1), row("Runs tight", 2))
+
+    assert once == "2026-01-05: Too warm\n\n\n2026-01-09: Boxy\n2026-02-02: Runs tight"
+    assert joined(row(once, 3), row(written, 1), row("Runs tight", 2)) == once
