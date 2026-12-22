@@ -188,3 +188,20 @@ async def test_preview_and_apply_refuse_to_switch_off_a_minimum_type(client, aut
 
     assert response.status_code == 422, response.text
     assert "shirt" in response.text
+
+
+async def test_an_old_off_for_a_minimum_type_is_dropped_when_read(
+    client, auth_headers, db_session, test_user
+):
+    db_session.add(
+        UserPreference(user_id=test_user.id, outfit_identity_types={"shirt": False, "belt": True})
+    )
+    await db_session.commit()
+
+    shown = (await client.get(PREFERENCES, headers=auth_headers)).json()[FIELD]
+    previewed = await client.post(
+        f"{PREFERENCES}/outfit-types/preview", json={FIELD: shown}, headers=auth_headers
+    )
+
+    assert shown == {"belt": True}
+    assert previewed.status_code == 200, previewed.text

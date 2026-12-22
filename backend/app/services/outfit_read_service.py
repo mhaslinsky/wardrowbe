@@ -24,7 +24,10 @@ from app.schemas.outfit_record import (
     SuggestedDateResponse,
     WornItemResponse,
 )
-from app.services.outfit_identity import default_ride_along_types
+from app.services.outfit_identity import (
+    default_ride_along_types,
+    minimum_counting_types,
+)
 from app.services.outfit_photo_service import photo_fields
 from app.services.outfit_rating_service import OutfitRatingService
 from app.services.preview_service import urls
@@ -79,7 +82,8 @@ def replacement_record():
         .where(
             ClothingItem.user_id == OutfitWear.user_id,
             OutfitWear.wore_instead_item_ids.has_key(cast(ClothingItem.id, String)),
-            func.coalesce(
+            ClothingItem.type.in_(minimum_counting_types())
+            | func.coalesce(
                 UserPreference.outfit_identity_types[ClothingItem.type].as_boolean(),
                 ClothingItem.type.not_in(default_ride_along_types()),
             ),

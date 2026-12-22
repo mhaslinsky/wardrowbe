@@ -142,7 +142,7 @@ async def _regroup(
     for outfit_id, created_at in made.items():
         await db.execute(update(Outfit).where(Outfit.id == outfit_id).values(created_at=created_at))
     await _show_own_photos(db, plan, groups)
-    _name_new_outfits(plan, groups, dates)
+    _name_new_outfits(plan, groups)
     await db.flush()
     changed = touched | {group.survivor_id for group in groups}
     remaining = set(await db.scalars(select(Outfit.id).where(Outfit.id.in_(changed))))
@@ -317,7 +317,7 @@ async def _show_own_photos(db: AsyncSession, plan: RegroupPlan, groups) -> None:
     await update_outfits(db, "card_image_choice", choices)
 
 
-def _name_new_outfits(plan: RegroupPlan, groups, dates: dict) -> None:
+def _name_new_outfits(plan: RegroupPlan, groups) -> None:
     """Give the reply the IDs that the new outfits got."""
     for group, outfit in zip(groups, plan.results, strict=True):
         if outfit.outfit_id is not None:

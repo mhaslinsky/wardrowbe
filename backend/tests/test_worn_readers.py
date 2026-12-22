@@ -162,7 +162,7 @@ async def test_home_assistant_logs_a_suggestion_whose_outfit_is_dated_another_da
         ("sneakers", None, True),
         ("socks", None, False),
         ("socks", {"socks": True}, True),
-        ("sneakers", {"sneakers": False}, False),
+        ("sneakers", {"sneakers": False}, True),
     ],
 )
 async def test_wore_instead_shows_as_a_replacement_only_for_a_piece_that_counts(
