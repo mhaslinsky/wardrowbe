@@ -37,6 +37,7 @@ from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.models.preference import UserPreference
 from app.services.outfit_rating_service import OutfitRatingService
 from app.services.outfit_text import own_text, rated_weather, suggestion_text, wear_text
+from app.services.wear_list_service import wear_occasions
 from app.utils.clothing import ITEM_ROLE
 from app.utils.garment_vocabulary import canonical_primary_color
 from app.utils.photo_urls import optional_image_url
@@ -352,17 +353,15 @@ class LearningService:
             )
         )
         history = await self.db.execute(
-            select(ItemHistory.outfit_wear_id, ItemHistory.item_id, ItemHistory.occasion)
+            select(ItemHistory.outfit_wear_id, ItemHistory.item_id)
             .join(OutfitWear, OutfitWear.id == ItemHistory.outfit_wear_id)
             .where(in_records)
             .order_by(ItemHistory.created_at, ItemHistory.item_id)
         )
         worn_ids: dict[UUID, set[UUID]] = {}
-        worn_occasions: dict[UUID, str] = {}
-        for wear_id, item_id, occasion in history.all():
+        worn_occasions = await wear_occasions(self.db, [wear.id for wear in wears])
+        for wear_id, item_id in history.all():
             worn_ids.setdefault(wear_id, set()).add(item_id)
-            if occasion:
-                worn_occasions.setdefault(wear_id, occasion)
         suggestions = {
             suggestion.id: suggestion
             for suggestion in await self.db.scalars(

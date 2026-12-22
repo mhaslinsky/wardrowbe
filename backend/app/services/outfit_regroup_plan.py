@@ -337,7 +337,9 @@ def _result(outfits, pieces, moves, key, members, incoming, wears) -> Result:
 
 
 def _unshown(rows) -> str:
-    content = [[getattr(row, name) for name in (*DISPLAY_FIELDS, "notes")] for row in rows]
+    # updated_at decides whose value wins where members differ.
+    names = (*DISPLAY_FIELDS, "notes", "updated_at")
+    content = [[getattr(row, name) for name in names] for row in rows]
     return hashlib.sha256(json.dumps(content, default=str).encode()).hexdigest()
 
 

@@ -6,6 +6,7 @@ from app.config import get_settings
 from app.data.color_seasons import ColorSeason
 from app.schemas.color import ColorList
 from app.schemas.outfit import Occasion
+from app.services.outfit_identity import minimum_counting_types
 from app.utils.garment_vocabulary import DEFAULT_WASH_INTERVALS, TYPES
 from app.utils.preference_defaults import (
     DEFAULT_LAYERING_PREFERENCE,
@@ -88,10 +89,12 @@ LaundryModes = Annotated[dict[str, LaundryMode], AfterValidator(validate_laundry
 def stored_outfit_identity_types(values: object) -> dict[str, bool]:
     if not isinstance(values, dict):
         return {}
+    minimum = minimum_counting_types()
+    # A minimum type saved as off before it always counted is left out, so it shows as on.
     return {
         kind: counts
         for kind, counts in values.items()
-        if kind in TYPES and isinstance(counts, bool)
+        if kind in TYPES and isinstance(counts, bool) and (counts or kind not in minimum)
     }
 
 

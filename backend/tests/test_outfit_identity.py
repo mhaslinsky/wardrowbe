@@ -78,7 +78,7 @@ def test_belt_override_distinguishes_outfits():
         f"{dress.id},{second_belt.id}"
     )
     assert outfit_identity_key([dress, first_belt], {"dress": False, "belt": True}, OUTFIT_ID) == (
-        str(first_belt.id)
+        f"{dress.id},{first_belt.id}"
     )
 
 
@@ -104,16 +104,26 @@ def test_item_order_and_duplicates_do_not_change_key():
         assert outfit_identity_key(iter(ordered_pieces), None, OUTFIT_ID) == f"{top.id},{jeans.id}"
 
 
+async def change_types(client, settings):
+    """Saving these types goes through preview and apply."""
+    previewed = await client.post(f"{PREFERENCES}/outfit-types/preview", json={FIELD: settings})
+    assert previewed.status_code == 200, previewed.text
+    applied = await client.post(
+        f"{PREFERENCES}/outfit-types/apply",
+        json={FIELD: settings, "token": previewed.json()["token"]},
+    )
+    assert applied.status_code == 200, applied.text
+
+
 async def test_setting_saved_per_user_and_reset(client, db_session, test_user):
     app.dependency_overrides[get_current_user] = lambda: test_user
     response = await client.get(PREFERENCES)
     assert response.status_code == 200, response.text
     assert response.json()[FIELD] == {}
 
-    settings = {"belt": True, "shoes": False}
-    response = await client.patch(PREFERENCES, json={FIELD: settings})
-    assert response.status_code == 200, response.text
-    assert response.json()[FIELD] == settings
+    settings = {"belt": True, "socks": False}
+    await change_types(client, settings)
+    assert (await client.get(PREFERENCES)).json()[FIELD] == settings
     unrelated = await client.patch(PREFERENCES, json={"variety_level": "high"})
     assert unrelated.status_code == 200, unrelated.text
 
@@ -128,16 +138,14 @@ async def test_setting_saved_per_user_and_reset(client, db_session, test_user):
     app.dependency_overrides[get_current_user] = lambda: test_user
     db_session.expunge_all()
     assert (await client.get(PREFERENCES)).json()[FIELD] == settings
-    response = await client.patch(PREFERENCES, json={FIELD: {}})
-    assert response.status_code == 200, response.text
+    await change_types(client, {})
     assert (await client.get(PREFERENCES)).json()[FIELD] == {}
 
-    response = await client.patch(PREFERENCES, json={FIELD: settings})
-    assert response.status_code == 200, response.text
+    await change_types(client, settings)
     response = await client.post(f"{PREFERENCES}/reset")
     assert response.status_code == 200, response.text
-    assert response.json()[FIELD] == {}
-    assert (await client.get(PREFERENCES)).json()[FIELD] == {}
+    assert response.json()[FIELD] == settings
+    assert (await client.get(PREFERENCES)).json()[FIELD] == settings
 
 
 @pytest.mark.parametrize("malformed", [[], None, {"unknown": True}, {"belt": 1}, {"belt": "true"}])
@@ -157,3 +165,43 @@ async def test_invalid_stored_entries_use_defaults(client, db_session, test_user
     response = await client.get(PREFERENCES, headers=auth_headers)
     assert response.status_code == 200, response.text
     assert response.json()[FIELD] == {"belt": True}
+
+
+@pytest.mark.parametrize("kind", ["shirt", "jeans", "suit", "dress", "sneakers"])
+def test_a_stored_off_cannot_switch_off_a_minimum_type(kind):
+    core, belt = piece(1, kind), piece(2, "belt")
+    assert outfit_identity_key([core, belt], {kind: False}, OUTFIT_ID) == str(core.id)
+
+
+def test_a_type_with_no_known_role_stays_the_persons_choice():
+    top, other = piece(1, "shirt"), piece(2, "mystery")
+    assert outfit_identity_key([top, other], {"mystery": False}, OUTFIT_ID) == str(top.id)
+
+
+@pytest.mark.parametrize("route", ["preview", "apply"])
+async def test_preview_and_apply_refuse_to_switch_off_a_minimum_type(client, auth_headers, route):
+    response = await client.post(
+        f"{PREFERENCES}/outfit-types/{route}",
+        json={FIELD: {"shirt": False}, "token": "0" * 64},
+        headers=auth_headers,
+    )
+
+    assert response.status_code == 422, response.text
+    assert "shirt" in response.text
+
+
+async def test_an_old_off_for_a_minimum_type_is_dropped_when_read(
+    client, auth_headers, db_session, test_user
+):
+    db_session.add(
+        UserPreference(user_id=test_user.id, outfit_identity_types={"shirt": False, "belt": True})
+    )
+    await db_session.commit()
+
+    shown = (await client.get(PREFERENCES, headers=auth_headers)).json()[FIELD]
+    previewed = await client.post(
+        f"{PREFERENCES}/outfit-types/preview", json={FIELD: shown}, headers=auth_headers
+    )
+
+    assert shown == {"belt": True}
+    assert previewed.status_code == 200, previewed.text

@@ -5,6 +5,8 @@ from uuid import UUID
 from app.utils.garment_vocabulary import ITEM_ROLE
 
 _RIDE_ALONG_ROLES = frozenset({"socks", "neckwear", "accessory", "underwear"})
+# The least an outfit is made of, so no setting can stop these counting.
+_MINIMUM_ROLES = frozenset({"base_top", "bottom", "suit", "full_body", "footwear"})
 
 
 class OutfitIdentityItem(Protocol):
@@ -20,13 +22,21 @@ def default_ride_along_types() -> frozenset[str]:
     return frozenset(kind for kind, role in ITEM_ROLE.items() if role in _RIDE_ALONG_ROLES)
 
 
+def minimum_counting_types() -> frozenset[str]:
+    """The item types that always count toward an outfit."""
+    return frozenset(kind for kind, role in ITEM_ROLE.items() if role in _MINIMUM_ROLES)
+
+
 def counting_rule(
     type_settings: Mapping[str, bool] | None,
 ) -> Callable[[OutfitIdentityItem], bool]:
     """Whether a piece counts toward its outfit, under these settings."""
     overrides = type_settings if type_settings is not None else {}
     ride_alongs = default_ride_along_types()
-    return lambda item: overrides.get(item.type, item.type not in ride_alongs)
+    minimum = minimum_counting_types()
+    return lambda item: (
+        item.type in minimum or overrides.get(item.type, item.type not in ride_alongs)
+    )
 
 
 def key_for_rule(

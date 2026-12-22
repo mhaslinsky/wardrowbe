@@ -40,7 +40,7 @@ Two sets of pieces belonging to one user SHALL be the same outfit when their pie
 
 ### Requirement: Users choose which clothing types count
 
-Each user SHALL be able to set, per clothing type in Settings, whether that type counts toward outfit identity. Without a user setting, a type SHALL follow its vocabulary role: full_body, base_top, mid_layer, suit, outer_layer, bottom, legwear and footwear count; socks, neckwear, accessory and underwear ride along. A type with no known role SHALL count.
+Each user SHALL be able to set, per clothing type in Settings, whether that type counts toward outfit identity. Without a user setting, a type SHALL follow its vocabulary role: full_body, base_top, mid_layer, suit, outer_layer, bottom, legwear and footwear count; socks, neckwear, accessory and underwear ride along. A type with no known role SHALL count. The types with the roles base_top, bottom, suit, full_body and footwear SHALL always count, whatever the setting says.
 
 #### Scenario: Making belts count
 
