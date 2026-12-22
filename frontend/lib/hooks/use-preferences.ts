@@ -6,6 +6,7 @@ import { api } from '@/lib/api';
 import { useSetTokenIfAvailable, applySessionToken } from '@/lib/hooks/use-session-token';
 import { Preferences } from '@/lib/types';
 import { queryKeys } from '@/lib/hooks/query-keys';
+import { invalidateOutfitViews } from '@/lib/hooks/cache-invalidation';
 
 export function usePreferences() {
   const { status } = useSession();
@@ -39,6 +40,8 @@ export function useUpdatePreferences({ toastsOwnErrors = false } = {}) {
       queryClient.invalidateQueries({ queryKey: queryKeys.items.all });
       queryClient.invalidateQueries({ queryKey: queryKeys.everyItem });
       queryClient.invalidateQueries({ queryKey: queryKeys.outfitPreviews });
+      // Wash rules and the types that count change what every outfit card says.
+      invalidateOutfitViews(queryClient);
     },
   });
 }
@@ -59,6 +62,8 @@ export function useResetPreferences({ toastsOwnErrors = false } = {}) {
       queryClient.invalidateQueries({ queryKey: queryKeys.items.all });
       queryClient.invalidateQueries({ queryKey: queryKeys.everyItem });
       queryClient.invalidateQueries({ queryKey: queryKeys.outfitPreviews });
+      // Wash rules and the types that count change what every outfit card says.
+      invalidateOutfitViews(queryClient);
     },
   });
 }

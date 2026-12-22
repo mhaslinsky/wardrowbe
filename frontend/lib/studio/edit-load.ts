@@ -2,7 +2,6 @@ export type EditLoadPhase =
   | 'loading'
   | 'missing'
   | 'error'
-  | 'wornImmutable'
   | 'ready';
 
 export interface EditLoadInputs {
@@ -10,7 +9,6 @@ export interface EditLoadInputs {
   isError: boolean;
   errorStatus: number | null;
   hasData: boolean;
-  isWorn: boolean;
   editLoaded: boolean;
 }
 
@@ -21,7 +19,6 @@ export function computeEditLoadPhase(input: EditLoadInputs): EditLoadPhase {
   }
   if (input.isLoading) return 'loading';
   if (input.hasData) {
-    if (input.isWorn) return 'wornImmutable';
     return 'loading';
   }
   return 'missing';

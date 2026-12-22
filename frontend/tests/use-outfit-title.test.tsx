@@ -22,6 +22,7 @@ const outfit = vi.hoisted(() => ({
   source: 'on_demand',
   occasion: 'casual',
   name: null as string | null,
+  is_replacement: false,
   replaces_outfit_id: null as string | null,
   reasoning: null as string | null,
   highlights: [] as string[],
@@ -80,11 +81,11 @@ function pageTitle() {
 
 describe('outfit title', () => {
   it('uses the translated occasion in the wore-instead fallback', () => {
-    outfit.replaces_outfit_id = 'o0'
+    outfit.is_replacement = true
     const expected = `${de.constants.occasions.casual} (stattdessen getragen)`
     expect(cardTitle()).toBe(expected)
     expect(pageTitle()).toBe(expected)
-    outfit.replaces_outfit_id = null
+    outfit.is_replacement = false
   })
 
   it('gives the card and the detail page the same title when only highlights exist', () => {

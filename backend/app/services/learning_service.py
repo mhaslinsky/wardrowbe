@@ -36,6 +36,7 @@ from app.models.outfit import Outfit, OutfitItem, UserFeedback
 from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.models.preference import UserPreference
 from app.services.outfit_rating_service import OutfitRatingService
+from app.services.outfit_text import own_text, rated_weather, suggestion_text, wear_text
 from app.utils.clothing import ITEM_ROLE
 from app.utils.garment_vocabulary import canonical_primary_color
 from app.utils.photo_urls import optional_image_url
@@ -138,7 +139,7 @@ def _answered(
         kind,
         items=items,
         occasion=(suggestion and suggestion.occasion) or outfit.occasion,
-        weather=(suggestion and suggestion.weather_data) or outfit.weather_data,
+        weather=(suggestion and suggestion_text(suggestion).weather) or own_text(outfit).weather,
     )
 
 
@@ -418,18 +419,17 @@ class LearningService:
                         occasion=(suggestion and suggestion.occasion)
                         or worn_occasions.get(wear.id)
                         or outfit.occasion,
-                        weather=(suggestion and suggestion.weather_data) or outfit.weather_data,
+                        weather=wear_text(outfit, wear, [suggestion] if suggestion else []).weather,
                     )
                 )
             worn_before = bool(observations)
             if not worn_before and outfit.rating is not None:
-                forecasts = [
-                    suggestion
-                    for suggestion in suggestions.values()
-                    if suggestion.outfit_id == outfit.id and suggestion.weather_data
-                ]
-                newest = max(forecasts, key=lambda row: (row.created_at, row.id), default=None)
-                weather = newest.weather_data if newest else outfit.weather_data
+                newest_first = sorted(
+                    (row for row in suggestions.values() if row.outfit_id == outfit.id),
+                    key=lambda row: (row.suggested_for, row.created_at, row.id),
+                    reverse=True,
+                )
+                weather = rated_weather(outfit, newest_first)
                 observations.append(_Observation("rated", stored, outfit.occasion, weather))
 
             dismissals = [

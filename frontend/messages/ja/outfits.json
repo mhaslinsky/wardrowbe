@@ -12,6 +12,8 @@
     "confirmTitleAll": "すべての{count, plural, one {# 件のコーデ} other {# 件のコーデ}}を削除しますか？"
   },
   "calendar": {
+    "suggestedError": "提案を読み込めませんでした",
+    "wornError": "着用したコーデを読み込めませんでした",
     "legendOnDemand": "オンデマンド",
     "legendScheduled": "スケジュール",
     "monthlyCount": "今月{count, plural, one {# 件のコーデ} other {# 件のコーデ}}",
@@ -189,7 +191,6 @@
     },
     "wearToday": "今日着る",
     "worn": {
-      "backToOutfit": "コーデに戻る",
       "description": "着用済みのコーデは着用履歴の一部のため編集できません。",
       "saveAsNew": "新規として保存",
       "title": "このコーデは着用済みです"
@@ -204,6 +205,8 @@
   "viewList": "リスト",
   "viewToggle": "表示切替",
   "day": {
+    "choiceWithPieces": "{name}：{pieces}",
+    "choiceNumbered": "{label}（{number}）",
     "tomorrow": "明日",
     "worn": "着用済み",
     "title": "今日の服装",
@@ -270,6 +273,7 @@
     "failed": "写真を更新できませんでした"
   },
   "record": {
+    "addNoteFor": "{date}のメモを追加",
     "rideAlong": "添えアイテム",
     "photos": "写真",
     "wearPhoto": "{date}の写真",

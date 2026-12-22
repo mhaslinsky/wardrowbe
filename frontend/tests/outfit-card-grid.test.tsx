@@ -51,3 +51,10 @@ it('labels an undated outfit as a template only when it is saved', () => {
   rerender(<OutfitCard outfit={{ ...outfit(1), scheduled_for: null, saved_at: '2026-10-01T00:00:00Z' }} />);
   expect(screen.getByText('lookbookTemplate')).toBeVisible();
 });
+
+it('shows the replacement badge from is_replacement, not from the old replaced ID', () => {
+  const { rerender } = render(<OutfitCard outfit={{ ...outfit(1), replaces_outfit_id: 'old' }} />)
+  expect(screen.queryByText('replacement')).not.toBeInTheDocument()
+  rerender(<OutfitCard outfit={{ ...outfit(1), is_replacement: true }} />)
+  expect(screen.getByText('replacement')).toBeInTheDocument()
+})

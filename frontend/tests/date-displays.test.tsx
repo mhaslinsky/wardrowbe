@@ -80,7 +80,8 @@ describe.each(CASES)('date displays under $locale', ({ locale, wearDate, month, 
       <OutfitCalendar
         year={2026}
         month={10}
-        outfits={calendarOutfits.outfits as Outfit[]}
+        suggestions={[]}
+        wornDates={[]}
         selectedDate={null}
         onSelectDate={() => {}}
         onMonthChange={() => {}}
