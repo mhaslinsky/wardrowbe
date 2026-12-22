@@ -1,7 +1,7 @@
 {
   "archive": {
     "refusedTitle": "Impossible de supprimer cet article",
-    "refusedWorn": "Déjà porté, il peut seulement être archivé.",
+    "refusedWorn": "Vous l’avez porté, ou sa tenue : archivage seulement.",
     "refusedRated": "Dans une tenue notée, il peut seulement être archivé.",
     "staysArchived": "Il a un historique et reste archivé.",
     "action": "Archiver",

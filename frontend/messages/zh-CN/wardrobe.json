@@ -1,7 +1,7 @@
 {
   "archive": {
     "refusedTitle": "无法删除此单品",
-    "refusedWorn": "已穿过，只能归档。",
+    "refusedWorn": "此单品或其搭配已穿过，只能归档。",
     "refusedRated": "在已评分的搭配中，只能归档。",
     "staysArchived": "它有历史记录，保持归档。",
     "action": "归档",

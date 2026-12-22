@@ -609,17 +609,18 @@ export default function WardrobePage() {
     try {
       const result = await bulkDelete.mutateAsync(params);
       const archiveOnly = result.archive_only ?? [];
+      const failed = result.failed_ids?.length ?? 0;
       if (archiveOnly.length > 0) {
         setDeleteResult({
           deleted: result.deleted,
-          failed: result.failed,
+          failed,
           archiveIds: archiveOnly.map((entry) => entry.id),
           alreadyArchived: archived,
         });
       } else {
         toast.success(t('bulkActions.deleteSuccess', { count: result.deleted }));
-        if (result.failed > 0) {
-          toast.error(t('bulkActions.deletePartialFailed', { count: result.failed }));
+        if (failed > 0) {
+          toast.error(t('bulkActions.deletePartialFailed', { count: failed }));
         }
       }
       handleClearSelection();
@@ -1063,6 +1064,7 @@ export default function WardrobePage() {
         result={deleteResult}
         onClose={() => setDeleteResult(null)}
         onArchiveAll={handleArchiveAll}
+        isArchiving={archiveItems.isPending}
       />
 
       <ExportDialog

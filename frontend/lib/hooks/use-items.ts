@@ -761,9 +761,10 @@ export interface BulkUploadResponse {
 export interface BulkDeleteResponse extends BulkBatchResponse {
   deleted: number;
   failed: number;
-  deleted_ids?: string[];
-  archive_only?: { id: string; reasons: string[] }[];
-  failed_ids?: string[];
+  deleted_ids: string[];
+  archive_only: { id: string; reasons: string[] }[];
+  // `failed` also counts the archive-only items; these are the real failures.
+  failed_ids: string[];
 }
 
 export interface BulkOperationParams {

@@ -1,7 +1,7 @@
 {
   "archive": {
     "refusedTitle": "Impossibile eliminare il capo",
-    "refusedWorn": "Già indossato, si può solo archiviare.",
+    "refusedWorn": "Hai indossato il capo o il suo outfit: solo archivio.",
     "refusedRated": "È in un outfit valutato, si può solo archiviare.",
     "staysArchived": "Ha uno storico e resta archiviato.",
     "action": "Archivia",

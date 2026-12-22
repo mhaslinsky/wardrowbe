@@ -1,7 +1,7 @@
 {
   "archive": {
     "refusedTitle": "Can't delete this item",
-    "refusedWorn": "You've worn this, so it can only be archived.",
+    "refusedWorn": "You've worn this or its outfit, so it can only be archived.",
     "refusedRated": "It's in a rated outfit, so it can only be archived.",
     "staysArchived": "It has history, so it stays archived.",
     "action": "Archive",

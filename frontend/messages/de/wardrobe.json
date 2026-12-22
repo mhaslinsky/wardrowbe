@@ -1,7 +1,7 @@
 {
   "archive": {
     "refusedTitle": "Teil kann nicht gelöscht werden",
-    "refusedWorn": "Schon getragen, daher nur archivierbar.",
+    "refusedWorn": "Teil oder Outfit getragen, daher nur archivierbar.",
     "refusedRated": "Teil eines bewerteten Outfits, daher nur archivierbar.",
     "staysArchived": "Es hat eine Historie und bleibt archiviert.",
     "action": "Archivieren",

@@ -106,9 +106,9 @@ describe('a refused delete in the item dialog', () => {
   }
 
   it.each([
-    [['worn'], "You've worn this, so it can only be archived."],
+    [['worn'], "You've worn this or its outfit, so it can only be archived."],
     [['rated_outfit'], "It's in a rated outfit, so it can only be archived."],
-    [['worn', 'rated_outfit'], "You've worn this, so it can only be archived."],
+    [['worn', 'rated_outfit'], "You've worn this or its outfit, so it can only be archived."],
   ])('says why for %s and archives only on a tap', async (reasons, line) => {
     vi.mocked(api.delete).mockRejectedValue(refusal(...reasons))
     render(wrap(dialog(stored[0])))
@@ -168,43 +168,37 @@ describe('the wardrobe page', () => {
     fireEvent.click(within(confirm).getByRole('button', { name: 'Delete' }))
   }
 
-  const reply = {
-    deleted: 1,
-    failed: 1,
-    errors: [],
-    deleted_ids: ['i1'],
-    archive_only: [{ id: 'i2', reasons: ['worn'] }],
-    failed_ids: ['i3'],
+  // The shape api/items.py sends: `failed` counts the archive-only items too.
+  function reply(deleted: string[], archiveOnly: string[], failed: string[] = []) {
+    return {
+      deleted: deleted.length,
+      failed: failed.length + archiveOnly.length,
+      errors: [],
+      deleted_ids: deleted,
+      archive_only: archiveOnly.map((id) => ({ id, reasons: ['worn'] })),
+      failed_ids: failed,
+    }
   }
 
-  it('keeps a refused item in the list', async () => {
-    vi.mocked(api.delete).mockRejectedValue(refusal('worn'))
-    render(wrap(<WardrobePage />))
-    fireEvent.click(await screen.findByText('Shirt i1'))
-    fireEvent.click(await screen.findByRole('button', { name: 'Delete item' }))
-    const confirm = await screen.findByRole('alertdialog')
-    fireEvent.click(within(confirm).getByRole('button', { name: 'Delete' }))
+  function serve(body: ReturnType<typeof reply>, archive: (path: string) => Promise<unknown> = async (path) => setArchived(path)) {
+    vi.mocked(api.post).mockImplementation((async (path: string) => {
+      if (path !== '/items/bulk/delete') return archive(path)
+      stored = stored.filter((one) => !body.deleted_ids.includes(one.id))
+      return body
+    }) as typeof api.post)
+  }
 
-    expect(await screen.findByRole('button', { name: 'Archive' })).toBeInTheDocument()
-    expect(screen.getAllByText('Shirt i1').length).toBeGreaterThan(0)
-    expect(screen.getByText('Shirt i2')).toBeInTheDocument()
-  })
+  async function deleteAllShown() {
+    render(wrap(<WardrobePage />))
+    await screen.findByText('Shirt i2')
+    await bulkDelete()
+    return screen.findByRole('alertdialog', { name: "Some items weren't deleted" })
+  }
 
   it('shows each bulk delete count and archives only the refused items', async () => {
-    vi.mocked(api.post).mockImplementation((async (path: string) => {
-      if (path === '/items/bulk/delete') {
-        stored = stored.filter((one) => one.id !== 'i1')
-        return reply
-      }
-      setArchived(path)
-      return {}
-    }) as typeof api.post)
-    render(wrap(<WardrobePage />))
-    await screen.findByText('Shirt i1')
+    serve(reply(['i1'], ['i2'], ['i3']))
+    const result = await deleteAllShown()
 
-    await bulkDelete()
-
-    const result = await screen.findByRole('alertdialog', { name: "Some items weren't deleted" })
     expect(within(result).getByText('1 item deleted')).toBeInTheDocument()
     expect(within(result).getByText('1 item can only be archived')).toBeInTheDocument()
     expect(within(result).getByText('1 item failed')).toBeInTheDocument()
@@ -215,6 +209,34 @@ describe('the wardrobe page', () => {
     await waitFor(() => expect(posted()).toEqual(['/items/bulk/delete', '/items/i2/archive']))
     await waitFor(() => expect(screen.queryByText('Shirt i2')).not.toBeInTheDocument())
     expect(screen.getByText('Shirt i3')).toBeInTheDocument()
+  })
+
+  it('shows no failed line when the rest can only be archived', async () => {
+    serve(reply(['i1'], ['i2', 'i3']))
+    const result = await deleteAllShown()
+
+    expect(within(result).getByText('2 items can only be archived')).toBeInTheDocument()
+    expect(within(result).queryByText(/failed/)).not.toBeInTheDocument()
+  })
+
+  it('shows no deleted line when nothing was deleted', async () => {
+    serve(reply([], ['i1', 'i2', 'i3']))
+    const result = await deleteAllShown()
+
+    expect(within(result).queryByText(/items? deleted$/)).not.toBeInTheDocument()
+  })
+
+  it('does not start Archive all again while it runs', async () => {
+    serve(reply([], ['i1', 'i2', 'i3']), () => new Promise(() => {}))
+    const result = await deleteAllShown()
+    fireEvent.click(within(result).getByRole('button', { name: 'Archive all' }))
+    await waitFor(() => expect(posted()).toHaveLength(4))
+
+    await screen.findByText('Shirt i1')
+    await bulkDelete()
+    const again = await screen.findByRole('alertdialog', { name: "Some items weren't deleted" })
+
+    expect(within(again).getByRole('button', { name: 'Archive all' })).toBeDisabled()
   })
 
   it('lists archived items under Archived and restores one', async () => {

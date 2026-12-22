@@ -1,7 +1,7 @@
 {
   "archive": {
     "refusedTitle": "이 아이템은 삭제할 수 없어요",
-    "refusedWorn": "착용한 적이 있어 보관만 할 수 있어요.",
+    "refusedWorn": "이 아이템이나 코디를 착용한 적이 있어 보관만 할 수 있어요.",
     "refusedRated": "평가한 코디에 있어 보관만 할 수 있어요.",
     "staysArchived": "기록이 있어 보관 상태로 남아요.",
     "action": "보관",
