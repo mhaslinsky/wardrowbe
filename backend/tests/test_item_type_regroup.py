@@ -301,3 +301,53 @@ class TestTagger:
         row = await stored(db_session, extra)
         assert (row.type, row.material) == ("unknown", "wool")
         assert len(await outfits(db_session, test_user)) == 2
+
+    @pytest.mark.parametrize("broken", ["get", "set", "delete"])
+    async def test_a_redis_error_does_not_touch_the_tagging(
+        self, db_session, test_user, tagger, broken
+    ):
+        extra = await waiting_item_in_two_outfits(db_session, test_user)
+        analysis = says("belt")
+
+        with patch.object(Stored, broken, AsyncMock(side_effect=ConnectionError)):
+            result = await tagger(extra, analysis)
+
+        assert result["status"] == "success"
+        assert analysis.await_count == 1
+        assert (await stored(db_session, extra)).type == "belt"
+
+    async def test_a_save_that_fails_for_another_reason_asks_the_model_again(
+        self, db_session, test_user, tagger
+    ):
+        extra = await waiting_item_in_two_outfits(db_session, test_user)
+        too_long = AsyncMock(
+            return_value=ClothingTags(type="belt", subtype="x" * 200, confidence=0.9)
+        )
+
+        with pytest.raises(Retry):
+            await tagger(extra, too_long)
+        assert not tagger.ctx["redis"]
+        tagger.ctx["job_try"] = 2
+        analysis = says("belt")
+        await tagger(extra, analysis)
+
+        assert analysis.await_count == 1
+        assert (await stored(db_session, extra)).type == "belt"
+
+    async def test_an_item_archived_meanwhile_still_gets_its_type(
+        self, client, auth_headers, db_session, test_user, tagger
+    ):
+        extra = await waiting_item_in_two_outfits(db_session, test_user)
+
+        async def archived_meanwhile(*_args, **_kwargs):
+            response = await client.post(
+                f"/api/v1/items/{extra.id}/archive", json={}, headers=auth_headers
+            )
+            assert response.status_code == 200, response.text
+            await db_session.commit()
+            return ClothingTags(type="belt", confidence=0.9)
+
+        await tagger(extra, AsyncMock(side_effect=archived_meanwhile))
+
+        row = await stored(db_session, extra)
+        assert (row.type, row.status) == ("belt", ItemStatus.archived)

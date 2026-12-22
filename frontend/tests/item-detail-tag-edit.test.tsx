@@ -439,6 +439,8 @@ describe('a type change that regroups outfits', () => {
     await saveAName()
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Busy. Try again.'))
+    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument()
+    expect(screen.getByDisplayValue('Renamed')).toBeInTheDocument()
     expect(toast.error).toHaveBeenCalledTimes(1)
   })
 })
