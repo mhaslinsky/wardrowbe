@@ -76,7 +76,7 @@ The clothing types ported from upstream SHALL have these roles: leggings and ove
 
 ### Requirement: Changing a setting regroups from wear records
 
-When a user changes which types count, the system SHALL recompute every outfit's identity, using each wear's recorded items for worn outfits and the stored pieces for unworn ones, and SHALL merge or split outfits so each wear sits on the outfit matching what was worn. This and buying a considered piece are the only changes allowed to move wears off a worn or rated outfit. The system SHALL report every merge and split.
+When a user changes which types count, the system SHALL recompute every outfit's identity, using each wear's recorded items for worn outfits and the stored pieces for unworn ones, and SHALL merge or split outfits so each wear sits on the outfit matching what was worn. This and buying a considered piece are the only changes allowed to move wears off a worn or rated outfit. The system SHALL report every merge and split a settings change makes. A purchase reports the combined outfits; what else it moved is logged.
 
 A piece not owned yet always counts. When the user buys it, the system SHALL combine the outfits that hold it with those that now have the same counting pieces, in the same transaction, and the combined outfit SHALL include the piece, in place of one of its type that does not count, except for loose accessories.
 

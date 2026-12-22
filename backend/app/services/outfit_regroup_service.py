@@ -11,12 +11,13 @@ from sqlalchemy import delete, select, text, update
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.considering import owned_item
 from app.models.item import ClothingItem, ItemHistory
 from app.models.notification import Notification
 from app.models.outfit import FamilyOutfitRating, Outfit, OutfitItem, OutfitSource
 from app.models.outfit_record import OutfitIdMap, OutfitPhoto, OutfitSuggestion, OutfitWear
 from app.models.preference import UserPreference
-from app.models.preview import OutfitPreview
+from app.models.preview import OutfitPreview, preview_file_paths
 from app.models.selfie_confirm import SelfieConfirm
 from app.models.trip import Trip
 from app.models.user import User
@@ -203,6 +204,8 @@ async def _apply(
     moved_pieces = await _follow_pieces(db, user_id, zone, plan, groups)
     # Read before the merge deletes the folded outfits' rows.
     joining = await _joining_pieces(db, plan, bought)
+    # Before the merge, which keeps the newest drawing whether or not it shows the piece.
+    await _drop_drawings_without(db, user_id, plan, bought)
     touched.update(moved_pieces)
     if groups:
         report = await merge_outfits(db, user_id, groups)
@@ -252,6 +255,26 @@ async def _joining_pieces(db: AsyncSession, plan: RegroupPlan, bought) -> list[t
     return joining
 
 
+async def _drop_drawings_without(
+    db: AsyncSession, user_id: UUID, plan: RegroupPlan, bought: Collection[UUID]
+) -> None:
+    """Drop the drawings of an outfit that lacks a bought piece its group holds."""
+    lacking = {
+        member
+        for result in plan.results
+        for item_id in bought
+        if any(item_id in plan.pieces[one] for one in result.made_of)
+        for member in result.made_of
+        if item_id not in plan.pieces[member]
+    }
+    for preview in await db.scalars(
+        select(OutfitPreview).where(OutfitPreview.outfit_id.in_(lacking))
+    ):
+        await db.delete(preview)
+    await db.flush()
+    await SuggestionService(db).keep_referenced_files(user_id)
+
+
 async def _add_piece(
     db: AsyncSession, outfit_id: UUID, item_id: UUID, layer_type: str | None, counts: CountingRule
 ) -> None:
@@ -265,11 +288,22 @@ async def _add_piece(
             .order_by(OutfitItem.position)
         )
     ).all()
+    owned = set(
+        await db.scalars(
+            select(ClothingItem.id).where(
+                ClothingItem.id.in_([piece.id for _link, piece in held]), owned_item()
+            )
+        )
+    )
     # Two belts or two pairs of socks would both be logged; loose accessories can be worn together.
+    # A piece still on the shelf is part of the key, so it stays.
     replaced = [
         link
         for link, piece in held
-        if piece.type == item.type and item.type != "accessories" and not counts(piece)
+        if piece.type == item.type
+        and item.type != "accessories"
+        and piece.id in owned
+        and not counts(piece)
     ]
     if replaced:
         position, layer_type = replaced[0].position, replaced[0].layer_type
@@ -285,12 +319,10 @@ async def _add_piece(
     db.add(
         OutfitItem(outfit_id=outfit_id, item_id=item_id, position=position, layer_type=layer_type)
     )
-    # The drawn preview shows the outfit without the piece.
-    if preview := await db.get(OutfitPreview, outfit_id):
-        await db.delete(preview)
     await db.flush()
-    choices = await db.scalar(select(Outfit.card_image_choice).where(Outfit.id == outfit_id))
-    if choices == "preview":
+    drawn = await db.scalar(select(OutfitPreview.paths).where(OutfitPreview.outfit_id == outfit_id))
+    choice = await db.scalar(select(Outfit.card_image_choice).where(Outfit.id == outfit_id))
+    if choice == "preview" and not any(preview_file_paths(drawn or {})):
         await update_outfits(db, "card_image_choice", {outfit_id: "automatic"})
 
 

@@ -1,10 +1,12 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import StudioEditorPage from '@/app/dashboard/outfits/new/page';
+import { ApiError } from '@/lib/api';
 
 const state = vi.hoisted(() => ({
   push: vi.fn(),
   patch: vi.fn(),
+  cloneSource: '',
   outfit: {
     id: 'rated-outfit',
     name: 'Office look',
@@ -30,7 +32,12 @@ vi.mock('@/lib/hooks/use-user', () => ({ useUserToday: () => () => '2026-12-18' 
 vi.mock('@/components/studio/canvas-panel', () => ({ CanvasPanel: () => null }));
 vi.mock('@/components/studio/details-panel', () => ({ DetailsPanel: () => null }));
 vi.mock('@/components/shared/item-picker', () => ({ ItemPicker: () => null }));
-vi.mock('@/components/shared/clone-to-lookbook-dialog', () => ({ CloneToLookbookDialog: () => null }));
+vi.mock('@/components/shared/clone-to-lookbook-dialog', () => ({
+  CloneToLookbookDialog: ({ sourceOutfitId }: { sourceOutfitId: string }) => {
+    state.cloneSource = sourceOutfitId;
+    return null;
+  },
+}));
 
 afterEach(cleanup);
 beforeEach(() => {
@@ -65,5 +72,18 @@ it('saves under the ID the server answered with, not the old one in the address'
   state.patch.mockResolvedValue(state.outfit);
   await saveChanges();
   expect(state.patch).toHaveBeenCalledWith(expect.objectContaining({ id: 'combined-into' }));
+  state.outfit = old;
+});
+
+it('saves as new from the outfit that loaded, not the ID in the address', async () => {
+  const old = state.outfit;
+  state.outfit = { ...old, id: 'combined-into' };
+  state.patch.mockRejectedValue(new ApiError('frozen', 409, { detail: { error_code: 'OUTFIT_WORN_IMMUTABLE' } }));
+  render(<StudioEditorPage />);
+  const save = await screen.findByRole('button', { name: 'new.saveChanges' });
+  await waitFor(() => expect(save).toBeEnabled());
+  fireEvent.click(save);
+  fireEvent.click(await screen.findByRole('button', { name: 'new.worn.saveAsNew' }));
+  await waitFor(() => expect(state.cloneSource).toBe('combined-into'));
   state.outfit = old;
 });
