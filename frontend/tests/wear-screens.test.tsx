@@ -114,3 +114,20 @@ it('replaces with the pieces that were suggested, which the outfit itself may no
   // Through the suggestion, so a look worn as shown is not marked as modified.
   await waitFor(() => expect(api.post).toHaveBeenCalledWith('/suggestions/row/wear', undefined))
 })
+
+it('does not offer a suggestion that was swapped away', async () => {
+  wears = [entry('logged', '2026-10-24', ['coat'])]
+  const get = vi.mocked(api.get).getMockImplementation()!
+  vi.mocked(api.get).mockImplementation(async (path, options) => {
+    if (path === '/suggestions') return options!.params!.date_from
+      ? [{ id: 'row', outfit_id: 'other', suggested_for: '2026-10-24', occasion: 'casual', status: 'swapped', origin: 'scheduled', proposed_items: [{ item_id: 'shirt', position: 0 }], outfit_rating: null, outfit: { id: 'other', name: 'Other look', occasion: 'casual', status: 'pending', items: [piece('shirt')] } }]
+      : []
+    if (path === '/items') return { items: [piece('shirt')], total: 1, page: 1, has_more: false }
+    return get(path, options)
+  })
+  show(<DayOutfits />)
+  fireEvent.click(await screen.findByRole('button', { name: 'replace' }))
+  const picker = await screen.findByRole('dialog')
+  expect(await within(picker).findByText('empty')).toBeVisible()
+  expect(within(picker).queryByRole('button', { name: 'Other look' })).not.toBeInTheDocument()
+})

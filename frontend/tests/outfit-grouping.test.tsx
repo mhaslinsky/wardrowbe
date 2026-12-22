@@ -224,3 +224,21 @@ it('shows the wears of a chosen day that belongs to the month before', async () 
   fireEvent.click((await screen.findAllByText('28'))[0].closest('button')!)
   expect(await screen.findByText('September look')).toBeInTheDocument()
 })
+
+it('keeps the month grid while a neighbouring month’s day loads', async () => {
+  nav.params = new URLSearchParams('view=calendar&month=2026-10')
+  const asked: string[] = []
+  vi.mocked(api.get).mockImplementation(async (path, options) => {
+    if (path === '/wears') {
+      if (options?.params?.date_from !== '2026-09-28') return { wears: [], total: 0, page: 1, has_more: false }
+      asked.push(options.params.date_from)
+      return new Promise(() => {})
+    }
+    if (path === '/suggestions') return []
+    return { outfits: [], total: 0, page: 1, has_more: false }
+  })
+  render(<OutfitsPage />, { wrapper })
+  fireEvent.click((await screen.findAllByText('28'))[0].closest('button')!)
+  await waitFor(() => expect(asked).toEqual(['2026-09-28']))
+  expect(screen.getByText('15').closest('button')).toBeInTheDocument()
+})

@@ -178,7 +178,7 @@ export function DayOutfits({ date: controlledDate, onDateChange }: { date?: stri
   const [replacing, setReplacing] = useState(false);
   const daySuggested = useSuggestionCards(date, replacing);
   const offered = (replacing ? daySuggested.data ?? [] : []).filter((suggestion) =>
-    suggestion.status !== 'not_today' && !isPairingSuggestion(suggestion) && !isWornSuggestion(suggestion, wears));
+    suggestion.status !== 'not_today' && suggestion.status !== 'swapped' && !isPairingSuggestion(suggestion) && !isWornSuggestion(suggestion, wears));
   const usable = (outfit: Outfit) => outfit.status !== 'rejected' && outfit.status !== 'expired';
   const taken = new Set([...wears.map(({ outfit }) => outfit.id), ...offered.map((suggestion) => suggestion.outfit_id)]);
   const replacements = [

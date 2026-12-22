@@ -576,7 +576,8 @@ function OutfitsPageContent() {
         <div className="grid lg:grid-cols-[360px_1fr] gap-6">
           <Card className="h-fit">
             <CardContent className="p-4">
-              {calendarLoading ? (
+              {/* The grid shows the month, so a neighbouring day's request never blanks it. */}
+              {wearsQuery.isLoading ? (
                 <div className="space-y-4">
                   <div className="flex items-center justify-between mb-4">
                     <Skeleton className="h-8 w-8" />
