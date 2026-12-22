@@ -96,7 +96,7 @@ class OutfitPhotoService:
         )
 
     async def remove(self, outfit, photo_id):
-        """Delete one photo of this outfit, and take it off the cards that show it."""
+        """Delete one photo of this outfit, and take it off the outfit's card."""
         photo = await self.db.scalar(
             select(OutfitPhoto)
             .where(
