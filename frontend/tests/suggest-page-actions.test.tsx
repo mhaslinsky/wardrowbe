@@ -180,3 +180,24 @@ it('generates again after the last open option is dismissed', async () => {
   await dismiss('notToday')
   await waitFor(() => expect(vi.mocked(api.post).mock.calls.filter(([path]) => path === '/outfits/suggest-options')).toHaveLength(2))
 })
+
+it('keeps two sock variants of one outfit apart: shown, compared, picked and skipped', async () => {
+  const variants = ['blue', 'red'].map((sock, index) => ({ ...look('one-outfit', sock), suggestion_id: index ? 'second' : 'first' }))
+  vi.mocked(api.post).mockImplementation(async (path) => {
+    if (path === '/outfits/suggest-options') { open = ['blue', 'red']; return variants }
+    return {}
+  })
+  const errors = vi.spyOn(console, 'error')
+  await generate()
+  await click('options.allOptions')
+  expect(screen.getByText('blue')).toBeVisible()
+  expect(screen.getByText('red')).toBeVisible()
+  await click('options.singleView')
+  await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: /options\.optionNumber/ })[1]) })
+  expect(screen.getByText('red')).toBeVisible()
+  expect(screen.queryByText('blue')).toBeNull()
+  await click('options.generateNew')
+  expect(posted()).toEqual([['/suggestions/first/skip'], ['/suggestions/second/skip']])
+  expect(errors.mock.calls.filter((call) => String(call[0]).includes('same key'))).toEqual([])
+  errors.mockRestore()
+})

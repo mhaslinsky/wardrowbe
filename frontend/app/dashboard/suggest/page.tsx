@@ -528,7 +528,7 @@ function OutfitResultsView({
           <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none py-0.5">
             {outfits.map((opt, idx) => (
               <button
-                key={opt.id}
+                key={opt.suggestion_id}
                 type="button"
                 onClick={() => onSelectOption(idx)}
                 className={cn(
@@ -564,7 +564,7 @@ function OutfitResultsView({
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {outfits.map((opt, idx) => (
               <OutfitCard
-                key={opt.id}
+                key={opt.suggestion_id}
                 outfit={opt}
                 baseItemId={baseItemId}
                 temperatureUnit={temperatureUnit}
