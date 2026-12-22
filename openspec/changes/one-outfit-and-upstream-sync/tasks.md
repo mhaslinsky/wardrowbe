@@ -126,8 +126,12 @@ The migration is one script run in one transaction; tasks 4.1 to 4.6 are its ste
 - [ ] 4.4 Migration step 3: re-point notifications, selfie confirms, preview feedback, previews, item history, outfit performances and trip days, and redirect old outfit IDs
   Re-point rules: design Decision 9, step 3. The shared routine is backend/app/services/outfit_repoint.py, which 4.6, item deletion and regrouping also use.
   Design Decision 9, step 3. outfit_performances keeps the newest row per survivor (outfit_id is its primary key); preview_feedback and outfit_previews keep the newest row per unique key. First backfills notifications.suggestion_id from each notification's old outfit ID, then re-points. For replaces_outfit_id and cloned_from_outfit_id, each on its own: first map every link to its target's survivor and set to null those that then land in their own group (also after a later fold); the survivor keeps its own link, else takes the one from its oldest merged outfit that still has one; if the links then form a loop, the link of the youngest outfit in the loop is set to null and reported. The re-point-then-SQL-delete routine built here and in 4.6 is shared with the item-deletion fold (3.14) and regroup (4.8).
-- [ ] 4.5 Migration step 4: reference check, laundry, per-wear and file invariants, rollback on failure, and the finished-run marker
-  Design Decision 9, step 4. The reference check covers inspiration_imports.outfit_id. The finished-run marker, the outfit_migration_runs row with the conflict report, is written only after step 4.6 and the deferred constraint check. The reference check skips user_feedback and outfit_items, which 4.6's delete consumes.
+- [ ] 4.5a Migration step 4, first half: snapshot, check runner and the structure checks, with rollback on failure
+  Design Decision 9, step 4. The reference check covers inspiration_imports.outfit_id. It skips user_feedback and outfit_items of merged outfits, which 4.6's delete consumes.
+- [ ] 4.5b Migration step 4, second half: the text, photo, file, value and reported-loss checks
+  Design Decision 9, step 4. The second phase after 4.6 then runs both halves.
+- [ ] 4.5c Finished-run marker, and the migration command's output and exit codes
+  Design Decision 9, rerun. The outfit_migration_runs row is written only after step 4.6, both check phases and the deferred constraint check.
 - [ ] 4.6 Migration step 5: delete merged outfit rows with SQL Core after the reference check, then re-run the invariants before commit
   Design Decision 9, step 5. Never deletes an Outfit through the ORM (preview.py:122-125 would delete its selfie files). The finished-run marker is written after this step and the constraint check.
 - [ ] 4.7 Alembic revision that makes the identity key NOT NULL and adds the unique (user, identity key) index, applied at cutover
@@ -219,12 +223,14 @@ The migration is one script run in one transaction; tasks 4.1 to 4.6 are its ste
     {"task": "4.2b", "ticket": "WAR-240", "noPr": null, "dependsOn": ["4.2a"], "complexity": "judgment", "gate": "mutation"},
     {"task": "4.3", "ticket": "WAR-12", "noPr": null, "dependsOn": ["4.2b"], "complexity": "judgment", "gate": "mutation"},
     {"task": "4.4", "ticket": "WAR-11", "noPr": null, "dependsOn": ["4.3", "3.23"], "complexity": "standard", "gate": "mutation"},
-    {"task": "4.5", "ticket": "WAR-10", "noPr": null, "dependsOn": ["4.4"], "complexity": "judgment", "gate": "mutation"},
-    {"task": "4.6", "ticket": "WAR-9", "noPr": null, "dependsOn": ["4.5"], "complexity": "standard", "gate": "mutation"},
+    {"task": "4.5a", "ticket": "WAR-10", "noPr": null, "dependsOn": ["4.4"], "complexity": "judgment", "gate": "mutation"},
+    {"task": "4.5b", "ticket": "WAR-243", "noPr": null, "dependsOn": ["4.5a"], "complexity": "judgment", "gate": "mutation"},
+    {"task": "4.5c", "ticket": "WAR-242", "noPr": null, "dependsOn": ["4.5b"], "complexity": "standard", "gate": "mutation"},
+    {"task": "4.6", "ticket": "WAR-9", "noPr": null, "dependsOn": ["4.5b"], "complexity": "standard", "gate": "mutation"},
     {"task": "4.7", "ticket": "WAR-8", "noPr": null, "dependsOn": ["4.6"], "complexity": "mechanical", "gate": "mutation"},
     {"task": "4.8", "ticket": "WAR-44", "noPr": null, "dependsOn": ["3.12", "3.13", "4.2a", "4.2b", "4.4", "4.6"], "complexity": "judgment", "gate": "mutation"},
     {"task": "4.9", "ticket": "WAR-35", "noPr": null, "dependsOn": ["3.18"], "complexity": "standard", "gate": "mutation"},
-    {"task": "4.10", "ticket": "WAR-7", "noPr": "OPS", "dependsOn": ["3.32", "3.33", "3.34", "3.35", "3.2", "3.3", "3.4", "3.5", "3.6", "3.7", "3.8", "3.9", "3.10", "3.11", "3.12", "3.13", "3.14", "3.15", "3.16", "3.17", "3.18", "3.19", "3.20", "3.21", "3.22", "3.23", "3.24", "3.25", "3.26", "3.27", "3.28", "3.29", "3.30", "3.31", "4.1", "4.2a", "4.2b", "4.3", "4.4", "4.5", "4.6", "4.7", "4.8"], "complexity": "judgment", "gate": "none"},
+    {"task": "4.10", "ticket": "WAR-7", "noPr": "OPS", "dependsOn": ["3.32", "3.33", "3.34", "3.35", "3.2", "3.3", "3.4", "3.5", "3.6", "3.7", "3.8", "3.9", "3.10", "3.11", "3.12", "3.13", "3.14", "3.15", "3.16", "3.17", "3.18", "3.19", "3.20", "3.21", "3.22", "3.23", "3.24", "3.25", "3.26", "3.27", "3.28", "3.29", "3.30", "3.31", "4.1", "4.2a", "4.2b", "4.3", "4.4", "4.5a", "4.5b", "4.5c", "4.6", "4.7", "4.8"], "complexity": "judgment", "gate": "none"},
     {"task": "4.11", "ticket": "WAR-34", "noPr": "OPS", "dependsOn": ["3.1", "4.10"], "complexity": "judgment", "gate": "none"},
     {"task": "4.12", "ticket": "WAR-6", "noPr": "OPS", "dependsOn": ["4.11"], "complexity": "standard", "gate": "none"},
     {"task": "4.13", "ticket": "WAR-5", "noPr": "OPS", "dependsOn": ["4.11"], "complexity": "standard", "gate": "none"},
