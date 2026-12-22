@@ -272,7 +272,7 @@ async def test_trip_days_keep_their_order_and_other_keys(db_session):
         {"outfit_id": kept, "legacy_outfit_id": kept},
     ]
     assert stored[theirs] == days
-    assert result.moved["trips.days"] == 3
+    assert result.moved["trip_days"] == 3
 
 
 async def test_folding_an_earlier_survivor_moves_its_map_rows(db_session):
@@ -476,8 +476,10 @@ async def test_a_cut_that_uncovers_a_second_loop_cuts_it_too(db_session):
 
 
 async def test_a_loop_among_untouched_outfits_is_left_alone(db_session):
-    user, survivor, merged = await _group(db_session)
-    first, second = [await seed_outfit(db_session, user) for _ in range(2)]
+    user, survivor, merged = await _group(db_session, source=OutfitSource.on_demand)
+    first, second = [
+        await seed_outfit(db_session, user, source=OutfitSource.on_demand) for _ in range(2)
+    ]
     first.replaces_outfit_id = second.id
     second.replaces_outfit_id = first.id
     survivor.replaces_outfit_id = first.id
@@ -517,3 +519,97 @@ async def test_each_survivor_of_a_crossed_link_can_be_worn(
             headers=auth_headers,
         )
         assert response.status_code == 200, response.text
+
+
+@pytest.mark.parametrize("template_is_youngest", [False, True])
+async def test_links_back_through_a_saved_template_are_kept_and_wearable(
+    client, db_session, test_user, auth_headers, template_is_youngest
+):
+    items = [
+        ClothingItem(user_id=test_user.id, type=kind, image_path="a.jpg", status=ItemStatus.ready)
+        for kind in ("shirt", "pants")
+    ]
+    await _add(db_session, *items)
+    ages = (0, 1) if template_is_youngest else (1, 0)
+    outfit, template = [
+        await seed_outfit(db_session, test_user, [item], day=age, source=source, scheduled_for=day)
+        for item, age, source, day in zip(
+            items,
+            ages,
+            (OutfitSource.on_demand, OutfitSource.manual),
+            (DAY, None),
+            strict=True,
+        )
+    ]
+    merged = await seed_outfit(db_session, test_user, day=2)
+    outfit.replaces_outfit_id = merged.id
+    template.replaces_outfit_id = outfit.id
+    db_session.add_all(UserFeedback(outfit_id=row.id, worn_at=DAY) for row in (outfit, template))
+    result = await repoint_outfits(db_session, test_user.id, {merged.id: template.id})
+    await db_session.commit()
+
+    assert result.cut_links == []
+    today = get_user_today(test_user)
+    for age, (row, item) in enumerate(zip((outfit, template), items, strict=True)):
+        response = await client.post(
+            f"/api/v1/outfits/{row.id}/wore",
+            json={"date": (today - timedelta(days=age)).isoformat(), "item_ids": [str(item.id)]},
+            headers=auth_headers,
+        )
+        assert response.status_code == 200, response.text
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"source": OutfitSource.manual, "scheduled_for": DAY},
+        {"source": OutfitSource.on_demand, "scheduled_for": None},
+    ],
+    ids=["dated_manual", "undated_suggestion"],
+)
+async def test_only_an_undated_manual_outfit_ends_a_loop(db_session, fields):
+    user, survivor, merged = await _group(db_session, **fields)
+    other = await seed_outfit(db_session, user, day=5, **fields)
+    survivor.replaces_outfit_id = other.id
+    other.replaces_outfit_id = merged.id
+    await db_session.flush()
+    survivor_id, other_id = survivor.id, other.id
+
+    result = await _repoint(db_session, user, survivor, merged)
+
+    assert result.cut_links == [_cut(other_id, "replaces_outfit_id", survivor_id)]
+
+
+async def test_a_survivors_own_link_wins_over_an_inherited_one(db_session):
+    user, survivor, merged = await _group(db_session)
+    own, theirs = [await seed_outfit(db_session, user) for _ in range(2)]
+    survivor.replaces_outfit_id = own.id
+    merged.replaces_outfit_id = theirs.id
+    await db_session.flush()
+    survivor_id, own_id = survivor.id, own.id
+
+    result = await _repoint(db_session, user, survivor, merged)
+
+    assert (await _links(db_session))[survivor_id] == (None, own_id)
+    assert result.moved["outfits.replaces_outfit_id.inherited"] == 0
+
+
+async def test_link_counts_tell_set_cleared_and_inherited_apart(db_session):
+    user, survivor, merged = await _group(db_session)
+    outside = await seed_outfit(db_session, user)
+    await seed_outfit(db_session, user, replaces_outfit_id=merged.id)
+    survivor.cloned_from_outfit_id = merged.id
+    merged.replaces_outfit_id = outside.id
+    await db_session.flush()
+
+    result = await _repoint(db_session, user, survivor, merged)
+
+    counts = {key: value for key, value in result.moved.items() if key.startswith("outfits.")}
+    assert counts == {
+        "outfits.replaces_outfit_id.set": 1,
+        "outfits.replaces_outfit_id.cleared": 0,
+        "outfits.replaces_outfit_id.inherited": 1,
+        "outfits.cloned_from_outfit_id.set": 0,
+        "outfits.cloned_from_outfit_id.cleared": 1,
+        "outfits.cloned_from_outfit_id.inherited": 0,
+    }
