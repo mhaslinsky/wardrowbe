@@ -86,6 +86,8 @@ export interface FeedbackData {
   modification_notes?: string;
   actually_worn?: boolean;
   wore_instead_items?: string[];
+  // Names the wear that a note or a wear rating is about.
+  wear_id?: string;
 }
 
 export interface FeedbackResponse {

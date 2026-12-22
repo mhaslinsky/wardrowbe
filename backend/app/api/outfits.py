@@ -726,6 +726,8 @@ async def suggest_outfit_options(
 
     wore_instead_map = await fetch_wore_instead_items_map(db, outfits, user_id=current_user.id)
     unowned_ids = await _unowned_ids(db, outfits)
+    worn = await worn_blocks(db, outfits, current_user.id)
+    replacements = await replacement_ids(db, outfits, current_user.id)
     return [
         await outfit_response(
             db,
@@ -734,6 +736,8 @@ async def suggest_outfit_options(
             is_starter_suggestion=is_starter,
             unowned_ids=unowned_ids,
             viewer_id=current_user.id,
+            worn=worn,
+            replacements=replacements,
         )
         for outfit in outfits
     ]

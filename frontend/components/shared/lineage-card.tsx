@@ -28,13 +28,14 @@ export function LineageCard({ outfit }: LineageCardProps) {
   if (!referenced) return null;
 
   const isReplacement = !!replacesId;
+  const day = referenced.feedback?.worn_at ?? referenced.scheduled_for;
   const Icon = isReplacement ? ArrowRight : BookmarkCheck;
 
   const label = isReplacement
-    ? referenced.scheduled_for
+    ? day
       ? t('replacesWithDate', {
           occasion: occasionLabel(referenced.occasion),
-          date: formatDate(referenced.scheduled_for, locale, { month: 'short', day: 'numeric' }),
+          date: formatDate(day, locale, { month: 'short', day: 'numeric' }),
         })
       : t('replaces', { occasion: occasionLabel(referenced.occasion) })
     : t('fromLookbook', { name: referenced.name || occasionLabel(referenced.occasion) });

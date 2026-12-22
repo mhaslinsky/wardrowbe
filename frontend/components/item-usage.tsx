@@ -18,7 +18,8 @@ const PAGE_SIZE = 5;
 interface UsageEntry {
   id: string;
   title: string;
-  scheduledFor: string | null;
+  date: string | null | undefined;
+  saved: boolean;
   items: OutfitItem[];
 }
 
@@ -69,7 +70,7 @@ function UsageList({ label, entries, hasMore, loadingMore, onLoadMore }: UsageLi
               </span>
               <span className="min-w-0 flex-1 truncate font-medium">{entry.title}</span>
               <span className="whitespace-nowrap text-muted-foreground">
-                {entry.scheduledFor ? formatDate(entry.scheduledFor, locale) : t('lookbook')}
+                {entry.date ? formatDate(entry.date, locale) : entry.saved ? t('lookbook') : null}
               </span>
               <span className="sr-only">
                 {entry.items.map((item) => item.name || typeLabel(item.type)).join(', ')}
@@ -113,7 +114,8 @@ export function ItemUsage({ itemId }: { itemId: string }) {
     .map((outfit: Outfit) => ({
       id: outfit.id,
       title: getTitle(outfit),
-      scheduledFor: outfit.scheduled_for,
+      date: outfit.feedback?.worn_at ?? outfit.scheduled_for,
+      saved: !!outfit.saved_at,
       items: outfit.items,
     }));
   const pairingEntries: UsageEntry[] = pairingPages
@@ -121,7 +123,8 @@ export function ItemUsage({ itemId }: { itemId: string }) {
     .map((pairing) => ({
       id: pairing.id,
       title: getTitle({ ...pairing, name: null }),
-      scheduledFor: pairing.scheduled_for,
+      date: pairing.feedback?.worn_at ?? pairing.scheduled_for,
+      saved: false,
       items: pairing.items,
     }));
 
