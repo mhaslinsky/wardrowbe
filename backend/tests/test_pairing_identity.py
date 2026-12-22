@@ -140,7 +140,11 @@ async def test_deleting_a_matched_pairing_removes_only_its_open_suggestion(
     response = await client.delete(f"/api/v1/pairings/{pairing['id']}", headers=auth_headers)
 
     assert response.status_code == 204, response.text
-    assert len(await pairing_suggestions(db_session, test_user.id)) == remaining
+    assert await pairing_suggestions(db_session, test_user.id) == []
+    kept = await db_session.scalars(
+        select(OutfitSuggestion.origin).where(OutfitSuggestion.user_id == test_user.id)
+    )
+    assert list(kept) == ["manual"] * remaining
     assert await db_session.scalar(select(Outfit.id).where(Outfit.id == UUID(look.json()["id"])))
 
 

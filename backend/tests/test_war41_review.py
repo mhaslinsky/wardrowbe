@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy import select
 
 from app.models.outfit import Outfit, OutfitItem, OutfitSource, OutfitStatus
-from app.models.outfit_record import OutfitWear
+from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.utils.timezone import get_user_today
 from tests.test_considering_preview import PATH, fixture_items
 from tests.test_pairing_identity import create_pairing, pairing_suggestions
@@ -134,7 +134,8 @@ async def test_a_swapped_suggestion_a_wear_points_at_survives(
 
     await delete_pairing(client, auth_headers, pairing["id"])
 
-    assert len(await pairing_suggestions(db_session, test_user.id)) == 1
+    kept = await db_session.get(OutfitSuggestion, UUID(pairing["id"]), populate_existing=True)
+    assert (kept.origin, kept.source_item_id) == ("manual", None)
     assert await outfit_row(db_session, pairing["id"]) is not None
     assert await listed_pairings(client, auth_headers) == []
 

@@ -5,29 +5,26 @@ from statistics import mean
 from uuid import UUID
 
 import httpx
-from sqlalchemy import delete, exists, or_, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models.considering import owned_item
-from app.models.item import ClothingItem, ItemHistory
-from app.models.notification import Notification
+from app.models.item import ClothingItem
 from app.models.outfit import (
     PAIRING_SOURCE_CLAUSE,
-    FamilyOutfitRating,
     Outfit,
     OutfitSource,
     OutfitStatus,
     TimeOfDay,
     UserFeedback,
 )
-from app.models.outfit_record import InspirationImport, OutfitPhoto, OutfitSuggestion, OutfitWear
-from app.models.preview import OutfitPreview, PreviewFeedback
-from app.models.selfie_confirm import SelfieConfirm
+from app.models.outfit_record import OutfitSuggestion
 from app.models.trip import Trip
 from app.models.user import User
 from app.services.ai_service import require_internal_ai
 from app.services.inspiration_service import InspirationService
+from app.services.outfit_references import OUTFIT_REFERENCES, is_referenced, trip_day_ids
 from app.services.preference_service import PreferenceService
 from app.services.recommendation_service import RecommendationService
 from app.services.suggestion_service import OutfitHasWearsError, SuggestionService, proposed_ids
@@ -242,23 +239,6 @@ class TripOverlapError(ValueError):
     pass
 
 
-def _trip_day_ids(days: list, *fields: str) -> set[UUID]:
-    ids = set()
-    if not isinstance(days, list):
-        return ids
-    for day in days:
-        if not isinstance(day, dict):
-            continue
-        for field in fields:
-            value = day.get(field)
-            if isinstance(value, str):
-                try:
-                    ids.add(UUID(value))
-                except ValueError:
-                    continue
-    return ids
-
-
 class TripService:
     def __init__(self, db: AsyncSession):
         self.db = db
@@ -277,15 +257,15 @@ class TripService:
                 return False
             for offset in range((trip.end_date - trip.start_date).days + 1):
                 await wear.lock_day(user_id, trip.start_date + timedelta(days=offset))
-            suggestion_ids = _trip_day_ids(trip.days, "suggestion_id")
-            departing_ids = _trip_day_ids(trip.days, "outfit_id", "legacy_outfit_id")
+            suggestion_ids = trip_day_ids(trip.days, "suggestion_id")
+            departing_ids = trip_day_ids(trip.days, "outfit_id", "legacy_outfit_id")
             adopted_dates = {
                 (outfit_id, day.get("date"))
                 for day in (trip.days if isinstance(trip.days, list) else [])
                 if isinstance(day, dict)
                 and not day.get("legacy_outfit_id")
                 and isinstance(day.get("date"), str)
-                for outfit_id in _trip_day_ids([day], "outfit_id")
+                for outfit_id in trip_day_ids([day], "outfit_id")
             }
             adopted_ids = {outfit_id for outfit_id, _ in adopted_dates}
             removed_suggestions = await self.db.scalars(
@@ -305,7 +285,7 @@ class TripService:
                 )
             )
             for other_trip in other_trips:
-                outfit_ids -= _trip_day_ids(other_trip.days, "outfit_id", "legacy_outfit_id")
+                outfit_ids -= trip_day_ids(other_trip.days, "outfit_id", "legacy_outfit_id")
             remaining_dates = select(OutfitSuggestion.suggested_for).where(
                 OutfitSuggestion.user_id == user_id, OutfitSuggestion.outfit_id.in_(adopted_ids)
             )
@@ -391,13 +371,13 @@ class TripService:
             return False
         references = []
         for trip in other_trips:
-            if outfit.id in _trip_day_ids(trip.days, "legacy_outfit_id"):
+            if outfit.id in trip_day_ids(trip.days, "legacy_outfit_id"):
                 return False
-            if outfit.id not in _trip_day_ids(trip.days, "outfit_id"):
+            if outfit.id not in trip_day_ids(trip.days, "outfit_id"):
                 continue
             if any(
-                outfit.id in _trip_day_ids([day], "outfit_id")
-                and not _trip_day_ids([day], "legacy_outfit_id")
+                outfit.id in trip_day_ids([day], "outfit_id")
+                and not trip_day_ids([day], "legacy_outfit_id")
                 for day in trip.days
             ):
                 return False
@@ -441,9 +421,9 @@ class TripService:
         for trip in references:
             days = []
             for day in trip.days:
-                if outfit.id in _trip_day_ids([day], "outfit_id"):
+                if outfit.id in trip_day_ids([day], "outfit_id"):
                     day = {**day, "outfit_id": str(heir.id)}
-                    if heir.id in _trip_day_ids([day], "legacy_outfit_id"):
+                    if heir.id in trip_day_ids([day], "legacy_outfit_id"):
                         del day["legacy_outfit_id"]
                 days.append(day)
             trip.days = days
@@ -463,41 +443,22 @@ class TripService:
             or outfit.notes
         ):
             return True
-        references = (
-            OutfitWear.outfit_id,
-            OutfitPhoto.outfit_id,
-            FamilyOutfitRating.outfit_id,
-            InspirationImport.outfit_id,
-            OutfitPreview.outfit_id,
-            PreviewFeedback.outfit_id,
-            SelfieConfirm.outfit_id,
-            Notification.outfit_id,
-            Outfit.cloned_from_outfit_id,
-            Outfit.replaces_outfit_id,
-            ItemHistory.outfit_id,
-        )
-        return bool(
-            await self.db.scalar(
-                select(
-                    or_(
-                        *(exists().where(reference == outfit.id) for reference in references),
-                        select(UserFeedback.id)
-                        .where(
-                            UserFeedback.outfit_id == outfit.id,
-                            or_(
-                                UserFeedback.worn_at.is_not(None),
-                                UserFeedback.accepted.is_(True),
-                                UserFeedback.comment.is_not(None),
-                                UserFeedback.actually_worn.is_(True),
-                                UserFeedback.rating.is_not(None),
-                                UserFeedback.comfort_rating.is_not(None),
-                                UserFeedback.style_rating.is_not(None),
-                            ),
-                        )
-                        .exists(),
-                    )
-                )
-            )
+        return await is_referenced(
+            self.db,
+            OUTFIT_REFERENCES,
+            outfit.id,
+            select(UserFeedback.id).where(
+                UserFeedback.outfit_id == outfit.id,
+                or_(
+                    UserFeedback.worn_at.is_not(None),
+                    UserFeedback.accepted.is_(True),
+                    UserFeedback.comment.is_not(None),
+                    UserFeedback.actually_worn.is_(True),
+                    UserFeedback.rating.is_not(None),
+                    UserFeedback.comfort_rating.is_not(None),
+                    UserFeedback.style_rating.is_not(None),
+                ),
+            ),
         )
 
     async def _check_overlap(self, session, user_id, request):

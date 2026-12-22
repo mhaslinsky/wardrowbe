@@ -7,7 +7,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models.item import ClothingItem, ItemHistory, WashHistory
-from app.models.outfit import Outfit, OutfitItem, OutfitStatus, UserFeedback
+from app.models.outfit import (
+    PAIRING_OCCASION,
+    Outfit,
+    OutfitItem,
+    OutfitStatus,
+    UserFeedback,
+)
 from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.models.preference import UserPreference
 from app.models.user import User
@@ -233,30 +239,37 @@ class UndoWearService:
             )
             .exists()
         )
-        await self.db.execute(
-            update(OutfitSuggestion)
-            .where(
-                OutfitSuggestion.user_id == outfit.user_id,
-                or_(
-                    and_(
-                        OutfitSuggestion.id.in_(suggestion_ids),
-                        or_(
-                            OutfitSuggestion.status == "worn",
-                            and_(
-                                OutfitSuggestion.status == "swapped",
-                                OutfitSuggestion.replaces_suggestion_id.is_(None),
-                            ),
-                        ),
-                        ~linked_wear,
-                    ),
-                    and_(
-                        OutfitSuggestion.suggested_for.in_(dates),
-                        OutfitSuggestion.status == "skipped",
-                        ~another_day_wear,
-                        ~another_legacy_wear,
-                    ),
-                ),
-            )
-            .values(status="suggested", responded_at=None, updated_at=datetime.now(UTC))
-            .execution_options(synchronize_session="fetch")
+        # A deleted pairing's kept suggestion must not come back open.
+        kept_pairing = and_(
+            OutfitSuggestion.origin == "manual", OutfitSuggestion.occasion == PAIRING_OCCASION
         )
+        # One literal status per statement, so loaded rows are updated and not expired.
+        for matches, status in ((kept_pairing, "expired"), (~kept_pairing, "suggested")):
+            await self.db.execute(
+                update(OutfitSuggestion)
+                .where(
+                    matches,
+                    OutfitSuggestion.user_id == outfit.user_id,
+                    or_(
+                        and_(
+                            OutfitSuggestion.id.in_(suggestion_ids),
+                            or_(
+                                OutfitSuggestion.status == "worn",
+                                and_(
+                                    OutfitSuggestion.status == "swapped",
+                                    OutfitSuggestion.replaces_suggestion_id.is_(None),
+                                ),
+                            ),
+                            ~linked_wear,
+                        ),
+                        and_(
+                            OutfitSuggestion.suggested_for.in_(dates),
+                            OutfitSuggestion.status == "skipped",
+                            ~another_day_wear,
+                            ~another_legacy_wear,
+                        ),
+                    ),
+                )
+                .values(status=status, responded_at=None, updated_at=datetime.now(UTC))
+                .execution_options(synchronize_session="fetch")
+            )

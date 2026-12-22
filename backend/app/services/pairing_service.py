@@ -4,12 +4,12 @@ import re
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import and_, exists, or_, select
+from sqlalchemy import and_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models.considering import owned_item, owned_outfit
-from app.models.item import ClothingItem, ItemHistory, ItemStatus
+from app.models.item import ClothingItem, ItemStatus
 from app.models.outfit import (
     PAIRING_OCCASION,
     PAIRING_SOURCE_CLAUSE,
@@ -20,10 +20,17 @@ from app.models.outfit import (
     OutfitStatus,
     UserFeedback,
 )
-from app.models.outfit_record import OutfitPhoto, OutfitSuggestion, OutfitWear
+from app.models.outfit_record import OutfitSuggestion
+from app.models.trip import Trip
 from app.models.user import User
 from app.services.ai_service import AIResponseTruncatedError, AIService, require_internal_ai
 from app.services.ai_telemetry_service import CallContext
+from app.services.outfit_references import (
+    OUTFIT_REFERENCES,
+    SUGGESTION_REFERENCES,
+    is_referenced,
+    trip_day_ids,
+)
 from app.services.outfit_service import outfits_using_item
 from app.services.suggestion_service import SuggestionService, proposed_ids
 from app.services.wear_service import WearService
@@ -97,65 +104,101 @@ class PairingService:
             ai_raw_response=ai_raw_response,
             adopt_outfit=outfit,
             identity_key=key,
+            # Deletion finds the suggestion by the pairing row's own id.
+            suggestion_id=outfit.id,
         )
         suggestion.source_item_id = outfit.source_item_id
         # On a match the pairing's own row stays unkeyed; the pairings pages still read it.
         await self.db.flush()
 
     async def delete_pairing(self, pairing: Outfit) -> None:
-        """Remove this pairing and nothing else; the caller commits."""
-        await self._delete_own_suggestion(pairing)
-        if await self._used_elsewhere(pairing):
+        """Remove the pairing and its suggestion, losing nothing the person did.
+
+        The caller holds the wear-entry lock and commits.
+        """
+        suggestion = await self.db.scalar(
+            select(OutfitSuggestion)
+            .where(OutfitSuggestion.id == pairing.id, OutfitSuggestion.user_id == pairing.user_id)
+            .with_for_update()
+        )
+        trip_days = [
+            day
+            for days in await self.db.scalars(
+                select(Trip.days).where(Trip.user_id == pairing.user_id)
+            )
+            if isinstance(days, list)
+            for day in days
+        ]
+        pieces = set(
+            await self.db.scalars(
+                select(OutfitItem.item_id).where(OutfitItem.outfit_id == pairing.id)
+            )
+        )
+        edited = suggestion is not None and bool(
+            {str(item_id) for item_id in pieces} - proposed_ids(suggestion)
+        )
+        if suggestion is not None:
+            await self._remove_suggestion(suggestion, trip_days)
+        await self.db.flush()
+
+        if edited or await self._is_used(pairing, trip_days):
             # Keep the outfit, and drop what PAIRING_SOURCE_CLAUSE matches.
             pairing.source = OutfitSource.manual
+            pairing.source_item_id = None
+            await self.db.execute(
+                update(Outfit)
+                .where(
+                    Outfit.user_id == pairing.user_id,
+                    or_(
+                        Outfit.replaces_outfit_id == pairing.id,
+                        Outfit.cloned_from_outfit_id == pairing.id,
+                    ),
+                )
+                .values(source_item_id=None)
+            )
         else:
             await SuggestionService(self.db).delete_outfit(pairing)
 
-    async def _delete_own_suggestion(self, pairing: Outfit) -> None:
-        # Written in the pairing's own transaction, so the two share created_at.
-        rows = await self.db.scalars(
-            select(OutfitSuggestion)
-            .where(
-                OutfitSuggestion.user_id == pairing.user_id,
-                OutfitSuggestion.origin == "pairing",
-                OutfitSuggestion.source_item_id == pairing.source_item_id,
-                OutfitSuggestion.created_at == pairing.created_at,
-                OutfitSuggestion.status != "worn",
-                ~exists().where(
-                    or_(
-                        OutfitWear.suggestion_id == OutfitSuggestion.id,
-                        OutfitWear.swapped_suggestion_id == OutfitSuggestion.id,
-                    )
-                ),
-            )
-            .with_for_update()
-        )
-        pieces = {
-            str(item_id)
-            for item_id in await self.db.scalars(
-                select(OutfitItem.item_id).where(OutfitItem.outfit_id == pairing.id)
-            )
-        }
-        match = next((row for row in rows if proposed_ids(row) == pieces), None)
-        if match is not None:
-            await self.db.delete(match)
-            await self.db.flush()
+    async def _remove_suggestion(self, suggestion: OutfitSuggestion, trip_days: list) -> None:
+        """Delete an unanswered suggestion; one the person acted on stays as a manual one."""
+        if (
+            suggestion.status in ("suggested", "viewed", "expired", "skipped")
+            and suggestion.id not in trip_day_ids(trip_days, "suggestion_id")
+            and not await is_referenced(self.db, SUGGESTION_REFERENCES, suggestion.id)
+        ):
+            await self.db.delete(suggestion)
+        else:
+            suggestion.origin = "manual"
+            suggestion.source_item_id = None
 
-    async def _used_elsewhere(self, pairing: Outfit) -> bool:
-        if pairing.saved_at or pairing.rating is not None or pairing.selfie_paths:
+    async def _is_used(self, outfit: Outfit, trip_days: list) -> bool:
+        if (
+            outfit.status in (OutfitStatus.accepted, OutfitStatus.rejected)
+            or outfit.card_image_choice != "automatic"
+            or any(
+                value is not None
+                for value in (
+                    outfit.never_at,
+                    outfit.saved_at,
+                    outfit.rating,
+                    outfit.rated_at,
+                    outfit.responded_at,
+                )
+            )
+            or outfit.name
+            or outfit.notes
+            or outfit.image_path
+            or outfit.selfie_paths
+            or outfit.id in trip_day_ids(trip_days, "outfit_id", "legacy_outfit_id")
+        ):
             return True
-        references = (
-            select(OutfitSuggestion.id).where(OutfitSuggestion.outfit_id == pairing.id),
-            select(OutfitWear.id).where(OutfitWear.outfit_id == pairing.id),
-            select(ItemHistory.id).where(ItemHistory.outfit_id == pairing.id),
-            select(OutfitPhoto.id).where(OutfitPhoto.outfit_id == pairing.id),
-            select(FamilyOutfitRating.id).where(FamilyOutfitRating.outfit_id == pairing.id),
-            select(UserFeedback.id).where(
-                UserFeedback.outfit_id == pairing.id,
-                or_(UserFeedback.rating.is_not(None), UserFeedback.worn_at.is_not(None)),
-            ),
+        return await is_referenced(
+            self.db,
+            OUTFIT_REFERENCES,
+            outfit.id,
+            select(OutfitSuggestion.id).where(OutfitSuggestion.outfit_id == outfit.id),
+            select(UserFeedback.id).where(UserFeedback.outfit_id == outfit.id),
         )
-        return await self.db.scalar(select(or_(*(query.exists() for query in references))))
 
     async def get_available_items(self, user: User, exclude_item_id: UUID) -> list[ClothingItem]:
         query = select(ClothingItem).where(
