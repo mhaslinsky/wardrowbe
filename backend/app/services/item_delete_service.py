@@ -114,24 +114,27 @@ async def _settle_outfits(db: AsyncSession, user: User, item_id: UUID) -> ItemDe
     ):
         await db.delete(preview)
     await db.flush()
-    # Nor may the merge take a choice of one. The merge picks by updated_at, which must not move.
-    await update_outfits(
-        db,
-        "card_image_choice",
-        {one: "automatic" for one, row in holders.items() if row.card_image_choice == "preview"},
-    )
-
     by_key = defaultdict(list)
     suggestions = SuggestionService(db)
     for outfit_id, piece_ids in pieces.items():
         key = await suggestions.identity_key_for_items(user.id, piece_ids, outfit_id)
         by_key[key].append(holders[outfit_id])
 
+    # What the delete makes untrue leaves before the merge can copy it, so nothing is put back.
+    # The merge picks the newest outfit by updated_at, which these writes must not move.
+    changed = {row.id for key, rows in by_key.items() for row in rows if row.identity_key != key}
+    for column, value, stale in (
+        ("card_image_choice", "automatic", lambda row: row.card_image_choice == "preview"),
+        ("never_at", None, lambda row: row.id in changed and row.never_at is not None),
+        ("source_item_id", None, lambda row: row.source_item_id == item_id),
+    ):
+        await update_outfits(db, column, {one: value for one, row in holders.items() if stale(row)})
+
     # Emptied outfits go first: an old key of theirs can be another's new one.
     await _delete_emptied(db, user.id, [one for one in holders if one not in pieces])
 
     groups = []
-    kept_marks = {}
+    own_marks = {}
     for key, shrunk in by_key.items():
         existing = (
             await db.execute(
@@ -146,13 +149,11 @@ async def _settle_outfits(db: AsyncSession, user: User, item_id: UUID) -> ItemDe
         ordered = sorted(shrunk, key=lambda row: (row.identity_key != key, row.created_at, row.id))
         if existing is not None:
             survivor, merged = existing.id, [row.id for row in ordered]
-            kept_marks[survivor] = existing.never_at
+            if existing.never_at is not None:
+                own_marks[survivor] = existing.never_at
         else:
             survivor, merged = ordered[0].id, [row.id for row in ordered[1:]]
-            # Losing only a ride-along keeps the key, so it is the same outfit and stays marked.
-            unchanged = ordered[0].identity_key == key
-            kept_marks[survivor] = ordered[0].never_at if unchanged else None
-            if unchanged and not merged:
+            if ordered[0].identity_key == key and not merged:
                 continue
         # Every changed key goes through the one call, which can swap and chain them.
         groups.append(MergeGroup(survivor, tuple(merged), key, "item_deleted"))
@@ -166,12 +167,11 @@ async def _settle_outfits(db: AsyncSession, user: User, item_id: UUID) -> ItemDe
         logger.info("Merge removed rows of user %s: %s", user.id, removed)
         logger.info("Merge of user %s kept %d notes too long to edit", user.id, report.long_notes)
 
-    # The merge takes every mark in its group, so each survivor's own is put back.
-    for group in groups:
-        mark = kept_marks[group.survivor_id]
+    # The merge clears a worn or highly rated outfit's mark; one it already had stays.
+    for outfit_id, mark in own_marks.items():
         await db.execute(
             update(Outfit)
-            .where(Outfit.id == group.survivor_id, Outfit.never_at.is_distinct_from(mark))
+            .where(Outfit.id == outfit_id, Outfit.never_at.is_distinct_from(mark))
             .values(never_at=mark)
         )
     return result
