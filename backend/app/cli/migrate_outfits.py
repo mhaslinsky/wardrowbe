@@ -26,6 +26,14 @@ async def migrate(*, apply: bool) -> dict:
             print(f"Closing the database failed: {type(error).__name__}", file=sys.stderr)
 
 
+def database_state(error: DBAPIError) -> str:
+    cause = getattr(error.orig, "__cause__", None)
+    return (
+        f"{type(error).__name__}: SQLSTATE {getattr(error.orig, 'sqlstate', None)}, "
+        f"constraint {getattr(cause, 'constraint_name', None)}"
+    )
+
+
 def describe(error: Exception) -> list[str]:
     """What failed, without any stored value: an error's own text can hold row data."""
     phase = getattr(error, "migration_phase", "startup")
@@ -34,13 +42,11 @@ def describe(error: Exception) -> list[str]:
         for name, rows in error.failures.items():
             lines.append(f"{name} ({len(rows)}): {', '.join(rows[:LISTED_IDS])}")
         if error.interrupted:
-            lines.append(f"A later check could not run: {error.interrupted}")
+            cause = error.__cause__
+            what = database_state(cause) if isinstance(cause, DBAPIError) else error.interrupted
+            lines.append(f"A later check could not run: {what}")
     elif isinstance(error, DBAPIError):
-        cause = getattr(error.orig, "__cause__", None)
-        lines.append(
-            f"{type(error).__name__}: SQLSTATE {getattr(error.orig, 'sqlstate', None)}, "
-            f"constraint {getattr(cause, 'constraint_name', None)}"
-        )
+        lines.append(database_state(error))
     else:
         lines.append(type(error).__name__)
     if phase == "commit":
@@ -50,6 +56,12 @@ def describe(error: Exception) -> list[str]:
     else:
         lines.append("The run was rolled back.")
     return lines
+
+
+def partial_note() -> str | None:
+    if missing := [step.task for step in STEPS if not step.built]:
+        return f"This dry run is partial, steps not built: {', '.join(missing)}"
+    return None
 
 
 def main() -> int:
@@ -69,9 +81,11 @@ def main() -> int:
         return REFUSED
     except Exception as error:
         print("\n".join(describe(error)), file=sys.stderr)
+        if not arguments.apply and (note := partial_note()):
+            print(note, file=sys.stderr)
         return FAILED
-    if missing := report["steps_missing"]:
-        print(f"This dry run is partial, steps not built: {', '.join(missing)}", file=sys.stderr)
+    if note := partial_note():
+        print(note, file=sys.stderr)
     print(printed)
     return 0
 
