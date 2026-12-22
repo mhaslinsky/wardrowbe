@@ -238,7 +238,7 @@ async def test_rejecting_a_dated_outfit_marks_its_suggestion_not_today(
     assert (await reload(db_session, Outfit, kept.outfit_id)).never_at is None
 
 
-async def test_a_legacy_reject_note_reaches_the_ai_once_and_clears_with_feedback(
+async def test_a_legacy_reject_note_stays_on_the_old_feedback_row(
     client, db_session, test_user, auth_headers
 ):
     items = await closet(db_session, test_user)
@@ -255,14 +255,10 @@ async def test_a_legacy_reject_note_reaches_the_ai_once_and_clears_with_feedback
     )
 
     assert rejected.status_code == 200, rejected.text
-    notes = await recommendations._get_recent_outfit_notes(test_user)
-    assert [note["comment"] for note in notes] == ["Not with these shoes"]
-
-    cleared = await client.post(
-        f"/api/v1/outfits/{legacy.id}/feedback", json={"comment": ""}, headers=auth_headers
+    feedback = await db_session.scalar(
+        select(UserFeedback).where(UserFeedback.outfit_id == legacy.id)
     )
-
-    assert cleared.status_code == 200, cleared.text
+    assert feedback.comment == "Not with these shoes"
     assert await recommendations._get_recent_outfit_notes(test_user) == []
 
 
@@ -334,8 +330,8 @@ async def test_a_not_today_note_leaves_the_outfit_feedback_alone(
     )
     assert (feedback.accepted, feedback.comment) == (True, "Great with a jacket")
     notes = await RecommendationService(db_session)._get_recent_outfit_notes(test_user)
-    assert {note["comment"] for note in notes} == {"Too warm today", "Great with a jacket"}
-    dismiss_note = next(note for note in notes if note["comment"] == "Too warm today")
+    [dismiss_note] = notes
+    assert dismiss_note["comment"] == "Too warm today"
     assert [item["type"] for item in dismiss_note["items"]] == ["t-shirt", "jeans", "sneakers"]
 
 

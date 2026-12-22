@@ -1,13 +1,15 @@
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import select
 
-from app.models.item import ClothingItem, ItemStatus
+from app.models.considering import ItemPurchase
+from app.models.item import ClothingItem, ItemHistory, ItemStatus
 from app.models.outfit import Outfit, OutfitItem, UserFeedback
+from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.models.user import User
 from app.services.recommendation_service import (
     AIRecommendationError,
@@ -28,7 +30,7 @@ async def save_note(db_session, user, comment, created_at=None):
         image_path="test.jpg",
         status=ItemStatus.ready,
     )
-    outfit = Outfit(user_id=user.id, occasion="casual")
+    outfit = Outfit(user_id=user.id, occasion="casual", notes=comment, responded_at=created_at)
     db_session.add_all([item, outfit])
     await db_session.flush()
     db_session.add(OutfitItem(outfit_id=outfit.id, item_id=item.id, position=0))
@@ -216,8 +218,11 @@ async def test_new_note_on_old_feedback_is_first_of_twenty(
 ):
     now = datetime.now(UTC)
     old = await save_note(db_session, test_user, None, now - timedelta(days=30))
+    earlier = now - timedelta(days=1)
     for index in range(20):
-        await save_note(db_session, test_user, f"recent-{index}", now + timedelta(seconds=index))
+        await save_note(
+            db_session, test_user, f"recent-{index}", earlier + timedelta(seconds=index)
+        )
     with patch("app.models.outfit.datetime") as clock:
         clock.now.return_value = now + timedelta(days=1)
         response = await client.post(
@@ -344,3 +349,138 @@ async def test_api_edit_and_clear_stamp_comment_after_session_expiry(
     ).scalar_one()
     assert feedback.comment == ""
     assert feedback.comment_updated_at is None
+
+
+async def outfit_with(db_session, user, *types, **fields):
+    """An outfit holding one new item per type, in that order."""
+    items = [
+        ClothingItem(
+            user_id=user.id,
+            type=kind,
+            name=f"My {kind}",
+            image_path=f"{kind}.jpg",
+            status=ItemStatus.ready,
+        )
+        for kind in types
+    ]
+    outfit = Outfit(user_id=user.id, occasion="casual", **fields)
+    db_session.add_all([*items, outfit])
+    await db_session.flush()
+    db_session.add_all(
+        OutfitItem(outfit_id=outfit.id, item_id=item.id, position=position)
+        for position, item in enumerate(items)
+    )
+    await db_session.flush()
+    return outfit, items
+
+
+async def wear(db_session, outfit, items, note, at):
+    row = OutfitWear(
+        outfit_id=outfit.id, user_id=outfit.user_id, local_date=at.date(), note=note, updated_at=at
+    )
+    db_session.add(row)
+    await db_session.flush()
+    db_session.add_all(
+        ItemHistory(item_id=item.id, worn_at=at.date(), outfit_wear_id=row.id) for item in items
+    )
+    await db_session.flush()
+
+
+async def recent(db_session, user):
+    notes = await RecommendationService(db_session)._get_recent_outfit_notes(user)
+    return [(note["comment"], [item["type"] for item in note["items"]]) for note in notes]
+
+
+@pytest.mark.asyncio
+async def test_a_wear_note_reaches_the_prompt_with_the_pieces_worn_that_day(db_session, test_user):
+    outfit, (shirt, _pants, shoes) = await outfit_with(
+        db_session, test_user, "shirt", "pants", "shoes"
+    )
+    await wear(db_session, outfit, [shoes, shirt], "Shoes rubbed", datetime.now(UTC))
+    await db_session.commit()
+    assert await recent(db_session, test_user) == [("Shoes rubbed", ["shirt", "shoes"])]
+
+
+@pytest.mark.asyncio
+async def test_notes_on_an_unworn_outfit_are_separate_dated_and_ordered(db_session, test_user):
+    answered = datetime(2026, 3, 1, 12, tzinfo=UTC)
+    await outfit_with(
+        db_session,
+        test_user,
+        "shirt",
+        notes="2026-01-05: Too warm\n2026-04-05: Good in spring\nRoll the sleeves",
+        responded_at=answered,
+    )
+    edited, _items = await outfit_with(db_session, test_user, "pants", notes="Hem is long")
+    await db_session.commit()
+    assert edited.responded_at is None
+    assert await recent(db_session, test_user) == [
+        ("Hem is long", ["pants"]),
+        ("Good in spring", ["shirt"]),
+        ("Roll the sleeves", ["shirt"]),
+        ("Too warm", ["shirt"]),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_the_same_comment_on_one_outfit_appears_once_at_its_newest(db_session, test_user):
+    now = datetime.now(UTC)
+    outfit, (shirt, pants) = await outfit_with(
+        db_session,
+        test_user,
+        "shirt",
+        "pants",
+        notes="Runs tight",
+        responded_at=now - timedelta(days=9),
+    )
+    db_session.add(UserFeedback(outfit_id=outfit.id, comment="Runs tight"))
+    await wear(db_session, outfit, [pants], "Runs tight", now - timedelta(days=1))
+    await outfit_with(
+        db_session, test_user, "shoes", notes="Runs tight", responded_at=now - timedelta(days=5)
+    )
+    await db_session.commit()
+    assert await recent(db_session, test_user) == [
+        ("Runs tight", ["pants"]),
+        ("Runs tight", ["shoes"]),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_text_an_outside_agent_wrote_is_left_out(db_session, test_user):
+    outfit, _items = await outfit_with(
+        db_session,
+        test_user,
+        "shirt",
+        notes="Agent payload line\nAgent suggestion line\n2026-01-05: Agent second line\nMine",
+        source_payload={"notes": "Agent payload line"},
+    )
+    db_session.add(
+        OutfitSuggestion(
+            user_id=test_user.id,
+            outfit_id=outfit.id,
+            origin="external",
+            suggested_for=date(2026, 1, 5),
+            occasion="casual",
+            proposed_items=[],
+            ai_raw_response={"notes": "Agent suggestion line\nAgent second line"},
+        )
+    )
+    await db_session.commit()
+    assert await recent(db_session, test_user) == [("Mine", ["shirt"])]
+
+
+@pytest.mark.asyncio
+async def test_new_note_sources_are_private_and_skip_shelf_pieces(db_session, test_user):
+    now = datetime.now(UTC)
+    other = User(id=uuid4(), email=f"{uuid4()}@example.com", display_name="Other")
+    db_session.add(other)
+    await db_session.flush()
+    theirs, items = await outfit_with(db_session, other, "shirt", notes="Their outfit note")
+    await wear(db_session, theirs, items, "Their wear note", now)
+    outfit, (shirt, shelf) = await outfit_with(
+        db_session, test_user, "shirt", "pants", notes="Note on a shelf look"
+    )
+    db_session.add(ItemPurchase(item_id=shelf.id))
+    await wear(db_session, outfit, [shirt, shelf], "Worn with a loaner", now)
+    await db_session.commit()
+    assert await recent(db_session, test_user) == [("Worn with a loaner", ["shirt"])]
