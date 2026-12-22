@@ -203,7 +203,10 @@ class StudioService:
             )
             logged = require_wear(result)
         await self.db.flush()
-        self._mark_saved(await suggestions.find_keyed_outfit(user.id, key), display)
+        record = await suggestions.find_keyed_outfit(user.id, key)
+        # A wear logged before outfit records can leave these pieces without one.
+        if record is not None:
+            self._mark_saved(record, display)
         if mark_worn and isinstance(result, AlreadyThis):
             await self.db.delete(source)
             await self.db.flush()

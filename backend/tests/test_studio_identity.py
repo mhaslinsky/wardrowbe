@@ -6,7 +6,7 @@ import pytest_asyncio
 from sqlalchemy import func, select
 
 from app.models.item import ClothingItem, ItemStatus
-from app.models.outfit import Outfit, OutfitItem, OutfitSource, OutfitStatus
+from app.models.outfit import Outfit, OutfitItem, OutfitSource, OutfitStatus, UserFeedback
 from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.utils.timezone import get_user_today
 
@@ -245,3 +245,23 @@ async def test_saved_outfits_list_and_bulk_delete_share_one_selection(
     assert deleted.json()["deleted"] == 1
     remaining = await db_session.scalars(select(Outfit.id).where(Outfit.user_id == test_user.id))
     assert list(remaining) == [unsaved.id]
+
+
+@pytest.mark.asyncio
+async def test_wear_today_on_pieces_logged_before_outfit_records(
+    client, auth_headers, db_session, test_user, wardrobe
+):
+    worn = Outfit(
+        user_id=test_user.id,
+        occasion="casual",
+        source=OutfitSource.manual,
+        status=OutfitStatus.accepted,
+        items=[OutfitItem(item_id=UUID(wardrobe["t-shirt"]), position=0)],
+        feedback=UserFeedback(worn_at=get_user_today(test_user)),
+    )
+    db_session.add(worn)
+    await db_session.commit()
+
+    response = await save_look(client, auth_headers, [wardrobe["t-shirt"]], mark_worn=True)
+
+    assert response["id"] == str(worn.id)
