@@ -1110,6 +1110,8 @@ async def submit_feedback(
         await OutfitService(db).require_owned(outfit.id, current_user.id)
     posted = outfit
     posted_outfit_id = outfit.id
+    # The page fills the note box only for a row stamped as worn, so only there is a post an edit.
+    prefilled = outfit.feedback is not None and outfit.feedback.worn_at is not None
     wears = await wears_for_outfit(db, current_user.id, outfit.id)
     logs_wear = bool(request.worn or request.actually_worn is True or request.wore_instead_items)
     wear_id = None
@@ -1199,7 +1201,7 @@ async def submit_feedback(
         if note and changed:
             outfit.responded_at = datetime.now(UTC)
         old = (feedback.comment or "").strip()
-        if on_row and old and old != note:
+        if on_row and prefilled and old and old != note:
             await _revise_outfit_note(db, outfit, old, note)
         # A note that names no wear joins the outfit's notes.
         if note and target is None and (changed or not is_worn):

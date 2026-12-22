@@ -545,26 +545,45 @@ async def test_saving_an_edited_agent_outfit_as_new_copies_only_the_wearers_line
     assert set(await comments(db_session, test_user)) == {"Mine"}
 
 
+async def post_comments(client, headers, outfit_id, *texts):
+    for comment in texts:
+        response = await client.post(
+            f"/api/v1/outfits/{outfit_id}/feedback", headers=headers, json={"comment": comment}
+        )
+        assert response.status_code == 200, response.text
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("edited", "stored"), [("Sleeves are short", "Sleeves are short"), ("", None)]
 )
-async def test_editing_or_clearing_a_note_takes_the_old_line_away(
+async def test_editing_or_clearing_a_worn_note_takes_the_old_line_away(
     client, auth_headers, db_session, test_user, edited, stored
+):
+    outfit, _items = await outfit_with(db_session, test_user, "shirt", notes="Sleeves are long")
+    db_session.add(
+        UserFeedback(outfit_id=outfit.id, comment="Sleeves are long", worn_at=date(2026, 1, 5))
+    )
+    outfit_id = outfit.id
+    await db_session.commit()
+
+    await post_comments(client, auth_headers, outfit_id, edited)
+
+    assert (await reread(db_session, outfit_id)).notes == stored
+    assert await comments(db_session, test_user) == ([stored] if stored else [])
+
+
+@pytest.mark.asyncio
+async def test_a_note_on_an_unworn_outfit_only_ever_adds_a_line(
+    client, auth_headers, db_session, test_user
 ):
     outfit, _items = await outfit_with(db_session, test_user, "shirt")
     outfit_id = outfit.id
     await db_session.commit()
-    for comment in ("Sleeves are long", edited):
-        response = await client.post(
-            f"/api/v1/outfits/{outfit_id}/feedback",
-            headers=auth_headers,
-            json={"comment": comment},
-        )
-        assert response.status_code == 200, response.text
 
-    assert (await reread(db_session, outfit_id)).notes == stored
-    assert await comments(db_session, test_user) == ([stored] if stored else [])
+    await post_comments(client, auth_headers, outfit_id, "Sleeves are long", "Warm", "")
+
+    assert (await reread(db_session, outfit_id)).notes == "Sleeves are long\nWarm"
 
 
 @pytest.mark.asyncio
