@@ -225,6 +225,8 @@ async def _apply(
     # Before the merge, which keeps the newest drawing whether or not it shows the piece.
     await _drop_drawings_without(db, user_id, plan, bought)
     touched.update(moved_pieces)
+    if plan.repeated_notes:
+        await update_outfits(db, "notes", dict.fromkeys(plan.repeated_notes))
     if groups:
         report = await merge_outfits(db, user_id, groups)
         cleanup = db.sync_session.info.setdefault("preview_cleanup", {})
@@ -246,9 +248,7 @@ async def _apply(
     for survivor_id, item_id, layer_type in joining:
         await _add_piece(db, survivor_id, item_id, layer_type, counts)
     if plan.split_keeps_values:
-        # A group follows each result; only those that took wears in have new values.
-        received = zip(groups, plan.results, strict=True)
-        await _mirror_ratings(db, [group.survivor_id for group, one in received if one.moves])
+        await _mirror_ratings(db, [group.survivor_id for group in groups])
     await db.flush()
     changed = touched | {group.survivor_id for group in groups}
     remaining = set(await db.scalars(select(Outfit.id).where(Outfit.id.in_(changed))))
@@ -454,16 +454,18 @@ async def _copy_family_ratings(db: AsyncSession, source_id: UUID, target_id: UUI
 
 async def _mirror_ratings(db: AsyncSession, outfit_ids: list[UUID]) -> None:
     """Keep user_feedback in step, as OutfitRatingService does for a rating it sets."""
-    rated = await db.execute(
+    rows = await db.execute(
         select(Outfit.id, Outfit.rating).where(
-            Outfit.id.in_(outfit_ids), Outfit.rating.is_not(None)
+            Outfit.id.in_(outfit_ids),
+            # One never rated here may still have only the older rating in its feedback.
+            Outfit.rated_at.is_not(None),
         )
     )
-    for outfit_id, rating in rated.all():
+    for outfit_id, rating in rows.all():
         feedback = await db.scalar(select(UserFeedback).where(UserFeedback.outfit_id == outfit_id))
-        if feedback is None:
+        if feedback is None and rating is not None:
             db.add(UserFeedback(outfit_id=outfit_id, rating=rating))
-        else:
+        elif feedback is not None:
             feedback.rating = rating
 
 
