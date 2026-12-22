@@ -103,19 +103,28 @@ def _followed(row: dict) -> str | None:
     return row["cloned_from_outfit_id"] or row["replaces_outfit_id"]
 
 
-def _loop_from(rows: dict[str, dict], start: str) -> list[str]:
+def _saved_looks(state: State) -> set[str]:
+    """Manual undated outfits, where a lineage ends whatever they link to."""
+    return {
+        outfit_id
+        for outfit_id, row in state.new_outfits.items()
+        if row["source"] == "manual" and row["scheduled_for"] is None
+    }
+
+
+def _loop_from(rows: dict[str, dict], start: str, ends: set[str]) -> list[str]:
     """The loop a lineage from this outfit ends in, or nothing when it ends."""
     path, current = {}, start
     while current in rows and current not in path:
         path[current] = len(path)
-        current = _followed(rows[current])
+        current = None if current in ends else _followed(rows[current])
     return list(path)[path[current] :] if current in path else []
 
 
 def _cut_to_break_a_loop(state: State, survivor: str, column: str, target: str) -> bool:
     """Whether keeping the link would close a loop on whose youngest outfit this one is."""
     kept = state.new_outfits[survivor] | {column: target}
-    loop = _loop_from(state.new_outfits | {survivor: kept}, survivor)
+    loop = _loop_from(state.new_outfits | {survivor: kept}, survivor, _saved_looks(state))
     if survivor not in loop or _followed(kept) != target:
         return False
     rows = state.new_outfits
@@ -155,11 +164,12 @@ def _links(state: State, failed: set[str]) -> None:
 
 def _loops(state: State, failed: set[str]) -> None:
     """No survivor's lineage may loop, unless that same loop was there before."""
+    ends = _saved_looks(state)
     for survivor in state.groups:
-        loop = _loop_from(state.new_outfits, survivor)
+        loop = _loop_from(state.new_outfits, survivor, ends)
         if not loop:
             continue
-        before = _loop_from(state.old_outfits, loop[0])
+        before = _loop_from(state.old_outfits, loop[0], ends)
         if set(before) != set(loop):
             failed.update(f"outfits/{one}" for one in loop)
 
