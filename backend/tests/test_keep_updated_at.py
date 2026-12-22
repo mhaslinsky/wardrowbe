@@ -45,8 +45,13 @@ async def test_an_ordinary_update_after_a_repoint_still_moves_updated_at(db_sess
 
     await repoint_outfits(db_session, user_id, merges)
     kept = await stamp(db_session, pointer_id)
-    await db_session.execute(rename(pointer_id))
+    after_block = await db_session.scalar(SETTING)
+    # Raw SQL, because the model sets updated_at itself and would hide a silent trigger.
+    await db_session.execute(
+        text("UPDATE outfits SET name = 'Renamed' WHERE id = :id"), {"id": pointer_id}
+    )
 
+    assert after_block != "on"
     assert kept == EARLY
     assert await stamp(db_session, pointer_id) > EARLY
 
