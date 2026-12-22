@@ -11,7 +11,6 @@ from app.models.user import User
 from app.services.studio_service import (
     ItemOwnershipError,
     OutfitNotTemplateError,
-    OutfitWornImmutableError,
     StudioService,
 )
 
@@ -226,9 +225,9 @@ async def test_clone_to_lookbook(db_session, studio_user, wardrobe_items):
     )
     await db_session.commit()
 
-    assert clone.id != original.id
-    assert clone.cloned_from_outfit_id == original.id
-    assert clone.scheduled_for is None
+    assert clone.id == original.id
+    assert clone.saved_at is not None
+    assert clone.scheduled_for == date.today()
     assert clone.name == "My office look"
     assert len(clone.items) == len(original.items)
 
@@ -344,90 +343,11 @@ async def test_wear_today_requires_template(db_session, studio_user, wardrobe_it
         mark_worn=False,
         source_item_id=None,
     )
+    outfit.saved_at = None
     await db_session.commit()
 
     with pytest.raises(OutfitNotTemplateError):
         await service.wear_today(user=studio_user, template_id=outfit.id, scheduled_for=None)
-
-
-@pytest.mark.asyncio
-async def test_patch_outfit_name(db_session, studio_user, wardrobe_items):
-    service = StudioService(db_session)
-    shirt = wardrobe_items[0]
-
-    outfit = await service.create_from_scratch(
-        user=studio_user,
-        item_ids=[shirt.id],
-        occasion="casual",
-        name="Original",
-        scheduled_for=None,
-        mark_worn=False,
-        source_item_id=None,
-    )
-    await db_session.commit()
-
-    updated = await service.patch_outfit(
-        user=studio_user, outfit_id=outfit.id, name="Renamed", items=None
-    )
-    await db_session.commit()
-
-    assert updated.name == "Renamed"
-
-
-@pytest.mark.asyncio
-async def test_patch_outfit_items(db_session, studio_user, wardrobe_items):
-    service = StudioService(db_session)
-    shirt, jeans, sneakers = (
-        wardrobe_items[0],
-        wardrobe_items[1],
-        wardrobe_items[2],
-    )
-
-    outfit = await service.create_from_scratch(
-        user=studio_user,
-        item_ids=[shirt.id, jeans.id],
-        occasion="casual",
-        name="V1",
-        scheduled_for=None,
-        mark_worn=False,
-        source_item_id=None,
-    )
-    await db_session.commit()
-
-    updated = await service.patch_outfit(
-        user=studio_user,
-        outfit_id=outfit.id,
-        name=None,
-        items=[shirt.id, jeans.id, sneakers.id],
-    )
-    await db_session.commit()
-
-    assert len(updated.items) == 3
-
-
-@pytest.mark.asyncio
-async def test_patch_worn_outfit_raises(db_session, studio_user, wardrobe_items):
-    service = StudioService(db_session)
-    shirt, jeans = wardrobe_items[0], wardrobe_items[1]
-
-    outfit = await service.create_from_scratch(
-        user=studio_user,
-        item_ids=[shirt.id, jeans.id],
-        occasion="casual",
-        name=None,
-        scheduled_for=date.today(),
-        mark_worn=True,
-        source_item_id=None,
-    )
-    await db_session.commit()
-
-    with pytest.raises(OutfitWornImmutableError):
-        await service.patch_outfit(
-            user=studio_user,
-            outfit_id=outfit.id,
-            name=None,
-            items=[shirt.id],
-        )
 
 
 @pytest.mark.asyncio

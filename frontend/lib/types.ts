@@ -377,6 +377,7 @@ export interface Outfit extends OutfitPhotoFields {
   id: string;
   occasion: string;
   scheduled_for: string | null;
+  saved_at?: string | null;
   status: OutfitStatus;
   name: string | null;
   replaces_outfit_id: string | null;

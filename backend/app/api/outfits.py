@@ -163,6 +163,7 @@ class OutfitResponse(BaseModel):
     id: UUID
     occasion: str
     scheduled_for: date | None = None
+    saved_at: datetime | None = None
     status: str
     name: str | None = None
     replaces_outfit_id: UUID | None = None
@@ -420,6 +421,7 @@ def outfit_to_response(
         id=outfit.id,
         occasion=outfit.occasion,
         scheduled_for=outfit.scheduled_for,
+        saved_at=outfit.saved_at,
         status=outfit.status.value,
         name=outfit.name,
         replaces_outfit_id=outfit.replaces_outfit_id,
@@ -942,7 +944,7 @@ async def save_outfit(
     outfit = await OutfitService(db).save(current_user, outfit_id)
     await db.commit()
     response = await outfit_response(db, outfit, viewer_id=current_user.id)
-    return SaveOutfitResponse(**response.model_dump(), saved_at=outfit.saved_at)
+    return SaveOutfitResponse(**response.model_dump() | {"saved_at": outfit.saved_at})
 
 
 @router.post("/{outfit_id}/accept", response_model=OutfitResponse, deprecated=True)
@@ -1561,6 +1563,7 @@ async def create_studio_outfit(
         formality=request.formality,
         palette=request.palette,
         notes=request.notes,
+        save=True,
     )
 
     await db.commit()

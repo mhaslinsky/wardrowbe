@@ -240,7 +240,7 @@ export default function OutfitDetailPage() {
           </Button>
         )}
         {latestWear && <RateOutfitAction key={latestWear.id} outfit={latestWear} showWearDate />}
-        {isTemplate && (
+        {(isTemplate || !!outfit.saved_at) && (
           <Button onClick={() => { setWearDate(getUserToday()); setWearOpen(true); }} disabled={!!outfit.unowned_item_ids?.length || wearTodayMutation.isPending}>
             {wearTodayMutation.isPending ? (
               <Loader2 className="h-4 w-4 mr-2 animate-spin" />

@@ -76,8 +76,8 @@ Rewrite PRs merge to `deploy/home`; CT107 is not redeployed from the first secti
 - [x] 3.26 Outfits list defaults to worn, rated or saved outfits, with a "To rate" filter (#196, 949f2e0)
 - [x] 3.27 Day view shows the selected date's open suggestions and uses "Not today", "Never", "I wore this" and swap on the new APIs (#193, 73965aa)
 - [x] 3.28 History reads wears, undoes them and rates outfits on the new APIs (#200, c86d512)
-- [ ] 3.29 Suggest page uses "Not today", "Never", save and "I wore this" on the new APIs
-- [ ] 3.30 Outfit delete rules on both delete endpoints
+- [x] 3.29 Suggest page uses "Not today", "Never", save and "I wore this" on the new APIs (#227, 6c1d5e4)
+- [x] 3.30 Outfit delete rules on both delete endpoints (#228, 6f5200b)
   Covers DELETE /outfits/{id} (outfits.py:976) and POST /outfits/bulk/delete (outfits.py:783-872): refused for an outfit with a wear; otherwise removes its suggestions and photos and deletes their files in code, never through the ORM selfie hook on a row still in use.
 - [ ] 3.31 Stop writing a legacy outfit row per suggestion once the last reader has moved
   Ends the interim legacy write that 3.4 keeps during the freeze (option B). With the 4.7 revision applied, generating the same pieces twice succeeds and writes two suggestions on one outfit.
@@ -136,7 +136,7 @@ The migration is one script run in one transaction; tasks 4.1 to 4.6 are its ste
 - [ ] 4.10 Rehearse the cutover on a restored CT107 dump (ops, no PR)
   Same steps as 4.11 on a scratch database restored from the latest nightly dump, with the matching media (selfies, photos, inspiration images) restored beside it. A failure becomes a fix in 4.1 to 4.7 and the rehearsal repeats. Done: one clean run on a dump no older than 2 days, with the conflict report reviewed by Mike.
 - [ ] 4.11 Cutover on CT107 (ops, no PR)
-  Mike runs it. Requires 4.9 approved and unmerged. Order: build the new image without starting it; stop the app, worker, image worker and Home Assistant calls; take a fresh pg_dump; from the new image, `alembic upgrade ac1070000002` and run the migration; review its report; alembic upgrade head (4.7); start the new image; run `python -m app.cli.recompute_learning` once (it rebuilds every active user), because stored pair and profile rows keep legacy counts until rebuilt; merge 4.9; resume. Recovery before resume: restore the dump and restart the last deployed commit. After resume: fix forward with the ID map; restore the dump only after exporting wears, ratings and suggestions written since resume. Done: CT107 on the new code with writes resumed, checks passing and 4.9 merged.
+  Mike runs it. Requires 4.9 approved and unmerged. Order: build the new image without starting it; stop the app, worker, image worker and Home Assistant calls; take a fresh pg_dump; from the new image, `alembic upgrade ac1070000002` and run the migration; review its report; alembic upgrade head (4.7); start the new image; run `python -m app.cli.recompute_learning` once (it rebuilds every active user; resume only after it exits 0), because stored pair and profile rows keep legacy counts until rebuilt; merge 4.9; resume. Recovery before resume: restore the dump and restart the last deployed commit. After resume: fix forward with the ID map; restore the dump only after exporting wears, ratings and suggestions written since resume. Done: CT107 on the new code with writes resumed, checks passing and 4.9 merged.
 - [ ] 4.12 Soak: 7 days on the new model before legacy removal (ops, no PR)
   Done: 7 days after resume with no restore and no open migration defect, confirmed by Mike on the ticket.
 - [ ] 4.13 Compare learning against the baseline one month after cutover (ops, no PR)
