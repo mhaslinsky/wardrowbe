@@ -19,6 +19,7 @@ from app.services import photo_redraw_service as photos
 from app.services.item_service import ItemService
 from app.services.learning_service import LearningService
 from app.services.outfit_merge_service import MergeGroup, merge_outfits
+from app.services.outfit_migration.rows import update_outfits
 from app.services.suggestion_service import OPEN_STATUSES, SuggestionService
 from app.services.wear_service import WearService
 
@@ -113,6 +114,12 @@ async def _settle_outfits(db: AsyncSession, user: User, item_id: UUID) -> ItemDe
     ):
         await db.delete(preview)
     await db.flush()
+    # Nor may the merge take a choice of one. The merge picks by updated_at, which must not move.
+    await update_outfits(
+        db,
+        "card_image_choice",
+        {one: "automatic" for one, row in holders.items() if row.card_image_choice == "preview"},
+    )
 
     by_key = defaultdict(list)
     suggestions = SuggestionService(db)
@@ -161,17 +168,12 @@ async def _settle_outfits(db: AsyncSession, user: User, item_id: UUID) -> ItemDe
 
     # The merge takes every mark in its group, so each survivor's own is put back.
     for group in groups:
+        mark = kept_marks[group.survivor_id]
         await db.execute(
             update(Outfit)
-            .where(Outfit.id == group.survivor_id)
-            .values(never_at=kept_marks[group.survivor_id])
+            .where(Outfit.id == group.survivor_id, Outfit.never_at.is_distinct_from(mark))
+            .values(never_at=mark)
         )
-    # A merge can have brought a photo choice; only a choice of the dropped preview changes.
-    await db.execute(
-        update(Outfit)
-        .where(Outfit.id.in_(holders), Outfit.card_image_choice == "preview")
-        .values(card_image_choice="automatic")
-    )
     return result
 
 
