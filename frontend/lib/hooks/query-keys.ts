@@ -78,6 +78,8 @@ export const queryKeys = {
   },
   everyOutfit: ['outfit'] as const,
   outfit: (outfitId: string) => ['outfit', outfitId] as const,
+  // Nested under the outfit key so every outfit invalidation refreshes the record too.
+  outfitRecord: (outfitId: string) => ['outfit', outfitId, 'record'] as const,
   calendarOutfits: {
     all: CALENDAR_OUTFITS,
     month: (year: number, month: number, filters: OutfitFilters) =>

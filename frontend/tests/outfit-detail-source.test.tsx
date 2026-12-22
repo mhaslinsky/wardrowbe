@@ -5,6 +5,7 @@ import { NextIntlClientProvider } from 'next-intl'
 import { describe, expect, it, vi } from 'vitest'
 import OutfitDetailPage from '@/app/dashboard/outfits/[id]/page'
 
+vi.mock('@/lib/hooks/use-outfit-record', () => ({ useOutfitRecord: () => ({ data: null }) }))
 vi.mock('@/components/outfit-photo', () => ({ OutfitPhoto: () => null }))
 
 vi.unmock('next-intl')
@@ -142,5 +143,15 @@ it('purchase membership prevents the wear handler from sending a request', () =>
   } finally {
     outfit.scheduled_for = '2026-10-05'
     outfit.unowned_item_ids = []
+  }
+})
+
+it('offers a wear on a saved outfit that carries a date', () => {
+  Object.assign(outfit, { saved_at: '2026-10-05T00:00:00Z' })
+  try {
+    render(purchasePage())
+    expect(screen.getByRole('button', { name: 'Wear on…' })).toBeEnabled()
+  } finally {
+    Object.assign(outfit, { saved_at: null })
   }
 })

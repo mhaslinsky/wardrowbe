@@ -10,6 +10,7 @@ const state = vi.hoisted(() => ({ worn: false }));
 const preferences = { standing_rules: [] };
 const profile = { timezone: 'America/New_York' };
 const outfit = { id: 'one', name: 'Layers', source: 'manual', status: 'pending', occasion: 'casual', scheduled_for: '2026-10-24', items: [{ id: 'shirt', name: 'Shirt', type: 'shirt', needs_wash: false }], feedback: null } as unknown as Outfit;
+vi.mock('@/lib/hooks/use-outfit-record', () => ({ useOutfitRecord: () => ({ data: null }) }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), useParams: () => ({ id: 'one' }) }));
 vi.mock('@/lib/hooks/use-user', () => ({ useUserToday: () => () => '2026-10-24', useUserProfile: () => ({ data: profile }), useUpdateUserProfile: () => ({ mutateAsync: vi.fn() }) }));
 vi.mock('@/lib/hooks/use-preferences', () => ({ usePreferences: () => ({ data: preferences }), useUpdatePreferences: () => ({ mutateAsync: vi.fn() }), useResetPreferences: () => ({}), useTestAIEndpoint: () => ({}) }));

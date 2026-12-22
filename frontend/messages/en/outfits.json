@@ -71,11 +71,9 @@
     "deleted": "Outfit deleted",
     "items": "Items ({count})",
     "lookbookTemplate": "Lookbook template",
-    "notWornYet": "This look has not been worn yet. Click \"Wear today\" to log it.",
+    "notWornYet": "Not worn yet",
     "saveToLookbook": "Save to lookbook",
-    "seeAll": "See all",
     "stylingTip": "Tip:",
-    "undated": "Undated",
     "wearOn": "Wear on…",
     "wearDate": "Wear date",
     "logWear": "Log wear",
@@ -85,9 +83,7 @@
     "wearToday": "Wear today",
     "wearTodayError": "Failed to wear today",
     "wornCount": "Worn {count, plural, one {# time} other {# times}}",
-    "addNote": "Add note",
-    "rateWear": "Rate wear on {date}",
-    "updateWearRating": "Update rating for {date}"
+    "addNote": "Add note"
   },
   "details": {
     "addedItems": "Added {count, plural, one {# item} other {# items}} from AI",
@@ -272,5 +268,23 @@
     "photo": "My photo",
     "preview": "AI preview",
     "failed": "Photo update failed"
+  },
+  "record": {
+    "rideAlong": "Rides along",
+    "photos": "Photos",
+    "wearPhoto": "Photo from {date}",
+    "suggested": "Suggested on",
+    "similar": "Similar outfits",
+    "unnamed": "Outfit",
+    "loadError": "Could not load outfit history",
+    "status": {
+      "suggested": "Suggested",
+      "viewed": "Viewed",
+      "worn": "Worn",
+      "not_today": "Not today",
+      "skipped": "Skipped",
+      "swapped": "Swapped",
+      "expired": "Expired"
+    }
   }
 }

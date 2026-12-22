@@ -4,7 +4,7 @@
     "title": "Le tue migliori combinazioni"
   },
   "colorPreferences": {
-    "description": "Colori degli outfit che indossi e valuti",
+    "description": "Colori degli outfit che indossi, valuti e scarti",
     "noData": "Non abbastanza feedback per determinare le preferenze cromatiche.",
     "title": "Preferenze cromatiche apprese"
   },
@@ -15,13 +15,13 @@
   "insightCategoryOverall": "Generale",
   "insightCategoryStyle": "Stile",
   "insightCategoryWeather": "Meteo",
-  "insightColorAvoidedDescription": "Tendi a rifiutare gli outfit con il {color}. Ti suggeriremo delle alternative.",
+  "insightColorAvoidedDescription": "Tendi a scartare gli outfit con il {color}. Ti suggeriremo delle alternative.",
   "insightColorAvoidedTitle": "Il {color} non fa per te",
   "insightColorLovedDescription": "Il tuo feedback mostra una forte preferenza per i capi {color}. Li metteremo in primo piano nei tuoi suggerimenti.",
   "insightColorLovedTitle": "Adori il {color}!",
-  "insightGreatMatchDescription": "Accetti il {percent} dei nostri suggerimenti. Stiamo imparando bene il tuo stile!",
+  "insightGreatMatchDescription": "Quando rispondi a un outfit, lo indossi nel {percent} dei casi. Stiamo imparando bene il tuo stile!",
   "insightGreatMatchTitle": "Ottima intesa!",
-  "insightHelpUsLearnDescription": "Hai rifiutato molti suggerimenti. Valuta di aggiornare le tue preferenze per aiutarci a migliorare.",
+  "insightHelpUsLearnDescription": "Scarti molti outfit. Valuta di aggiornare le tue preferenze per aiutarci a migliorare.",
   "insightHelpUsLearnTitle": "Aiutaci a conoscere il tuo stile",
   "insightStyleLeaningDescription": "In base al tuo feedback, preferisci gli stili {styles}.",
   "insightStyleLeaningTitle": "Il tuo stile: {style}",
@@ -36,7 +36,7 @@
     "alreadyGaveFeedback": "Hai già dato feedback? Clicca \"Calcola ora\" per elaborarli.",
     "computeNow": "Calcola ora",
     "computing": "Calcolo in corso...",
-    "description": "Inizia indossando e valutando degli outfit.",
+    "description": "Inizia indossando, valutando o scartando degli outfit.",
     "getOutfitSuggestions": "Ottieni suggerimenti outfit",
     "title": "Nessun dato di apprendimento ancora"
   },
@@ -58,7 +58,7 @@
     "rateOutfitStyles": "Valuta gli stili degli outfit",
     "styleRating": "Valutazione stile",
     "styleSatisfaction": "soddisfazione dello stile",
-    "suggestionsAccepted": "di suggerimenti accettati"
+    "suggestionsAccepted": "di outfit con risposta indossati"
   },
   "styleInsights": {
     "description": "Cosa abbiamo imparato sulle tue preferenze",

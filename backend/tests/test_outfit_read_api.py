@@ -6,7 +6,7 @@ from sqlalchemy import update
 
 from app.models.considering import ItemPurchase
 from app.models.item import ClothingItem, ItemStatus
-from app.models.outfit import Outfit
+from app.models.outfit import Outfit, OutfitItem
 from app.models.outfit_record import OutfitPhoto, OutfitSuggestion, OutfitWear, ProposedItem
 from app.models.user import User
 from app.services.suggestion_service import SuggestionService
@@ -465,6 +465,10 @@ async def test_a_shoe_swap_outfit_appears_as_similar(
     other = await suggest(db_session, test_user, [items[kind] for kind in other_types], today)
 
     body = await record(client, auth_headers, base.outfit_id)
+    added = [entry.pop("added_items") for entry in body["similar"]]
+    assert [[item["name"] for item in entry] for entry in added] == (
+        [[kind for kind in other_types if kind not in base_types]] if similar else []
+    )
     expected = [
         {
             "id": str(other.outfit_id),
@@ -533,3 +537,105 @@ async def test_records_stay_behind_auth_and_owner(client, db_session, test_user,
     assert missing.status_code == 404
     listed = await list_records(client, auth_headers, view="to-rate")
     assert [outfit["id"] for outfit in listed["outfits"]] == [str(owned.outfit_id)]
+
+
+async def test_a_worn_copy_answers_with_its_record(client, db_session, test_user, auth_headers):
+    items = await wardrobe(db_session, test_user.id, "t-shirt", "jeans", "boots")
+    today = get_user_today(test_user)
+    suggestion = await suggest(db_session, test_user, [items["t-shirt"], items["jeans"]], today)
+    saved = await client.post(f"/api/v1/outfits/{suggestion.outfit_id}/save", headers=auth_headers)
+    assert saved.status_code == 200, saved.text
+    worn = await client.post(
+        f"/api/v1/outfits/{suggestion.outfit_id}/wear-today",
+        json={"scheduled_for": today.isoformat()},
+        headers=auth_headers,
+    )
+    assert worn.status_code == 200, worn.text
+    copy_id = worn.json()["id"]
+    assert copy_id != str(suggestion.outfit_id)
+
+    body = await record(client, auth_headers, copy_id)
+    assert body["id"] == str(suggestion.outfit_id)
+    assert [wear["local_date"] for wear in body["wears"]] == [today.isoformat()]
+
+    unworn_copy = Outfit(user_id=test_user.id, occasion="casual")
+    unworn_copy.items = [
+        OutfitItem(item_id=items[kind].id, position=position)
+        for position, kind in enumerate(("t-shirt", "jeans"))
+    ]
+    orphan = Outfit(user_id=test_user.id, occasion="casual")
+    orphan.items = [OutfitItem(item_id=items["boots"].id, position=0)]
+    db_session.add_all([unworn_copy, orphan])
+    await db_session.commit()
+    assert (await record(client, auth_headers, unworn_copy.id))["id"] == body["id"]
+    missing = await client.get(f"/api/v1/outfit-records/{orphan.id}", headers=auth_headers)
+    assert missing.status_code == 404
+
+    stranger = User(
+        id=uuid4(),
+        external_id=f"stranger-{uuid4()}",
+        email=f"{uuid4()}@example.com",
+        display_name="Stranger",
+    )
+    db_session.add(stranger)
+    await db_session.commit()
+    their_items = await wardrobe(db_session, stranger.id, "t-shirt", "jeans")
+    their_record = await suggest(db_session, stranger, list(their_items.values()), today)
+    theirs = Outfit(user_id=stranger.id, occasion="casual")
+    theirs.items = [
+        OutfitItem(item_id=item.id, position=position)
+        for position, item in enumerate(their_items.values())
+    ]
+    db_session.add(theirs)
+    await db_session.commit()
+    for outfit_id in (theirs.id, their_record.outfit_id):
+        hidden = await client.get(f"/api/v1/outfit-records/{outfit_id}", headers=auth_headers)
+        assert hidden.status_code == 404
+
+
+async def test_a_note_sent_from_a_copy_and_then_its_record_is_added_once(
+    client, db_session, test_user, auth_headers
+):
+    items = await wardrobe(db_session, test_user.id, "t-shirt", "jeans")
+    suggestion = await suggest(
+        db_session, test_user, list(items.values()), get_user_today(test_user)
+    )
+    copy = Outfit(user_id=test_user.id, occasion="casual")
+    copy.items = [
+        OutfitItem(item_id=item.id, position=position)
+        for position, item in enumerate(items.values())
+    ]
+    db_session.add(copy)
+    await db_session.commit()
+
+    for outfit_id, note in (
+        (copy.id, "Too warm"),
+        (suggestion.outfit_id, "Too warm"),
+        (suggestion.outfit_id, "Warm"),
+    ):
+        response = await client.post(
+            f"/api/v1/outfits/{outfit_id}/feedback", headers=auth_headers, json={"comment": note}
+        )
+        assert response.status_code == 200, response.text
+
+    assert (await record(client, auth_headers, suggestion.outfit_id))["notes"] == "Too warm\nWarm"
+
+
+async def test_a_copy_lists_its_own_ride_along_pieces(client, db_session, test_user, auth_headers):
+    items = await wardrobe(db_session, test_user.id, "t-shirt", "jeans", "socks")
+    other_socks = await wardrobe(db_session, test_user.id, "socks")
+    suggestion = await suggest(
+        db_session, test_user, list(items.values()), get_user_today(test_user)
+    )
+    copy = Outfit(user_id=test_user.id, occasion="casual")
+    copy.items = [
+        OutfitItem(item_id=item.id, position=position)
+        for position, item in enumerate((items["t-shirt"], items["jeans"], other_socks["socks"]))
+    ]
+    db_session.add(copy)
+    await db_session.commit()
+
+    body = await record(client, auth_headers, copy.id)
+    assert body["ride_along_item_ids"] == [str(other_socks["socks"].id)]
+    own = await record(client, auth_headers, suggestion.outfit_id)
+    assert own["ride_along_item_ids"] == [str(items["socks"].id)]

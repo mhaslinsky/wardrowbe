@@ -54,7 +54,7 @@ class WeatherPreference(BaseModel):
     """Learned weather preference."""
 
     weather_type: str  # cold, cool, mild, hot
-    preferred_layers: float
+    preferred_layers: float | None
     success_rate: float
 
 
@@ -193,7 +193,7 @@ def _profile_response(profile: UserLearningProfile | None) -> LearningProfileRes
         weather_preferences=[
             WeatherPreference(
                 weather_type=weather,
-                preferred_layers=data.get("preferred_layers", 0),
+                preferred_layers=data.get("preferred_layers"),
                 success_rate=data.get("success_rate", 0),
             )
             for weather, data in weather_preferences.items()
