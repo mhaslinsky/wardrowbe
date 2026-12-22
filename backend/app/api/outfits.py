@@ -381,9 +381,9 @@ def outfit_item_response(
 
 
 async def wear_feedback(
-    db: AsyncSession, shown: list[tuple[Outfit, OutfitWear]]
+    db: AsyncSession, shown: list[tuple[Outfit, OutfitWear]], viewer_id: UUID
 ) -> list[FeedbackSummary]:
-    """One feedback block per outfit and the wear it shows."""
+    """One feedback block per outfit and the wear it shows; notes and swaps are the owner's."""
     wanted = {UUID(item_id) for _, wear in shown for item_id in wear.wore_instead_item_ids or []}
     items = {}
     if wanted:
@@ -401,23 +401,26 @@ async def wear_feedback(
             for item_id in wear.wore_instead_item_ids or []
             if (item := items.get(UUID(item_id))) is not None
         ]
+        own = outfit.user_id == viewer_id
         blocks.append(
             FeedbackSummary(
                 rating=outfit.rating if outfit.rating is not None else stamped,
-                comment=wear.note,
+                comment=wear.note if own else None,
                 worn_at=wear.local_date,
                 actually_worn=True,
-                wore_instead_items=instead or None,
+                wore_instead_items=(instead or None) if own else None,
             )
         )
     return blocks
 
 
-async def worn_blocks(db: AsyncSession, outfits: list[Outfit]) -> dict[UUID, FeedbackSummary]:
+async def worn_blocks(
+    db: AsyncSession, outfits: list[Outfit], viewer_id: UUID
+) -> dict[UUID, FeedbackSummary]:
     """The feedback block of each outfit that shows a wear."""
     wears = await latest_wears(db, [outfit.id for outfit in outfits])
     shown = [(outfit, wears[outfit.id]) for outfit in outfits if outfit.id in wears]
-    blocks = await wear_feedback(db, shown)
+    blocks = await wear_feedback(db, shown, viewer_id)
     return {outfit.id: block for (outfit, _), block in zip(shown, blocks, strict=True)}
 
 
@@ -430,7 +433,7 @@ def outfit_to_response(
 ) -> OutfitResponse:
     items = [
         outfit_item_response(link.item, link.layer_type, link.position)
-        for link in sorted(outfit.items, key=lambda x: x.position)
+        for link in sorted(outfit.items, key=lambda link: link.position)
     ]
 
     feedback_summary = None
@@ -529,7 +532,7 @@ async def outfit_response(
     worn: dict[UUID, FeedbackSummary] | None = None,
 ) -> OutfitResponse:
     if worn is None:
-        worn = await worn_blocks(db, [outfit])
+        worn = await worn_blocks(db, [outfit], viewer_id)
     if unowned_ids is None:
         unowned_ids = await _unowned_ids(db, [outfit])
     response = outfit_to_response(
@@ -835,7 +838,7 @@ async def list_outfits(
     wore_instead_map = await fetch_wore_instead_items_map(db, outfits, user_id=current_user.id)
 
     unowned_ids = await _unowned_ids(db, outfits)
-    worn = await worn_blocks(db, outfits)
+    worn = await worn_blocks(db, outfits, current_user.id)
     outfit_responses = [
         await outfit_response(
             db,

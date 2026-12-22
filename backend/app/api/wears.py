@@ -104,7 +104,9 @@ async def list_wears(
             )
         )
     )
-    blocks = await wear_feedback(db, [(entry.outfit, entry.wear) for entry in entries])
+    blocks = await wear_feedback(
+        db, [(entry.outfit, entry.wear) for entry in entries], current_user.id
+    )
     replies = [
         WearEntryResponse(
             wear_id=entry.wear.id,

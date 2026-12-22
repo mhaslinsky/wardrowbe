@@ -37,9 +37,12 @@ async def latest_wears(db: AsyncSession, outfit_ids: Sequence[UUID]) -> dict[UUI
     newest = (OutfitWear.local_date.desc(), OutfitWear.id.desc())
     latest: dict[UUID, OutfitWear] = {}
     for wear in await db.scalars(
-        select(OutfitWear).where(OutfitWear.outfit_id.in_(outfit_ids)).order_by(*newest)
+        select(OutfitWear)
+        .where(OutfitWear.outfit_id.in_(outfit_ids))
+        .distinct(OutfitWear.outfit_id)
+        .order_by(OutfitWear.outfit_id, *newest)
     ):
-        latest.setdefault(wear.outfit_id, wear)
+        latest[wear.outfit_id] = wear
     # WAR-220: a copy has no wears of its own, only history that points at one.
     rest = [outfit_id for outfit_id in outfit_ids if outfit_id not in latest]
     if rest:
@@ -47,10 +50,11 @@ async def latest_wears(db: AsyncSession, outfit_ids: Sequence[UUID]) -> dict[UUI
             select(ItemHistory.outfit_id, OutfitWear)
             .join(OutfitWear, OutfitWear.id == ItemHistory.outfit_wear_id)
             .where(ItemHistory.outfit_id.in_(rest))
-            .order_by(*newest)
+            .distinct(ItemHistory.outfit_id)
+            .order_by(ItemHistory.outfit_id, *newest)
         )
         for outfit_id, wear in rows:
-            latest.setdefault(outfit_id, wear)
+            latest[outfit_id] = wear
     return latest
 
 
@@ -140,10 +144,11 @@ class WearListService:
         for wear in wears:
             outfit = outfits[wear.outfit_id]
             links = {link.item_id: link for link in outfit.items}
+            after_pieces = max((link.position for link in outfit.items), default=-1) + 1
             ordered = sorted(
                 worn[wear.id].values(),
                 key=lambda item: (
-                    links[item.id].position if item.id in links else len(links),
+                    links[item.id].position if item.id in links else after_pieces,
                     item.type,
                     str(item.id),
                 ),

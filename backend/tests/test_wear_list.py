@@ -3,9 +3,15 @@
 from datetime import timedelta
 from uuid import uuid4
 
-from app.models.outfit import Outfit
+from sqlalchemy import select
+
+from app.api.auth import create_access_token
+from app.models.family import Family
+from app.models.outfit import Outfit, OutfitItem
 from app.models.outfit_record import OutfitPhoto
+from app.models.user import User
 from app.utils.timezone import get_user_today
+from tests.identity_helpers import add_users_with_identities
 from tests.test_considering import purchase
 from tests.test_outfit_read_api import list_records, suggest, wardrobe, wore
 from tests.test_wear_undo_feedback import record, worn
@@ -223,3 +229,82 @@ async def test_a_copy_keeps_its_own_wears_date(client, db_session, test_user, au
 
     assert [reply["feedback"]["worn_at"] for reply in shown] == [str(day) for day in days]
     assert record_reply["feedback"]["worn_at"] == str(today)
+
+
+async def relative_of(db, user):
+    family = Family(name="Home", created_by=user.id, invite_code=uuid4().hex[:8])
+    db.add(family)
+    await db.flush()
+    other = User(
+        id=uuid4(),
+        external_id=str(uuid4()),
+        email=f"{uuid4()}@example.com",
+        display_name="Relative",
+    )
+    (identity,) = await add_users_with_identities(db, other)
+    user.family_id = other.family_id = family.id
+    await db.commit()
+    return other, identity
+
+
+async def test_a_family_member_sees_the_worn_date_without_the_note_or_wore_instead(
+    client, db_session, test_user, auth_headers
+):
+    shirt, jeans, sneakers, _ = await closet(db_session, test_user)
+    outfit = await record(db_session, test_user, [shirt, jeans])
+    outfit.rating = 4
+    today = get_user_today(test_user)
+    # The family view lists dated outfits only.
+    outfit.scheduled_for = today
+    wear = await worn(db_session, outfit, today, [shirt, sneakers])
+    wear.note, wear.wore_instead_item_ids = "itchy", [str(sneakers.id)]
+    relative, identity = await relative_of(db_session, test_user)
+    theirs = {"Authorization": f"Bearer {create_access_token(relative.id, identity.id)}"}
+
+    (seen,) = (await get(client, theirs, "/outfits", family_member_id=test_user.id))["outfits"]
+    (own,) = (await get(client, auth_headers, "/outfits"))["outfits"]
+
+    assert seen["feedback"] == {
+        "rating": 4,
+        "comment": None,
+        "worn_at": today.isoformat(),
+        "actually_worn": True,
+        "wore_instead_items": None,
+    }
+    assert own["feedback"]["comment"] == "itchy"
+    assert [item["id"] for item in own["feedback"]["wore_instead_items"]] == [str(sneakers.id)]
+
+
+async def test_another_persons_wears_are_never_listed(client, db_session, test_user, auth_headers):
+    shirt, jeans, *_ = await closet(db_session, test_user)
+    today = get_user_today(test_user)
+    mine = await record(db_session, test_user, [shirt, jeans])
+    wear = await worn(db_session, mine, today, [shirt, jeans])
+    relative, _ = await relative_of(db_session, test_user)
+    pieces = await closet(db_session, relative)
+    theirs = await record(db_session, relative, pieces[:2])
+    await worn(db_session, theirs, today, pieces[:2])
+
+    body = await wears(client, auth_headers)
+
+    assert (body["total"], [entry["wear_id"] for entry in body["wears"]]) == (1, [str(wear.id)])
+
+
+async def test_extra_worn_pieces_sort_after_every_outfit_piece_when_positions_have_gaps(
+    client, db_session, test_user, auth_headers
+):
+    shirt, jeans, _, boots = await closet(db_session, test_user)
+    outfit = await record(db_session, test_user, [shirt, jeans])
+    link = await db_session.scalar(
+        select(OutfitItem).where(OutfitItem.outfit_id == outfit.id, OutfitItem.item_id == jeans.id)
+    )
+    link.position = 5
+    await worn(db_session, outfit, get_user_today(test_user), [boots, jeans, shirt])
+
+    (entry,) = (await wears(client, auth_headers))["wears"]
+
+    assert [item["id"] for item in entry["outfit"]["items"]] == [
+        str(shirt.id),
+        str(jeans.id),
+        str(boots.id),
+    ]
