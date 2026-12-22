@@ -34,6 +34,11 @@ def build_report(
         "fields": {kind: _ordered(entries) for kind, entries in context.field_findings.items()},
         "groups": sorted(groups, key=lambda group: (group["user_id"], group["survivor_id"])),
         "conflicts": {kind: _ordered(entries) for kind, entries in context.conflicts.items()},
+        "repoint": {
+            "moved": context.moved_references,
+            "dropped": _ordered(context.dropped_rows),
+            "cut_links": _ordered(context.cut_links),
+        },
         "merged_key_holders": _ordered(context.merged_key_holders),
         "unlinked_imports": _ordered(context.unlinked_imports),
         "checks": context.checks,
