@@ -467,3 +467,21 @@ async def test_a_link_cut_from_a_chain_through_a_saved_look_fails(async_engine, 
     failure = await _fail(async_engine, cut)
 
     assert failure.failures == {"references": [f"outfits/{ids[name]}"]}
+
+
+async def test_a_chain_the_re_point_forms_through_a_saved_look_passes(async_engine, db_session):
+    wardrobe = Wardrobe(db_session, await seed_user(db_session))
+    pieces = [await wardrobe.item()]
+    saved = await wardrobe.row("saved", source=OutfitSource.manual, scheduled_for=None)
+    dated = await wardrobe.row("dated", pieces)
+    twin = await wardrobe.row("twin", pieces)
+    saved.cloned_from_outfit_id, dated.cloned_from_outfit_id = twin.id, saved.id
+    saved_id, dated_id = saved.id, dated.id
+    await db_session.commit()
+
+    await run_migration(async_engine, apply=True, steps=TO_4_5A, now=NOW)
+
+    links = dict(
+        (await db_session.execute(select(Outfit.id, Outfit.cloned_from_outfit_id))).tuples().all()
+    )
+    assert (links[saved_id], links[dated_id]) == (dated_id, saved_id)
