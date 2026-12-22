@@ -12,6 +12,7 @@ from app.schemas.outfit_record import (
     OutfitRecordResponse,
 )
 from app.services.outfit_read_service import OutfitReadService
+from app.services.outfit_repoint import redirected_outfit_id
 from app.utils.auth import get_current_user
 
 router = APIRouter(prefix="/outfit-records", tags=["Outfit records"])
@@ -42,7 +43,10 @@ async def get_outfit_record(
     db: DbSession,
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> OutfitRecordResponse:
-    record = await OutfitReadService(db).get_one(current_user.id, outfit_id)
+    reader = OutfitReadService(db)
+    record = await reader.get_one(current_user.id, outfit_id)
+    if record is None and (new_id := await redirected_outfit_id(db, current_user.id, outfit_id)):
+        record = await reader.get_one(current_user.id, new_id)
     if record is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

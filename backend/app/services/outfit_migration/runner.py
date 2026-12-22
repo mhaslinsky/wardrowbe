@@ -21,9 +21,12 @@ from app.models.outfit_record import (
 )
 from app.models.preview import OutfitPreview, PreviewFeedback, PreviewPhoto
 from app.models.user import User
-from app.services.outfit_migration import fields, group_and_map, suggestions, wears
+from app.services.outfit_migration import fields, group_and_map, repoint, suggestions, wears
+from app.services.outfit_migration.check_state import Phase
+from app.services.outfit_migration.checks import STRUCTURE_CHECKS, Checks, run_checks
 from app.services.outfit_migration.context import MigrationContext
 from app.services.outfit_migration.report import build_report
+from app.services.outfit_migration.snapshot import take_snapshot
 
 
 @dataclass(frozen=True)
@@ -31,6 +34,13 @@ class Step:
     task: str
     name: str
     run: Callable[[MigrationContext], Awaitable[None]] | None = None
+    # The runner runs checks itself, so that no step ever holds the snapshot.
+    phase: Phase | None = None
+    checks: Checks | None = None
+
+    @property
+    def built(self) -> bool:
+        return self.run is not None or self.checks is not None
 
 
 STEPS = (
@@ -38,9 +48,12 @@ STEPS = (
     Step("4.2a", "move suggestions", suggestions.run),
     Step("4.2b", "move wears and photos", wears.run),
     Step("4.3", "move rating, display fields, notes, never and saved", fields.run),
-    Step("4.4", "re-point references"),
-    Step("4.5", "check references and invariants"),
+    Step("4.4", "re-point references", repoint.run),
+    Step("4.5a", "check structure", phase=Phase.before_delete, checks=STRUCTURE_CHECKS),
+    Step("4.5b", "check content"),
     Step("4.6", "delete merged outfits"),
+    # Unbuilt until it can run both halves of 4.5 again.
+    Step("4.6 check", "check after the delete", phase=Phase.after_delete),
 )
 
 
@@ -77,10 +90,10 @@ async def run_migration(
     now: datetime | None = None,
 ) -> dict:
     """Run the steps and return the report; without apply, every change is rolled back."""
-    missing = [f"{step.task} ({step.name})" for step in steps if step.run is None]
+    missing = [f"{step.task} ({step.name})" for step in steps if not step.built]
     if apply and missing:
         raise MigrationRefusedError(f"Cannot apply, steps not built: {', '.join(missing)}")
-    ready = list(takewhile(lambda step: step.run is not None, steps))
+    ready = list(takewhile(lambda step: step.built, steps))
 
     async with engine.connect() as connection:
         transaction = await connection.begin()
@@ -93,8 +106,18 @@ async def run_migration(
                 storage_root=Path(storage_root or get_settings().storage_path),
                 now=now or datetime.now(UTC),
             )
+            snapshot = None
+            if any(step.checks for step in ready):
+                snapshot = await take_snapshot(session, context.storage_root)
+            looked_at = {}
             for step in ready:
-                await step.run(context)
+                if step.checks:
+                    looked_at[step.task] = await run_checks(
+                        session, snapshot, context.storage_root, step.phase, step.checks
+                    )
+                    context.checks.append(f"invariants_{step.task}")
+                else:
+                    await step.run(context)
                 await session.flush()
             # Deferred foreign keys are otherwise checked only by a commit, which a dry run lacks.
             await session.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
@@ -103,8 +126,10 @@ async def run_migration(
                 context,
                 mode="apply" if apply else "dry_run",
                 steps_run=[step.task for step in ready],
-                steps_missing=[step.task for step in steps if step.run is None],
+                steps_missing=[step.task for step in steps if not step.built],
             )
+            if looked_at:
+                report["invariant_rows"] = looked_at
         if apply:
             await transaction.commit()
         else:
