@@ -202,7 +202,7 @@ describe('mutation cache invalidation', () => {
     [
       'useDismissDaySuggestion',
       () => invalidatedKeys(useDismissDaySuggestion, { suggestionId: 's1', action: 'never' as const }),
-      [...VIEWS, ['learning']],
+      [...VIEWS, ['learning'], queryKeys.trips.all],
     ],
     ['useDeleteOutfit', () => invalidatedKeys(useDeleteOutfit, 'o1'), OUTFIT_LISTS],
     ['useDeletePairing', () => invalidatedKeys(useDeletePairing, 'o1'), OUTFIT_AND_LISTS],
