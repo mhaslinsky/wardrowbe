@@ -885,8 +885,14 @@ async def test_api_duplicate_and_dated_lists(
     listed = await client.get("/api/v1/outfits", params=filters, headers=auth_headers)
     assert listed.status_code == 200
     listed_ids = {outfit["id"] for outfit in listed.json()["outfits"]}
-    # The wear is on the saved outfit itself.
-    assert first.json()["id"] == template_id
+    worn = await client.get(
+        "/api/v1/wears",
+        params={"date_from": "2026-10-01", "date_to": "2026-10-01"},
+        headers=auth_headers,
+    )
+    assert [(row["outfit"]["id"], row["local_date"]) for row in worn.json()["wears"]] == [
+        (template_id, "2026-10-01")
+    ]
     assert str(pending.id) not in listed_ids
 
     rejected = await client.post(

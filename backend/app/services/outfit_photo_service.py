@@ -147,20 +147,36 @@ class OutfitPhotoService:
     async def clear(self, outfit):
         """Delete the outfit's card photo row and file, leaving its other photos."""
         removed = []
-        if outfit.selfie_paths:
-            removed = await self._delete(
-                outfit,
-                select(OutfitPhoto).where(
-                    OutfitPhoto.user_id == outfit.user_id,
-                    OutfitPhoto.paths == outfit.selfie_paths,
-                ),
+        paths = outfit.selfie_paths
+        if paths:
+            removed = await self._drop(outfit, OutfitPhoto.paths == paths)
+            self.db.sync_session.info.setdefault("preview_cleanup", {}).update(
+                {path: path for path in preview_file_paths(paths)}
             )
-            if await self._mirroring(outfit, outfit.selfie_paths) is None:
-                self.db.sync_session.info.setdefault("preview_cleanup", {}).update(
-                    {path: path for path in preview_file_paths(outfit.selfie_paths)}
-                )
         outfit.selfie_paths = None
+        await self.db.flush()
+        await SuggestionService(self.db).keep_referenced_files(outfit.user_id)
         return removed
+
+    async def _drop(self, outfit, condition):
+        """Delete this outfit's matching photo rows; another outfit's row is never touched."""
+        query = select(OutfitPhoto).where(OutfitPhoto.outfit_id == outfit.id, condition)
+        removed = list(await self.db.scalars(query.with_for_update()))
+        for photo in removed:
+            await self.db.delete(photo)
+        self._forget(removed)
+        return removed
+
+    async def show_newest(self, outfit):
+        """Put the outfit's newest remaining photo on its card, unless the preview is chosen."""
+        if outfit.card_image_choice == "preview":
+            return
+        outfit.selfie_paths = await self.db.scalar(
+            select(OutfitPhoto.paths)
+            .where(OutfitPhoto.outfit_id == outfit.id)
+            .order_by(OutfitPhoto.created_at.desc(), OutfitPhoto.id.desc())
+            .limit(1)
+        )
 
     async def delete_for_outfit(self, outfit):
         """Delete the photo rows of an outfit being deleted; files go after commit."""
@@ -181,9 +197,7 @@ class OutfitPhotoService:
             paths = await asyncio.shield(pending)
             if wear is not None:
                 # Another wear's photo stays; only this wear's own one is replaced.
-                await self._delete(
-                    outfit, select(OutfitPhoto).where(OutfitPhoto.wear_id == wear.id)
-                )
+                await self._drop(outfit, OutfitPhoto.wear_id == wear.id)
                 outfit_id, wear_id = wear.outfit_id, wear.id
             else:
                 # Replacing a wear's photo keeps it on that wear in History.
@@ -199,6 +213,7 @@ class OutfitPhotoService:
             # drops the column.
             outfit.selfie_paths = paths
             await self.db.flush()
+            await SuggestionService(self.db).keep_referenced_files(outfit.user_id)
             return paths
         except BaseException:
             await self.db.rollback()

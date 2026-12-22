@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from sqlalchemy import and_, select
 from sqlalchemy.orm import selectinload
 
-from app.api.outfits import OutfitResponse, outfit_response
+from app.api.outfits import OutfitResponse, named_wear_block, outfit_response
 from app.config import get_settings
 from app.database import DbSession
 from app.models.considering import owned_item
@@ -172,7 +172,8 @@ async def _confirm_outfit(
             if wear is None:
                 raise RuntimeError("The confirmed selfie has no wear")
             new_paths = await service.save(outfit, *photo, wear=wear)
-        response = await outfit_response(db, outfit, viewer_id=current_user.id)
+        worn = await named_wear_block(db, outfit, wear_id, current_user.id)
+        response = await outfit_response(db, outfit, viewer_id=current_user.id, worn=worn)
         response.wear_id = wear_id
         outfit_id, user_id, occasion = outfit.id, current_user.id, outfit.occasion
         await db.commit()

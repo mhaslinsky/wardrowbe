@@ -166,7 +166,7 @@ async def test_deleting_an_unworn_outfit_removes_its_photos(
     assert not on_disk(extra) and not on_disk(card)
 
 
-async def test_deleting_a_keyed_outfit_keeps_a_photo_another_outfit_shows(
+async def test_deleting_an_outfit_moves_its_photo_row_to_the_outfit_showing_the_file(
     confirm_client, db_session, test_user
 ):
     ids = await _items(db_session, test_user.id)
@@ -179,15 +179,15 @@ async def test_deleting_a_keyed_outfit_keeps_a_photo_another_outfit_shows(
     other = Outfit(user_id=test_user.id, occasion="casual", selfie_paths=row.paths)
     db_session.add(other)
     await db_session.commit()
-    dated_id = str(other.id)
+    other_id = str(other.id)
     undo = await confirm_client.post(f"/api/v1/outfits/{keyed_id}/undo-wear", json={})
     assert undo.status_code == 200, undo.text
     deleted = await confirm_client.delete(f"/api/v1/outfits/{keyed_id}")
     assert deleted.status_code == 204, deleted.text
     (row,) = await photo_rows(db_session, test_user.id)
-    assert (str(row.outfit_id), row.wear_id) == (dated_id, None)
+    assert (str(row.outfit_id), row.wear_id) == (other_id, None)
     assert on_disk(row.paths)
-    card = await confirm_client.get(f"/api/v1/outfits/{dated_id}")
+    card = await confirm_client.get(f"/api/v1/outfits/{other_id}")
     served = await confirm_client.get(backend_url(card.json()["selfie_photo"]["image_url"]))
     assert served.status_code == 200
 

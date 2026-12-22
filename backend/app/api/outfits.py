@@ -565,6 +565,25 @@ async def outfit_response(
     return response
 
 
+async def named_wear_block(
+    db: AsyncSession, outfit: Outfit, wear_id: UUID | None, viewer_id: UUID
+) -> dict[UUID, FeedbackSummary] | None:
+    """The named wear's feedback for the outfit reply; None leaves the latest wear's."""
+    if wear_id is None:
+        return None
+    wear = await db.get(OutfitWear, wear_id)
+    return {outfit.id: (await wear_feedback(db, [(outfit, wear)], viewer_id))[0]}
+
+
+async def wear_response(
+    db: AsyncSession, outfit: Outfit, wear_id: UUID | None, viewer_id: UUID
+) -> OutfitResponse:
+    worn = await named_wear_block(db, outfit, wear_id, viewer_id)
+    response = await outfit_response(db, outfit, viewer_id=viewer_id, worn=worn)
+    response.wear_id = wear_id
+    return response
+
+
 @router.post("/suggest", response_model=OutfitResponse)
 async def suggest_outfit(
     request: SuggestRequest,
@@ -1670,8 +1689,7 @@ async def log_outfit_worn(
     await clear_suggestions(current_user.id, outfit.occasion)
     full = await StudioService(db).get_full_outfit(outfit.id)
     return WearOutfitResponse(
-        **(await outfit_response(db, full, viewer_id=current_user.id)).model_dump()
-        | {"wear_id": result.wear_id},
+        **(await wear_response(db, full, result.wear_id, current_user.id)).model_dump(),
         already_logged=isinstance(result, AlreadyThis),
     )
 
@@ -1785,12 +1803,11 @@ async def create_studio_outfit(
 
     await db.commit()
     await _run_learning_safely(db, outfit.id, current_user.id)
-    await clear_suggestions(current_user.id, outfit.occasion)
+    # A reused outfit keeps its own occasion, so clear the one that was asked for.
+    await clear_suggestions(current_user.id, request.occasion)
 
     full = await service.get_full_outfit(outfit.id)
-    response = await outfit_response(db, full, viewer_id=current_user.id)
-    response.wear_id = service.wear_id
-    return response
+    return await wear_response(db, full, service.wear_id, current_user.id)
 
 
 @router.post("/{outfit_id}/wore-instead", response_model=OutfitResponse)
@@ -1820,9 +1837,7 @@ async def create_wore_instead_outfit(
     await clear_suggestions(current_user.id, replacement.occasion)
 
     full = await service.get_full_outfit(replacement.id)
-    response = await outfit_response(db, full, viewer_id=current_user.id)
-    response.wear_id = service.wear_id
-    return response
+    return await wear_response(db, full, service.wear_id, current_user.id)
 
 
 @router.post("/{outfit_id}/clone-to-lookbook", response_model=OutfitResponse)
@@ -1882,8 +1897,7 @@ async def wear_outfit_today(
 
     full = await service.get_full_outfit(wear.id)
     return WearOutfitResponse(
-        **(await outfit_response(db, full, viewer_id=current_user.id)).model_dump()
-        | {"wear_id": service.wear_id},
+        **(await wear_response(db, full, service.wear_id, current_user.id)).model_dump(),
         already_logged=already_logged,
     )
 
@@ -2063,10 +2077,14 @@ async def delete_outfit_photo(
 
     service = OutfitPhotoService(db)
     outfit = await service.owned(outfit_id, current_user.id)
+    had_card = outfit.selfie_paths is not None
     if photo_id is None:
         await service.clear(outfit)
     else:
         await service.remove(outfit, photo_id)
+    if had_card and outfit.selfie_paths is None:
+        await db.flush()
+        await service.show_newest(outfit)
     await db.commit()
 
 
