@@ -231,8 +231,8 @@ async def _save_tags(
             if item is None:
                 raise ItemVanishedError(f"Item {item_id} not visible to worker")
 
-            # Unguarded by design: after a cancel this still backfills tags, and can regroup,
-            # on an item the user already moved past (the error path is guarded).
+            # Unguarded by design: after a cancel this still backfills tags, but not the type,
+            # which could regroup outfits on an item the user already moved past.
             # Update item fields - only update if user hasn't already set a value
             # Always update: ai_processed, ai_confidence, status, ai_raw_response
             # Conditionally update: type, subtype, primary_color, colors, pattern, material, style, formality, season
@@ -250,6 +250,8 @@ async def _save_tags(
             # The type changed since the lock was decided on, so decide again.
             if not retypes and not keep_type and type_before != peek.type:
                 raise RegroupBusy
+            # Each attempt sets this before analysing, so empty means it was cancelled.
+            keep_type = keep_type or item.ai_started_at is None
 
             for field, value in ai_fields.items():
                 if field == "type" and keep_type:

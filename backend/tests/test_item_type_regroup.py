@@ -283,3 +283,21 @@ class TestTagger:
         again.assert_awaited_once()
         assert result["status"] == "success"
         assert len(await outfits(db_session, test_user)) == 1
+
+    async def test_a_cancelled_analysis_keeps_the_type_and_regroups_nothing(
+        self, client, auth_headers, db_session, test_user, tagger
+    ):
+        extra = await waiting_item_in_two_outfits(db_session, test_user)
+
+        async def cancelled_meanwhile(*_args, **_kwargs):
+            response = await client.post(
+                f"/api/v1/items/{extra.id}/cancel-analysis", headers=auth_headers
+            )
+            assert response.status_code == 200, response.text
+            return ClothingTags(type="belt", material="wool", confidence=0.9)
+
+        await tagger(extra, AsyncMock(side_effect=cancelled_meanwhile))
+
+        row = await stored(db_session, extra)
+        assert (row.type, row.material) == ("unknown", "wool")
+        assert len(await outfits(db_session, test_user)) == 2
