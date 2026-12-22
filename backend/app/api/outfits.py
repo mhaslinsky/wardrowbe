@@ -455,7 +455,7 @@ def outfit_to_response(
             wore_instead = wore_instead_items_map[str(outfit.id)]
         feedback_summary = FeedbackSummary(
             rating=outfit.feedback.rating,
-            comment=outfit.feedback.comment,
+            comment=outfit.feedback.comment if outfit.user_id == viewer_id else None,
             worn_at=outfit.feedback.worn_at,
             actually_worn=outfit.feedback.actually_worn,
             wore_instead_items=wore_instead,
@@ -507,7 +507,7 @@ def outfit_to_response(
         season=outfit.season,
         formality=outfit.formality,
         palette=outfit.palette,
-        notes=outfit.notes,
+        notes=outfit.notes if outfit.user_id == viewer_id else None,
         highlights=highlights,
         weather=outfit.weather_data,
         items=items,
