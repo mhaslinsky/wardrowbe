@@ -19,6 +19,7 @@ from app.services.recommendation_service import (
 )
 from app.services.weather_service import WeatherData
 from tests.test_recommendation_service import _weather
+from tests.test_wear_undo_feedback import worn
 
 
 async def save_note(db_session, user, comment, created_at=None):
@@ -571,6 +572,28 @@ async def test_editing_or_clearing_a_worn_note_takes_the_old_line_away(
 
     assert (await reread(db_session, outfit_id)).notes == stored
     assert await comments(db_session, test_user) == ([stored] if stored else [])
+
+
+@pytest.mark.asyncio
+async def test_a_note_for_one_wear_leaves_the_outfits_notes_alone(
+    client, auth_headers, db_session, test_user
+):
+    day = date(2026, 1, 5)
+    outfit, items = await outfit_with(db_session, test_user, "shirt", notes="Sleeves are long")
+    db_session.add(UserFeedback(outfit_id=outfit.id, comment="Sleeves are long", worn_at=day))
+    wear = await worn(db_session, outfit, day, items)
+    outfit_id, wear_id = outfit.id, wear.id
+    await db_session.commit()
+
+    response = await client.post(
+        f"/api/v1/outfits/{outfit_id}/feedback",
+        headers=auth_headers,
+        json={"comment": "Too warm that day", "wear_id": str(wear_id)},
+    )
+
+    assert response.status_code == 200, response.text
+    assert (await reread(db_session, outfit_id)).notes == "Sleeves are long"
+    assert (await db_session.get(OutfitWear, wear_id)).note == "Too warm that day"
 
 
 @pytest.mark.asyncio
