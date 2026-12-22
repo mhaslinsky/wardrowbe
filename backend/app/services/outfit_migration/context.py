@@ -31,6 +31,16 @@ WEAR_FINDING_KINDS = (
     "photo_on_two_days",
 )
 
+FIELD_FINDING_KINDS = (
+    "hand_made_uncertain",
+    "rating_out_of_range",
+    "ratings_differ",
+    "family_rating_dropped",
+    "value_lost",
+    "long_notes",
+    "value_without_home",
+)
+
 
 @dataclass
 class MigrationContext:
@@ -52,6 +62,9 @@ class MigrationContext:
     flags: dict[str, list[dict]] = field(default_factory=lambda: {kind: [] for kind in FLAG_KINDS})
     wear_findings: dict[str, list[dict]] = field(
         default_factory=lambda: {kind: [] for kind in WEAR_FINDING_KINDS}
+    )
+    field_findings: dict[str, list[dict]] = field(
+        default_factory=lambda: {kind: [] for kind in FIELD_FINDING_KINDS}
     )
     # Feedback rows whose comment already moved, so a later step leaves them.
     moved_feedback_ids: list[UUID] = field(default_factory=list)

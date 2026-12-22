@@ -62,7 +62,7 @@ class Wardrobe:
             )
         return item
 
-    async def row(self, name, pieces=None, **fields):
+    async def row(self, name, pieces=None, /, **fields):
         self.age += 1
         fields.setdefault("source", OutfitSource.scheduled)
         fields.setdefault("status", OutfitStatus.pending)
@@ -73,7 +73,7 @@ class Wardrobe:
         self.rows[name] = await seed_outfit(self.db_session, self.user, pieces, **fields)
         return self.rows[name]
 
-    async def copy(self, name, original, worn_on, pieces=None, **fields):
+    async def copy(self, name, original, worn_on, pieces=None, /, **fields):
         return await self.row(
             name,
             pieces,
