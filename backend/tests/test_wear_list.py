@@ -205,32 +205,6 @@ async def test_the_ai_filter_reads_suggestions_only(client, db_session, test_use
     assert [row["id"] for row in body["outfits"]] == [str(suggested.outfit_id)]
 
 
-async def test_a_copy_keeps_its_own_wears_date(client, db_session, test_user, auth_headers):
-    shirt, jeans, *_ = await closet(db_session, test_user)
-    items = [str(shirt.id), str(jeans.id)]
-    saved = await client.post(
-        "/api/v1/outfits/studio",
-        json={"items": items, "occasion": "casual", "name": "Look"},
-        headers=auth_headers,
-    )
-    today = get_user_today(test_user)
-    days = [today - timedelta(days=1), today]
-    copies = []
-    for day in days:
-        logged = await client.post(
-            f"/api/v1/outfits/{saved.json()['id']}/wore",
-            json={"date": str(day), "item_ids": items},
-            headers=auth_headers,
-        )
-        copies.append(logged.json()["id"])
-
-    shown = [await get(client, auth_headers, f"/outfits/{copy}") for copy in copies]
-    record_reply = await get(client, auth_headers, f"/outfits/{saved.json()['id']}")
-
-    assert [reply["feedback"]["worn_at"] for reply in shown] == [str(day) for day in days]
-    assert record_reply["feedback"]["worn_at"] == str(today)
-
-
 async def relative_of(db, user):
     family = Family(name="Home", created_by=user.id, invite_code=uuid4().hex[:8])
     db.add(family)

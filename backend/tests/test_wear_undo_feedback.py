@@ -2,7 +2,7 @@
 
 from datetime import timedelta
 from unittest.mock import AsyncMock, patch
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import select
@@ -206,39 +206,6 @@ async def test_undo_rejects_a_wear_the_outfit_does_not_have(
     assert len(await wear_ids(db_session, outfit)) == 1
 
 
-@pytest.mark.parametrize("dated", [False, True])
-async def test_undo_by_old_copy_id_clears_the_copy_stamp(
-    client, db_session, studio_user, wardrobe_items, dated
-):
-    today = get_user_today(studio_user)
-    original = await source(
-        db_session, studio_user, [wardrobe_items[0].id], day=today, kind="manual"
-    )
-    if not dated:
-        original.scheduled_for = None
-    result = await WearService(db_session).log_worn(studio_user, original, today, caller="test")
-    await db_session.commit()
-    keyed_id = (await db_session.get(OutfitWear, result.wear_id)).outfit_id
-    face = result.outfit
-    keyed = await db_session.get(Outfit, keyed_id)
-    status_before = keyed.status
-
-    response = await undo(client, face)
-
-    assert response.status_code == 200, response.text
-    assert await db_session.get(OutfitWear, result.wear_id) is None
-    stamp = await db_session.scalar(select(UserFeedback).where(UserFeedback.outfit_id == face.id))
-    await db_session.refresh(stamp)
-    await db_session.refresh(face)
-    await db_session.refresh(keyed)
-    assert stamp.worn_at is None
-    if face.id == keyed.id:
-        assert keyed.status == status_before
-    else:
-        assert face.status == OutfitStatus.skipped
-        assert keyed.status == status_before
-
-
 @pytest.mark.parametrize("other_wear", [False, True])
 async def test_undo_reopens_skipped_suggestions_after_the_last_wear_of_the_day(
     client, db_session, studio_user, wardrobe_items, other_wear
@@ -372,7 +339,8 @@ async def test_wore_instead_on_an_outfit_worn_weeks_ago_logs_today(
     )
 
     assert response.status_code == 200, response.text
-    assert response.json()["scheduled_for"] == str(today)
+    wear = await db_session.get(OutfitWear, UUID(response.json()["wear_id"]))
+    assert wear.local_date == today
 
 
 async def test_wear_leaves_another_outfit_worn_that_day(db_session, studio_user, wardrobe_items):

@@ -132,7 +132,7 @@ async def test_a_studio_outfit_marked_worn_is_listed_under_worn(
 
     listed = await client.get(
         "/api/v1/outfits",
-        params={"status": "accepted", "is_lookbook": "false"},
+        params={"worn": "true"},
         headers=auth_headers,
     )
 
