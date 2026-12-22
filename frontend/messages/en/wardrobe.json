@@ -487,6 +487,8 @@
     "emptyPassed": "No passed items.",
     "bought": "Bought it",
     "buyConfirm": "Move this item to your wardrobe?",
+    "busy": "Busy. Try again.",
+    "combined": "{count, plural, one {# outfit combined} other {# outfits combined}}",
     "inWardrobe": "Added to wardrobe",
     "pass": "Passed",
     "reason": "Reason",

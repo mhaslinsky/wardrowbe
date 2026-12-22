@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import ConsideringPage from '@/app/dashboard/considering/page';
+import { combinedCount } from '@/lib/hooks/use-considering';
 import { createQueryClient } from '@/lib/query-client';
 import { sessionMock, translationMock } from './setup';
 
@@ -191,4 +192,38 @@ it('invalidates wardrobe item and outfit caches after buying', async () => {
   openPage(); await screen.findByText('Linen shirt'); fireEvent.click(button('bought'));
   await screen.findByRole('link', { name: label('inWardrobe') });
   for (const key of keys) expect(client.getQueryState(key)?.isInvalidated, key.join('/')).toBe(true);
+});
+
+const answerOnce = (status: number, body: unknown) => {
+  const real = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (url, options) =>
+    options?.method === 'POST' ? new Response(JSON.stringify(body), { status }) : real(url, options));
+};
+
+it('says how many outfits a purchase combined', async () => {
+  openPage(); await screen.findByText('Linen shirt');
+  answerOnce(200, { ...entry, state: 'bought', combined: [{ outfit_id: 'a', from_ids: ['b', 'c'] }] });
+  fireEvent.click(button('bought'));
+  expect(await screen.findByText(label('combined'))).toBeInTheDocument();
+});
+
+it('counts each surviving outfit with the ones folded into it', () => {
+  expect(combinedCount([{ outfit_id: 'a', from_ids: ['b', 'c'] }, { outfit_id: 'd', from_ids: ['e'] }])).toBe(5);
+  expect(combinedCount([])).toBe(0);
+  expect(combinedCount(undefined)).toBe(0);
+});
+
+it('shows no combined line when nothing was combined', async () => {
+  openPage(); await screen.findByText('Linen shirt');
+  answerOnce(200, { ...entry, state: 'bought', combined: [] });
+  fireEvent.click(button('bought'));
+  await screen.findByRole('link', { name: label('inWardrobe') });
+  expect(screen.queryByText(label('combined'), { exact: false })).not.toBeInTheDocument();
+});
+
+it('asks to try again when the purchase is busy', async () => {
+  openPage(); await screen.findByText('Linen shirt');
+  answerOnce(409, { detail: { error_code: 'REGROUP_BUSY', message: 'Try again in a moment' } });
+  fireEvent.click(button('bought'));
+  expect(await screen.findByRole('alert')).toHaveTextContent(label('busy'));
 });

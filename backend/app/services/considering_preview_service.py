@@ -10,6 +10,7 @@ from app.models.outfit import Outfit
 from app.models.user import User
 from app.services.considering_service import ConsideringService
 from app.services.studio_service import StudioService
+from app.services.wear_service import WearService
 
 
 class ConsideringPreviewService:
@@ -23,8 +24,9 @@ class ConsideringPreviewService:
         companion_ids: list[UUID],
         *,
         allow_bought: bool = False,
+        lock: bool = True,
     ) -> list[UUID]:
-        purchase = await ConsideringService(self.db).get(user_id, anchor_id, lock=True)
+        purchase = await ConsideringService(self.db).get(user_id, anchor_id, lock=lock)
         if purchase.state != "considering" and not (allow_bought and purchase.state == "bought"):
             raise HTTPException(409, "Item is not considering")
         if (
@@ -50,6 +52,8 @@ class ConsideringPreviewService:
         return requested
 
     async def create(self, user: User, anchor_id: UUID, companion_ids: list[UUID]) -> Outfit:
+        # Before the purchase row, as buying takes the two, or they can deadlock.
+        await WearService(self.db).begin(user)
         item_ids = await self.validate(user.id, anchor_id, companion_ids)
         service = StudioService(self.db)
         outfit = await service.create_from_scratch(

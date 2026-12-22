@@ -5,7 +5,7 @@ import Link from 'next/link';
 import * as Dialog from '@radix-ui/react-dialog';
 import { useTranslations } from 'next-intl';
 import { ApiError } from '@/lib/api';
-import { useConsidering, type ConsideringEntry } from '@/lib/hooks/use-considering';
+import { combinedCount, useConsidering, type ConsideringEntry } from '@/lib/hooks/use-considering';
 import { garmentImageUrl } from '@/lib/garment-image';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -30,8 +30,11 @@ export default function ConsideringPage() {
   const [reason, setReason] = useState('');
   const [validation, setValidation] = useState<'invalid' | 'reasonRequired' | null>(null);
   const [boughtId, setBoughtId] = useState<string | null>(null);
+  const combined = combinedCount(change.data?.combined);
   const busy = change.isPending;
-  const error = validation || (change.error instanceof ApiError && change.error.status === 409 ? 'conflict' : change.error ? 'failed' : null);
+  const refused = change.error instanceof ApiError && change.error.status === 409 ? change.error : null;
+  const busyElsewhere = (refused?.data as { detail?: { error_code?: string } } | undefined)?.detail?.error_code === 'REGROUP_BUSY';
+  const error = validation || (refused ? (busyElsewhere ? 'busy' : 'conflict') : change.error ? 'failed' : null);
   function resetErrors() { change.reset(); setValidation(null); }
   function openDialog(entry: ConsideringEntry, kind: 'edit' | 'passed', opener: HTMLButtonElement) {
     dialogOpener.current = opener;
@@ -53,6 +56,7 @@ export default function ConsideringPage() {
       </div>
       {error && !dialog && <p role="alert">{t(error)}</p>}
       {boughtId && <p role="status"><Link className="underline" href={`/dashboard/wardrobe?item=${boughtId}`}>{t('inWardrobe')}</Link></p>}
+      {boughtId && combined > 0 && <p role="status">{t('combined', { count: combined })}</p>}
       {shelf.isLoading && <p role="status">{common('loading')}</p>}
       {shelf.isError && <p role="alert">{t('loadFailed')}</p>}
       {!shelf.isError && shelf.data?.length === 0 && <p className="rounded-lg border p-8 text-center text-muted-foreground">{state === 'considering' ? t('empty') : t('emptyPassed')}</p>}

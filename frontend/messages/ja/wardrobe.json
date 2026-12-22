@@ -487,6 +487,8 @@
     "emptyPassed": "見送ったアイテムはありません。",
     "bought": "購入した",
     "buyConfirm": "このアイテムをワードローブに移動しますか？",
+    "busy": "処理中です。再試行してください。",
+    "combined": "{count, plural, other {#件のコーディネートを統合しました}}",
     "inWardrobe": "ワードローブに追加しました",
     "pass": "見送る",
     "reason": "理由",

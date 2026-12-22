@@ -5,19 +5,17 @@ import httpx
 from fastapi import HTTPException, UploadFile
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 from starlette.datastructures import Headers
 
 from app.config import get_settings
 from app.models.considering import ItemPurchase, PurchaseState
 from app.models.item import ClothingItem
-from app.models.outfit import Outfit, OutfitItem
 from app.models.user import User
 from app.schemas.considering import ConsideringResponse
 from app.schemas.item import ItemResponse
 from app.services.item_service import ItemService
+from app.services.outfit_regroup_service import Regrouped, busy_if_locked, regroup_items
 from app.services.public_download import download_public
-from app.services.suggestion_service import SuggestionService
 from app.services.wear_service import WearService
 
 
@@ -87,35 +85,11 @@ class ConsideringService:
             item=ItemResponse.model_validate(item),
         )
 
-    async def _rekey(self, user_id: UUID, item_id: UUID) -> None:
-        """A piece counted only while unowned, so its outfits take their normal keys."""
-        await WearService(self.db).begin(await self.db.get(User, user_id))
-        suggestions = SuggestionService(self.db)
-        outfits = await self.db.scalars(
-            select(Outfit)
-            .where(
-                Outfit.user_id == user_id,
-                Outfit.identity_key.is_not(None),
-                Outfit.items.any(OutfitItem.item_id == item_id),
-            )
-            .options(selectinload(Outfit.items))
-            .order_by(Outfit.created_at, Outfit.id)
-        )
-        for outfit in outfits:
-            key = await suggestions.identity_key_for_items(
-                user_id, [link.item_id for link in outfit.items], outfit.id
-            )
-            # A key another outfit holds is left; saving or editing this one goes there.
-            if await suggestions.find_keyed_outfit(user_id, key) is None:
-                outfit.identity_key = key
-                await self.db.flush()
-
     async def transition(
         self, user_id: UUID, item_id: UUID, state: PurchaseState, reason: str | None = None
     ) -> ConsideringResponse:
         purchase = await self.get(user_id, item_id, lock=True)
         if (purchase.state, state) not in {
-            ("considering", "bought"),
             ("considering", "passed"),
             ("passed", "considering"),
         }:
@@ -123,6 +97,19 @@ class ConsideringService:
         purchase.state = state
         purchase.passed_reason = reason if state == "passed" else None
         await self.db.flush()
-        if state == "bought":
-            await self._rekey(user_id, item_id)
         return await self.response(user_id, purchase)
+
+    async def buy(self, user: User, item_id: UUID) -> tuple[ItemPurchase, Regrouped]:
+        """Mark the piece bought and combine the outfits that become the same.
+
+        The caller commits, or rolls back on any error.
+        """
+        async with busy_if_locked(self.db):
+            await WearService(self.db).begin(user)
+            purchase = await self.get(user.id, item_id, lock=True)
+            if purchase.state != "considering":
+                raise HTTPException(409, "Invalid purchase transition")
+            purchase.state = "bought"
+            purchase.passed_reason = None
+            await self.db.flush()
+            return purchase, await regroup_items(self.db, user, [item_id])

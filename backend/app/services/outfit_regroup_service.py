@@ -1,6 +1,8 @@
 """Applies a change to the counting clothing types: the outfits and the setting together."""
 
 import logging
+from collections.abc import AsyncIterator, Collection
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
@@ -9,22 +11,26 @@ from sqlalchemy import delete, select, text, update
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.item import ItemHistory
+from app.models.considering import owned_item
+from app.models.item import ClothingItem, ItemHistory
 from app.models.notification import Notification
 from app.models.outfit import FamilyOutfitRating, Outfit, OutfitItem, OutfitSource
 from app.models.outfit_record import OutfitIdMap, OutfitPhoto, OutfitSuggestion, OutfitWear
 from app.models.preference import UserPreference
+from app.models.preview import OutfitPreview, preview_file_paths
 from app.models.selfie_confirm import SelfieConfirm
 from app.models.trip import Trip
 from app.models.user import User
+from app.schemas.preference import stored_outfit_identity_types
 from app.services.learning_service import LearningService
 from app.services.outfit_identity import counting_rule
-from app.services.outfit_merge_service import MergeGroup, merge_outfits
+from app.services.outfit_merge_service import MergeGroup, MergeReason, merge_outfits
 from app.services.outfit_migration.rows import keep_updated_at, update_outfits
-from app.services.outfit_regroup_plan import RegroupPlan, plan_regroup
+from app.services.outfit_regroup_plan import CountingRule, RegroupPlan, plan_regroup
 from app.services.preference_service import PreferenceService
 from app.services.suggestion_service import SuggestionService
 from app.services.wear_service import WearService
+from app.utils.clothing import canonical_item_order
 from app.utils.timezone import get_user_today, resolve_timezone
 
 logger = logging.getLogger(__name__)
@@ -47,6 +53,21 @@ class Regrouped:
     pairs: set[tuple[UUID, UUID]] = field(default_factory=set)
 
 
+@asynccontextmanager
+async def busy_if_locked(db: AsyncSession) -> AsyncIterator[None]:
+    """Give every lock wait in the block the timeout, and report giving up as busy."""
+    try:
+        await db.execute(
+            text("SELECT set_config('lock_timeout', :timeout, true)"), {"timeout": LOCK_TIMEOUT}
+        )
+        yield
+    except DBAPIError as error:
+        # Lock not available, or chosen as the one to give up in a deadlock.
+        if getattr(error.orig, "sqlstate", None) not in ("55P03", "40P01"):
+            raise
+        raise RegroupBusy from error
+
+
 async def apply_regroup(
     db: AsyncSession, user: User, settings: dict[str, bool], token: str
 ) -> Regrouped:
@@ -55,19 +76,59 @@ async def apply_regroup(
     The caller commits, which also removes the files, and rolls back on any error.
     """
     user_id = user.id
-    try:
-        await db.execute(
-            text("SELECT set_config('lock_timeout', :timeout, true)"), {"timeout": LOCK_TIMEOUT}
-        )
+    async with busy_if_locked(db):
         await WearService(db).begin(user)
         await _lock_rows(db, user_id)
         zone = resolve_timezone(user.timezone)
-        return await _regroup(db, user_id, zone, settings, token)
-    except DBAPIError as error:
-        # Lock not available, or chosen as the one to give up in a deadlock.
-        if getattr(error.orig, "sqlstate", None) not in ("55P03", "40P01"):
-            raise
-        raise RegroupBusy from error
+        plan = await plan_regroup(db, user_id, counting_rule(settings))
+        if plan.token(settings) != token:
+            raise RegroupPlanChanged
+        await _save_settings(db, user_id, settings)
+        return await _apply(db, user_id, zone, plan, "types_changed")
+
+
+async def regroup_items(db: AsyncSession, user: User, item_ids: list[UUID]) -> Regrouped:
+    """Combine the outfits that hold these newly bought items, under the stored settings.
+
+    Nobody previewed it, so what it does is logged. The caller commits or rolls back.
+    """
+    user_id = user.id
+    async with busy_if_locked(db):
+        await WearService(db).begin(user)
+        await _lock_rows(db, user_id)
+        zone = resolve_timezone(user.timezone)
+        stored = await db.scalar(
+            select(UserPreference.outfit_identity_types).where(UserPreference.user_id == user_id)
+        )
+        counts = counting_rule(stored_outfit_identity_types(stored))
+        plan = await plan_regroup(db, user_id, counts, item_ids)
+        _log_plan(user_id, plan)
+        return await _apply(db, user_id, zone, plan, "item_bought", bought=item_ids, counts=counts)
+
+
+def combined_outfits(plan: RegroupPlan) -> list[dict]:
+    """Each surviving outfit that others were folded into."""
+    return [
+        {"outfit_id": result.outfit_id, "from_ids": result.made_of[1:]}
+        for result in plan.results
+        if len(result.made_of) > 1
+    ]
+
+
+def _log_plan(user_id: UUID, plan: RegroupPlan) -> None:
+    """IDs only: the plan also holds notes."""
+    moves = [(move.source_id, move.wear_ids) for move in plan.moves]
+    if moves:
+        logger.warning("A purchase moved wears of user %s: %s", user_id, moves)
+    lost = plan.lost
+    found = {
+        "ratings": [entry["outfit_id"] for entry in lost.ratings],
+        "notes": [entry["outfit_id"] for entry in lost.notes],
+        "never_marks": lost.never_marks,
+        "family_ratings": [entry["outfit_id"] for entry in lost.family_ratings],
+    }
+    if any(found.values()):
+        logger.info("A purchase of user %s dropped values of outfits: %s", user_id, found)
 
 
 async def _lock_rows(db: AsyncSession, user_id: UUID) -> None:
@@ -84,12 +145,7 @@ async def _lock_rows(db: AsyncSession, user_id: UUID) -> None:
     )
 
 
-async def _regroup(
-    db: AsyncSession, user_id: UUID, zone: ZoneInfo, settings: dict[str, bool], token: str
-) -> Regrouped:
-    plan = await plan_regroup(db, user_id, counting_rule(settings))
-    if plan.token(settings) != token:
-        raise RegroupPlanChanged
+async def _save_settings(db: AsyncSession, user_id: UUID, settings: dict[str, bool]) -> None:
     if not await db.scalar(select(UserPreference.user_id).where(UserPreference.user_id == user_id)):
         db.add(PreferenceService.default_preferences(user_id))
         await db.flush()
@@ -98,9 +154,31 @@ async def _regroup(
         .where(UserPreference.user_id == user_id)
         .values(outfit_identity_types=settings)
     )
+
+
+async def _apply(
+    db: AsyncSession,
+    user_id: UUID,
+    zone: ZoneInfo,
+    plan: RegroupPlan,
+    reason: MergeReason,
+    *,
+    bought: Collection[UUID] = (),
+    counts: CountingRule | None = None,
+) -> Regrouped:
+    """Do what the plan says. A bought item also joins the outfit its own was folded into."""
     result = Regrouped(plan)
     touched = {one for outfit in plan.results for one in outfit.made_of}
     touched.update(move.source_id for move in plan.moves)
+    # A rated preview starts to teach by being bought, even when nothing is combined.
+    if bought:
+        touched.update(
+            await db.scalars(
+                select(OutfitItem.outfit_id)
+                .join(Outfit, Outfit.id == OutfitItem.outfit_id)
+                .where(Outfit.user_id == user_id, OutfitItem.item_id.in_(bought))
+            )
+        )
     learning = LearningService(db)
     if touched:
         result.pairs = await learning.pairs_touched(user_id, touched)
@@ -119,11 +197,15 @@ async def _regroup(
     for outfit in plan.results:
         # A new outfit is the holding outfit of the newest wear, which the plan lists first.
         members = [*outfit.made_of, *(holding[index] for index in outfit.moves)]
-        groups.append(MergeGroup(members[0], tuple(members[1:]), outfit.key, "types_changed"))
+        groups.append(MergeGroup(members[0], tuple(members[1:]), outfit.key, reason))
         marks[members[0]] = outfit.never_at
         if outfit.created_at:
             made[members[0]] = outfit.created_at
     moved_pieces = await _follow_pieces(db, user_id, zone, plan, groups)
+    # Read before the merge deletes the folded outfits' rows.
+    joining = await _joining_pieces(db, plan, bought)
+    # Before the merge, which keeps the newest drawing whether or not it shows the piece.
+    await _drop_drawings_without(db, user_id, plan, bought)
     touched.update(moved_pieces)
     if groups:
         report = await merge_outfits(db, user_id, groups)
@@ -143,6 +225,8 @@ async def _regroup(
         await db.execute(update(Outfit).where(Outfit.id == outfit_id).values(created_at=created_at))
     await _show_own_photos(db, plan, groups)
     _name_new_outfits(plan, groups)
+    for survivor_id, item_id, layer_type in joining:
+        await _add_piece(db, survivor_id, item_id, layer_type, counts)
     await db.flush()
     changed = touched | {group.survivor_id for group in groups}
     remaining = set(await db.scalars(select(Outfit.id).where(Outfit.id.in_(changed))))
@@ -150,6 +234,100 @@ async def _regroup(
     if remaining:
         result.pairs |= await learning.pairs_touched(user_id, remaining)
     return result
+
+
+async def _joining_pieces(db: AsyncSession, plan: RegroupPlan, bought) -> list[tuple]:
+    """(survivor, item, layer) for each bought item only a folded outfit holds."""
+    joining = []
+    for result in plan.results:
+        if not result.made_of:
+            continue
+        survivor_id, *folded = result.made_of
+        for item_id in bought:
+            holders = [one for one in folded if item_id in plan.pieces[one]]
+            if holders and item_id not in plan.pieces[survivor_id]:
+                layer_type = await db.scalar(
+                    select(OutfitItem.layer_type).where(
+                        OutfitItem.outfit_id == holders[0], OutfitItem.item_id == item_id
+                    )
+                )
+                joining.append((survivor_id, item_id, layer_type))
+    return joining
+
+
+async def _drop_drawings_without(
+    db: AsyncSession, user_id: UUID, plan: RegroupPlan, bought: Collection[UUID]
+) -> None:
+    """Drop the drawings of an outfit that lacks a bought piece its group holds."""
+    lacking = {
+        member
+        for result in plan.results
+        for item_id in bought
+        if any(item_id in plan.pieces[one] for one in result.made_of)
+        for member in result.made_of
+        if item_id not in plan.pieces[member]
+    }
+    dropped = list(
+        await db.scalars(select(OutfitPreview).where(OutfitPreview.outfit_id.in_(lacking)))
+    )
+    for preview in dropped:
+        await db.delete(preview)
+    if dropped:
+        removed = [preview.outfit_id for preview in dropped]
+        logger.info("A purchase of user %s removed the drawings of outfits: %s", user_id, removed)
+    await db.flush()
+    await SuggestionService(db).keep_referenced_files(user_id)
+
+
+async def _add_piece(
+    db: AsyncSession, outfit_id: UUID, item_id: UUID, layer_type: str | None, counts: CountingRule
+) -> None:
+    """Put the bought item in the outfit, in place of a ride-along of its type if there is one."""
+    item = await db.get(ClothingItem, item_id)
+    held = (
+        await db.execute(
+            select(OutfitItem, ClothingItem)
+            .join(ClothingItem, ClothingItem.id == OutfitItem.item_id)
+            .where(OutfitItem.outfit_id == outfit_id)
+            .order_by(OutfitItem.position)
+        )
+    ).all()
+    owned = set(
+        await db.scalars(
+            select(ClothingItem.id).where(
+                ClothingItem.id.in_([piece.id for _link, piece in held]), owned_item()
+            )
+        )
+    )
+    # Two belts or two pairs of socks would both be logged; loose accessories can be worn together.
+    # A piece still on the shelf is part of the key, so it stays.
+    replaced = [
+        link
+        for link, piece in held
+        if piece.type == item.type
+        and item.type != "accessories"
+        and piece.id in owned
+        and not counts(piece)
+    ]
+    if replaced:
+        position, layer_type = replaced[0].position, replaced[0].layer_type
+        for link in replaced:
+            await db.delete(link)
+    else:
+        kinds = {piece.id: piece.type for _link, piece in held} | {item.id: item.type}
+        order = canonical_item_order([*(piece.id for _link, piece in held), item.id], kinds)
+        links = [link for link, _piece in held]
+        position = order.index(item.id)
+        for place, link in enumerate(links):
+            link.position = place if place < position else place + 1
+    db.add(
+        OutfitItem(outfit_id=outfit_id, item_id=item_id, position=position, layer_type=layer_type)
+    )
+    await db.flush()
+    drawn = await db.scalar(select(OutfitPreview.paths).where(OutfitPreview.outfit_id == outfit_id))
+    choice = await db.scalar(select(Outfit.card_image_choice).where(Outfit.id == outfit_id))
+    if choice == "preview" and not any(preview_file_paths(drawn or {})):
+        await update_outfits(db, "card_image_choice", {outfit_id: "automatic"})
 
 
 async def _withdraw_never(db: AsyncSession, user_id: UUID, outfit_ids: set[UUID]) -> None:

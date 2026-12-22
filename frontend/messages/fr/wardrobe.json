@@ -487,6 +487,8 @@
     "emptyPassed": "Aucun article écarté.",
     "bought": "Acheté",
     "buyConfirm": "Déplacer cet article dans votre garde-robe ?",
+    "busy": "Occupé. Réessayez.",
+    "combined": "{count, plural, one {# tenue fusionnée} other {# tenues fusionnées}}",
     "inWardrobe": "Ajouté à la garde-robe",
     "pass": "Écarter",
     "reason": "Motif",
