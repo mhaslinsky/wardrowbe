@@ -41,7 +41,7 @@ export function useDaySuggestions(date: string, enabled: boolean) {
     queryFn: async ({ signal }) => {
       const suggestions = await api.get<SuggestionCard[]>('/suggestions', { params: { date, with_outfits: 'true' }, signal });
       return suggestions.filter(({ status }) => status === 'suggested' || status === 'viewed')
-        .map((row) => ({ suggestionId: row.id, outfit: cardOutfit(row) }));
+        .map((row) => ({ suggestionId: row.id, origin: row.origin, outfit: cardOutfit(row) }));
     },
   });
 }

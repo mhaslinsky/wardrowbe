@@ -87,7 +87,7 @@ export function useGeneratePairings() {
   });
 }
 
-export function useDeletePairing() {
+export function useDeletePairing(outfitId?: string) {
   const queryClient = useQueryClient();
   const { data: session } = useSession();
 
@@ -97,7 +97,7 @@ export function useDeletePairing() {
       return api.delete(`/pairings/${pairingId}`);
     },
     onSuccess: (_, pairingId) => {
-      invalidateOutfitCaches(queryClient, pairingId);
+      invalidateOutfitCaches(queryClient, outfitId ?? pairingId);
     },
   });
 }

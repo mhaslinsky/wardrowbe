@@ -17,6 +17,7 @@ const PAGE_SIZE = 5;
 
 interface UsageEntry {
   id: string;
+  key?: string;
   title: string;
   date: string | null | undefined;
   saved: boolean;
@@ -45,7 +46,7 @@ function UsageList({ label, entries, hasMore, loadingMore, onLoadMore }: UsageLi
       </p>
       <ul aria-labelledby={labelId} className="space-y-0.5">
         {entries.map((entry) => (
-          <li key={entry.id}>
+          <li key={entry.key ?? entry.id}>
             <Link
               href={`/dashboard/outfits/${entry.id}`}
               className="-mx-1.5 flex items-center gap-2 rounded-md px-1.5 py-1 text-xs transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -121,7 +122,9 @@ export function ItemUsage({ itemId }: { itemId: string }) {
   const pairingEntries: UsageEntry[] = pairingPages
     .flatMap((page) => page.pairings)
     .map((pairing) => ({
-      id: pairing.id,
+      // Two pairings can match one outfit, so the row is keyed by the pairing.
+      key: pairing.id,
+      id: pairing.outfit_id,
       title: getTitle({ ...pairing, name: null }),
       date: pairing.feedback?.worn_at ?? pairing.scheduled_for,
       saved: false,

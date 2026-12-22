@@ -44,6 +44,11 @@ function outfit(id: string, name: string | null, scheduled_for: string | null) {
   }
 }
 
+// A pairing that matched an existing outfit: its own ID differs from the outfit's.
+function pairing(id: string, name: string | null, scheduled_for: string | null) {
+  return { ...outfit(id, name, scheduled_for), outfit_id: `matched-${id}` }
+}
+
 function page<Entry>(key: string, entries: Entry[], pageNumber: number, total: number) {
   return {
     [key]: entries,
@@ -131,7 +136,7 @@ describe('ItemUsage', () => {
           1,
           3,
         ),
-      pairings: () => page('pairings', [outfit('p1', null, '2026-12-02')], 1, 1),
+      pairings: () => page('pairings', [pairing('p1', null, '2026-12-02')], 1, 1),
     })
 
     renderUsage()
@@ -155,9 +160,32 @@ describe('ItemUsage', () => {
       name: 'Pairings (1)',
     })
     expect(within(pairings).getAllByRole('link')).toHaveLength(1)
-    expect(within(pairings).getByRole('link')).toHaveAttribute('href', '/dashboard/outfits/p1')
+    expect(within(pairings).getByRole('link')).toHaveAttribute('href', '/dashboard/outfits/matched-p1')
     expect(screen.getByText('Outfits (3)')).toBeInTheDocument()
     expect(screen.getByText('Pairings (1)')).toBeInTheDocument()
+  })
+
+  it('says Lookbook for an undated outfit only when it was saved', async () => {
+    mockApi({
+      outfits: () =>
+        page(
+          'outfits',
+          [
+            { ...outfit('o1', 'Saved look', null), saved_at: '2026-12-01T00:00:00Z' },
+            outfit('o2', 'Matched by a pairing', null),
+          ],
+          1,
+          2,
+        ),
+      pairings: () => page('pairings', [], 1, 0),
+    })
+
+    renderUsage()
+
+    const saved = await screen.findByRole('link', { name: /Saved look/ })
+    expect(within(saved).getByText(usage.lookbook)).toBeInTheDocument()
+    const unsaved = screen.getByRole('link', { name: /Matched by a pairing/ })
+    expect(within(unsaved).queryByText(usage.lookbook)).not.toBeInTheDocument()
   })
 
   it('loads the next page of outfits on request', async () => {
@@ -196,7 +224,7 @@ describe('ItemUsage', () => {
   it('shows one list when the item is only in pairings', async () => {
     mockApi({
       outfits: () => page('outfits', [], 1, 0),
-      pairings: () => page('pairings', [outfit('p1', 'Pair', '2026-12-02')], 1, 1),
+      pairings: () => page('pairings', [pairing('p1', 'Pair', '2026-12-02')], 1, 1),
     })
 
     renderUsage()
@@ -225,7 +253,7 @@ describe('ItemUsage', () => {
       outfits: () => {
         throw new Error('boom')
       },
-      pairings: () => page('pairings', [outfit('p1', 'Pair', '2026-12-02')], 1, 1),
+      pairings: () => page('pairings', [pairing('p1', 'Pair', '2026-12-02')], 1, 1),
     })
 
     renderUsage()
@@ -234,7 +262,7 @@ describe('ItemUsage', () => {
     expect(await screen.findByText('Pairings (1)')).toBeInTheDocument()
     expect(screen.getByRole('link')).toHaveAttribute(
       'href',
-      '/dashboard/outfits/p1',
+      '/dashboard/outfits/matched-p1',
     )
   })
 })

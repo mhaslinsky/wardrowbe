@@ -38,7 +38,7 @@ export interface OutfitListResponse<Entry = Outfit> {
 
 export type OutfitRecordFilters = Pick<
   OutfitFilters,
-  'worn' | 'is_lookbook' | 'has_source_item' | 'is_replacement' | 'source' |
+  'worn' | 'is_lookbook' | 'has_source_item' | 'is_pairing' | 'is_replacement' | 'source' |
   'ready_to_wear' | 'search' | 'occasions'
 > & { view: 'collection' | 'to-rate' | 'all' };
 

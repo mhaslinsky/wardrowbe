@@ -29,6 +29,7 @@ import { chunkArray, cn, formatDateKey, formatShortDate, parseDateString } from 
 import { useOccasionsMatching } from '@/lib/hooks/use-translated-constants';
 import { useUserToday } from '@/lib/hooks/use-user';
 import { GRID_PAGE_SIZE, MAX_PAGE_SIZE } from '@/lib/pagination';
+import { PAIRINGS_ENABLED } from '@/lib/feature-switches';
 
 interface MonthRef {
   year: number;
@@ -99,7 +100,7 @@ function chipToFilters(chip: FilterChip, search: string, occasions: string[]): O
     case 'worn':
       return { view: 'all', worn: true };
     case 'pairings':
-      return { view: 'all', has_source_item: true };
+      return { view: 'all', is_pairing: true };
     case 'replacements':
       return { view: 'all', is_replacement: true };
     case 'ai':
@@ -133,7 +134,8 @@ function OutfitsPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const requestedFilter = searchParams.get('filter') as FilterChip;
-  const rawFilter: FilterChip = CHIP_ORDER.includes(requestedFilter) ? requestedFilter : 'all';
+  const chips = CHIP_ORDER.filter((entry) => PAIRINGS_ENABLED || entry !== 'pairings');
+  const rawFilter: FilterChip = chips.includes(requestedFilter) ? requestedFilter : 'all';
   const urlView: ViewMode = searchParams.get('view') === 'calendar' ? 'calendar' : 'list';
   const urlFilter: FilterChip =
     urlView === 'calendar' && (rawFilter === 'my-looks' || rawFilter === 'to-rate') ? 'all' : rawFilter;
@@ -475,7 +477,7 @@ function OutfitsPageContent() {
           >
             {t('filters.readyToWear')}
           </button>
-          {CHIP_ORDER.map((filterChip) => (
+          {chips.map((filterChip) => (
             <button
               key={filterChip}
               type="button"

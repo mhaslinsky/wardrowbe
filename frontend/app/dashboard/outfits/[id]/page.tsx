@@ -4,7 +4,7 @@ import { OutfitPhoto } from '@/components/outfit-photo';
 import { OutfitPreview } from '@/components/outfit-preview';
 import { OutfitPictureBeside } from '@/components/outfit-picture-beside';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { garmentImageUrl } from '@/lib/garment-image';
@@ -51,9 +51,11 @@ export default function OutfitDetailPage() {
   const locale = useLocale();
   const router = useRouter();
   const params = useParams<{ id: string }>();
-  const outfitId = params?.id;
+  const addressId = params?.id;
 
-  const { data: outfit, isLoading } = useOutfit(outfitId);
+  const { data: outfit, isLoading } = useOutfit(addressId);
+  // An old link answers with the outfit it merged into, and only that ID takes actions.
+  const outfitId = outfit?.id;
   const { data: record, isError: recordFailed } = useOutfitRecord(outfitId);
   const deleteMutation = useDeleteOutfit();
   const wearTodayMutation = useWearToday(outfitId ?? '');
@@ -62,6 +64,10 @@ export default function OutfitDetailPage() {
   const [wearDate, setWearDate] = useState('');
   const [wearOpen, setWearOpen] = useState(false);
   const today = getUserToday();
+
+  useEffect(() => {
+    if (outfitId && outfitId !== addressId) router.replace(`/dashboard/outfits/${outfitId}`);
+  }, [outfitId, addressId, router]);
 
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [cloneDialogOpen, setCloneDialogOpen] = useState(false);

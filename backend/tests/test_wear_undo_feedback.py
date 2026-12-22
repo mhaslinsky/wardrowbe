@@ -1,6 +1,6 @@
 """Undo and feedback on rows shaped like the outfit migration's output (WAR-244)."""
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
@@ -252,6 +252,8 @@ async def test_undo_reopens_skipped_suggestions_after_the_last_wear_of_the_day(
         suggested_for=today,
         origin="on_demand",
         status="skipped",
+        # Stamped as a wear leaves what it skips.
+        responded_at=datetime.now(UTC),
     )
     db_session.add(skipped)
     await worn(db_session, outfit, today, wardrobe_items[:1])

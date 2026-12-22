@@ -13,6 +13,7 @@ vi.mock('@/lib/hooks/use-preferences', () => ({
 vi.mock('next/image', () => ({ default: ({ fill, ...props }: any) => <img {...props} /> }));
 vi.mock('@/components/generate-pairings-dialog', () => ({ GeneratePairingsDialog: () => null }));
 vi.mock('@/components/item-usage', () => ({ ItemUsage: () => null }));
+vi.mock('@/lib/feature-switches', () => ({ PAIRINGS_ENABLED: true }));
 vi.mock('@/lib/hooks/use-features', () => ({ useFeatures: () => ({ data: {} }) }));
 vi.mock('@/lib/hooks/use-items', async (importOriginal) => {
   const original = await importOriginal<typeof import('@/lib/hooks/use-items')>();

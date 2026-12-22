@@ -1,10 +1,12 @@
 """Step 4.3: fold what is left on each group's old rows into its survivor."""
 
 from collections import defaultdict
+from pathlib import Path
 from uuid import UUID
 
 from sqlalchemy import delete, insert, null, or_, select, update
 
+from app.models.item import ItemHistory
 from app.models.outfit import (
     FamilyOutfitRating,
     Outfit,
@@ -12,7 +14,7 @@ from app.models.outfit import (
     UserFeedback,
 )
 from app.models.outfit_record import InspirationImport, OutfitIdMap, OutfitSuggestion
-from app.models.preview import OutfitPreview
+from app.models.preview import OutfitPreview, preview_file_paths
 from app.models.user import User
 from app.schemas.outfit import MAX_AUTHORING_TEXT_LENGTH
 from app.services.outfit_migration.authorship import (
@@ -27,7 +29,15 @@ from app.services.outfit_migration.notes import joined_notes
 from app.services.outfit_migration.rows import update_outfits
 from app.utils.timezone import resolve_timezone
 
-DISPLAY_FIELDS = ("name", "card_image_choice", "season", "formality", "palette", "style_notes")
+DISPLAY_FIELDS = (
+    "name",
+    "card_image_choice",
+    "season",
+    "formality",
+    "palette",
+    "style_notes",
+    "source_item_id",
+)
 # Values that must be on a suggestion or wear before the survivor gives them up.
 DATED_FIELDS = (
     "scheduled_for",
@@ -74,6 +84,7 @@ async def run(context: MigrationContext) -> None:
                 Outfit.created_at,
                 Outfit.updated_at,
                 Outfit.notes,
+                Outfit.occasion,
                 Outfit.ai_raw_response,
                 Outfit.status,
                 Outfit.source,
@@ -87,6 +98,11 @@ async def run(context: MigrationContext) -> None:
     feedback = {row.outfit_id: row for row in await session.execute(select(UserFeedback.__table__))}
     zones = dict((await session.execute(select(User.id, User.timezone))).tuples().all())
     previewed = await _usable_previews(context)
+    suggested_from = dict(
+        (await session.execute(select(OutfitSuggestion.id, OutfitSuggestion.source_item_id)))
+        .tuples()
+        .all()
+    )
     imports = (
         await session.execute(
             select(
@@ -119,7 +135,12 @@ async def run(context: MigrationContext) -> None:
             "saved_at": saved.get(survivor_id),
             "source_payload": _source_payload(survivor, imports),
             **_display(
-                context, survivor, members, tiers, any(row.id in previewed for row in members)
+                context,
+                survivor,
+                members,
+                tiers,
+                any(row.id in previewed for row in members),
+                suggested_from,
             ),
             "notes": notes,
             **dict.fromkeys(DATED_FIELDS),
@@ -138,6 +159,7 @@ async def run(context: MigrationContext) -> None:
             if value != getattr(survivor, name, None):
                 changes[name][survivor_id] = value
 
+    await _report_lost_occasions(context, rows, survivors)
     await _report_homeless_values(context, outfits, previews, rows, survivors)
     await _fold_family_ratings(context, survivors)
     await _sync_feedback(context, feedback, ratings)
@@ -167,10 +189,19 @@ async def _refuse_filled_columns(context: MigrationContext) -> None:
 async def _usable_previews(context: MigrationContext) -> set[UUID]:
     rows = await context.session.execute(select(OutfitPreview.outfit_id, OutfitPreview.paths))
     return {
-        outfit_id
-        for outfit_id, paths in rows
-        if paths and all((context.storage_root / path).is_file() for path in paths.values())
+        outfit_id for outfit_id, paths in rows if preview_has_files(paths, context.storage_root)
     }
+
+
+def preview_has_files(paths: dict | None, storage_root: Path) -> bool:
+    return bool(paths) and all(
+        (storage_root / path).is_file() for path in preview_file_paths(paths)
+    )
+
+
+def newest_rating_first(candidates: list[tuple]) -> list[tuple]:
+    """Order (rated_at, created_at, outfit_id, value) so the winning rating leads."""
+    return sorted(candidates, reverse=True)
 
 
 def _rating(context: MigrationContext, survivor_id, members, feedback):
@@ -188,7 +219,7 @@ def _rating(context: MigrationContext, survivor_id, members, feedback):
             )
     if not candidates:
         return None, None
-    candidates.sort(reverse=True)
+    candidates = newest_rating_first(candidates)
     if len({candidate[3] for candidate in candidates}) > 1:
         context.field_findings["ratings_differ"].append(
             {
@@ -211,21 +242,27 @@ def _is_set(name: str, value, has_preview: bool) -> bool:
     return value not in (None, [])
 
 
-def _display(context: MigrationContext, survivor, members, tiers, has_preview) -> dict:
-    ordered = sorted(
-        members, key=lambda row: (row.updated_at, row.created_at, row.id), reverse=True
-    )
-    ordered.sort(key=lambda row: tiers[row.id])
-    values = {}
+def pick_display(
+    ordered: list, survivor, has_preview: bool, held_sources: set[tuple]
+) -> tuple[dict, list[tuple]]:
+    """Take each display field from the first row that set it; return the values that lost.
+
+    held_sources are the (row ID, source item) pairs a suggestion keeps, so they are not lost.
+    """
+    values, lost = {}, []
     for name in DISPLAY_FIELDS:
         held = [(row, getattr(row, name)) for row in ordered]
         winner = next((value for _row, value in held if _is_set(name, value, has_preview)), None)
         for row, value in held:
             # A preview with no files is still a choice someone made, so report losing it.
-            if _is_set(name, value, has_preview=True) and value != winner:
-                context.field_findings["value_lost"].append(
-                    {**_entry(row), "field": name, "value": value}
-                )
+            if not _is_set(name, value, has_preview=True) or value == winner:
+                continue
+            # A pairing's source item stays on its own suggestion.
+            if name == "source_item_id":
+                if (row.id, value) in held_sources:
+                    continue
+                value = str(value)
+            lost.append((row, name, value))
         if winner is None:
             # A blank text stays as it was; the other columns get their empty value.
             winner = getattr(survivor, name)
@@ -234,6 +271,20 @@ def _display(context: MigrationContext, survivor, members, tiers, has_preview) -
             elif name == "palette":
                 winner = None
         values[name] = winner
+    return values, lost
+
+
+def _display(
+    context: MigrationContext, survivor, members, tiers, has_preview, suggested_from
+) -> dict:
+    ordered = sorted(
+        members, key=lambda row: (row.updated_at, row.created_at, row.id), reverse=True
+    )
+    ordered.sort(key=lambda row: tiers[row.id])
+    values, lost = pick_display(ordered, survivor, has_preview, set(suggested_from.items()))
+    context.field_findings["value_lost"].extend(
+        {**_entry(row), "field": name, "value": value} for row, name, value in lost
+    )
     return values
 
 
@@ -245,9 +296,28 @@ def _source_payload(survivor, imports):
     if own:
         return {"inspiration": own.payload, "created_by": "inspiration"}
     merged = next((row for row in imports if row.outfit_id == survivor.id), None)
+    external = external_payload(survivor) if survivor.source == OutfitSource.external else None
     if merged:
-        return {"inspiration": merged.payload}
-    return external_payload(survivor) if survivor.source == OutfitSource.external else None
+        # An outside agent's own fields stay beside the inspiration it took in.
+        return {**(external or {}), "inspiration": merged.payload}
+    return external
+
+
+async def _report_lost_occasions(context: MigrationContext, rows, survivors) -> None:
+    """A merged row's occasion goes with it unless its own suggestion or history holds it."""
+    held = set()
+    for outfit_id, occasion in (
+        (OutfitSuggestion.id, OutfitSuggestion.occasion),
+        (ItemHistory.outfit_id, ItemHistory.occasion),
+    ):
+        query = select(outfit_id, occasion)
+        held.update((await context.session.execute(query)).tuples().all())
+    for row in rows.values():
+        kept = rows[survivors[row.id]].occasion
+        if row.occasion != kept and (row.id, row.occasion) not in held:
+            context.field_findings["value_lost"].append(
+                {**_entry(row), "field": "occasion", "value": row.occasion}
+            )
 
 
 async def _report_homeless_values(
@@ -274,11 +344,14 @@ async def _report_homeless_values(
             continue
         survivor_id = survivors[row.id]
         if row.id == survivor_id:
-            names, holders = DATED_FIELDS, [suggestions.get(row.id)]
+            holders = [suggestions.get(row.id)]
         else:
             # Step 4.6 deletes a merged row, so only what it alone says is at risk.
-            names, holders = ("weather_data", "reasoning"), grouped[survivor_id]
-        for name in names:
+            holders = grouped[survivor_id]
+            if not old.worn_at and row.id not in suggestions and _raw_is_dropped(row):
+                entry = {**_entry(row), "field": "ai_raw_response"}
+                context.field_findings["value_without_home"].append(entry)
+        for name in DATED_FIELDS:
             value = getattr(row, name)
             if value is None or any(held and getattr(held, name) == value for held in holders):
                 continue
@@ -290,6 +363,24 @@ async def _report_homeless_values(
             context.field_findings["value_without_home"].append({**_entry(row), "field": name})
 
 
+def newest_family_rating(ratings: list) -> tuple:
+    """One person's ratings of a group: the newest, and the ones it replaces."""
+    ordered = sorted(
+        ratings,
+        key=lambda row: (row.updated_at or row.created_at, row.created_at, row.id),
+        reverse=True,
+    )
+    return ordered[0], ordered[1:]
+
+
+def _raw_is_dropped(row) -> bool:
+    """Step 4.2b keeps an external or inspiration response; nothing keeps any other."""
+    response = row.ai_raw_response
+    if not response or row.source == OutfitSource.external:
+        return False
+    return "inspiration" not in response
+
+
 async def _fold_family_ratings(context: MigrationContext, survivors) -> None:
     session = context.session
     table = FamilyOutfitRating.__table__
@@ -298,11 +389,7 @@ async def _fold_family_ratings(context: MigrationContext, survivors) -> None:
         held[survivors[row.outfit_id], row.user_id].append(row)
 
     for (survivor_id, _user_id), ratings in held.items():
-        ratings.sort(
-            key=lambda row: (row.updated_at or row.created_at, row.created_at, row.id),
-            reverse=True,
-        )
-        winner, *losers = ratings
+        winner, losers = newest_family_rating(ratings)
         for loser in losers:
             context.field_findings["family_rating_dropped"].append(
                 {

@@ -5,19 +5,21 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, Field, computed_field
-from sqlalchemy import and_, select
+from sqlalchemy import select
 
 from app.api.pagination import PaginationParams
 from app.database import DbSession
-from app.models.outfit import PAIRING_SOURCE_CLAUSE, Outfit
+from app.models.outfit import OutfitStatus
+from app.models.outfit_record import OutfitSuggestion
 from app.models.user import User
 from app.schemas.outfit import MAX_AUTHORING_TEXT_LENGTH, OutfitAttributeFields
 from app.services.ai_service import AIDisabledError
 from app.services.external_outfit_service import ExternalOutfitService
-from app.services.outfit_text import OutfitText, outfit_texts
+from app.services.outfit_text import response_text, suggestion_text
 from app.services.pairing_service import (
     AIGenerationError,
     InsufficientItemsError,
+    Pairing,
     PairingService,
 )
 from app.services.studio_service import ItemOwnershipError
@@ -81,7 +83,6 @@ class PairingItemResponse(BaseModel):
 
 class FeedbackSummary(BaseModel):
     rating: int | None = None
-    comment: str | None = None
     worn_at: date | None = None
 
 
@@ -97,6 +98,7 @@ class FamilyRatingResponse(BaseModel):
 
 class PairingResponse(BaseModel):
     id: UUID
+    outfit_id: UUID
     occasion: str
     scheduled_for: date
     status: str
@@ -130,51 +132,107 @@ class GeneratePairingsResponse(BaseModel):
     pairings: list[PairingResponse]
 
 
-def pairing_to_response(outfit: Outfit, text: OutfitText) -> PairingResponse:
-    items = []
-    for outfit_item in sorted(outfit.items, key=lambda x: x.position):
-        item = outfit_item.item
-        items.append(
-            PairingItemResponse(
-                id=item.id,
-                type=item.type,
-                subtype=item.subtype,
-                name=item.name,
-                primary_color=item.primary_color,
-                colors=item.colors or [],
-                image_path=item.image_path,
-                thumbnail_path=item.thumbnail_path,
-                layer_type=outfit_item.layer_type,
-                position=outfit_item.position,
-            )
-        )
+# A suggestion's answer in the card's status words.
+STATUSES = {
+    "suggested": OutfitStatus.pending,
+    "viewed": OutfitStatus.viewed,
+    "worn": OutfitStatus.accepted,
+    "not_today": OutfitStatus.rejected,
+    "skipped": OutfitStatus.skipped,
+    "swapped": OutfitStatus.skipped,
+    "expired": OutfitStatus.expired,
+}
 
-    # Build source item response
+
+# The answers a person gave; an accepted outfit does not override them.
+ANSWERS = ("worn", "not_today", "swapped", "skipped", "expired")
+
+
+def _as_record(value) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
+def _text(value) -> str | None:
+    return value if isinstance(value, str) else None
+
+
+def _texts(value) -> list[str] | None:
+    if isinstance(value, list) and value and all(isinstance(entry, str) for entry in value):
+        return value
+    return None
+
+
+def _own_record(pairing: Pairing) -> dict:
+    """What was written for this pairing, never for another one on the same outfit."""
+    if record := _as_record(pairing.suggestion.ai_raw_response):
+        return record
+    merged = pairing.merged_payload or {}
+    if kept := _as_record(merged.get("source_payload") or merged.get("ai_raw_response")):
+        return kept
+    # The migration fills this before it folds other rows' fields into the columns.
+    if pairing.outfit.id == pairing.suggestion.id:
+        return _as_record(pairing.outfit.source_payload)
+    return {}
+
+
+def _authored_fields(pairing: Pairing) -> dict:
+    # A card never shows the outfit's text, which may be another pairing's.
+    record = _own_record(pairing)
+    return {
+        "style_notes": response_text(record).style_notes,
+        **{name: _text(record.get(name)) for name in ("season", "formality", "notes")},
+        "palette": _texts(record.get("palette")),
+    }
+
+
+def _status(pairing: Pairing) -> OutfitStatus:
+    answer = pairing.suggestion.status
+    if answer not in ANSWERS and pairing.outfit.status == OutfitStatus.accepted:
+        return OutfitStatus.accepted
+    return STATUSES[answer]
+
+
+def pairing_to_response(pairing: Pairing) -> PairingResponse:
+    suggestion, outfit = pairing.suggestion, pairing.outfit
+    items = [
+        PairingItemResponse(
+            id=item.id,
+            type=item.type,
+            subtype=item.subtype,
+            name=item.name,
+            primary_color=item.primary_color,
+            colors=item.colors or [],
+            image_path=item.image_path,
+            thumbnail_path=item.thumbnail_path,
+            layer_type=piece["layer_type"],
+            position=piece["position"],
+        )
+        for piece, item in pairing.pieces
+    ]
+
     source_item_response = None
-    if outfit.source_item:
-        source_item_response = SourceItemResponse(
-            id=outfit.source_item.id,
-            type=outfit.source_item.type,
-            subtype=outfit.source_item.subtype,
-            name=outfit.source_item.name,
-            primary_color=outfit.source_item.primary_color,
-            image_path=outfit.source_item.image_path,
-            thumbnail_path=outfit.source_item.thumbnail_path,
+    if pairing.source_item:
+        source_item_response = SourceItemResponse.model_validate(
+            pairing.source_item, from_attributes=True
         )
 
-    # Build feedback summary
+    feedback = outfit.feedback
     feedback_summary = None
-    if outfit.feedback:
+    if feedback or outfit.rating is not None:
         feedback_summary = FeedbackSummary(
-            rating=outfit.feedback.rating,
-            comment=outfit.feedback.comment,
-            worn_at=outfit.feedback.worn_at,
+            rating=outfit.rating,
+            worn_at=feedback.worn_at if feedback else None,
         )
+
+    response = _as_record(suggestion.ai_raw_response)
+    text = suggestion_text(suggestion)
+    # An outside agent's pairing is marked, or predates the marker and has no response.
+    external = not response or response.get("source") == "external"
 
     family_ratings_list = None
     family_rating_average = None
     family_rating_count = None
-    if hasattr(outfit, "family_ratings") and outfit.family_ratings:
+    if outfit.family_ratings:
         family_ratings_list = [
             FamilyRatingResponse(
                 id=r.id,
@@ -194,17 +252,14 @@ def pairing_to_response(outfit: Outfit, text: OutfitText) -> PairingResponse:
             )
 
     return PairingResponse(
-        id=outfit.id,
-        occasion=outfit.occasion,
-        scheduled_for=outfit.scheduled_for,
-        status=outfit.status.value,
-        source=outfit.source.value,
+        id=suggestion.id,
+        outfit_id=outfit.id,
+        occasion=suggestion.occasion or outfit.occasion,
+        scheduled_for=suggestion.suggested_for,
+        status=_status(pairing).value,
+        source="external" if external else "pairing",
         reasoning=text.reasoning,
-        style_notes=text.style_notes,
-        season=outfit.season,
-        formality=outfit.formality,
-        palette=outfit.palette,
-        notes=outfit.notes,
+        **_authored_fields(pairing),
         highlights=text.highlights,
         source_item=source_item_response,
         items=items,
@@ -212,13 +267,8 @@ def pairing_to_response(outfit: Outfit, text: OutfitText) -> PairingResponse:
         family_ratings=family_ratings_list,
         family_rating_average=family_rating_average,
         family_rating_count=family_rating_count,
-        created_at=outfit.created_at,
+        created_at=suggestion.created_at,
     )
-
-
-async def _pairing_responses(db: DbSession, pairings: list[Outfit]) -> list[PairingResponse]:
-    texts = await outfit_texts(db, pairings)
-    return [pairing_to_response(pairing, texts[pairing.id]) for pairing in pairings]
 
 
 @router.post("/generate/{item_id}", response_model=GeneratePairingsResponse)
@@ -260,7 +310,7 @@ async def generate_pairings(
 
     return GeneratePairingsResponse(
         generated=len(pairings),
-        pairings=await _pairing_responses(db, pairings),
+        pairings=[pairing_to_response(p) for p in pairings],
     )
 
 
@@ -282,7 +332,7 @@ async def list_pairings(
     )
 
     return PairingListResponse(
-        pairings=await _pairing_responses(db, pairings),
+        pairings=[pairing_to_response(p) for p in pairings],
         total=total,
         page=pagination.page,
         page_size=pagination.page_size,
@@ -306,7 +356,7 @@ async def list_item_pairings(
     )
 
     return PairingListResponse(
-        pairings=await _pairing_responses(db, pairings),
+        pairings=[pairing_to_response(p) for p in pairings],
         total=total,
         page=pagination.page,
         page_size=pagination.page_size,
@@ -350,7 +400,7 @@ async def create_external_pairing(
     await WearService(db).begin(current_user)
     service = ExternalOutfitService(db)
     try:
-        outfit = await service.create_pairing(
+        suggestion = await service.create_pairing(
             user=current_user,
             source_item_id=item_id,
             item_ids=request.items,
@@ -376,12 +426,17 @@ async def create_external_pairing(
             detail=str(e),
         ) from None
 
-    await pairing_service.record_suggestion(current_user, outfit, outfit.items, None)
+    if suggestion is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "error_code": "PAIRING_NEVER_SUGGEST",
+                "message": "These pieces are an outfit marked Never",
+            },
+        )
     await db.commit()
 
-    full = await service.get_full_outfit(outfit.id)
-    (response,) = await _pairing_responses(db, [full])
-    return response
+    return pairing_to_response(await pairing_service.get_pairing(current_user.id, suggestion.id))
 
 
 @router.delete("/{pairing_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -390,23 +445,21 @@ async def delete_pairing(
     db: DbSession,
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> None:
-    query = select(Outfit).where(
-        and_(
-            Outfit.id == pairing_id,
-            Outfit.user_id == current_user.id,
-            PAIRING_SOURCE_CLAUSE,
+    await WearService(db).begin(current_user)
+    suggestion = await db.scalar(
+        select(OutfitSuggestion)
+        .where(
+            OutfitSuggestion.id == pairing_id,
+            OutfitSuggestion.user_id == current_user.id,
+            OutfitSuggestion.origin == "pairing",
         )
+        .with_for_update()
     )
-
-    result = await db.execute(query)
-    pairing = result.scalar_one_or_none()
-
-    if not pairing:
+    if suggestion is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Pairing not found",
         )
 
-    await WearService(db).begin(current_user)
-    await PairingService(db).delete_pairing(pairing)
+    await PairingService(db).delete_pairing(suggestion)
     await db.commit()
