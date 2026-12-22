@@ -1,6 +1,7 @@
 from datetime import timedelta
 from uuid import uuid4
 
+import pytest
 from sqlalchemy import select
 
 from app.models.item import ClothingItem, ItemHistory, ItemStatus
@@ -234,32 +235,60 @@ async def test_rejecting_a_dated_outfit_marks_its_suggestion_not_today(
 
     assert response.status_code == 200, response.text
     row = await reload(db_session, OutfitSuggestion, kept.id)
-    assert (row.status, row.dismiss_comment) == ("not_today", None)
+    assert (row.status, row.dismiss_comment) == ("not_today", "Not with these shoes")
     assert (await reload(db_session, Outfit, kept.outfit_id)).never_at is None
 
 
-async def test_a_legacy_reject_note_stays_on_the_old_feedback_row(
-    client, db_session, test_user, auth_headers
+@pytest.mark.parametrize("open_suggestion", [True, False], ids=["suggested", "unsuggested"])
+async def test_a_legacy_reject_note_reaches_the_ai_once(
+    client, db_session, test_user, auth_headers, open_suggestion
 ):
     items = await closet(db_session, test_user)
     today = get_user_today(test_user)
-    await suggest(db_session, test_user, items, SOCKED)
+    if open_suggestion:
+        suggestion = await suggest(db_session, test_user, items, SOCKED)
     legacy = await source(db_session, test_user, [items[name].id for name in SOCKED], day=today)
     await db_session.commit()
-    recommendations = RecommendationService(db_session)
 
-    rejected = await client.post(
-        f"/api/v1/outfits/{legacy.id}/reject",
-        json={"comment": "Not with these shoes"},
-        headers=auth_headers,
-    )
+    for _attempt in range(2):
+        rejected = await client.post(
+            f"/api/v1/outfits/{legacy.id}/reject",
+            json={"comment": "Not with these shoes"},
+            headers=auth_headers,
+        )
+        assert rejected.status_code == 200, rejected.text
+
+    notes = await RecommendationService(db_session)._get_recent_outfit_notes(test_user)
+    assert [note["comment"] for note in notes] == ["Not with these shoes"]
+    outfit_notes = (await reload(db_session, Outfit, legacy.id)).notes
+    if open_suggestion:
+        row = await reload(db_session, OutfitSuggestion, suggestion.id)
+        assert row.dismiss_comment == "Not with these shoes"
+        assert outfit_notes is None
+    else:
+        assert outfit_notes == "Not with these shoes"
+
+
+@pytest.mark.parametrize("open_suggestion", [True, False], ids=["suggested", "unsuggested"])
+async def test_a_reject_without_a_note_changes_no_notes(
+    client, db_session, test_user, auth_headers, open_suggestion
+):
+    items = await closet(db_session, test_user)
+    today = get_user_today(test_user)
+    if open_suggestion:
+        suggestion = await suggest(db_session, test_user, items, SOCKED)
+        suggestion.dismiss_comment = "Said earlier"
+    legacy = await source(db_session, test_user, [items[name].id for name in SOCKED], day=today)
+    legacy.notes = "Kept"
+    await db_session.commit()
+
+    rejected = await client.post(f"/api/v1/outfits/{legacy.id}/reject", headers=auth_headers)
 
     assert rejected.status_code == 200, rejected.text
-    feedback = await db_session.scalar(
-        select(UserFeedback).where(UserFeedback.outfit_id == legacy.id)
-    )
-    assert feedback.comment == "Not with these shoes"
-    assert await recommendations._get_recent_outfit_notes(test_user) == []
+    assert (await reload(db_session, Outfit, legacy.id)).notes == "Kept"
+    if open_suggestion:
+        row = await reload(db_session, OutfitSuggestion, suggestion.id)
+        assert (row.status, row.dismiss_comment) == ("not_today", "Said earlier")
 
 
 async def test_dismissing_another_users_suggestion_is_not_found(

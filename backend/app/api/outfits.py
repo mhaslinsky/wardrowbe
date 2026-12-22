@@ -969,6 +969,13 @@ async def accept_outfit(
     return response
 
 
+async def _add_to_outfit_notes(db: DbSession, outfit: Outfit, note: str) -> None:
+    """Add the note to the outfit record's notes, unless it is already there."""
+    record = await OutfitRatingService(db).record_for(outfit)
+    if f"\n{note}\n" not in f"\n{record.notes or ''}\n":
+        record.notes = "\n".join(filter(None, [record.notes, note]))
+
+
 @router.post("/{outfit_id}/reject", response_model=OutfitResponse)
 async def reject_outfit(
     outfit_id: UUID,
@@ -986,11 +993,10 @@ async def reject_outfit(
         if comment:
             outfit.feedback.comment = comment
     suggestions = SuggestionService(db)
-    suggestions.mark_not_today(
-        await suggestions.open_for_legacy_outfit(current_user.id, outfit),
-        "",
-        datetime.now(UTC),
-    )
+    closed = await suggestions.open_for_legacy_outfit(current_user.id, outfit)
+    suggestions.mark_not_today(closed, comment, datetime.now(UTC))
+    if comment and not closed:
+        await _add_to_outfit_notes(db, outfit, comment)
     await db.commit()
     await clear_suggestions(current_user.id, outfit.occasion)
 
@@ -1130,9 +1136,7 @@ async def submit_feedback(
             outfit.responded_at = datetime.now(UTC)
         # An unworn outfit has no wear to hold the note, so it joins the outfit's notes.
         if note and not is_worn:
-            record = await OutfitRatingService(db).record_for(outfit)
-            if f"\n{note}\n" not in f"\n{record.notes or ''}\n":
-                record.notes = "\n".join(filter(None, [record.notes, note]))
+            await _add_to_outfit_notes(db, outfit, note)
         feedback.comment = request.comment
     if request.worn_with_modifications is not None:
         feedback.worn_with_modifications = request.worn_with_modifications
