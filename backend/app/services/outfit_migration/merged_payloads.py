@@ -48,7 +48,7 @@ async def keep(context: MigrationContext) -> None:
         row, survivor = outfits[old_id], outfits[new_id]
         # Another outfit's import does not hold this row's copy.
         own = [entry for entry in imports if entry.id == old_id or entry.outfit_id == new_id]
-        kept = kept_payload(row, survivor, suggested.get(old_id), own)
+        kept = kept_payload(row, survivor, (suggested.get(old_id),), own)
         if kept:
             await session.execute(
                 update(OutfitIdMap)
@@ -57,32 +57,51 @@ async def keep(context: MigrationContext) -> None:
             )
 
 
-def kept_payload(row, survivor, suggested: dict | None, own_imports: list) -> dict:
-    """What only the merged row holds: nothing its suggestion, survivor or imports keep."""
-    holders = (suggested, survivor.ai_raw_response, survivor.source_payload)
-    kept = {}
-    imported = [entry.payload for entry in own_imports]
-    imported_images = {entry.image_path for entry in own_imports}
+def kept_payload(row, survivor, moved: tuple, own_imports: list) -> dict:
+    """What only the merged row holds: nothing a moved row, the survivor or imports keep.
 
+    A holder covers a key only with the same value, and an import holds only the inspiration.
+    """
+    holders = [
+        holder
+        for holder in (*moved, survivor.ai_raw_response, survivor.source_payload)
+        if isinstance(holder, dict)
+    ]
+    holders += [{"inspiration": entry.payload} for entry in own_imports]
+    external = row.source == OutfitSource.external
     response = row.ai_raw_response
-    inspiration = _inspiration(response)
-    if inspiration is not None:
-        # An import or the survivor may hold the inspiration, but not an external's other keys.
-        elsewhere = (*imported, _inspiration(survivor.ai_raw_response))
-        covered = row.source != OutfitSource.external and inspiration in elsewhere
-        if response not in holders and not covered:
-            kept["ai_raw_response"] = response
-    elif row.source == OutfitSource.external:
-        payload = external_payload(row)
-        held_import = _inspiration(payload) is not None and _inspiration(payload) in imported
-        if payload is not None and payload not in holders and not held_import:
-            kept["source_payload"] = payload
-        if response and response != payload and response not in holders:
-            kept["ai_raw_response"] = response
+    stored = external_payload(row) if external else row.source_payload
+    # A response that stands in for the payload keeps its own column when it has an inspiration.
+    if stored is response and _inspiration(response) is not None:
+        stored = None
+    columns = {
+        "source_payload": stored,
+        # Another source's response is kept only for the inspiration in it.
+        "ai_raw_response": response if external or _inspiration(response) is not None else None,
+    }
 
+    kept = {}
+    for column, payload in columns.items():
+        if left := _uncovered(payload, holders):
+            kept[column] = left
+            holders.append(left)
+
+    imported_images = {entry.image_path for entry in own_imports}
     if row.image_path and row.image_path not in {survivor.image_path, *imported_images}:
         kept["image_path"] = row.image_path
     return kept
+
+
+def _uncovered(payload, holders: list[dict]):
+    if not isinstance(payload, dict):
+        return payload if payload and payload not in holders else None
+    left = {
+        key: value
+        for key, value in payload.items()
+        if value is not None and not any(key in held and held[key] == value for held in holders)
+    }
+    # The marker of who made it says nothing without the fields it marks.
+    return None if set(left) <= {"created_by"} else left
 
 
 def _inspiration(payload):

@@ -1,8 +1,9 @@
 """Every row the run removes, as it was before the first step."""
 
 import json
+from uuid import UUID
 
-from sqlalchemy import text
+from sqlalchemy import func, literal_column, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import Base
@@ -15,13 +16,41 @@ def _outfit_columns(table) -> list[str]:
     return [key.parent.name for key in table.foreign_keys if key.column.table.name == "outfits"]
 
 
-async def read(session: AsyncSession) -> Rows:
+async def read(session: AsyncSession, user_id: UUID | None = None) -> Rows:
+    """Every row, or with a user only the tables and rows that belong to that user."""
     rows = {}
     for table in Base.metadata.sorted_tables:
         primary = [column.name for column in table.primary_key.columns]
-        found = await session.scalars(text(f'SELECT to_jsonb(entry) FROM "{table.name}" AS entry'))
+        query = select(func.to_jsonb(literal_column(f'"{table.name}"'))).select_from(table)
+        if user_id is not None:
+            owned = _belongs_to(table, user_id)
+            if owned is None:
+                continue
+            query = query.where(owned)
+        found = await session.scalars(query)
         rows[table.name] = {"/".join(str(row[name]) for name in primary): row for row in found}
     return rows
+
+
+def _belongs_to(table, user_id: UUID, seen: frozenset[str] = frozenset()):
+    """A row is the user's when any path leads to them, whoever wrote it; None if none can."""
+    if table.name == "users":
+        return table.c.id == user_id
+    paths = [table.c.user_id == user_id] if "user_id" in table.c else []
+    for key in table.foreign_keys:
+        parent = key.column.table
+        if parent is table:
+            if "user_id" in table.c:
+                own = table.alias()
+                theirs = select(own.c[key.column.name]).where(own.c.user_id == user_id)
+                paths.append(key.parent.in_(theirs))
+        elif parent.name == "users":
+            paths.append(key.parent == user_id)
+        elif parent.name not in seen:
+            owned = _belongs_to(parent, user_id, seen | {table.name})
+            if owned is not None:
+                paths.append(key.parent.in_(select(key.column).where(owned)))
+    return or_(*paths) if paths else None
 
 
 def removed(before: Rows, after: Rows, survivors: dict[str, str]) -> Rows:
