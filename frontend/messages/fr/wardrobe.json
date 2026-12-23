@@ -524,8 +524,8 @@
       "nearDuplicate": "Tu possèdes déjà quelque chose de très proche.",
       "notConfigured": "La vérification n’est pas configurée.",
       "unavailable": "Réessaie plus tard.",
-      "pluses": "Points positifs",
-      "minuses": "Points négatifs",
+      "pluses": "Pour",
+      "minuses": "Contre",
       "unknowns": "Inconnues",
       "fit_and_cut": "Taille et coupe",
       "feel_and_quality": "Toucher et qualité",
@@ -546,6 +546,27 @@
       "wrongSizeReason": "Mauvaise taille",
       "duplicateReason": "Doublon exact",
       "checkItem": "Vérifier : {item}"
+    },
+    "page": {
+      "notFound": "Pas dans votre liste d’envies.",
+      "note": "Votre note",
+      "editNote": "Modifier la note et le lien",
+      "link": "Lien de la boutique",
+      "badLink": "Utilisez un lien http ou https.",
+      "openShop": "Ouvrir {host}",
+      "boughtState": "Acheté",
+      "passedState": "Écarté",
+      "similar": "Pièce similaire que vous avez",
+      "yours": "Votre {name}, {count, plural, one {porté # fois} other {porté # fois}}",
+      "evidence": "Indices de coupe",
+      "evidenceFailed": "Impossible de charger les indices de coupe.",
+      "profileSize": "Selon votre profil : {size}",
+      "sizeConflict": "Votre profil indique plusieurs tailles.",
+      "sizeUnknown": "Aucune taille pour ceci dans votre profil.",
+      "onSkipList": "Sur votre liste à éviter.",
+      "noSkipMatch": "Absent de votre liste à éviter.",
+      "duplicates": "Vous avez déjà",
+      "sameFabric": "Même matière"
     }
   },
   "import": {

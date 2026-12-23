@@ -546,6 +546,27 @@
       "wrongSizeReason": "サイズが不適合",
       "duplicateReason": "完全な重複",
       "checkItem": "チェック：{item}"
+    },
+    "page": {
+      "notFound": "ウィッシュリストにありません。",
+      "note": "メモ",
+      "editNote": "メモとリンクを編集",
+      "link": "ショップのリンク",
+      "badLink": "http または https のリンクを入力してください。",
+      "openShop": "{host}を開く",
+      "boughtState": "購入済み",
+      "passedState": "見送り",
+      "similar": "持っている似たアイテム",
+      "yours": "手持ちの{name}（着用{count, plural, other {#回}}）",
+      "evidence": "サイズ感の手がかり",
+      "evidenceFailed": "サイズ感の手がかりを読み込めませんでした。",
+      "profileSize": "フィットプロフィールのサイズ: {size}",
+      "sizeConflict": "フィットプロフィールに複数のサイズがあります。",
+      "sizeUnknown": "フィットプロフィールに該当サイズがありません。",
+      "onSkipList": "避けるリストに入っています。",
+      "noSkipMatch": "避けるリストに該当なし。",
+      "duplicates": "すでに持っています",
+      "sameFabric": "同じ素材"
     }
   },
   "import": {

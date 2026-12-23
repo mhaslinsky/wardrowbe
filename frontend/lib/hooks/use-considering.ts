@@ -32,13 +32,24 @@ export interface PurchaseEdit {
   currency: string;
   planned_size: string | null;
 }
+export type EditFields = Partial<PurchaseEdit> & { notes?: string | null; source_url?: string | null };
 type Change = { id: string } & (
-  { action: 'edit'; fields: PurchaseEdit } | { action: 'passed'; reason: string } | { action: 'bought' | 'restore' }
+  { action: 'edit'; fields: EditFields } | { action: 'passed'; reason: string } | { action: 'bought' | 'restore' }
 );
+
+export function useConsideringEntry(itemId: string) {
+  const { data: session, status } = useSession();
+  useSetTokenIfAvailable();
+  return useQuery({
+    queryKey: queryKeys.considering.entry(session?.user?.email, itemId),
+    queryFn: () => api.get<ConsideringEntry>(`/considering/${encodeURIComponent(itemId)}`),
+    enabled: status !== 'loading',
+    meta: { toastsOwnErrors: true },
+  });
+}
 
 export function useConsidering(state: 'considering' | 'passed') {
   const { data: session, status } = useSession();
-  const client = useQueryClient();
   useSetTokenIfAvailable();
   const shelf = useQuery({
     queryKey: queryKeys.considering.list(session?.user?.email, state),
@@ -46,7 +57,14 @@ export function useConsidering(state: 'considering' | 'passed') {
     enabled: status !== 'loading',
     meta: { toastsOwnErrors: true },
   });
-  const change = useMutation({
+  const change = useConsideringChange();
+  return { shelf, change };
+}
+
+export function useConsideringChange() {
+  const { data: session } = useSession();
+  const client = useQueryClient();
+  return useMutation({
     meta: { toastsOwnErrors: true },
     mutationFn: (request: Change) => {
       applySessionToken(session);
@@ -55,6 +73,7 @@ export function useConsidering(state: 'considering' | 'passed') {
         request.action === 'passed' ? { reason: request.reason } : undefined);
     },
     onSuccess: (result) => {
+      client.setQueryData(queryKeys.considering.entry(session?.user?.email, result.item.id), result);
       for (const target of ['considering', 'passed'] as const) {
         client.setQueryData<ConsideringEntry[]>(queryKeys.considering.list(session?.user?.email, target), (current) => {
           if (!current) return current;
@@ -72,5 +91,4 @@ export function useConsidering(state: 'considering' | 'passed') {
       client.invalidateQueries({ queryKey: queryKeys.familyOutfits.all });
     },
   });
-  return { shelf, change };
 }

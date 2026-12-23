@@ -287,6 +287,7 @@ it('keeps keyboard focus on the title menu after the phone Passed button goes aw
   const [, phoneButton] = screen.getAllByRole('button', { name: label('passed') });
   phoneButton.focus(); fireEvent.click(phoneButton);
   expect(document.activeElement).toBe(screen.getByRole('button', { name: label('menu') }));
+  expect(await screen.findByText('Linen shirt')).toBeInTheDocument();
 });
 it.each([['JPY', '29.50', '¥29.5'], ['JPY', '2950', '¥2,950'], ['USD', '29.50', '$29.50'], ['KWD', '29.50', 'KWD 29.50']])(
   'shows the stored %s price %s', async (currency, price, shown) => {

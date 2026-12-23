@@ -524,8 +524,8 @@
       "nearDuplicate": "Du besitzt bereits etwas sehr Ähnliches.",
       "notConfigured": "Die Prüfung ist nicht eingerichtet.",
       "unavailable": "Versuche es später erneut.",
-      "pluses": "Vorteile",
-      "minuses": "Nachteile",
+      "pluses": "Dafür",
+      "minuses": "Dagegen",
       "unknowns": "Unbekannt",
       "fit_and_cut": "Passform und Schnitt",
       "feel_and_quality": "Haptik und Qualität",
@@ -546,6 +546,27 @@
       "wrongSizeReason": "Falsche Größe",
       "duplicateReason": "Genaues Duplikat",
       "checkItem": "Prüfen: {item}"
+    },
+    "page": {
+      "notFound": "Nicht auf deiner Wunschliste.",
+      "note": "Deine Notiz",
+      "editNote": "Notiz und Link bearbeiten",
+      "link": "Shop-Link",
+      "badLink": "Nutze einen http- oder https-Link.",
+      "openShop": "{host} öffnen",
+      "boughtState": "Gekauft",
+      "passedState": "Verworfen",
+      "similar": "Ähnliches Teil, das du besitzt",
+      "yours": "Dein Teil „{name}“, {count, plural, one {# Mal} other {# Mal}} getragen",
+      "evidence": "Passform-Hinweise",
+      "evidenceFailed": "Passform-Hinweise konnten nicht geladen werden.",
+      "profileSize": "Laut Passformprofil: {size}",
+      "sizeConflict": "Dein Passformprofil nennt mehrere Größen.",
+      "sizeUnknown": "Keine Größe dafür im Passformprofil.",
+      "onSkipList": "Steht auf deiner Ausschlussliste.",
+      "noSkipMatch": "Kein Treffer in der Ausschlussliste.",
+      "duplicates": "Besitzt du schon",
+      "sameFabric": "Gleiches Material"
     }
   },
   "import": {
