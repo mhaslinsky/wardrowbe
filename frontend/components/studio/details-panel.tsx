@@ -125,7 +125,7 @@ export function DetailsPanel({
 
       {warnings.length > 0 && (
         <Alert>
-          <AlertTriangle className="h-4 w-4 text-primary" />
+          <AlertTriangle className="h-4 w-4 text-highlight" />
           <AlertDescription>
             <ul className="list-disc pl-4 space-y-1">
               {warnings.map((w) => (

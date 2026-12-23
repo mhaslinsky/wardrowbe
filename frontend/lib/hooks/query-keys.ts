@@ -27,6 +27,8 @@ export const queryKeys = {
     all: ['trips'] as const,
     list: (email: string | null | undefined) => ['trips', email] as const,
   },
+  // Not under ['items']: the optimistic updaters expect list pages of another shape there.
+  buildRow: (group: string) => ['build-row', group] as const,
   inspiration: ['inspiration'] as const,
   authConfig: ['auth-config'] as const,
   authUser: ['auth-user'] as const,
