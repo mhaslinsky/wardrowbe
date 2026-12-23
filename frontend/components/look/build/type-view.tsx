@@ -29,6 +29,9 @@ function filtersFor(kind: Kind | null, search: string): ItemFilter {
   else if (isRow(kind)) {
     // Words search the whole closet, so that any piece can be typed whatever comes next.
     if (!search) filters.group = ROW_GROUP[kind];
+  } else if (kind === 'watch') {
+    filters.type = 'accessories';
+    filters.subtype_prefix = 'watch';
   } else if (kind) filters.type = kind;
   return filters;
 }
@@ -135,7 +138,7 @@ export function TypeView({ items, pinnedIds, pinnedRows, start, notice, paused, 
     setWaiting({ typed, kind, items });
   };
 
-  const kindName = (value: Kind) => (isRow(value) ? t(`rows.${value}`) : value === 'extras' ? t('extras') : typeLabel(value));
+  const kindName = (value: Kind) => (isRow(value) ? t(`rows.${value}`) : value === 'extras' ? t('extras') : value === 'watch' ? t('watchBand') : typeLabel(value));
   const name = (piece: { name?: string | null; type: string }) => piece.name || typeLabel(piece.type);
   const order = (piece: BuildPiece) => {
     const row = rowOfType(piece.type);

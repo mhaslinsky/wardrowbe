@@ -1,6 +1,6 @@
 import { ITEM_ROLE } from '@/lib/studio/canonical-order';
 import { INITIAL_STUDIO_STATE, studioReducer, type StudioEditorState } from '@/lib/studio/editor-state';
-import { ADD_BELOW, coversBottom, ROWS, rowOfType, type BuildPiece, type Row } from './pieces';
+import { ADD_BELOW, coversBottom, isBelowKind, ROWS, rowOfType, type BuildPiece, type Row } from './pieces';
 
 export type Held = Partial<Record<Row, string>>;
 
@@ -136,10 +136,11 @@ export function pinnedTwin(board: Board, piece: BuildPiece): BuildPiece | null {
 /** A second piece of this kind outside its row, or a second belt, socks or watch band. */
 function looseTwin(board: Board, piece: BuildPiece): BuildPiece | undefined {
   const row = rowOfType(piece.type);
-  if (!row && !(ADD_BELOW as readonly string[]).includes(piece.type)) return undefined;
+  const below = ADD_BELOW.find((kind) => isBelowKind(piece, kind));
+  if (!row && !below) return undefined;
   return extrasOf(board).find((item) => row
     ? rowOfType(item.type) === row && ITEM_ROLE[item.type] === ITEM_ROLE[piece.type]
-    : item.type === piece.type);
+    : isBelowKind(item, below!));
 }
 
 export function boardReducer(board: Board, action: BoardAction): Board {

@@ -320,6 +320,7 @@
     "swipeInstead": "スワイプで選ぶ",
     "clear": "消去",
     "matches": "{count}件一致",
+    "watchBand": "時計バンド",
     "toChoose": "{kind}: 候補{count}点",
     "allToChoose": "候補{count}点",
     "noMatch": "「{query}」に一致するものはありません。",

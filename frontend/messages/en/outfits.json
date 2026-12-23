@@ -320,6 +320,7 @@
     "swipeInstead": "Swipe instead",
     "clear": "Clear",
     "matches": "{count, plural, one {# match} other {# matches}}",
+    "watchBand": "Watch band",
     "toChoose": "{kind}: {count} to choose from",
     "allToChoose": "{count} to choose from",
     "noMatch": "Nothing matches “{query}”.",

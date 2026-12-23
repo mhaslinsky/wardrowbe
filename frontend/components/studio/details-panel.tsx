@@ -35,6 +35,7 @@ function toStudioItem(item: OutfitItem): StudioItem {
   return {
     id: item.id,
     type: item.type,
+    subtype: item.subtype,
     name: item.name,
     thumbnail_url: item.thumbnail_url ?? null,
     image_url: item.image_url ?? null,

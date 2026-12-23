@@ -3,6 +3,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
+import { isWatchBand } from '@/components/look/build/pieces';
 import { clothesClass } from '@/components/look/tile';
 import { garmentImageUrl } from '@/lib/garment-image';
 import { ITEM_ROLE } from '@/lib/generated/garment-vocabulary';
@@ -22,7 +23,7 @@ function Piece({ item, rideAlong, small, className }: {
   const t = useTranslations('outfits');
   const src = garmentImageUrl(item, 'card');
   // "Accessories" does not fit under a small tile, and a watch strap has a shorter name.
-  const kind = item.type === 'accessories' && item.subtype?.startsWith('watch') ? t('detail.band') : typeLabel(item.type);
+  const kind = isWatchBand(item) ? t('detail.band') : typeLabel(item.type);
   return (
     <Link
       href={`/dashboard/wardrobe?item=${item.id}`}

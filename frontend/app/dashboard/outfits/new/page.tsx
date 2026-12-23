@@ -25,7 +25,7 @@ import {
 import { ActionBar, type BarAction } from '@/components/look/action-bar';
 import { ScreenTitle } from '@/components/look/screen-title';
 import { boardReducer, blockedByPin, EMPTY_BOARD, pinnedTwin, rowPiece, extrasOf, owedBottom, visibleRows, type Board } from '@/components/look/build/board';
-import { ADD_BELOW, coversBottom, toPiece, type BuildPiece, type Row } from '@/components/look/build/pieces';
+import { ADD_BELOW, coversBottom, isBelowKind, toPiece, type BuildPiece, type Row } from '@/components/look/build/pieces';
 import { SaveSheet } from '@/components/look/build/save-sheet';
 import { SwipeRow } from '@/components/look/build/swipe-row';
 import { TryLines, TryPicture } from '@/components/look/build/try-view';
@@ -543,7 +543,7 @@ function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
             </button>
           );
         })}
-        {ADD_BELOW.filter((type) => !extras.some((item) => item.type === type)).map((type) => (
+        {ADD_BELOW.filter((type) => !extras.some((item) => isBelowKind(item, type))).map((type) => (
           <button key={type} type="button" className="min-h-11 px-3 uppercase" onClick={() => openTyping(type)}>
             {tb(`add.${type}`)}
           </button>

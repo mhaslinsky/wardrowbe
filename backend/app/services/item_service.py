@@ -158,6 +158,10 @@ class ItemService:
             query = query.where(ClothingItem.type == filters.type)
         if filters.subtype:
             query = query.where(ClothingItem.subtype == filters.subtype)
+        if filters.subtype_prefix:
+            query = query.where(
+                ClothingItem.subtype.startswith(filters.subtype_prefix, autoescape=True)
+            )
         if filters.status:
             query = query.where(ClothingItem.status == filters.status)
         if filters.tagging_status:

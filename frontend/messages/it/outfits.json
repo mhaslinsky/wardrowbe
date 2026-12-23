@@ -320,6 +320,7 @@
     "swipeInstead": "Scorri invece",
     "clear": "Cancella",
     "matches": "{count, plural, one {# risultato} other {# risultati}}",
+    "watchBand": "Cinturino",
     "toChoose": "{kind}: {count} tra cui scegliere",
     "allToChoose": "{count} tra cui scegliere",
     "noMatch": "Nessun risultato per «{query}».",

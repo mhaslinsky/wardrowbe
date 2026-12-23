@@ -3,12 +3,24 @@ import type { StudioItem } from '@/lib/studio/editor-state';
 
 export type BuildPiece = StudioItem & { needs_wash?: boolean; medium_url?: string | null };
 
+type Kinded = { type: string; subtype?: string | null };
+
+/** A band is filed under accessories, so its type alone does not tell it apart. */
+export function isWatchBand(piece: Kinded): boolean {
+  return piece.type === 'accessories' && !!piece.subtype?.startsWith('watch');
+}
+
 export const ROWS = ['layer', 'top', 'bottom', 'shoes'] as const;
 export type Row = (typeof ROWS)[number];
 
 export const ROW_GROUP: Record<Row, string> = { layer: 'layers', top: 'tops', bottom: 'bottoms', shoes: 'shoes' };
 
 export const ADD_BELOW = ['belt', 'socks', 'watch'] as const;
+
+/** Whether a piece is what this button below the rows adds; `watch` means a watch band. */
+export function isBelowKind(piece: Kinded, kind: (typeof ADD_BELOW)[number]): boolean {
+  return kind === 'watch' ? isWatchBand(piece) : piece.type === kind;
+}
 
 const ROLE_ROW: Record<string, Row> = {
   full_body: 'top',
@@ -35,6 +47,7 @@ export function coversBottom(piece: { type: string } | null | undefined): boolea
 export function toPiece(item: {
   id: string;
   type: string;
+  subtype?: string | null;
   name?: string | null;
   thumbnail_url?: string | null;
   medium_url?: string | null;
@@ -45,6 +58,7 @@ export function toPiece(item: {
   return {
     id: item.id,
     type: item.type,
+    subtype: item.subtype ?? null,
     name: item.name ?? null,
     thumbnail_url: item.thumbnail_url ?? null,
     medium_url: item.medium_url ?? null,

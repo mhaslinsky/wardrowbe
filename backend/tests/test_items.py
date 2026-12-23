@@ -114,6 +114,30 @@ class TestItemList:
         assert len(data["items"]) == 2
         assert all(item["type"] == "shirt" for item in data["items"])
 
+    @pytest.mark.asyncio
+    async def test_list_items_filter_by_subtype_prefix(
+        self, client: AsyncClient, test_user, auth_headers, db_session: AsyncSession
+    ):
+        for subtype in ["watch", "watch-strap", "ring", None]:
+            db_session.add(
+                ClothingItem(
+                    user_id=test_user.id,
+                    type="accessories",
+                    subtype=subtype,
+                    image_path=f"test/{uuid4()}.jpg",
+                    status=ItemStatus.ready,
+                )
+            )
+        await db_session.commit()
+
+        response = await client.get(
+            "/api/v1/items", params={"subtype_prefix": "watch"}, headers=auth_headers
+        )
+        assert response.status_code == 200
+        data = response.json()
+        assert data["total"] == 2
+        assert {item["subtype"] for item in data["items"]} == {"watch", "watch-strap"}
+
 
 class TestItemCRUD:
     """Tests for item CRUD operations."""

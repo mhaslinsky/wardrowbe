@@ -320,6 +320,7 @@
     "swipeInstead": "改用滑动",
     "clear": "清除",
     "matches": "{count} 个匹配",
+    "watchBand": "表带",
     "toChoose": "{kind}：{count} 件可选",
     "allToChoose": "{count} 件可选",
     "noMatch": "没有与“{query}”匹配的单品。",
