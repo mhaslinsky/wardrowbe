@@ -17,7 +17,7 @@ Sources: [sign-in page](../frontend/app/login/page.tsx), [onboarding page](../fr
 
 On a phone, the bar at the bottom has **Today**, **Closet**, **Build**, **History** and **More**. On a computer, the bar at the top has **Today**, **Closet**, **Wishlist**, **Build**, **History**, **Inspiration**, **More** and **Search**. The current place is marked. **Search** opens **Closet** with the cursor in the search box.
 
-**More** lists every other page: **Suggest Outfit**, **Outfits**, **Trips**, **Family**, **Family Feed**, **Fit profile**, **AI Learning**, **Analytics**, **Outfit selfie**, **Notifications** and **Settings**. On a phone it also lists **Wishlist** and **Inspiration**. At the bottom of **More**, use **Language** to change the language and **Sign out** to leave.
+**More** lists every other page: **Suggest Outfit**, **Outfits**, **Trips**, **Family**, **Family Feed**, **Fit profile**, **AI Learning**, **Analytics**, **Outfit selfie**, **Notifications** and **Settings**. It also lists **Wishlist** and **Inspiration**, on a computer too. At the bottom of **More**, use **Language** to change the language and **Sign out** to leave.
 
 ## Choose how the app looks
 
