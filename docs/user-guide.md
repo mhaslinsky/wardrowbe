@@ -351,7 +351,7 @@ Sources: [photo and preference settings](../frontend/components/preview-photo-se
 
 ## Try before buying
 
-**Wishlist** shows each piece's picture, brand, name, price, planned size and the first line of its note: two across on a phone, four on a computer. On a phone, open it from **More**; **Closet** on its title line leads back. The **…** button on a piece opens its actions; press it again to close.
+**Wishlist** shows each piece's picture, brand, name, price, planned size and the first line of its note: two across on a phone, four on a computer. On a phone, open it from **More**; **Closet** on its title line leads back. The **…** button on a piece opens its actions; press it again to close. Press a piece's picture or name to open its own page.
 
 1. Open **Wishlist**, then **Add a piece** (on a phone, in the **…** menu on the title line).
 2. Paste a **Product link** and choose **Read link**, or drop in a product screenshot. Link reading works with public pages, not signed-in store sessions. If a store blocks reading, try an image. The image form accepts JPEG, PNG, or WebP up to 20 MB.
@@ -359,13 +359,24 @@ Sources: [photo and preference settings](../frontend/components/preview-photo-se
 4. Once the item is ready, open the piece's **…** button. **Preview on me** lets you preview it alone or with selected owned pieces. **What would I wear it with?** asks for outfits using your wardrobe. If an outfit with the same main pieces already exists, you get that one back unchanged, so you may see fewer than three ideas. The item you are considering always counts as a main piece, even socks or a belt. A new preview outfit is not saved to **Lookbook**, even after you buy the item. To keep it then, open it and choose **Save to lookbook**. If you already have an outfit with the same main pieces, that one is saved.
 5. If you purchase it, **Bought it** moves the item into your wardrobe after confirmation. A piece on the wishlist always sets an outfit apart. Once bought, your **Counts toward the outfit** settings apply, so outfits that now have the same pieces become one, with every wear, note and photo, the newest rating and the bought piece. A drawing that does not show the bought piece is removed. The page says how many outfits were combined. If it says it is busy, nothing was bought: try again. **Passed** on the piece asks for a reason and moves it off the wishlist. To see passed pieces, choose **Passed** on the title line (on a phone, in its **…** menu); to return, choose **Passed** again (on a phone, press **Passed** under the title, or choose **Wishlist** in the **…** menu). **Move back**, under a passed piece's **…** button, restores it to **Wishlist**.
 
+A piece's page has its own address and shows the picture, brand, name, price, **Planned size** and **Your note** (**Full note** shows all of a long one). On a computer, the pictures at the top switch between pieces on your wishlist.
+
+- **Edit note and link** changes the note and the **Shop link**. Only http and https links are accepted. Only what you changed is saved. An unsaved change stays on that piece in this browser tab until you press **Save** or **Cancel**, and if a save fails after you have left the page, a message says so. A bought piece cannot be edited here, so **Bought it** saves an unsaved change first. If that save fails, nothing is bought.
+- **Open** followed by the shop's name opens the link in a new tab. The shop is not told which page you came from, and Wardrowbe reads nothing from it until you follow the link.
+- **Should I buy this?** runs only when you press **Check**, and lists what speaks **For** and **Against**. The answer is not saved.
+- **Fit evidence** shows the size from your fit profile, skip-list matches, fabric notes and pieces you own that are alike.
+- A line starting **Your**, with the name of one of your pieces and how many times it was **worn**, appears when that piece is close to this one in brand, type and other details. Under it are up to three of your photos from days you wore that piece. A day without a photo is not shown.
+- **Passed**, **Bought it**, **Move back**, **What would I wear it with?** and **Preview on me** work as on the list. The page then says whether the piece was bought or passed.
+
+Outfit ideas from **What would I wear it with?** stay when you close the window, until you leave the page or ask again.
+
 Under a piece's **…** button, **Edit** corrects the name, price, currency, or planned size. **View source** returns to the product page when a source link is available.
 
 The optional Send to Wardrowbe browser extension can capture a product from its store page. Ask the operator for an installation built from this fork and follow the [extension setup instructions](../extension/INSTALL.md); it needs an access token and sign-in in the same browser.
 
 If a save partly succeeds, use **Retry details** to finish it. If the save status is unknown, check your wishlist before continuing, so you do not create a duplicate.
 
-Sources: [Wishlist page](../frontend/app/dashboard/considering/page.tsx), [link and image entry](../frontend/components/considering-fallback.tsx), [product confirmation](../frontend/components/considering-import.tsx), [preview action](../frontend/components/considering-preview-action.tsx), [suggestions action](../frontend/components/considering-suggestions-action.tsx).
+Sources: [Wishlist page](../frontend/app/dashboard/considering/page.tsx), [piece page](../frontend/app/dashboard/considering/[id]/page.tsx), [link and image entry](../frontend/components/considering-fallback.tsx), [product confirmation](../frontend/components/considering-import.tsx), [preview action](../frontend/components/considering-preview-action.tsx), [suggestions action](../frontend/components/considering-suggestions-action.tsx).
 
 ### Read fit evidence through the API
 

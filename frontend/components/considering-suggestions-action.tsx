@@ -12,23 +12,28 @@ import { OutfitPreview } from '@/components/outfit-preview';
 export function ConsideringSuggestionsAction({ itemId, disabled }: { itemId: string; disabled?: boolean }) {
   const t = useTranslations('wardrobe.considering');
   const [open, setOpen] = useState(false);
+  // Held here so that closing the dialog keeps an answer that cost money.
+  const generation = useConsideringSuggestions(itemId);
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
   return <>
     <Button variant="outline" disabled={disabled} onClick={() => setOpen(true)}>{t('wearWith')}</Button>
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent aria-describedby={undefined} className="max-h-[90dvh] max-w-4xl overflow-y-auto">
         <DialogTitle>{t('wearWith')}</DialogTitle>
-        {open && <Suggestions itemId={itemId} close={() => setOpen(false)} />}
+        {open && <Suggestions generation={generation} request={request} close={() => setOpen(false)} />}
       </DialogContent>
     </Dialog>
   </>;
 }
 
-function Suggestions({ itemId, close }: { itemId: string; close: () => void }) {
+function Suggestions({ generation, request, close }: {
+  generation: ReturnType<typeof useConsideringSuggestions>;
+  request: React.MutableRefObject<AbortController | null>;
+  close: () => void;
+}) {
   const t = useTranslations('wardrobe.considering');
   const common = useTranslations('common');
-  const generation = useConsideringSuggestions(itemId);
-  const request = useRef<AbortController | null>(null);
-  useEffect(() => () => request.current?.abort(), []);
   const aiDisabled = generation.error instanceof ApiError && generation.error.message === 'Internal AI is disabled';
   return <div className="space-y-4">
     {generation.isPending && <p role="status">{common('loading')}</p>}
@@ -44,7 +49,10 @@ function Suggestions({ itemId, close }: { itemId: string; close: () => void }) {
         request.current = new AbortController();
         generation.mutate(request.current.signal);
       }}>{t(generation.data ? 'chooseAgain' : 'suggest')}</Button>
-      <Button variant="outline" onClick={() => { request.current?.abort(); close(); }}>{common('cancel')}</Button>
+      <Button variant="outline" onClick={() => {
+        if (generation.isPending) { request.current?.abort(); generation.reset(); }
+        close();
+      }}>{common('cancel')}</Button>
     </div>
   </div>;
 }

@@ -543,7 +543,34 @@
       "wrongSizeReason": "맞지 않는 사이즈",
       "duplicateReason": "완전히 같은 아이템",
       "checkItem": "확인: {item}"
-    }
+    },
+    "page": {
+      "notFound": "위시리스트에 없습니다.",
+      "note": "내 메모",
+      "editNote": "메모와 링크 수정",
+      "link": "쇼핑몰 링크",
+      "badLink": "http 또는 https 링크를 입력하세요.",
+      "openShop": "{host} 열기",
+      "boughtState": "구매함",
+      "passedState": "패스함",
+      "similar": "가지고 있는 비슷한 옷",
+      "yours": "내 {name}, {count, plural, other {#번}} 착용",
+      "evidence": "핏 근거",
+      "evidenceFailed": "핏 근거를 불러오지 못했습니다.",
+      "profileSize": "핏 프로필 사이즈: {size}",
+      "sizeConflict": "핏 프로필에 사이즈가 여러 개입니다.",
+      "sizeUnknown": "핏 프로필에 해당 사이즈가 없습니다.",
+      "onSkipList": "제외 목록에 있습니다.",
+      "noSkipMatch": "제외 목록에 없습니다.",
+      "duplicates": "이미 가지고 있음",
+      "sameFabric": "같은 소재",
+      "fullNote": "메모 전체 보기",
+      "shortNote": "메모 접기",
+      "skipUnchecked": "제외 목록을 확인하지 못함",
+      "thisPiece": "이 옷",
+      "saveFailedLeft": "{name}의 변경 사항이 저장되지 않았습니다."
+    },
+    "draftNotSaved": "메모가 저장되지 않아 구매 처리하지 않았습니다."
   },
   "import": {
     "title": "상품 확인",
