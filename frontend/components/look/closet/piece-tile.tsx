@@ -42,13 +42,16 @@ export function PieceTile({ item, across, selecting, selected, errorDismissed, a
   return (
     <li className={cn('group relative flex min-w-0 flex-col pb-4', selected && 'bg-highlight-soft')}>
       {/* For touch and mouse; keyboards use the name and the checkbox. */}
-      <div className="relative aspect-square cursor-pointer bg-plate" onClick={pressPhoto}>
+      <div
+        className={cn('relative cursor-pointer bg-plate lg:aspect-square', across === 3 ? 'aspect-[137/128]' : 'aspect-[103/113]')}
+        onClick={pressPhoto}
+      >
         {image ? (
           <Image
             src={image}
             alt={name}
             fill
-            className="object-contain p-3 mix-blend-multiply"
+            className={cn('object-contain mix-blend-multiply lg:p-3', across === 3 ? 'p-2' : 'px-3.5 py-3')}
             sizes={`(min-width: 1024px) 20vw, ${across === 3 ? '33vw' : '50vw'}`}
           />
         ) : (
