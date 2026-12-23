@@ -10,6 +10,7 @@ const state = vi.hoisted(() => ({
   wears: [] as unknown[],
   preview: null as null | Record<string, string>,
   fail: [] as string[],
+  items: [] as unknown[],
   get: vi.fn(),
   post: vi.fn(),
 }))
@@ -26,6 +27,7 @@ vi.mock('@/lib/api', async (original) => {
         if (path === '/users/me/preferences') return { temperature_unit: 'fahrenheit', default_occasion: 'casual' }
         if (path === '/weather/current') return { temperature: 2, temp_max: 17, condition: 'sunny' }
         if (path === '/suggestions') return state.suggestions
+        if (path === '/items') return { items: state.items, has_more: false, total: state.items.length, page: 1 }
         if (path === '/wears') return { wears: state.wears, has_more: false }
         if (path.endsWith('/preview')) {
           if (state.preview) return state.preview
@@ -64,6 +66,7 @@ beforeEach(() => {
   state.wears = []
   state.preview = null
   state.fail = []
+  state.items = [{ id: 'spare', name: 'Spare shirt', type: 'shirt', status: 'ready', needs_wash: false, is_archived: false }]
   state.get.mockReset()
   state.post.mockReset().mockResolvedValue({ outfit_id: 'a' })
 })
@@ -312,5 +315,51 @@ describe('pictures and failures', () => {
     await heading('First')
     expect(errors.mock.calls.flat().join(' ')).not.toContain('same key')
     errors.mockRestore()
+  })
+})
+
+describe('a swap and a list that cannot be read', () => {
+  const swapShirt = async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'swap' }))
+    const dialog = screen.getByRole('dialog')
+    await within(dialog).findByRole('option', { name: 'Spare shirt' })
+    fireEvent.change(within(dialog).getByRole('combobox'), { target: { value: 'spare' } })
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'wore' })).toBeEnabled())
+    return () => fireEvent.click(within(dialog).getByRole('button', { name: 'wore' }))
+  }
+
+  it('keeps a swap on the outfit it was opened for', async () => {
+    const { client } = show()
+    await heading('First')
+    const confirm = await swapShirt()
+    state.suggestions = state.suggestions.slice(1)
+    await client.invalidateQueries({ queryKey: ['day-suggestions'] })
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Second', hidden: true })).toBeInTheDocument())
+    confirm()
+    await waitFor(() => expect(state.post).toHaveBeenCalledWith('/suggestions/s-a/wear', { item_ids: ['spare'] }))
+  })
+  it('dates a swap opened before midnight when it is confirmed', async () => {
+    show()
+    await heading('First')
+    const confirm = await swapShirt()
+    vi.setSystemTime(new Date('2026-12-23T06:00:00Z'))
+    fireEvent(document, new Event('visibilitychange'))
+    await waitFor(() => expect(state.get).toHaveBeenCalledWith('/suggestions', expect.objectContaining({ params: expect.objectContaining({ date: '2026-12-23' }) })))
+    confirm()
+    await waitFor(() => expect(state.post).toHaveBeenCalledWith('/outfits/a/wore', { date: '2026-12-23', item_ids: ['spare'] }))
+  })
+  it.each([['never'], ['notToday'], ['wear']])('offers Try again when the list cannot be read after %s', async (name) => {
+    state.post.mockImplementation(async () => { state.fail = ['/suggestions', '/wears']; return { outfit_id: 'a' } })
+    show()
+    await heading('First')
+    fireEvent.click(screen.getByRole('button', { name }))
+    if (name === 'never') fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name }))
+    const again = await screen.findByRole('button', { name: 'tryAgain' })
+    expect(screen.getByRole('button', { name: 'wear' })).toBeDisabled()
+    state.fail = []
+    state.suggestions = state.suggestions.slice(1)
+    fireEvent.click(again)
+    expect(await heading('Second')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'wear' })).toBeEnabled())
   })
 })

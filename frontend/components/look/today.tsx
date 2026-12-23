@@ -29,7 +29,8 @@ import { useWeather } from '@/lib/hooks/use-weather';
 import { displayValue, type TempUnit } from '@/lib/temperature';
 import { cn } from '@/lib/utils';
 
-type Look = NonNullable<ReturnType<typeof useDaySuggestions>['data']>[number];
+// A look keeps the day it was suggested for, however long it stays open.
+type Look = NonNullable<ReturnType<typeof useDaySuggestions>['data']>[number] & { date: string };
 
 const LINK = 'flex min-h-11 items-center font-title text-action uppercase underline underline-offset-4';
 
@@ -146,7 +147,8 @@ export function Today() {
 
   const worn = (wears.data ?? []).filter((entry) => entry.local_date === today);
   const open = worn.length ? [] : suggestions.data ?? [];
-  const [current, next] = open;
+  const [first, next] = open;
+  const current: Look | undefined = first && { ...first, date: today };
   const outfit: (Outfit & { rating?: number | null }) | undefined = worn[0]?.outfit ?? current?.outfit;
   const loading = !known || wears.isLoading || suggestions.isLoading;
   // A later read that fails leaves what is already there.
@@ -159,6 +161,10 @@ export function Today() {
   useEffect(() => {
     if (answered && !stillOpen) setAnswered(null);
   }, [answered, stillOpen]);
+
+  // The answered outfit stays off until the list is read, so a failed read needs a way to ask again.
+  const unread = waiting && (suggestions.isError || wears.isError);
+  const readAgain = () => Promise.all([suggestions.refetch(), wears.refetch()]);
 
   const topLine = !!(notice || setAside || worn.length);
 
@@ -178,7 +184,7 @@ export function Today() {
     const date = getToday();
     try {
       // A suggestion is logged on its own day, so after midnight its pieces are logged as they are.
-      await wear.mutateAsync(date === today
+      await wear.mutateAsync(date === look.date
         ? { outfitId: look.outfit.id, date, suggestionId: look.suggestionId, itemIds }
         : { outfitId: look.outfit.id, date, itemIds: itemIds ?? look.outfit.items.map((item) => item.id) });
       setAnswered(look.suggestionId);
@@ -241,7 +247,7 @@ export function Today() {
         </div>
       )}
 
-      {!loading && noWears && retry(wears.refetch)}
+      {!loading && unread ? retry(readAgain) : !loading && noWears && retry(wears.refetch)}
 
       {loading ? (
         <p role="status" className="p-4">{common('loading')}</p>

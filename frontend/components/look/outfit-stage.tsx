@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { measureWords, PHOTO_TEXT, SHADE_AT_WORDS_END, SHADE_WORDS_END, type Edge, type Measured } from '@/components/look/photo-tone';
+import { measureWords, PHOTO_TEXT, SHADE_AT_WORDS_END, SHADE_WORDS_END, type Edge, type Measured, type Measurement } from '@/components/look/photo-tone';
 import { useOutfitPreview } from '@/lib/hooks/use-outfit-preview';
 import { useOutfitTitle } from '@/lib/hooks/use-outfit-title';
 import { useTypeLabel } from '@/lib/hooks/use-translated-constants';
@@ -42,12 +42,12 @@ function Picture({ outfit, front, onImage }: { outfit: Outfit; front: boolean; o
   // The card's chosen picture, such as the person's own photo, comes before a drawn one.
   const source = outfit.card_image_url || (saved ? saved.medium_url || saved.image_url : null);
   const [loaded, setLoaded] = useState<HTMLImageElement | null>(null);
-  useEffect(() => { onImage?.(source && loaded ? loaded : null); }, [source, loaded, onImage]);
+  useEffect(() => { onImage?.(loaded && loaded.getAttribute('src') === source ? loaded : null); }, [source, loaded, onImage]);
 
   if (source) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
-      <img src={source} alt={t('pictureOf', { name: title })} draggable={false} onLoad={(event) => setLoaded(event.currentTarget)} className="h-full w-full object-cover object-top" />
+      <img key={source} src={source} alt={t('pictureOf', { name: title })} draggable={false} onLoad={(event) => setLoaded(event.currentTarget)} className="h-full w-full object-cover object-top" />
     );
   }
   return (
@@ -98,12 +98,13 @@ export function OutfitStage({ current, next, weather, onSwap, disabled, classNam
   const stage = useRef<HTMLElement>(null);
   // Carries the shade's color token to the measurement.
   const ink = useRef<HTMLSpanElement>(null);
+  const measured = useRef<Measurement>();
   const measure = useCallback(() => {
     const color = ink.current && getComputedStyle(ink.current).color.match(/\d+/g)?.slice(0, 3).map(Number);
-    const measured = !image ? PLATE : stage.current && color?.length === 3
-      ? measureWords(stage.current, image, color as [number, number, number])
+    const found = !image ? PLATE : stage.current && color?.length === 3
+      ? measureWords(stage.current, image, color as [number, number, number], measured)
       : undefined;
-    setTone((previous) => (JSON.stringify(previous) === JSON.stringify(measured) ? previous : measured));
+    setTone((previous) => (JSON.stringify(previous) === JSON.stringify(found) ? previous : found));
     setRatio(image?.naturalHeight ? image.naturalWidth / image.naturalHeight : undefined);
   }, [image]);
   useEffect(() => {

@@ -66,7 +66,11 @@ export function judge(words: Word[], shade: Rgb): Tone {
     }
     if (!mixed) continue;
     const onEdge = words.filter((word) => corners.includes(word.corner));
-    for (const corner of corners) tone[corner] = 'light';
+    // One ink for the whole edge may read everywhere, and then nothing needs shading.
+    const bare = (['light', 'dark'] as const).find((ink) =>
+      onEdge.every((word) => reads(word, ink === 'dark' ? darkInk : 1, word.pixels.map(({ rgb }) => luminance(rgb)))));
+    for (const corner of corners) if (onEdge.some((word) => word.corner === corner)) tone[corner] = bare ?? 'light';
+    if (bare) continue;
     const enough = (strength: number) => onEdge.every((word) => reads(word, 1, word.pixels.map(({ rgb, depth }) => {
       const cover = strength * shadeAt(depth);
       return luminance(rgb.map((channel, index) => channel * (1 - cover) + shade[index] * cover) as Rgb);
@@ -84,11 +88,21 @@ export interface Measured extends Tone {
   bottomHeight: number;
 }
 
+// Enough to find the worst twentieth of a line, and cheap on a slow phone.
+const SAMPLES_ACROSS = 64;
+const SAMPLES_DOWN = 16;
+
+/** The last measurement, so that nothing is read again while nothing it depends on has moved. */
+export interface Measurement {
+  key: string;
+  result: Measured;
+}
+
 /**
  * The words are the text inside the stage's `data-words` corners; the picture is shown
  * `object-cover object-top`. Undefined when the picture cannot be read.
  */
-export function measureWords(stage: HTMLElement, image: HTMLImageElement, shade: Rgb): Measured | undefined {
+export function measureWords(stage: HTMLElement, image: HTMLImageElement, shade: Rgb, last: { current?: Measurement }): Measured | undefined {
   const { naturalWidth, naturalHeight, clientWidth, clientHeight } = image;
   if (!naturalWidth || !naturalHeight || !clientWidth || !clientHeight) return;
   const scale = Math.max(clientWidth / naturalWidth, clientHeight / naturalHeight);
@@ -108,26 +122,33 @@ export function measureWords(stage: HTMLElement, image: HTMLImageElement, shade:
         for (const box of Array.from(range.getClientRects())) lines.push({ corner: holder.dataset.words as Corner, large, box });
       }
     }
-    const fromEdge = (corner: Corner, y: number) => (corner.startsWith('t') ? y - frame.top : frame.bottom - y);
+    const key = JSON.stringify([image.src, clientWidth, clientHeight, shade, lines.map(({ corner, large, box }) =>
+      [corner, large, box.left - frame.left, box.top - frame.top, box.width, box.height].map((part) => (typeof part === 'number' ? Math.round(part) : part)))]);
+    if (last.current?.key === key) return last.current.result;
+    const fromEdge = (corner: Corner, position: number) => (corner.startsWith('t') ? position - frame.top : frame.bottom - position);
     const reach = (letter: string) => Math.max(0, ...lines.filter(({ corner }) => corner.startsWith(letter))
       .map(({ corner, box }) => fromEdge(corner, corner.startsWith('t') ? box.bottom : box.top)));
     const topHeight = Math.round(reach('t') / SHADE_WORDS_END);
     const bottomHeight = Math.round(reach('b') / SHADE_WORDS_END);
     const words = lines.map(({ corner, large, box }): Word => {
-      const width = Math.max(1, Math.round(box.width));
-      const height = Math.max(1, Math.round(box.height));
+      const width = Math.max(1, Math.min(SAMPLES_ACROSS, Math.round(box.width)));
+      const height = Math.max(1, Math.min(SAMPLES_DOWN, Math.round(box.height)));
       context.canvas.width = width;
       context.canvas.height = height;
-      context.drawImage(image, (box.left - frame.left - offset) / scale, (box.top - frame.top) / scale, width / scale, height / scale, 0, 0, width, height);
+      // Averaging neighbors would hide the worst pixels, so each sample is one of them.
+      context.imageSmoothingEnabled = false;
+      context.drawImage(image, (box.left - frame.left - offset) / scale, (box.top - frame.top) / scale, box.width / scale, box.height / scale, 0, 0, width, height);
       const { data } = context.getImageData(0, 0, width, height);
       const edgeHeight = corner.startsWith('t') ? topHeight : bottomHeight;
       const pixels = Array.from({ length: data.length / 4 }, (_, index) => ({
         rgb: [data[index * 4], data[index * 4 + 1], data[index * 4 + 2]] as Rgb,
-        depth: fromEdge(corner, box.top + Math.floor(index / width) + 0.5) / edgeHeight,
+        depth: fromEdge(corner, box.top + (Math.floor(index / width) + 0.5) * (box.height / height)) / edgeHeight,
       }));
       return { corner, large, pixels };
     });
-    return { ...judge(words, shade), topHeight, bottomHeight };
+    const result = { ...judge(words, shade), topHeight, bottomHeight };
+    last.current = { key, result };
+    return result;
   } catch {
     return;
   }

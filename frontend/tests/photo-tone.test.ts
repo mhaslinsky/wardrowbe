@@ -21,6 +21,11 @@ describe('words on a picture', () => {
     expect(result).toMatchObject({ tl: 'light', tr: 'light', bl: 'dark', bottom: 0 })
     expect(result.top).toBeGreaterThan(0)
   })
+  it('use the other ink on the whole edge before shading, where it reads everywhere', () => {
+    const gray: Rgb = [117, 117, 117]
+    const pixels = [...Array(38).fill(gray), ...Array(2).fill([255, 255, 255] as Rgb)].map((rgb) => ({ rgb, depth: 0.5 }))
+    expect(judge([{ corner: 'tl', large: false, pixels }], SHADE)).toEqual({ tl: 'light', top: 0, bottom: 0 })
+  })
   it('shade no more than the words need, less for large ones', () => {
     const small = judge([word('bl', LIGHT, DARK)], SHADE).bottom
     const large = judge([word('bl', LIGHT, DARK, true)], SHADE).bottom
