@@ -165,6 +165,34 @@ async def _resolve_bulk_item_ids(
     return item_ids, next_cursor, has_more
 
 
+async def _resolve_confirmed_ids(
+    item_service: ItemService, user_id: UUID, request: BulkDeleteRequest
+) -> tuple[list[UUID], UUID | None, bool]:
+    """A piece that joined the view after the count was shown must not be deleted unseen.
+
+    The ids that are counted are the ids that are deleted, so nothing can join in between.
+    """
+
+    async def matching(after_id: UUID | None) -> list[UUID]:
+        return await item_service.get_ids_by_filter(
+            user_id=user_id,
+            filters=_bulk_filter(request.filters),
+            excluded_ids=request.excluded_ids,
+            after_id=after_id,
+        )
+
+    ids = await matching(request.after_id)
+    if len(ids) != request.expected_count:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"error_code": "SELECTION_CHANGED", "count": len(await matching(None))},
+        )
+    limit = settings.max_bulk_action_count
+    has_more = len(ids) > limit
+    ids = ids[:limit]
+    return ids, ids[-1] if has_more else None, has_more
+
+
 def _bulk_filter(filters: BulkFilters | None) -> ItemFilter:
     return ItemFilter.model_validate(
         {**filters.model_dump(), "is_archived": filters.is_archived or False} if filters else {}
@@ -654,9 +682,14 @@ async def bulk_delete_items(
     errors: list[str] = []
 
     # Get item IDs to delete
-    item_ids, next_cursor, has_more = await _resolve_bulk_item_ids(
-        item_service, user_id, request, "delete"
-    )
+    if request.select_all and request.expected_count is not None:
+        item_ids, next_cursor, has_more = await _resolve_confirmed_ids(
+            item_service, user_id, request
+        )
+    else:
+        item_ids, next_cursor, has_more = await _resolve_bulk_item_ids(
+            item_service, user_id, request, "delete"
+        )
 
     kept = set(item_ids)
     sent = [] if request.select_all else dict.fromkeys(request.item_ids or [])

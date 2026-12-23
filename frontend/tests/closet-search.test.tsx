@@ -44,6 +44,7 @@ it.each([
   ['Ctrl', { ctrlKey: true }],
   ['Cmd', { metaKey: true }],
   ['Shift', { shiftKey: true }],
+  ['Alt or Option', { altKey: true }],
   ['the middle button', { button: 1 }],
 ])('leaves a click with %s to the browser, on the closet too', (_name, click) => {
   render(<><input id="closet-search" /><TopNav /></>);

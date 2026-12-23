@@ -10,6 +10,7 @@ from app.models.outfit import Outfit
 from app.models.outfit_record import OutfitPhoto
 from app.models.preview import preview_file_paths
 from app.services.image_service import ALLOWED_EXTENSIONS
+from app.services.outfit_tries import clear_try_mark
 from app.services.preview_service import PreviewService, delete_preview_files, store_photo, urls
 from app.services.suggestion_service import SuggestionService
 from app.utils.uploads import UploadTooLargeError, read_upload_within_limit
@@ -65,6 +66,7 @@ class OutfitPhotoService:
         )
         if outfit is None:
             raise HTTPException(404, "Outfit not found")
+        await clear_try_mark(self.db, outfit)
         return outfit
 
     async def response(self, outfit):

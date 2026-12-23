@@ -1,5 +1,4 @@
 {
-  "filtersButton": "Filter",
   "archive": {
     "skipped": "{count, plural, one {# Teil ist nicht mehr in dieser Ansicht} other {# Teile sind nicht mehr in dieser Ansicht}}",
     "restoreNamed": "{name} wiederherstellen",
@@ -241,7 +240,6 @@
     "withColors": "{primary} (mit {others})"
   },
   "favorites": "Favoriten",
-  "itemCount": "{count, plural, one {# Stück in deinem Kleiderschrank} other {# Stücke in deinem Kleiderschrank}}",
   "itemDetail": {
     "actions": {
       "backgroundRemoveError": "Hintergrund konnte nicht entfernt werden",
@@ -375,7 +373,6 @@
     "openInWardrobe": "Im Kleiderschrank öffnen"
   },
   "needsWash": "Muss gewaschen werden",
-  "pageSize": "{count} pro Seite",
   "search": "Stücke suchen...",
   "sort": {
     "leastRecentlyWorn": "Am längsten nicht getragen",
@@ -524,8 +521,8 @@
       "nearDuplicate": "Du besitzt bereits etwas sehr Ähnliches.",
       "notConfigured": "Die Prüfung ist nicht eingerichtet.",
       "unavailable": "Versuche es später erneut.",
-      "pluses": "Vorteile",
-      "minuses": "Nachteile",
+      "pluses": "Dafür",
+      "minuses": "Dagegen",
       "unknowns": "Unbekannt",
       "fit_and_cut": "Passform und Schnitt",
       "feel_and_quality": "Haptik und Qualität",
@@ -546,7 +543,34 @@
       "wrongSizeReason": "Falsche Größe",
       "duplicateReason": "Genaues Duplikat",
       "checkItem": "Prüfen: {item}"
-    }
+    },
+    "page": {
+      "notFound": "Nicht auf deiner Wunschliste.",
+      "note": "Deine Notiz",
+      "editNote": "Notiz und Link bearbeiten",
+      "link": "Shop-Link",
+      "badLink": "Nutze einen http- oder https-Link.",
+      "openShop": "{host} öffnen",
+      "boughtState": "Gekauft",
+      "passedState": "Verworfen",
+      "similar": "Ähnliches Teil, das du besitzt",
+      "yours": "Dein Teil „{name}“, {count, plural, one {# Mal} other {# Mal}} getragen",
+      "evidence": "Passform-Hinweise",
+      "evidenceFailed": "Passform-Hinweise konnten nicht geladen werden.",
+      "profileSize": "Laut Passformprofil: {size}",
+      "sizeConflict": "Dein Passformprofil nennt mehrere Größen.",
+      "sizeUnknown": "Keine Größe dafür im Passformprofil.",
+      "onSkipList": "Steht auf deiner Ausschlussliste.",
+      "noSkipMatch": "Kein Treffer in der Ausschlussliste.",
+      "duplicates": "Besitzt du schon",
+      "sameFabric": "Gleiches Material",
+      "fullNote": "Ganze Notiz",
+      "shortNote": "Notiz kürzen",
+      "skipUnchecked": "Ausschlussliste nicht geprüft",
+      "thisPiece": "Dieses Teil",
+      "saveFailedLeft": "Deine Änderung an {name} wurde nicht gespeichert."
+    },
+    "draftNotSaved": "Deine Notiz wurde nicht gespeichert, daher wurde nichts als gekauft markiert."
   },
   "import": {
     "title": "Produkt bestätigen",
@@ -599,5 +623,30 @@
     "linkFailed": "Seite nicht lesbar. Versuche ein Bild.",
     "imageFailed": "Gültiges JPEG, PNG oder WebP unter 20 MB wählen.",
     "recoveryFailed": "Entwurf nicht wiederhergestellt. Prüfe deine Wunschliste."
-  }
+  },
+  "closet": {
+    "title": "Schrank",
+    "view": "Ansicht {count}",
+    "menu": "Weitere Schrankaktionen",
+    "select": "Auswählen",
+    "done": "Auswahl beenden",
+    "groups": "Kleidungsgruppen",
+    "group": {
+      "all": "Alle",
+      "layers": "Lagen",
+      "tops": "Oberteile",
+      "bottoms": "Unterteile",
+      "shoes": "Schuhe",
+      "extras": "Extras"
+    },
+    "closeSearch": "Suche schließen",
+    "filterCount": "Filter {count}",
+    "type": "Art",
+    "emptyGroup": "Nichts in dieser Gruppe.",
+    "showAll": "Alle anzeigen",
+    "countChanged": "Die Anzahl hat sich geändert.",
+    "nothingDeleted": "Es wurde nichts gelöscht."
+  },
+  "worn": "{count}× getragen",
+  "favorite": "Favorit"
 }

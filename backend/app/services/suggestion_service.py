@@ -27,6 +27,7 @@ from app.models.user import User
 from app.schemas.preference import stored_outfit_identity_types
 from app.services.ai_call_query_service import linked_call_id
 from app.services.outfit_identity import counting_rule, key_keeping_unowned
+from app.services.outfit_tries import TRY_KEY, clear_try_mark, lock_user_and_outfit
 from app.services.photo_redraw_service import retained_paths
 from app.utils.timezone import get_user_today
 
@@ -181,6 +182,11 @@ class SuggestionService:
             identity_key = await self.identity_key(user, items, outfit_id)
 
         matching_outfit = await self.find_keyed_outfit(user.id, identity_key)
+        if matching_outfit is not None and TRY_KEY in (matching_outfit.source_payload or {}):
+            await lock_user_and_outfit(self.db, user.id, matching_outfit.id)
+        if matching_outfit is not None and not await clear_try_mark(self.db, matching_outfit):
+            # The cleanup deleted this try while it was being adopted.
+            matching_outfit = None
         matching_outfit_id = matching_outfit.id if matching_outfit is not None else None
         if matching_outfit_id is None:
             if adopt_outfit is not None:
@@ -359,6 +365,7 @@ class SuggestionService:
                 .with_for_update()
                 .execution_options(populate_existing=True)
             )
+            await clear_try_mark(self.db, outfit)
             outfit.never_at = now
             await self.withdraw(user.id, outfit.id, get_user_today(user), suggestion.id)
         return suggestion

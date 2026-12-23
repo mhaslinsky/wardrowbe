@@ -1,0 +1,129 @@
+'use client';
+
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+
+const KEY = 'closet-places';
+const KEPT = 20;
+
+interface Place {
+  view: string;
+  pages: number;
+  top: number;
+}
+
+// The place belongs to a history entry: Back finds it again, and a link makes a new entry without one.
+const newEntry = () => Math.random().toString(36).slice(2);
+
+function currentEntry(): string {
+  const known = typeof window === 'undefined' ? undefined : window.history.state?.closetEntry;
+  return known ?? newEntry();
+}
+
+function stamp(entry: string) {
+  if (window.location.pathname !== '/dashboard/wardrobe' || window.history.state?.closetEntry === entry) return;
+  window.history.replaceState({ ...window.history.state, closetEntry: entry }, '');
+}
+
+function savedPlaces(): Record<string, Place> {
+  try {
+    return JSON.parse(window.sessionStorage.getItem(KEY) ?? '{}') as Record<string, Place>;
+  } catch {
+    return {};
+  }
+}
+
+function keepPlace(entry: string, place: Place) {
+  const { [entry]: _old, ...others } = savedPlaces();
+  const newest = [...Object.entries(others), [entry, place] as const].slice(-KEPT);
+  try {
+    window.sessionStorage.setItem(KEY, JSON.stringify(Object.fromEntries(newest)));
+  } catch {
+    return;
+  }
+}
+
+/** How many pages the list holds, and the place in it, kept for the way back. */
+export function useClosetPlace(view: string, loadedPages: number, address: string) {
+  const [first] = useState(() => {
+    const entry = currentEntry();
+    const place = typeof window === 'undefined' ? undefined : savedPlaces()[entry];
+    return { entry, place: place?.view === view ? place : null };
+  });
+  const entry = useRef(first.entry);
+  // `visit` restarts the return to a place when the entry changes and the closet stays mounted.
+  const [state, setState] = useState({ view, pages: first.place?.pages ?? 1, visit: 0 });
+  // A changed view starts at one page in the same render, so the old count never loads for it.
+  const pages = state.view === view ? state.pages : 1;
+  const pending = useRef(first.place);
+  const top = useRef(first.place?.top ?? 0);
+  const latest = useRef({ view, pages });
+  latest.current = { view, pages };
+
+  // The router writes its own state on each address change, so the stamp is put back after it.
+  useEffect(() => stamp(entry.current), [address]);
+
+  const shown = useRef(view);
+  useLayoutEffect(() => {
+    if (shown.current === view) return;
+    shown.current = view;
+    pending.current = null;
+    top.current = 0;
+    window.scrollTo(0, 0);
+  }, [view]);
+
+  useLayoutEffect(() => {
+    const place = pending.current;
+    if (!place || loadedPages < place.pages) return;
+    pending.current = null;
+    window.scrollTo(0, place.top);
+  }, [loadedPages, state.visit]);
+
+  useEffect(() => {
+    const save = () => keepPlace(entry.current, { ...latest.current, top: top.current });
+    const scrolled = () => {
+      top.current = window.scrollY;
+      stamp(entry.current);
+      save();
+    };
+    // Leaves the present entry for another, at its kept place or at the top.
+    const arrive = (next: string) => {
+      save();
+      entry.current = next;
+      const saved = savedPlaces()[next];
+      const place = saved?.view === latest.current.view ? saved : null;
+      pending.current = place;
+      top.current = place?.top ?? 0;
+      setState((before) => ({ view: latest.current.view, pages: place?.pages ?? 1, visit: before.visit + 1 }));
+    };
+    // The bar's Closet link, pressed on the closet: the router would reuse the entry and stay put.
+    const pressed = (event: MouseEvent) => {
+      const link = (event.target as Element).closest?.('a');
+      if (link?.getAttribute('href') !== '/dashboard/wardrobe') return;
+      if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      const next = newEntry();
+      arrive(next);
+      window.history.pushState({ ...window.history.state, closetEntry: next }, '');
+      window.scrollTo(0, 0);
+    };
+    const moved = () => {
+      const next = window.history.state?.closetEntry;
+      if (next && next !== entry.current) arrive(next);
+    };
+    window.addEventListener('scroll', scrolled, { passive: true });
+    window.addEventListener('popstate', moved);
+    document.addEventListener('click', pressed, true);
+    return () => {
+      window.removeEventListener('scroll', scrolled);
+      window.removeEventListener('popstate', moved);
+      document.removeEventListener('click', pressed, true);
+      // The next screen may have reset the scroll already, so the last seen value is kept.
+      save();
+    };
+  }, []);
+
+  return {
+    pages,
+    loadMore: () => setState((before) => ({ view, pages: pages + 1, visit: before.visit })),
+  };
+}

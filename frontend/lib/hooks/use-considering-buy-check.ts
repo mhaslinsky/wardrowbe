@@ -31,6 +31,15 @@ const resultSchema = z.object({
 export type BuyCheckReason = z.infer<typeof reasonSchema>;
 export type BuyCheckResult = z.infer<typeof resultSchema>;
 
+/**
+ * Changes when what the check looked at changes, which drops the answer on screen.
+ * Notes are left out: saving one must not throw away an answer that cost money.
+ */
+export function buyCheckKey({ item, planned_size }: { item: Item; planned_size: string | null }) {
+  return JSON.stringify([item.type, item.subtype, item.name, item.brand, item.primary_color, item.colors,
+    item.tags, item.status, item.is_archived, planned_size]);
+}
+
 export function useConsideringBuyCheck(itemId: string) {
   const { data: session } = useSession();
   return useMutation({

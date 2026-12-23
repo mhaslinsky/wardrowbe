@@ -20,6 +20,7 @@ from app.services.item_service import ItemService
 from app.services.learning_service import LearningService
 from app.services.outfit_merge_service import MergeGroup, merge_outfits
 from app.services.outfit_migration.rows import update_outfits
+from app.services.outfit_tries import real_first, tries_among
 from app.services.suggestion_service import OPEN_STATUSES, SuggestionService
 from app.services.wear_service import WearService
 
@@ -146,16 +147,19 @@ async def _settle_outfits(db: AsyncSession, user: User, item_id: UUID) -> ItemDe
         ).first()
         # An outfit that already has the key survives, else the oldest.
         ordered = sorted(shrunk, key=lambda row: (row.identity_key != key, row.created_at, row.id))
+        members = [row.id for row in ordered]
         if existing is not None:
-            survivor, merged = existing.id, [row.id for row in ordered]
-        else:
-            survivor, merged = ordered[0].id, [row.id for row in ordered[1:]]
-            if ordered[0].identity_key == key and not merged:
-                continue
-            # It folds into nothing, so losing a main piece loses its mark. A fold keeps the
-            # marks for the merge to settle.
-            if not merged and ordered[0].never_at is not None:
-                unmarked[survivor] = None
+            members.insert(0, existing.id)
+        tries = await tries_among(db, members)
+        survivor, *merged = real_first(members, tries)
+        if existing is None and ordered[0].identity_key == key and not merged:
+            continue
+        # A real outfit that folds into no other real one loses its mark with a main piece. A
+        # fold keeps the marks for the merge to settle.
+        real = [row for row in ordered if row.id not in tries]
+        alone = (existing is None or existing.id in tries) and len(real) == 1
+        if alone and real[0].identity_key != key and real[0].never_at is not None:
+            unmarked[real[0].id] = None
         # Every changed key goes through the one call, which can swap and chain them.
         groups.append(MergeGroup(survivor, tuple(merged), key, "item_deleted"))
 

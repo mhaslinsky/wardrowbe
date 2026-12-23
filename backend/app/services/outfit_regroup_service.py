@@ -127,9 +127,9 @@ async def regroup_items(
 def combined_outfits(plan: RegroupPlan) -> list[dict]:
     """Each surviving outfit that others were folded into."""
     return [
-        {"outfit_id": result.outfit_id, "from_ids": result.made_of[1:]}
+        {"outfit_id": result.outfit_id, "from_ids": result.kept[1:]}
         for result in plan.results
-        if len(result.made_of) > 1
+        if len(result.kept) > 1
     ]
 
 
@@ -214,7 +214,10 @@ async def _apply(
     groups, marks, made = [], {}, {}
     for outfit in plan.results:
         # A new outfit is the holding outfit of the newest wear, which the plan lists first.
-        members = [*outfit.made_of, *(holding[index] for index in outfit.moves)]
+        moved = [holding[index] for index in outfit.moves]
+        # Wears arriving where only tries stand make the outfit, so a try does not survive them.
+        new = outfit.outfit_id is None
+        members = [*moved, *outfit.made_of] if new else [*outfit.made_of, *moved]
         groups.append(MergeGroup(members[0], tuple(members[1:]), outfit.key, reason))
         marks[members[0]] = outfit.never_at
         if outfit.created_at:
@@ -262,9 +265,9 @@ async def _joining_pieces(db: AsyncSession, plan: RegroupPlan, bought) -> list[t
     """(survivor, item, layer) for each bought item only a folded outfit holds."""
     joining = []
     for result in plan.results:
-        if not result.made_of:
+        if not result.kept or result.outfit_id is None:
             continue
-        survivor_id, *folded = result.made_of
+        survivor_id, *folded = result.kept
         for item_id in bought:
             holders = [one for one in folded if item_id in plan.pieces[one]]
             if holders and item_id not in plan.pieces[survivor_id]:
@@ -285,8 +288,8 @@ async def _drop_drawings_without(
         member
         for result in plan.results
         for item_id in bought
-        if any(item_id in plan.pieces[one] for one in result.made_of)
-        for member in result.made_of
+        if any(item_id in plan.pieces[one] for one in result.kept)
+        for member in result.kept
         if item_id not in plan.pieces[member]
     }
     dropped = list(
