@@ -2,9 +2,11 @@ import { focusManager, QueryClient, QueryClientProvider, useQuery } from '@tanst
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { useRateHistoryOutfit } from '@/lib/hooks/use-history';
+import { ratingSaves, useRateHistoryOutfit } from '@/lib/hooks/use-history';
 import { queryKeys } from '@/lib/hooks/query-keys';
 import { useLatestRating } from '@/lib/hooks/use-latest-rating';
+import { useDismissDaySuggestion } from '@/lib/hooks/use-day-outfits';
+import { api } from '@/lib/api';
 
 type Sent = { rating: number | null; keepalive?: boolean; answer: (ok?: boolean) => void };
 let sent: Sent[];
@@ -16,7 +18,13 @@ beforeEach(() => {
   })));
 });
 
-afterEach(() => {
+afterEach(async () => {
+  // Savers outlive their page, so each test answers what it left running.
+  await waitFor(async () => {
+    await act(async () => { sent.forEach((request) => request.answer()); });
+    expect(ratingSaves()).toBeNull();
+  });
+  vi.restoreAllMocks();
   focusManager.setFocused(undefined);
   vi.unstubAllGlobals();
 });
@@ -78,7 +86,13 @@ function stars(outfitId: string, rereads = false) {
   }, { wrapper });
   const rate = (rating: number) => act(() => { void view.result.current.save(rating); });
   const reached = (...ratings: number[]) => waitFor(() => expect(taken).toEqual(ratings));
-  return { view, rate, failed, reached, client };
+  const never = () => {
+    const post = vi.spyOn(api, 'post').mockResolvedValue({});
+    const dismiss = renderHook(() => useDismissDaySuggestion(), { wrapper });
+    act(() => { dismiss.result.current.mutate({ suggestionId: 's1', action: 'never' }); });
+    return post;
+  };
+  return { view, rate, failed, reached, client, never, reads: () => reads };
 }
 const values = () => sent.map((request) => request.rating);
 const leave = () => act(() => { window.dispatchEvent(new Event('pagehide')); });
@@ -128,6 +142,7 @@ it('sends the choice once more, alone, after leaving made two requests overlap',
   await reached(2, 4);
   act(() => { window.dispatchEvent(new Event('pagehide')); });
   expect(values()).toEqual([2, 4]);
+  act(() => { window.dispatchEvent(new Event('pageshow')); });
   act(() => { window.dispatchEvent(new Event('pagehide')); });
   act(() => { window.dispatchEvent(new Event('pageshow')); });
   await act(async () => { sent[0].answer(); });
@@ -215,4 +230,64 @@ it('ends on a choice sent alone when an earlier one was chosen again during the 
   await act(async () => { sent[2].answer(); });
   await waitFor(() => expect(client.isMutating()).toBe(0));
   expect(values()).toEqual([2, 4, 4]);
+});
+
+// Both requests of an overlap are out: a 2, then the 4 sent on leaving.
+async function overlap(outfitId: string) {
+  const page = stars(outfitId, true);
+  page.rate(2);
+  await waitFor(() => expect(sent).toHaveLength(1));
+  page.rate(4);
+  await page.reached(2, 4);
+  leave();
+  return page;
+}
+
+it('sends the wanted rating alone when the last of two overlapping requests fails', async () => {
+  const { failed, client } = await overlap('overlap-last-fails');
+  await act(async () => { sent[0].answer(); });
+  await act(async () => { sent[1].answer(false); });
+  await waitFor(() => expect(values()).toEqual([2, 4, 4]));
+  await act(async () => { sent[2].answer(); });
+  await waitFor(() => expect(client.isMutating()).toBe(0));
+  expect(failed).not.toHaveBeenCalled();
+});
+
+it('reads the outfit again when the rating sent after an overlap fails', async () => {
+  const { failed, reads } = await overlap('overlap-resend-fails');
+  await act(async () => { sent[0].answer(); });
+  await act(async () => { sent[1].answer(); });
+  await waitFor(() => expect(values()).toEqual([2, 4, 4]));
+  const before = reads();
+  await act(async () => { sent[2].answer(false); });
+  await waitFor(() => expect(failed).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(reads()).toBeGreaterThan(before));
+});
+
+it('sends Never after the rating that settles an overlap', async () => {
+  const { never } = await overlap('never-overlap');
+  const post = never();
+  await act(async () => { sent[0].answer(); });
+  await act(async () => { sent[1].answer(); });
+  await waitFor(() => expect(values()).toEqual([2, 4, 4]));
+  expect(post).not.toHaveBeenCalled();
+  await act(async () => { sent[2].answer(); });
+  await waitFor(() => expect(post).toHaveBeenCalledWith('/suggestions/s1/never'));
+});
+
+it.each([true, false])('sends Never after a running rating has ended (saved: %s)', async (saved) => {
+  const { rate, never } = stars(`never-one-${saved}`);
+  rate(2);
+  await waitFor(() => expect(sent).toHaveLength(1));
+  const post = never();
+  await act(async () => {});
+  expect(post).not.toHaveBeenCalled();
+  await act(async () => { sent[0].answer(saved); });
+  await waitFor(() => expect(post).toHaveBeenCalledWith('/suggestions/s1/never'));
+});
+
+it('sends Never at once when no rating is being saved', async () => {
+  const post = stars('never-idle').never();
+  await act(async () => {});
+  expect(post).toHaveBeenCalledWith('/suggestions/s1/never');
 });

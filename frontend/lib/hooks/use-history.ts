@@ -68,12 +68,17 @@ async function putRating(outfitId: string, rating: number | null) {
   if (!response.ok) throw new Error('Rating request failed');
 }
 
+class FailedAfterOverlap extends Error {}
+
 /** Saves one outfit's rating, one request at a time, whether or not a page is still asking. */
 function createSaver(outfitId: string) {
   let wanted: number | null = null;
   // The last request sent, until it fails. Only its value can end up on the server.
   let last: { rating: number | null; request: Promise<void> } | undefined;
   let running = false;
+  let end!: () => void;
+  const ended = new Promise<void>((resolve) => { end = resolve; });
+  let recovering = false;
   const unended = new Set<Promise<void>>();
   // Requests that ran together may be written in either order, so none of them says what is saved.
   let overlapped = false;
@@ -102,6 +107,7 @@ function createSaver(outfitId: string) {
       while (unended.size && (overlapped || last?.rating !== wanted)) await Promise.allSettled(Array.from(unended));
       if (overlapped) {
         overlapped = false;
+        recovering = true;
         last = undefined;
       }
       const rating = wanted;
@@ -116,25 +122,36 @@ function createSaver(outfitId: string) {
           continue;
         }
         // A newer choice, or a request sent since, is still to be settled.
-        if (wanted === rating && !last) [...asked.splice(0), ...waiting.splice(0)].forEach((ask) => ask.reject(error));
+        if (wanted === rating && !last) [...asked.splice(0), ...waiting.splice(0)].forEach((ask) => ask.reject(recovering ? new FailedAfterOverlap() : error));
         asked.forEach((ask) => ask.resolve(false));
       }
     }
     window.removeEventListener('pagehide', leaving);
     savers.delete(outfitId);
+    end();
   };
 
-  return (rating: number | null) => new Promise<boolean>((resolve, reject) => {
+  const save = (rating: number | null) => new Promise<boolean>((resolve, reject) => {
     wanted = rating;
     waiting.push({ resolve, reject });
     if (!running) void run();
   });
+  return Object.assign(save, { ended });
 }
 
 const savers = new Map<string, ReturnType<typeof createSaver>>();
 
+/** When every rating save now running has ended, saved or not; nothing when none is running. */
+export function ratingSaves() {
+  return savers.size ? Promise.all(Array.from(savers.values(), (save) => save.ended)) : null;
+}
+
 export function useRateHistoryOutfit(outfitId: string) {
   const client = useQueryClient();
+  const reread = () => Promise.all([
+    invalidateOutfitCaches(client),
+    client.invalidateQueries({ queryKey: queryKeys.everyOutfit }),
+  ]);
 
   return useMutation({
     mutationKey: ratingKey(outfitId),
@@ -147,11 +164,10 @@ export function useRateHistoryOutfit(outfitId: string) {
     onSuccess: async (saved) => {
       // A replaced choice settles at once, so that the stars never show it.
       if (!saved) return;
-      await Promise.all([
-        invalidateOutfitCaches(client),
-        client.invalidateQueries({ queryKey: queryKeys.everyOutfit }),
-      ]);
+      await reread();
     },
+    // The server holds one of the overlapping values. Not awaited, so the failure shows at once.
+    onError: (error) => { if (error instanceof FailedAfterOverlap) void reread(); },
   });
 }
 
