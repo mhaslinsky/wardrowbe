@@ -43,7 +43,7 @@ export function LookSettings() {
     setMounted(true);
   }, []);
 
-  // The header button and other tabs change the mode too, so it is read and never copied.
+  // Other tabs change the mode too, so it is read and never copied.
   const mode = MODES.find((candidate) => mounted && candidate === theme) ?? 'system';
   const shade = mounted && resolvedTheme === 'dark' ? 'dark' : 'light';
 
