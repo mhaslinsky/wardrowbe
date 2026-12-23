@@ -1,16 +1,18 @@
-import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { focusManager, QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useRateHistoryOutfit } from '@/lib/hooks/use-history';
+import { queryKeys } from '@/lib/hooks/query-keys';
+import { useLatestRating } from '@/lib/hooks/use-latest-rating';
 
-type Sent = { rating: number | null; keepalive?: boolean; answer: () => void };
+type Sent = { rating: number | null; keepalive?: boolean; answer: (ok?: boolean) => void };
 let sent: Sent[];
 
 beforeEach(() => {
   sent = [];
   vi.stubGlobal('fetch', vi.fn((_url: string, init: RequestInit) => new Promise((resolve) => {
-    sent.push({ ...JSON.parse(init.body as string), keepalive: init.keepalive, answer: () => resolve({ ok: true }) });
+    sent.push({ ...JSON.parse(init.body as string), keepalive: init.keepalive, answer: (ok = true) => resolve({ ok }) });
   })));
 });
 
@@ -46,4 +48,72 @@ it('sends the waiting rating with keepalive when the page is left', async () => 
   await rateTwice();
   act(() => { window.dispatchEvent(new Event('pagehide')); });
   expect(sent[1]).toMatchObject({ rating: 4, keepalive: true });
+});
+
+// The stars as a page shows them. Each test takes its own outfit, as a save outlives its page.
+function stars(outfitId: string, rereads = false) {
+  const client = new QueryClient();
+  client.mount();
+  let reads = 0;
+  const failed = vi.fn();
+  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  const view = renderHook(() => {
+    // The first read answers; the one after a save does not, unless the test needs it to.
+    const saved = useQuery({ queryKey: queryKeys.everyOutfit, queryFn: () => (++reads === 1 || rereads ? Promise.resolve(1) : new Promise<number>(() => {})) });
+    return useLatestRating(outfitId, saved.data ?? null, failed);
+  }, { wrapper });
+  const rate = (rating: number) => act(() => { void view.result.current.save(rating); });
+  return { view, rate, failed };
+}
+const values = () => sent.map((request) => request.rating);
+
+it('shows the older rating when a newer save fails after it', async () => {
+  const { view, rate, failed } = stars('newer-fails');
+  await waitFor(() => expect(view.result.current.rating).toBe(1));
+  rate(2);
+  await waitFor(() => expect(sent).toHaveLength(1));
+  rate(4);
+  await act(async () => { sent[0].answer(); });
+  await waitFor(() => expect(values()).toEqual([2, 4]));
+  await act(async () => { sent[1].answer(false); });
+  await waitFor(() => expect(failed).toHaveBeenCalledTimes(1));
+  expect(view.result.current.rating).toBe(2);
+});
+
+it('sends the waiting rating when the first save fails in a hidden tab', async () => {
+  const { rate, failed } = stars('first-fails');
+  rate(2);
+  await waitFor(() => expect(sent).toHaveLength(1));
+  rate(4);
+  act(() => { focusManager.setFocused(false); });
+  await act(async () => { sent[0].answer(false); });
+  await waitFor(() => expect(values()).toEqual([2, 4]));
+  await act(async () => { sent[1].answer(); });
+  expect(failed).not.toHaveBeenCalled();
+});
+
+it('sends a rating chosen during the reread at once, so leaving keeps it', async () => {
+  const { view, rate } = stars('reread');
+  await waitFor(() => expect(view.result.current.rating).toBe(1));
+  rate(2);
+  await waitFor(() => expect(sent).toHaveLength(1));
+  await act(async () => { sent[0].answer(); });
+  rate(4);
+  await waitFor(() => expect(values()).toEqual([2, 4]));
+  act(() => { window.dispatchEvent(new Event('pagehide')); });
+  expect(sent).toHaveLength(2);
+});
+
+it('sends nothing again when the page comes back after being left', async () => {
+  const { rate } = stars('back', true);
+  rate(2);
+  await waitFor(() => expect(sent).toHaveLength(1));
+  rate(4);
+  act(() => { window.dispatchEvent(new Event('pagehide')); });
+  act(() => { window.dispatchEvent(new Event('pagehide')); });
+  act(() => { window.dispatchEvent(new Event('pageshow')); });
+  await act(async () => { sent[0].answer(); });
+  await act(async () => { sent[1].answer(); });
+  await act(async () => { await new Promise((done) => setTimeout(done, 0)); });
+  expect(values()).toEqual([2, 4]);
 });

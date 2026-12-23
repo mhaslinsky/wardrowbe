@@ -197,7 +197,7 @@ it('lets a one-piece take the place of top and bottom, and gives the bottom back
   await ready();
   swipeTo('top', 'Dress');
   expect(lane('bottom')).toBeNull();
-  expect(JSON.parse(window.localStorage.getItem('studio_draft_v2:me')!).items).not.toContain('jeans');
+  expect(JSON.parse(window.localStorage.getItem('studio_draft_v2:me')!).items).not.toContain('polo');
   swipeTo('top', 'Tee');
   await waitFor(() => expect(shown('bottom')).toBe('Jeans'));
 });
@@ -292,7 +292,7 @@ describe('what is saved is what is on screen', () => {
     ['with the top pinned', run({ type: 'PICK', piece: jeans }, { type: 'PICK', piece: tee }, { type: 'PIN', row: 'top' }, { type: 'PICK', piece: dress })],
     ['a suit over a coat', run({ type: 'PICK', piece: jeans }, { type: 'PICK', piece: coat }, { type: 'PICK', piece: CLOSET[5] })],
   ])('empties the bottom row when a one-piece is chosen %s', (_, board) => {
-    expect(savedIds(board)).not.toContain('jeans');
+    expect(savedIds(board)).not.toContain('polo');
   });
 
   it('holds in every state a few actions can reach', () => {
@@ -587,4 +587,21 @@ it('never shows one account the outfit another left half built', async () => {
   expect(screen.queryByRole('button', { name: 'draft.startFresh' })).toBeNull();
   expect(window.localStorage.getItem('studio_draft_v1')).toBeNull();
   expect(window.localStorage.getItem('studio_draft_v2:other')).not.toBeNull();
+});
+
+it('starts afresh when another account signs in while Build is open', async () => {
+  window.localStorage.setItem('studio_draft_v2:other', JSON.stringify({ items: ['boots'], name: 'Theirs', occasion: null, timestamp: Date.now() }));
+  state.single = { boots: { id: 'boots', type: 'boots', name: 'Boots' } };
+  const client = new QueryClient();
+  const page = () => <QueryClientProvider client={client}><StudioEditorPage /></QueryClientProvider>;
+  const view = render(page());
+  await ready();
+  swipeTo('top', 'Polo');
+  await waitFor(() => expect(JSON.parse(window.localStorage.getItem('studio_draft_v2:me')!).items).toContain('polo'));
+  sessionMock.data = { user: { id: 'other' }, expires: '' } as typeof sessionMock.data;
+  view.rerender(page());
+  await waitFor(() => expect(shown('shoes')).toBe('Boots'));
+  expect(shown('top')).not.toBe('Polo');
+  expect(JSON.parse(window.localStorage.getItem('studio_draft_v2:other')!).items).not.toContain('polo');
+  expect(JSON.parse(window.localStorage.getItem('studio_draft_v2:other')!).items).toContain('boots');
 });

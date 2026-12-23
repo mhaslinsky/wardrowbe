@@ -55,8 +55,9 @@ const itemQuery = (id: string) => ({
 
 export default function StudioEditorPage() {
   const editId = useSearchParams().get('edit') || undefined;
-  // Keyed so that nothing started for one outfit, such as a draft restore, lands on another.
-  return <StudioEditor key={editId ?? 'new'} editId={editId} />;
+  const account = useSession().data?.user?.id;
+  // Keyed so that nothing started for one outfit or account, such as a draft, lands on another.
+  return <StudioEditor key={`${account}:${editId ?? 'new'}`} editId={editId} />;
 }
 
 function StudioEditor({ editId }: { editId?: string }) {

@@ -1,4 +1,4 @@
-import { type Mutation, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSession } from 'next-auth/react';
 import { API_BASE_PATH, ApiError, api, getAccessToken } from '@/lib/api';
 import { invalidateEveryItemWearCache, invalidateOutfitCaches } from './cache-invalidation';
@@ -53,9 +53,6 @@ export function useHistory() {
 
 export const ratingKey = (outfitId: string) => ['rate-outfit', outfitId];
 
-// Queued choices a running save has already delivered.
-const delivered = new WeakSet<Mutation<unknown, Error, unknown, unknown>>();
-
 async function putRating(outfitId: string, rating: number | null) {
   const token = getAccessToken();
   const response = await fetch(`${API_BASE_PATH}/outfits/${outfitId}/rating`, {
@@ -71,38 +68,71 @@ async function putRating(outfitId: string, rating: number | null) {
   if (!response.ok) throw new Error('Rating request failed');
 }
 
+/** Saves one outfit's rating, one request at a time, whether or not a page is still asking. */
+function createSaver(outfitId: string) {
+  let wanted: number | null = null;
+  let known: number | null | undefined;
+  let sending: number | null | undefined;
+  let left: { rating: number | null; request: Promise<void> } | undefined;
+  // Each learns whether the server took its choice; false when a later one replaced it.
+  const waiting: { resolve: (saved: boolean) => void; reject: (error: unknown) => void }[] = [];
+
+  // A page being left runs nothing later, so what is still wanted goes now.
+  const leaving = () => {
+    if (wanted === known || wanted === sending || (left && left.rating === wanted)) return;
+    left = { rating: wanted, request: putRating(outfitId, wanted) };
+    left.request.catch(() => {});
+  };
+
+  const run = async () => {
+    window.addEventListener('pagehide', leaving);
+    while (waiting.length) {
+      const rating = wanted;
+      const asked = waiting.splice(0);
+      const early = left;
+      left = undefined;
+      let saved = false;
+      if (rating !== known) {
+        sending = rating;
+        try {
+          await (early && early.rating === rating ? early.request : putRating(outfitId, rating));
+          known = rating;
+          saved = true;
+        } catch (error) {
+          // A newer choice is still to be tried; otherwise this failure is the answer.
+          if (wanted === rating) [...asked.splice(0), ...waiting.splice(0)].forEach((ask) => ask.reject(error));
+        }
+        sending = undefined;
+      }
+      asked.forEach((ask) => ask.resolve(saved));
+    }
+    window.removeEventListener('pagehide', leaving);
+    savers.delete(outfitId);
+  };
+
+  return (rating: number | null) => new Promise<boolean>((resolve, reject) => {
+    wanted = rating;
+    waiting.push({ resolve, reject });
+    if (waiting.length === 1 && sending === undefined) void run();
+  });
+}
+
+const savers = new Map<string, ReturnType<typeof createSaver>>();
+
 export function useRateHistoryOutfit(outfitId: string) {
   const client = useQueryClient();
 
   return useMutation({
     mutationKey: ratingKey(outfitId),
-    // Saves for one outfit run in the order chosen, from whichever page they were made.
-    scope: { id: `rate-${outfitId}` },
     meta: { toastsOwnErrors: true },
-    mutationFn: async (rating: number | null) => {
-      const newest = () => client.getMutationCache().findAll({ mutationKey: ratingKey(outfitId) }).at(-1);
-      const first = newest();
-      // A queued choice that a different one has replaced, or that was already sent, is not sent.
-      if (first && (first.state.variables !== rating || delivered.has(first))) return;
-
-      let sent = rating;
-      // A queued save does not start in a hidden tab, so the running one sends what came after it.
-      const sendNewest = () => {
-        const next = newest();
-        if (!next || next.state.variables === sent) return;
-        sent = next.state.variables as number | null;
-        return putRating(outfitId, sent).then(() => { delivered.add(next); });
-      };
-      const leaving = () => { sendNewest()?.catch(() => {}); };
-      window.addEventListener('pagehide', leaving);
-      try {
-        await putRating(outfitId, rating);
-        for (let next = sendNewest(); next; next = sendNewest()) await next;
-      } finally {
-        window.removeEventListener('pagehide', leaving);
-      }
+    mutationFn: (rating: number | null) => {
+      const save = savers.get(outfitId) ?? createSaver(outfitId);
+      savers.set(outfitId, save);
+      return save(rating);
     },
-    onSuccess: async () => {
+    onSuccess: async (saved) => {
+      // A replaced choice settles at once, so that the stars never show it.
+      if (!saved) return;
       await Promise.all([
         invalidateOutfitCaches(client),
         client.invalidateQueries({ queryKey: queryKeys.everyOutfit }),

@@ -284,7 +284,7 @@ it('shows every main piece of a planned day, and leaves the small ones out', asy
     .toEqual(['/photos/boots.jpg', '/photos/coat.jpg', '/photos/jeans.jpg', '/photos/knit.jpg', '/photos/tee.jpg']);
 });
 
-it('fits the whole photo into a wide day cell', async () => {
+it('gives a day photo the class that fits it whole on wide screens', async () => {
   wears = [worn('one', '2026-10-15', outfit('a', 'Photo look', [], { selfie_photo: { medium_url: '/own.jpg' } }))];
   mount();
   await waitFor(() => expect(dayButton(15).querySelector('img')).toHaveClass('md:object-contain'));
