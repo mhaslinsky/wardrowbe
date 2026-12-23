@@ -4,7 +4,7 @@ export interface Place {
   id: string;
   href: string;
   /** Key in the `nav` messages. */
-  label: string;
+  messageKey: string;
   /** `main` is in the phone bar and the top bar, `top` only in the top bar. */
   group: 'main' | 'top' | 'more';
   /** Addresses, and everything under them, that mark this place as the current one. */
@@ -13,25 +13,25 @@ export interface Place {
 }
 
 const PLACES: Place[] = [
-  { id: 'today', href: '/dashboard', label: 'today', group: 'main', claims: ['/dashboard/suggest'] },
-  { id: 'closet', href: '/dashboard/wardrobe', label: 'closet', group: 'main', claims: ['/dashboard/wardrobe', '/dashboard/considering'] },
-  { id: 'wishlist', href: '/dashboard/considering', label: 'considering', group: 'top', claims: ['/dashboard/considering'] },
-  { id: 'build', href: '/dashboard/outfits/new', label: 'build', group: 'main', claims: ['/dashboard/outfits'] },
-  { id: 'history', href: '/dashboard/history', label: 'history', group: 'main', claims: ['/dashboard/history'] },
-  { id: 'inspiration', href: '/dashboard/inspiration', label: 'inspiration', group: 'top', claims: ['/dashboard/inspiration'] },
-  { id: 'more', href: '/dashboard/more', label: 'more', group: 'main' },
-  { id: 'suggest', href: '/dashboard/suggest', label: 'suggestOutfit', group: 'more' },
-  { id: 'outfits', href: '/dashboard/outfits', label: 'outfits', group: 'more' },
-  { id: 'pairings', href: '/dashboard/pairings', label: 'pairings', group: 'more', feature: 'pairings' },
-  { id: 'trips', href: '/dashboard/trips', label: 'trips', group: 'more' },
-  { id: 'family', href: '/dashboard/family', label: 'family', group: 'more' },
-  { id: 'familyFeed', href: '/dashboard/family/feed', label: 'familyFeed', group: 'more' },
-  { id: 'fitProfile', href: '/dashboard/fit-profile', label: 'fitProfile', group: 'more' },
-  { id: 'aiLearning', href: '/dashboard/learning', label: 'aiLearning', group: 'more' },
-  { id: 'analytics', href: '/dashboard/analytics', label: 'analytics', group: 'more' },
-  { id: 'selfie', href: '/dashboard/selfie', label: 'selfie', group: 'more' },
-  { id: 'notifications', href: '/dashboard/notifications', label: 'notifications', group: 'more' },
-  { id: 'settings', href: '/dashboard/settings', label: 'settings', group: 'more' },
+  { id: 'today', href: '/dashboard', messageKey: 'today', group: 'main', claims: ['/dashboard/suggest'] },
+  { id: 'closet', href: '/dashboard/wardrobe', messageKey: 'closet', group: 'main', claims: ['/dashboard/wardrobe', '/dashboard/considering'] },
+  { id: 'wishlist', href: '/dashboard/considering', messageKey: 'considering', group: 'top', claims: ['/dashboard/considering'] },
+  { id: 'build', href: '/dashboard/outfits/new', messageKey: 'build', group: 'main', claims: ['/dashboard/outfits'] },
+  { id: 'history', href: '/dashboard/history', messageKey: 'history', group: 'main', claims: ['/dashboard/history'] },
+  { id: 'inspiration', href: '/dashboard/inspiration', messageKey: 'inspiration', group: 'top', claims: ['/dashboard/inspiration'] },
+  { id: 'more', href: '/dashboard/more', messageKey: 'more', group: 'main' },
+  { id: 'suggest', href: '/dashboard/suggest', messageKey: 'suggestOutfit', group: 'more' },
+  { id: 'outfits', href: '/dashboard/outfits', messageKey: 'outfits', group: 'more' },
+  { id: 'pairings', href: '/dashboard/pairings', messageKey: 'pairings', group: 'more', feature: 'pairings' },
+  { id: 'trips', href: '/dashboard/trips', messageKey: 'trips', group: 'more' },
+  { id: 'family', href: '/dashboard/family', messageKey: 'family', group: 'more' },
+  { id: 'familyFeed', href: '/dashboard/family/feed', messageKey: 'familyFeed', group: 'more' },
+  { id: 'fitProfile', href: '/dashboard/fit-profile', messageKey: 'fitProfile', group: 'more' },
+  { id: 'aiLearning', href: '/dashboard/learning', messageKey: 'aiLearning', group: 'more' },
+  { id: 'analytics', href: '/dashboard/analytics', messageKey: 'analytics', group: 'more' },
+  { id: 'selfie', href: '/dashboard/selfie', messageKey: 'selfie', group: 'more' },
+  { id: 'notifications', href: '/dashboard/notifications', messageKey: 'notifications', group: 'more' },
+  { id: 'settings', href: '/dashboard/settings', messageKey: 'settings', group: 'more' },
 ];
 
 // Read on each call so that the feature switches are never captured at import.

@@ -53,7 +53,7 @@ describe('BulkActionToolbar placement', () => {
     const classes = (container.firstElementChild as HTMLElement).className.split(/\s+/)
     const lowered = classes.filter((name) => /^(sm|md|lg|xl):bottom-/.test(name))
 
-    expect(classes).toContain('bottom-20')
+    expect(classes).toContain('bottom-[calc(var(--dock)+1rem)]')
     expect(lowered).toEqual(['lg:bottom-6'])
   })
 })

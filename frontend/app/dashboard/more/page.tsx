@@ -38,7 +38,7 @@ export default function MorePage() {
         {morePlaces().map((place) => (
           <li key={place.id}>
             <Link href={place.href} className={ROW}>
-              <span>{t(place.label)}</span>
+              <span>{t(place.messageKey)}</span>
               <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
             </Link>
           </li>

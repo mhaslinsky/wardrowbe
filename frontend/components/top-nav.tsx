@@ -31,7 +31,7 @@ export function TopNav() {
                 )}
               >
                 <span className={cn('border-b-2 pb-[3px] pt-1', place.id === current ? 'border-current' : 'border-transparent')}>
-                  {t(place.label)}
+                  {t(place.messageKey)}
                 </span>
               </Link>
             </li>
