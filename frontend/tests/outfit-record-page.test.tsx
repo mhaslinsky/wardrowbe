@@ -95,6 +95,7 @@ it('saves a star from Rate on the page and shows the new rating', async () => {
   await screen.findByText('Not worn yet')
   fireEvent.click(screen.getByRole('button', { name: 'Rate' }))
   fireEvent.click(screen.getByRole('button', { name: 'Rate 4 stars' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
   expect(await screen.findByRole('button', { name: 'Change rating' })).toBeInTheDocument()
   expect(request).toHaveBeenCalledWith(
     expect.stringContaining('/outfits/o1/rating'),

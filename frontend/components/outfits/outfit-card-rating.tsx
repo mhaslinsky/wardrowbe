@@ -7,7 +7,9 @@ import { toast } from 'sonner';
 import { StarRatingDisplay, StarRatingInput } from '@/components/shared/star-rating';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Textarea } from '@/components/ui/textarea';
 import { useRateHistoryOutfit } from '@/lib/hooks/use-history';
+import { useSubmitFeedback } from '@/lib/hooks/use-outfits';
 
 export function OutfitCardRating({ outfitId, rating }: { outfitId: string; rating: number | null }) {
   const t = useTranslations('outfits.cards');
@@ -31,29 +33,69 @@ export function OutfitCardRating({ outfitId, rating }: { outfitId: string; ratin
 }
 
 // Mounted only while the dialog is open, so a long list of cards holds no mutation each.
-function RatingForm({ outfitId, rating, onBusyChange, onDone }: {
+export function RatingForm({ outfitId, rating, wear, onBusyChange, onDone }: {
   outfitId: string;
   rating: number | null;
-  onBusyChange: (busy: boolean) => void;
+  // With a wear, the comment is that day's note; without one it joins the outfit's notes.
+  wear?: { id: string; note: string | null };
+  onBusyChange?: (busy: boolean) => void;
   onDone: () => void;
 }) {
   const t = useTranslations('outfits.cards');
+  const feedback = useTranslations('suggest.feedback');
+  const common = useTranslations('common');
   const rate = useRateHistoryOutfit(outfitId);
+  const comment = useSubmitFeedback();
+  const [stars, setStars] = useState(rating);
+  const [note, setNote] = useState(wear?.note ?? '');
+  const [savedNote, setSavedNote] = useState(note.trim());
+  const words = note.trim();
 
-  async function save(nextRating: number | null) {
-    onBusyChange(true);
+  async function run(action: () => Promise<boolean>) {
+    onBusyChange?.(true);
     try {
-      await rate.mutateAsync(nextRating);
-      onDone();
-    } catch {
-      toast.error(t('ratingError'));
+      if (await action()) onDone();
     } finally {
-      onBusyChange(false);
+      onBusyChange?.(false);
     }
   }
 
-  return <fieldset disabled={rate.isPending} className="space-y-3">
-    <StarRatingInput value={rating ?? 0} onChange={save} />
-    {rating !== null && <Button type="button" variant="ghost" onClick={() => save(null)}>{t('clearRating')}</Button>}
+  // The comment goes first: a saved rating can take the card, and this form with it, off the list.
+  const save = () => run(async () => {
+    if (words !== savedNote) {
+      try {
+        await comment.mutateAsync({ outfitId, feedback: { ...(wear ? { wear_id: wear.id } : {}), comment: words } });
+        setSavedNote(words);
+      } catch {
+        toast.error(feedback('submitError'));
+        return false;
+      }
+    }
+    return stars === rating || setRating(stars);
+  });
+
+  async function setRating(next: number | null) {
+    try {
+      await rate.mutateAsync(next);
+      return true;
+    } catch {
+      toast.error(t('ratingError'));
+      return false;
+    }
+  }
+
+  const clear = () => run(async () => {
+    if (!(await setRating(null))) return false;
+    setStars(null);
+    return words === savedNote;
+  });
+
+  return <fieldset disabled={rate.isPending || comment.isPending} className="space-y-3">
+    <StarRatingInput value={stars ?? 0} onChange={setStars} />
+    <Textarea aria-label={feedback('commentsOptional')} placeholder={feedback('commentsPlaceholder')} maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} />
+    <div className="flex justify-end gap-2">
+      {rating !== null && <Button type="button" variant="ghost" onClick={clear}>{t('clearRating')}</Button>}
+      <Button type="button" disabled={stars === rating && words === savedNote} onClick={save}>{common('save')}</Button>
+    </div>
   </fieldset>;
 }

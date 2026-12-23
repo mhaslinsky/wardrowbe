@@ -7,13 +7,14 @@ import { useLocale, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { OutfitPictureBeside } from '@/components/outfit-picture-beside';
 import { OutfitPreview } from '@/components/outfit-preview';
-import { StarRatingDisplay, StarRatingInput } from '@/components/shared/star-rating';
+import { RatingForm } from '@/components/outfits/outfit-card-rating';
+import { StarRatingDisplay } from '@/components/shared/star-rating';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { garmentImageUrl } from '@/lib/garment-image';
 import {
-  useRateHistoryOutfit, useUndoHistoryWear, type HistoryOutfit, type HistoryWear, type WashItem,
+  useUndoHistoryWear, type HistoryOutfit, type HistoryWear, type WashItem,
 } from '@/lib/hooks/use-history';
 import { useTypeLabel } from '@/lib/hooks/use-translated-constants';
 import { formatDate, parseDateString } from '@/lib/utils';
@@ -25,22 +26,13 @@ export function OutfitHistoryCard({ outfit, wear }: { outfit: HistoryOutfit; wea
   const wardrobe = useTranslations('wardrobe.ai.queue');
   const locale = useLocale();
   const typeLabel = useTypeLabel();
-  const rate = useRateHistoryOutfit(outfit.id);
+  const [rating, setRating] = useState(false);
   const undo = useUndoHistoryWear(wear.id, outfit.id);
   const [rateOpen, setRateOpen] = useState(false);
   const [washItems, setWashItems] = useState<WashItem[]>([]);
   const [washedIds, setWashedIds] = useState<string[]>([]);
-  const busy = rate.isPending || undo.isPending;
+  const busy = rating || undo.isPending;
   const picture = garmentImageUrl(wear.photos[0]?.urls, 'card');
-
-  async function saveRating(rating: number | null) {
-    try {
-      await rate.mutateAsync(rating);
-      setRateOpen(false);
-    } catch {
-      toast.error(t('ratingError'));
-    }
-  }
 
   async function undoWear(confirmedIds?: string[]) {
     try {
@@ -97,12 +89,7 @@ export function OutfitHistoryCard({ outfit, wear }: { outfit: HistoryOutfit; wea
       <Dialog open={rateOpen} onOpenChange={(open) => { if (!busy) setRateOpen(open); }}>
         <DialogContent>
           <DialogHeader><DialogTitle>{t('rate')}</DialogTitle></DialogHeader>
-          <fieldset disabled={busy}>
-            <StarRatingInput value={outfit.rating ?? 0} onChange={saveRating} />
-            {outfit.rating !== null && (
-              <Button variant="ghost" onClick={() => saveRating(null)}>{t('clearRating')}</Button>
-            )}
-          </fieldset>
+          {rateOpen && <RatingForm outfitId={outfit.id} rating={outfit.rating} wear={wear} onBusyChange={setRating} onDone={() => setRateOpen(false)} />}
         </DialogContent>
       </Dialog>
       <Dialog open={washItems.length > 0} onOpenChange={(open) => { if (!open && !busy) setWashItems([]); }}>
