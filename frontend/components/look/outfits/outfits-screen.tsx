@@ -87,15 +87,21 @@ export function OutfitsScreen() {
   stopSelecting.current = selection.stop;
   const selecting = selection.selecting && view.canSelect;
   const onLink = useCallback(() => stopSelecting.current(), []);
-  const loaded = useMemo(() => ({ view: view.key, pages }), [view.key, pages]);
+  const { hasNextPage, isFetching, isError, fetchNextPage } = query;
+  // While the words settle, the list on screen is still the earlier search's: none of it is this view's.
+  const settled = search === view.search;
+  const all = pages > 0 && !hasNextPage && !isFetching;
+  const loaded = useMemo(
+    () => (settled ? { view: view.key, pages, all } : { view: '', pages: 0 }),
+    [settled, view.key, pages, all],
+  );
   const place = useListPlace(PLACES, view.key, loaded, view.key, onLink);
 
-  const { hasNextPage, isFetching, isError, fetchNextPage } = query;
   useEffect(() => {
-    if (pages > 0 && pages < place.pages && hasNextPage && !isFetching && !isError) void fetchNextPage();
-  }, [pages, place.pages, hasNextPage, isFetching, isError, fetchNextPage]);
+    if (loaded.pages > 0 && loaded.pages < place.pages && hasNextPage && !isFetching && !isError) void fetchNextPage();
+  }, [loaded.pages, place.pages, hasNextPage, isFetching, isError, fetchNextPage]);
 
-  const list = { isFetching, isError, hasMore: Boolean(hasNextPage), loadedPages: pages };
+  const list = { isFetching, isError, hasMore: settled && Boolean(hasNextPage), loadedPages: pages };
   const viewLabel = tw('closet.view', { count: view.across });
   const words = {
     search: t('search'),

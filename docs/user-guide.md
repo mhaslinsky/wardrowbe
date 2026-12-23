@@ -208,6 +208,8 @@ The words above the grid choose what it shows:
 
 **Search** finds outfits by name or occasion. Under **Filter**, choose **Replacements** for outfits where you swapped to another suggestion, wore a different piece instead, or left a piece out (changing only a piece that rides along, such as socks by default, does not count), or **From the AI** for outfits Wardrowbe suggested to you. **Ready to wear** is also there, to combine with another word. On a computer these sit in a column beside the grid.
 
+Going back from an outfit keeps the word, the filters and your place in the grid. Choosing another word drops what you have ticked.
+
 To delete several outfits, choose **To rate**, **Saved** or **Worn**, or **Replacements** or **From the AI** under **Filter**, then open **…** and choose **Select**. The month of what you wore is in **History**.
 
 On a saved outfit, choose **Wear today** to log it for today. For another day, open **More actions** (**⋯**), choose **Wear on…**, pick the **Wear date** (today or a past day), then select **Log wear**. For an outfit you have not saved yet, **Save to Outfits** under **More actions** saves that outfit under the name you enter, without making a copy. It is unavailable while the outfit holds a piece you do not own.

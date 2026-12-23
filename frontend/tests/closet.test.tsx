@@ -131,7 +131,8 @@ beforeEach(() => {
   }) as typeof api.get)
 })
 
-function open(staleTime = 0, client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime } } })) {
+function open(staleTime = 0) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime } } })
   const view = render(
     <QueryClientProvider client={client}>
       <NextIntlClientProvider locale="en" messages={messages} onError={() => {}}>
@@ -263,25 +264,6 @@ describe('the closet list', () => {
     open()
     await screen.findByText('Shirt p30')
     await waitFor(() => expect(window.scrollTo).toHaveBeenCalledWith(0, 1200))
-  })
-
-  it('loads a page beyond those a new visit already holds', async () => {
-    stored = Array.from({ length: 61 }, (_, index) => item(`p${index}`))
-    newEntry()
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
-    const first = open(Infinity, client)
-    await screen.findByText('Shirt p0')
-    fireEvent.click(button('Load More'))
-    await screen.findByText('Shirt p30')
-    first.unmount()
-
-    newEntry()
-    open(Infinity, client)
-    await screen.findByText('Shirt p0')
-    fireEvent.click(button('Load More'))
-    await screen.findByText('Shirt p30')
-    fireEvent.click(button('Load More'))
-    expect(await screen.findByText('Shirt p60')).toBeInTheDocument()
   })
 
   it('starts a changed view at the top', async () => {

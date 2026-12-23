@@ -323,9 +323,65 @@ describe('what is kept between views and visits', () => {
     fireEvent.click(row('filters.readyToWear'))
     fireEvent.click(row('filters.lookbook'))
     expect(window.location.search).toBe('?filter=my-looks&ready=true')
-    await waitFor(() =>
-      expect(asked()).toContainEqual({ ...base, view: 'all', is_lookbook: 'true', ready_to_wear: 'true' }),
+    await screen.findByText('Blue day')
+    expect(asked()).not.toContainEqual({ ...base, view: 'all', is_lookbook: 'true' })
+  })
+
+  it('writes no pages of the old search down for words still settling', async () => {
+    paged(numbered(61))
+    render(<OutfitsPage />, { wrapper })
+    await screen.findByText('o0')
+    fireEvent.click(screen.getByRole('button', { name: 'loadMore' }))
+    await screen.findByText('o30')
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'search' }))
+      fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'blue' } })
+      expect(screen.queryByRole('button', { name: 'loadMore' })).not.toBeInTheDocument()
+      fireEvent.scroll(window)
+      const kept = Object.values(JSON.parse(window.sessionStorage.getItem('outfits-places')!)) as { view: string; pages: number }[]
+      expect(kept.filter((place) => place.view.includes('blue')).map((place) => place.pages)).toEqual([1])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps the place of another search until that search is the list shown', async () => {
+    at('search=blue')
+    render(<OutfitsPage />, { wrapper })
+    await screen.findByText('Blue day')
+    window.sessionStorage.setItem(
+      'outfits-places',
+      JSON.stringify({ red: { view: JSON.stringify(['all', 'red', []]), pages: 1, top: 500 } }),
     )
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      act(() => {
+        window.history.replaceState({ listEntry: { path: '/dashboard/outfits', id: 'red' } }, '', '/dashboard/outfits?search=red')
+        window.dispatchEvent(new PopStateEvent('popstate'))
+      })
+      expect(window.scrollTo).not.toHaveBeenCalledWith(0, 500)
+      act(() => vi.advanceTimersByTime(300))
+    } finally {
+      vi.useRealTimers()
+    }
+    await waitFor(() => expect(window.scrollTo).toHaveBeenCalledWith(0, 500))
+  })
+
+  it('returns to the place in a list that has since become shorter', async () => {
+    paged(numbered(61))
+    const first = render(<OutfitsPage />, { wrapper })
+    await screen.findByText('o0')
+    fireEvent.click(screen.getByRole('button', { name: 'loadMore' }))
+    await screen.findByText('o30')
+    Object.defineProperty(window, 'scrollY', { value: 900, configurable: true })
+    fireEvent.scroll(window)
+    first.unmount()
+    Object.defineProperty(window, 'scrollY', { value: 0, configurable: true })
+    paged(numbered(1))
+
+    render(<OutfitsPage />, { wrapper })
+    await waitFor(() => expect(window.scrollTo).toHaveBeenCalledWith(0, 900))
   })
 
   it('ignores the history entry another page left', async () => {
