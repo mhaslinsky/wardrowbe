@@ -42,5 +42,15 @@
     "viewed": "확인됨"
   },
   "subtitle": "지난 코디 추천을 확인해 보세요",
-  "title": "기록"
+  "title": "기록",
+  "month": {
+    "previous": "이전 달",
+    "next": "다음 달",
+    "list": "목록",
+    "calendar": "월",
+    "mostWorn": "두 번 이상 착용한 옷과 신발",
+    "nothing": "기록이 없습니다.",
+    "empty": "이번 달 기록이 없습니다.",
+    "notRated": "평가 없음"
+  }
 }

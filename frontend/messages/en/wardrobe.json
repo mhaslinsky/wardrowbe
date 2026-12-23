@@ -476,6 +476,9 @@
     "fit": "Fit to screen"
   },
   "considering": {
+    "add": "Add a piece",
+    "menu": "Wishlist actions",
+    "pieceMenu": "Actions for {name}",
     "preview": "Preview on me",
     "companions": "Choose owned pieces, or preview alone.",
     "emptyPicker": "No owned pieces available.",
