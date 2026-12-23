@@ -4,7 +4,9 @@
     "deletePartialFailed": "删除 {count, plural, one {# 套穿搭} other {# 套穿搭}} 失败",
     "deleteRefused": "穿过的穿搭无法删除",
     "deleteSuccess": "已删除 {count, plural, one {# 套穿搭} other {# 套穿搭}}",
-    "select": "选择"
+    "select": "选择",
+    "deletedSome": "已删除 {count} 套。其余未删除。",
+    "deleteUnknown": "{count, plural, =0 {无法得知删除了什么。} other {#套已删除。其余是否删除尚不清楚。}}"
   },
   "bulkDelete": {
     "confirmDescription": "这将永久删除所选穿搭。此操作不可撤销。",
@@ -107,7 +109,8 @@
     "myLooks": "还没有保存的穿搭。",
     "pairings": "还没有搭配。",
     "replacements": "还没有替换穿搭。",
-    "worn": "还没有穿着记录。"
+    "worn": "还没有穿着记录。",
+    "ready": "没有可直接穿的穿搭。"
   },
   "filters": {
     "toRate": "待评分",
@@ -340,5 +343,16 @@
     "changePieces": "更换单品",
     "otherSmallPieces": "图中的小配件有所不同",
     "piecesChanged": "单品已变化。请点按重试。"
+  },
+  "list": {
+    "menu": "穿搭更多操作",
+    "groups": "穿搭分组",
+    "only": "仅显示",
+    "closeSearch": "关闭搜索",
+    "filterCount": "筛选 {count}",
+    "matches": "{count} 套",
+    "show": "显示 {count} 套",
+    "fromAi": "来自 AI",
+    "noMatch": "没有匹配的穿搭。"
   }
 }

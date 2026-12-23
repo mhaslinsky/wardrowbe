@@ -7,19 +7,17 @@ import { api } from '@/lib/api'
 import { queryKeys } from '@/lib/hooks/query-keys'
 import { useBulkDeleteOutfits } from '@/lib/hooks/use-outfits'
 
-const nav = vi.hoisted(() => ({ params: new URLSearchParams() }))
+const at = (query: string) => window.history.replaceState({}, '', `/dashboard/outfits${query && `?${query}`}`)
+const listed = (id: string) => ({ id, name: id, occasion: 'casual', pieces: [], wears: [], rating: null, card_image_url: null })
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn(), back: vi.fn() }),
   usePathname: () => '/dashboard/outfits',
-  useSearchParams: () => nav.params,
+  useSearchParams: () => new URLSearchParams(window.location.search),
 }))
 vi.mock('@/lib/api', () => ({
   api: { get: vi.fn(), post: vi.fn() },
   setAccessToken: vi.fn(),
-}))
-vi.mock('@/components/outfits/outfit-card', () => ({
-  OutfitCard: ({ outfit }: { outfit: { id: string } }) => <div>{outfit.id}</div>,
 }))
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -32,7 +30,7 @@ function wrapper({ children }: { children: ReactNode }) {
 
 afterEach(() => {
   vi.mocked(api.get).mockReset()
-  nav.params = new URLSearchParams()
+  at('')
 })
 
 describe('outfits load more', () => {
@@ -44,7 +42,7 @@ describe('outfits load more', () => {
         return { outfits: [], total: 1, page: 1, page_size: 1, has_more: false }
       }
       return {
-        outfits: [{ id: `outfit-page-${page}`, wears: [] }],
+        outfits: [listed(`outfit-page-${page}`)],
         total: 2,
         page,
         page_size: 1,
@@ -95,7 +93,7 @@ describe('bulk outfit delete', () => {
 
 describe('outfit search', () => {
   it('sends the occasions whose label contains the term alongside it', async () => {
-    nav.params = new URLSearchParams('filter=my-looks')
+    at('filter=my-looks')
     vi.mocked(api.get).mockResolvedValue({
       outfits: [],
       total: 0,
@@ -105,6 +103,7 @@ describe('outfit search', () => {
     })
 
     render(<OutfitsPage />, { wrapper })
+    fireEvent.click(screen.getByRole('button', { name: 'search' }))
     fireEvent.change(screen.getByPlaceholderText('search'), { target: { value: 'Lounge' } })
 
     await waitFor(() =>

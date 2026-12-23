@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useConsidering } from '@/lib/hooks/use-considering';
 import { useItems } from '@/lib/hooks/use-items';
-import { cn } from '@/lib/utils';
+import { WordRow } from '@/components/look/word-row';
 import { ClosetView, GROUPS } from './use-closet-view';
 
 export function ClosetHeader({ view, onAdd, onSelect, onExport }: {
@@ -63,24 +63,12 @@ export function ClosetHeader({ view, onAdd, onSelect, onExport }: {
           </>
         }
       />
-      <div role="group" aria-label={t('closet.groups')} className="-mx-2 flex overflow-x-auto [scrollbar-width:none]">
-        {(['all', ...GROUPS] as const).map((group) => (
-          <button
-            key={group}
-            type="button"
-            aria-pressed={view.group === group}
-            onClick={() => view.chooseGroup(group)}
-            className={cn(
-              'flex min-h-11 min-w-11 shrink-0 items-center justify-center px-2 text-label uppercase',
-              view.group === group ? 'font-bold text-highlight' : 'text-muted-foreground',
-            )}
-          >
-            <span className={cn('border-b-2 pb-[3px] pt-1', view.group === group ? 'border-current' : 'border-transparent')}>
-              {t(`closet.group.${group}`)}
-            </span>
-          </button>
-        ))}
-      </div>
+      <WordRow
+        label={t('closet.groups')}
+        words={(['all', ...GROUPS] as const).map((group) => ({ key: group, name: t(`closet.group.${group}`) }))}
+        current={view.group}
+        onChoose={view.chooseGroup}
+      />
     </div>
   );
 }

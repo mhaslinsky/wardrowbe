@@ -4,7 +4,9 @@
     "deletePartialFailed": "{count, plural, one {# Outfit konnte nicht gelöscht werden} other {# Outfits konnten nicht gelöscht werden}}",
     "deleteRefused": "Getragene Outfits können nicht gelöscht werden",
     "deleteSuccess": "{count, plural, one {# Outfit gelöscht} other {# Outfits gelöscht}}",
-    "select": "Auswählen"
+    "select": "Auswählen",
+    "deletedSome": "{count, plural, one {# Outfit} other {# Outfits}} gelöscht. Der Rest nicht.",
+    "deleteUnknown": "{count, plural, =0 {Es ist unbekannt, was gelöscht wurde.} one {# Outfit gelöscht. Ob der Rest gelöscht wurde, ist unbekannt.} other {# Outfits gelöscht. Ob der Rest gelöscht wurde, ist unbekannt.}}"
   },
   "bulkDelete": {
     "confirmDescription": "Die ausgewählten Outfits werden endgültig gelöscht. Diese Aktion kann nicht rückgängig gemacht werden.",
@@ -107,7 +109,8 @@
     "myLooks": "Noch keine gespeicherten Outfits.",
     "pairings": "Noch keine Kombinationen.",
     "replacements": "Noch keine Ersatz-Outfits.",
-    "worn": "Noch keine getragenen Outfits."
+    "worn": "Noch keine getragenen Outfits.",
+    "ready": "Nichts ist tragebereit."
   },
   "filters": {
     "toRate": "Zu bewerten",
@@ -340,5 +343,16 @@
     "changePieces": "Teile ändern",
     "otherSmallPieces": "Mit anderen Kleinteilen abgebildet",
     "piecesChanged": "Die Teile haben sich geändert. Tippe, um es erneut zu versuchen."
+  },
+  "list": {
+    "menu": "Weitere Outfit-Aktionen",
+    "groups": "Outfit-Gruppen",
+    "only": "Nur",
+    "closeSearch": "Suche schließen",
+    "filterCount": "Filter {count}",
+    "matches": "{count, plural, one {# Outfit} other {# Outfits}}",
+    "show": "{count} anzeigen",
+    "fromAi": "Von der KI",
+    "noMatch": "Keine passenden Outfits."
   }
 }

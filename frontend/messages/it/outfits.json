@@ -4,7 +4,9 @@
     "deletePartialFailed": "Impossibile eliminare {count, plural, one {# outfit} other {# outfit}}",
     "deleteRefused": "Gli outfit indossati non si possono eliminare",
     "deleteSuccess": "{count, plural, one {# outfit eliminato} other {# outfit eliminati}}",
-    "select": "Seleziona"
+    "select": "Seleziona",
+    "deletedSome": "{count, plural, one {# outfit eliminato} other {# outfit eliminati}}. Gli altri no.",
+    "deleteUnknown": "{count, plural, =0 {Non si sa cosa è stato eliminato.} one {# outfit eliminato. Non si sa se anche il resto.} other {# outfit eliminati. Non si sa se anche il resto.}}"
   },
   "bulkDelete": {
     "confirmDescription": "Questo eliminerà definitivamente gli outfit selezionati. Questa azione non può essere annullata.",
@@ -107,7 +109,8 @@
     "myLooks": "Nessun outfit salvato ancora.",
     "pairings": "Nessun abbinamento ancora.",
     "replacements": "Nessun outfit di sostituzione ancora.",
-    "worn": "Nessun outfit indossato ancora."
+    "worn": "Nessun outfit indossato ancora.",
+    "ready": "Niente è pronto da indossare."
   },
   "filters": {
     "toRate": "Da valutare",
@@ -340,5 +343,16 @@
     "changePieces": "Cambia i capi",
     "otherSmallPieces": "Mostrato con altri piccoli accessori",
     "piecesChanged": "I capi sono cambiati. Tocca per riprovare."
+  },
+  "list": {
+    "menu": "Altre azioni degli outfit",
+    "groups": "Gruppi di outfit",
+    "only": "Solo",
+    "closeSearch": "Chiudi ricerca",
+    "filterCount": "Filtra {count}",
+    "matches": "{count, plural, one {# outfit} other {# outfit}}",
+    "show": "Mostra {count}",
+    "fromAi": "Dall’IA",
+    "noMatch": "Nessun outfit corrisponde."
   }
 }

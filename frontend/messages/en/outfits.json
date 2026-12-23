@@ -4,7 +4,9 @@
     "deletePartialFailed": "Failed to delete {count, plural, one {# outfit} other {# outfits}}",
     "deleteRefused": "Worn outfits can't be deleted",
     "deleteSuccess": "Deleted {count, plural, one {# outfit} other {# outfits}}",
-    "select": "Select"
+    "select": "Select",
+    "deletedSome": "{count, plural, one {# outfit} other {# outfits}} deleted. The rest were not.",
+    "deleteUnknown": "{count, plural, =0 {It is not known what was deleted.} one {# outfit deleted. It is not known whether the rest were.} other {# outfits deleted. It is not known whether the rest were.}}"
   },
   "bulkDelete": {
     "confirmDescription": "This will permanently delete the selected outfits. This action cannot be undone.",
@@ -107,7 +109,8 @@
     "myLooks": "No saved outfits yet.",
     "pairings": "No pairings yet.",
     "replacements": "No replacement outfits yet.",
-    "worn": "No worn outfits yet."
+    "worn": "No worn outfits yet.",
+    "ready": "Nothing is ready to wear."
   },
   "filters": {
     "toRate": "To rate",
@@ -340,5 +343,16 @@
     "changePieces": "Change pieces",
     "otherSmallPieces": "Shown with other small pieces",
     "piecesChanged": "The pieces changed. Tap to try again."
+  },
+  "list": {
+    "menu": "More outfit actions",
+    "groups": "Outfit groups",
+    "only": "Only",
+    "closeSearch": "Close search",
+    "filterCount": "Filter {count}",
+    "matches": "{count, plural, one {# outfit} other {# outfits}}",
+    "show": "Show {count}",
+    "fromAi": "From the AI",
+    "noMatch": "No outfits match."
   }
 }
