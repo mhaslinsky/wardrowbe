@@ -6,6 +6,7 @@ import { Pin, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useQueryClient } from '@tanstack/react-query';
 
+import { CLOTHES } from '@/components/look/tile';
 import { garmentImageUrl } from '@/lib/garment-image';
 import { queryKeys } from '@/lib/hooks/query-keys';
 import { useItemPages } from '@/lib/hooks/use-items';
@@ -153,9 +154,9 @@ export function TypeView({ items, pinnedIds, pinnedRows, start, notice, paused, 
             <li key={piece.id} className="w-1/4 shrink-0 lg:w-32">
               <button type="button" onMouseDown={keepFocus} onClick={() => onRemove(piece.id)} aria-label={t('remove', { name: name(piece) })} className="relative flex h-[126px] w-full flex-col text-left">
                 <span className="relative block h-[84px] shrink-0 bg-plate">
-                  {source && <Image src={source} alt="" fill sizes="128px" className="object-contain px-2.5 py-1.5" />}
-                  <X aria-hidden className="absolute right-1 top-1 h-3.5 w-3.5 text-photo-ink" />
-                  {pinnedIds.has(piece.id) && <Pin aria-hidden className="absolute left-1 top-1 h-3.5 w-3.5 fill-current text-photo-ink" />}
+                  {source && <Image src={source} alt="" fill sizes="128px" className={cn(CLOTHES, 'object-contain px-2.5 py-1.5')} />}
+                  <X aria-hidden className="absolute right-1 top-1 h-3.5 w-3.5 text-plate-foreground" />
+                  {pinnedIds.has(piece.id) && <Pin aria-hidden className="absolute left-1 top-1 h-3.5 w-3.5 fill-current text-plate-foreground" />}
                 </span>
                 <span className="mx-1.5 mt-1 line-clamp-2 text-xs leading-4">{name(piece)}</span>
               </button>
@@ -229,7 +230,7 @@ export function TypeView({ items, pinnedIds, pinnedRows, start, notice, paused, 
                     <li key={item.id} className="min-w-0">
                       <button type="button" onMouseDown={keepFocus} onClick={() => add(item)} aria-label={t('addPiece', { name: name(item) })} aria-disabled={chosen.has(item.id)} className="flex h-full w-full flex-col pb-3 text-left">
                         <span className={cn('relative block w-full shrink-0 bg-plate', short ? 'h-16' : 'h-[126px] lg:h-40', item.id === first?.id && 'border-b-[3px] border-highlight')}>
-                          {source && <Image src={source} alt="" fill sizes="(max-width: 640px) 33vw, 200px" className="object-contain p-2" />}
+                          {source && <Image src={source} alt="" fill sizes="(max-width: 640px) 33vw, 200px" className={cn(CLOTHES, 'object-contain p-2')} />}
                         </span>
                         <span className="mx-2 mt-2 min-h-3.5 text-[0.5625rem] uppercase tracking-wider text-muted-foreground">
                           {chosen.has(item.id) ? t('inOutfit') : item.needs_wash ? t('needsWash') : item.brand}

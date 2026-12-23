@@ -1,4 +1,5 @@
 import Image from 'next/image';
+import { CLOTHES } from '@/components/look/tile';
 import { garmentImageUrl } from '@/lib/garment-image';
 import type { Outfit } from '@/lib/hooks/use-outfits';
 import { cn } from '@/lib/utils';
@@ -28,7 +29,7 @@ export function DayPicture({ outfit, piecesOnly, fit = 'cover', className }: {
     <span className={cn('grid gap-px overflow-hidden bg-plate p-1', ROWS[pieces.length] ?? 'auto-rows-fr grid-cols-2', className)}>
       {pieces.map((item) => (
         <span key={item.id} className="relative block min-h-0">
-          <Image unoptimized src={garmentImageUrl(item, 'small')!} alt="" fill className="object-contain" />
+          <Image unoptimized src={garmentImageUrl(item, 'small')!} alt="" fill className={`${CLOTHES} object-contain`} />
         </span>
       ))}
     </span>

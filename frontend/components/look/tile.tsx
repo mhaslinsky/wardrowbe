@@ -3,7 +3,9 @@ import { PieceCaption } from '@/components/look/piece-caption';
 import { Checkbox } from '@/components/ui/checkbox';
 import { cn } from '@/lib/utils';
 
-export const CUT_OUT = 'object-contain px-3.5 py-3 mix-blend-multiply lg:p-3';
+/** Every picture of a cut-out piece standing on the plate takes this; never a photo or a drawing. */
+export const CLOTHES = 'clothes-picture';
+export const CUT_OUT = `${CLOTHES} object-contain px-3.5 py-3 mix-blend-multiply lg:p-3`;
 
 export function PiecePlate({ picture, fallback, paper, className, onClick, children }: {
   picture: React.ReactNode;
@@ -16,7 +18,7 @@ export function PiecePlate({ picture, fallback, paper, className, onClick, child
 }) {
   return (
     <div className={cn('relative aspect-[103/113]', paper ? 'bg-photo-paper' : 'bg-plate', onClick && 'cursor-pointer', className)} onClick={onClick}>
-      {picture || (fallback && <div className="flex h-full items-center justify-center text-text text-photo-ink">{fallback}</div>)}
+      {picture || (fallback && <div className={cn('flex h-full items-center justify-center text-text', paper ? 'text-photo-ink' : 'text-plate-foreground')}>{fallback}</div>)}
       {children}
     </div>
   );

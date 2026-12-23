@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
+import { CLOTHES } from '@/components/look/tile';
 import { garmentImageUrl } from '@/lib/garment-image';
 import { similarPieceId, type ConsideringEvidence } from '@/lib/hooks/use-considering-evidence';
 import { useItem, useItemWearHistory } from '@/lib/hooks/use-items';
@@ -57,7 +58,7 @@ function SimilarPiece({ id }: { id: string }) {
     <section aria-label={t('similar')} className="space-y-3 px-4 lg:px-0">
       <Link href={`/dashboard/wardrobe?item=${encodeURIComponent(id)}`} className="flex min-h-14 items-center justify-between gap-4">
         <h2 className="text-label font-semibold uppercase">{t('yours', { name, count: item.wear_count })}</h2>
-        {image && <img src={image} alt="" className="h-11 w-40 shrink-0 bg-plate object-contain" />}
+        {image && <img src={image} alt="" className={`${CLOTHES} h-11 w-40 shrink-0 bg-plate object-contain`} />}
       </Link>
       {days.length > 0 && (
         <ul className="grid grid-cols-3 gap-2">

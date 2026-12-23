@@ -93,6 +93,13 @@ describe.each(MODES)('%s mode', (mode) => {
     }
   });
 
+  it.each(ACCENTS.map((accent) => accent.key))('reads on the plate with %s', (accent) => {
+    const values = variables(mode, accent);
+    for (const text of ['--plate-foreground', '--highlight', '--muted-foreground', '--destructive']) {
+      expect(contrast(values, text, '--plate'), `${text} on --plate`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it.each(ACCENTS.map((accent) => accent.key))('reads on its own tint with %s', (accent) => {
     const values = variables(mode, accent);
     for (const name of STATUS) {

@@ -4,6 +4,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { ChevronRight } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
+import { CLOTHES } from '@/components/look/tile';
 import { StarRatingDisplay } from '@/components/shared/star-rating';
 import { garmentImageUrl } from '@/lib/garment-image';
 import type { Outfit } from '@/lib/hooks/use-outfits';
@@ -63,9 +64,9 @@ export function MostWorn({ items }: { items: OutfitItem[] }) {
             <li key={item.id} className="w-1/4 shrink-0">
               <Link href={`/dashboard/wardrobe?item=${item.id}`} aria-label={name} className="relative block h-28">
                 {picture ? (
-                  <Image unoptimized src={picture} alt="" fill className="object-contain p-2" />
+                  <Image unoptimized src={picture} alt="" fill className={`${CLOTHES} object-contain p-2`} />
                 ) : (
-                  <span className="flex h-full items-center justify-center p-1 text-center text-xs text-photo-ink">{name}</span>
+                  <span className="flex h-full items-center justify-center p-1 text-center text-xs text-plate-foreground">{name}</span>
                 )}
               </Link>
             </li>

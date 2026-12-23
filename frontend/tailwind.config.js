@@ -105,7 +105,10 @@ module.exports = {
           DEFAULT: 'hsl(var(--danger))',
           foreground: 'hsl(var(--danger-foreground))',
         },
-        plate: 'hsl(var(--plate))',
+        plate: {
+          DEFAULT: 'hsl(var(--plate))',
+          foreground: 'hsl(var(--plate-foreground))',
+        },
         'photo-ink': 'hsl(var(--photo-ink))',
         'photo-paper': 'hsl(var(--photo-paper))',
         popover: {

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
+import { CLOTHES } from '@/components/look/tile';
 import { ConsideringBuyCheck } from '@/components/considering-buy-check';
 import { ConsideringPreviewAction } from '@/components/considering-preview-action';
 import { ConsideringSuggestionsAction } from '@/components/considering-suggestions-action';
@@ -104,9 +105,9 @@ function Piece({ entry }: { entry: ConsideringEntry }) {
       <div className="-mx-4 grid gap-4 sm:-mx-6 lg:mx-0 lg:grid-cols-2 lg:grid-rows-[auto_1fr] lg:gap-x-14 lg:gap-y-6">
         <div className={cn('relative aspect-[9/5] self-start max-lg:aspect-square', cutOut || !image ? 'bg-plate' : 'bg-photo-paper')}>
           {image ? (
-            <img src={image} alt={name} className={cn('absolute inset-0 h-full w-full object-contain', cutOut && 'p-4 mix-blend-multiply')} />
+            <img src={image} alt={name} className={cn('absolute inset-0 h-full w-full object-contain', cutOut && [CLOTHES, 'p-4 mix-blend-multiply'])} />
           ) : item.type && item.type !== 'unknown' && (
-            <div className="flex h-full items-center justify-center text-photo-ink">{typeLabel(item.type)}</div>
+            <div className="flex h-full items-center justify-center text-plate-foreground">{typeLabel(item.type)}</div>
           )}
         </div>
 

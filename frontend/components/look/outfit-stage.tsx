@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { CLOTHES } from '@/components/look/tile';
 import { measureWords, PHOTO_TEXT, SHADE_AT_WORDS_END, SHADE_WORDS_END, type Edge, type Measured, type Measurement } from '@/components/look/photo-tone';
 import { useFlick, type Side } from '@/components/look/use-flick';
 import { useOutfitPreview } from '@/lib/hooks/use-outfit-preview';
@@ -20,8 +21,8 @@ export interface StageLook {
 }
 
 const TEXT_BUTTON = 'flex min-h-11 items-center text-label uppercase underline underline-offset-4';
-// The pieces on their plate are light in both modes.
-const PLATE: Measured = { tl: 'dark', tr: 'dark', bl: 'dark', br: 'dark', top: 0, bottom: 0, topHeight: 0, bottomHeight: 0 };
+// Without a picture the words stand on the plate, which follows the mode.
+const PLATE: Measured = { tl: 'plate', tr: 'plate', bl: 'plate', br: 'plate', top: 0, bottom: 0, topHeight: 0, bottomHeight: 0 };
 
 /** A soft dark edge under the words, for a picture that neither ink reads on. */
 function Shade({ edge, strength, height }: { edge: Edge; strength: number; height: number }) {
@@ -55,7 +56,7 @@ function Picture({ outfit, front, onImage }: { outfit: Outfit; front: boolean; o
     );
   }
   return (
-    <div className="flex h-full w-full flex-col items-center gap-1 bg-plate px-3 pb-28 pt-24 text-photo-ink">
+    <div className="flex h-full w-full flex-col items-center gap-1 bg-plate px-3 pb-28 pt-24 text-plate-foreground">
       <ul className={`grid min-h-0 w-full flex-1 auto-rows-fr gap-2 ${outfit.items.length > 4 ? 'grid-cols-3' : 'grid-cols-2'}`}>
         {outfit.items.map((item) => {
           const piece = item.medium_url || item.image_url || item.thumbnail_url;
@@ -63,7 +64,7 @@ function Picture({ outfit, front, onImage }: { outfit: Outfit; front: boolean; o
             <li key={item.id} className="grid min-h-0 min-w-0 grid-rows-1 place-items-center">
               {piece ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={piece} draggable={false} alt={item.name || typeLabel(item.type)} className="h-full w-full object-contain" />
+                <img src={piece} draggable={false} alt={item.name || typeLabel(item.type)} className={cn(CLOTHES, 'h-full w-full object-contain')} />
               ) : (
                 <span className="text-center text-label">{item.name || typeLabel(item.type)}</span>
               )}
