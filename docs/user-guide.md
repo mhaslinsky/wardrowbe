@@ -105,6 +105,22 @@ Exports include active, owned clothes. The skill, Markdown, and JSON include ite
 
 For the skill and JSON formats, clear **Include my style preferences and sizes** to leave out your profile. Open a catalog in a text editor, or add `SKILL.md` to an assistant that supports skills.
 
+## Today
+
+**Today** shows one outfit at a time as a large picture, with the current temperature, the day's high, the outfit's name and how many pieces it has. The pieces are listed below it, or beside it on a computer. **1 of 3** counts the suggestions still open for today. If the weather is missing, choose **Set location**.
+
+- **Wear this** logs the outfit for today. **Not today** passes on it and shows the next suggestion. **Undo** reverses either one.
+- **Swap one** or **Swap a piece** replaces a garment and logs the outfit with it. **Rate** rates the outfit.
+- **Never**, at the bottom, asks once and cannot be undone. See what it does under **Suggest an outfit**.
+- An outfit without a picture shows its pieces and **See it on me**. A picture is drawn only when you choose it, because each drawing uses your AI service. **See clothes on yourself** explains the reference photos it needs.
+- With no open suggestion, choose **Get options**.
+- Once you have logged an outfit, **Today** shows what you are wearing, with **Undo**.
+- **Get another idea** opens **Suggest Outfit**, where you can ask for new suggestions, plan tomorrow, build around a piece, pick a saved or past outfit, or **Replace** what you logged.
+
+The strip on top shows the past six days, today and two days ahead. Select a past day's picture to open what you wore. Select an empty past day to log it under **Your day** on **Suggest Outfit**. **Schedules**, notification channels, **Analytics** and **Family Feed** are under **More**.
+
+Sources: [Today screen](../frontend/components/look/today.tsx), [outfit picture](../frontend/components/look/outfit-stage.tsx), [week strip](../frontend/components/look/week-strip.tsx).
+
 ## Get outfit ideas
 
 ### Suggest an outfit
@@ -166,7 +182,7 @@ In **Edit Outfit**, change a counting piece on a worn or rated outfit and choose
 
 ### Use the daily view
 
-On the dashboard and Suggest page, **Your day** shows open suggestions for today or tomorrow. Switch dates and choose **Get options** to generate suggestions for that date. **Saved outfits** and **Past outfits** give you more choices. **Worn** lists every wear of the day with the pieces worn, and **Past outfits** lists every earlier wear. **I wore this** on a past card logs the pieces that card shows.
+On the **Suggest Outfit** page, **Your day** shows open suggestions for today or tomorrow. Switch dates and choose **Get options** to generate suggestions for that date. **Saved outfits** and **Past outfits** give you more choices. **Worn** lists every wear of the day with the pieces worn, and **Past outfits** lists every earlier wear. **I wore this** on a past card logs the pieces that card shows.
 
 **Your day** refreshes automatically when you edit an outfit or item, change an item photo, log an item wear, or update an item's wash status elsewhere in Wardrowbe.
 
@@ -178,7 +194,7 @@ Choose **I wore this** to log the selected outfit, or **Swap a piece** to replac
 
 On a suggestion, **I wore this** logs the wear for the selected day in one step. The logged outfit appears under **Worn**. When you swap a piece that counts toward the outfit, the resulting outfit opens after logging. Swapping a piece that rides along, such as socks by default, updates the wear and keeps the same outfit. To write a note about an outfit, choose **Add note** on its page. A note added this way joins the outfit's notes, on a new line under the earlier ones. To write or change the note of one wear, choose **Add note** under that wear on the outfit page. Later AI suggestions read your most recent notes on wears and outfits, up to 20, together with your **Not today** and **Never** notes.
 
-Every outfit page, and every outfit card in **Outfits** and the daily view, has **Rate**, whether or not you wore the outfit. Select the stars, add a comment if you like, then choose **Save**. The card then shows the stars, and the comment joins the outfit's notes. **Clear rating** is unavailable while the comment has unsaved changes. In **To rate**, a rated outfit leaves the list instead. Choose **Change rating** to pick a different star, or **Clear rating** to remove it.
+Every outfit page, every outfit card in **Outfits** and the daily view, and **Today**, has **Rate**, whether or not you wore the outfit. Select the stars, add a comment if you like, then choose **Save**. The card then shows the stars, and the comment joins the outfit's notes. **Clear rating** is unavailable while the comment has unsaved changes. In **To rate**, a rated outfit leaves the list instead. Choose **Change rating** to pick a different star, or **Clear rating** to remove it.
 
 An outfit has one rating, shared by all its wears. The outfit page also shows:
 

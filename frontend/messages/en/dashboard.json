@@ -1,33 +1,6 @@
 {
-  "familyFeed": {
-    "browse": "Browse Family Outfits",
-    "description": "See what your family is wearing and rate their outfits",
-    "memberCount": "{count, plural, one {{count} member in {name}} other {{count} members in {name}}}",
-    "title": "Family Outfits"
-  },
-  "insights": {
-    "empty": "Add more items and generate outfits to see personalized insights!",
-    "title": "Insights"
-  },
   "layout": {
     "loading": "Loading your wardrobe..."
-  },
-  "nextScheduled": {
-    "comingUp": "Coming up",
-    "dayAtTime": "{day} at {time}",
-    "noSchedules": "No schedules set up",
-    "occasionOutfit": "{occasion} outfit",
-    "setUpSchedule": "Set Up Schedule",
-    "title": "Next Scheduled",
-    "today": "Today",
-    "tomorrow": "Tomorrow"
-  },
-  "notifications": {
-    "activeCount": "{active} of {total} active",
-    "addChannel": "Add Channel",
-    "configure": "Configure",
-    "noChannels": "No channels configured",
-    "title": "Notifications"
   },
   "pendingOutfits": {
     "acceptFailed": "Failed to accept outfit",
@@ -40,27 +13,26 @@
     "noPending": "No outfits waiting for your response",
     "title": "Pending Outfits"
   },
-  "quickActions": {
-    "addNewItem": "Add New Item",
-    "description": "Common tasks to get you started",
-    "getOutfitSuggestion": "Get Outfit Suggestion",
-    "title": "Quick Actions"
-  },
-  "subtitle": "Here's what's happening with your wardrobe",
-  "userFallback": "User",
-  "weather": {
-    "feelsLike": "feels {temp}",
-    "getOutfitSuggestion": "Get Outfit Suggestion",
-    "locationNotSet": "Location not set",
-    "rainChance": "{percent}% chance of rain",
-    "setLocation": "Set Location",
-    "title": "Today's Weather"
-  },
-  "weeklySummary": {
-    "accepted": "accepted",
-    "avgRatingValue": "Avg rating: {rating}/5",
-    "outfits": "outfits",
-    "title": "This Week"
-  },
-  "welcomeBack": "Welcome back, {name}"
+  "today": {
+    "anotherIdea": "Get another idea",
+    "dayAhead": "{date}: nothing worn yet",
+    "dayLog": "{date}: log what you wore",
+    "dayWorn": "{date}: what you wore",
+    "high": "High",
+    "neverText": "This cannot be undone.",
+    "neverTitle": "Never suggest this outfit?",
+    "nothing": "No outfit for today",
+    "now": "Now",
+    "outfit": "Outfit",
+    "pictureOf": "Picture of you in {name}",
+    "pieceCount": "{count, plural, one {# piece} other {# pieces}}",
+    "pieces": "Pieces",
+    "position": "1 of {count}",
+    "setAside": "Set aside for today",
+    "setLocation": "Set location",
+    "swapOne": "Swap one",
+    "wear": "Wear this",
+    "wearing": "Wearing today",
+    "week": "This week"
+  }
 }

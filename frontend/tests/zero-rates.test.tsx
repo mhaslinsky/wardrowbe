@@ -2,12 +2,10 @@ import { render, screen } from '@testing-library/react'
 import type { ComponentType } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import AnalyticsPage from '@/app/dashboard/analytics/page'
-import DashboardPage from '@/app/dashboard/page'
 import LearningPage from '@/app/dashboard/learning/page'
 import { useAnalytics } from '@/lib/hooks/use-analytics'
 import { useLearning } from '@/lib/hooks/use-learning'
 
-vi.mock('@/components/day-outfits', () => ({ DayOutfits: () => null }))
 vi.mock('next/image', () => ({ default: () => null }))
 vi.mock('@/lib/hooks/use-translated-constants', () => ({
   useColorLabel: () => (c: string) => c,
@@ -23,20 +21,12 @@ vi.mock('@/lib/hooks/use-learning', () => ({
   useGenerateInsights: () => ({ mutateAsync: vi.fn() }),
   useAcknowledgeInsight: () => ({ mutate: vi.fn() }),
 }))
-vi.mock('@/lib/hooks/use-weather', () => ({
-  useWeather: () => ({ data: undefined, isLoading: false, isError: true }),
-}))
-vi.mock('@/lib/hooks/use-preferences', () => ({ usePreferences: () => ({ data: undefined }) }))
 vi.mock('@/lib/hooks/use-outfits', () => ({
   usePendingOutfits: () => ({ data: undefined, isLoading: false }),
   useAcceptOutfit: () => ({ mutate: vi.fn() }),
   useRejectOutfit: () => ({ mutate: vi.fn() }),
 }))
-vi.mock('@/lib/hooks/use-notifications', () => ({
-  useSchedules: () => ({ data: [], isLoading: false }),
-  useNotificationSettings: () => ({ data: undefined, isLoading: false }),
-}))
-vi.mock('@/lib/hooks/use-family', () => ({ useFamily: () => ({ data: null, isLoading: false }) }))
+
 vi.mock('@/lib/hooks/use-user', () => ({ useUserTimezone: () => 'UTC' }))
 
 const analytics = (acceptance: number | null, rating: number | null) => ({
@@ -110,13 +100,6 @@ const rows: Row[] = [
     noData: ['stats.totalWears.noData', 'stats.totalWears.description'],
   },
   {
-    page: 'dashboard',
-    Page: DashboardPage,
-    setup: setAnalytics,
-    hasData: ['weeklySummary.avgRatingValue'],
-    noData: [],
-  },
-  {
     page: 'learning',
     Page: LearningPage,
     setup: setLearning,
@@ -136,14 +119,6 @@ describe('zero acceptance rate and rating', () => {
 
     hasData.forEach((key) => expect(screen.getByText(key)).toBeInTheDocument())
     noData.forEach((key) => expect(screen.queryByText(key)).not.toBeInTheDocument())
-  })
-
-  it('dashboard weekly summary shows 0% and not a dash or a bare 0', () => {
-    setAnalytics(0, 0)
-    render(<DashboardPage />)
-
-    expect(screen.getByText('0%')).toBeInTheDocument()
-    expect(screen.queryByText('0')).not.toBeInTheDocument()
   })
 })
 

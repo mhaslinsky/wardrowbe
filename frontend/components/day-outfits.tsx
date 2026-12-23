@@ -36,7 +36,7 @@ function canSwap(originalType: string, item: Item, selectedIds: string[]) {
   return sameSlot && item.status === 'ready' && !item.is_archived && !item.needs_wash && !selectedIds.includes(item.id);
 }
 
-function SwapPicker({ outfit, onConfirm }: { outfit: Outfit; onConfirm: (ids: string[]) => void }) {
+export function SwapPicker({ outfit, onConfirm }: { outfit: Outfit; onConfirm: (ids: string[]) => void }) {
   const t = useTranslations('outfits.day');
   const common = useTranslations('common');
   const typeLabel = useTypeLabel();
