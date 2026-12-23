@@ -12,6 +12,8 @@ const state = vi.hoisted(() => ({
   fail: [] as string[],
   // Keeps the next read of the wears waiting.
   hold: null as Promise<void> | null,
+  // Keeps every read of the suggestions waiting until it resolves.
+  slow: null as Promise<void> | null,
   items: [] as unknown[],
   get: vi.fn(),
   post: vi.fn(),
@@ -24,6 +26,7 @@ vi.mock('@/lib/api', async (original) => {
     api: {
       get: async (path: string, options?: unknown) => {
         state.get(path, options)
+        if (path === '/suggestions') await state.slow
         if (path === '/wears' && state.hold) {
           const held = state.hold
           state.hold = null
@@ -76,6 +79,8 @@ beforeEach(() => {
   state.wears = []
   state.preview = null
   state.fail = []
+  state.hold = null
+  state.slow = null
   state.items = [{ id: 'spare', name: 'Spare shirt', type: 'shirt', status: 'ready', needs_wash: false, is_archived: false }]
   state.get.mockReset()
   state.post.mockReset().mockResolvedValue({ outfit_id: 'a' })
@@ -149,10 +154,13 @@ describe('actions', () => {
     state.post.mockImplementation(async (path: string) => {
       if (path === '/suggestions/s-a/wear') state.wears = [answeredWear()]
       if (path === '/wears/wear-2026-12-22/undo') { state.wears = []; return { learning_stale: false } }
-      return { outfit_id: 'a' }
+      return { outfit_id: 'worn', wear_id: 'wear-2026-12-22' }
     })
     fireEvent.click(screen.getByRole('button', { name: 'wear' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'undo' }))
+    const back = await screen.findByRole('button', { name: 'undo' })
+    expect(back.closest('[data-action-bar]')).not.toBeNull()
+    await waitFor(() => expect(back).toBeEnabled())
+    fireEvent.click(back)
     expect(await heading('First')).toBeInTheDocument()
     expect(posted()).toEqual(['/suggestions/s-a/wear', '/wears/wear-2026-12-22/undo'])
     expect(screen.getByRole('status')).toHaveTextContent('undone')
@@ -676,10 +684,108 @@ describe('flick', () => {
     fireEvent.click(within(document.querySelector('[data-action-bar]') as HTMLElement).getByRole('button', { name: 'undo' }))
     expect(await screen.findByText('backUnderWorn')).toBeInTheDocument()
   })
-  it('lets a pinch zoom the picture', async () => {
+  it('sets the picture to leave a pinch to the browser (the setting only, no zoom is driven)', async () => {
     show()
     await heading('First')
     expect(picture()).toHaveClass('touch-pan-y', 'touch-pinch-zoom')
+  })
+  const onPicture = () => waitFor(() => expect(document.activeElement).toBe(picture()))
+  it('does not count the new day’s first read when it began before a swap was saved', async () => {
+    show()
+    await heading('First')
+    fireEvent.click(screen.getByRole('button', { name: 'swap' }))
+    const dialog = screen.getByRole('dialog')
+    await within(dialog).findByRole('option', { name: 'Spare shirt' })
+    fireEvent.change(within(dialog).getByRole('combobox'), { target: { value: 'spare' } })
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'wore' })).toBeEnabled())
+    let saved = () => {}
+    state.post.mockImplementationOnce(() => new Promise((done) => { saved = () => done({ outfit_id: 'a' }) }))
+    let release = () => {}
+    state.hold = new Promise((done) => { release = done })
+    vi.setSystemTime(new Date('2026-12-23T06:00:00Z'))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'wore' }))
+    await waitFor(() => expect(state.hold).toBeNull())
+    state.fail = ['/wears']
+    await act(async () => { saved(); await new Promise((done) => setTimeout(done, 0)) })
+    await act(async () => { release(); await new Promise((done) => setTimeout(done, 0)) })
+    expect(await screen.findByRole('button', { name: 'tryAgain' })).toBeInTheDocument()
+  })
+  it.each([['never'], ['swap']])('puts the focus on the picture after a %s confirmed in its question', async (name) => {
+    serve()
+    state.post.mockImplementation(async () => { state.suggestions = state.suggestions.slice(1); return { outfit_id: 'a' } })
+    show()
+    await heading('First')
+    screen.getByRole('button', { name }).focus()
+    fireEvent.click(screen.getByRole('button', { name }))
+    const dialog = screen.getByRole('dialog')
+    if (name === 'swap') {
+      await within(dialog).findByRole('option', { name: 'Spare shirt' })
+      fireEvent.change(within(dialog).getByRole('combobox'), { target: { value: 'spare' } })
+      await waitFor(() => expect(within(dialog).getByRole('button', { name: 'wore' })).toBeEnabled())
+    }
+    fireEvent.click(within(dialog).getByRole('button', { name: name === 'swap' ? 'wore' : name }))
+    await heading('Second')
+    await onPicture()
+  })
+  it('puts the focus on the picture after the washed question is confirmed', async () => {
+    serve()
+    show()
+    await heading('First')
+    await wornByDrag()
+    state.post.mockRejectedValueOnce(new ApiError('washed', 409, { detail: { error_code: 'WASH_SINCE_WEAR', items: [{ id: 'x', name: 'Tee', washed_at: '2026-12-22' }] } }))
+    screen.getByRole('button', { name: 'undo' }).focus()
+    undo()
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'confirm' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'undo' })).not.toBeInTheDocument())
+    await onPicture()
+  })
+  it('puts the focus on the picture once the only outfit is brought back', async () => {
+    state.suggestions = [suggestion('a', 'Only')]
+    serve()
+    show()
+    await heading('Only')
+    drag(-150)
+    await heading('nothing')
+    const back = await screen.findByRole('button', { name: 'undo' })
+    back.focus()
+    let release = () => {}
+    state.slow = new Promise((done) => { release = done })
+    fireEvent.click(back)
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'undo' })).not.toBeInTheDocument())
+    await act(async () => { await new Promise((done) => setTimeout(done, 0)) })
+    await act(async () => release())
+    await heading('Only')
+    await onPicture()
+  })
+  it('keeps Undo beside Try again when there is no outfit and the list cannot be read', async () => {
+    state.suggestions = [suggestion('a', 'Only')]
+    serve()
+    show()
+    await heading('Only')
+    drag(-150)
+    await heading('nothing')
+    state.fail = ['/suggestions']
+    vi.setSystemTime(new Date('2026-12-23T06:00:00Z'))
+    fireEvent(document, new Event('visibilitychange'))
+    expect(await screen.findByRole('button', { name: 'tryAgain' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'undo' })).toBeInTheDocument()
+  })
+  it('drops a Not today that is not found, so that the one before it can be undone', async () => {
+    serve()
+    show()
+    await heading('First')
+    drag(-150)
+    await heading('Second')
+    await ready()
+    drag(-150)
+    await heading('Third')
+    await ready()
+    state.post.mockRejectedValueOnce(new ApiError('missing', 404, {}))
+    undo()
+    expect(await screen.findByText('undoGone')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'undo' })).toBeEnabled())
+    undo()
+    await waitFor(() => expect(posted().at(-1)).toBe('/suggestions/s-a/not-today/undo'))
   })
   it.each([['First', 2], ['Only', 1]])('keeps the focus in reach after an arrow answers %s', async (name, count) => {
     if (count === 1) state.suggestions = [suggestion('a', 'Only')]

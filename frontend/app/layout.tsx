@@ -33,8 +33,6 @@ export const viewport: Viewport = {
   ],
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
   // Without it the safe-area insets the bottom bar reads are all zero.
   viewportFit: 'cover',
 };

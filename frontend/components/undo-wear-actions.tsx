@@ -74,16 +74,22 @@ function ReplacementPicker({ wornOutfitId, choices, pending, failed, disabled, o
   </div>;
 }
 
-/** Which of the pieces washed since the wear should lose that wash too. */
-export function WashedQuestion({ items, disabled, pending, onConfirm, onClose }: {
+interface WashedProps {
   items: WashedItem[]; disabled: boolean; pending: boolean; onConfirm: (ids: string[]) => void; onClose: () => void;
-}) {
+}
+
+/** Which of the pieces washed since the wear should lose that wash too. Each opening starts afresh. */
+export function WashedQuestion(props: WashedProps) {
+  return props.items.length ? <WashedDialog {...props} /> : null;
+}
+
+function WashedDialog({ items, disabled, pending, onConfirm, onClose }: WashedProps) {
   const t = useTranslations('outfits.day');
   const common = useTranslations('common');
   const wardrobe = useTranslations('wardrobe.ai.queue');
   const [unchecked, setUnchecked] = useState<string[]>([]);
   const checked = items.map((item) => item.id).filter((id) => !unchecked.includes(id));
-  return <Dialog open={items.length > 0} onOpenChange={(open) => { if (!open && !pending) { setUnchecked([]); onClose(); } }}><DialogContent>
+  return <Dialog open onOpenChange={(open) => { if (!open && !pending) onClose(); }}><DialogContent>
     <DialogHeader><DialogTitle>{t('washedSince')}</DialogTitle></DialogHeader>
     {items.map((item) => <label key={item.id} className="flex items-center gap-2">
       <input type="checkbox" disabled={pending} checked={checked.includes(item.id)} onChange={(event) => setUnchecked((ids) => event.target.checked ? ids.filter((id) => id !== item.id) : [...ids, item.id])} />

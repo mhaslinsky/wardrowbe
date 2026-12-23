@@ -40,6 +40,9 @@ type Step =
   | { kind: 'wear'; outfitId: string; wearId: string };
 type Answer = { id: string; side: Side };
 
+// The lists an answer changes, whatever the day.
+const LISTS = [queryKeys.daySuggestions.all, queryKeys.wears.range('', '').slice(0, 2)];
+
 const LINK = 'flex min-h-11 items-center font-title text-action uppercase underline underline-offset-4';
 
 function useUndoNotToday() {
@@ -159,10 +162,10 @@ export function Today() {
   const [answered, setAnswered] = useState<string | null>(null);
   const sending = useRef(false);
   // How often each list had been read when the last answer was accepted.
-  const [answeredAt, setAnsweredAt] = useState<{ day: string; reads: number[] } | null>(null);
+  const [answeredAt, setAnsweredAt] = useState<Map<string, number> | null>(null);
   const [washed, setWashed] = useState<WashedItem[]>([]);
   const root = useRef<HTMLDivElement>(null);
-  const hadFocus = useRef(false);
+  const focusDue = useRef(false);
   const [settled, setSettled] = useState(0);
 
   const worn = (wears.data ?? []).filter((entry) => entry.local_date === today);
@@ -177,9 +180,11 @@ export function Today() {
   const waiting = !!current && current.suggestionId === answered;
   const step: Step | undefined = steps[steps.length - 1];
   const listKeys = [queryKeys.daySuggestions.forDate(today), queryKeys.wears.range(shiftDay(today, -6), today)];
-  const reads = () => listKeys.map((key) => queryClient.getQueryState(key)?.dataUpdateCount ?? 0);
-  // Another day's lists did not exist when the answer was given.
-  const readSince = !!answeredAt && reads().every((count, index) => count > (answeredAt.day === today ? answeredAt.reads[index] : 0));
+  // A list that did not exist at the answer has been read since if it has been read at all.
+  const readSince = !!answeredAt && listKeys.every((queryKey) => {
+    const list = queryClient.getQueryCache().find({ queryKey, exact: true });
+    return !!list && list.state.dataUpdateCount > (answeredAt.get(list.queryHash) ?? 0);
+  });
   // What is on screen is out of date after an answer, and Undo of a wear waits for the wears.
   const unread = (!!answeredAt && !readSince && (suggestions.isError || wears.isError)) || (step?.kind === 'wear' && wears.isError);
   const busy = waiting || unread || wear.isPending || dismiss.isPending || undoNotToday.isPending || undoWear.isPending || generate.isPending;
@@ -201,8 +206,9 @@ export function Today() {
   const readAgain = () => Promise.all([suggestions.refetch({ cancelRefetch: false }), wears.refetch({ cancelRefetch: false })]);
   // A read that began before the answer is dropped, so that only a later one can count.
   const answerAccepted = async () => {
-    await Promise.all(listKeys.map((queryKey) => queryClient.cancelQueries({ queryKey, exact: true })));
-    setAnsweredAt({ day: today, reads: reads() });
+    await Promise.all(LISTS.map((queryKey) => queryClient.cancelQueries({ queryKey })));
+    const lists = LISTS.flatMap((queryKey) => queryClient.getQueryCache().findAll({ queryKey }));
+    setAnsweredAt(new Map(lists.map((list) => [list.queryHash, list.state.dataUpdateCount])));
     void readAgain();
   };
 
@@ -212,7 +218,7 @@ export function Today() {
   const once = async (send: () => Promise<void>) => {
     if (sending.current) return;
     sending.current = true;
-    hadFocus.current = !!root.current?.contains(document.activeElement);
+    focusDue.current = true;
     setNotice('');
     try {
       await send();
@@ -287,7 +293,7 @@ export function Today() {
       setNotice(result.learning_stale ? day('learningStale') : day('undone'));
     } catch (error) {
       // A wear is gone only when the server cannot find it; Not today also closes with its day.
-      const gone = error instanceof ApiError && error.status === (last.kind === 'wear' ? 404 : 409);
+      const gone = error instanceof ApiError && (error.status === 404 || (last.kind === 'not-today' && error.status === 409));
       setWashed([]);
       if (gone) dropStep();
       setNotice(gone ? t('undoGone') : day('failed'));
@@ -305,15 +311,19 @@ export function Today() {
     }
   };
 
-  // The person who answered from the keyboard keeps a place to go on from.
+  // The one place that decides where the focus goes after an answer, once the lists are read
+  // and no question is open. It takes the focus only from someone the answer left without one.
+  const reading = suggestions.isFetching || wears.isFetching;
   useEffect(() => {
-    if (busy || !hadFocus.current) return;
-    hadFocus.current = false;
+    if (!focusDue.current || busy || reading || sending.current || document.querySelector('[role="dialog"][data-state="open"]')) return;
     const focused = document.activeElement;
-    if (focused && focused !== document.body && !(focused as HTMLButtonElement).disabled) return;
+    const lost = !focused || focused === document.body || !focused.isConnected
+      || (focused as HTMLButtonElement).disabled || !!focused.closest('[role="dialog"]');
     const place = root.current?.querySelector<HTMLElement>('[data-picture]') ?? root.current?.querySelector<HTMLElement>('[data-action-bar] button:enabled');
-    place?.focus({ preventScroll: true });
-  }, [busy, settled]);
+    if (lost && !place) return;
+    focusDue.current = false;
+    if (lost) place?.focus({ preventScroll: true });
+  }, [busy, reading, settled, washed]);
 
   // The queued flick answers only the outfit it was made on. Every draw looks at it.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -334,6 +344,22 @@ export function Today() {
     </div>
   );
 
+  const bar = (current || step) && (
+    <ActionBar
+      flicked
+      className="col-span-2 lg:static lg:border-b"
+      first={{ label: day('notToday'), of: current?.suggestionId, onClick: () => current && flick('no', current.suggestionId), disabled: busy || !current, main: lean === 'no' }}
+      middle={step && {
+        label: <><Undo2 aria-hidden="true" className="h-4 w-4" />{day('undo')}</>,
+        of: step.kind === 'wear' ? step.wearId : step.suggestionId,
+        onClick: () => stepBack(step),
+        disabled: busy,
+        accent: true,
+      }}
+      second={{ label: worn.length ? t('wearing') : t('wear'), of: current?.suggestionId, onClick: () => current && flick('yes', current.suggestionId), disabled: busy || !current, main: lean !== 'no' }}
+    />
+  );
+
   return (
     <div ref={root} className="-mx-4 -mt-[calc(1.5rem+env(safe-area-inset-top))] pt-[env(safe-area-inset-top)] sm:-mx-6 lg:-mt-6 xl:-mx-10">
       <WeekStrip today={today} wears={wears.data ?? []} />
@@ -344,7 +370,7 @@ export function Today() {
           {wornAbove.map((entry) => (
             <div key={entry.wear_id} className="ml-auto flex items-center gap-3 [&_button]:min-h-11">
               {worn.length > 1 && <span className="text-text">{titleOf(entry.outfit)}</span>}
-              <UndoWearActions outfit={entry.outfit} wearId={entry.wear_id} date={today} choices={[]} canReplace={false} disabled={busy} onNotice={setNotice} />
+              <UndoWearActions outfit={entry.outfit} wearId={entry.wear_id} date={today} choices={[]} canReplace={false} disabled={busy} onNotice={(message) => { focusDue.current = true; setNotice(message); }} />
             </div>
           ))}
         </div>
@@ -355,7 +381,10 @@ export function Today() {
       {loading ? (
         <p role="status" className="p-4">{common('loading')}</p>
       ) : noSuggestions && !outfit ? (
-        retry(suggestions.refetch)
+        <>
+          {!unread && retry(suggestions.refetch)}
+          {bar}
+        </>
       ) : (
         <div className="lg:flex lg:items-start lg:gap-6">
           {outfit ? (
@@ -388,21 +417,7 @@ export function Today() {
           )}
 
           <div className="grid min-w-0 flex-1 grid-cols-[1fr_auto] content-start gap-x-3 gap-y-4 px-4 pt-4">
-            {(current || step) && (
-              <ActionBar
-                flicked
-                className="col-span-2 lg:static lg:border-b"
-                first={{ label: day('notToday'), of: current?.suggestionId, onClick: () => current && flick('no', current.suggestionId), disabled: busy || !current, main: lean === 'no' }}
-                middle={step && {
-                  label: <><Undo2 aria-hidden="true" className="h-4 w-4" />{day('undo')}</>,
-                  of: step.kind === 'wear' ? step.wearId : step.suggestionId,
-                  onClick: () => stepBack(step),
-                  disabled: busy,
-                  accent: true,
-                }}
-                second={{ label: worn.length ? t('wearing') : t('wear'), of: current?.suggestionId, onClick: () => current && flick('yes', current.suggestionId), disabled: busy || !current, main: lean !== 'no' }}
-              />
-            )}
+            {bar}
             {outfit && (
               <>
                 <div className="col-span-2 flex flex-wrap items-center gap-3 lg:col-span-1">
