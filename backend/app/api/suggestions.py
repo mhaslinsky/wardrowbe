@@ -142,6 +142,12 @@ async def _dismiss(
     suggestion = await SuggestionService(db).dismiss(
         user, suggestion_id, never=never, comment=request.comment if request else None
     )
+    return await _commit_and_relearn(db, user, suggestion)
+
+
+async def _commit_and_relearn(
+    db: DbSession, user: User, suggestion: OutfitSuggestion
+) -> SuggestionRead:
     user_id, outfit_id, occasion = user.id, suggestion.outfit_id, suggestion.occasion
     read = SuggestionRead.model_validate(suggestion)
     await db.commit()
@@ -162,6 +168,17 @@ async def not_today(
     request: DismissRequest | None = None,
 ) -> SuggestionRead:
     return await _dismiss(db, user, suggestion_id, request, never=False)
+
+
+@router.post("/{suggestion_id}/not-today/undo", response_model=SuggestionRead)
+async def undo_not_today(
+    suggestion_id: UUID,
+    db: DbSession,
+    user: Annotated[User, Depends(get_current_user)],
+) -> SuggestionRead:
+    await WearService(db).begin(user)
+    suggestion = await SuggestionService(db).undo_dismiss(user, suggestion_id)
+    return await _commit_and_relearn(db, user, suggestion)
 
 
 @router.post("/{suggestion_id}/skip", response_model=SuggestionRead)

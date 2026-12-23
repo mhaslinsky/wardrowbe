@@ -11,7 +11,7 @@ from sqlalchemy.orm.attributes import set_committed_value
 
 from app.models.considering import owned_item
 from app.models.item import ClothingItem, ItemHistory, ItemImage
-from app.models.outfit import Outfit, OutfitItem, UserFeedback
+from app.models.outfit import PAIRING_OCCASION, Outfit, OutfitItem, UserFeedback
 from app.models.outfit_record import (
     InspirationImport,
     OutfitIdMap,
@@ -361,6 +361,49 @@ class SuggestionService:
             )
             outfit.never_at = now
             await self.withdraw(user.id, outfit.id, get_user_today(user), suggestion.id)
+        return suggestion
+
+    async def undo_dismiss(self, user: User, suggestion_id: UUID) -> OutfitSuggestion:
+        """Reopen a "Not today"; the caller holds the wear-entry lock and commits."""
+        from app.services.recommendation_service import REJECTED_MARK
+
+        suggestion = await self.owned(user.id, suggestion_id)
+        never_at = await self.db.scalar(
+            select(Outfit.never_at).where(Outfit.id == suggestion.outfit_id)
+        )
+        # Deleting a pairing keeps an answered card as manual, and it must not come back open.
+        deleted_pairing = suggestion.origin == "manual" and suggestion.occasion == PAIRING_OCCASION
+        worn_that_day = await self.db.scalar(
+            select(
+                select(OutfitWear.id)
+                .where(
+                    OutfitWear.user_id == user.id,
+                    OutfitWear.outfit_id == suggestion.outfit_id,
+                    OutfitWear.local_date == suggestion.suggested_for,
+                )
+                .exists()
+            )
+        )
+        if (
+            suggestion.status != "not_today"
+            or worn_that_day
+            or suggestion.suggested_for < get_user_today(user)
+            or never_at is not None
+            or deleted_pairing
+            # Every proposed piece has been deleted since.
+            or not suggestion.proposed_items
+        ):
+            raise SuggestionClosedError()
+        suggestion.status = "viewed" if suggestion.viewed_at else "suggested"
+        suggestion.responded_at = None
+        suggestion.dismiss_comment = None
+        if suggestion.ai_raw_response and REJECTED_MARK in suggestion.ai_raw_response:
+            suggestion.ai_raw_response = {
+                name: value
+                for name, value in suggestion.ai_raw_response.items()
+                if name != REJECTED_MARK
+            }
+        suggestion.updated_at = datetime.now(UTC)
         return suggestion
 
     async def withdraw(
