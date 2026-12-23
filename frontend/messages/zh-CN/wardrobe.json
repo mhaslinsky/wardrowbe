@@ -473,6 +473,9 @@
     "fit": "适应屏幕"
   },
   "considering": {
+    "add": "添加单品",
+    "menu": "心愿单操作",
+    "pieceMenu": "{name}的操作",
     "preview": "试穿预览",
     "companions": "选择已有衣物，或单独预览。",
     "emptyPicker": "暂无可选的已有衣物。",

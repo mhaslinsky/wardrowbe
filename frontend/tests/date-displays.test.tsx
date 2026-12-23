@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import HistoryPage from '@/app/dashboard/history/page'
-import { OutfitCalendar } from '@/components/outfit-calendar'
+import { HistoryList } from '@/components/look/month/history-list'
+import { MonthView } from '@/components/look/month/month-view'
 import { OutfitCard } from '@/components/outfits/outfit-card'
 import type { Outfit } from '@/lib/hooks/use-outfits'
 
@@ -28,6 +28,13 @@ vi.mock('@/lib/hooks/use-history', () => ({
   useUndoHistoryWear: () => ({ isPending: false }),
 }))
 
+vi.mock('@/lib/hooks/use-wears', () => ({
+  useWearsBetween: () => ({ data: [] }),
+  useSuggestionsBetween: () => ({ data: [] }),
+  useSuggestionCards: () => ({}),
+  isWornSuggestion: () => false,
+}))
+
 vi.mock('@/lib/hooks/use-user', () => ({
   useUserToday: () => () => '2026-10-05',
 }))
@@ -36,19 +43,19 @@ const CASES = [
   {
     locale: 'en',
     wearDate: 'Monday, October 5, 2026',
-    month: 'October 2026',
+    month: 'October',
     relative: 'in 3 days',
   },
   {
     locale: 'de',
     wearDate: 'Montag, 5. Oktober 2026',
-    month: 'Oktober 2026',
+    month: 'Oktober',
     relative: 'in 3 Tagen',
   },
   {
     locale: 'ja',
     wearDate: '2026年10月5日月曜日',
-    month: '2026年10月',
+    month: '10月',
     relative: '3 日後',
   },
 ]
@@ -71,23 +78,13 @@ describe.each(CASES)('date displays under $locale', ({ locale, wearDate, month, 
   })
 
   it('renders the history wear date in the app locale', () => {
-    render(<HistoryPage />)
+    render(<HistoryList />)
     expect(screen.getByText(wearDate)).toHaveAttribute('datetime', '2026-10-05')
   })
 
   it('renders the calendar month header on the app locale', () => {
-    render(
-      <OutfitCalendar
-        year={2026}
-        month={10}
-        suggestions={[]}
-        wornDates={[]}
-        selectedDate={null}
-        onSelectDate={() => {}}
-        onMonthChange={() => {}}
-      />,
-    )
-    expect(screen.getByRole('heading', { level: 3 }).textContent).toBe(month)
+    render(<MonthView />)
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(month)
   })
 
   it('renders the outfit card date relative to today on the app locale', () => {

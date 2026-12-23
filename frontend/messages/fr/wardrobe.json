@@ -473,6 +473,9 @@
     "fit": "Adapter à l’écran"
   },
   "considering": {
+    "add": "Ajouter une pièce",
+    "menu": "Actions de la liste d’envies",
+    "pieceMenu": "Actions pour {name}",
     "preview": "Voir sur moi",
     "companions": "Choisissez vos vêtements ou prévisualisez seul.",
     "emptyPicker": "Aucun vêtement possédé disponible.",

@@ -473,6 +473,9 @@
     "fit": "An Bildschirm anpassen"
   },
   "considering": {
+    "add": "Teil hinzufügen",
+    "menu": "Aktionen für die Wunschliste",
+    "pieceMenu": "Aktionen für {name}",
     "preview": "An mir ansehen",
     "companions": "Eigene Teile wählen oder einzeln ansehen.",
     "emptyPicker": "Keine eigenen Teile verfügbar.",

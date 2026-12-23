@@ -94,6 +94,7 @@ it('keeps an in-flight suggestion dialog open when identical shelf data refetche
   });
   render(<QueryClientProvider client={client}><ConsideringPage /></QueryClientProvider>);
   await screen.findByRole('heading', { name: 'Shelf shirt' });
+  fireEvent.click(screen.getByRole('button', { name: label('pieceMenu') }));
   fireEvent.click(screen.getByRole('button', { name: label('wearWith') }));
   fireEvent.click(screen.getByRole('button', { name: label('suggest') }));
   await waitFor(() => expect(signal).toBeDefined());

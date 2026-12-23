@@ -473,6 +473,9 @@
     "fit": "화면에 맞추기"
   },
   "considering": {
+    "add": "아이템 추가",
+    "menu": "위시리스트 작업",
+    "pieceMenu": "{name} 작업",
     "preview": "착용 미리보기",
     "companions": "보유한 옷을 선택하거나 단독으로 미리 보세요.",
     "emptyPicker": "선택할 수 있는 보유 의류가 없습니다.",

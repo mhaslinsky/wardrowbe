@@ -42,15 +42,14 @@ describe('OutfitCalendar', () => {
         year={2026}
         month={10}
         suggestions={[]}
-        wornDates={[]}
-        selectedDate={null}
-        onSelectDate={() => {}}
-        onMonthChange={() => {}}
+        wears={[]}
+        selectedDay={null}
+        onSelectDay={() => {}}
       />,
       { wrapper }
     )
 
-    expect(screen.getByRole('button', { name: '5' })).toHaveAttribute('aria-current', 'date')
-    expect(screen.getByRole('button', { name: '6' })).not.toHaveAttribute('aria-current')
+    expect(screen.getByRole('button', { name: /October 5$/ })).toHaveAttribute('aria-current', 'date')
+    expect(screen.getByRole('button', { name: /October 6$/ })).not.toHaveAttribute('aria-current')
   })
 })
