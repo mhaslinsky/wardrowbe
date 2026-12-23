@@ -38,10 +38,11 @@ from app.services.outfit_migration.notes import joined_lines
 from app.services.outfit_migration.wears import chosen_links, joined_text, newest_valid_rating
 from app.services.outfit_rating_service import never_after_combining
 from app.services.outfit_repoint import delete_merged_outfits, repoint_outfits
+from app.services.outfit_tries import TRY_KEY, tries_among
 from app.services.suggestion_service import SuggestionService, referenced_paths
 from app.utils.timezone import get_user_today, resolve_timezone
 
-MergeReason = Literal["item_deleted", "types_changed", "item_bought"]
+MergeReason = Literal["item_deleted", "types_changed", "item_bought", "edited"]
 
 
 @dataclass(frozen=True)
@@ -115,6 +116,8 @@ async def merge_outfits(
         group.survivor_id: await _combine_fields(session, group, outfits, zone, root, losses)
         for group in groups
     }
+    await _combine_try_marks(session, groups, outfits, values)
+    await _drop_try_pictures(session, groups)
     payloads = await _payloads(session, merges, outfits)
     for old, new in merges.items():
         # The survivor may have taken the merged row's image, and then already holds it.
@@ -157,6 +160,8 @@ async def merge_outfits(
             # JSON null reads as None, so an empty palette is written as SQL NULL.
             if combined["palette"] is None:
                 changes["palette"] = null()
+            if "source_payload" in changes and changes["source_payload"] is None:
+                changes["source_payload"] = null()
             await session.execute(
                 update(Outfit.__table__).where(Outfit.id == survivor_id).values(**changes)
             )
@@ -356,6 +361,10 @@ async def _combine_family_ratings(session, groups, losses) -> list[UUID]:
 
 async def _combine_fields(session, group, outfits, zone, root: Path, losses) -> dict:
     ids = (group.survivor_id, *group.merged_ids)
+    # A try lends a real outfit nothing.
+    tries = await tries_among(session, ids)
+    alone = tries and len(set(ids) - tries) == 1
+    ids = tuple(one for one in ids if one not in tries) or ids
     survivor = outfits[group.survivor_id]
     newest = sorted(
         (outfits[one] for one in ids),
@@ -363,7 +372,7 @@ async def _combine_fields(session, group, outfits, zone, root: Path, losses) -> 
         reverse=True,
     )
     # After a deletion the survivor keeps what it set; a regroup takes the latest edit.
-    if group.reason == "item_deleted":
+    if group.reason in ("item_deleted", "edited"):
         newest.sort(key=lambda row: row.id != survivor.id)
     previews = await session.scalars(
         select(OutfitPreview.paths).where(OutfitPreview.outfit_id.in_(ids))
@@ -416,6 +425,9 @@ async def _combine_fields(session, group, outfits, zone, root: Path, losses) -> 
     values["never_at"] = never_after_combining(
         marks, last_logged, values["rating"], values["rated_at"]
     )
+    # Only tries joined it, so nothing was combined that could lift its mark.
+    if alone and survivor.identity_key == group.final_key:
+        values["never_at"] = survivor.never_at
     if values["never_at"] is None:
         for row in ordered:
             losses[row.id].never_mark = row.never_at is not None
@@ -427,6 +439,45 @@ async def _combine_fields(session, group, outfits, zone, root: Path, losses) -> 
         if found:
             values[name] = found
     return values
+
+
+async def _combine_try_marks(session, groups, outfits, values) -> None:
+    """Tries merged together stay a try; one record in real use ends it."""
+    ids = [one for group in groups for one in (group.survivor_id, *group.merged_ids)]
+    tries = await tries_among(session, ids)
+    for group in groups:
+        members = (group.survivor_id, *group.merged_ids)
+        payload = outfits[group.survivor_id].source_payload
+        rest = {key: value for key, value in (payload or {}).items() if key != TRY_KEY}
+        if all(one in tries for one in members):
+            rest[TRY_KEY] = max(outfits[one].source_payload[TRY_KEY] for one in members)
+        elif not payload or TRY_KEY not in payload:
+            continue
+        values[group.survivor_id]["source_payload"] = rest or None
+
+
+async def _drop_try_pictures(session, groups) -> None:
+    """A try's picture never replaces a real outfit's, and a drawing of it still lands."""
+    ids = [one for group in groups for one in (group.survivor_id, *group.merged_ids)]
+    tries = await tries_among(session, ids)
+    for group in groups:
+        members = {group.survivor_id, *group.merged_ids}
+        if members <= tries:
+            continue
+        pictures = list(
+            await session.scalars(select(OutfitPreview).where(OutfitPreview.outfit_id.in_(members)))
+        )
+        real = next((one for one in pictures if one.outfit_id not in tries), None)
+        for picture in pictures:
+            if picture.outfit_id not in tries:
+                continue
+            if picture.claim_id and real is not None and real.claim_id is None:
+                # The real outfit's picture stays until the drawing replaces it.
+                real.claim_id, real.started_at = picture.claim_id, picture.started_at
+                await session.delete(picture)
+            elif not picture.claim_id and group.reason != "edited":
+                await session.delete(picture)
+    await session.flush()
 
 
 async def _payloads(session, merges, outfits) -> dict[UUID, dict]:
@@ -449,6 +500,12 @@ async def _payloads(session, merges, outfits) -> dict[UUID, dict]:
         row = outfits[old]
         own = [entry for entry in imports if entry.id == old or entry.outfit_id in (old, new)]
         payloads[old] = kept_payload(row, outfits[new], tuple(suggested[old]), own)
+        # The try mark describes a record, so a redirect never holds it.
+        if stored := payloads[old].pop("source_payload", None):
+            if isinstance(stored, dict):
+                stored = {key: value for key, value in stored.items() if key != TRY_KEY}
+            if stored:
+                payloads[old]["source_payload"] = stored
     return payloads
 
 
