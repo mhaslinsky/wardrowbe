@@ -42,5 +42,15 @@
     "viewed": "Viewed"
   },
   "subtitle": "View your past outfit recommendations",
-  "title": "History"
+  "title": "History",
+  "month": {
+    "previous": "Previous month",
+    "next": "Next month",
+    "list": "List",
+    "calendar": "Month",
+    "mostWorn": "Clothes and shoes worn twice or more",
+    "nothing": "Nothing logged.",
+    "empty": "Nothing logged this month.",
+    "notRated": "Not rated"
+  }
 }

@@ -15,19 +15,7 @@
     "suggestedError": "提案を読み込めませんでした",
     "wornError": "着用したコーデを読み込めませんでした",
     "legendOnDemand": "オンデマンド",
-    "legendScheduled": "スケジュール",
-    "monthlyCount": "今月{count, plural, one {# 件のコーデ} other {# 件のコーデ}}",
-    "noOutfitsOnDay": "この日のコーデはありません",
-    "outfitCount": "{count, plural, one {# 件のコーデ} other {# 件のコーデ}}",
-    "weekDays": {
-      "fri": "金",
-      "mon": "月",
-      "sat": "土",
-      "sun": "日",
-      "thu": "木",
-      "tue": "火",
-      "wed": "水"
-    }
+    "legendScheduled": "スケジュール"
   },
   "canvas": {
     "empty": "下のアイテムをタップしてコーデを作り始めましょう",

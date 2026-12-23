@@ -15,19 +15,7 @@
     "suggestedError": "추천을 불러오지 못했습니다",
     "wornError": "착용한 코디를 불러오지 못했습니다",
     "legendOnDemand": "즉시",
-    "legendScheduled": "예약됨",
-    "monthlyCount": "이번 달 {count, plural, other {코디 #개}}",
-    "noOutfitsOnDay": "이 날에는 코디가 없어요",
-    "outfitCount": "{count, plural, other {코디 #개}}",
-    "weekDays": {
-      "fri": "금",
-      "mon": "월",
-      "sat": "토",
-      "sun": "일",
-      "thu": "목",
-      "tue": "화",
-      "wed": "수"
-    }
+    "legendScheduled": "예약됨"
   },
   "canvas": {
     "empty": "아래 아이템을 탭해서 코디를 만들어 보세요",

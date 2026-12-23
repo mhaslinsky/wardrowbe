@@ -15,19 +15,7 @@
     "suggestedError": "Impossibile caricare i suggerimenti",
     "wornError": "Impossibile caricare gli outfit indossati",
     "legendOnDemand": "Su richiesta",
-    "legendScheduled": "Programmato",
-    "monthlyCount": "{count, plural, one {# outfit} other {# outfit}} questo mese",
-    "noOutfitsOnDay": "Nessun outfit in questo giorno",
-    "outfitCount": "{count, plural, one {# outfit} other {# outfit}}",
-    "weekDays": {
-      "fri": "Ve",
-      "mon": "Lu",
-      "sat": "Sa",
-      "sun": "Do",
-      "thu": "Gi",
-      "tue": "Ma",
-      "wed": "Me"
-    }
+    "legendScheduled": "Programmato"
   },
   "canvas": {
     "empty": "Tocca i capi qui sotto per iniziare a comporre il tuo outfit",

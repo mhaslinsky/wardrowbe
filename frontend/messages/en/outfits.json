@@ -15,19 +15,7 @@
     "suggestedError": "Could not load suggestions",
     "wornError": "Could not load worn outfits",
     "legendOnDemand": "On-demand",
-    "legendScheduled": "Scheduled",
-    "monthlyCount": "{count, plural, one {# outfit} other {# outfits}} this month",
-    "noOutfitsOnDay": "No outfits on this day",
-    "outfitCount": "{count, plural, one {# outfit} other {# outfits}}",
-    "weekDays": {
-      "fri": "Fr",
-      "mon": "Mo",
-      "sat": "Sa",
-      "sun": "Su",
-      "thu": "Th",
-      "tue": "Tu",
-      "wed": "We"
-    }
+    "legendScheduled": "Scheduled"
   },
   "canvas": {
     "empty": "Tap items below to start building your outfit",

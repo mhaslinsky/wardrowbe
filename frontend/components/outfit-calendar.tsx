@@ -1,186 +1,110 @@
 'use client';
 
 import { useMemo } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { cn, formatDate, formatDateKey } from '@/lib/utils';
-import { useUserToday } from '@/lib/hooks/use-user';
-import {
-  startOfMonth,
-  endOfMonth,
-  startOfWeek,
-  endOfWeek,
-  eachDayOfInterval,
-  isSameMonth,
-  isSameDay,
-  addMonths,
-  subMonths,
-} from 'date-fns';
-import type { CalendarSuggestion } from '@/lib/hooks/use-wears';
-import { buildCalendarIndicators } from '@/lib/outfits/calendar-indicators';
+import { eachDayOfInterval, endOfMonth, getDay, startOfMonth } from 'date-fns';
 import { useLocale, useTranslations } from 'next-intl';
-
-const WEEKDAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
+import { DayPicture } from '@/components/look/month/day-picture';
+import { useUserToday } from '@/lib/hooks/use-user';
+import type { CalendarSuggestion, WearEntry } from '@/lib/hooks/use-wears';
+import { buildCalendarIndicators } from '@/lib/outfits/calendar-indicators';
+import { cn, formatDate, formatDateKey } from '@/lib/utils';
 
 interface OutfitCalendarProps {
   year: number;
   month: number;
   suggestions: CalendarSuggestion[];
-  wornDates: string[];
-  selectedDate: Date | null;
-  onSelectDate: (date: Date) => void;
-  onMonthChange: (year: number, month: number) => void;
+  wears: WearEntry[];
+  selectedDay: string | null;
+  onSelectDay: (day: string) => void;
 }
 
-export function OutfitCalendar({
-  year,
-  month,
-  suggestions,
-  wornDates,
-  selectedDate,
-  onSelectDate,
-  onMonthChange,
-}: OutfitCalendarProps) {
+export function OutfitCalendar({ year, month, suggestions, wears, selectedDay, onSelectDay }: OutfitCalendarProps) {
   const t = useTranslations('outfits.calendar');
-  const statusLabel = useTranslations('outfits.record.status');
+  const history = useTranslations('history');
   const locale = useLocale();
-  const currentMonth = new Date(year, month - 1, 1);
-
-  const indicatorsByDate = useMemo(() => buildCalendarIndicators(suggestions, wornDates), [suggestions, wornDates]);
   const todayKey = useUserToday()();
 
-  // Generate calendar days
-  const calendarDays = useMemo(() => {
-    const monthStart = startOfMonth(currentMonth);
-    const monthEnd = endOfMonth(currentMonth);
-    const calendarStart = startOfWeek(monthStart, { weekStartsOn: 0 });
-    const calendarEnd = endOfWeek(monthEnd, { weekStartsOn: 0 });
+  const indicators = useMemo(() => buildCalendarIndicators(suggestions, []), [suggestions]);
+  const wearsByDay = useMemo(() => {
+    const byDay = new Map<string, WearEntry[]>();
+    for (const wear of wears) byDay.set(wear.local_date, [...(byDay.get(wear.local_date) ?? []), wear]);
+    return byDay;
+  }, [wears]);
 
-    return eachDayOfInterval({ start: calendarStart, end: calendarEnd });
-  }, [currentMonth]);
-
-  const handlePrevMonth = () => {
-    const prev = subMonths(currentMonth, 1);
-    onMonthChange(prev.getFullYear(), prev.getMonth() + 1);
-  };
-
-  const handleNextMonth = () => {
-    const next = addMonths(currentMonth, 1);
-    onMonthChange(next.getFullYear(), next.getMonth() + 1);
-  };
-
-  const weekDays = WEEKDAY_KEYS.map((key) => ({ key, label: t(`weekDays.${key}`) }));
+  // Sunday first; the days of the months beside this one stay blank.
+  const first = startOfMonth(new Date(year, month - 1, 1));
+  const cells: (Date | null)[] = [
+    ...Array.from({ length: getDay(first) }, () => null),
+    ...eachDayOfInterval({ start: first, end: endOfMonth(first) }),
+  ];
+  const weeks = Array.from({ length: Math.ceil(cells.length / 7) }, (_, week) =>
+    Array.from({ length: 7 }, (__, weekday) => cells[week * 7 + weekday] ?? null));
 
   return (
     <div className="w-full">
-      {/* Month navigation */}
-      <div className="flex items-center justify-between mb-4">
-        <Button variant="ghost" size="icon" onClick={handlePrevMonth}>
-          <ChevronLeft className="h-4 w-4" />
-        </Button>
-        <h3 className="font-semibold text-lg">
-          {formatDate(currentMonth, locale, { month: 'long', year: 'numeric' })}
-        </h3>
-        <Button variant="ghost" size="icon" onClick={handleNextMonth}>
-          <ChevronRight className="h-4 w-4" />
-        </Button>
-      </div>
-
-      {/* Weekday headers */}
-      <div className="grid grid-cols-7 mb-2">
-        {weekDays.map((day) => (
-          <div
-            key={day.key}
-            className="text-center text-xs text-muted-foreground font-medium py-1"
-          >
-            {day.label}
-          </div>
+      <div aria-hidden="true" className="grid grid-cols-7 pb-1 text-center text-label font-semibold uppercase text-muted-foreground">
+        {Array.from({ length: 7 }, (_, weekday) => (
+          // 4 January 2026 is a Sunday.
+          <span key={weekday}>{formatDate(new Date(2026, 0, 4 + weekday), locale, { weekday: 'narrow' })}</span>
         ))}
       </div>
-
-      {/* Calendar grid */}
-      <div className="grid grid-cols-7 gap-1">
-        {calendarDays.map((day) => {
-          const dateKey = formatDateKey(day);
-          const indicators = indicatorsByDate.get(dateKey);
-          const hasScheduled = indicators?.scheduled;
-          const hasOnDemand = indicators?.onDemand;
-          const hasWorn = indicators?.worn;
-          const isSelected = selectedDate && isSameDay(day, selectedDate);
-          const isCurrentMonth = isSameMonth(day, currentMonth);
-          const isDayToday = dateKey === todayKey;
-
-          return (
-            <button
-              key={dateKey}
-              type="button"
-              onClick={() => onSelectDate(day)}
-              aria-current={isDayToday ? 'date' : undefined}
-              aria-label={indicators ? [
-                formatDate(day, locale, { month: 'long', day: 'numeric' }),
-                hasScheduled && t('legendScheduled'),
-                hasOnDemand && t('legendOnDemand'),
-                hasWorn && statusLabel('worn'),
-              ].filter(Boolean).join(', ') : undefined}
-              className={cn(
-                'relative h-10 w-full rounded-md text-sm transition-colors',
-                'hover:bg-accent hover:text-accent-foreground',
-                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                !isCurrentMonth && 'text-muted-foreground/50',
-                isSelected && 'bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground',
-                isDayToday && !isSelected && 'bg-accent font-semibold'
-              )}
-            >
-              <span>{day.getDate()}</span>
-              {/* Outfit indicators */}
-              {(hasScheduled || hasOnDemand || hasWorn) && (
-                <div className="absolute bottom-1 left-1/2 -translate-x-1/2 flex gap-0.5">
-                  {hasScheduled && (
-                    <span
-                      className={cn(
-                        'w-1.5 h-1.5 rounded-full',
-                        isSelected ? 'bg-primary-foreground' : 'bg-primary'
-                      )}
-                    />
+      {weeks.map((week, row) => {
+        const tall = week.some((day) => day && wearsByDay.has(formatDateKey(day)));
+        return (
+          <div key={row} className="grid grid-cols-7">
+            {week.map((day, weekday) => {
+              if (!day) return <span key={weekday} />;
+              const key = formatDateKey(day);
+              const worn = wearsByDay.get(key) ?? [];
+              const marks = indicators.get(key);
+              const chosen = key === selectedDay;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => onSelectDay(key)}
+                  aria-pressed={chosen}
+                  aria-current={key === todayKey ? 'date' : undefined}
+                  aria-label={[
+                    formatDate(day, locale, { weekday: 'long', month: 'long', day: 'numeric' }),
+                    worn.length && history('outfitCount', { count: worn.length }),
+                    marks?.scheduled && t('legendScheduled'),
+                    marks?.onDemand && t('legendOnDemand'),
+                  ].filter(Boolean).join(', ')}
+                  className={cn(
+                    'flex min-w-0 flex-col items-stretch text-center text-xs leading-6',
+                    tall ? 'h-[154px]' : 'h-11',
+                    worn.length ? 'font-semibold' : 'text-muted-foreground',
+                    chosen && 'bg-highlight-soft text-highlight',
                   )}
-                  {hasOnDemand && (
-                    <span
-                      className={cn(
-                        'w-1.5 h-1.5 rounded-full',
-                        isSelected ? 'bg-primary-foreground' : 'bg-orange-500'
+                >
+                  <span className="flex items-center justify-center gap-0.5">
+                    <span className={cn(key === todayKey && 'font-bold text-foreground underline underline-offset-4')}>
+                      {day.getDate()}
+                    </span>
+                    {marks?.scheduled && <span data-mark="scheduled" className="size-1.5 rounded-full bg-foreground" />}
+                    {marks?.onDemand && <span data-mark="on-demand" className="size-1.5 rounded-full bg-warning" />}
+                  </span>
+                  {worn.length > 0 && (
+                    <span className={cn('relative mx-px block h-[126px]', chosen && 'outline outline-2 -outline-offset-1 outline-highlight')}>
+                      <DayPicture outfit={worn[0].outfit} className="h-full w-full" />
+                      {worn.length > 1 && (
+                        <span className="absolute bottom-0 right-0 min-w-5 bg-background px-1 text-foreground">{worn.length}</span>
                       )}
-                    />
+                    </span>
                   )}
-                  {hasWorn && (
-                    <span
-                      className={cn(
-                        'w-1.5 h-1.5 rounded-full',
-                        isSelected ? 'bg-primary-foreground' : 'bg-emerald-500'
-                      )}
-                    />
-                  )}
-                </div>
-              )}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Legend */}
-      <div className="flex items-center gap-4 mt-4 text-xs text-muted-foreground">
-        <div className="flex items-center gap-1.5">
-          <span className="w-2 h-2 rounded-full bg-primary" />
-          <span>{t('legendScheduled')}</span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <span className="w-2 h-2 rounded-full bg-orange-500" />
-          <span>{t('legendOnDemand')}</span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <span className="w-2 h-2 rounded-full bg-emerald-500" />
-          <span>{statusLabel('worn')}</span>
-        </div>
-      </div>
+                </button>
+              );
+            })}
+          </div>
+        );
+      })}
+      {indicators.size > 0 && (
+        <p className="flex justify-end gap-4 px-4 pt-1 text-xs text-muted-foreground">
+          <span className="flex items-center gap-1.5"><span className="size-1.5 rounded-full bg-foreground" />{t('legendScheduled')}</span>
+          <span className="flex items-center gap-1.5"><span className="size-1.5 rounded-full bg-warning" />{t('legendOnDemand')}</span>
+        </p>
+      )}
     </div>
   );
 }

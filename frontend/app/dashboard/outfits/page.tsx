@@ -1,22 +1,17 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useLocale, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import { List as ListIcon, CalendarDays, Plus, Search, CheckSquare } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { OutfitCard } from '@/components/outfits/outfit-card';
-import { OutfitCalendar } from '@/components/outfit-calendar';
-import { isPairingSuggestion } from '@/lib/outfits/calendar-indicators';
-import { isWornSuggestion, useSuggestionCards, useSuggestionsBetween, useWearsBetween } from '@/lib/hooks/use-wears';
-import { cardOutfit } from '@/lib/hooks/use-day-outfits';
 import { BulkActionToolbar, BulkSelection } from '@/components/bulk-action-toolbar';
 import {
   fetchOutfitRecordPage,
@@ -25,32 +20,10 @@ import {
   type Outfit,
   type OutfitRecordFilters,
 } from '@/lib/hooks/use-outfits';
-import { chunkArray, cn, formatDateKey, formatShortDate, parseDateString } from '@/lib/utils';
+import { chunkArray, cn } from '@/lib/utils';
 import { useOccasionsMatching } from '@/lib/hooks/use-translated-constants';
-import { useUserToday } from '@/lib/hooks/use-user';
 import { GRID_PAGE_SIZE, MAX_PAGE_SIZE } from '@/lib/pagination';
 import { PAIRINGS_ENABLED } from '@/lib/feature-switches';
-
-interface MonthRef {
-  year: number;
-  month: number;
-}
-
-function formatMonthParam(ref: MonthRef): string {
-  return `${ref.year}-${String(ref.month).padStart(2, '0')}`;
-}
-
-function parseMonthParam(val: string | null): MonthRef | null {
-  if (!val) return null;
-  const [y, m] = val.split('-').map(Number);
-  if (!y || !m || m < 1 || m > 12) return null;
-  return { year: y, month: m };
-}
-
-function shiftMonth(ref: MonthRef, delta: number): MonthRef {
-  const d = new Date(ref.year, ref.month - 1 + delta, 1);
-  return { year: d.getFullYear(), month: d.getMonth() + 1 };
-}
 
 type FilterChip =
   | 'all'
@@ -60,8 +33,6 @@ type FilterChip =
   | 'pairings'
   | 'replacements'
   | 'ai';
-
-type ViewMode = 'list' | 'calendar';
 
 const CHIP_ORDER: FilterChip[] = [
   'all',
@@ -130,33 +101,20 @@ async function matchingOutfitIds(
 function OutfitsPageContent() {
   const t = useTranslations('outfits');
   const tc = useTranslations('common');
-  const locale = useLocale();
   const router = useRouter();
   const searchParams = useSearchParams();
   const requestedFilter = searchParams.get('filter') as FilterChip;
   const chips = CHIP_ORDER.filter((entry) => PAIRINGS_ENABLED || entry !== 'pairings');
   const rawFilter: FilterChip = chips.includes(requestedFilter) ? requestedFilter : 'all';
-  const urlView: ViewMode = searchParams.get('view') === 'calendar' ? 'calendar' : 'list';
-  const urlFilter: FilterChip =
-    urlView === 'calendar' && (rawFilter === 'my-looks' || rawFilter === 'to-rate') ? 'all' : rawFilter;
-  const chip: FilterChip = urlFilter;
-  const view: ViewMode = urlView;
-  const canSelect = view === 'list' && chip !== 'all';
-  const urlMonth = parseMonthParam(searchParams.get('month'));
+  // The calendar lives in History now; its old address leads there.
+  const oldCalendar = searchParams.get('view') === 'calendar';
+  const oldMonth = searchParams.get('month');
+  const chip: FilterChip = rawFilter;
+  const canSelect = chip !== 'all';
 
   const [readyToWear, setReadyToWear] = useState(false);
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
-  const todayKey = useUserToday()();
-  // Null until the user or URL picks a month, so that the calendar follows the profile timezone
-  // once it loads instead of freezing on the browser's month from the first render.
-  const [pickedMonth, setPickedMonth] = useState<MonthRef | null>(urlMonth);
-  const monthRef = useMemo<MonthRef>(() => {
-    if (pickedMonth) return pickedMonth;
-    const today = parseDateString(todayKey);
-    return { year: today.getFullYear(), month: today.getMonth() + 1 };
-  }, [pickedMonth, todayKey]);
-  const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [selectMode, setSelectMode] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [selection, setSelection] = useState<BulkSelection>({
@@ -166,10 +124,8 @@ function OutfitsPageContent() {
   });
 
   useEffect(() => {
-    if (urlMonth && (urlMonth.year !== monthRef.year || urlMonth.month !== monthRef.month)) {
-      setPickedMonth(urlMonth);
-    }
-  }, [urlMonth, monthRef.year, monthRef.month]);
+    if (oldCalendar) router.replace(`/dashboard/history${oldMonth ? `?month=${encodeURIComponent(oldMonth)}` : ''}`);
+  }, [oldCalendar, oldMonth, router]);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(search), 300);
@@ -182,7 +138,7 @@ function OutfitsPageContent() {
     [chip, debouncedSearch, occasionsMatching, readyToWear],
   );
 
-  const listQuery = useInfiniteOutfitRecords(filters, GRID_PAGE_SIZE, view === 'list');
+  const listQuery = useInfiniteOutfitRecords(filters, GRID_PAGE_SIZE, !oldCalendar);
   const bulkDeleteOutfits = useBulkDeleteOutfits();
 
   // Clear selection when filters change, but not when another page loads, so that a selection
@@ -197,53 +153,6 @@ function OutfitsPageContent() {
     }
   }, [canSelect]);
 
-  const monthFrom = formatDateKey(new Date(monthRef.year, monthRef.month - 1, 1));
-  const monthTo = formatDateKey(new Date(monthRef.year, monthRef.month, 0));
-  // The grid also shows days of the months beside this one, whose wears are asked for by day.
-  const outsideMonth = !!selectedDate && (selectedDate < monthFrom || selectedDate > monthTo);
-  const outsideQuery = useWearsBetween(selectedDate ?? monthFrom, selectedDate ?? monthFrom, view === 'calendar' && outsideMonth);
-  const wearsQuery = useWearsBetween(monthFrom, monthTo, view === 'calendar');
-  const suggestionsQuery = useSuggestionsBetween(monthFrom, monthTo, view === 'calendar' && !filters.worn);
-
-  const updateQuery = useCallback(
-    (next: {
-      filter?: FilterChip;
-      view?: ViewMode;
-      month?: MonthRef | null;
-    }) => {
-      const params = new URLSearchParams(searchParams.toString());
-
-      if ('filter' in next) {
-        if (!next.filter || next.filter === 'all') {
-          params.delete('filter');
-        } else {
-          params.set('filter', next.filter);
-        }
-      }
-
-      if ('view' in next) {
-        if (!next.view || next.view === 'list') {
-          params.delete('view');
-        } else {
-          params.set('view', next.view);
-        }
-      }
-
-      if ('month' in next) {
-        if (!next.month) {
-          params.delete('month');
-        } else {
-          params.set('month', formatMonthParam(next.month));
-        }
-      }
-
-      router.replace(
-        `/dashboard/outfits${params.toString() ? `?${params}` : ''}`,
-      );
-    },
-    [router, searchParams],
-  );
-
   const handleChipClick = (next: FilterChip) => {
     const params = new URLSearchParams(searchParams.toString());
     if (next === 'all') {
@@ -251,61 +160,10 @@ function OutfitsPageContent() {
     } else {
       params.set('filter', next);
     }
-    setSelectedDate(null);
     router.replace(
       `/dashboard/outfits${params.toString() ? `?${params}` : ''}`,
     );
   };
-
-  const handleViewChange = (next: ViewMode) => {
-    setSelectedDate(null);
-    const params = new URLSearchParams(searchParams.toString());
-    if (next === 'calendar') {
-      params.set('view', 'calendar');
-      if (chip === 'my-looks' || chip === 'to-rate') {
-        params.delete('filter');
-      }
-    } else {
-      params.delete('view');
-    }
-    router.replace(
-      `/dashboard/outfits${params.toString() ? `?${params}` : ''}`,
-    );
-  };
-
-  const handleMonthChange = (year: number, month: number) => {
-    const nextRef = { year, month };
-    setPickedMonth(nextRef);
-    setSelectedDate(null);
-    updateQuery({ month: nextRef });
-  };
-
-  const handleShiftMonth = (delta: number) => {
-    const nextRef = shiftMonth(monthRef, delta);
-    setPickedMonth(nextRef);
-    setSelectedDate(null);
-    updateQuery({ month: nextRef });
-  };
-
-  const wears = useMemo(() => wearsQuery.data ?? [], [wearsQuery.data]);
-  const wornDates = useMemo(() => wears.map((wear) => wear.local_date), [wears]);
-  const suggestions = useMemo(
-    () => (filters.worn ? [] : suggestionsQuery.data ?? []),
-    [filters.worn, suggestionsQuery.data],
-  );
-  const dayWears = outsideMonth
-    ? outsideQuery.data ?? []
-    : selectedDate ? wears.filter((wear) => wear.local_date === selectedDate) : wears;
-  // A suggested day also lists what was suggested for it and not worn.
-  const chosenDay = useSuggestionCards(selectedDate ?? '', !!selectedDate && !filters.worn);
-  const daySuggestions = selectedDate && !filters.worn
-    ? (chosenDay.data ?? []).filter((suggestion) => suggestion.suggested_for === selectedDate
-        && !isPairingSuggestion(suggestion) && !isWornSuggestion(suggestion, dayWears))
-    : [];
-  const calendarCards = [
-    ...dayWears.map((wear) => ({ key: wear.wear_id, outfit: wear.outfit })),
-    ...daySuggestions.map((row) => ({ key: row.id, outfit: cardOutfit(row) })),
-  ];
 
   const outfits = useMemo(
     () => listQuery.data?.pages.flatMap((page) => page.outfits) ?? [],
@@ -314,13 +172,6 @@ function OutfitsPageContent() {
   const total = listQuery.data?.pages[0]?.total ?? 0;
   const listLoading = listQuery.isLoading;
   const listError = listQuery.isError;
-  const calendarLoading = wearsQuery.isLoading || (outsideMonth && outsideQuery.isLoading);
-  const wornFailed = wearsQuery.isError || (outsideMonth && outsideQuery.isError);
-  // A request this view no longer makes keeps its old error.
-  const suggestedFailed = !filters.worn && (suggestionsQuery.isError || (!!selectedDate && chosenDay.isError));
-  const suggestedLoading = !filters.worn && (suggestionsQuery.isLoading || chosenDay.isLoading);
-  const complete = !wornFailed && !suggestedFailed && !suggestedLoading;
-
   const handleToggleSelectMode = () => {
     if (!canSelect) return;
     setSelectMode((prev) => {
@@ -405,6 +256,8 @@ function OutfitsPageContent() {
     if (refused > 0) toast.error(t('bulkActions.deleteRefused'));
   };
 
+  if (oldCalendar) return null;
+
   return (
     <div className="space-y-6">
       <div className="flex items-start justify-between gap-4 flex-wrap">
@@ -418,34 +271,17 @@ function OutfitsPageContent() {
             role="group"
             aria-label={t('viewToggle')}
           >
-            <button
-              type="button"
-              onClick={() => handleViewChange('list')}
-              aria-pressed={view === 'list'}
-              className={cn(
-                'inline-flex items-center gap-1.5 px-4 py-1.5 text-sm font-medium transition-colors',
-                view === 'list'
-                  ? 'bg-primary text-primary-foreground'
-                  : 'bg-background text-muted-foreground hover:text-foreground',
-              )}
-            >
+            <span aria-current="page" className="inline-flex items-center gap-1.5 bg-primary px-4 py-1.5 text-sm font-medium text-primary-foreground">
               <ListIcon className="h-3.5 w-3.5" />
               {t('viewList')}
-            </button>
-            <button
-              type="button"
-              onClick={() => handleViewChange('calendar')}
-              aria-pressed={view === 'calendar'}
-              className={cn(
-                'inline-flex items-center gap-1.5 px-4 py-1.5 text-sm font-medium transition-colors border-l-2 border-muted',
-                view === 'calendar'
-                  ? 'bg-primary text-primary-foreground'
-                  : 'bg-background text-muted-foreground hover:text-foreground',
-              )}
+            </span>
+            <Link
+              href="/dashboard/history"
+              className="inline-flex items-center gap-1.5 border-l-2 border-muted bg-background px-4 py-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
             >
               <CalendarDays className="h-3.5 w-3.5" />
               {t('viewCalendar')}
-            </button>
+            </Link>
           </div>
           {canSelect && (
             <Button
@@ -466,7 +302,6 @@ function OutfitsPageContent() {
         </div>
       </div>
 
-      {view === 'list' && (
       <div className="flex items-center gap-3 flex-wrap">
         <div className="flex flex-wrap gap-2">
           <button
@@ -513,9 +348,7 @@ function OutfitsPageContent() {
           </Badge>
         )}
       </div>
-      )}
 
-      {view === 'list' ? (
         <>
           {listError ? (
             <div className="text-center py-8 text-destructive">{t('loadError')}</div>
@@ -574,84 +407,6 @@ function OutfitsPageContent() {
             </>
           )}
         </>
-      ) : (
-        <div className="grid lg:grid-cols-[360px_1fr] gap-6">
-          <Card className="h-fit">
-            <CardContent className="p-4">
-              {/* The grid shows the month, so a neighbouring day's request never blanks it. */}
-              {wearsQuery.isLoading ? (
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between mb-4">
-                    <Skeleton className="h-8 w-8" />
-                    <Skeleton className="h-6 w-32" />
-                    <Skeleton className="h-8 w-8" />
-                  </div>
-                  <div className="grid grid-cols-7 gap-1">
-                    {Array.from({ length: 35 }).map((_, i) => (
-                      <Skeleton key={i} className="h-10 w-full rounded-md" />
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                <OutfitCalendar
-                  year={monthRef.year}
-                  month={monthRef.month}
-                  suggestions={suggestions}
-                  wornDates={wornDates}
-                  selectedDate={selectedDate ? parseDateString(selectedDate) : null}
-                  onSelectDate={(d: Date) => setSelectedDate(formatDateKey(d))}
-                  onMonthChange={handleMonthChange}
-                />
-              )}
-            </CardContent>
-          </Card>
-
-          <div className="space-y-4">
-            {wornFailed && <p role="alert" className="text-sm text-destructive">{t('calendar.wornError')}</p>}
-            {suggestedFailed && <p role="alert" className="text-sm text-destructive">{t('calendar.suggestedError')}</p>}
-            {calendarLoading ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {Array.from({ length: 4 }).map((_, i) => (
-                  <Skeleton key={i} className="aspect-[5/4] rounded-lg" />
-                ))}
-              </div>
-            ) : selectedDate && calendarCards.length === 0 && complete ? (
-              <div className="flex flex-col items-center justify-center py-8 px-4 text-center">
-                <CalendarDays className="h-8 w-8 text-muted-foreground mb-2" />
-                <p className="text-sm text-muted-foreground">
-                  {t('calendar.noOutfitsOnDay')}
-                </p>
-              </div>
-            ) : (
-              <>
-                {suggestedLoading && <Skeleton className="h-6 w-32" />}
-                {selectedDate && (
-                  <div className="border-b pb-3">
-                    <h2 className="text-lg font-semibold">
-                      {formatShortDate(selectedDate, locale)}
-                    </h2>
-                    {complete && (
-                      <p className="text-sm text-muted-foreground">
-                        {t('calendar.outfitCount', { count: calendarCards.length })}
-                      </p>
-                    )}
-                  </div>
-                )}
-                {!selectedDate && !wornFailed && (
-                  <p className="text-sm text-muted-foreground">
-                    {t('calendar.monthlyCount', { count: calendarCards.length })}
-                  </p>
-                )}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {calendarCards.map(({ key, outfit }) => (
-                    <OutfitCard key={key} outfit={outfit} showRating />
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      )}
 
       {selectMode && canSelect && (
         <BulkActionToolbar
