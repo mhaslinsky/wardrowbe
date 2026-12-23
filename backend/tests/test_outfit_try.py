@@ -7,6 +7,7 @@ import pytest
 import pytest_asyncio
 from sqlalchemy import func, select, text, update
 
+from app.api import items as items_api
 from app.models.considering import ItemPurchase
 from app.models.item import ClothingItem
 from app.models.outfit import Outfit, OutfitItem
@@ -18,6 +19,7 @@ from app.services import item_delete_service
 from app.services.image_service import ImageService
 from app.services.item_type_regroup import regroup_after_type_change
 from app.services.outfit_merge_service import MergeGroup, merge_outfits
+from app.services.outfit_regroup_service import RegroupBusy
 from app.services.outfit_service import OutfitService
 from app.services.outfit_tries import TRY_KEY, clear_try_mark
 from app.services.outfit_try_service import delete_abandoned_tries, delete_try
@@ -562,6 +564,11 @@ async def test_editing_an_outfit_onto_a_try_keeps_its_picture(
     target = look(pieces, shoes="boots")
     tried = (await try_on(client, auth_headers, target))["outfit"]["id"]
     picture = await draw(client, auth_headers, tried, target)
+    old_id = uuid4()
+    db_session.add(
+        OutfitIdMap(old_outfit_id=old_id, new_outfit_id=UUID(tried), user_id=test_user.id)
+    )
+    await db_session.commit()
 
     response = await client.patch(
         f"/api/v1/outfits/{original}", json={"items": target}, headers=auth_headers
@@ -577,13 +584,15 @@ async def test_editing_an_outfit_onto_a_try_keeps_its_picture(
     assert kept.json()["created_at"] == picture["created_at"]
     assert await payload(db_session, result["id"]) is None
     assert await db_session.scalar(outfit_count(test_user)) == (2 if worn else 1)
-    if not worn:
-        assert (
-            await db_session.scalar(
-                select(OutfitIdMap.merged_payload).where(OutfitIdMap.user_id == test_user.id)
+    redirects = (
+        await db_session.execute(
+            select(OutfitIdMap.old_outfit_id, OutfitIdMap.new_outfit_id).where(
+                OutfitIdMap.user_id == test_user.id
             )
-            is None
         )
+    ).all()
+    # A worn outfit's edit keeps the try as the new outfit; otherwise the try is gone.
+    assert redirects == ([(old_id, UUID(tried))] if worn else [])
 
 
 @pytest.mark.parametrize("survivor_real", [False, True])
@@ -1395,3 +1404,68 @@ async def test_a_record_with_another_payload_is_not_a_try(
     assert [entry["id"] for entry in record_.json()["similar"]] == [other]
     analytics = await client.get("/api/v1/analytics", headers=auth_headers)
     assert analytics.json()["wardrobe"]["total_outfits"] == 2
+
+
+async def saved_pair(client, auth_headers, pieces):
+    """Two saved outfits, their IDs in the order a deletion locks them."""
+    first = (await save(client, auth_headers, look(pieces)))["id"]
+    second = (await save(client, auth_headers, look(pieces, shoes="boots")))["id"]
+    return sorted((UUID(first), UUID(second)))
+
+
+def lock_outfit(outfit_id):
+    return select(Outfit.id).where(Outfit.id == outfit_id).with_for_update()
+
+
+async def item_and_files(db_session, item_id):
+    item = await db_session.get(ClothingItem, UUID(item_id), populate_existing=True)
+    return item is not None and ImageService().get_image_path(item.image_path).is_file()
+
+
+async def test_a_deletion_that_would_deadlock_gives_up_and_the_other_write_goes_on(
+    client, auth_headers, db_session, session_maker, pieces
+):
+    early, late = await saved_pair(client, auth_headers, pieces)
+    async with session_maker() as writer:
+        await writer.execute(lock_outfit(late))
+        deletion = asyncio.create_task(
+            client.delete(f"/api/v1/items/{pieces['top']}", headers=auth_headers)
+        )
+        await lock_waiter(session_maker, deletion)
+        await writer.execute(lock_outfit(early))
+        await writer.commit()
+        response = await deletion
+
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"]["error_code"] == "REGROUP_BUSY"
+    assert await item_and_files(db_session, pieces["top"])
+
+
+async def test_a_bulk_deletion_counts_a_busy_piece_as_failed_and_goes_on(
+    client, auth_headers, db_session, session_maker, pieces, monkeypatch
+):
+    held_outfit, _other = await saved_pair(client, auth_headers, pieces)
+    delete_item = items_api.delete_item_and_settle
+    async with session_maker() as writer:
+        await writer.execute(lock_outfit(held_outfit))
+
+        async def release_after_refusal(*args):
+            try:
+                return await delete_item(*args)
+            except RegroupBusy:
+                await writer.commit()
+                raise
+
+        monkeypatch.setattr(items_api, "delete_item_and_settle", release_after_refusal)
+        request = client.post(
+            "/api/v1/items/bulk/delete",
+            json={"item_ids": [pieces["socks"], pieces["other_socks"]]},
+            headers=auth_headers,
+        )
+        # A ceiling only: a deletion that never gives up would wait here for good.
+        response = await asyncio.wait_for(request, timeout=30)
+
+    assert response.status_code == 200, response.text
+    assert (response.json()["deleted"], response.json()["failed"]) == (1, 1)
+    assert await item_and_files(db_session, pieces["socks"])
+    assert not await item_and_files(db_session, pieces["other_socks"])

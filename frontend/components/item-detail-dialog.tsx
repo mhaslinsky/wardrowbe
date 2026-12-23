@@ -404,9 +404,11 @@ export function ItemDetailDialog({ item, open, onOpenChange, onItemLeft }: ItemD
         return;
       }
       console.error('Failed to delete item:', error);
-      toast.error(t('actions.deleteError'), {
-        description: t('actions.deleteErrorDescription'),
-      });
+      if (errorCode(error) === 'REGROUP_BUSY') toast.error(t('actions.busy'));
+      else
+        toast.error(t('actions.deleteError'), {
+          description: t('actions.deleteErrorDescription'),
+        });
     }
   };
 

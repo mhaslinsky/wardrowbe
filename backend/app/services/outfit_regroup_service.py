@@ -66,11 +66,11 @@ class Regrouped:
 
 
 @asynccontextmanager
-async def busy_if_locked(db: AsyncSession) -> AsyncIterator[None]:
+async def busy_if_locked(db: AsyncSession, timeout: str = LOCK_TIMEOUT) -> AsyncIterator[None]:
     """Give every lock wait in the block the timeout, and report giving up as busy."""
     try:
         await db.execute(
-            text("SELECT set_config('lock_timeout', :timeout, true)"), {"timeout": LOCK_TIMEOUT}
+            text("SELECT set_config('lock_timeout', :timeout, true)"), {"timeout": timeout}
         )
         yield
     except DBAPIError as error:
@@ -218,10 +218,7 @@ async def _apply(
     groups, marks, made = [], {}, {}
     for outfit in plan.results:
         # A new outfit is the holding outfit of the newest wear, which the plan lists first.
-        moved = [holding[index] for index in outfit.moves]
-        # Wears arriving where only tries stand make the outfit, so a try does not survive them.
-        new = outfit.outfit_id is None
-        members = [*moved, *outfit.made_of] if new else [*outfit.made_of, *moved]
+        members = [*outfit.made_of, *(holding[index] for index in outfit.moves)]
         groups.append(MergeGroup(members[0], tuple(members[1:]), outfit.key, reason))
         marks[members[0]] = outfit.never_at
         if outfit.created_at:

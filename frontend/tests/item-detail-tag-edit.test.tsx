@@ -444,3 +444,23 @@ describe('a type change that regroups outfits', () => {
     expect(toast.error).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('deleting an item while outfits are being written', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(api.get).mockImplementation(emptyApiGet)
+  })
+
+  it('says it was busy', async () => {
+    vi.mocked(api.delete).mockRejectedValue(
+      new ApiError('Try again in a moment', 409, { detail: { error_code: 'REGROUP_BUSY' } }),
+    )
+    renderDialog()
+    startEditing()
+    fireEvent.click(screen.getByRole('button', { name: labels.actions.deleteItem }))
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Busy. Try again.'))
+    expect(toast.error).toHaveBeenCalledTimes(1)
+  })
+})

@@ -20,13 +20,17 @@ from app.services.item_service import ItemService
 from app.services.learning_service import LearningService
 from app.services.outfit_merge_service import MergeGroup, merge_outfits
 from app.services.outfit_migration.rows import update_outfits
-from app.services.outfit_regroup_service import _lock_rows
+from app.services.outfit_regroup_service import _lock_rows, busy_if_locked
 from app.services.outfit_tries import tries_among
 from app.services.outfit_try_service import delete_try
 from app.services.suggestion_service import OPEN_STATUSES, SuggestionService
 from app.services.wear_service import WearService
 
 logger = logging.getLogger(__name__)
+
+# Under Postgres's deadlock_timeout (1s): the deletion gives up before the other write, which
+# takes outfit rows one at a time, can be picked as the deadlock's victim.
+LOCK_TIMEOUT = "500ms"
 
 ArchiveReason = Literal["worn", "rated_outfit"]
 
@@ -47,26 +51,28 @@ async def delete_item(db: AsyncSession, user: User, item_id: UUID) -> ItemDeleti
     """Delete the user's item, or raise ItemArchiveOnly; None when it is not theirs.
 
     The caller commits, which is also what removes the files, and rolls back on any error.
+    RegroupBusy when another write holds a row it needs.
     """
-    await WearService(db).begin(user)
-    item = await ItemService(db).get_by_id(item_id, user.id)
-    if item is None:
-        return None
-    item = await photos.lock_photo(db, item)
-    # A save or a rating takes no wear lock, and decides whether an outfit is still only a try.
-    await _lock_rows(db, user.id)
-    if reasons := await _archive_reasons(db, item_id):
-        raise ItemArchiveOnly(reasons)
+    async with busy_if_locked(db, LOCK_TIMEOUT):
+        await WearService(db).begin(user)
+        item = await ItemService(db).get_by_id(item_id, user.id)
+        if item is None:
+            return None
+        item = await photos.lock_photo(db, item)
+        # A save or a rating takes no wear lock, and decides whether an outfit is still only a try.
+        await _lock_rows(db, user.id)
+        if reasons := await _archive_reasons(db, item_id):
+            raise ItemArchiveOnly(reasons)
 
-    paths = [*photos.retained_paths(item).values()]
-    for image in item.additional_images:
-        paths += [image.image_path, image.medium_path, image.thumbnail_path]
+        paths = [*photos.retained_paths(item).values()]
+        for image in item.additional_images:
+            paths += [image.image_path, image.medium_path, image.thumbnail_path]
 
-    result = await _settle_outfits(db, user, item_id)
-    await _leave_suggestions(db, user.id, item_id)
-    await ItemService(db).delete(item)
-    await _queue_files(db, user.id, [path for path in paths if path])
-    return result
+        result = await _settle_outfits(db, user, item_id)
+        await _leave_suggestions(db, user.id, item_id)
+        await ItemService(db).delete(item)
+        await _queue_files(db, user.id, [path for path in paths if path])
+        return result
 
 
 async def _archive_reasons(db: AsyncSession, item_id: UUID) -> list[ArchiveReason]:
