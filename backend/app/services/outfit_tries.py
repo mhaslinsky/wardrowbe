@@ -77,11 +77,6 @@ async def tries_among(db: AsyncSession, outfit_ids: Iterable[UUID]) -> set[UUID]
     )
 
 
-def real_first(outfit_ids: Iterable[UUID], tries: set[UUID]) -> list[UUID]:
-    """The order of a merge's members: a try never survives a real outfit."""
-    return sorted(outfit_ids, key=lambda outfit_id: outfit_id in tries)
-
-
 async def lock_user_and_outfit(db: AsyncSession, user_id: UUID, outfit_id: UUID) -> None:
     """The user row first, as photo writes and drawings take them, or the two can deadlock."""
     await db.execute(select(User.id).where(User.id == user_id).with_for_update(key_share=True))

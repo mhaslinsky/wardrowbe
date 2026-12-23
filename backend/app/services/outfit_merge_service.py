@@ -42,7 +42,7 @@ from app.services.outfit_tries import TRY_KEY, tries_among
 from app.services.suggestion_service import SuggestionService, referenced_paths
 from app.utils.timezone import get_user_today, resolve_timezone
 
-MergeReason = Literal["item_deleted", "types_changed", "item_bought", "edited"]
+MergeReason = Literal["item_deleted", "types_changed", "item_bought"]
 
 
 @dataclass(frozen=True)
@@ -94,7 +94,8 @@ async def merge_outfits(
     """Merge one user's groups of outfits.
 
     The caller holds the wear-entry lock, commits and removes the returned files. The call
-    flushes earlier writes before it reads. Loaded objects are stale afterwards.
+    flushes earlier writes before it reads. Loaded objects are stale afterwards. A group is all
+    tries or all real outfits; a caller removes a try that would meet a real one.
     """
     root = Path(storage_root or get_settings().storage_path)
     await session.flush()
@@ -117,7 +118,6 @@ async def merge_outfits(
         for group in groups
     }
     await _combine_try_marks(session, groups, outfits, values)
-    await _drop_try_pictures(session, groups)
     payloads = await _payloads(session, merges, outfits)
     for old, new in merges.items():
         # The survivor may have taken the merged row's image, and then already holds it.
@@ -266,6 +266,11 @@ async def _checked_outfits(session, user_id: UUID, groups) -> dict:
         .limit(1)
     ):
         raise ValueError(f"Outfit {held} outside the groups holds a final key")
+    tries = await tries_among(session, ids)
+    for group in groups:
+        mixed = tries.intersection((group.survivor_id, *group.merged_ids))
+        if mixed and len(mixed) <= len(group.merged_ids):
+            raise ValueError(f"A group mixes tries and outfits: {sorted(map(str, mixed))}")
     return outfits
 
 
@@ -361,10 +366,6 @@ async def _combine_family_ratings(session, groups, losses) -> list[UUID]:
 
 async def _combine_fields(session, group, outfits, zone, root: Path, losses) -> dict:
     ids = (group.survivor_id, *group.merged_ids)
-    # A try lends a real outfit nothing.
-    tries = await tries_among(session, ids)
-    alone = tries and len(set(ids) - tries) == 1
-    ids = tuple(one for one in ids if one not in tries) or ids
     survivor = outfits[group.survivor_id]
     newest = sorted(
         (outfits[one] for one in ids),
@@ -372,7 +373,7 @@ async def _combine_fields(session, group, outfits, zone, root: Path, losses) -> 
         reverse=True,
     )
     # After a deletion the survivor keeps what it set; a regroup takes the latest edit.
-    if group.reason in ("item_deleted", "edited"):
+    if group.reason == "item_deleted":
         newest.sort(key=lambda row: row.id != survivor.id)
     previews = await session.scalars(
         select(OutfitPreview.paths).where(OutfitPreview.outfit_id.in_(ids))
@@ -425,9 +426,6 @@ async def _combine_fields(session, group, outfits, zone, root: Path, losses) -> 
     values["never_at"] = never_after_combining(
         marks, last_logged, values["rating"], values["rated_at"]
     )
-    # Only tries joined it, so nothing was combined that could lift its mark.
-    if alone and survivor.identity_key == group.final_key:
-        values["never_at"] = survivor.never_at
     if values["never_at"] is None:
         for row in ordered:
             losses[row.id].never_mark = row.never_at is not None
@@ -454,30 +452,6 @@ async def _combine_try_marks(session, groups, outfits, values) -> None:
         elif not payload or TRY_KEY not in payload:
             continue
         values[group.survivor_id]["source_payload"] = rest or None
-
-
-async def _drop_try_pictures(session, groups) -> None:
-    """A try's picture never replaces a real outfit's, and a drawing of it still lands."""
-    ids = [one for group in groups for one in (group.survivor_id, *group.merged_ids)]
-    tries = await tries_among(session, ids)
-    for group in groups:
-        members = {group.survivor_id, *group.merged_ids}
-        if members <= tries:
-            continue
-        pictures = list(
-            await session.scalars(select(OutfitPreview).where(OutfitPreview.outfit_id.in_(members)))
-        )
-        real = next((one for one in pictures if one.outfit_id not in tries), None)
-        for picture in pictures:
-            if picture.outfit_id not in tries:
-                continue
-            if picture.claim_id and real is not None and real.claim_id is None:
-                # The real outfit's picture stays until the drawing replaces it.
-                real.claim_id, real.started_at = picture.claim_id, picture.started_at
-                await session.delete(picture)
-            elif not picture.claim_id and group.reason != "edited":
-                await session.delete(picture)
-    await session.flush()
 
 
 async def _payloads(session, merges, outfits) -> dict[UUID, dict]:

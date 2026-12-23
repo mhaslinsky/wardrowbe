@@ -38,6 +38,7 @@ from app.services.outfit_regroup_plan import (
     WearMove,
     plan_regroup,
 )
+from app.services.outfit_try_service import delete_try
 from app.services.preference_service import PreferenceService
 from app.services.suggestion_service import SuggestionService
 from app.services.wear_service import WearService
@@ -89,7 +90,7 @@ async def apply_regroup(
     user_id = user.id
     async with busy_if_locked(db):
         await WearService(db).begin(user)
-        await _lock_rows(db, user_id)
+        await lock_rows(db, user_id)
         zone = resolve_timezone(user.timezone)
         plan = await plan_regroup(db, user_id, counting_rule(settings))
         if plan.token(settings) != token:
@@ -109,7 +110,7 @@ async def regroup_items(
     user_id = user.id
     async with busy_if_locked(db):
         await WearService(db).begin(user)
-        await _lock_rows(db, user_id)
+        await lock_rows(db, user_id)
         zone = resolve_timezone(user.timezone)
         stored = await db.scalar(
             select(UserPreference.outfit_identity_types).where(UserPreference.user_id == user_id)
@@ -127,9 +128,9 @@ async def regroup_items(
 def combined_outfits(plan: RegroupPlan) -> list[dict]:
     """Each surviving outfit that others were folded into."""
     return [
-        {"outfit_id": result.outfit_id, "from_ids": result.kept[1:]}
+        {"outfit_id": result.outfit_id, "from_ids": result.made_of[1:]}
         for result in plan.results
-        if len(result.kept) > 1
+        if len(result.made_of) > 1
     ]
 
 
@@ -149,7 +150,7 @@ def _log_plan(user_id: UUID, plan: RegroupPlan) -> None:
         logger.info("A regroup of user %s dropped values of outfits: %s", user_id, found)
 
 
-async def _lock_rows(db: AsyncSession, user_id: UUID) -> None:
+async def lock_rows(db: AsyncSession, user_id: UUID) -> None:
     """Ratings take no wear lock, so hold the rows they write until the regroup commits."""
     # The user row first, as preview saves and photo writes take it, or the two can deadlock.
     await db.execute(select(User.id).where(User.id == user_id).with_for_update(key_share=True))
@@ -186,6 +187,9 @@ async def _apply(
 ) -> Regrouped:
     """Do what the plan says. A bought item also joins the outfit its own was folded into."""
     result = Regrouped(plan)
+    # First, so that nothing below reads or writes a try that is in the way.
+    for outfit_id in plan.removed_tries:
+        await delete_try(db, outfit_id)
     touched = {one for outfit in plan.results for one in outfit.made_of}
     touched.update(move.source_id for move in plan.moves)
     # A rated preview starts to teach by being bought, even when nothing is combined.
@@ -230,8 +234,11 @@ async def _apply(
     touched.update(moved_pieces)
     if plan.repeated_notes:
         await update_outfits(db, "notes", dict.fromkeys(plan.repeated_notes))
-    if groups:
-        report = await merge_outfits(db, user_id, groups)
+    tries_together = [
+        MergeGroup(members[0], tuple(members[1:]), key, reason) for key, members in plan.try_groups
+    ]
+    if groups or tries_together:
+        report = await merge_outfits(db, user_id, [*groups, *tries_together])
         cleanup = db.sync_session.info.setdefault("preview_cleanup", {})
         cleanup.update({path: path for path in report.unused_paths})
         # IDs and table names only: the rows themselves hold personal text.
@@ -265,9 +272,9 @@ async def _joining_pieces(db: AsyncSession, plan: RegroupPlan, bought) -> list[t
     """(survivor, item, layer) for each bought item only a folded outfit holds."""
     joining = []
     for result in plan.results:
-        if not result.kept or result.outfit_id is None:
+        if not result.made_of or result.outfit_id is None:
             continue
-        survivor_id, *folded = result.kept
+        survivor_id, *folded = result.made_of
         for item_id in bought:
             holders = [one for one in folded if item_id in plan.pieces[one]]
             if holders and item_id not in plan.pieces[survivor_id]:
@@ -288,8 +295,8 @@ async def _drop_drawings_without(
         member
         for result in plan.results
         for item_id in bought
-        if any(item_id in plan.pieces[one] for one in result.kept)
-        for member in result.kept
+        if any(item_id in plan.pieces[one] for one in result.made_of)
+        for member in result.made_of
         if item_id not in plan.pieces[member]
     }
     dropped = list(

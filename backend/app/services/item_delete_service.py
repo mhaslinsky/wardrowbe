@@ -20,7 +20,9 @@ from app.services.item_service import ItemService
 from app.services.learning_service import LearningService
 from app.services.outfit_merge_service import MergeGroup, merge_outfits
 from app.services.outfit_migration.rows import update_outfits
-from app.services.outfit_tries import real_first, tries_among
+from app.services.outfit_regroup_service import lock_rows
+from app.services.outfit_tries import tries_among
+from app.services.outfit_try_service import delete_try
 from app.services.suggestion_service import OPEN_STATUSES, SuggestionService
 from app.services.wear_service import WearService
 
@@ -51,6 +53,8 @@ async def delete_item(db: AsyncSession, user: User, item_id: UUID) -> ItemDeleti
     if item is None:
         return None
     item = await photos.lock_photo(db, item)
+    # A save or a rating takes no wear lock, and decides whether an outfit is still only a try.
+    await lock_rows(db, user.id)
     if reasons := await _archive_reasons(db, item_id):
         raise ItemArchiveOnly(reasons)
 
@@ -135,34 +139,41 @@ async def _settle_outfits(db: AsyncSession, user: User, item_id: UUID) -> ItemDe
 
     groups = []
     unmarked = {}
+    removed_tries = []
     for key, shrunk in by_key.items():
-        existing = (
-            await db.execute(
-                select(Outfit.id).where(
-                    Outfit.user_id == user.id,
-                    Outfit.identity_key == key,
-                    Outfit.id.not_in(holders),
-                )
+        existing = await db.scalar(
+            select(Outfit.id).where(
+                Outfit.user_id == user.id,
+                Outfit.identity_key == key,
+                Outfit.id.not_in(holders),
             )
-        ).first()
+        )
         # An outfit that already has the key survives, else the oldest.
         ordered = sorted(shrunk, key=lambda row: (row.identity_key != key, row.created_at, row.id))
         members = [row.id for row in ordered]
         if existing is not None:
-            members.insert(0, existing.id)
+            members.insert(0, existing)
         tries = await tries_among(db, members)
-        survivor, *merged = real_first(members, tries)
-        if existing is None and ordered[0].identity_key == key and not merged:
+        # A try never meets a real outfit; it goes before the merge.
+        if real := [one for one in members if one not in tries]:
+            removed_tries += tries
+            members = real
+            ordered = [row for row in ordered if row.id not in tries]
+            # Only tries came to it, so it stays as it is.
+            if not ordered:
+                continue
+        survivor, *merged = members
+        if not merged and ordered[0].identity_key == key:
             continue
-        # A real outfit that folds into no other real one loses its mark with a main piece. A
+        # A real outfit that folds into no other one loses its mark with a main piece. A
         # fold keeps the marks for the merge to settle.
-        real = [row for row in ordered if row.id not in tries]
-        alone = (existing is None or existing.id in tries) and len(real) == 1
-        if alone and real[0].identity_key != key and real[0].never_at is not None:
-            unmarked[real[0].id] = None
+        if not merged and ordered[0].never_at is not None:
+            unmarked[survivor] = None
         # Every changed key goes through the one call, which can swap and chain them.
         groups.append(MergeGroup(survivor, tuple(merged), key, "item_deleted"))
 
+    for outfit_id in removed_tries:
+        await delete_try(db, outfit_id)
     await update_outfits(db, "never_at", unmarked)
     if groups:
         report = await merge_outfits(db, user.id, groups)
