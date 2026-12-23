@@ -142,17 +142,6 @@
 .yarl__root .yarl__navigation_next {
   right: env(safe-area-inset-right);
 }
-.yarl__root .yarl__slide {
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-}
-.yarl__root .yarl__slide_title,
-.yarl__root .yarl__slide_description_container {
-  padding-left: max(20px, env(safe-area-inset-left));
-  padding-right: max(20px, env(safe-area-inset-right));
-}
-.yarl__root .yarl__slide_description_container {
-  padding-bottom: max(20px, env(safe-area-inset-bottom));
-}
 [data-sonner-toaster][data-y-position='top'] {
   margin-top: env(safe-area-inset-top);
 }
