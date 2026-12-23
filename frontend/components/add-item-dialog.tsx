@@ -520,11 +520,11 @@ export function AddItemDialog({ open, onOpenChange }: AddItemDialogProps) {
               <div className="space-y-4">
                 <div className="flex items-center justify-center gap-3 py-4">
                   {bulkResult.failed === 0 ? (
-                    <CheckCircle2 className="h-12 w-12 text-green-500" />
+                    <CheckCircle2 className="h-12 w-12 text-success" />
                   ) : bulkResult.successful === 0 ? (
                     <AlertCircle className="h-12 w-12 text-destructive" />
                   ) : (
-                    <AlertCircle className="h-12 w-12 text-yellow-500" />
+                    <AlertCircle className="h-12 w-12 text-warning" />
                   )}
                 </div>
 
@@ -545,11 +545,11 @@ export function AddItemDialog({ open, onOpenChange }: AddItemDialogProps) {
                       <div
                         key={index}
                         className={`flex items-center gap-3 p-2 rounded-md ${
-                          result.success ? 'bg-green-500/10' : 'bg-destructive/10'
+                          result.success ? 'bg-success/10' : 'bg-destructive/10'
                         }`}
                       >
                         {result.success ? (
-                          <CheckCircle2 className="h-4 w-4 text-green-500 shrink-0" />
+                          <CheckCircle2 className="h-4 w-4 text-success shrink-0" />
                         ) : (
                           <AlertCircle className="h-4 w-4 text-destructive shrink-0" />
                         )}

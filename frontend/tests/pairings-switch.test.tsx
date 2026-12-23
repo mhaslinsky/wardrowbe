@@ -1,12 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import OutfitsPage from '@/app/dashboard/outfits/page'
 import PairingsPage from '@/app/dashboard/pairings/page'
 import { ItemDetailDialog } from '@/components/item-detail-dialog'
-import { MobileSidebar } from '@/components/mobile-sidebar'
-import { Sidebar } from '@/components/sidebar'
+import MorePage from '@/app/dashboard/more/page'
+import { PhoneNav } from '@/components/phone-nav'
+import { TopNav } from '@/components/top-nav'
 import { api } from '@/lib/api'
 import type { Item } from '@/lib/types'
 
@@ -69,13 +70,10 @@ describe.each([false, true])('with the Pairings switch %s', (enabled) => {
     state.enabled = enabled
   })
 
-  it('lists Pairings in the sidebar', () => {
-    render(<Sidebar />)
-    expect(screen.queryAllByRole('link', { name: 'pairings' })).toHaveLength(shown)
-  })
-
-  it('lists Pairings in the phone menu', () => {
-    render(<MobileSidebar open onClose={() => {}} />)
+  it('lists Pairings on More, and in neither bar', () => {
+    render(<><PhoneNav /><TopNav /></>)
+    expect(screen.queryAllByRole('link', { name: 'pairings' })).toHaveLength(0)
+    render(<MorePage />, { wrapper })
     expect(screen.queryAllByRole('link', { name: 'pairings' })).toHaveLength(shown)
   })
 
@@ -84,10 +82,11 @@ describe.each([false, true])('with the Pairings switch %s', (enabled) => {
     expect(screen.queryAllByTitle('titles.findMatchingOutfits')).toHaveLength(shown)
   })
 
-  it('shows the Pairings chip on Outfits, also when the address asks for it', async () => {
-    state.params = new URLSearchParams('filter=pairings')
+  it('offers Pairings under Filter on Outfits, also when the address asks for it', async () => {
+    window.history.replaceState({}, '', '/dashboard/outfits?filter=pairings')
     render(<OutfitsPage />, { wrapper })
 
+    fireEvent.click(screen.getByRole('button', { name: /^(filter|list\.filterCount)$/ }))
     expect(screen.queryAllByRole('button', { name: 'filters.pairings' })).toHaveLength(shown)
     await waitFor(() => expect(api.get).toHaveBeenCalled())
     const asked = vi.mocked(api.get).mock.calls.some(

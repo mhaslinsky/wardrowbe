@@ -39,6 +39,8 @@ from app.utils.rate_limit import rate_limit_by_user
 logger = logging.getLogger(__name__)
 ANGLES = ("front", "quarter", "side")
 FACE_REFERENCE_TIMEOUT = 3.0
+# A drawing still claimed after this has crashed.
+CLAIM_LIFETIME = timedelta(minutes=15)
 DRAWING_MEASUREMENT_FIELDS = frozenset(
     ("height", "inseam", "shirt_size", "pants_size", "shoe_size")
 )
@@ -395,6 +397,12 @@ class PreviewService:
             raise HTTPException(404, "Outfit not found")
         return outfit
 
+    @staticmethod
+    def require_pieces(outfit, item_ids):
+        """Refuse when the caller asked about other pieces than the outfit holds now."""
+        if item_ids is not None and set(item_ids) != {link.item_id for link in outfit.items}:
+            raise HTTPException(409, "PREVIEW_PIECES_CHANGED")
+
     async def preview_preferences(self, user_id):
         preferences = await self.db.scalar(
             select(UserPreference.preview_preferences).where(UserPreference.user_id == user_id)
@@ -453,8 +461,9 @@ class PreviewService:
             crop = None
         return measurements or None, crop, face_hash
 
-    async def saved(self, outfit_id, user_id):
+    async def saved(self, outfit_id, user_id, item_ids=None):
         outfit = await self.outfit(outfit_id, user_id)
+        self.require_pieces(outfit, item_ids)
         record = await self.db.get(
             OutfitPreview,
             outfit_id,
@@ -540,7 +549,7 @@ class PreviewService:
             record
             and record.claim_id
             and record.started_at
-            and record.started_at > datetime.now(UTC) - timedelta(minutes=15)
+            and record.started_at > datetime.now(UTC) - CLAIM_LIFETIME
         ):
             raise HTTPException(409, "PREVIEW_IN_PROGRESS")
         if record is None or not record.paths:
@@ -548,7 +557,9 @@ class PreviewService:
         await self.db.delete(record)
         await self.db.commit()
 
-    async def generate(self, outfit_id, user_id, regenerate, note=None, comparison_call_id=None):
+    async def generate(
+        self, outfit_id, user_id, regenerate, note=None, comparison_call_id=None, item_ids=None
+    ):
         note = note.strip() if note else None
         paths, pending_store, claim_id = {}, None, None
         try:
@@ -562,6 +573,7 @@ class PreviewService:
             await self.lock_user(user_id, key_share=True)
             await self.db.execute(select(Outfit.id).where(Outfit.id == outfit_id).with_for_update())
             outfit = await self.outfit(outfit_id, user_id)
+            self.require_pieces(outfit, item_ids)
             record = await self.db.get(
                 OutfitPreview,
                 outfit_id,
@@ -582,7 +594,7 @@ class PreviewService:
                 record
                 and record.claim_id
                 and record.started_at
-                and record.started_at > datetime.now(UTC) - timedelta(minutes=15)
+                and record.started_at > datetime.now(UTC) - CLAIM_LIFETIME
             ):
                 raise HTTPException(409, "PREVIEW_IN_PROGRESS")
             try:

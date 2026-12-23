@@ -287,5 +287,26 @@
     "sameDay": "Zusammengefasste Trageeinträge",
     "willBeNever": "Wird als „Nie“ markiert",
     "markedNever": "Als „Nie“ markiert"
+  },
+  "look": {
+    "title": "Aussehen",
+    "description": "Auf diesem Gerät gespeichert.",
+    "mode": "Modus",
+    "accent": "Akzentfarbe",
+    "modes": {
+      "light": "Hell",
+      "dark": "Dunkel",
+      "system": "System"
+    },
+    "colors": {
+      "orange": "Orange",
+      "gold": "Gold",
+      "green": "Grün",
+      "teal": "Petrol",
+      "blue": "Blau",
+      "violet": "Violett",
+      "pink": "Pink",
+      "mono": "Einfarbig"
+    }
   }
 }

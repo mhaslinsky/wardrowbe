@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import StudioEditorPage from '@/app/dashboard/outfits/new/page';
 import { ApiError } from '@/lib/api';
@@ -27,9 +28,8 @@ vi.mock('@/lib/hooks/use-studio', () => ({
   useCreateStudioOutfit: () => ({ mutateAsync: vi.fn(), isPending: false }),
   usePatchOutfit: () => ({ mutateAsync: state.patch, isPending: false }),
 }));
-vi.mock('@/lib/hooks/use-items', () => ({ useItems: () => ({ data: { items: [] } }) }));
 vi.mock('@/lib/hooks/use-user', () => ({ useUserToday: () => () => '2026-12-18' }));
-vi.mock('@/components/studio/canvas-panel', () => ({ CanvasPanel: () => null }));
+vi.mock('@/components/look/build/swipe-row', () => ({ SwipeRow: () => null }));
 vi.mock('@/components/studio/details-panel', () => ({ DetailsPanel: () => null }));
 vi.mock('@/components/shared/item-picker', () => ({ ItemPicker: () => null }));
 vi.mock('@/components/shared/clone-to-lookbook-dialog', () => ({
@@ -45,11 +45,16 @@ beforeEach(() => {
   state.patch.mockReset();
 });
 
-async function saveChanges() {
-  render(<StudioEditorPage />);
-  const save = await screen.findByRole('button', { name: 'new.saveChanges' });
+async function openAndSave() {
+  render(<QueryClientProvider client={new QueryClient()}><StudioEditorPage /></QueryClientProvider>);
+  fireEvent.click(await screen.findByRole('button', { name: 'save' }));
+  const save = await screen.findByRole('button', { name: 'saveChanges' });
   await waitFor(() => expect(save).toBeEnabled());
   fireEvent.click(save);
+}
+
+async function saveChanges() {
+  await openAndSave();
   await waitFor(() => expect(state.push).toHaveBeenCalledTimes(1));
 }
 
@@ -79,11 +84,8 @@ it('saves as new from the outfit that loaded, not the ID in the address', async 
   const old = state.outfit;
   state.outfit = { ...old, id: 'combined-into' };
   state.patch.mockRejectedValue(new ApiError('frozen', 409, { detail: { error_code: 'OUTFIT_WORN_IMMUTABLE' } }));
-  render(<StudioEditorPage />);
-  const save = await screen.findByRole('button', { name: 'new.saveChanges' });
-  await waitFor(() => expect(save).toBeEnabled());
-  fireEvent.click(save);
-  fireEvent.click(await screen.findByRole('button', { name: 'new.worn.saveAsNew' }));
+  await openAndSave();
+  fireEvent.click(await screen.findByRole('button', { name: 'worn.saveAsNew' }));
   await waitFor(() => expect(state.cloneSource).toBe('combined-into'));
   state.outfit = old;
 });

@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.considering import owned_outfit
 from app.models.outfit import Outfit, OutfitItem, UserFeedback
+from app.services.outfit_tries import clear_try_mark
 from app.services.suggestion_service import SuggestionService
 
 # Ratings at or above this clear the outfit's never-suggest flag. Low ratings never set it:
@@ -74,6 +75,7 @@ class OutfitRatingService:
         record = await self.record_for(outfit)
         # Lock without refreshing, so a caller's unflushed changes to the row survive.
         await self.db.execute(select(Outfit.id).where(Outfit.id == record.id).with_for_update())
+        await clear_try_mark(self.db, record)
         record.rating = rating
         record.rated_at = datetime.now(UTC)
         if rating is not None and rating >= CLEARS_NEVER_FROM:

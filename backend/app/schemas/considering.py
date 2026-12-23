@@ -25,6 +25,7 @@ class ConsideringCreate(PurchaseFields):
 
 class ConsideringEdit(PurchaseFields):
     name: str | None = Field(None, max_length=100)
+    notes: str | None = None
 
 
 class PassRequest(BaseModel):

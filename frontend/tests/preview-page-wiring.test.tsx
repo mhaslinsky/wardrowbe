@@ -62,14 +62,12 @@ it.each([false, true])('wires the preview on a day card with worn=%s', async (wo
   expect(fetch).toHaveBeenCalledWith('/api/v1/outfits/one/preview', expect.objectContaining({ method: 'GET' }));
 });
 
-it('keeps the original outfit grid until a preview loads', async () => {
+it('puts the AI picture beside the pieces once it loads', async () => {
   render(<OutfitPage />, { wrapper });
-  const item = screen.getByText('Shirt');
-  expect(item.closest('.grid')).toHaveClass('sm:grid-cols-4', 'md:grid-cols-5');
-  expect(item.closest('.sm\\:grid-cols-2')).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'see' }));
-  const image = await screen.findByRole('img', { name: 'see' });
-  expect(image.closest('.sm\\:grid-cols-2')).toContainElement(item);
+  expect(screen.getByText('Shirt').closest('[data-layout="grid"]')).not.toBeNull();
+  const picture = await screen.findByRole('img', { name: 'photo.preview' });
+  expect(picture).toHaveAttribute('src', '/medium');
+  expect(screen.getByText('Shirt').closest('[data-layout="picture-beside"]')).toContainElement(picture);
 });
 
 it('wires preview photo controls into Settings', async () => {

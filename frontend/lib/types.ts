@@ -146,6 +146,7 @@ export interface ItemFilter {
   type?: string;
   subtype?: string;
   colors?: string[];
+  seasons?: string[];
   status?: string;
   favorite?: boolean;
   needs_wash?: boolean;
@@ -154,6 +155,7 @@ export interface ItemFilter {
   sort_by?: string;
   sort_order?: 'asc' | 'desc';
   ids?: string;
+  group?: string;
 }
 
 export interface StyleProfile {

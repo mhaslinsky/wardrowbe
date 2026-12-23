@@ -1,13 +1,11 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { Sidebar } from '@/components/sidebar';
-import { MobileSidebar } from '@/components/mobile-sidebar';
-import { MobileNav } from '@/components/mobile-nav';
-import { Header } from '@/components/header';
+import { PhoneNav } from '@/components/phone-nav';
+import { TopNav } from '@/components/top-nav';
 import { OfflineIndicator } from '@/components/offline-indicator';
 import { UploadQueueIndicator } from '@/components/upload-queue-indicator';
 import { ImageLightbox } from '@/components/image-lightbox';
@@ -20,7 +18,6 @@ export default function DashboardLayout({
   children: React.ReactNode;
 }) {
   const router = useRouter();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
   const t = useTranslations('dashboard');
 
   const { user, isAuthenticated, isLoading, error } = useAuth();
@@ -57,15 +54,11 @@ export default function DashboardLayout({
   return (
     <LightboxProvider>
       <div className="min-h-screen bg-background">
-        <Sidebar />
-        <MobileSidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
-        <div className="lg:pl-72">
-          <Header onMenuClick={() => setSidebarOpen(true)} />
-          <main className="py-6 px-4 sm:px-6 lg:px-8 pb-20 lg:pb-6 overflow-x-hidden">
-            {children}
-          </main>
-        </div>
-        <MobileNav />
+        <TopNav />
+        <main className="overflow-x-clip px-4 pb-[calc(var(--dock)+1.5rem)] pt-[calc(1.5rem+env(safe-area-inset-top))] sm:px-6 lg:px-6 lg:pt-6 xl:px-10">
+          {children}
+        </main>
+        <PhoneNav />
         <OfflineIndicator />
         <UploadQueueIndicator />
         <ImageLightbox />

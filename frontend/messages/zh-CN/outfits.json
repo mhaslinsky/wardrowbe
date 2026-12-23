@@ -4,7 +4,9 @@
     "deletePartialFailed": "删除 {count, plural, one {# 套穿搭} other {# 套穿搭}} 失败",
     "deleteRefused": "穿过的穿搭无法删除",
     "deleteSuccess": "已删除 {count, plural, one {# 套穿搭} other {# 套穿搭}}",
-    "select": "选择"
+    "select": "选择",
+    "deletedSome": "已删除 {count} 套。其余未删除。",
+    "deleteUnknown": "{count, plural, =0 {无法得知删除了什么。} other {#套已删除。其余是否删除尚不清楚。}}"
   },
   "bulkDelete": {
     "confirmDescription": "这将永久删除所选穿搭。此操作不可撤销。",
@@ -15,19 +17,7 @@
     "suggestedError": "无法加载推荐",
     "wornError": "无法加载已穿搭配",
     "legendOnDemand": "按需",
-    "legendScheduled": "已计划",
-    "monthlyCount": "本月 {count, plural, one {# 套穿搭} other {# 套穿搭}}",
-    "noOutfitsOnDay": "这天没有穿搭",
-    "outfitCount": "{count, plural, one {# 套穿搭} other {# 套穿搭}}",
-    "weekDays": {
-      "fri": "五",
-      "mon": "一",
-      "sat": "六",
-      "sun": "日",
-      "thu": "四",
-      "tue": "二",
-      "wed": "三"
-    }
+    "legendScheduled": "已计划"
   },
   "canvas": {
     "empty": "点击下方的单品开始搭配您的穿搭",
@@ -41,7 +31,7 @@
     "record": "记录 {count}",
     "ai": "AI",
     "external": "外部",
-    "lookbookTemplate": "造型册模板",
+    "lookbookTemplate": "已保存的穿搭",
     "outfitFallback": "{occasion}搭配",
     "pairing": "搭配",
     "replacement": "替换",
@@ -61,9 +51,9 @@
     "errorEmpty": "请输入名称",
     "name": "名称",
     "namePlaceholder": "周五早午餐",
-    "saveError": "保存到造型册失败",
-    "saved": "已保存到造型册",
-    "title": "保存到造型册"
+    "saveError": "保存到穿搭失败",
+    "saved": "已保存到穿搭",
+    "title": "保存到穿搭"
   },
   "detail": {
     "addedToToday": "已添加到今天",
@@ -72,9 +62,8 @@
     "deleteError": "删除失败",
     "deleted": "穿搭已删除",
     "items": "单品 ({count})",
-    "lookbookTemplate": "造型册模板",
     "notWornYet": "尚未穿过",
-    "saveToLookbook": "保存到造型册",
+    "saveToLookbook": "保存到穿搭",
     "stylingTip": "小贴士：",
     "wearOn": "选择穿着日期",
     "wearDate": "穿着日期",
@@ -85,7 +74,12 @@
     "wearToday": "今天穿",
     "wearTodayError": "记录今天穿着失败",
     "wornCount": "已穿着 {count, plural, one {# 次} other {# 次}}",
-    "addNote": "添加备注"
+    "addNote": "添加备注",
+    "history": "历史",
+    "more": "更多操作",
+    "alsoWorn": "还穿过：{dates}",
+    "yourRating": "你的评分",
+    "band": "表带"
   },
   "details": {
     "addedItems": "已从 AI 添加 {count, plural, one {# 件单品} other {# 件单品}}",
@@ -96,10 +90,9 @@
     "letAiFinish": "让 AI 完成",
     "name": "名称",
     "namePlaceholder": "周五早午餐",
-    "nameRequired": "（造型册必填）",
+    "nameRequired": "（必填）",
     "required": "必填",
     "occasion": "场合",
-    "pickOccasion": "保存前请选择一个场合。",
     "skippedItem": "已跳过 {name}：{reason}",
     "warnings": {
       "multipleBottoms": "选择了多件下装。",
@@ -112,16 +105,17 @@
     "toRate": "暂无待评分的推荐。",
     "ai": "还没有 AI 建议。",
     "all": "还没有穿搭。创建您的第一个造型吧！",
-    "myLooks": "还没有造型册模板。",
+    "myLooks": "还没有保存的穿搭。",
     "pairings": "还没有搭配。",
     "replacements": "还没有替换穿搭。",
-    "worn": "还没有穿着记录。"
+    "worn": "还没有穿着记录。",
+    "ready": "没有可直接穿的穿搭。"
   },
   "filters": {
     "toRate": "待评分",
     "ai": "AI",
     "all": "全部",
-    "lookbook": "造型册",
+    "lookbook": "已保存",
     "pairings": "搭配",
     "replacements": "替换",
     "worn": "已穿着",
@@ -147,7 +141,7 @@
     }
   },
   "lineage": {
-    "fromLookbook": "来自您的造型册条目 {name}",
+    "fromLookbook": "来自您保存的穿搭 {name}",
     "replaces": "替换 {occasion} 建议",
     "replacesWithDate": "替换来自 {date} 的 {occasion} 建议"
   },
@@ -170,13 +164,13 @@
       "notFound": "未找到穿搭",
       "notFoundDesc": "这套穿搭已不存在。它可能已在其他标签页或设备上被删除。"
     },
-    "nameRequired": "保存前请为造型册条目命名",
+    "nameRequired": "请给穿搭起个名字",
     "outfitUpdated": "穿搭已更新",
     "saveChanges": "保存更改",
     "saveError": "保存穿搭失败",
-    "saveToLookbook": "保存到造型册",
+    "saveToLookbook": "保存到穿搭",
     "savedAndMarkedWorn": "已保存并标记为已穿",
-    "savedToLookbook": "已保存到造型册",
+    "savedToLookbook": "已保存到穿搭",
     "studio": "工作室",
     "tabs": {
       "canvas": "画布",
@@ -197,13 +191,8 @@
     }
   },
   "newOutfit": "新建穿搭",
-  "search": "搜索造型册...",
-  "subtitle": "您的造型、穿着记录和 AI 建议",
+  "search": "搜索穿搭...",
   "title": "穿搭",
-  "totalCount": "共{count}组",
-  "viewCalendar": "日历",
-  "viewList": "列表",
-  "viewToggle": "切换视图",
   "day": {
     "choiceWithPieces": "{name}：{pieces}",
     "choiceNumbered": "{label}（{number}）",
@@ -238,7 +227,6 @@
     "comparisonChanged": "请检查备注或重新比较。",
     "comparing": "正在比较照片…",
     "comparisonFailed": "比较失败",
-
     "comparePaid": "将你的照片和预览发送给 AI。使用一次付费 AI 调用。",
     "compare": "与我的照片比较",
     "commentChanged": "请刷新后评论当前预览。",
@@ -290,5 +278,75 @@
       "swapped": "已替换",
       "expired": "已过期"
     }
+  },
+  "build": {
+    "title": "搭配",
+    "editTitle": "编辑",
+    "outfits": "穿搭",
+    "save": "保存",
+    "saveTitle": "保存穿搭",
+    "typeAPiece": "输入单品",
+    "seeOnMe": "看我上身",
+    "day": "计划到某一天",
+    "wore": "我穿过了",
+    "futureWear": "请选择今天或之前的日期",
+    "rows": {
+      "layer": "外层",
+      "top": "上装",
+      "bottom": "下装",
+      "shoes": "鞋"
+    },
+    "empty": {
+      "layer": "无外层",
+      "top": "无上装",
+      "bottom": "无下装",
+      "shoes": "无鞋"
+    },
+    "add": {
+      "belt": "+ 腰带",
+      "socks": "+ 袜子",
+      "watch": "+ 表带"
+    },
+    "swipeToChange": "{row}，滑动更换",
+    "previous": "{row}：上一件",
+    "next": "{row}：下一件",
+    "pin": "固定{name}",
+    "unpin": "取消固定{name}",
+    "remove": "移除{name}",
+    "needsWash": "需要清洗",
+    "rowError": "加载失败。重试",
+    "draftError": "无法加载草稿",
+    "bottomPinned": "请先取消固定下装",
+    "swipeInstead": "改用滑动",
+    "clear": "清除",
+    "matches": "{count} 个匹配",
+    "toChoose": "{kind}：{count} 件可选",
+    "allToChoose": "{count} 件可选",
+    "noMatch": "没有与“{query}”匹配的单品。",
+    "nothingHere": "这里还没有内容",
+    "addPiece": "添加{name}",
+    "inOutfit": "已在搭配中",
+    "extras": "配饰",
+    "replaced": "已替换{names}",
+    "undo": "撤销",
+    "pinnedFirst": "请先取消固定{name}",
+    "tray": "你的搭配",
+    "showMore": "显示更多",
+    "gone": "已不在衣橱中：{names}",
+    "unchecked": "无法核对：{names}",
+    "changePieces": "更换单品",
+    "otherSmallPieces": "图中的小配件有所不同",
+    "piecesChanged": "单品已变化。请点按重试。"
+  },
+  "list": {
+    "menu": "穿搭更多操作",
+    "groups": "穿搭分组",
+    "only": "仅显示",
+    "closeSearch": "关闭搜索",
+    "filterCount": "筛选 {count}",
+    "matches": "{count} 套",
+    "show": "显示 {count} 套",
+    "fromAi": "来自 AI",
+    "noMatch": "没有匹配的穿搭。"
   }
 }

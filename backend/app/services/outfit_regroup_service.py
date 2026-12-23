@@ -38,6 +38,7 @@ from app.services.outfit_regroup_plan import (
     WearMove,
     plan_regroup,
 )
+from app.services.outfit_try_service import delete_try
 from app.services.preference_service import PreferenceService
 from app.services.suggestion_service import SuggestionService
 from app.services.wear_service import WearService
@@ -65,11 +66,12 @@ class Regrouped:
 
 
 @asynccontextmanager
-async def busy_if_locked(db: AsyncSession) -> AsyncIterator[None]:
+async def busy_if_locked(db: AsyncSession, timeout: str | None = None) -> AsyncIterator[None]:
     """Give every lock wait in the block the timeout, and report giving up as busy."""
     try:
         await db.execute(
-            text("SELECT set_config('lock_timeout', :timeout, true)"), {"timeout": LOCK_TIMEOUT}
+            text("SELECT set_config('lock_timeout', :timeout, true)"),
+            {"timeout": timeout or LOCK_TIMEOUT},
         )
         yield
     except DBAPIError as error:
@@ -186,6 +188,9 @@ async def _apply(
 ) -> Regrouped:
     """Do what the plan says. A bought item also joins the outfit its own was folded into."""
     result = Regrouped(plan)
+    # First, so that nothing below reads or writes a try that is in the way.
+    for outfit_id in plan.removed_tries:
+        await delete_try(db, outfit_id)
     touched = {one for outfit in plan.results for one in outfit.made_of}
     touched.update(move.source_id for move in plan.moves)
     # A rated preview starts to teach by being bought, even when nothing is combined.
@@ -227,8 +232,11 @@ async def _apply(
     touched.update(moved_pieces)
     if plan.repeated_notes:
         await update_outfits(db, "notes", dict.fromkeys(plan.repeated_notes))
-    if groups:
-        report = await merge_outfits(db, user_id, groups)
+    tries_together = [
+        MergeGroup(members[0], tuple(members[1:]), key, reason) for key, members in plan.try_groups
+    ]
+    if groups or tries_together:
+        report = await merge_outfits(db, user_id, [*groups, *tries_together])
         cleanup = db.sync_session.info.setdefault("preview_cleanup", {})
         cleanup.update({path: path for path in report.unused_paths})
         # IDs and table names only: the rows themselves hold personal text.
@@ -262,7 +270,7 @@ async def _joining_pieces(db: AsyncSession, plan: RegroupPlan, bought) -> list[t
     """(survivor, item, layer) for each bought item only a folded outfit holds."""
     joining = []
     for result in plan.results:
-        if not result.made_of:
+        if not result.made_of or result.outfit_id is None:
             continue
         survivor_id, *folded = result.made_of
         for item_id in bought:

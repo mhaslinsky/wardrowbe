@@ -4,7 +4,9 @@
     "deletePartialFailed": "{count, plural, other {코디 #개 삭제 실패}}",
     "deleteRefused": "착용한 코디는 삭제할 수 없어요",
     "deleteSuccess": "{count, plural, other {코디 #개를 삭제했어요}}",
-    "select": "선택"
+    "select": "선택",
+    "deletedSome": "{count}개를 삭제했습니다. 나머지는 삭제되지 않았습니다.",
+    "deleteUnknown": "{count, plural, =0 {무엇이 삭제되었는지 알 수 없습니다.} other {#개를 삭제했습니다. 나머지가 삭제되었는지는 알 수 없습니다.}}"
   },
   "bulkDelete": {
     "confirmDescription": "선택한 코디가 영구적으로 삭제돼요. 이 작업은 되돌릴 수 없어요.",
@@ -15,19 +17,7 @@
     "suggestedError": "추천을 불러오지 못했습니다",
     "wornError": "착용한 코디를 불러오지 못했습니다",
     "legendOnDemand": "즉시",
-    "legendScheduled": "예약됨",
-    "monthlyCount": "이번 달 {count, plural, other {코디 #개}}",
-    "noOutfitsOnDay": "이 날에는 코디가 없어요",
-    "outfitCount": "{count, plural, other {코디 #개}}",
-    "weekDays": {
-      "fri": "금",
-      "mon": "월",
-      "sat": "토",
-      "sun": "일",
-      "thu": "목",
-      "tue": "화",
-      "wed": "수"
-    }
+    "legendScheduled": "예약됨"
   },
   "canvas": {
     "empty": "아래 아이템을 탭해서 코디를 만들어 보세요",
@@ -41,7 +31,7 @@
     "record": "기록 {count}",
     "ai": "AI",
     "external": "외부",
-    "lookbookTemplate": "룩북 템플릿",
+    "lookbookTemplate": "저장한 코디",
     "outfitFallback": "{occasion} 코디",
     "pairing": "페어링",
     "replacement": "대체",
@@ -61,9 +51,9 @@
     "errorEmpty": "이름을 입력해 주세요",
     "name": "이름",
     "namePlaceholder": "금요일 브런치",
-    "saveError": "룩북 저장 실패",
-    "saved": "룩북에 저장되었어요",
-    "title": "룩북에 저장"
+    "saveError": "코디 저장 실패",
+    "saved": "코디에 저장되었어요",
+    "title": "코디에 저장"
   },
   "detail": {
     "addedToToday": "오늘 코디에 추가되었어요",
@@ -72,9 +62,8 @@
     "deleteError": "삭제 실패",
     "deleted": "코디가 삭제되었어요",
     "items": "아이템 ({count})",
-    "lookbookTemplate": "룩북 템플릿",
     "notWornYet": "아직 입지 않음",
-    "saveToLookbook": "룩북에 저장",
+    "saveToLookbook": "코디에 저장",
     "stylingTip": "팁:",
     "wearOn": "착용일 선택",
     "wearDate": "착용일",
@@ -85,7 +74,12 @@
     "wearToday": "오늘 입기",
     "wearTodayError": "오늘 입기 기록 실패",
     "wornCount": "{count, plural, other {#회 착용}}",
-    "addNote": "메모 추가"
+    "addNote": "메모 추가",
+    "history": "기록",
+    "more": "추가 작업",
+    "alsoWorn": "다른 착용일: {dates}",
+    "yourRating": "내 평점",
+    "band": "밴드"
   },
   "details": {
     "addedItems": "AI가 {count, plural, other {아이템 #개}}를 추가했어요",
@@ -96,10 +90,9 @@
     "letAiFinish": "AI에게 맡기기",
     "name": "이름",
     "namePlaceholder": "금요일 브런치",
-    "nameRequired": "(룩북에 필요해요)",
+    "nameRequired": "(필수)",
     "required": "필수",
     "occasion": "상황",
-    "pickOccasion": "저장하기 전에 상황을 선택하세요.",
     "skippedItem": "{name} 건너뜀: {reason}",
     "warnings": {
       "multipleBottoms": "하의가 여러 개 선택되었어요.",
@@ -112,16 +105,17 @@
     "toRate": "평가할 추천 코디가 없어요.",
     "ai": "아직 AI 추천이 없어요.",
     "all": "아직 코디가 없어요. 첫 룩을 만들어 보세요!",
-    "myLooks": "아직 룩북 템플릿이 없어요.",
+    "myLooks": "아직 저장한 코디가 없어요.",
     "pairings": "아직 페어링이 없어요.",
     "replacements": "아직 대체 코디가 없어요.",
-    "worn": "아직 착용한 코디가 없어요."
+    "worn": "아직 착용한 코디가 없어요.",
+    "ready": "바로 입을 수 있는 코디가 없어요."
   },
   "filters": {
     "toRate": "평가할 코디",
     "ai": "AI",
     "all": "전체",
-    "lookbook": "룩북",
+    "lookbook": "저장됨",
     "pairings": "페어링",
     "replacements": "대체",
     "worn": "착용함",
@@ -147,7 +141,7 @@
     }
   },
   "lineage": {
-    "fromLookbook": "{name} 룩북 항목에서 가져왔어요",
+    "fromLookbook": "저장한 코디 {name}에서 가져왔어요",
     "replaces": "{occasion} 추천을 대체해요",
     "replacesWithDate": "{date}의 {occasion} 추천을 대체해요"
   },
@@ -170,13 +164,13 @@
       "notFound": "코디를 찾을 수 없어요",
       "notFoundDesc": "이 코디는 더 이상 존재하지 않아요. 다른 탭이나 기기에서 삭제되었을 수 있어요."
     },
-    "nameRequired": "저장하기 전에 룩북 항목의 이름을 입력하세요",
+    "nameRequired": "코디 이름을 입력하세요",
     "outfitUpdated": "코디가 수정되었어요",
     "saveChanges": "변경사항 저장",
     "saveError": "코디 저장 실패",
-    "saveToLookbook": "룩북에 저장",
+    "saveToLookbook": "코디에 저장",
     "savedAndMarkedWorn": "저장하고 착용으로 표시했어요",
-    "savedToLookbook": "룩북에 저장되었어요",
+    "savedToLookbook": "코디에 저장되었어요",
     "studio": "스튜디오",
     "tabs": {
       "canvas": "캔버스",
@@ -197,13 +191,8 @@
     }
   },
   "newOutfit": "새 코디",
-  "search": "룩북 검색...",
-  "subtitle": "내 룩, 착용한 코디, AI 추천",
+  "search": "코디 검색...",
   "title": "코디",
-  "totalCount": "총 {count}개",
-  "viewCalendar": "캘린더",
-  "viewList": "목록",
-  "viewToggle": "보기 전환",
   "day": {
     "choiceWithPieces": "{name}: {pieces}",
     "choiceNumbered": "{label} ({number})",
@@ -238,7 +227,6 @@
     "comparisonChanged": "메모를 확인하거나 다시 비교하세요.",
     "comparing": "사진 비교 중…",
     "comparisonFailed": "비교 실패",
-
     "comparePaid": "내 사진과 미리보기를 AI로 전송합니다. 유료 AI 호출을 한 번 사용합니다.",
     "compare": "내 사진과 비교",
     "commentChanged": "새로고침 후 현재 미리보기에 의견을 남겨 주세요.",
@@ -290,5 +278,75 @@
       "swapped": "교체함",
       "expired": "만료됨"
     }
+  },
+  "build": {
+    "title": "만들기",
+    "editTitle": "수정",
+    "outfits": "코디",
+    "save": "저장",
+    "saveTitle": "코디 저장",
+    "typeAPiece": "옷 입력",
+    "seeOnMe": "내게 입혀 보기",
+    "day": "날짜에 계획",
+    "wore": "이걸 입었어요",
+    "futureWear": "오늘이나 지난 날짜를 선택하세요",
+    "rows": {
+      "layer": "겉옷",
+      "top": "상의",
+      "bottom": "하의",
+      "shoes": "신발"
+    },
+    "empty": {
+      "layer": "겉옷 없음",
+      "top": "상의 없음",
+      "bottom": "하의 없음",
+      "shoes": "신발 없음"
+    },
+    "add": {
+      "belt": "+ 벨트",
+      "socks": "+ 양말",
+      "watch": "+ 시계줄"
+    },
+    "swipeToChange": "{row}, 밀어서 바꾸기",
+    "previous": "{row}: 이전",
+    "next": "{row}: 다음",
+    "pin": "{name} 고정",
+    "unpin": "{name} 고정 해제",
+    "remove": "{name} 빼기",
+    "needsWash": "세탁 필요",
+    "rowError": "불러오지 못했습니다. 다시 시도",
+    "draftError": "임시 저장을 불러오지 못했습니다",
+    "bottomPinned": "먼저 하의 고정을 해제하세요",
+    "swipeInstead": "밀어서 고르기",
+    "clear": "지우기",
+    "matches": "{count}개 일치",
+    "toChoose": "{kind}: {count}개 중 선택",
+    "allToChoose": "{count}개 중 선택",
+    "noMatch": "“{query}”와 일치하는 항목이 없습니다.",
+    "nothingHere": "아직 아무것도 없습니다",
+    "addPiece": "{name} 추가",
+    "inOutfit": "코디에 있음",
+    "extras": "소품",
+    "replaced": "{names} 교체됨",
+    "undo": "실행 취소",
+    "pinnedFirst": "먼저 {name} 고정을 해제하세요",
+    "tray": "내 코디",
+    "showMore": "더 보기",
+    "gone": "옷장에 더 이상 없음: {names}",
+    "unchecked": "확인할 수 없음: {names}",
+    "changePieces": "아이템 바꾸기",
+    "otherSmallPieces": "다른 소품과 함께 표시됨",
+    "piecesChanged": "아이템이 바뀌었습니다. 탭하여 다시 시도하세요."
+  },
+  "list": {
+    "menu": "코디 추가 작업",
+    "groups": "코디 분류",
+    "only": "다음만",
+    "closeSearch": "검색 닫기",
+    "filterCount": "필터 {count}",
+    "matches": "{count}개",
+    "show": "{count}개 보기",
+    "fromAi": "AI 추천",
+    "noMatch": "일치하는 코디가 없어요."
   }
 }

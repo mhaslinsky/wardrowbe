@@ -237,7 +237,7 @@ function FamilyView() {
 
   // Without the profile the admin controls cannot be decided, so say so instead of hiding them.
   if (memberError) {
-    return <div className="text-center py-8 text-red-500">{te('pageLoad.title')}</div>;
+    return <div className="text-center py-8 text-danger">{te('pageLoad.title')}</div>;
   }
 
   const isAdmin = currentMember?.role === 'admin';

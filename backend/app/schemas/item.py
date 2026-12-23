@@ -16,6 +16,8 @@ from pydantic import (
 from app.models.item import ProcessingKind, TaggingStatus
 from app.schemas.color import ColorList, ColorName
 from app.schemas.outfit import Occasion
+from app.utils.garment_vocabulary import SEASONS
+from app.utils.item_search import GROUPS
 from app.utils.photo_urls import image_url, optional_image_url
 from app.utils.washing import wash_interval
 
@@ -266,6 +268,8 @@ class ItemFilter(BaseModel):
     type: str | None = None
     subtype: str | None = None
     colors: ColorList | None = None
+    seasons: list[Literal[SEASONS]] | None = None
+    group: Literal[GROUPS] | None = None
     status: str | None = None
     tagging_status: str | None = None
     favorite: bool | None = None
@@ -372,7 +376,8 @@ class BulkBatchResponse(BaseModel):
 
 
 class BulkDeleteRequest(BulkSelectionRequest):
-    pass
+    # For select_all: how many the person confirmed, counted from after_id on.
+    expected_count: int | None = Field(None, ge=0)
 
 
 class ArchiveOnlyItem(BaseModel):

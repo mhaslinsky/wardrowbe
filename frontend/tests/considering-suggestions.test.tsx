@@ -94,6 +94,7 @@ it('keeps an in-flight suggestion dialog open when identical shelf data refetche
   });
   render(<QueryClientProvider client={client}><ConsideringPage /></QueryClientProvider>);
   await screen.findByRole('heading', { name: 'Shelf shirt' });
+  fireEvent.click(screen.getByRole('button', { name: label('pieceMenu') }));
   fireEvent.click(screen.getByRole('button', { name: label('wearWith') }));
   fireEvent.click(screen.getByRole('button', { name: label('suggest') }));
   await waitFor(() => expect(signal).toBeDefined());
@@ -108,4 +109,14 @@ it('keeps an in-flight suggestion dialog open when identical shelf data refetche
   await act(() => client.refetchQueries({ queryKey: key }));
   expect(screen.getByRole('dialog')).toBeVisible();
   expect(screen.getByText('outfits.cards.unbought')).toBeVisible();
+});
+
+it('keeps a paid answer when the dialog closes', async () => {
+  open();
+  fireEvent.click(screen.getByRole('button', { name: label('suggest') }));
+  await screen.findByText('outfits.cards.unbought');
+  fireEvent.click(screen.getByRole('button', { name: 'common.cancel' }));
+  fireEvent.click(screen.getByRole('button', { name: label('wearWith') }));
+  expect(screen.getByText('outfits.cards.unbought')).toBeVisible();
+  expect(vi.mocked(fetch).mock.calls.filter(([, options]) => options?.method === 'POST')).toHaveLength(1);
 });

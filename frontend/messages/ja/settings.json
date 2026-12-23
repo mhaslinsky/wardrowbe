@@ -287,5 +287,26 @@
     "sameDay": "1件にまとめた着用記録",
     "willBeNever": "「今後は提案しない」になります",
     "markedNever": "「今後は提案しない」にしました"
+  },
+  "look": {
+    "title": "外観",
+    "description": "この端末に保存されます。",
+    "mode": "モード",
+    "accent": "アクセントカラー",
+    "modes": {
+      "light": "ライト",
+      "dark": "ダーク",
+      "system": "システム"
+    },
+    "colors": {
+      "orange": "オレンジ",
+      "gold": "ゴールド",
+      "green": "グリーン",
+      "teal": "ティール",
+      "blue": "ブルー",
+      "violet": "バイオレット",
+      "pink": "ピンク",
+      "mono": "モノ"
+    }
   }
 }

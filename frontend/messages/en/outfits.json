@@ -4,7 +4,9 @@
     "deletePartialFailed": "Failed to delete {count, plural, one {# outfit} other {# outfits}}",
     "deleteRefused": "Worn outfits can't be deleted",
     "deleteSuccess": "Deleted {count, plural, one {# outfit} other {# outfits}}",
-    "select": "Select"
+    "select": "Select",
+    "deletedSome": "{count, plural, one {# outfit} other {# outfits}} deleted. The rest were not.",
+    "deleteUnknown": "{count, plural, =0 {It is not known what was deleted.} one {# outfit deleted. It is not known whether the rest were.} other {# outfits deleted. It is not known whether the rest were.}}"
   },
   "bulkDelete": {
     "confirmDescription": "This will permanently delete the selected outfits. This action cannot be undone.",
@@ -15,19 +17,7 @@
     "suggestedError": "Could not load suggestions",
     "wornError": "Could not load worn outfits",
     "legendOnDemand": "On-demand",
-    "legendScheduled": "Scheduled",
-    "monthlyCount": "{count, plural, one {# outfit} other {# outfits}} this month",
-    "noOutfitsOnDay": "No outfits on this day",
-    "outfitCount": "{count, plural, one {# outfit} other {# outfits}}",
-    "weekDays": {
-      "fri": "Fr",
-      "mon": "Mo",
-      "sat": "Sa",
-      "sun": "Su",
-      "thu": "Th",
-      "tue": "Tu",
-      "wed": "We"
-    }
+    "legendScheduled": "Scheduled"
   },
   "canvas": {
     "empty": "Tap items below to start building your outfit",
@@ -41,7 +31,7 @@
     "record": "Record {count}",
     "ai": "AI",
     "external": "External",
-    "lookbookTemplate": "Lookbook template",
+    "lookbookTemplate": "Saved outfit",
     "outfitFallback": "{occasion} outfit",
     "pairing": "Pairing",
     "replacement": "Replacement",
@@ -61,9 +51,9 @@
     "errorEmpty": "Please enter a name",
     "name": "Name",
     "namePlaceholder": "Friday brunch",
-    "saveError": "Failed to save to lookbook",
-    "saved": "Saved to lookbook",
-    "title": "Save to lookbook"
+    "saveError": "Failed to save to Outfits",
+    "saved": "Saved to Outfits",
+    "title": "Save to Outfits"
   },
   "detail": {
     "addedToToday": "Added to today",
@@ -72,9 +62,8 @@
     "deleteError": "Failed to delete",
     "deleted": "Outfit deleted",
     "items": "Items ({count})",
-    "lookbookTemplate": "Lookbook template",
     "notWornYet": "Not worn yet",
-    "saveToLookbook": "Save to lookbook",
+    "saveToLookbook": "Save to Outfits",
     "stylingTip": "Tip:",
     "wearOn": "Wear on…",
     "wearDate": "Wear date",
@@ -85,7 +74,12 @@
     "wearToday": "Wear today",
     "wearTodayError": "Failed to wear today",
     "wornCount": "Worn {count, plural, one {# time} other {# times}}",
-    "addNote": "Add note"
+    "addNote": "Add note",
+    "history": "History",
+    "more": "More actions",
+    "alsoWorn": "Also worn {dates}",
+    "yourRating": "Your rating",
+    "band": "Band"
   },
   "details": {
     "addedItems": "Added {count, plural, one {# item} other {# items}} from AI",
@@ -96,10 +90,9 @@
     "letAiFinish": "Let AI finish this",
     "name": "Name",
     "namePlaceholder": "Friday brunch",
-    "nameRequired": "(required for lookbook)",
+    "nameRequired": "(required)",
     "required": "required",
     "occasion": "Occasion",
-    "pickOccasion": "Pick an occasion before saving.",
     "skippedItem": "Skipped {name}: {reason}",
     "warnings": {
       "multipleBottoms": "Multiple bottoms selected.",
@@ -112,16 +105,17 @@
     "toRate": "No suggestions to rate.",
     "ai": "No AI suggestions yet.",
     "all": "No outfits yet. Create your first look!",
-    "myLooks": "No lookbook templates yet.",
+    "myLooks": "No saved outfits yet.",
     "pairings": "No pairings yet.",
     "replacements": "No replacement outfits yet.",
-    "worn": "No worn outfits yet."
+    "worn": "No worn outfits yet.",
+    "ready": "Nothing is ready to wear."
   },
   "filters": {
     "toRate": "To rate",
     "ai": "AI",
     "all": "All",
-    "lookbook": "Lookbook",
+    "lookbook": "Saved",
     "pairings": "Pairings",
     "replacements": "Replacements",
     "worn": "Worn",
@@ -147,7 +141,7 @@
     }
   },
   "lineage": {
-    "fromLookbook": "From your {name} lookbook entry",
+    "fromLookbook": "From your saved outfit {name}",
     "replaces": "Replaces {occasion} suggestion",
     "replacesWithDate": "Replaces {occasion} suggestion from {date}"
   },
@@ -170,13 +164,13 @@
       "notFound": "Outfit not found",
       "notFoundDesc": "This outfit no longer exists. It may have been deleted from another tab or device."
     },
-    "nameRequired": "Give your lookbook entry a name before saving",
+    "nameRequired": "Give the outfit a name",
     "outfitUpdated": "Outfit updated",
     "saveChanges": "Save Changes",
     "saveError": "Failed to save outfit",
-    "saveToLookbook": "Save to Lookbook",
+    "saveToLookbook": "Save to Outfits",
     "savedAndMarkedWorn": "Saved and marked worn",
-    "savedToLookbook": "Saved to lookbook",
+    "savedToLookbook": "Saved to Outfits",
     "studio": "Studio",
     "tabs": {
       "canvas": "Canvas",
@@ -197,13 +191,8 @@
     }
   },
   "newOutfit": "New Outfit",
-  "search": "Search lookbook...",
-  "subtitle": "Your looks, worn outfits, and AI suggestions",
+  "search": "Search outfits...",
   "title": "Outfits",
-  "totalCount": "{count} total",
-  "viewCalendar": "Calendar",
-  "viewList": "List",
-  "viewToggle": "View toggle",
   "day": {
     "choiceWithPieces": "{name}: {pieces}",
     "choiceNumbered": "{label} ({number})",
@@ -238,7 +227,6 @@
     "comparisonChanged": "Review the note or compare again.",
     "comparing": "Comparing photos…",
     "comparisonFailed": "Comparison failed",
-
     "comparePaid": "Sends your photo and the preview to the AI. Uses one paid AI call.",
     "compare": "Compare with my photo",
     "commentChanged": "Reload to comment on the current preview.",
@@ -290,5 +278,75 @@
       "swapped": "Swapped",
       "expired": "Expired"
     }
+  },
+  "build": {
+    "title": "Build",
+    "editTitle": "Edit",
+    "outfits": "Outfits",
+    "save": "Save",
+    "saveTitle": "Save outfit",
+    "typeAPiece": "Type a piece",
+    "seeOnMe": "See it on me",
+    "day": "Plan for a day",
+    "wore": "I wore this",
+    "futureWear": "Choose today or a past day",
+    "rows": {
+      "layer": "Layer",
+      "top": "Top",
+      "bottom": "Bottom",
+      "shoes": "Shoes"
+    },
+    "empty": {
+      "layer": "No layer",
+      "top": "No top",
+      "bottom": "No bottom",
+      "shoes": "No shoes"
+    },
+    "add": {
+      "belt": "+ Belt",
+      "socks": "+ Socks",
+      "watch": "+ Watch band"
+    },
+    "swipeToChange": "{row}, swipe to change",
+    "previous": "{row}: previous",
+    "next": "{row}: next",
+    "pin": "Pin {name}",
+    "unpin": "Unpin {name}",
+    "remove": "Remove {name}",
+    "needsWash": "Needs washing",
+    "rowError": "Could not load. Try again",
+    "draftError": "Could not load your draft",
+    "bottomPinned": "Unpin the bottom first",
+    "swipeInstead": "Swipe instead",
+    "clear": "Clear",
+    "matches": "{count, plural, one {# match} other {# matches}}",
+    "toChoose": "{kind}: {count} to choose from",
+    "allToChoose": "{count} to choose from",
+    "noMatch": "Nothing matches “{query}”.",
+    "nothingHere": "Nothing here yet",
+    "addPiece": "Add {name}",
+    "inOutfit": "In outfit",
+    "extras": "Extras",
+    "replaced": "Replaced {names}",
+    "undo": "Undo",
+    "pinnedFirst": "Unpin {name} first",
+    "tray": "Your outfit",
+    "showMore": "Show more",
+    "gone": "No longer in your closet: {names}",
+    "unchecked": "Could not check {names}",
+    "changePieces": "Change pieces",
+    "otherSmallPieces": "Shown with other small pieces",
+    "piecesChanged": "The pieces changed. Tap to try again."
+  },
+  "list": {
+    "menu": "More outfit actions",
+    "groups": "Outfit groups",
+    "only": "Only",
+    "closeSearch": "Close search",
+    "filterCount": "Filter {count}",
+    "matches": "{count, plural, one {# outfit} other {# outfits}}",
+    "show": "Show {count}",
+    "fromAi": "From the AI",
+    "noMatch": "No outfits match."
   }
 }

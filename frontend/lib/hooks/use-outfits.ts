@@ -291,6 +291,8 @@ export function useBulkDeleteOutfits() {
   const { data: session } = useSession();
 
   return useMutation({
+    // The caller says what is known to be deleted.
+    meta: { toastsOwnErrors: true },
     mutationFn: async (params: BulkOutfitOperationParams) => {
       applySessionToken(session);
       return api.post<BulkDeleteOutfitsResponse>('/outfits/bulk/delete', params);

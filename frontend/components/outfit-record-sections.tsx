@@ -8,7 +8,6 @@ import { toast } from 'sonner';
 import { FeedbackDialog } from '@/components/feedback-dialog';
 import { StarRatingDisplay } from '@/components/shared/star-rating';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import { api } from '@/lib/api';
 import { invalidateOutfitCaches } from '@/lib/hooks/cache-invalidation';
 import { queryKeys } from '@/lib/hooks/query-keys';
@@ -18,12 +17,10 @@ import { formatDate } from '@/lib/utils';
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <Card>
-      <CardContent className="p-4 space-y-3">
-        <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">{title}</h2>
-        {children}
-      </CardContent>
-    </Card>
+    <section className="space-y-3 border-t pt-4">
+      <h2 className="font-title text-action uppercase text-muted-foreground">{title}</h2>
+      {children}
+    </section>
   );
 }
 
@@ -91,9 +88,7 @@ export function OutfitRecordSections({ record, outfitId, shownPhotoUrl }: {
         </Section>
       )}
 
-      {record.wears.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{detail('notWornYet')}</p>
-      ) : (
+      {record.wears.length > 0 && (
         <Section title={detail('wornCount', { count: record.wears.length })}>
           <ul className="space-y-3">
             {record.wears.map((wear) => (

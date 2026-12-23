@@ -4,7 +4,7 @@ from itertools import combinations
 from uuid import UUID
 
 from fastapi import HTTPException, status
-from sqlalchemy import ColumnElement, Select, and_, func, or_, select
+from sqlalchemy import ColumnElement, Select, and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -21,6 +21,7 @@ from app.models.outfit import (
 )
 from app.models.outfit_record import OutfitWear
 from app.models.preference import UserPreference
+from app.models.preview import OutfitPreview, PreviewFeedback
 from app.models.user import User
 from app.schemas.preference import stored_outfit_identity_types
 from app.services.inspiration_service import inspiration_created
@@ -28,6 +29,13 @@ from app.services.learning_service import LearningService
 from app.services.outfit_identity import outfit_identity_key
 from app.services.outfit_notes import authored_note_lines, wearer_lines
 from app.services.outfit_rating_service import OutfitRatingService
+from app.services.outfit_tries import (
+    clear_try_mark,
+    is_only_try,
+    lock_user_and_outfit,
+    only_try,
+)
+from app.services.preview_service import CLAIM_LIFETIME
 from app.services.studio_service import load_full_outfit, validate_item_ownership
 from app.services.suggestion_service import SuggestionService
 from app.services.wear_service import WearService
@@ -285,6 +293,7 @@ class OutfitService:
                     user.id, item_ids, record.id
                 )
             record.saved_at = now
+        await clear_try_mark(self.db, record)
         if legacy_accept:
             posted.status = OutfitStatus.accepted
             posted.responded_at = now
@@ -304,7 +313,9 @@ class OutfitService:
         fields: dict[str, str | None],
     ) -> Outfit:
         await WearService(self.db).begin(user)
+        await lock_user_and_outfit(self.db, user.id, outfit_id)
         outfit = await self._lock_owned_outfit(outfit_id, user.id)
+        await clear_try_mark(self.db, outfit)
         if items is not None:
             outfit, reused = await self._patch_items(user, outfit, items)
             if reused:
@@ -336,6 +347,12 @@ class OutfitService:
             match = await suggestions.find_keyed_outfit(user.id, new_key)
             if match is not None and match.id == outfit.id:
                 match = None
+        # An edit onto a try ends as it would without the try, and keeps its picture.
+        tried = None
+        if match is not None:
+            await lock_user_and_outfit(self.db, user.id, match.id)
+            if await only_try(self.db, match.id):
+                tried, match = match, None
 
         protected = (
             outfit.feedback is not None
@@ -394,16 +411,32 @@ class OutfitService:
                         raise self._needs_regrouping()
                     if match.saved_at is None:
                         match.saved_at = datetime.now(UTC)
+                    await clear_try_mark(self.db, match)
                     await self._replace_items(match, new_ids)
                     return match, True
                 authored = await authored_note_lines(self.db, user.id, [outfit])
+                copied = {
+                    "occasion": outfit.occasion,
+                    "name": outfit.name,
+                    "notes": "\n".join(wearer_lines(outfit.notes, authored[outfit.id])) or None,
+                    "saved_at": datetime.now(UTC),
+                }
+                if tried is not None:
+                    tried = await self._lock_owned_outfit(tried.id, user.id)
+                    tried = await load_full_outfit(self.db, tried.id)
+                    for field, value in copied.items():
+                        setattr(tried, field, value)
+                    await clear_try_mark(self.db, tried)
+                    await self._replace_items(tried, new_ids)
+                    for link in tried.items:
+                        old = old_links.get(link.item_id)
+                        link.layer_type = old.layer_type if old else None
+                    await self.db.flush()
+                    return tried, False
                 new_outfit = Outfit(
                     user_id=user.id,
                     source=OutfitSource.manual,
-                    occasion=outfit.occasion,
-                    name=outfit.name,
-                    notes="\n".join(wearer_lines(outfit.notes, authored[outfit.id])) or None,
-                    saved_at=datetime.now(UTC),
+                    **copied,
                     items=[
                         OutfitItem(
                             item_id=item_id,
@@ -423,10 +456,55 @@ class OutfitService:
                     self.db.add(new_outfit)
                 return new_outfit, False
 
+        if tried is not None:
+            await self._fold_try(outfit, tried)
         if new_key != old_key and outfit.identity_key is not None:
             await self._write_edit_identity_key(outfit, new_key)
         await self._replace_items(outfit, new_ids)
         return outfit, False
+
+    async def _fold_try(self, outfit: Outfit, tried: Outfit) -> None:
+        """Move the try's picture or running drawing to the outfit, then delete the try."""
+        from app.services.outfit_try_service import delete_try
+
+        try_id = tried.id
+        pictures = {
+            picture.outfit_id: picture
+            for picture in await self.db.scalars(
+                select(OutfitPreview)
+                .where(OutfitPreview.outfit_id.in_([outfit.id, try_id]))
+                .execution_options(populate_existing=True)
+            )
+        }
+        own, new = pictures.get(outfit.id), pictures.get(try_id)
+        finished = new is not None and bool(new.paths)
+        drawing = new is not None and new.claim_id is not None
+        if finished or (drawing and own is None):
+            if own is not None:
+                await self.db.delete(own)
+                await self.db.flush()
+            await self.db.execute(
+                update(OutfitPreview)
+                .where(OutfitPreview.outfit_id == try_id)
+                .values(outfit_id=outfit.id)
+            )
+            self.db.expunge(new)
+            if finished:
+                await self.db.execute(
+                    update(PreviewFeedback)
+                    .where(PreviewFeedback.outfit_id == try_id)
+                    .values(outfit_id=outfit.id)
+                )
+        elif drawing:
+            # A crashed claim never replaces a live one.
+            cutoff = datetime.now(UTC) - CLAIM_LIFETIME
+            if new.started_at > cutoff or own.claim_id is None or own.started_at <= cutoff:
+                own.claim_id, own.started_at = new.claim_id, new.started_at
+        # Loaded relationships would still hold the moved rows.
+        self.db.expire(tried)
+        self.db.expire(outfit, ["preview"])
+        await delete_try(self.db, try_id)
+        await self.db.flush()
 
     @staticmethod
     def _needs_regrouping() -> HTTPException:
@@ -497,7 +575,7 @@ class OutfitService:
     async def _build_filter_clauses(
         self, filters: OutfitListFilters, *, one_per_outfit: bool = False
     ) -> list:
-        clauses = [Outfit.user_id == filters.user_id]
+        clauses = [Outfit.user_id == filters.user_id, ~is_only_try()]
 
         if filters.worn is not None:
             clauses.append(Outfit.wears.any() if filters.worn else ~Outfit.wears.any())

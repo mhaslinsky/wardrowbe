@@ -4,7 +4,9 @@
     "deletePartialFailed": "{count, plural, one {Échec de la suppression de # tenue} other {Échec de la suppression de # tenues}}",
     "deleteRefused": "Impossible de supprimer les tenues portées",
     "deleteSuccess": "{count, plural, one {# tenue supprimée} other {# tenues supprimées}}",
-    "select": "Sélectionner"
+    "select": "Sélectionner",
+    "deletedSome": "{count, plural, one {# tenue supprimée} other {# tenues supprimées}}. Pas le reste.",
+    "deleteUnknown": "{count, plural, =0 {On ignore ce qui a été supprimé.} one {# tenue supprimée. On ignore si le reste l’a été.} other {# tenues supprimées. On ignore si le reste l’a été.}}"
   },
   "bulkDelete": {
     "confirmDescription": "Cela supprimera définitivement les tenues sélectionnées. Cette action est irréversible.",
@@ -15,19 +17,7 @@
     "suggestedError": "Impossible de charger les suggestions",
     "wornError": "Impossible de charger les tenues portées",
     "legendOnDemand": "À la demande",
-    "legendScheduled": "Planifié",
-    "monthlyCount": "{count, plural, one {# tenue} other {# tenues}} ce mois-ci",
-    "noOutfitsOnDay": "Aucune tenue ce jour-là",
-    "outfitCount": "{count, plural, one {# tenue} other {# tenues}}",
-    "weekDays": {
-      "fri": "Ve",
-      "mon": "Lu",
-      "sat": "Sa",
-      "sun": "Di",
-      "thu": "Je",
-      "tue": "Ma",
-      "wed": "Me"
-    }
+    "legendScheduled": "Planifié"
   },
   "canvas": {
     "empty": "Appuyez sur les articles ci-dessous pour commencer à composer votre tenue",
@@ -41,7 +31,7 @@
     "record": "Entrée {count}",
     "ai": "IA",
     "external": "Externe",
-    "lookbookTemplate": "Modèle de lookbook",
+    "lookbookTemplate": "Tenue enregistrée",
     "outfitFallback": "Tenue {occasion}",
     "pairing": "Association",
     "replacement": "Remplacement",
@@ -61,9 +51,9 @@
     "errorEmpty": "Veuillez entrer un nom",
     "name": "Nom",
     "namePlaceholder": "Brunch du vendredi",
-    "saveError": "Échec de la sauvegarde dans le lookbook",
-    "saved": "Sauvegardé dans le lookbook",
-    "title": "Sauvegarder dans le lookbook"
+    "saveError": "Échec de la sauvegarde dans les tenues",
+    "saved": "Sauvegardé dans les tenues",
+    "title": "Sauvegarder dans les tenues"
   },
   "detail": {
     "addedToToday": "Ajoutée à aujourd'hui",
@@ -72,9 +62,8 @@
     "deleteError": "Échec de la suppression",
     "deleted": "Tenue supprimée",
     "items": "Articles ({count})",
-    "lookbookTemplate": "Modèle de lookbook",
     "notWornYet": "Pas encore portée",
-    "saveToLookbook": "Sauvegarder dans le lookbook",
+    "saveToLookbook": "Sauvegarder dans les tenues",
     "stylingTip": "Conseil :",
     "wearOn": "Portée le…",
     "wearDate": "Date de port",
@@ -85,7 +74,12 @@
     "wearToday": "Porter aujourd'hui",
     "wearTodayError": "Échec du marquage comme portée aujourd’hui",
     "wornCount": "Portée {count, plural, one {# fois} other {# fois}}",
-    "addNote": "Ajouter une note"
+    "addNote": "Ajouter une note",
+    "history": "Historique",
+    "more": "Autres actions",
+    "alsoWorn": "Aussi porté : {dates}",
+    "yourRating": "Votre note",
+    "band": "Bracelet"
   },
   "details": {
     "addedItems": "{count, plural, one {# article ajouté} other {# articles ajoutés}} par l’IA",
@@ -96,10 +90,9 @@
     "letAiFinish": "Laisser l'IA terminer",
     "name": "Nom",
     "namePlaceholder": "Brunch du vendredi",
-    "nameRequired": "(requis pour le lookbook)",
+    "nameRequired": "(obligatoire)",
     "required": "obligatoire",
     "occasion": "Occasion",
-    "pickOccasion": "Choisissez une occasion avant de sauvegarder.",
     "skippedItem": "{name} ignoré : {reason}",
     "warnings": {
       "multipleBottoms": "Plusieurs bas sélectionnés.",
@@ -112,16 +105,17 @@
     "toRate": "Aucune suggestion à noter.",
     "ai": "Pas encore de suggestions IA.",
     "all": "Pas encore de tenues. Créez votre premier look !",
-    "myLooks": "Pas encore de modèles dans le lookbook.",
+    "myLooks": "Pas encore de tenues enregistrées.",
     "pairings": "Pas encore d'associations.",
     "replacements": "Pas encore de tenues de remplacement.",
-    "worn": "Pas encore de tenues portées."
+    "worn": "Pas encore de tenues portées.",
+    "ready": "Rien n’est prêt à porter."
   },
   "filters": {
     "toRate": "À noter",
     "ai": "IA",
     "all": "Toutes",
-    "lookbook": "Lookbook",
+    "lookbook": "Enregistrées",
     "pairings": "Associations",
     "replacements": "Remplacements",
     "worn": "Portées",
@@ -147,7 +141,7 @@
     }
   },
   "lineage": {
-    "fromLookbook": "De votre entrée de lookbook {name}",
+    "fromLookbook": "De votre tenue enregistrée {name}",
     "replaces": "Remplace la suggestion {occasion}",
     "replacesWithDate": "Remplace la suggestion {occasion} du {date}"
   },
@@ -170,13 +164,13 @@
       "notFound": "Tenue introuvable",
       "notFoundDesc": "Cette tenue n'existe plus. Elle a peut-être été supprimée depuis un autre onglet ou appareil."
     },
-    "nameRequired": "Donnez un nom à votre entrée de lookbook avant de sauvegarder",
+    "nameRequired": "Donnez un nom à la tenue",
     "outfitUpdated": "Tenue mise à jour",
     "saveChanges": "Enregistrer les modifications",
     "saveError": "Échec de la sauvegarde de la tenue",
-    "saveToLookbook": "Sauvegarder dans le lookbook",
+    "saveToLookbook": "Sauvegarder dans les tenues",
     "savedAndMarkedWorn": "Enregistrée et marquée comme portée",
-    "savedToLookbook": "Sauvegardé dans le lookbook",
+    "savedToLookbook": "Sauvegardé dans les tenues",
     "studio": "Studio",
     "tabs": {
       "canvas": "Canevas",
@@ -197,13 +191,8 @@
     }
   },
   "newOutfit": "Nouvelle tenue",
-  "search": "Rechercher dans le lookbook...",
-  "subtitle": "Vos looks, tenues portées et suggestions IA",
+  "search": "Rechercher dans les tenues...",
   "title": "Tenues",
-  "totalCount": "{count} au total",
-  "viewCalendar": "Calendrier",
-  "viewList": "Liste",
-  "viewToggle": "Changer de vue",
   "day": {
     "choiceWithPieces": "{name} : {pieces}",
     "choiceNumbered": "{label} ({number})",
@@ -238,7 +227,6 @@
     "comparisonChanged": "Vérifiez la note ou comparez à nouveau.",
     "comparing": "Comparaison des photos…",
     "comparisonFailed": "Échec de la comparaison",
-
     "comparePaid": "Envoie votre photo et l’aperçu à l’IA. Utilise un appel IA payant.",
     "compare": "Comparer avec ma photo",
     "commentChanged": "Rechargez pour commenter l’aperçu actuel.",
@@ -290,5 +278,75 @@
       "swapped": "Remplacée",
       "expired": "Expirée"
     }
+  },
+  "build": {
+    "title": "Composer",
+    "editTitle": "Modifier",
+    "outfits": "Tenues",
+    "save": "Enregistrer",
+    "saveTitle": "Enregistrer la tenue",
+    "typeAPiece": "Saisir une pièce",
+    "seeOnMe": "Voir sur moi",
+    "day": "Prévoir pour un jour",
+    "wore": "Je l’ai portée",
+    "futureWear": "Choisissez aujourd’hui ou avant",
+    "rows": {
+      "layer": "Couche",
+      "top": "Haut",
+      "bottom": "Bas",
+      "shoes": "Chaussures"
+    },
+    "empty": {
+      "layer": "Sans couche",
+      "top": "Sans haut",
+      "bottom": "Sans bas",
+      "shoes": "Sans chaussures"
+    },
+    "add": {
+      "belt": "+ Ceinture",
+      "socks": "+ Chaussettes",
+      "watch": "+ Bracelet de montre"
+    },
+    "swipeToChange": "{row}, balayez pour changer",
+    "previous": "{row} : précédent",
+    "next": "{row} : suivant",
+    "pin": "Épingler {name}",
+    "unpin": "Détacher {name}",
+    "remove": "Retirer {name}",
+    "needsWash": "À laver",
+    "rowError": "Échec du chargement. Réessayer",
+    "draftError": "Impossible de charger le brouillon",
+    "bottomPinned": "Détachez d’abord le bas",
+    "swipeInstead": "Balayer plutôt",
+    "clear": "Effacer",
+    "matches": "{count, plural, one {# résultat} other {# résultats}}",
+    "toChoose": "{kind} : {count} au choix",
+    "allToChoose": "{count} au choix",
+    "noMatch": "Aucun résultat pour « {query} ».",
+    "nothingHere": "Rien ici pour le moment",
+    "addPiece": "Ajouter {name}",
+    "inOutfit": "Dans la tenue",
+    "extras": "Extras",
+    "replaced": "Remplacé : {names}",
+    "undo": "Annuler",
+    "pinnedFirst": "Désépinglez d’abord {name}",
+    "tray": "Votre tenue",
+    "showMore": "Afficher plus",
+    "gone": "Plus dans votre garde-robe : {names}",
+    "unchecked": "Impossible de vérifier : {names}",
+    "changePieces": "Changer les pièces",
+    "otherSmallPieces": "Montré avec d’autres petits accessoires",
+    "piecesChanged": "Les pièces ont changé. Touchez pour réessayer."
+  },
+  "list": {
+    "menu": "Autres actions des tenues",
+    "groups": "Groupes de tenues",
+    "only": "Seulement",
+    "closeSearch": "Fermer la recherche",
+    "filterCount": "Filtrer {count}",
+    "matches": "{count, plural, one {# tenue} other {# tenues}}",
+    "show": "Voir {count}",
+    "fromAi": "Proposées par l’IA",
+    "noMatch": "Aucune tenue ne correspond."
   }
 }

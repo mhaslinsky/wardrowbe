@@ -1,5 +1,4 @@
 {
-  "filtersButton": "Filtres",
   "archive": {
     "skipped": "{count, plural, one {# article n'est plus dans cette vue} other {# articles ne sont plus dans cette vue}}",
     "restoreNamed": "Restaurer {name}",
@@ -241,7 +240,6 @@
     "withColors": "{primary} (avec {others})"
   },
   "favorites": "Favoris",
-  "itemCount": "{count, plural, one {# article dans votre garde-robe} other {# articles dans votre garde-robe}}",
   "itemDetail": {
     "actions": {
       "backgroundRemoveError": "Échec de la suppression de l'arrière-plan",
@@ -332,7 +330,7 @@
     "usage": {
       "empty": "Dans aucune tenue ni combinaison pour l'instant.",
       "loadFailed": "Impossible de charger tous les endroits où cet article est utilisé.",
-      "lookbook": "Lookbook",
+      "lookbook": "Enregistrées",
       "outfits": "Tenues ({count})",
       "pairings": "Combinaisons ({count})",
       "title": "Utilisé dans"
@@ -375,7 +373,6 @@
     "openInWardrobe": "Ouvrir dans la garde-robe"
   },
   "needsWash": "À laver",
-  "pageSize": "{count} par page",
   "search": "Rechercher des articles...",
   "sort": {
     "leastRecentlyWorn": "Moins récemment portés",
@@ -476,6 +473,9 @@
     "fit": "Adapter à l’écran"
   },
   "considering": {
+    "add": "Ajouter une pièce",
+    "menu": "Actions de la liste d’envies",
+    "pieceMenu": "Actions pour {name}",
     "preview": "Voir sur moi",
     "companions": "Choisissez vos vêtements ou prévisualisez seul.",
     "emptyPicker": "Aucun vêtement possédé disponible.",
@@ -521,8 +521,8 @@
       "nearDuplicate": "Tu possèdes déjà quelque chose de très proche.",
       "notConfigured": "La vérification n’est pas configurée.",
       "unavailable": "Réessaie plus tard.",
-      "pluses": "Points positifs",
-      "minuses": "Points négatifs",
+      "pluses": "Pour",
+      "minuses": "Contre",
       "unknowns": "Inconnues",
       "fit_and_cut": "Taille et coupe",
       "feel_and_quality": "Toucher et qualité",
@@ -543,7 +543,34 @@
       "wrongSizeReason": "Mauvaise taille",
       "duplicateReason": "Doublon exact",
       "checkItem": "Vérifier : {item}"
-    }
+    },
+    "page": {
+      "notFound": "Pas dans votre liste d’envies.",
+      "note": "Votre note",
+      "editNote": "Modifier la note et le lien",
+      "link": "Lien de la boutique",
+      "badLink": "Utilisez un lien http ou https.",
+      "openShop": "Ouvrir {host}",
+      "boughtState": "Acheté",
+      "passedState": "Écarté",
+      "similar": "Pièce similaire que vous avez",
+      "yours": "Votre {name}, {count, plural, one {porté # fois} other {porté # fois}}",
+      "evidence": "Indices de coupe",
+      "evidenceFailed": "Impossible de charger les indices de coupe.",
+      "profileSize": "Selon votre profil : {size}",
+      "sizeConflict": "Votre profil indique plusieurs tailles.",
+      "sizeUnknown": "Aucune taille pour ceci dans votre profil.",
+      "onSkipList": "Sur votre liste à éviter.",
+      "noSkipMatch": "Absent de votre liste à éviter.",
+      "duplicates": "Vous avez déjà",
+      "sameFabric": "Même matière",
+      "fullNote": "Note complète",
+      "shortNote": "Note abrégée",
+      "skipUnchecked": "Liste à éviter non vérifiée",
+      "thisPiece": "Cette pièce",
+      "saveFailedLeft": "Votre modification de {name} n’a pas été enregistrée."
+    },
+    "draftNotSaved": "Votre note n’a pas été enregistrée : rien n’a été marqué comme acheté."
   },
   "import": {
     "title": "Confirmer le produit",
@@ -596,5 +623,47 @@
     "linkFailed": "Page illisible. Essayez une image.",
     "imageFailed": "Choisissez un JPEG, PNG ou WebP valide de moins de 20 Mo.",
     "recoveryFailed": "Brouillon non restauré. Vérifiez votre liste d’envies."
-  }
+  },
+  "closet": {
+    "title": "Dressing",
+    "view": "Vue {count}",
+    "menu": "Autres actions du dressing",
+    "select": "Sélectionner",
+    "done": "Terminer la sélection",
+    "groups": "Groupes de vêtements",
+    "group": {
+      "all": "Tout",
+      "layers": "Couches",
+      "tops": "Hauts",
+      "bottoms": "Bas",
+      "shoes": "Chaussures",
+      "extras": "Extras"
+    },
+    "closeSearch": "Fermer la recherche",
+    "filterCount": "Filtrer {count}",
+    "type": "Type",
+    "emptyGroup": "Rien dans ce groupe.",
+    "showAll": "Tout afficher",
+    "countChanged": "Le nombre a changé.",
+    "nothingDeleted": "Rien n'a été supprimé.",
+    "deletedSome": "{count, plural, one {# article supprimé} other {# articles supprimés}}. Pas le reste.",
+    "deleteUnknown": "{count, plural, =0 {On ignore ce qui a été supprimé.} one {# article supprimé. On ignore si le reste l’a été.} other {# articles supprimés. On ignore si le reste l’a été.}}",
+    "newest": "Récents",
+    "mood": "Ambiance",
+    "color": "Couleur",
+    "season": "Saison",
+    "more": "Plus",
+    "otherOrder": "Autre ordre",
+    "show": "Voir {count}",
+    "matches": "{count, plural, one {# article} other {# articles}}",
+    "moodName": {
+      "earth": "Terre",
+      "deep": "Profond",
+      "dark": "Sombre",
+      "soft": "Doux",
+      "bright": "Vif"
+    }
+  },
+  "worn": "Porté {count} fois",
+  "favorite": "Favori"
 }

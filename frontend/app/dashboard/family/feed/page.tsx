@@ -245,7 +245,7 @@ function FeedContent() {
   }
 
   if (memberError) {
-    return <div className="text-center py-8 text-red-500">{te('pageLoad.title')}</div>;
+    return <div className="text-center py-8 text-danger">{te('pageLoad.title')}</div>;
   }
 
   if (otherMembers.length === 0) {

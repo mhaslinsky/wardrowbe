@@ -15,6 +15,7 @@ from app.models.outfit import Outfit, OutfitItem, OutfitStatus
 from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.models.user import User
 from app.services.item_service import ItemService
+from app.services.outfit_tries import clear_try_mark
 from app.services.suggestion_service import OPEN_STATUSES, SuggestionService, proposed_ids
 from app.utils.timezone import get_user_today
 
@@ -432,6 +433,7 @@ class WearService:
         await self._validate(user, source, effective_ids, outfit_status=outfit_status)
         if keyed is None:
             keyed = await self._keyed_for(user.id, source, effective_ids, worn_key)
+        await clear_try_mark(self.db, keyed)
         keyed.never_at = None
         if (
             await self.db.scalar(select(Outfit.id).where(Outfit.id == keyed.id).with_for_update())

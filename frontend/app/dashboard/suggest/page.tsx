@@ -658,6 +658,13 @@ function SuggestContent() {
   const { data: ownedTypeCounts } = useItemTypes();
   const filterTypes = baseItemFilterTypes((ownedTypeCounts ?? []).map((entry) => entry.type));
   const { date, today, setDate, ready } = useDaySelection();
+  // Today's week strip links here to log what was worn on an earlier day.
+  const requestedDate = searchParams.get('date');
+  useEffect(() => {
+    if (ready && requestedDate && /^\d{4}-\d{2}-\d{2}$/.test(requestedDate) && requestedDate <= today) setDate(requestedDate);
+    // Once per link: the arrows move on from it, and midnight must not move back.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, requestedDate, setDate]);
   const generation = useGenerateDayOptions();
   const [isRefreshing, setIsRefreshing] = useState(false);
   const isGenerating = generation.isPending || isRefreshing;

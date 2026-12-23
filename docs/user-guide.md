@@ -6,18 +6,57 @@ This guide uses the English interface names. Open your Wardrowbe address in your
 
 ## Sign in and get started
 
-1. Your Wardrowbe address and the installed app open straight to **Dashboard**, or to the sign-in screen when you are signed out. Follow the sign-in screen. Depending on the server, this opens a sign-in provider or continues through a sign-in proxy. Follow that provider's instructions; an email code is not required on every installation. A development installation instead asks for an email and display name.
+1. Your Wardrowbe address and the installed app open straight to **Today**, or to the sign-in screen when you are signed out. Follow the sign-in screen. Depending on the server, this opens a sign-in provider or continues through a sign-in proxy. Follow that provider's instructions; an email code is not required on every installation. A development installation instead asks for an email and display name.
 2. The setup runs in this order: Welcome, Family, Location, Style, First Item. Use **Skip for now** for optional steps you want to return to later.
 3. Set your location for weather-aware suggestions. Choose favorite colors, colors to avoid, and how strongly you prefer different styles. Family setup is optional.
-4. Add a first item, then choose **Go to Dashboard**. You can change your preferences in **Settings**.
+4. Add a first item, then choose **Go to Dashboard** to reach **Today**. You can change your preferences in **Settings**.
+
+If the browser signs in as another account, for example in a second tab, an open tab starts over and shows only that account's wardrobe.
 
 Sources: [sign-in page](../frontend/app/login/page.tsx), [onboarding page](../frontend/app/onboarding/page.tsx).
 
+## Find your way around
+
+On a phone, the bar at the bottom has **Today**, **Closet**, **Build**, **History** and **More**. On a computer, the bar at the top has **Today**, **Closet**, **Wishlist**, **Build**, **History**, **Inspiration**, **More** and **Search**. The current place is marked; the page of one outfit marks **History**. **Search** opens **Closet** with the cursor in the search box.
+
+**More** lists every other page: **Suggest Outfit**, **Outfits**, **Trips**, **Family**, **Family Feed**, **Fit profile**, **AI Learning**, **Analytics**, **Outfit selfie**, **Notifications** and **Settings**. It also lists **Wishlist** and **Inspiration**, on a computer too. At the bottom of **More**, use **Language** to change the language and **Sign out** to leave.
+
+## Choose how the app looks
+
+Open **Settings** and find **Look**.
+
+1. Under **Mode**, choose **Light**, **Dark** or **System**. **System** follows your device.
+2. Under **Accent color**, choose **Orange**, **Gold**, **Green**, **Teal**, **Blue**, **Violet**, **Pink** or **Mono**.
+
+The change applies at once and is saved on this device only.
+
+Clothes stand on a light gray in **Light** mode and on navy in **Dark** mode.
+
 ## Add and organize your clothes
+
+### Browse the closet
+
+**Closet** shows your pieces two across with brand, name and how often each was worn, most worn first. **View 2** at the top switches to three across and back, and the device remembers it; on a computer there are always five across. On a narrow phone, **View** is in the **⋯** menu. More pieces load as you scroll, and **Load More** loads them by hand. Opening a piece keeps your place, and so does **Back** from another page. Opening **Closet** from the bar, also while you are on it, or changing the order, a filter or the search, starts at the top. On a phone, while **Filter** is open, a line shows the search words with **×** to drop them.
+
+On a phone, **Wishlist** shares the title line, each title with its count; on a computer the title line names only **Closet**, and **Wishlist** is in the top bar. Below it, **All**, **Layers**, **Tops**, **Bottoms**, **Shoes** and **Extras** narrow the list to one group. On a phone, **Search** and **Filter** sit at the bottom. On a computer, the search box and the filters stand in a column beside the pieces, with the number of matching pieces and **Clear** under them.
+
+On a phone, **Filter** opens over the lower part of the screen; the pieces above stay in sight, scroll, and change with each tap. **Show** with the number of matching pieces closes it. The filters are:
+
+- **Sort**: **Most worn**, **Least worn** or **Newest**. Under **All**, **Most worn** lists layers, then tops, bottoms, shoes and extras, each most worn first.
+- **Mood**: **Earth**, **Deep**, **Dark**, **Soft** or **Bright** ticks its colors in the chart. Tap it again to clear them. Changing one of the colors turns the mood off.
+- **Color**: any number of colors; a piece in any of them matches.
+- **Season**: **Spring**, **Summer**, **Fall** or **Winter**, by the weather a piece is for. Pieces for all seasons, or with none set, always match.
+- **More**: the other sort orders, the clothing type, **Needs wash**, **Favorites** and **Archived**.
+
+**Clear** removes the search, the group and every filter, and keeps the sort order, which the device remembers. **Back** from a piece or another page brings the filters back, and a copied address carries them. **Select all matching** uses the same filters.
+
+A line under a piece says when it needs washing, is a favorite or archived, how many copies are clean, or that it is queued or being analyzed (with **Cancel**) or failed (with **Retry** and **Dismiss**; a failed rotation shows only **Dismiss**).
+
+To act on several pieces, open the **⋯** menu and choose **Select**. Tap photos or their checkboxes, then use the toolbar to select all, re-analyze, rotate, redraw, remove backgrounds, export or delete. A piece's name still opens it. After **select all matching**, if the number of matching pieces changes before **Delete** reaches the server, nothing more is deleted and you are asked again with the new number. If nothing matches any more, or the view changed meanwhile, a line says nothing was deleted. A large delete runs in batches; if a later batch is refused, the line says how many were deleted. If no clear answer comes back (a lost connection or a server error), the line says how many are known to be deleted and that the rest is not known, and the list is read again. The selection cannot be changed while a delete runs. Choosing **Closet** in the bar ends selecting. The **×** in the toolbar ends selecting.
 
 ### Upload photos
 
-1. Open **Wardrobe**, then **Add Item**.
+1. Open **Closet**, then the **⋯** menu, then **Add Item**.
 2. Use **Single Item** for one piece or **Bulk Upload** for several photos. Photograph one garment at a time, with its shape and color visible. Uploads accept JPEG, PNG, WebP, and HEIC/HEIF.
 3. For a single item, you can enter its name, brand, notes, type, and primary color. Leave the type empty to let AI detect it.
 4. Keep the browser tab open until uploads finish. Uploading and AI analysis are separate steps: after upload, items can still be queued or analyzing.
@@ -31,7 +70,7 @@ Photo previews in **First Item**, **Single Item**, and **Bulk Upload** show the 
 
 ### Find and correct an item
 
-Search by name, filter by clothing type or favorites, and change the sort order to find recently added or less-worn pieces. **Clear filters** clears the clothing type, **Needs wash**, favorites, and **Archived** filters. It leaves search text and sort order unchanged. With only a search active, this button may not appear; clear the search field yourself.
+Choose **Search** and type a few words, such as **blue t-shirt** or **j crew cords**. Every word has to be in the item's name, brand, type, subtype or colors, in any order. Common other words work too: **tee** finds t-shirts, **pants** also finds chinos, cords, jeans and trousers, **blue** finds navy and **green** finds olive. Notes are searched for the text exactly as typed. Pieces found only by their notes come last. In the filters (**Filter** on a phone, the column on a computer), narrow by color, season, clothing type or favorites, and change the sort order to find recently added or less-worn pieces. **Clear** clears the search, the group and every filter, and leaves the sort order unchanged. With only a search active, close the search box to clear it.
 
 Open an item, choose **Edit item**, correct its details, then save. Add useful fit information to **Notes**, such as “roomy through the waist” or “sleeves run short.” Correcting an incorrect type or color improves future suggestions and previews. Changing a type between one that counts toward the outfit and one that doesn't, by you or by the AI, regroups the outfits holding the item, worn and rated ones too. Ratings, notes and **Never** marks move along. When you change the type yourself, a line says how many outfits were combined or split; nothing shows a change the AI makes. Changing the type back does not restore everything a merge dropped. If another change is running, nothing is saved: try again.
 
@@ -45,9 +84,9 @@ If you own several identical copies of a piece, such as three pairs of the same 
 
 Turn on **Indoor only** in **Edit item** for pieces you only wear at home, such as sweatpants or loungewear. Wherever Wardrowbe picks clothes for you, it uses them only for the **Lounge** occasion: outfit suggestions, scheduled outfits, trip plans, **What would I wear it with?** and inspiration matches. One exception: a piece you pick under **Build around a specific piece (optional)** is always used. On the web, an occasion picker shows **Lounge** only when it's already your saved default, **Trips** never offers it, and Inspiration always plans for a casual occasion.
 
-The item dialog's **Used in** section lists the outfits and pairings that include the item, with the date each was last worn or planned (or **Lookbook** for a saved look with neither). Under outfits, each outfit appears once, even if it was suggested or worn on several days. An outfit that a pairing matched also appears under pairings, once for each pairing. Outfits also list one you once wore the item with, such as socks. Outfits and pairings that include a piece still on your **Wishlist** are left out. Select one to open it, and use **Load More** when a list is long.
+The item dialog's **Used in** section lists the outfits and pairings that include the item, with the date each was last worn or planned (or **Saved** for a saved outfit with neither). Under outfits, each outfit appears once, even if it was suggested or worn on several days. An outfit that a pairing matched also appears under pairings, once for each pairing. Outfits also list one you once wore the item with, such as socks. Outfits and pairings that include a piece still on your **Wishlist** are left out. Select one to open it, and use **Load More** when a list is long.
 
-The item dialog also lets you rotate or replace photos, remove a background, choose a primary image, retry AI analysis, toggle a favorite, and delete an item. Deletion asks for confirmation and cannot be undone. An item you have worn, or that is in an outfit you have worn or rated, cannot be deleted: it can only be archived, so your history and ratings stay complete. Wardrowbe says why and offers **Archive**; nothing is archived until you choose it. When you delete several items and some can only be archived, a summary shows how many were deleted, how many can only be archived and how many failed. Choose **Archive all** to archive the ones that cannot be deleted. To find archived items, open the wardrobe filters and choose **Archived**, then choose **Restore** on an item to bring it back. The **Archived** view has no export, and its bulk actions are limited to deleting. An item you archive, restore or delete leaves your selection. If **Archive all** cannot archive some items, they stay selected so you can try again. **Delete** leaves alone any selected item that no longer matches the view you are in, and says how many. Deleting any other item takes it out of the outfits that held it and drops their AI previews. An outfit left with the same main pieces as another is combined with it, and the combined outfit is marked **Never** only if that was chosen after its last wear and after a 4 or 5 rating. Any other outfit that loses a main piece loses its **Never** mark, and an outfit left with no pieces is deleted.
+The item dialog also lets you rotate or replace photos, remove a background, choose a primary image, retry AI analysis, toggle a favorite, and delete an item. Deletion asks for confirmation and cannot be undone. If another change to your outfits is running, nothing is deleted: try again. A bulk delete counts such an item as failed. An item you have worn, or that is in an outfit you have worn or rated, cannot be deleted: it can only be archived, so your history and ratings stay complete. Wardrowbe says why and offers **Archive**; nothing is archived until you choose it. When you delete several items and some can only be archived, a summary shows how many were deleted, how many can only be archived and how many failed. Choose **Archive all** to archive the ones that cannot be deleted. To find archived items, open **Filter** on a phone, or use the column on a computer, then open **More** and choose **Archived**, then choose **Restore** on an item to bring it back. The **Archived** view has no export, and its bulk actions are limited to deleting. An item you archive, restore or delete leaves your selection. If **Archive all** cannot archive some items, they stay selected so you can try again. **Delete** leaves alone any selected item that no longer matches the view you are in, and says how many. Deleting any other item takes it out of the outfits that held it and drops their AI previews. An outfit left with the same main pieces as another is combined with it, and the combined outfit is marked **Never** only if that was chosen after its last wear and after a 4 or 5 rating. Any other outfit that loses a main piece loses its **Never** mark, and an outfit left with no pieces is deleted.
 
 Use Rotate left or Rotate right to turn a photo 90 degrees. The photo updates without a page refresh in the item and outfit dialogs.
 
@@ -67,7 +106,7 @@ Long bottoms have their own types: **Chinos**, **Trousers** (slacks and dress pa
 
 Choose **Robe** for loungewear. Robes stay out of outfit suggestions, pairings, and buying-check outfit ideas. You can add them to a manual outfit and its preview. The default wash interval is three wears, adjustable in **Settings**.
 
-Sources: [upload form](../frontend/components/add-item-dialog.tsx), [accepted image types](../frontend/lib/image-types.ts), [wardrobe page](../frontend/app/dashboard/wardrobe/page.tsx), [item dialog](../frontend/components/item-detail-dialog.tsx), [outfit preview dialog](../frontend/components/outfit-preview-dialog.tsx), [English wardrobe labels](../frontend/messages/en/wardrobe.json), [redraw controls](../frontend/components/photo-redraw-controls.tsx), [redraw service](../backend/app/services/photo_redraw_service.py).
+Sources: [upload form](../frontend/components/add-item-dialog.tsx), [accepted image types](../frontend/lib/image-types.ts), [closet screen](../frontend/components/look/closet/closet-screen.tsx), [item dialog](../frontend/components/item-detail-dialog.tsx), [outfit preview dialog](../frontend/components/outfit-preview-dialog.tsx), [English wardrobe labels](../frontend/messages/en/wardrobe.json), [redraw controls](../frontend/components/photo-redraw-controls.tsx), [redraw service](../backend/app/services/photo_redraw_service.py).
 
 ### Split a photo of several garments
 
@@ -79,7 +118,7 @@ Sources: [split dialog](../frontend/components/split-photo-dialog.tsx), [split e
 
 ### Export your wardrobe
 
-1. Open **Wardrobe** and choose **Export**. If you selected items, choose **Export** in the selection toolbar.
+1. Open **Closet**, then the **⋯** menu, then **Export**. If you selected items, choose **Export** in the selection toolbar.
 2. If you selected items, choose the selection or **Everything shown**. With no selection, the export uses the current filtered view.
 3. Pick **AI assistant skill (SKILL.md)**, **Markdown catalog**, **Plain text**, or **JSON data**.
 4. Choose **Download** to save the file or **Copy** to copy its contents.
@@ -90,6 +129,23 @@ Exports include active, owned clothes. The skill, Markdown, and JSON include ite
 
 For the skill and JSON formats, clear **Include my style preferences and sizes** to leave out your profile. Open a catalog in a text editor, or add `SKILL.md` to an assistant that supports skills.
 
+## Today
+
+**Today** shows one outfit at a time as a large picture, with the current temperature, the day's high, the outfit's name and how many pieces it has. The pieces are listed below it, or beside it on a computer. **1 of 3** counts the suggestions still open for today. If the weather is missing, choose **Set location**.
+
+- **Wear this** logs the outfit for today. **Not today** passes on it and shows the next suggestion. You can also flick the picture: right is **Wear this**, left is **Not today**. A short drag springs back. With a keyboard, select the picture and press the right or left arrow key.
+- **Undo** appears after either answer and steps back one answer at a time, for as long as the page stays open. Undo of **Not today** works on the same day only. While another outfit is logged as worn, it comes back once you undo that one. If the page cannot be refreshed after an answer, choose **Try again**.
+- **Swap one** or **Swap a piece** replaces a garment and logs the outfit with it. **Rate** rates the outfit.
+- **Never**, at the bottom on a phone and beside **Swap a piece** and **Rate** on a computer, asks once and cannot be undone. See what it does under **Suggest an outfit**.
+- An outfit without a picture shows its pieces and **See it on me**. A picture is drawn only when you choose it, because each drawing uses your AI service. **See clothes on yourself** explains the reference photos it needs.
+- With no open suggestion, choose **Get options**.
+- Once you have logged an outfit, **Today** shows what you are wearing, with **Undo**.
+- **Get another idea** opens **Suggest Outfit**, where you can ask for new suggestions, plan tomorrow, build around a piece, pick a saved or past outfit, or **Replace** what you logged.
+
+The strip on top shows the past six days, today and two days ahead. Select a past day's picture to open what you wore. Select an empty past day to log it under **Your day** on **Suggest Outfit**. **Schedules**, notification channels, **Analytics** and **Family Feed** are under **More**.
+
+Sources: [Today screen](../frontend/components/look/today.tsx), [outfit picture](../frontend/components/look/outfit-stage.tsx), [flick](../frontend/components/look/use-flick.ts), [week strip](../frontend/components/look/week-strip.tsx).
+
 ## Get outfit ideas
 
 ### Suggest an outfit
@@ -99,7 +155,7 @@ In **Settings > Recommendation Settings > Outfit options per day**, choose 1 to 
 1. Open **Suggest Outfit**. Set your location in Settings first if weather is missing.
 2. Choose the occasion. To include a particular piece, open **Build around a specific piece (optional)** and choose it from your wardrobe.
 3. Select **Get Suggestion**. Compare the options with **Compare All**, or look at one with **Focus View**. Read the weather information and styling advice before choosing.
-4. Use **Generate 3 New Looks** or **Try Another** when you want other options. Each option has **I wore this**, **Swap a piece**, **Not today**, **Never** and **Save**. **Save** keeps the outfit under **Lookbook** on the **Outfits** page.
+4. Use **Generate 3 New Looks** or **Try Another** when you want other options. Each option has **I wore this**, **Swap a piece**, **Not today**, **Never** and **Save**. **Save** keeps the outfit under **Saved** on the **Outfits** page.
 5. **Not today** passes on the option for that date. **Never** also keeps that outfit out of future suggestions. It withdraws the outfit's other open suggestions for today and later, including scheduled notifications not yet sent, and trip days that held it show **No outfit**. Wearing the outfit or rating it 4 or 5 stars allows it again but does not bring those back. Both ask **What was wrong?** Add an optional note, such as "too dressy for sweatpants", then confirm. Ctrl+Enter or Cmd+Enter also sends it. Later suggestions take the note into account. If you use Home Assistant, a dismissed suggestion also leaves the today view, and its "wore today" action logs today's suggestion with the pieces you still own.
 6. The page lists only suggestions that are still open for the selected date. If a request for new options leaves none open, it shows **No open suggestions**.
 
@@ -121,7 +177,7 @@ Pairings is not available for now.
 
 ### Recreate an inspiration photo
 
-1. Set your location in **Settings** first. Open **Inspiration** and choose a **Photo or screenshot** of a look you like: JPEG, PNG, or WebP up to 10 MB.
+1. Set your location in **Settings** first. Open **Inspiration** (on a phone, under **More**) and choose a **Photo or screenshot** of a look you like: JPEG, PNG, or WebP up to 10 MB.
 2. Select **Recreate and save**. This requires working vision AI and current weather at your location. Wardrowbe matches the look against your clothes and saves the result.
 3. Inspect the matched pieces and match percentages. **No match** means a part of the inspiration had no match; an **Added base layer** is shown separately.
 4. Use **Open outfit** to inspect the saved outfit. Inspiration looks that match the same pieces can open the same outfit. Confirm **Delete** to remove the inspiration look and its image. The saved outfit stays in your wardrobe.
@@ -132,26 +188,43 @@ Sources: [suggest page](../frontend/app/dashboard/suggest/page.tsx), [inspiratio
 
 ## Save looks and record what you wore
 
-### Build an outfit or use your lookbook
+### Build an outfit or use a saved one
 
-1. In **Outfits**, choose **New Outfit**.
-2. Select pieces from **Your Wardrobe**. Use the clothing slots and search to find them (hoodies are under **Layers**, not **Jackets**); review the selected pieces on **Canvas**.
-3. Under **Details**, choose an occasion and give the look a name. With an occasion and at least one piece other than underwear selected, **Let AI finish this** can suggest additions.
-4. Choose **Save to Lookbook** to keep a reusable look, or **Wear Today** to save and log it as worn.
+1. Choose **Build**. The outfit lies in four rows: layer, top, bottom and shoes. Each row starts with the piece you have worn most.
+2. Swipe a row to change its piece. On a computer, use the arrows. Swipe back past the first piece to leave the row empty. Pieces that need washing say **Needs washing**; archived pieces are not listed. If a chosen piece is archived or deleted, it leaves the outfit and **No longer in your closet** names it; while **Save** is open, nothing takes its place until you close it. **Could not check** names a piece the app could not look up, and the line goes once it can.
+3. Choose the pin on a row to keep its piece where it is. A one-piece such as a dress takes the place of top and bottom. A suit goes in the layer row and takes the place of the bottom, so the top row stays. Neither is offered while the bottom is pinned. A bottom you add afterwards, such as tights under a dress, is kept and gets its row back.
+4. Choose **+ Belt**, **+ Socks** or **+ Watch band** to open the typing screen on that kind; the piece you pick is listed below the rows. Tap a piece below the rows to take it off.
+5. Choose **Type a piece** to build by typing instead. The outfit is on top, and the next missing kind is marked; tap another empty kind, or **Extras**, to choose from it. Type words such as "blue t-shirt", then tap a match or press Enter to take the first one. A piece of a kind you already have, such as a second t-shirt, replaces it: choose **Undo** to put the old one back. A pinned piece is not replaced. Tap a piece on top to take it out. **Swipe instead** goes back to the rows with the same outfit and pins.
+6. Choose **Save**, then give the outfit a name and an occasion. You can also **Plan for a day**, or select **I wore this** to log it as worn (the name is then optional). With an occasion and at least one piece other than underwear, **Let AI finish this** can suggest additions.
+
+An outfit you have not saved is kept in this browser for a day, so you can leave the page and come back to it. It is kept for your account only: someone who signs in after you does not see it. **Start fresh**, under **Save**, clears it.
+
+**See it on me** shows the pieces on screen on your photo before you save, while swiping or typing. It opens the picture you already have for these pieces, or draws one, which uses a paid AI call; swiping alone never does. You can keep changing pieces while it draws: a picture opens only for the pieces it was asked for. **Change pieces** goes back. An out-of-date picture says why and is drawn again only when you choose **Redraw**. **Shown with other small pieces** means the belt, socks or other small pieces in the picture differ from yours. Without a body photo, a link takes you to **Settings**. While you change an outfit that holds a piece you have not bought, the button is off and a line says **Includes unbought items**. Saving keeps the picture with the outfit, and an outfit you only tried on is not listed anywhere.
 
 If the counting pieces match an outfit you already have, saving reuses that outfit instead of adding another. The new name replaces the old one, and new notes are added below the existing notes.
 
-The **Outfits** list shows each worn, rated, or saved outfit once by default. **To rate** shows unanswered suggestions for outfits you haven't worn, rated, or saved.
+**Outfits**, on the title line of **Build** and under **More**, shows your outfits as a grid. Each one has its picture (your own photo, else the AI picture if you chose it for the card, else its pieces), its name, how often you wore it, and its stars. A line says when pieces are in the wash. Tap an outfit to open its page. **View 3** and **View 2** switch between three and two across on a phone.
 
-Open **Lookbook** to search saved outfits by name or occasion. Use **Worn**, **AI**, and **Replacements** for other views. **AI** shows outfits that Wardrowbe has suggested to you. **Replacements** shows outfits where you swapped to another suggestion, wore a different piece instead, or left a piece out. Changing only a piece that rides along, such as socks by default, does not count. **Ready to wear** shows outfits made of owned pieces that don't need washing. Switch to **Calendar** to browse by date. A dot marks a day with a scheduled suggestion, another a day with a suggestion you asked for, and a third a day you wore something. A suggested pairing marks no day until you wear it. Select a day to see what was worn and suggested.
+The words above the grid choose what it shows:
 
-On a saved outfit, choose **Wear on…**, pick the **Wear date** (today or a past day), then select **Log wear**. For an outfit you have not saved yet, **Save to lookbook** saves that outfit under the name you enter, without making a copy. It is unavailable while the outfit holds a piece you do not own.
+- **All**: each worn, rated, or saved outfit once.
+- **Ready to wear**: those made of owned pieces that don't need washing.
+- **To rate**: unanswered suggestions for outfits you haven't worn, rated, or saved.
+- **Saved** and **Worn**: the outfits you saved, or wore.
 
-In **Edit Outfit**, change a counting piece on a worn or rated outfit and choose **Save Changes** to save the new combination separately in **Outfits**; the editor then opens the saved outfit. On any outfit, if the new pieces match an outfit you already have, the save lands on that outfit instead. The original keeps its pieces, wear history, and rating. The new outfit gets your own notes, not text another app wrote for the original. Renaming the outfit or swapping a ride-along piece like socks keeps the same outfit. One case differs: after you buy an item you were considering, saving or renaming an unworn, unrated outfit that holds it goes to the outfit you already have with the same main pieces, if there is one.
+**Search** finds outfits by name or occasion. Under **Filter**, choose **Replacements** for outfits where you swapped to another suggestion, wore a different piece instead, or left a piece out (changing only a piece that rides along, such as socks by default, does not count), or **From the AI** for outfits Wardrowbe suggested to you. **Ready to wear** is also there, to combine with another word. On a computer these sit in a column beside the grid.
+
+The browser's **Back** from an outfit keeps the word, the filters and your place in the grid; **Back to Outfits** in the outfit's **⋯** menu opens the full list. Choosing another word drops what you have ticked.
+
+To delete several outfits, choose **To rate**, **Saved** or **Worn**, or **Replacements** or **From the AI** under **Filter**, then open **…** and choose **Select**. The month of what you wore is in **History**.
+
+On a saved outfit, choose **Wear today** to log it for today. For another day, open **More actions** (**⋯**), choose **Wear on…**, pick the **Wear date** (today or a past day), then select **Log wear**. For an outfit you have not saved yet, **Save to Outfits** under **More actions** saves that outfit under the name you enter, without making a copy. It is unavailable while the outfit holds a piece you do not own.
+
+**Edit** on a saved outfit opens the same rows. There, **Save** asks only for the name. On the **Edit** screen, change a counting piece on a worn or rated outfit and choose **Save Changes** to save the new combination separately in **Outfits**; the editor then opens the saved outfit. On any outfit, if the new pieces match an outfit you already have, the save lands on that outfit instead. The original keeps its pieces, wear history, and rating. The new outfit gets your own notes, not text another app wrote for the original. Renaming the outfit or swapping a ride-along piece like socks keeps the same outfit. One case differs: after you buy an item you were considering, saving or renaming an unworn, unrated outfit that holds it goes to the outfit you already have with the same main pieces, if there is one.
 
 ### Use the daily view
 
-On the dashboard and Suggest page, **Your day** shows open suggestions for today or tomorrow. Switch dates and choose **Get options** to generate suggestions for that date. **Saved outfits** and **Past outfits** give you more choices. **Worn** lists every wear of the day with the pieces worn, and **Past outfits** lists every earlier wear. **I wore this** on a past card logs the pieces that card shows.
+On the **Suggest Outfit** page, **Your day** shows open suggestions for today or tomorrow. Switch dates and choose **Get options** to generate suggestions for that date. **Saved outfits** and **Past outfits** give you more choices. **Worn** lists every wear of the day with the pieces worn, and **Past outfits** lists every earlier wear. **I wore this** on a past card logs the pieces that card shows.
 
 **Your day** refreshes automatically when you edit an outfit or item, change an item photo, log an item wear, or update an item's wash status elsewhere in Wardrowbe.
 
@@ -161,13 +234,19 @@ Wardrowbe suggests unrated outfits and ones rated 4 or 5 stars. For **Get option
 
 Choose **I wore this** to log the selected outfit, or **Swap a piece** to replace a garment before logging. The picker loads all clean, ready wardrobe items and lists matching replacements alphabetically after the current piece. Wait for **Loading...** to finish before logging. If loading fails, an error appears and logging stays disabled. You can record today or a past day. Logging the same pieces again returns the existing wear and counts laundry once. To log different pieces on that date, use **Undo** or **Replace** first. **Replace** appears when the day has one wear. **Undo** removes only the wear for that date: other wears of the outfit, and wears you logged from an item, stay. It also keeps the outfit's **Overall Rating**. If you swapped onto another suggestion's pieces, that outfit appears under **Replacements**, and **Undo** brings both cards back for today's or tomorrow's suggestions. Check **Washed since?** when asked about laundry in between.
 
-On a suggestion, **I wore this** logs the wear for the selected day in one step. The logged outfit appears under **Worn**. When you swap a piece that counts toward the outfit, the resulting outfit opens after logging. Swapping a piece that rides along, such as socks by default, updates the wear and keeps the same outfit. To write a note about an outfit, choose **Add note** on its page. A note added this way joins the outfit's notes, on a new line under the earlier ones. To write or change the note of one wear, choose **Add note** under that wear on the outfit page. Later AI suggestions read your most recent notes on wears and outfits, up to 20, together with your **Not today** and **Never** notes.
+On a suggestion, **I wore this** logs the wear for the selected day in one step. The logged outfit appears under **Worn**. When you swap a piece that counts toward the outfit, the resulting outfit opens after logging. Swapping a piece that rides along, such as socks by default, updates the wear and keeps the same outfit. To write a note about an outfit, open **More actions** on its page and choose **Add note**. A note added this way joins the outfit's notes, on a new line under the earlier ones. To write or change the note of one wear, choose **Add note** under that wear on the outfit page. Later AI suggestions read your most recent notes on wears and outfits, up to 20, together with your **Not today** and **Never** notes.
 
-Every outfit page, and every outfit card in **Outfits** and the daily view, has **Rate**, whether or not you wore the outfit. Select the stars, add a comment if you like, then choose **Save**. The card then shows the stars, and the comment joins the outfit's notes. **Clear rating** is unavailable while the comment has unsaved changes. In **To rate**, a rated outfit leaves the list instead. Choose **Change rating** to pick a different star, or **Clear rating** to remove it.
+Every outfit page has five stars, and every outfit card in the daily view, and **Today**, has **Rate**, whether or not you wore the outfit. On a card, select the stars, add a comment if you like, then choose **Save**. The card then shows the stars, and the comment joins the outfit's notes. **Clear rating** is unavailable while the comment has unsaved changes. On **Outfits**, you rate on the outfit’s page, and a rated outfit leaves **To rate**. Choose **Change rating** to pick a different star, or **Clear rating** to remove it.
 
-An outfit has one rating, shared by all its wears. The outfit page also shows:
+An outfit has one rating, shared by all its wears.
 
-- the outfit's notes and photos, each photo with **Delete photo**
+The outfit page starts with your photo of the outfit, or the AI preview when there is no photo, with the pieces beside it. Small pieces such as belts and socks share the last row, and a long list scrolls. With neither picture, the page shows the pieces alone. Select a piece to open it. Below are the name, the day you last wore it, up to three other days, five stars, the notes and the occasion. Tap a star to save the rating. To remove it, choose **Clear rating** under **More actions**, and to write a comment, choose **Add note**.
+
+At the bottom on a phone, or above the name on a computer, **Wear today** is shown on saved outfits. Next to it is **Edit** when there is a picture, or **See it on me** when there is none. **More actions** (**⋯**) holds the rest, such as **Add note**, **Back to Outfits** and **Delete**, and **See it on me** when you have a photo but no AI preview. **History** at the top opens your history.
+
+The outfit page also shows:
+
+- the outfit's photos, each photo with **Delete photo**
 - the pieces, with **Rides along** on pieces such as socks that do not make it a different outfit
 - every wear date with the pieces, photos and notes of that day, or **Not worn yet**
 - **Suggested on**, the dates the outfit was suggested and what happened to each
@@ -175,7 +254,11 @@ An outfit has one rating, shared by all its wears. The outfit page also shows:
 
 A link or bookmark to an outfit that was merged into another opens the remaining outfit.
 
-**History** lists logged wears, newest first. Each wear shows the garments worn and a photo when available. Choose **Rate**, select the stars, write or change that day's comment if you like, then choose **Save**. Choose **Clear rating** to remove it; it is unavailable while the comment has unsaved changes.
+**History** opens on the month. A day you wore something shows its picture: your own photo, else the outfit's AI picture if you chose it for the card, else its main pieces, without small ones such as socks and accessories (an outfit of only small pieces shows those). A day with several outfits shows the first picture and how many there are. A dot marks a day with a scheduled suggestion, another a day with a suggestion you asked for. A suggested pairing marks no day until you wear it.
+
+Tap a day to see its outfits (below the calendar on a phone, beside it on a computer), both worn and suggested, with their stars; tap an outfit to open it, and tap the day again to close it. A planned outfit is shown as its pieces. With no day chosen, the space shows the clothes and shoes you wore twice or more that month (swipe the row if there are more than four); socks, underwear and accessories are not counted. Change months with the buttons at the bottom of a phone screen, or the arrows at the top on a computer.
+
+Choose **List** to see logged wears, newest first, and **Month** to return. Each wear shows the garments worn and a photo when available. Choose **Rate**, select the stars, write or change that day's comment if you like, then choose **Save**. Choose **Clear rating** to remove it; it is unavailable while the comment has unsaved changes.
 
 To remove a wear, choose **Undo** on its row. If **Washed since?** appears, leave washed items checked, then choose **Confirm**.
 
@@ -191,9 +274,9 @@ For just one piece, open it in Wardrobe and choose **Log wear**. Its item dialog
 
 ### Keep a photo with an outfit
 
-Open a saved outfit from **Outfits**. Under **Photo of me wearing it**, use **Add photo** to attach a photo without matching the garments again. The selected card picture appears to the right of the outfit’s pieces on phones and computers; with no picture, the pieces use the full width. On a card with seven or more pieces beside a picture, a piece in the wash shows a dot instead of the word **Wash**, and the line under the card still counts the pieces in the wash. The source badge sits beside the outfit details. Use **Show AI preview** to open the preview and its **Redraw**, **Comment**, and **Delete preview** controls. Before a preview is saved, use **AI preview** to open its creation controls. When the preview is the selected picture, opening its controls does not repeat the image. On the outfit page, expand **Photo of me wearing it** to manage the attached photo.
+Open a saved outfit from **Outfits**. Under **Photo of me wearing it**, use **Add photo** to attach a photo without matching the garments again. On the outfit cards of the daily view, the selected card picture appears to the right of the outfit’s pieces; with no picture, the pieces use the full width. On a card with seven or more pieces beside a picture, a piece in the wash shows a dot instead of the word **Wash**, and the line under the card still counts the pieces in the wash. The source badge sits beside the outfit details. Use **Show AI preview** to open the preview and its **Redraw**, **Comment**, and **Delete preview** controls. Before a preview is saved, use **AI preview** to open its creation controls. When the preview is the selected picture, opening its controls does not repeat the image. On the outfit page, expand **Photo of me wearing it** to manage the attached photo. Your photo always comes first there, whatever **Show on card** says.
 
-Use **Show on card** to choose the picture shown in the outfit list:
+Use **Show on card** to choose the picture shown in **Outfits** and on outfit cards:
 
 - **Automatic** uses your photo when one exists; otherwise it keeps the garment thumbnails.
 - **My photo** uses the attached outfit photo.
@@ -201,7 +284,7 @@ Use **Show on card** to choose the picture shown in the outfit list:
 
 If the selected picture is unavailable, the card shows garment thumbnails. **Delete photo** removes the attached photo while keeping the outfit and its AI preview. The card then shows the outfit's newest remaining photo, unless you chose to show the AI preview. Deleting the outfit also deletes its attached photo. Deleting an unworn copy keeps a photo its outfit still shows. An outfit with a wear can't be deleted: undo its wears first. When you delete several outfits at once, the unworn ones are deleted and the worn ones stay. Deleting an outfit also removes the dates it was suggested. Family outfit cards show garment thumbnails; they do not show your attached photo or AI preview.
 
-Sources: [outfit builder](../frontend/app/dashboard/outfits/new/page.tsx), [outfits page](../frontend/app/dashboard/outfits/page.tsx), [outfit detail](../frontend/app/dashboard/outfits/[id]/page.tsx), [daily view](../frontend/components/day-outfits.tsx), [wear corrections](../frontend/components/undo-wear-actions.tsx), [history](../frontend/app/dashboard/history/page.tsx), [selfie page](../frontend/app/dashboard/selfie/page.tsx), [outfit photo controls](../frontend/components/outfit-photo.tsx), [outfit photo storage](../backend/app/services/outfit_photo_service.py), [feedback dialog](../frontend/components/feedback-dialog.tsx), [History rating action](../frontend/components/outfit-history-card.tsx), [card rating](../frontend/components/outfits/outfit-card-rating.tsx).
+Sources: [outfit builder](../frontend/app/dashboard/outfits/new/page.tsx), [outfits page](../frontend/components/look/outfits/outfits-screen.tsx), [outfit detail](../frontend/app/dashboard/outfits/[id]/page.tsx), [daily view](../frontend/components/day-outfits.tsx), [wear corrections](../frontend/components/undo-wear-actions.tsx), [history](../frontend/app/dashboard/history/page.tsx), [selfie page](../frontend/app/dashboard/selfie/page.tsx), [outfit photo controls](../frontend/components/outfit-photo.tsx), [outfit photo storage](../backend/app/services/outfit_photo_service.py), [feedback dialog](../frontend/components/feedback-dialog.tsx), [History rating action](../frontend/components/outfit-history-card.tsx), [card rating](../frontend/components/outfits/outfit-card-rating.tsx).
 
 ## Keep laundry up to date
 
@@ -218,7 +301,7 @@ Use **Counts toward the outfit** to save which clothing types should distinguish
 
 1. For a type set to **Count wears**, open an item and edit **Wash Interval** to override its type interval. To clear an override and use the type interval, leave the field blank and save. The **Default** placeholder shows the type interval.
 2. Use **Put in the wash** if it needs washing earlier. This puts every copy of the item in the wash. It is offered only while no copy is in the wash.
-3. After washing, filter Wardrobe by **Needs wash**, open the clean items, and select **Mark Washed**. This resets their wash status so they can return to suggestions and makes every copy clean again.
+3. After washing, open **Closet**, then **Filter** on a phone or the column on a computer, open **More**, choose **Needs wash**, open the clean items, and select **Mark Washed**. This resets their wash status so they can return to suggestions and makes every copy clean again.
 4. An item with only some copies in the wash from wear is not listed under **Needs wash**. Find it by its clean count on the wardrobe card (such as **1 of 3 clean**), open it, and select **Mark Washed**. The button shows **Mark Washed** whenever any copy is in the wash.
 
 When you undo a wear and leave an item unchecked under **Washed since?**, the app removes its later wash records and rebuilds its wash status using the current laundry mode. This restores any **Put in the wash** mark those washes cleared. In **I'll mark it** mode, an item stays clean if the removed washes cleared only dirt from counted wears. After you switch back to **Count wears**, undo counts the remaining wears using the current wash interval.
@@ -297,19 +380,32 @@ Sources: [photo and preference settings](../frontend/components/preview-photo-se
 
 ## Try before buying
 
-1. Open **Wishlist**, then **Add to wishlist**.
+**Wishlist** shows each piece's picture, brand, name, price, planned size and the first line of its note: two across on a phone, four on a computer. A long name stops after two lines; the piece's own page shows all of it. On a phone, open it from **More**; **Closet** on its title line leads back. The **…** button on a piece opens its actions; press it again to close. Press a piece's picture or name to open its own page.
+
+1. Open **Wishlist**, then **Add a piece** (on a phone, in the **…** menu on the title line).
 2. Paste a **Product link** and choose **Read link**, or drop in a product screenshot. Link reading works with public pages, not signed-in store sessions. If a store blocks reading, try an image. The image form accepts JPEG, PNG, or WebP up to 20 MB.
 3. On **Confirm product**, review the name, brand, price, currency, selected size and color, fabric, care, and fit notes. Select the product images you want to keep, then save. Check the extracted details and fill in anything missing.
-4. Once the item is ready, **Preview on me** lets you preview it alone or with selected owned pieces. **What would I wear it with?** asks for outfits using your wardrobe. If an outfit with the same main pieces already exists, you get that one back unchanged, so you may see fewer than three ideas. The item you are considering always counts as a main piece, even socks or a belt. A new preview outfit is not saved to **Lookbook**, even after you buy the item. To keep it then, open it and choose **Save to lookbook**. If you already have an outfit with the same main pieces, that one is saved.
-5. If you purchase it, **Bought it** moves the item into your wardrobe after confirmation. A piece on the wishlist always sets an outfit apart. Once bought, your **Counts toward the outfit** settings apply, so outfits that now have the same pieces become one, with every wear, note and photo, the newest rating and the bought piece. A drawing that does not show the bought piece is removed. The page says how many outfits were combined. If it says it is busy, nothing was bought: try again. **Passed** asks for a reason and moves it to **Passed**. **Move back** restores a passed item to **Wishlist**.
+4. Once the item is ready, open the piece's **…** button. **Preview on me** lets you preview it alone or with selected owned pieces. **What would I wear it with?** asks for outfits using your wardrobe. If an outfit with the same main pieces already exists, you get that one back unchanged, so you may see fewer than three ideas. The item you are considering always counts as a main piece, even socks or a belt. A new preview outfit is not saved under **Saved**, even after you buy the item. To keep it then, open it and choose **Save to Outfits**. If you already have an outfit with the same main pieces, that one is saved.
+5. If you purchase it, **Bought it** moves the item into your wardrobe after confirmation. A piece on the wishlist always sets an outfit apart. Once bought, your **Counts toward the outfit** settings apply, so outfits that now have the same pieces become one, with every wear, note and photo, the newest rating and the bought piece. A drawing that does not show the bought piece is removed. The page says how many outfits were combined. If it says it is busy, nothing was bought: try again. **Passed** on the piece asks for a reason and moves it off the wishlist. To see passed pieces, choose **Passed** on the title line (on a phone, in its **…** menu); to return, choose **Passed** again (on a phone, press **Passed** under the title, or choose **Wishlist** in the **…** menu). **Move back**, under a passed piece's **…** button, restores it to **Wishlist**.
 
-Edit wishlist items to correct the name, price, currency, or planned size. **View source** returns to the product page when a source link is available.
+A piece's page has its own address and shows the picture, brand, name, price, **Planned size** and **Your note** (**Full note** shows all of a long one). On a computer, the pictures at the top switch between pieces on your wishlist.
+
+- **Edit note and link** changes the note and the **Shop link**. Only http and https links are accepted. Only what you changed is saved. An unsaved change stays on that piece in this browser tab until you press **Save** or **Cancel**, and if a save fails after you have left the page, a message says so. A bought piece cannot be edited here, so **Bought it** saves an unsaved change first. If that save fails, or the unsaved link is not an http or https link, nothing is bought. **Edit note and link** is off while a change to the piece is being saved.
+- **Open** followed by the shop's name opens the link in a new tab. The shop is not told which page you came from, and Wardrowbe reads nothing from it until you follow the link.
+- **Should I buy this?** runs only when you press **Check**, and lists what speaks **For** and **Against**. The answer is not saved.
+- **Fit evidence** shows the size from your fit profile, skip-list matches, fabric notes and pieces you own that are alike.
+- A line starting **Your**, with the name of one of your pieces and how many times it was **worn**, appears when that piece is close to this one in brand, type and other details. Under it are up to three of your photos from days you wore that piece, looked for in your newest 40 wears. A day without a photo is not shown.
+- **Passed**, **Bought it**, **Move back**, **What would I wear it with?** and **Preview on me** work as on the list. The page then says whether the piece was bought or passed.
+
+Outfit ideas from **What would I wear it with?** stay when you close the window, until you leave the page or ask again.
+
+Under a piece's **…** button, **Edit** corrects the name, price, currency, or planned size. **View source** returns to the product page when a source link is available.
 
 The optional Send to Wardrowbe browser extension can capture a product from its store page. Ask the operator for an installation built from this fork and follow the [extension setup instructions](../extension/INSTALL.md); it needs an access token and sign-in in the same browser.
 
 If a save partly succeeds, use **Retry details** to finish it. If the save status is unknown, check your wishlist before continuing, so you do not create a duplicate.
 
-Sources: [Wishlist page](../frontend/app/dashboard/considering/page.tsx), [link and image entry](../frontend/components/considering-fallback.tsx), [product confirmation](../frontend/components/considering-import.tsx), [preview action](../frontend/components/considering-preview-action.tsx), [suggestions action](../frontend/components/considering-suggestions-action.tsx).
+Sources: [Wishlist page](../frontend/app/dashboard/considering/page.tsx), [piece page](../frontend/app/dashboard/considering/[id]/page.tsx), [link and image entry](../frontend/components/considering-fallback.tsx), [product confirmation](../frontend/components/considering-import.tsx), [preview action](../frontend/components/considering-preview-action.tsx), [suggestions action](../frontend/components/considering-suggestions-action.tsx).
 
 ### Read fit evidence through the API
 
@@ -329,7 +425,7 @@ Source: [fit evidence](../backend/app/services/fit_evidence_service.py).
 
 ### Request a buying check through the API
 
-On **Wishlist**, press **Check** under **Should I buy this?** on an item card. The check runs only when you press the button. It shows the model's estimated chance you will like the item, followed by **Pluses**, **Minuses**, **Unknowns**, and **Outfits it completes**. Each reason names its dimension and links to the cited owned item or **Fit profile**, with your quoted note. The item under consideration appears by name without a wardrobe link. **Outfits it completes** shows the number of ideas, then the first three. Each line lists only the owned items, joined with +, and links to each one. **Show all** opens the full list and **Show fewer** closes it. A notice identifies sampled results when the full list is visible.
+On **Wishlist**, open a piece's **…** button and press **Check** under **Should I buy this?**. The check runs only when you press the button. It shows the model's estimated chance you will like the item, followed by **Pluses**, **Minuses**, **Unknowns**, and **Outfits it completes**. Each reason names its dimension and links to the cited owned item or **Fit profile**, with your quoted note. The item under consideration appears by name without a wardrobe link. **Outfits it completes** shows the number of ideas, then the first three. Each line lists only the owned items, joined with +, and links to each one. **Show all** opens the full list and **Show fewer** closes it. A notice identifies sampled results when the full list is visible.
 
 A skip-list match, wrong size, or exact duplicate shows a reason instead of a percentage. A near-duplicate warning appears above the estimate. **Not enough to go on yet.** means there is too little evidence for an estimate. **Check is not set up.** means the service is disabled or lacks its key. If you see **Try again later.**, press **Check** again later. Editing the item or planned size clears the result; press **Check** for a new estimate.
 
@@ -356,7 +452,7 @@ In **Settings**, choices and color picks save immediately, sliders save when rel
 - **Standing rules**: add one instruction per line, up to 20 rules of 300 characters each.
 - **Body Measurements**: choose metric or imperial units, enter the measurements you know and usual clothing sizes. Unit changes wait for pending saves.
 
-Open **Fit profile** from the left menu or the link in **Settings**. Use **Add brand size** under **Brand sizes** to record a brand, optional line, actual size, and note. Use **Add skip entry** under **Skip list** for brands or lines that do not work for you, with a reason. Add neck, sleeve, and thigh measurements in centimeters if useful. Describe a well-fitting piece under **Reference garment**, then save.
+Open **Fit profile** from **More** or the link in **Settings**. Use **Add brand size** under **Brand sizes** to record a brand, optional line, actual size, and note. Use **Add skip entry** under **Skip list** for brands or lines that do not work for you, with a reason. Add neck, sleeve, and thigh measurements in centimeters if useful. Describe a well-fitting piece under **Reference garment**, then save.
 
 Also correct individual clothing details and notes in Wardrobe. Personal measurements, brand sizes, and garment notes serve different purposes; a usual shirt size does not describe every brand's fit.
 
@@ -419,7 +515,7 @@ Family membership is optional. It enables shared outfit browsing and ratings; co
 1. Open **Family** and choose **Create Family**, or use **Join Family** with an **Invite Code** supplied by an existing family.
 2. A family admin can share the code or use **Send Invite** for an email invitation. If the invitation is saved but email cannot be sent, share the code instead.
 3. Admins can edit the family name, regenerate the invite code, manage member roles, remove members, and cancel pending invitations. Review confirmations before removing someone.
-4. Use **Open Family Feed** to browse what other members wore. The feed lists one card per logged wear, newest day first, so an outfit worn twice appears twice. Each card shows the occasion that wear was logged for: the suggestion's occasion when the member wore a suggestion, or the occasion they chose when they logged it in Studio. A swapped wear keeps the occasion of the suggestion it started from, and Studio and Lookbook wears use their own occasion. Open the rating form with the member's Rate button, or **Edit** for an existing rating. Choose a rating and optional comment, then **Submit Rating** or **Update Rating**. Your rating applies to the outfit, so it shows on every wear of that outfit, and each person's newest rating replaces their earlier one. To remove your rating, select the trash icon (**Remove rating**) beside it; it disappears from every wear of that outfit, and other members' ratings stay.
+4. Use **Open Family Feed** to browse what other members wore. The feed lists one card per logged wear, newest day first, so an outfit worn twice appears twice. Each card shows the occasion that wear was logged for: the suggestion's occasion when the member wore a suggestion, or the occasion they chose when they logged it in Studio. A swapped wear keeps the occasion of the suggestion it started from, and Studio and saved-outfit wears use their own occasion. Open the rating form with the member's Rate button, or **Edit** for an existing rating. Choose a rating and optional comment, then **Submit Rating** or **Update Rating**. Your rating applies to the outfit, so it shows on every wear of that outfit, and each person's newest rating replaces their earlier one. To remove your rating, select the trash icon (**Remove rating**) beside it; it disappears from every wear of that outfit, and other members' ratings stay.
    Integrations can list a member's logged wears, one entry per logged wear, with `GET /api/v1/families/members/{id}/wears`, rate a worn outfit with `PUT /api/v1/families/outfits/{id}/rating`, and remove your own rating with `DELETE /api/v1/families/outfits/{id}/rating`. Each person keeps one rating per outfit, shown on every wear.
 5. Before choosing **Leave Family**, a sole admin with other members must make another member an admin or remove all other members. Then confirm leaving. Removing all other members and then leaving deletes the family; its old invite code cannot restore it. You can rejoin later with a valid invite code only if the family still exists.
 

@@ -5,23 +5,25 @@ import Link from 'next/link';
 import * as Dialog from '@radix-ui/react-dialog';
 import { useTranslations } from 'next-intl';
 import { ApiError } from '@/lib/api';
-import { combinedCount, useConsidering, type ConsideringEntry } from '@/lib/hooks/use-considering';
-import { garmentImageUrl } from '@/lib/garment-image';
+import { BadDraftLink, combinedCount, DraftNotSaved, useConsidering, type ConsideringEntry } from '@/lib/hooks/use-considering';
+import { WishlistHeader } from '@/components/look/wishlist/wishlist-header';
+import { WishTile } from '@/components/look/wishlist/wish-tile';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ConsideringSuggestionsAction } from '@/components/considering-suggestions-action';
 import { ConsideringPreviewAction } from '@/components/considering-preview-action';
 import { ConsideringBuyCheck } from '@/components/considering-buy-check';
+import { buyCheckKey } from '@/lib/hooks/use-considering-buy-check';
 import { Label } from '@/components/ui/label';
 
 export default function ConsideringPage() {
   const t = useTranslations('wardrobe.considering');
   const common = useTranslations('common');
-  const fallback = useTranslations('wardrobe.fallback');
   const dialogOpener = useRef<HTMLButtonElement | null>(null);
-  const heading = useRef<HTMLHeadingElement | null>(null);
+  const header = useRef<HTMLDivElement | null>(null);
   const [state, setState] = useState<'considering' | 'passed'>('considering');
   const { shelf, change } = useConsidering(state);
+  const wanted = useConsidering('considering').shelf.data?.length;
   const [dialog, setDialog] = useState<{ entry: ConsideringEntry; kind: 'edit' | 'passed' } | null>(null);
   const [name, setName] = useState('');
   const [price, setPrice] = useState('');
@@ -34,7 +36,7 @@ export default function ConsideringPage() {
   const busy = change.isPending;
   const refused = change.error instanceof ApiError && change.error.status === 409 ? change.error : null;
   const busyElsewhere = (refused?.data as { detail?: { error_code?: string } } | undefined)?.detail?.error_code === 'REGROUP_BUSY';
-  const error = validation || (refused ? (busyElsewhere ? 'busy' : 'conflict') : change.error ? 'failed' : null);
+  const error = validation || (refused ? (busyElsewhere ? 'busy' : 'conflict') : change.error instanceof BadDraftLink ? 'page.badLink' : change.error instanceof DraftNotSaved ? 'draftNotSaved' : change.error ? 'failed' : null);
   function resetErrors() { change.reset(); setValidation(null); }
   function openDialog(entry: ConsideringEntry, kind: 'edit' | 'passed', opener: HTMLButtonElement) {
     dialogOpener.current = opener;
@@ -44,65 +46,55 @@ export default function ConsideringPage() {
     setDialog({ entry, kind });
   }
   return (
-    <div className="mx-auto max-w-5xl space-y-6 p-4">
-      <h1 ref={heading} tabIndex={-1} className="text-2xl font-bold">{t('title')}</h1>
-      <Link className="inline-block rounded border px-4 py-2" href="/dashboard/considering/import">{fallback('title')}</Link>
-      <div className="flex gap-2" role="group" aria-label={t('title')}>
-        {(['considering', 'passed'] as const).map((tab) => <Button key={tab} disabled={busy}
-          variant={state === tab ? 'default' : 'outline'} aria-pressed={state === tab}
-          onClick={() => { resetErrors(); setBoughtId(null); setState(tab); }}>
-          {tab === 'considering' ? t('title') : t('passed')}
-        </Button>)}
+    <div className="space-y-4">
+      <div ref={header}>
+        <WishlistHeader count={wanted} passed={state === 'passed'} busy={busy} onTogglePassed={() => {
+          resetErrors(); setBoughtId(null); setState(state === 'passed' ? 'considering' : 'passed');
+        }} />
       </div>
       {error && !dialog && <p role="alert">{t(error)}</p>}
       {boughtId && <p role="status"><Link className="underline" href={`/dashboard/wardrobe?item=${boughtId}`}>{t('inWardrobe')}</Link></p>}
       {boughtId && combined > 0 && <p role="status">{t('combined', { count: combined })}</p>}
       {shelf.isLoading && <p role="status">{common('loading')}</p>}
       {shelf.isError && <p role="alert">{t('loadFailed')}</p>}
-      {!shelf.isError && shelf.data?.length === 0 && <p className="rounded-lg border p-8 text-center text-muted-foreground">{state === 'considering' ? t('empty') : t('emptyPassed')}</p>}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {!shelf.isError && shelf.data?.length === 0 && <p className="py-8 text-center text-muted-foreground">{state === 'considering' ? t('empty') : t('emptyPassed')}</p>}
+      <ul className="-mx-4 grid grid-cols-2 items-start sm:-mx-6 lg:mx-0 lg:grid-cols-4 lg:gap-x-6 lg:gap-y-4">
         {shelf.data?.map((entry) => {
-          const image = garmentImageUrl(entry.item, 'card');
           const source = entry.source_url && /^https?:\/\//i.test(entry.source_url) ? entry.source_url : null;
-          return <section key={entry.item.id} className="overflow-hidden rounded-lg border bg-card">
-            {image && <img className="aspect-square w-full bg-muted object-contain" src={image} alt={entry.item.name || t('unnamed')} />}
-            <div className="space-y-3 p-4">
-              <div><h2 className="text-lg font-semibold">{entry.item.name || t('unnamed')}</h2>
-                {entry.item.brand && <p className="text-sm text-muted-foreground">{entry.item.brand}</p>}</div>
-              {entry.price !== null && <p>{entry.currency} {Number(entry.price).toFixed(2)}</p>}
-              {entry.planned_size && <p><span className="text-muted-foreground">{t('size')}: </span>{entry.planned_size}</p>}
-              {source && <a className="block underline" href={source} target="_blank" rel="noopener noreferrer">{t('source')}</a>}
-              {state === 'passed' && <p className="whitespace-pre-wrap break-words text-sm">{entry.passed_reason}</p>}
+          return <WishTile key={entry.item.id} entry={entry}>
+              {source && <a className="flex min-h-11 items-center underline" href={source} target="_blank" rel="noopener noreferrer">{t('source')}</a>}
               {state === 'considering' && <ConsideringBuyCheck
-                key={JSON.stringify([entry.item, entry.planned_size, entry.price, entry.currency])}
+                key={buyCheckKey(entry)}
                 itemId={entry.item.id} itemName={entry.item.name || t('unnamed')} disabled={busy || entry.item.status !== 'ready'} />}
               <div className="flex flex-wrap gap-2">
-                <Button variant="outline" disabled={busy} onClick={(event) => openDialog(entry, 'edit', event.currentTarget)}>{common('edit')}</Button>
-                {state === 'considering' ? <>
-                  <ConsideringSuggestionsAction key={`${entry.item.id}:${entry.item.status}:${entry.item.is_archived}`} itemId={entry.item.id} disabled={busy || entry.item.status !== 'ready'} />
-                  <ConsideringPreviewAction itemId={entry.item.id} disabled={busy || entry.item.status !== 'ready'} />
-                  <Button disabled={busy} onClick={() => {
-                    if (busy || !confirm(t('buyConfirm'))) return;
-                    resetErrors(); setBoughtId(null);
-                    change.mutate({ id: entry.item.id, action: 'bought' }, { onSuccess: () => setBoughtId(entry.item.id) });
-                  }}>{t('bought')}</Button>
-                  <Button variant="outline" disabled={busy} onClick={(event) => openDialog(entry, 'passed', event.currentTarget)}>{t('pass')}</Button>
-                </> : <Button disabled={busy} onClick={() => {
-                  resetErrors(); change.mutate({ id: entry.item.id, action: 'restore' });
-                }}>{t('restore')}</Button>}
+              <Button variant="outline" disabled={busy} onClick={(event) => openDialog(entry, 'edit', event.currentTarget)}>{common('edit')}</Button>
+              {state === 'considering' ? <>
+                <ConsideringSuggestionsAction key={`${entry.item.id}:${entry.item.status}:${entry.item.is_archived}`} itemId={entry.item.id} disabled={busy || entry.item.status !== 'ready'} />
+                <ConsideringPreviewAction itemId={entry.item.id} disabled={busy || entry.item.status !== 'ready'} />
+                <Button disabled={busy} onClick={() => {
+                  if (busy || !confirm(t('buyConfirm'))) return;
+                  resetErrors(); setBoughtId(null);
+                  change.mutate({ id: entry.item.id, action: 'bought' }, { onSuccess: () => setBoughtId(entry.item.id) });
+                }}>{t('bought')}</Button>
+                <Button variant="outline" disabled={busy} onClick={(event) => openDialog(entry, 'passed', event.currentTarget)}>{t('pass')}</Button>
+              </> : <Button disabled={busy} onClick={() => {
+                resetErrors(); change.mutate({ id: entry.item.id, action: 'restore' });
+              }}>{t('restore')}</Button>}
               </div>
-            </div>
-          </section>;
+          </WishTile>;
         })}
-      </div>
+      </ul>
       <Dialog.Root open={!!dialog} onOpenChange={(open) => { if (!open && !busy) { setDialog(null); resetErrors(); } }}>
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-50 bg-black/60" />
+          <Dialog.Overlay className="fixed inset-0 z-50 bg-photo-ink/60" />
           <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border bg-background p-6 shadow-lg" aria-describedby={undefined} onCloseAutoFocus={(event) => {
             event.preventDefault();
             const opener = dialogOpener.current;
             if (opener?.isConnected && !opener.disabled) opener.focus();
-            else heading.current?.focus();
+            else {
+              const title = header.current?.querySelector('h1');
+              if (title) { title.tabIndex = -1; title.focus(); }
+            }
           }}>
             <Dialog.Title className="mb-4 text-lg font-semibold">{dialog?.kind === 'edit' ? common('edit') : t('pass')}</Dialog.Title>
             <form className="space-y-4" onSubmit={(event) => {

@@ -88,6 +88,17 @@ it('handles empty choices and cancels wash confirmation without undoing', async 
   expect(api.post).toHaveBeenCalledTimes(1); expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 })
 
+it('ticks every box again each time the question opens, after a confirm that failed too', async () => {
+  vi.mocked(api.post).mockRejectedValueOnce(washed).mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(washed)
+  const { notice } = setup()
+  fireEvent.click(screen.getByRole('button', { name: 'undo' }))
+  fireEvent.click(await screen.findByRole('checkbox', { name: 'Pants' }))
+  fireEvent.click(screen.getByRole('button', { name: 'confirm' }))
+  await waitFor(() => expect(notice).toHaveBeenLastCalledWith('failed'))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'undo' })).toBeEnabled())
+  fireEvent.click(screen.getByRole('button', { name: 'undo' }))
+  expect(await screen.findByRole('checkbox', { name: 'Pants' })).toBeChecked()
+})
 it('allows confirmation for an unnamed washed item', async () => {
   vi.mocked(api.post).mockRejectedValueOnce(new ApiError('wash', 409, { detail: { error_code: 'WASH_SINCE_WEAR', items: [{ id: 'shirt', name: null, washed_at: '2026-10-24' }] } }))
   setup(); fireEvent.click(screen.getByRole('button', { name: 'undo' }))

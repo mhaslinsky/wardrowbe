@@ -38,6 +38,7 @@ from app.services.outfit_migration.notes import joined_lines
 from app.services.outfit_migration.wears import chosen_links, joined_text, newest_valid_rating
 from app.services.outfit_rating_service import never_after_combining
 from app.services.outfit_repoint import delete_merged_outfits, repoint_outfits
+from app.services.outfit_tries import TRY_KEY, tries_among
 from app.services.suggestion_service import SuggestionService, referenced_paths
 from app.utils.timezone import get_user_today, resolve_timezone
 
@@ -93,7 +94,8 @@ async def merge_outfits(
     """Merge one user's groups of outfits.
 
     The caller holds the wear-entry lock, commits and removes the returned files. The call
-    flushes earlier writes before it reads. Loaded objects are stale afterwards.
+    flushes earlier writes before it reads. Loaded objects are stale afterwards. A group is all
+    tries or all real outfits; a caller removes a try that would meet a real one.
     """
     root = Path(storage_root or get_settings().storage_path)
     await session.flush()
@@ -115,6 +117,7 @@ async def merge_outfits(
         group.survivor_id: await _combine_fields(session, group, outfits, zone, root, losses)
         for group in groups
     }
+    await _combine_try_marks(session, groups, outfits, values)
     payloads = await _payloads(session, merges, outfits)
     for old, new in merges.items():
         # The survivor may have taken the merged row's image, and then already holds it.
@@ -157,6 +160,8 @@ async def merge_outfits(
             # JSON null reads as None, so an empty palette is written as SQL NULL.
             if combined["palette"] is None:
                 changes["palette"] = null()
+            if "source_payload" in changes and changes["source_payload"] is None:
+                changes["source_payload"] = null()
             await session.execute(
                 update(Outfit.__table__).where(Outfit.id == survivor_id).values(**changes)
             )
@@ -261,6 +266,11 @@ async def _checked_outfits(session, user_id: UUID, groups) -> dict:
         .limit(1)
     ):
         raise ValueError(f"Outfit {held} outside the groups holds a final key")
+    tries = await tries_among(session, ids)
+    for group in groups:
+        mixed = tries.intersection((group.survivor_id, *group.merged_ids))
+        if mixed and len(mixed) <= len(group.merged_ids):
+            raise ValueError(f"A group mixes tries and outfits: {sorted(map(str, mixed))}")
     return outfits
 
 
@@ -429,6 +439,21 @@ async def _combine_fields(session, group, outfits, zone, root: Path, losses) -> 
     return values
 
 
+async def _combine_try_marks(session, groups, outfits, values) -> None:
+    """Tries merged together stay a try; one record in real use ends it."""
+    ids = [one for group in groups for one in (group.survivor_id, *group.merged_ids)]
+    tries = await tries_among(session, ids)
+    for group in groups:
+        members = (group.survivor_id, *group.merged_ids)
+        payload = outfits[group.survivor_id].source_payload
+        rest = {key: value for key, value in (payload or {}).items() if key != TRY_KEY}
+        if all(one in tries for one in members):
+            rest[TRY_KEY] = max(outfits[one].source_payload[TRY_KEY] for one in members)
+        elif not payload or TRY_KEY not in payload:
+            continue
+        values[group.survivor_id]["source_payload"] = rest or None
+
+
 async def _payloads(session, merges, outfits) -> dict[UUID, dict]:
     suggested = defaultdict(list)
     for outfit_id, response in await session.execute(
@@ -449,6 +474,12 @@ async def _payloads(session, merges, outfits) -> dict[UUID, dict]:
         row = outfits[old]
         own = [entry for entry in imports if entry.id == old or entry.outfit_id in (old, new)]
         payloads[old] = kept_payload(row, outfits[new], tuple(suggested[old]), own)
+        # The try mark describes a record, so a redirect never holds it.
+        if stored := payloads[old].pop("source_payload", None):
+            if isinstance(stored, dict):
+                stored = {key: value for key, value in stored.items() if key != TRY_KEY}
+            if stored:
+                payloads[old]["source_payload"] = stored
     return payloads
 
 

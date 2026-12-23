@@ -11,7 +11,7 @@ from sqlalchemy.orm.attributes import set_committed_value
 
 from app.models.considering import owned_item
 from app.models.item import ClothingItem, ItemHistory, ItemImage
-from app.models.outfit import Outfit, OutfitItem, UserFeedback
+from app.models.outfit import PAIRING_OCCASION, Outfit, OutfitItem, UserFeedback
 from app.models.outfit_record import (
     InspirationImport,
     OutfitIdMap,
@@ -27,6 +27,7 @@ from app.models.user import User
 from app.schemas.preference import stored_outfit_identity_types
 from app.services.ai_call_query_service import linked_call_id
 from app.services.outfit_identity import counting_rule, key_keeping_unowned
+from app.services.outfit_tries import TRY_KEY, clear_try_mark, lock_user_and_outfit
 from app.services.photo_redraw_service import retained_paths
 from app.utils.timezone import get_user_today
 
@@ -181,6 +182,11 @@ class SuggestionService:
             identity_key = await self.identity_key(user, items, outfit_id)
 
         matching_outfit = await self.find_keyed_outfit(user.id, identity_key)
+        if matching_outfit is not None and TRY_KEY in (matching_outfit.source_payload or {}):
+            await lock_user_and_outfit(self.db, user.id, matching_outfit.id)
+        if matching_outfit is not None and not await clear_try_mark(self.db, matching_outfit):
+            # The cleanup deleted this try while it was being adopted.
+            matching_outfit = None
         matching_outfit_id = matching_outfit.id if matching_outfit is not None else None
         if matching_outfit_id is None:
             if adopt_outfit is not None:
@@ -359,8 +365,52 @@ class SuggestionService:
                 .with_for_update()
                 .execution_options(populate_existing=True)
             )
+            await clear_try_mark(self.db, outfit)
             outfit.never_at = now
             await self.withdraw(user.id, outfit.id, get_user_today(user), suggestion.id)
+        return suggestion
+
+    async def undo_dismiss(self, user: User, suggestion_id: UUID) -> OutfitSuggestion:
+        """Reopen a "Not today"; the caller holds the wear-entry lock and commits."""
+        from app.services.recommendation_service import REJECTED_MARK
+
+        suggestion = await self.owned(user.id, suggestion_id)
+        never_at = await self.db.scalar(
+            select(Outfit.never_at).where(Outfit.id == suggestion.outfit_id)
+        )
+        # Deleting a pairing keeps an answered card as manual, and it must not come back open.
+        deleted_pairing = suggestion.origin == "manual" and suggestion.occasion == PAIRING_OCCASION
+        worn_that_day = await self.db.scalar(
+            select(
+                select(OutfitWear.id)
+                .where(
+                    OutfitWear.user_id == user.id,
+                    OutfitWear.outfit_id == suggestion.outfit_id,
+                    OutfitWear.local_date == suggestion.suggested_for,
+                )
+                .exists()
+            )
+        )
+        if (
+            suggestion.status != "not_today"
+            or worn_that_day
+            or suggestion.suggested_for < get_user_today(user)
+            or never_at is not None
+            or deleted_pairing
+            # Every proposed piece has been deleted since.
+            or not suggestion.proposed_items
+        ):
+            raise SuggestionClosedError()
+        suggestion.status = "viewed" if suggestion.viewed_at else "suggested"
+        suggestion.responded_at = None
+        suggestion.dismiss_comment = None
+        if suggestion.ai_raw_response and REJECTED_MARK in suggestion.ai_raw_response:
+            suggestion.ai_raw_response = {
+                name: value
+                for name, value in suggestion.ai_raw_response.items()
+                if name != REJECTED_MARK
+            }
+        suggestion.updated_at = datetime.now(UTC)
         return suggestion
 
     async def withdraw(

@@ -2,6 +2,7 @@
 
 import { AccessTokenSettings } from '@/components/access-token-settings';
 import { OutfitCountingSettings } from '@/components/outfit-regroup';
+import { LookSettings } from '@/components/look-settings';
 import { ColorSeasonDialog } from '@/components/color-season-dialog';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -122,8 +123,8 @@ function ColorPicker({
                 <Check
                   className={`h-4 w-4 mx-auto ${
                     color.value === 'white' || color.value === 'yellow' || color.value === 'beige'
-                      ? 'text-black'
-                      : 'text-white'
+                      ? 'text-photo-ink'
+                      : 'text-photo-paper'
                   }`}
                 />
               )}
@@ -633,6 +634,7 @@ export default function SettingsPage() {
 
       <fieldset disabled={resetting} className="grid min-w-0 gap-6">
         <Link href="/dashboard/fit-profile" className="text-sm text-primary underline underline-offset-4">{navigation('fitProfile')}</Link>
+        <LookSettings />
         <AccessTokenSettings />
         {/* Account Section */}
         <Card>
@@ -741,7 +743,7 @@ export default function SettingsPage() {
 
             </div>
             {!locationLat && !locationLon && (
-              <p className="text-sm text-amber-600 dark:text-amber-400">
+              <p className="text-sm text-warning">
                 {t('location.required')}
               </p>
             )}
@@ -1297,12 +1299,12 @@ export default function SettingsPage() {
                           {endpoint.enabled ? t('aiEndpoints.active') : t('aiEndpoints.disabled')}
                         </Badge>
                         {endpointTests[index]?.status === 'connected' && (
-                          <Badge variant="outline" className="text-xs text-green-600 border-green-600">
+                          <Badge variant="outline" className="text-xs text-success border-success">
                             {t('aiEndpoints.connected')}
                           </Badge>
                         )}
                         {endpointTests[index]?.status === 'error' && (
-                          <Badge variant="outline" className="text-xs text-red-600 border-red-600">
+                          <Badge variant="outline" className="text-xs text-danger border-danger">
                             {t('aiEndpoints.error')}
                           </Badge>
                         )}
@@ -1322,18 +1324,18 @@ export default function SettingsPage() {
                     </div>
                     {/* Test Results */}
                     {endpointTests[index]?.status === 'connected' && endpointTests[index]?.models && (
-                      <div className="text-xs space-y-1 p-2 bg-green-50 dark:bg-green-950 rounded overflow-hidden">
-                        <p className="font-medium text-green-700 dark:text-green-300">
+                      <div className="text-xs space-y-1 p-2 bg-success/10 rounded overflow-hidden">
+                        <p className="font-medium text-success">
                           {t('aiEndpoints.modelsAvailable', { count: endpointTests[index].models?.length ?? 0 })}
                         </p>
                         {endpointTests[index].visionModels && endpointTests[index].visionModels!.length > 0 && (
-                          <p className="text-green-600 dark:text-green-400 truncate" title={endpointTests[index].visionModels?.join(', ')}>
+                          <p className="text-success truncate" title={endpointTests[index].visionModels?.join(', ')}>
                             {t('aiEndpoints.visionModels', { models: endpointTests[index].visionModels?.slice(0, 3).join(', ') ?? '' })}
                             {(endpointTests[index].visionModels?.length || 0) > 3 && '...'}
                           </p>
                         )}
                         {endpointTests[index].textModels && endpointTests[index].textModels!.length > 0 && (
-                          <p className="text-green-600 dark:text-green-400 truncate" title={endpointTests[index].textModels?.join(', ')}>
+                          <p className="text-success truncate" title={endpointTests[index].textModels?.join(', ')}>
                             {t('aiEndpoints.textModels', { models: endpointTests[index].textModels?.slice(0, 3).join(', ') ?? '' })}
                             {(endpointTests[index].textModels?.length || 0) > 3 && '...'}
                           </p>
@@ -1341,7 +1343,7 @@ export default function SettingsPage() {
                       </div>
                     )}
                     {endpointTests[index]?.status === 'error' && (
-                      <div className="text-xs p-2 bg-red-50 dark:bg-red-950 rounded text-red-600 dark:text-red-400 break-words">
+                      <div className="text-xs p-2 bg-danger/10 rounded text-danger break-words">
                         {endpointTests[index].error}
                       </div>
                     )}

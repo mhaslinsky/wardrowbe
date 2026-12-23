@@ -1,25 +1,29 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { toast } from 'sonner'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import OutfitsPage from '@/app/dashboard/outfits/page'
 import { api } from '@/lib/api'
 
-const nav = vi.hoisted(() => ({ params: new URLSearchParams() }))
+const at = (query: string) => window.history.replaceState({}, '', `/dashboard/outfits${query && `?${query}`}`)
+const listed = (id: string) => ({ id, name: id, occasion: 'casual', pieces: [], wears: [], rating: null, card_image_url: null })
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn(), back: vi.fn() }),
   usePathname: () => '/dashboard/outfits',
-  useSearchParams: () => nav.params,
+  useSearchParams: () => new URLSearchParams(window.location.search),
 }))
 vi.mock('@/lib/api', () => ({
   api: { get: vi.fn(), post: vi.fn() },
   setAccessToken: vi.fn(),
 }))
-vi.mock('@/components/outfits/outfit-card', () => ({
-  OutfitCard: ({ outfit }: { outfit: { id: string } }) => <div>{outfit.id}</div>,
-}))
+
+async function startSelecting() {
+  await screen.findAllByRole('listitem')
+  fireEvent.keyDown(screen.getByRole('button', { name: 'list.menu' }), { key: 'Enter' })
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'bulkActions.select' }))
+}
 
 function wrapper({ children }: { children: ReactNode }) {
   const client = new QueryClient({
@@ -32,7 +36,7 @@ function wrapper({ children }: { children: ReactNode }) {
 afterEach(() => {
   vi.mocked(api.get).mockReset()
   vi.mocked(api.post).mockReset()
-  nav.params = new URLSearchParams()
+  at('')
 })
 
 describe('ready to wear', () => {
@@ -40,30 +44,29 @@ describe('ready to wear', () => {
     vi.mocked(api.get).mockImplementation(async (path, options) => {
       const params = (options as { params: Record<string, string> }).params
       const ids = path !== '/outfit-records' ? [] : params.ready_to_wear ? ['clean'] : ['clean', 'dirty']
-      return { outfits: ids.map(id => ({ id, wears: [] })), total: ids.length, page: 1, page_size: 24, has_more: false }
+      return { outfits: ids.map(listed), total: ids.length, page: 1, page_size: 24, has_more: false }
     })
     render(<OutfitsPage />, { wrapper })
     expect(await screen.findByText('dirty')).toBeInTheDocument()
-    fireEvent.click(screen.getByText('filters.readyToWear', { selector: 'button' }))
+    fireEvent.click(screen.getByRole('button', { name: 'filters.readyToWear' }))
     await waitFor(() => expect(screen.queryByText('dirty')).not.toBeInTheDocument())
     expect(await screen.findByText('clean')).toBeInTheDocument()
-    fireEvent.click(screen.getByText('filters.readyToWear', { selector: 'button' }))
+    fireEvent.click(screen.getByRole('button', { name: 'filters.all' }))
     expect(await screen.findByText('dirty')).toBeInTheDocument()
   })
 
   it('says worn outfits were kept when a bulk delete refuses them', async () => {
-    nav.params = new URLSearchParams('filter=ai')
+    at('filter=ai')
     const refused = vi.spyOn(toast, 'error')
     vi.mocked(api.get).mockImplementation(async (path) => {
-      const records = path === '/outfit-records' ? [{ id: 'worn', wears: [] }] : []
+      const records = path === '/outfit-records' ? [listed('worn')] : []
       return { outfits: records, total: records.length, page: 1, page_size: 24, has_more: false }
     })
     vi.mocked(api.post).mockResolvedValue({
       deleted: 0, failed: 1, errors: [], deleted_ids: [], refused_ids: ['worn'],
     })
     render(<OutfitsPage />, { wrapper })
-    await screen.findByText('worn')
-    fireEvent.click(await screen.findByText('bulkActions.select', { selector: 'button' }))
+    await startSelecting()
     fireEvent.click(screen.getByText('selectAll'))
     fireEvent.click(screen.getByLabelText('delete', { selector: 'button' }))
     fireEvent.click(screen.getByText('delete', { selector: 'button' }))
@@ -72,27 +75,25 @@ describe('ready to wear', () => {
   })
 
   it('deletes only the record IDs resolved with the active ready-to-wear filter', async () => {
-    nav.params = new URLSearchParams('filter=ai')
-    const matches = Array.from({ length: 25 }, (_, index) => ({
-      id: index === 0 ? 'clean' : `clean-${index}`,
-      wears: [],
-    }))
+    at('filter=ai')
+    const matches = Array.from({ length: 35 }, (_, index) => listed(index === 0 ? 'clean' : `clean-${index}`))
     vi.mocked(api.get).mockImplementation(async (path, options) => {
       const params = (options as { params: Record<string, string> }).params
       if (path !== '/outfit-records') return { outfits: [], total: 0, page: 1, page_size: 1, has_more: false }
       const pageSize = Number(params.page_size)
-      const records = params.ready_to_wear ? matches : [...matches, { id: 'dirty', wears: [] }]
+      const records = params.ready_to_wear ? matches : [...matches, listed('dirty')]
       return { outfits: records.slice(0, pageSize), total: records.length, page: 1, page_size: pageSize, has_more: pageSize < records.length }
     })
-    vi.mocked(api.post).mockResolvedValue({ deleted: 25, failed: 0, errors: [] })
+    vi.mocked(api.post).mockResolvedValue({ deleted: 35, failed: 0, errors: [] })
     render(<OutfitsPage />, { wrapper })
     await screen.findByText('clean')
-    fireEvent.click(screen.getByText('filters.readyToWear', { selector: 'button' }))
+    fireEvent.click(screen.getByRole('button', { name: 'list.filterCount' }))
+    fireEvent.click(within(screen.getByRole('region', { name: 'filter' })).getByRole('button', { name: 'filters.readyToWear' }))
     await waitFor(() => expect(api.get).toHaveBeenCalledWith('/outfit-records', expect.objectContaining({
       params: expect.objectContaining({ ready_to_wear: 'true' }),
     })))
     await screen.findByText('clean')
-    fireEvent.click(await screen.findByText('bulkActions.select', { selector: 'button' }))
+    await startSelecting()
     fireEvent.click(screen.getByText('selectAll'))
     fireEvent.click(screen.getByText('bulkActions.selectAllMatching', { selector: 'button' }))
     fireEvent.click(screen.getByLabelText('delete', { selector: 'button' }))

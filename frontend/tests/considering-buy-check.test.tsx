@@ -6,6 +6,7 @@ import { createQueryClient } from '@/lib/query-client';
 import { sessionMock, translationMock } from './setup';
 
 vi.mock('next-intl', () => ({
+  useLocale: () => 'en',
   useTranslations: (namespace: string) => (name: string, values?: { item?: string }) =>
     name === 'checkItem' ? `Check: ${values?.item}` : `${namespace}.${name}`,
 }));
@@ -50,6 +51,7 @@ afterEach(() => { client.clear(); translationMock.includeNamespace = false; sess
 async function open() {
   const view = render(<QueryClientProvider client={client}><ConsideringPage /></QueryClientProvider>);
   await screen.findByText('Linen shirt');
+  fireEvent.click(screen.getByRole('button', { name: 'wardrobe.considering.pieceMenu' }));
   return view;
 }
 async function check() { fireEvent.click(screen.getByRole('button', { name: 'Check: Linen shirt' })); }
@@ -173,4 +175,20 @@ it('shows the sample note for a short sampled list and only after Show all for a
 it('names the Check button with its item while keeping the visible label short', async () => {
   await open();
   expect(screen.getByRole('button', { name: 'Check: Linen shirt' })).toHaveTextContent(key('check'));
+});
+it('keeps a paid answer when the piece actions are closed and opened again', async () => {
+  await open(); await check(); await screen.findByText(key('scored'));
+  const menu = screen.getByRole('button', { name: 'wardrobe.considering.pieceMenu' });
+  fireEvent.click(menu);
+  fireEvent.click(menu);
+  expect(screen.getByText(key('scored'))).toBeVisible();
+  expect(checks()).toHaveLength(1);
+});
+
+it('keeps the answer when only the note or the price changes', async () => {
+  await open(); await check(); await screen.findByText(key('scored'));
+  entry = { ...entry, price: '12', item: { ...entry.item, notes: 'New note', updated_at: 'later' } } as unknown as typeof entry;
+  await client.refetchQueries({ queryKey: ['considering'] });
+  await screen.findByText((words) => words.includes('12.00'));
+  expect(screen.getByText(key('scored'))).toBeInTheDocument();
 });

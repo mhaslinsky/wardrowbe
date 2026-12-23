@@ -299,7 +299,7 @@ export function OutfitPreviewDialog({ outfit, open, onClose, isOwner = true }: O
                       {t.rich('familyRatings.average', {
                         rating: outfit.family_rating_average?.toFixed(1) ?? '',
                         star: () => (
-                          <Star className="h-3 w-3 inline fill-yellow-400 text-yellow-400" />
+                          <Star className="h-3 w-3 inline fill-highlight text-highlight" />
                         ),
                       })}
                     </span>

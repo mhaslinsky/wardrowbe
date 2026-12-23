@@ -509,8 +509,8 @@ function PreferencesStep({ onNext, onSkip }: { onNext: () => void; onSkip: () =>
                     <Check
                       className={`h-5 w-5 mx-auto ${
                         ['white', 'yellow', 'beige'].includes(color.value)
-                          ? 'text-black'
-                          : 'text-white'
+                          ? 'text-photo-ink'
+                          : 'text-photo-paper'
                       }`}
                     />
                   )}
@@ -547,8 +547,8 @@ function PreferencesStep({ onNext, onSkip }: { onNext: () => void; onSkip: () =>
                     <span
                       className={`text-lg font-bold ${
                         ['white', 'yellow', 'beige'].includes(color.value)
-                          ? 'text-black'
-                          : 'text-white'
+                          ? 'text-photo-ink'
+                          : 'text-photo-paper'
                       }`}
                     >
                       &times;
@@ -745,8 +745,8 @@ function CompleteStep({ onFinish, completing }: { onFinish: () => void; completi
   return (
     <div className="text-center space-y-6">
       <div className="flex justify-center">
-        <div className="w-24 h-24 bg-green-100 dark:bg-green-900 rounded-full flex items-center justify-center">
-          <Check className="w-12 h-12 text-green-600 dark:text-green-400" />
+        <div className="w-24 h-24 bg-success/10 rounded-full flex items-center justify-center">
+          <Check className="w-12 h-12 text-success" />
         </div>
       </div>
       <div>
