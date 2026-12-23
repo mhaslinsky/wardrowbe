@@ -8,6 +8,7 @@ import OutfitDetailPage from '@/app/dashboard/outfits/[id]/page'
 import { OutfitCard } from '@/components/outfits/outfit-card'
 import type { Outfit } from '@/lib/hooks/use-outfits'
 
+vi.mock('@/lib/hooks/use-outfit-preview', () => ({ useOutfitPreview: () => ({ preview: null, draw: vi.fn() }) }))
 vi.mock('@/lib/hooks/use-outfit-record', () => ({ useOutfitRecord: () => ({ data: null }) }))
 vi.mock('@/components/outfit-photo', () => ({ OutfitPhoto: () => null }))
 
@@ -53,6 +54,11 @@ function messages(locale: string, namespace: string) {
   )
 }
 
+function choose(name: string) {
+  fireEvent.keyDown(screen.getByRole('button', { name: 'More actions' }), { key: 'Enter' })
+  fireEvent.click(screen.getByRole('menuitem', { name }))
+}
+
 function renderOutfit(element = <OutfitDetailPage />) {
   const en = Object.fromEntries(['outfits', 'common', 'history', 'constants', 'suggest'].map(namespace => [namespace, messages('en', namespace)]))
   return render(<NextIntlClientProvider locale="en" messages={en}>{element}</NextIntlClientProvider>)
@@ -82,7 +88,7 @@ beforeEach(() => {
 it.each([null, '2026-10-05'])('opens note feedback for outfit dated %s', (scheduled) => {
   outfit.scheduled_for = scheduled
   renderOutfit()
-  fireEvent.click(screen.getByRole('button', { name: 'Add note' }))
+  choose('Add note')
   expect(screen.getByRole('dialog')).toBeVisible()
   expect(screen.queryByText('Overall Rating')).not.toBeInTheDocument()
 })
@@ -107,7 +113,7 @@ vi.mock('@/components/outfit-preview', () => ({ OutfitPreview: ({ children }: { 
 it('sends a note from a worn outfit page to the outfit, starting empty and naming no wear', async () => {
   outfit.feedback = { worn_at: '2026-10-05', comment: 'what that wear said', rating: null } as Outfit['feedback']
   renderOutfit()
-  fireEvent.click(screen.getByRole('button', { name: 'Add note' }))
+  choose('Add note')
   const field = within(screen.getByRole('dialog')).getByRole('textbox')
   expect(field).toHaveValue('')
   fireEvent.change(field, { target: { value: 'Runs warm' } })
@@ -118,5 +124,6 @@ it('sends a note from a worn outfit page to the outfit, starting empty and namin
 it('still offers Edit on a worn outfit', () => {
   outfit.feedback = { worn_at: '2026-10-05' } as Outfit['feedback']
   renderOutfit()
-  expect(screen.getByRole('link', { name: 'Edit' })).toHaveAttribute('href', '/dashboard/outfits/new?edit=o1')
+  fireEvent.keyDown(screen.getByRole('button', { name: 'More actions' }), { key: 'Enter' })
+  expect(screen.getByRole('menuitem', { name: 'Edit' })).toHaveAttribute('href', '/dashboard/outfits/new?edit=o1')
 })

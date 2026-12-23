@@ -85,7 +85,10 @@
     "wearToday": "Indossa oggi",
     "wearTodayError": "Impossibile segnare come indossato oggi",
     "wornCount": "Indossato {count, plural, one {# volta} other {# volte}}",
-    "addNote": "Aggiungi nota"
+    "addNote": "Aggiungi nota",
+    "history": "Cronologia",
+    "more": "Altre azioni",
+    "alsoWorn": "Indossato anche: {dates}"
   },
   "details": {
     "addedItems": "{count, plural, one {# capo aggiunto dall’IA} other {# capi aggiunti dall’IA}}",
@@ -238,7 +241,6 @@
     "comparisonChanged": "Rivedi la nota o confronta di nuovo.",
     "comparing": "Confronto delle foto…",
     "comparisonFailed": "Confronto non riuscito",
-
     "comparePaid": "Invia la tua foto e l’anteprima all’IA. Usa una chiamata IA a pagamento.",
     "compare": "Confronta con la mia foto",
     "commentChanged": "Ricarica per commentare l’anteprima attuale.",

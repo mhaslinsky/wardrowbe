@@ -85,7 +85,10 @@
     "wearToday": "今天穿",
     "wearTodayError": "记录今天穿着失败",
     "wornCount": "已穿着 {count, plural, one {# 次} other {# 次}}",
-    "addNote": "添加备注"
+    "addNote": "添加备注",
+    "history": "历史",
+    "more": "更多操作",
+    "alsoWorn": "还穿过：{dates}"
   },
   "details": {
     "addedItems": "已从 AI 添加 {count, plural, one {# 件单品} other {# 件单品}}",
@@ -238,7 +241,6 @@
     "comparisonChanged": "请检查备注或重新比较。",
     "comparing": "正在比较照片…",
     "comparisonFailed": "比较失败",
-
     "comparePaid": "将你的照片和预览发送给 AI。使用一次付费 AI 调用。",
     "compare": "与我的照片比较",
     "commentChanged": "请刷新后评论当前预览。",

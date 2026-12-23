@@ -85,7 +85,10 @@
     "wearToday": "오늘 입기",
     "wearTodayError": "오늘 입기 기록 실패",
     "wornCount": "{count, plural, other {#회 착용}}",
-    "addNote": "메모 추가"
+    "addNote": "메모 추가",
+    "history": "기록",
+    "more": "추가 작업",
+    "alsoWorn": "다른 착용일: {dates}"
   },
   "details": {
     "addedItems": "AI가 {count, plural, other {아이템 #개}}를 추가했어요",
@@ -238,7 +241,6 @@
     "comparisonChanged": "메모를 확인하거나 다시 비교하세요.",
     "comparing": "사진 비교 중…",
     "comparisonFailed": "비교 실패",
-
     "comparePaid": "내 사진과 미리보기를 AI로 전송합니다. 유료 AI 호출을 한 번 사용합니다.",
     "compare": "내 사진과 비교",
     "commentChanged": "새로고침 후 현재 미리보기에 의견을 남겨 주세요.",

@@ -46,27 +46,15 @@ it('history keeps its selected picture and pieces with reachable preview control
   expect(screen.getByRole('button', { name: 'redraw' })).toBeVisible();
 });
 
-it('detail shows the selected picture and pieces with a collapsed preview', () => {
+it('detail shows the own photo beside the pieces with a collapsed preview', () => {
   const { container } = render(<OutfitDetailPage />);
-  expect(screen.getByAltText('Look')).toHaveAttribute('src', '/photos/users/me/preview-photo/files/11111111-1111-4111-8111-111111111111/previews/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb_medium.jpg');
-  expect(screen.getByText('Blue shirt')).toBeVisible();
+  expect(screen.getByAltText('photo.title')).toHaveAttribute('src', fixture.selfie_photo.image_url);
   const layout = container.querySelector('[data-layout="picture-beside"]')!;
-  expect(layout.children[0]).toContainElement(screen.getByText('Blue shirt'));
-  expect(layout.children[1]).toContainElement(screen.getByAltText('Look'));
+  expect(layout.children[0]).toContainElement(screen.getByAltText('photo.title'));
+  expect(layout.children[1]).toContainElement(screen.getByAltText('Blue shirt'));
   expect(layout).not.toContainElement(screen.getByRole('button', { name: 'show' }));
   expect(screen.queryByRole('img', { name: 'see' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'show' }));
   expect(screen.getByRole('button', { name: 'comment' })).toBeVisible();
-});
-
-it('detail keeps photo controls inline when no card picture is selected', () => {
-  fixture.card_image_url = null;
-  try {
-    const { container } = render(<OutfitDetailPage />);
-    expect(container.querySelector('[data-layout="picture-beside"]')).toBeNull();
-    expect(screen.getByText('Photo controls')).toBeVisible();
-    expect(screen.getByText('Photo controls').closest('details')).toBeNull();
-  } finally {
-    fixture.card_image_url = '/photos/users/me/preview-photo/files/11111111-1111-4111-8111-111111111111/previews/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb_medium.jpg';
-  }
+  expect(screen.getByText('Photo controls').closest('details')).not.toBeNull();
 });

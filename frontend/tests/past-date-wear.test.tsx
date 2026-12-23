@@ -9,6 +9,7 @@ import OutfitDetailPage from '@/app/dashboard/outfits/[id]/page'
 
 vi.unmock('next-intl')
 
+vi.mock('@/lib/hooks/use-outfit-preview', () => ({ useOutfitPreview: () => ({ preview: null, draw: vi.fn() }) }))
 vi.mock('@/lib/hooks/use-outfit-record', () => ({ useOutfitRecord: () => ({ data: null }) }))
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
@@ -49,12 +50,17 @@ function messages(locale: string, namespace: string) {
 }
 
 
+function choose(name: string) {
+  fireEvent.keyDown(screen.getByRole('button', { name: 'More actions' }), { key: 'Enter' })
+  fireEvent.click(screen.getByRole('menuitem', { name }))
+}
+
 beforeEach(() => { vi.mocked(api.post).mockReset(); vi.mocked(api.post).mockResolvedValue({ id: 'wear' }); });
 function openPicker() {
   const en = Object.fromEntries(['outfits', 'common', 'history', 'constants'].map(namespace => [namespace, messages('en', namespace)]));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<QueryClientProvider client={client}><NextIntlClientProvider locale="en" messages={en}><OutfitDetailPage /></NextIntlClientProvider></QueryClientProvider>);
-  fireEvent.click(screen.getByRole('button', { name: 'Wear on…' }));
+  choose('Wear on…');
   return screen.getByLabelText('Wear date');
 }
 it('defaults to today and submits a past date', async () => {
@@ -72,7 +78,7 @@ it('blocks empty and future dates and resets after cancel', () => {
     expect(screen.getByRole('button', { name: 'Log wear' })).toBeDisabled();
   }
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Wear on…' }));
+  choose('Wear on…');
   expect(screen.getByLabelText('Wear date')).toHaveValue('2026-10-05');
   expect(api.post).not.toHaveBeenCalled();
 });

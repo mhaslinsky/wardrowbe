@@ -85,7 +85,10 @@
     "wearToday": "Wear today",
     "wearTodayError": "Failed to wear today",
     "wornCount": "Worn {count, plural, one {# time} other {# times}}",
-    "addNote": "Add note"
+    "addNote": "Add note",
+    "history": "History",
+    "more": "More actions",
+    "alsoWorn": "Also worn {dates}"
   },
   "details": {
     "addedItems": "Added {count, plural, one {# item} other {# items}} from AI",
@@ -238,7 +241,6 @@
     "comparisonChanged": "Review the note or compare again.",
     "comparing": "Comparing photos…",
     "comparisonFailed": "Comparison failed",
-
     "comparePaid": "Sends your photo and the preview to the AI. Uses one paid AI call.",
     "compare": "Compare with my photo",
     "commentChanged": "Reload to comment on the current preview.",

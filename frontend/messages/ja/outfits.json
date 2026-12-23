@@ -85,7 +85,10 @@
     "wearToday": "今日着る",
     "wearTodayError": "着用の記録に失敗しました",
     "wornCount": "{count, plural, one {# 回着用} other {# 回着用}}",
-    "addNote": "メモを追加"
+    "addNote": "メモを追加",
+    "history": "履歴",
+    "more": "その他の操作",
+    "alsoWorn": "ほかの着用日: {dates}"
   },
   "details": {
     "addedItems": "AIが{count, plural, one {# 件のアイテム} other {# 件のアイテム}}を追加しました",
@@ -238,7 +241,6 @@
     "comparisonChanged": "メモを確認するか、もう一度比較してください。",
     "comparing": "写真を比較中…",
     "comparisonFailed": "比較に失敗しました",
-
     "comparePaid": "自分の写真とプレビューをAIに送信します。有料のAI呼び出しを1回使用します。",
     "compare": "自分の写真と比較",
     "commentChanged": "再読み込みして現在のプレビューにコメントしてください。",

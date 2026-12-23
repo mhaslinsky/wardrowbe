@@ -85,7 +85,10 @@
     "wearToday": "Heute tragen",
     "wearTodayError": "Konnte nicht als heute getragen markiert werden",
     "wornCount": "{count, plural, one {# Mal getragen} other {# Mal getragen}}",
-    "addNote": "Notiz hinzufügen"
+    "addNote": "Notiz hinzufügen",
+    "history": "Verlauf",
+    "more": "Weitere Aktionen",
+    "alsoWorn": "Auch getragen: {dates}"
   },
   "details": {
     "addedItems": "{count, plural, one {# Stück} other {# Stücke}} von der KI hinzugefügt",
@@ -238,7 +241,6 @@
     "comparisonChanged": "Prüfe die Notiz oder vergleiche erneut.",
     "comparing": "Fotos werden verglichen…",
     "comparisonFailed": "Vergleich fehlgeschlagen",
-
     "comparePaid": "Sendet dein Foto und die Vorschau an die KI. Verwendet einen kostenpflichtigen KI-Aufruf.",
     "compare": "Mit meinem Foto vergleichen",
     "commentChanged": "Zum Kommentieren der aktuellen Vorschau neu laden.",

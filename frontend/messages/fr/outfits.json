@@ -85,7 +85,10 @@
     "wearToday": "Porter aujourd'hui",
     "wearTodayError": "Échec du marquage comme portée aujourd’hui",
     "wornCount": "Portée {count, plural, one {# fois} other {# fois}}",
-    "addNote": "Ajouter une note"
+    "addNote": "Ajouter une note",
+    "history": "Historique",
+    "more": "Autres actions",
+    "alsoWorn": "Aussi porté : {dates}"
   },
   "details": {
     "addedItems": "{count, plural, one {# article ajouté} other {# articles ajoutés}} par l’IA",
@@ -238,7 +241,6 @@
     "comparisonChanged": "Vérifiez la note ou comparez à nouveau.",
     "comparing": "Comparaison des photos…",
     "comparisonFailed": "Échec de la comparaison",
-
     "comparePaid": "Envoie votre photo et l’aperçu à l’IA. Utilise un appel IA payant.",
     "compare": "Comparer avec ma photo",
     "commentChanged": "Rechargez pour commenter l’aperçu actuel.",
