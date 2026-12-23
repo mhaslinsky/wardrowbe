@@ -93,7 +93,6 @@
     "nameRequired": "（必填）",
     "required": "必填",
     "occasion": "場合",
-    "pickOccasion": "儲存前請先選擇場合。",
     "skippedItem": "已略過 {name}：{reason}",
     "warnings": {
       "multipleBottoms": "選擇了多件下身單品。",
@@ -193,12 +192,7 @@
   },
   "newOutfit": "新增穿搭",
   "search": "搜尋穿搭...",
-  "subtitle": "你的造型、穿著紀錄與 AI 建議",
   "title": "穿搭",
-  "totalCount": "共 {count} 個",
-  "viewCalendar": "日曆",
-  "viewList": "列表",
-  "viewToggle": "切換檢視",
   "day": {
     "choiceWithPieces": "{name}：{pieces}",
     "choiceNumbered": "{label}（{number}）",

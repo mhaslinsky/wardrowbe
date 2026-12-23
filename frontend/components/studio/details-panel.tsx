@@ -121,11 +121,6 @@ export function DetailsPanel({
           <span className="text-destructive" aria-label={t('required')}>*</span>
         </Label>
         <OccasionChips selected={occasion} onSelect={onOccasionChange} />
-        {!occasion && (
-          <p className="text-xs text-muted-foreground mt-1">
-            {t('pickOccasion')}
-          </p>
-        )}
       </div>
 
       {warnings.length > 0 && (

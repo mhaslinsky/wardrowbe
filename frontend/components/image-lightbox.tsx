@@ -40,7 +40,7 @@ export function ImageLightbox() {
       counter={{ container: { style: { top: 'calc(16px + env(safe-area-inset-top))', left: 'env(safe-area-inset-left)' } } }}
       styles={{
         root: { pointerEvents: "auto" },
-        container: { backgroundColor: "rgba(0, 0, 0, 0.95)" },
+        container: { backgroundColor: "hsl(var(--photo-ink) / 0.95)" },
       }}
       toolbar={{
         buttons: [
@@ -56,8 +56,8 @@ export function ImageLightbox() {
                 gap: 6,
                 padding: "8px 14px",
                 marginRight: 8,
-                backgroundColor: "rgba(255,255,255,0.95)",
-                color: "#000",
+                backgroundColor: "hsl(var(--photo-paper) / 0.95)",
+                color: "hsl(var(--photo-ink))",
                 borderRadius: 999,
                 fontSize: 13,
                 fontWeight: 600,

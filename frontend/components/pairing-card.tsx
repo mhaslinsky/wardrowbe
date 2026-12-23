@@ -53,7 +53,7 @@ export function PairingCard({ pairing, onPreview }: PairingCardProps) {
             {pairing.source === 'external' && (
               <Badge
                 variant="outline"
-                className="bg-teal-500/10 text-teal-600 border-teal-500/20"
+                className="bg-muted text-foreground border-border"
               >
                 <Bot className="h-3 w-3 mr-1" />
                 {t('externalBadge')}

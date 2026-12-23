@@ -54,9 +54,7 @@ export function OutfitTile({ outfit, across, selecting, selected, onSelect }: {
         {t('wearCount', { count: outfit.wears.length })}
       </p>
       {outfit.rating !== null && (
-        <div className="[&_svg.fill-yellow-400]:fill-current [&_svg.fill-yellow-400]:text-highlight">
-          <StarRatingDisplay value={outfit.rating} />
-        </div>
+        <StarRatingDisplay value={outfit.rating} />
       )}
       {dirty > 0 && (
         <p className="flex items-center gap-1 text-label font-normal tracking-normal text-muted-foreground">

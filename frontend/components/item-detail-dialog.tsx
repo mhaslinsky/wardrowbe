@@ -541,7 +541,7 @@ export function ItemDetailDialog({ item, open, onOpenChange, onItemLeft }: ItemD
                 >
                   <Heart
                     className={`h-5 w-5 ${
-                      item.favorite ? 'fill-red-500 text-red-500' : 'text-muted-foreground'
+                      item.favorite ? 'fill-highlight text-highlight' : 'text-muted-foreground'
                     }`}
                   />
                 </Button>
@@ -762,22 +762,22 @@ export function ItemDetailDialog({ item, open, onOpenChange, onItemLeft }: ItemD
                       {allImages.length > 1 && (
                         <>
                           <button
-                            className="absolute left-1 top-1/2 -translate-y-1/2 bg-black/50 text-white rounded-full p-1 hover:bg-black/70"
+                            className="absolute left-1 top-1/2 -translate-y-1/2 bg-photo-ink/50 text-photo-paper rounded-full p-1 hover:bg-photo-ink/70"
                             onClick={() => setActiveImageIndex((i) => (i - 1 + allImages.length) % allImages.length)}
                           >
                             <ChevronLeft className="h-4 w-4" />
                           </button>
                           <button
-                            className="absolute right-1 top-1/2 -translate-y-1/2 bg-black/50 text-white rounded-full p-1 hover:bg-black/70"
+                            className="absolute right-1 top-1/2 -translate-y-1/2 bg-photo-ink/50 text-photo-paper rounded-full p-1 hover:bg-photo-ink/70"
                             onClick={() => setActiveImageIndex((i) => (i + 1) % allImages.length)}
                           >
                             <ChevronRight className="h-4 w-4" />
                           </button>
-                          <div className="absolute bottom-2 left-1/2 -translate-x-1/2 flex gap-1 rounded-full bg-black/40 px-1.5 py-1">
+                          <div className="absolute bottom-2 left-1/2 -translate-x-1/2 flex gap-1 rounded-full bg-photo-ink/40 px-1.5 py-1">
                             {allImages.map((_, idx) => (
                               <button
                                 key={idx}
-                                className={`w-1.5 h-1.5 rounded-full ${idx === activeImageIndex ? 'bg-white' : 'bg-white/50'}`}
+                                className={`w-1.5 h-1.5 rounded-full ${idx === activeImageIndex ? 'bg-photo-paper' : 'bg-photo-paper/50'}`}
                                 onClick={() => setActiveImageIndex(idx)}
                               />
                             ))}
@@ -788,9 +788,9 @@ export function ItemDetailDialog({ item, open, onOpenChange, onItemLeft }: ItemD
                   );
                 })()}
                 {isAnalyzing && (
-                  <div className="absolute inset-0 bg-black/60 flex flex-col items-center justify-center gap-2">
-                    <Loader2 className="h-8 w-8 text-white animate-spin" />
-                    <span className="text-white text-sm font-medium">
+                  <div className="absolute inset-0 bg-photo-ink/60 flex flex-col items-center justify-center gap-2">
+                    <Loader2 className="h-8 w-8 text-photo-paper animate-spin" />
+                    <span className="text-photo-paper text-sm font-medium">
                       {processingLabel === 'removing_background'
                         ? tw('ai.removingBackground')
                         : processingLabel === 'rotating'
@@ -814,7 +814,7 @@ export function ItemDetailDialog({ item, open, onOpenChange, onItemLeft }: ItemD
                       className={`relative w-20 h-16 rounded border-2 overflow-hidden flex-shrink-0 ${activeImageIndex === comparisonIndex + 1 ? 'border-primary' : 'border-transparent'}`}
                       onClick={() => setActiveImageIndex(comparisonIndex + 1)}>
                       <Image src={image.url} alt="" fill className="object-cover" sizes="80px" />
-                      <span className="absolute inset-x-0 bottom-0 bg-black/70 text-white text-xs">{image.label}</span>
+                      <span className="absolute inset-x-0 bottom-0 bg-photo-ink/70 text-photo-paper text-xs">{image.label}</span>
                     </button>
                   ))}
                   {(item.additional_images || []).map((img, idx) => (
@@ -894,7 +894,7 @@ export function ItemDetailDialog({ item, open, onOpenChange, onItemLeft }: ItemD
                   <div className="space-y-2">
                     <Label>{t('type')}</Label>
                     {unrecognizedType && (
-                      <p className="text-xs text-amber-600 dark:text-amber-500">
+                      <p className="text-xs text-warning">
                         {t('unrecognizedType', { value: unrecognizedType })}
                       </p>
                     )}
@@ -1080,7 +1080,7 @@ export function ItemDetailDialog({ item, open, onOpenChange, onItemLeft }: ItemD
                       )}
                     </div>
                     {unrecognizedType && (
-                      <p className="text-xs text-amber-600 dark:text-amber-500">
+                      <p className="text-xs text-warning">
                         {t('unrecognizedType', { value: unrecognizedType })}
                       </p>
                     )}
@@ -1119,7 +1119,7 @@ export function ItemDetailDialog({ item, open, onOpenChange, onItemLeft }: ItemD
                   {!isGlasses && <div className="space-y-2 pt-2 border-t">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2 text-sm font-medium">
-                        <Droplets className={`h-4 w-4 ${item.needs_wash ? 'text-amber-500' : 'text-muted-foreground'}`} />
+                        <Droplets className={`h-4 w-4 ${item.needs_wash ? 'text-warning' : 'text-muted-foreground'}`} />
                         {t('view.washStatus')}
                       </div>
                       <div className="flex flex-wrap justify-end gap-2">
@@ -1160,13 +1160,13 @@ export function ItemDetailDialog({ item, open, onOpenChange, onItemLeft }: ItemD
                           <span>{tw('cleanCount', { clean: item.clean_count, total: item.quantity })}</span>
                         )}
                         {item.needs_wash && (
-                          <span className="text-amber-500 font-medium">{t('view.needsWashing')}</span>
+                          <span className="text-warning font-medium">{t('view.needsWashing')}</span>
                         )}
                       </div>
                       {!manualLaundry && (
                         <Progress
                           value={Math.min((item.wears_since_wash / item.effective_wash_interval) * 100, 100)}
-                          className={`h-2 ${item.needs_wash ? '[&>div]:bg-amber-500' : ''}`}
+                          className={`h-2 ${item.needs_wash ? '[&>div]:bg-warning' : ''}`}
                         />
                       )}
                       {item.last_washed_at && (

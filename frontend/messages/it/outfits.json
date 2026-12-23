@@ -93,7 +93,6 @@
     "nameRequired": "(obbligatorio)",
     "required": "obbligatorio",
     "occasion": "Occasione",
-    "pickOccasion": "Scegli un'occasione prima di salvare.",
     "skippedItem": "{name} saltato: {reason}",
     "warnings": {
       "multipleBottoms": "Più bassi selezionati.",
@@ -193,12 +192,7 @@
   },
   "newOutfit": "Nuovo outfit",
   "search": "Cerca negli outfit...",
-  "subtitle": "I tuoi look, outfit indossati e suggerimenti IA",
   "title": "Outfit",
-  "totalCount": "{count} totali",
-  "viewCalendar": "Calendario",
-  "viewList": "Elenco",
-  "viewToggle": "Cambia vista",
   "day": {
     "choiceWithPieces": "{name}: {pieces}",
     "choiceNumbered": "{label} ({number})",

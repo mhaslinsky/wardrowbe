@@ -88,7 +88,7 @@ function Pairings() {
 
   if (isError) {
     return (
-      <div className="text-center py-8 text-red-500">
+      <div className="text-center py-8 text-danger">
         {t('loadError')}
       </div>
     );

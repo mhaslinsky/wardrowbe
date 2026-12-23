@@ -97,7 +97,7 @@ export function UploadQueueIndicator() {
           </div>
         )}
         {state.storagePersisted === false && (
-          <p className="text-xs text-yellow-600">{t('storageNotPersisted')}</p>
+          <p className="text-xs text-warning">{t('storageNotPersisted')}</p>
         )}
 
         {state.terminalRecords.length > 0 && (

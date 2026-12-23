@@ -62,8 +62,8 @@ function StatCard({
       <CardContent>
         <div className="text-2xl font-bold">{value}</div>
         <p className="text-xs text-muted-foreground flex items-center gap-1">
-          {trend === 'up' && <TrendingUp className="h-3 w-3 text-green-500" />}
-          {trend === 'down' && <TrendingUp className="h-3 w-3 text-red-500 rotate-180" />}
+          {trend === 'up' && <TrendingUp className="h-3 w-3 text-success" />}
+          {trend === 'down' && <TrendingUp className="h-3 w-3 text-danger rotate-180" />}
           {description}
         </p>
       </CardContent>
@@ -159,16 +159,16 @@ function ColorPreferenceBar({ colorScore }: { colorScore: LearnedColorScore }) {
           <span>{colorLabel(colorScore.color)}</span>
           <span className="text-muted-foreground flex items-center gap-1">
             {isPositive ? (
-              <ThumbsUp className="h-3 w-3 text-green-500" />
+              <ThumbsUp className="h-3 w-3 text-success" />
             ) : (
-              <ThumbsDown className="h-3 w-3 text-red-500" />
+              <ThumbsDown className="h-3 w-3 text-danger" />
             )}
             {interpretationKey ? t(interpretationKey) : colorScore.interpretation}
           </span>
         </div>
         <div className="h-2 bg-muted rounded overflow-hidden">
           <div
-            className={`h-full rounded ${isPositive ? 'bg-green-500' : 'bg-red-500'}`}
+            className={`h-full rounded ${isPositive ? 'bg-success' : 'bg-danger'}`}
             style={{ width: `${Math.min(percentage, 100)}%` }}
           />
         </div>
@@ -232,7 +232,7 @@ function ItemPairCard({ pair }: { pair: ItemPair }) {
 
       <div className="text-right">
         <div className="flex items-center gap-1 justify-end">
-          <Heart className="h-4 w-4 text-red-500" />
+          <Heart className="h-4 w-4 text-highlight" />
           <span className="font-medium">{t('percent', { value: successRate })}</span>
         </div>
         <div className="text-xs text-muted-foreground">
@@ -266,10 +266,10 @@ function InsightCard({
   };
 
   const typeColors: Record<string, string> = {
-    positive: 'border-green-500/30 bg-green-500/10',
-    negative: 'border-red-500/30 bg-red-500/10',
-    suggestion: 'border-blue-500/30 bg-blue-500/10',
-    pattern: 'border-purple-500/30 bg-purple-500/10',
+    positive: 'border-success/30 bg-success/10',
+    negative: 'border-danger/30 bg-danger/10',
+    suggestion: 'border-information/30 bg-information/10',
+    pattern: 'border-highlight/30 bg-highlight/10',
   };
 
   const Icon = categoryIcons[insight.category] || Lightbulb;
@@ -384,7 +384,7 @@ export default function LearningPage() {
 
   if (isError || !data) {
     return (
-      <div className="text-center py-8 text-red-500">
+      <div className="text-center py-8 text-danger">
         {t('loadError')}
       </div>
     );
@@ -534,7 +534,7 @@ export default function LearningPage() {
                           <div className="flex items-center gap-2">
                             <Progress
                               value={percentage}
-                              className={`w-24 h-2 ${isPositive ? '' : '[&>div]:bg-red-500'}`}
+                              className={`w-24 h-2 ${isPositive ? '' : '[&>div]:bg-danger'}`}
                             />
                             <span className="text-sm text-muted-foreground w-12 text-right">
                               {t('percent', {
@@ -556,7 +556,7 @@ export default function LearningPage() {
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
-                  <Heart className="h-5 w-5 text-red-500" />
+                  <Heart className="h-5 w-5 text-highlight" />
                   {t('bestCombinations.title')}
                 </CardTitle>
                 <CardDescription>{t('bestCombinations.description')}</CardDescription>

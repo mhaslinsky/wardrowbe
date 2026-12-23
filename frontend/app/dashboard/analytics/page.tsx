@@ -44,8 +44,8 @@ function StatCard({
       <CardContent>
         <div className="text-2xl font-bold">{value}</div>
         <p className="text-xs text-muted-foreground flex items-center gap-1">
-          {trend === 'up' && <TrendingUp className="h-3 w-3 text-green-500" />}
-          {trend === 'down' && <TrendingUp className="h-3 w-3 text-red-500 rotate-180" />}
+          {trend === 'up' && <TrendingUp className="h-3 w-3 text-success" />}
+          {trend === 'down' && <TrendingUp className="h-3 w-3 text-danger rotate-180" />}
           {description}
         </p>
       </CardContent>
@@ -169,7 +169,7 @@ export default function AnalyticsPage() {
 
   if (isError || !data) {
     return (
-      <div className="text-center py-8 text-red-500">
+      <div className="text-center py-8 text-danger">
         {t('loadError')}
       </div>
     );

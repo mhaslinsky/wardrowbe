@@ -86,7 +86,7 @@ export default function ConsideringPage() {
       </ul>
       <Dialog.Root open={!!dialog} onOpenChange={(open) => { if (!open && !busy) { setDialog(null); resetErrors(); } }}>
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-50 bg-black/60" />
+          <Dialog.Overlay className="fixed inset-0 z-50 bg-photo-ink/60" />
           <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border bg-background p-6 shadow-lg" aria-describedby={undefined} onCloseAutoFocus={(event) => {
             event.preventDefault();
             const opener = dialogOpener.current;

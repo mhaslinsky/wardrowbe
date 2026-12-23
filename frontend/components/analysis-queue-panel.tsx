@@ -171,7 +171,7 @@ export function AnalysisQueuePanel({
                   </h3>
                   {recent.map((entry) => (
                     <div key={entry.item_id} className="flex items-center gap-2 text-sm">
-                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-success" />
                       <span className="min-w-0 flex-1 truncate">
                         {describe(entry.name, entry.type)}
                       </span>

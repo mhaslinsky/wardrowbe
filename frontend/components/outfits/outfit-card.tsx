@@ -58,12 +58,12 @@ function getSourceBadge(outfit: OutfitCardData, t: OutfitCardTranslator): {
   icon: React.ReactNode;
   className: string;
 } | null {
-  if (outfit.unowned_item_ids?.length) return { label: t('unbought'), icon: <Shirt className="h-3 w-3" />, className: 'bg-amber-100 text-amber-700 border-amber-200' };
+  if (outfit.unowned_item_ids?.length) return { label: t('unbought'), icon: <Shirt className="h-3 w-3" />, className: 'bg-warning/10 text-warning border-warning/20' };
   if (outfit.is_replacement) {
     return {
       label: t('replacement'),
       icon: <RefreshCw className="h-3 w-3" />,
-      className: 'bg-orange-100 text-orange-700 border-orange-200',
+      className: 'bg-warning/10 text-warning border-warning/20',
     };
   }
   if (
@@ -74,34 +74,34 @@ function getSourceBadge(outfit: OutfitCardData, t: OutfitCardTranslator): {
     return {
       label: t('worn'),
       icon: <BookmarkCheck className="h-3 w-3" />,
-      className: 'bg-emerald-100 text-emerald-700 border-emerald-200',
+      className: 'bg-success/10 text-success border-success/20',
     };
   }
   if (outfit.source === 'manual') {
     return {
       label: t('studio'),
       icon: <Shirt className="h-3 w-3" />,
-      className: 'bg-purple-100 text-purple-700 border-purple-200',
+      className: 'bg-muted text-foreground border-border',
     };
   }
   if (outfit.source === 'pairing') {
     return {
       label: t('pairing'),
       icon: <Layers className="h-3 w-3" />,
-      className: 'bg-amber-100 text-amber-700 border-amber-200',
+      className: 'bg-muted text-foreground border-border',
     };
   }
   if (outfit.source === 'external' || outfit.source === 'inspiration') {
     return {
       label: t('external'),
       icon: <Bot className="h-3 w-3" />,
-      className: 'bg-teal-100 text-teal-700 border-teal-200',
+      className: 'bg-muted text-foreground border-border',
     };
   }
   return {
     label: t('ai'),
     icon: <Sparkles className="h-3 w-3" />,
-    className: 'bg-blue-100 text-blue-700 border-blue-200',
+    className: 'bg-muted text-foreground border-border',
   };
 }
 
@@ -227,7 +227,7 @@ export function OutfitCard({ outfit, onClick, selectMode, showRating, selected, 
               <span>{badge.label}</span>
             </div>
           )}
-          {!hideWashWarnings && dirtyCount > 0 && <p className="text-xs text-amber-700">{t('piecesInWash', { count: dirtyCount })}</p>}
+          {!hideWashWarnings && dirtyCount > 0 && <p className="text-xs text-warning">{t('piecesInWash', { count: dirtyCount })}</p>}
           {outfit.wear_count != null && outfit.wear_count > 0 && (
             <p className="text-xs text-muted-foreground">{t('wearCount', { count: outfit.wear_count })}</p>
           )}

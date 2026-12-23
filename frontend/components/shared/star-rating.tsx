@@ -8,7 +8,7 @@ import { RATING_MAX } from '@/lib/generated/scales';
 import { RATING_STARS } from '@/lib/rating';
 import { cn } from '@/lib/utils';
 
-const FILLED = 'fill-yellow-400 text-yellow-400';
+const FILLED = 'fill-highlight text-highlight';
 
 interface StarRatingInputProps {
   value: number;
