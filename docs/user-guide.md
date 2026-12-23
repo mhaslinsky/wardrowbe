@@ -186,10 +186,11 @@ Sources: [suggest page](../frontend/app/dashboard/suggest/page.tsx), [inspiratio
 ### Build an outfit or use your lookbook
 
 1. Choose **Build**. The outfit lies in four rows: layer, top, bottom and shoes. Each row starts with the piece you have worn most.
-2. Swipe a row to change its piece. On a computer, use the arrows. Swipe back past the first piece to leave the row empty. Pieces that need washing say **Needs washing**; archived pieces are not listed.
+2. Swipe a row to change its piece. On a computer, use the arrows. Swipe back past the first piece to leave the row empty. Pieces that need washing say **Needs washing**; archived pieces are not listed. If a chosen piece is archived or deleted, it leaves the outfit and a line says so.
 3. Choose the pin on a row to keep its piece where it is. A one-piece such as a dress takes the place of top and bottom. A suit goes in the layer row and takes the place of the bottom, so the top row stays. Neither is offered while the bottom is pinned. A bottom you add afterwards, such as tights under a dress, is kept and gets its row back.
-4. Choose **+ Belt**, **+ Socks** or **+ Watch band** to add one below the rows. **Type a piece** opens the list of your clean clothes, with search and clothing slots (hoodies are under **Layers**, not **Jackets**), for anything else. Tap a piece below the rows to take it off.
-5. Choose **Save**, then give the outfit a name and an occasion. You can also **Plan for a day**, or select **I wore this** to log it as worn (the name is then optional). With an occasion and at least one piece other than underwear, **Let AI finish this** can suggest additions.
+4. Choose **+ Belt**, **+ Socks** or **+ Watch band** to open the typing screen on that kind; the piece you pick is listed below the rows. Tap a piece below the rows to take it off.
+5. Choose **Type a piece** to build by typing instead. The outfit is on top, and the next missing kind is marked; tap another empty kind, or **Extras**, to choose from it. Type words such as "blue t-shirt", then tap a match or press Enter to take the first one. A piece of a kind you already have, such as a second t-shirt, replaces it: choose **Undo** to put the old one back. A pinned piece is not replaced. Tap a piece on top to take it out. **Swipe instead** goes back to the rows with the same outfit and pins.
+6. Choose **Save**, then give the outfit a name and an occasion. You can also **Plan for a day**, or select **I wore this** to log it as worn (the name is then optional). With an occasion and at least one piece other than underwear, **Let AI finish this** can suggest additions.
 
 An outfit you have not saved is kept in this browser for a day, so you can leave the page and come back to it. **Start fresh**, under **Save**, clears it. **See it on me** appears once the outfit is saved: open it with **Edit** on the saved outfit, and the button takes you to its page.
 

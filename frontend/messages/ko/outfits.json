@@ -290,8 +290,6 @@
     "saveTitle": "코디 저장",
     "typeAPiece": "옷 입력",
     "seeOnMe": "내게 입혀 보기",
-    "pickTitle": "옷 추가",
-    "done": "완료",
     "day": "날짜에 계획",
     "wore": "이걸 입었어요",
     "futureWear": "오늘이나 지난 날짜를 선택하세요",
@@ -322,6 +320,22 @@
     "rowError": "불러오지 못했습니다. 다시 시도",
     "draftError": "임시 저장을 불러오지 못했습니다",
     "bottomPinned": "먼저 하의 고정을 해제하세요",
-    "emptyWardrobe": "옷장이 비어 있습니다"
+    "swipeInstead": "밀어서 고르기",
+    "clear": "지우기",
+    "matches": "{count}개 일치",
+    "toChoose": "{kind}: {count}개 중 선택",
+    "allToChoose": "{count}개 중 선택",
+    "noMatch": "“{query}”와 일치하는 항목이 없습니다.",
+    "nothingHere": "아직 아무것도 없습니다",
+    "addPiece": "{name} 추가",
+    "inOutfit": "코디에 있음",
+    "extras": "소품",
+    "replaced": "{names} 교체됨",
+    "undo": "실행 취소",
+    "pinnedFirst": "먼저 {name} 고정을 해제하세요",
+    "tray": "내 코디",
+    "showMore": "더 보기",
+    "gone": "옷장에 더 이상 없음: {names}",
+    "unchecked": "확인할 수 없음: {names}"
   }
 }
