@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { toast } from 'sonner';
@@ -29,6 +29,8 @@ const evidence = {
 let entry: typeof full | null;
 let failSave: boolean;
 let holdSave: Promise<void> | null;
+let holdPost: Promise<void> | null;
+let patchStatus: number;
 let wearPages: unknown[][] | null;
 let client: ReturnType<typeof createQueryClient>;
 beforeEach(() => {
@@ -38,6 +40,8 @@ beforeEach(() => {
   entry = structuredClone(full);
   failSave = false;
   holdSave = null;
+  holdPost = null;
+  patchStatus = 500;
   wearPages = null;
   sessionStorage.clear();
   evidence.sources = {};
@@ -53,13 +57,14 @@ beforeEach(() => {
     const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
     if (options?.method === 'PATCH') {
       await holdSave;
-      if (failSave) return reply({ detail: 'Broken' }, 500);
+      if (failSave) return reply({ detail: 'Broken' }, patchStatus);
       const { notes, ...fields } = JSON.parse(String(options.body));
       Object.assign(entry!, fields);
       if (notes !== undefined) entry!.item.notes = notes;
       return reply(entry);
     }
     if (options?.method === 'POST') {
+      await holdPost;
       if (address === '/considering/belt/buy-check') {
         return reply({ status: 'insufficient', percentage: null, pluses: [], minuses: [], unknowns: [], near_duplicate: false, outfits: { status: 'unknown' } });
       }
@@ -79,6 +84,8 @@ beforeEach(() => {
       { id: 'h3', wear_id: 'w3', worn_at: '2026-12-10', outfit: { id: 'look3' } },
     ]);
     if (address === '/wears' && wearPages) {
+      // As a network does, so the page renders between asking and answering.
+      await new Promise((done) => setTimeout(done, 0));
       const page = Number(new URL(String(url), 'http://test').searchParams.get('page'));
       return reply({ wears: wearPages[page - 1], total: wearPages.length, page, has_more: page < wearPages.length });
     }
@@ -334,21 +341,59 @@ it('finds photos by wear, whatever its date, and stops once the own wears are th
   expect(wearRequests().join()).not.toContain('date_from');
 });
 
-it('does not let a finished save touch a draft opened after it was sent', async () => {
+it('offers no note editing while a note is being saved, also after leaving and coming back', async () => {
   let finish!: () => void;
   holdSave = new Promise((resolve) => { finish = resolve; });
-  open();
+  const view = open();
   await edit('New words');
   save();
   fireEvent.click(screen.getByRole('button', { name: 'common.cancel' }));
-  fireEvent.click(button('page.editNote'));
+  expect(button('page.editNote')).toBeDisabled();
+  view.unmount();
+  open();
+  expect(await screen.findByRole('button', { name: label('page.editNote') })).toBeDisabled();
   finish();
-  await screen.findByRole('link', { name: label('page.openShop') });
-  await waitFor(() => expect(entry!.item.notes).toBe('New words'));
-  await waitFor(() => expect(client.isMutating()).toBe(0));
-  save();
-  await waitFor(() => expect(screen.queryByLabelText(label('page.note'))).not.toBeInTheDocument());
-  expect(patches()).toEqual([{ notes: 'New words' }]);
+  await waitFor(() => expect(button('page.editNote')).toBeEnabled());
+  fireEvent.click(button('page.editNote'));
+  expect(screen.getByLabelText(label('page.note'))).toHaveValue('New words');
+});
+
+it('takes no words while the piece is being marked bought', async () => {
+  let finish!: () => void;
+  holdPost = new Promise((resolve) => { finish = resolve; });
+  open();
+  await heading();
+  fireEvent.click(button('bought'));
+  await waitFor(() => expect(button('page.editNote')).toBeDisabled());
+  finish();
+  expect(await screen.findByText(label('page.boughtState'))).toBeInTheDocument();
+});
+
+it.each([
+  ['a link that is not http', 'ftp://shop.example/a', 500, 0],
+  ['a link the server refuses', 'https://shop.example/a', 422, 1],
+])('buys nothing with %s, and says it is the link', async (_, link, status, sent) => {
+  failSave = true;
+  patchStatus = status;
+  open();
+  await heading();
+  fireEvent.click(button('page.editNote'));
+  fireEvent.change(screen.getByLabelText(label('page.link')), { target: { value: link } });
+  fireEvent.click(button('bought'));
+  expect(await screen.findByRole('alert')).toHaveTextContent(label('page.badLink'));
+  expect(screen.queryByText(label('draftNotSaved'))).not.toBeInTheDocument();
+  expect(patches()).toHaveLength(sent);
+  expect(posts()).toHaveLength(0);
+});
+
+it('looks for worn pictures in no more than two pages of wears', async () => {
+  wearPages = [[worn('a', '2026-12-20')], [worn('w1', '2026-12-18')], [worn('b', '2026-12-17')], [worn('w3', '2026-12-16')]];
+  open();
+  expect(await screen.findByRole('img', { name: 'Look' })).toHaveAttribute('src', '/w1.jpg');
+  // Lets the effect of that render ask for another page, if it is going to.
+  await act(async () => {});
+  await waitFor(() => expect(client.isFetching()).toBe(0));
+  expect(wearRequests()).toHaveLength(2);
 });
 
 it('saves unsaved words before marking a piece bought', async () => {

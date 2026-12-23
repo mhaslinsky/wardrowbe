@@ -382,7 +382,7 @@ Sources: [photo and preference settings](../frontend/components/preview-photo-se
 
 A piece's page has its own address and shows the picture, brand, name, price, **Planned size** and **Your note** (**Full note** shows all of a long one). On a computer, the pictures at the top switch between pieces on your wishlist.
 
-- **Edit note and link** changes the note and the **Shop link**. Only http and https links are accepted. Only what you changed is saved. An unsaved change stays on that piece in this browser tab until you press **Save** or **Cancel**, and if a save fails after you have left the page, a message says so. A bought piece cannot be edited here, so **Bought it** saves an unsaved change first. If that save fails, nothing is bought.
+- **Edit note and link** changes the note and the **Shop link**. Only http and https links are accepted. Only what you changed is saved. An unsaved change stays on that piece in this browser tab until you press **Save** or **Cancel**, and if a save fails after you have left the page, a message says so. A bought piece cannot be edited here, so **Bought it** saves an unsaved change first. If that save fails, or the unsaved link is not an http or https link, nothing is bought. **Edit note and link** is off while a change to the piece is being saved.
 - **Open** followed by the shop's name opens the link in a new tab. The shop is not told which page you came from, and Wardrowbe reads nothing from it until you follow the link.
 - **Should I buy this?** runs only when you press **Check**, and lists what speaks **For** and **Against**. The answer is not saved.
 - **Fit evidence** shows the size from your fit profile, skip-list matches, fabric notes and pieces you own that are alike.

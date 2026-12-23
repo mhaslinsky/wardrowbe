@@ -12,6 +12,7 @@ import { formatDate } from '@/lib/utils';
 
 const PICTURES = 3;
 const WEARS_SEARCHED = 20;
+const PAGES_SEARCHED = 2;
 // Later than any wear, so the list starts at the newest.
 const ANY_DAY = '9999-12-31';
 
@@ -27,7 +28,7 @@ function useDaysWorn(itemId: string) {
       return photo ? [{ wear, picture: photo.medium_url || photo.image_url }] : [];
     })
     .slice(0, PICTURES);
-  const more = days.length < PICTURES && own.length < ids.size
+  const more = days.length < PICTURES && own.length < ids.size && (list.data?.pages.length ?? 0) < PAGES_SEARCHED
     && list.hasNextPage && !list.isFetchingNextPage && !list.isError;
   const { fetchNextPage } = list;
   useEffect(() => {

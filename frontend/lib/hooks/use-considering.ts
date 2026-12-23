@@ -1,13 +1,13 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSession } from 'next-auth/react';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { queryKeys } from './query-keys';
 import type { Item } from '@/lib/types';
 import { invalidateItemCaches, invalidateOutfitCaches } from './cache-invalidation';
 import { applySessionToken, useSetTokenIfAvailable } from './use-session-token';
-import { draftFields, readPieceDraft, settleDraft } from './use-piece-draft';
+import { draftFields, isWebLink, readPieceDraft, settleDraft } from './use-piece-draft';
 
 export interface ConsideringEntry {
   state: 'considering' | 'passed' | 'bought';
@@ -39,14 +39,19 @@ type Change = { id: string } & (
 );
 
 export class DraftNotSaved extends Error {}
+export class BadDraftLink extends Error {}
+
+const CHANGE_KEY = ['considering-change'];
 
 // A bought piece cannot be edited, so words still unsaved go first or nothing is bought.
 async function saveDraft(itemId: string) {
   for (let draft = readPieceDraft(itemId); draft; draft = readPieceDraft(itemId)) {
     const fields = draftFields(draft);
+    if (fields.source_url && !isWebLink(fields.source_url)) throw new BadDraftLink();
     try {
       if (Object.keys(fields).length) await api.patch(`/considering/${itemId}`, fields);
-    } catch {
+    } catch (error) {
+      if (fields.source_url && error instanceof ApiError && error.status === 422) throw new BadDraftLink();
       throw new DraftNotSaved();
     }
     settleDraft(itemId, draft);
@@ -77,10 +82,19 @@ export function useConsidering(state: 'considering' | 'passed') {
   return { shelf, change };
 }
 
+/** Whether a save or a move of this piece is still on its way, wherever it was asked for. */
+export function useConsideringChanging(itemId: string) {
+  return useIsMutating({
+    mutationKey: CHANGE_KEY,
+    predicate: (mutation) => (mutation.state.variables as Change | undefined)?.id === itemId,
+  }) > 0;
+}
+
 export function useConsideringChange() {
   const { data: session } = useSession();
   const client = useQueryClient();
   return useMutation({
+    mutationKey: CHANGE_KEY,
     meta: { toastsOwnErrors: true },
     mutationFn: async (request: Change) => {
       applySessionToken(session);

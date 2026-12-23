@@ -296,6 +296,15 @@ it.each([['JPY', '29.50', '¥29.5'], ['JPY', '2950', '¥2,950'], ['USD', '29.50'
     expect(screen.getByText((words) => words.replace(/\s/g, ' ') === shown)).toBeInTheDocument();
   });
 
+it('names the link when the list cannot buy because of it', async () => {
+  sessionStorage.setItem('wishlist-draft:shirt1', JSON.stringify({ id: 'd', notes: '', link: 'ftp://shop.example/a', base: { notes: '', link: '' } }));
+  openPage(); await openPiece();
+  fireEvent.click(button('bought'));
+  expect(await screen.findByText(label('page.badLink'))).toBeInTheDocument();
+  expect(writes()).toHaveLength(0);
+  sessionStorage.clear();
+});
+
 it('buys nothing from the list while an unsaved note cannot be saved', async () => {
   sessionStorage.setItem('wishlist-draft:shirt1', JSON.stringify({ id: 'd', notes: 'Unsaved', link: '', base: { notes: '', link: '' } }));
   vi.mocked(fetch).mockImplementation(async (url, options) => {
