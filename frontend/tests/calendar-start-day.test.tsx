@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import OutfitsPage from '@/app/dashboard/outfits/page'
+import HistoryPage from '@/app/dashboard/history/page'
 import { useWearsBetween } from '@/lib/hooks/use-wears'
 
 vi.mock('@/lib/hooks/use-wears', () => ({
@@ -12,7 +12,7 @@ vi.mock('@/lib/hooks/use-wears', () => ({
   isWornSuggestion: () => false,
 }))
 
-const calendarProps = vi.hoisted(() => [] as { year: number; month: number; selectedDate: Date | null }[])
+const calendarProps = vi.hoisted(() => [] as { year: number; month: number; selectedDay: string | null }[])
 
 vi.mock('@/lib/api', () => ({
   api: { get: vi.fn() },
@@ -20,28 +20,11 @@ vi.mock('@/lib/api', () => ({
 }))
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
-  usePathname: () => '/dashboard/outfits',
-  useSearchParams: () => new URLSearchParams('view=calendar'),
-}))
-vi.mock('@/lib/hooks/use-outfits', () => {
-  const empty = { data: { outfits: [], total: 0, has_more: false }, isLoading: false, isError: false }
-  return {
-    useOutfits: () => empty,
-    useInfiniteOutfitRecords: () => ({
-      data: { pages: [empty.data], pageParams: [1] },
-      isLoading: false,
-      isError: false,
-      hasNextPage: false,
-    }),
-    useBulkDeleteOutfits: () => ({ mutateAsync: vi.fn(), isPending: false }),
-  }
-})
-vi.mock('@/components/ui/select', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@/components/ui/select')>(),
-  Select: () => null,
+  usePathname: () => '/dashboard/history',
+  useSearchParams: () => new URLSearchParams(),
 }))
 vi.mock('@/components/outfit-calendar', () => ({
-  OutfitCalendar: (props: { year: number; month: number; selectedDate: Date | null }) => {
+  OutfitCalendar: (props: { year: number; month: number; selectedDay: string | null }) => {
     calendarProps.push(props)
     return null
   },
@@ -72,8 +55,8 @@ afterEach(() => {
 })
 
 describe("calendars start on the user's day", () => {
-  it('opens the outfits calendar on the profile month', () => {
-    render(<OutfitsPage />, { wrapper })
+  it('opens the History calendar on the profile month', () => {
+    render(<HistoryPage />, { wrapper })
 
     expect(vi.mocked(useWearsBetween).mock.lastCall?.slice(0, 2)).toEqual(['2026-10-01', '2026-10-31'])
     const last = calendarProps[calendarProps.length - 1]

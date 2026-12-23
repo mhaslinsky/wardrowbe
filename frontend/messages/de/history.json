@@ -42,5 +42,15 @@
     "viewed": "Angesehen"
   },
   "subtitle": "Deine vergangenen Outfit-Empfehlungen ansehen",
-  "title": "Verlauf"
+  "title": "Verlauf",
+  "month": {
+    "previous": "Vorheriger Monat",
+    "next": "Nächster Monat",
+    "list": "Liste",
+    "calendar": "Monat",
+    "mostWorn": "Kleidung und Schuhe, mindestens zweimal getragen",
+    "nothing": "Nichts eingetragen.",
+    "empty": "In diesem Monat nichts eingetragen.",
+    "notRated": "Nicht bewertet"
+  }
 }
