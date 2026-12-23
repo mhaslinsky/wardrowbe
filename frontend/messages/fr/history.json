@@ -42,5 +42,15 @@
     "viewed": "Consulté"
   },
   "subtitle": "Consultez vos recommandations de tenues passées",
-  "title": "Historique"
+  "title": "Historique",
+  "month": {
+    "previous": "Mois précédent",
+    "next": "Mois suivant",
+    "list": "Liste",
+    "calendar": "Mois",
+    "mostWorn": "Vêtements et chaussures portés au moins deux fois",
+    "nothing": "Rien d’enregistré.",
+    "empty": "Rien d’enregistré ce mois-ci.",
+    "notRated": "Non noté"
+  }
 }
