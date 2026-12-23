@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CLOTHES } from '@/components/look/tile';
+import { clothesClass } from '@/components/look/tile';
 import { measureWords, PHOTO_TEXT, SHADE_AT_WORDS_END, SHADE_WORDS_END, type Edge, type Measured, type Measurement } from '@/components/look/photo-tone';
 import { useFlick, type Side } from '@/components/look/use-flick';
 import { useOutfitPreview } from '@/lib/hooks/use-outfit-preview';
@@ -64,7 +64,7 @@ function Picture({ outfit, front, onImage }: { outfit: Outfit; front: boolean; o
             <li key={item.id} className="grid min-h-0 min-w-0 grid-rows-1 place-items-center">
               {piece ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={piece} draggable={false} alt={item.name || typeLabel(item.type)} className={cn(CLOTHES, 'h-full w-full object-contain')} />
+                <img src={piece} draggable={false} alt={item.name || typeLabel(item.type)} className={cn(clothesClass(piece), 'h-full w-full object-contain')} />
               ) : (
                 <span className="text-center text-label">{item.name || typeLabel(item.type)}</span>
               )}

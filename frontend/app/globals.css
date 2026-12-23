@@ -137,10 +137,12 @@
   }
 }
 
-/* A cut-out on the dark plate is lifted so that dark clothes stay visible. Light mode is untouched. */
+/* On the dark plate nothing is multiplied, and a cut-out is lifted so that dark clothes stay visible. */
 @layer components {
   .dark .clothes-picture {
     mix-blend-mode: normal;
+  }
+  .dark .clothes-lifted {
     filter: brightness(1.22) contrast(0.94) drop-shadow(0 0 0.6px hsl(var(--photo-paper) / 0.4));
   }
 }

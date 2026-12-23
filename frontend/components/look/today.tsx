@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Undo2 } from 'lucide-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { CLOTHES } from '@/components/look/tile';
+import { clothesClass } from '@/components/look/tile';
 import { SwapPicker } from '@/components/day-outfits';
 import { ActionBar } from '@/components/look/action-bar';
 import { OutfitStage } from '@/components/look/outfit-stage';
@@ -103,7 +103,7 @@ function Pieces({ outfit }: { outfit: Outfit }) {
                 <span className="block h-32 bg-plate p-2">
                   {source && (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={source} alt="" className={cn(CLOTHES, 'h-full w-full object-contain')} />
+                    <img src={source} alt="" className={cn(clothesClass(source), 'h-full w-full object-contain')} />
                   )}
                 </span>
                 <PieceCaption className="px-2 pt-1" name={item.name || typeLabel(item.type)} brand={item.needs_wash ? cards('wash') : null} />

@@ -10,7 +10,7 @@ import { useTranslations } from 'next-intl';
 import { AlertCircle, AlertTriangle, Loader2, X } from 'lucide-react';
 import { toast } from 'sonner';
 
-import { CLOTHES } from '@/components/look/tile';
+import { clothesClass } from '@/components/look/tile';
 import { Button } from '@/components/ui/button';
 import {
   AlertDialog,
@@ -537,7 +537,7 @@ function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
           const source = garmentImageUrl(item, 'small');
           return (
             <button key={item.id} type="button" className="flex min-h-11 items-center gap-1.5 px-2" aria-label={tb('remove', { name: label })} onClick={() => dispatch({ type: 'REMOVE', id: item.id })}>
-              {source && <Image src={source} alt="" width={38} height={38} className={cn(CLOTHES, 'h-[38px] w-auto max-w-14 object-contain')} />}
+              {source && <Image src={source} alt="" width={38} height={38} className={cn(clothesClass(source), 'h-[38px] w-auto max-w-14 object-contain')} />}
               <span className="max-w-24 truncate">{label}</span>
               <X className="h-3 w-3" />
             </button>

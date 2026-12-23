@@ -3,7 +3,7 @@
 import { useEffect } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
-import { CLOTHES } from '@/components/look/tile';
+import { clothesClass } from '@/components/look/tile';
 import { garmentImageUrl } from '@/lib/garment-image';
 import { similarPieceId, type ConsideringEvidence } from '@/lib/hooks/use-considering-evidence';
 import { useItem, useItemWearHistory } from '@/lib/hooks/use-items';
@@ -61,7 +61,7 @@ function SimilarPiece({ id }: { id: string }) {
         {image && (
           // The plate is the wrapper's, so that dark mode lifts only the piece.
           <span className="block h-11 w-40 shrink-0 bg-plate">
-            <img src={image} alt="" className={`${CLOTHES} h-full w-full object-contain`} />
+            <img src={image} alt="" className={`${clothesClass(image)} h-full w-full object-contain`} />
           </span>
         )}
       </Link>

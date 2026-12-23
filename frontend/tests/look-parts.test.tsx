@@ -1,3 +1,4 @@
+import { clothesClass } from '@/components/look/tile';
 import { readFileSync } from 'node:fs';
 import postcss from 'postcss';
 import tailwindcss from 'tailwindcss';
@@ -63,4 +64,12 @@ it('builds the named sizes and the photo colors', async () => {
   const sheet = readFileSync('app/globals.css', 'utf8');
   expect(sheet.match(/--palette-photo-ink:/g)).toHaveLength(1);
   expect(sheet.match(/--palette-photo-paper:/g)).toHaveLength(1);
+});
+
+it.each([
+  ['/photos/images/u/a_thumb.webp', 'clothes-picture clothes-lifted'],
+  ['/photos/images/u/a.png?expires=1&sig=x.jpg', 'clothes-picture clothes-lifted'],
+  ['/photos/images/u/a_medium.jpg', 'clothes-picture'],
+])('lifts only a see-through picture: %s', (src, classes) => {
+  expect(clothesClass(src)).toBe(classes);
 });

@@ -6,7 +6,7 @@ import { ChevronLeft, ChevronRight, Pin } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useQuery } from '@tanstack/react-query';
 
-import { CLOTHES } from '@/components/look/tile';
+import { clothesClass } from '@/components/look/tile';
 import { api } from '@/lib/api';
 import { garmentImageUrl } from '@/lib/garment-image';
 import { queryKeys } from '@/lib/hooks/query-keys';
@@ -145,7 +145,7 @@ export function SwipeRow({ row, current, pinned, unfilled, exclude, onFill, onSw
               {!piece ? (
                 <span className="text-label uppercase">{t(`empty.${row}`)}</span>
               ) : source ? (
-                <Image src={source} alt={name(piece)} fill sizes="300px" draggable={false} className={cn(CLOTHES, 'pointer-events-none select-none object-contain px-3.5 py-1')} />
+                <Image src={source} alt={name(piece)} fill sizes="300px" draggable={false} className={cn(clothesClass(source), 'pointer-events-none select-none object-contain px-3.5 py-1')} />
               ) : (
                 <span className="text-center text-text">{name(piece)}</span>
               )}

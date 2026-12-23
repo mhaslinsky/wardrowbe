@@ -3,7 +3,7 @@
 import Image from 'next/image';
 import { Droplets, Heart, Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { CUT_OUT, PiecePlate, Tile } from '@/components/look/tile';
+import { clothesClass, CUT_OUT, PiecePlate, Tile } from '@/components/look/tile';
 import { garmentImageUrl } from '@/lib/garment-image';
 import { formatAnalyzingElapsed, tagProcessingLabel } from '@/lib/hooks/use-items';
 import { useTypeLabel } from '@/lib/hooks/use-translated-constants';
@@ -58,7 +58,7 @@ export function PieceTile({ item, across, selecting, selected, errorDismissed, a
               src={image}
               alt={name}
               fill
-              className={cn(CUT_OUT, across === 3 && 'p-2')}
+              className={cn(clothesClass(image), CUT_OUT, across === 3 && 'p-2')}
               sizes={`(min-width: 1024px) 20vw, ${across === 3 ? '33vw' : '50vw'}`}
             />
           ) : null}
