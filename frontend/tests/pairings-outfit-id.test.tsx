@@ -87,6 +87,7 @@ describe('a pairing matched to an existing outfit', () => {
     fireEvent.click(screen.getByRole('button', { name: 'changeRating' }))
     const [, twoStars] = within(screen.getByRole('dialog')).getAllByRole('button', { name: 'rateStars' })
     fireEvent.click(twoStars)
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'save' }))
 
     expect(await screen.findByRole('img', { name: 'ratedStars 2' })).toBeInTheDocument()
     expect(global.fetch).toHaveBeenCalledWith(

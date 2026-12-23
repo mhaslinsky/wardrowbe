@@ -7,7 +7,9 @@ import { toast } from 'sonner';
 import { StarRatingDisplay, StarRatingInput } from '@/components/shared/star-rating';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Textarea } from '@/components/ui/textarea';
 import { useRateHistoryOutfit } from '@/lib/hooks/use-history';
+import { useSubmitFeedback } from '@/lib/hooks/use-outfits';
 
 export function OutfitCardRating({ outfitId, rating }: { outfitId: string; rating: number | null }) {
   const t = useTranslations('outfits.cards');
@@ -38,12 +40,19 @@ function RatingForm({ outfitId, rating, onBusyChange, onDone }: {
   onDone: () => void;
 }) {
   const t = useTranslations('outfits.cards');
+  const feedback = useTranslations('suggest.feedback');
+  const common = useTranslations('common');
   const rate = useRateHistoryOutfit(outfitId);
+  const comment = useSubmitFeedback();
+  const [stars, setStars] = useState(rating);
+  const [note, setNote] = useState('');
+  const words = note.trim();
 
   async function save(nextRating: number | null) {
     onBusyChange(true);
     try {
-      await rate.mutateAsync(nextRating);
+      if (nextRating !== rating) await rate.mutateAsync(nextRating);
+      if (words) await comment.mutateAsync({ outfitId, feedback: { comment: words } });
       onDone();
     } catch {
       toast.error(t('ratingError'));
@@ -52,8 +61,12 @@ function RatingForm({ outfitId, rating, onBusyChange, onDone }: {
     }
   }
 
-  return <fieldset disabled={rate.isPending} className="space-y-3">
-    <StarRatingInput value={rating ?? 0} onChange={save} />
-    {rating !== null && <Button type="button" variant="ghost" onClick={() => save(null)}>{t('clearRating')}</Button>}
+  return <fieldset disabled={rate.isPending || comment.isPending} className="space-y-3">
+    <StarRatingInput value={stars ?? 0} onChange={setStars} />
+    <Textarea aria-label={feedback('commentsOptional')} placeholder={feedback('commentsPlaceholder')} value={note} onChange={(event) => setNote(event.target.value)} />
+    <div className="flex justify-end gap-2">
+      {rating !== null && <Button type="button" variant="ghost" onClick={() => save(null)}>{t('clearRating')}</Button>}
+      <Button type="button" disabled={stars === rating && !words} onClick={() => save(stars)}>{common('save')}</Button>
+    </div>
   </fieldset>;
 }

@@ -50,7 +50,7 @@ function ListedCard() {
 
 function mount() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const en = { outfits: messages('en', 'outfits'), common: messages('en', 'common') }
+  const en = { outfits: messages('en', 'outfits'), common: messages('en', 'common'), suggest: messages('en', 'suggest') }
   return render(
     <NextIntlClientProvider locale="en" messages={en}>
       <QueryClientProvider client={client}><ListedCard /></QueryClientProvider>
@@ -66,6 +66,7 @@ beforeEach(() => {
       record = { ...record, rating: JSON.parse(String(options.body)).rating }
       return Response.json({ outfit_id: 'outfit-one', rating: record.rating, rated_at: null, never_at: null })
     }
+    if (url === '/api/v1/outfits/outfit-one/feedback' && options.method === 'POST') return Response.json({ outfit_id: 'outfit-one' })
     throw new Error(`Unexpected request: ${url}`)
   })
   vi.stubGlobal('fetch', requests)
@@ -87,6 +88,7 @@ describe('card Rate control', () => {
     mount()
     fireEvent.click(await screen.findByRole('button', { name: 'Rate' }))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Rate 4 stars' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(requests).toHaveBeenCalledWith('/api/v1/outfits/outfit-one/rating', expect.objectContaining({
       method: 'PUT', body: JSON.stringify({ rating: 4 }),
@@ -95,12 +97,42 @@ describe('card Rate control', () => {
     expect(screen.getByRole('button', { name: 'Change rating' })).toBeInTheDocument()
   })
 
+  const sent = (path: string) => requests.mock.calls.filter(([url, options]) => url.endsWith(path) && options?.method)
+    .map(([, options]) => JSON.parse(String(options.body)))
+
+  it('saves the stars and a comment together', async () => {
+    mount()
+    fireEvent.click(await screen.findByRole('button', { name: 'Rate' }))
+    const dialog = within(screen.getByRole('dialog'))
+    expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled()
+    fireEvent.click(dialog.getByRole('button', { name: 'Rate 4 stars' }))
+    expect(sent('/rating')).toEqual([])
+    fireEvent.change(dialog.getByRole('textbox'), { target: { value: ' Felt great ' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(sent('/rating')).toEqual([{ rating: 4 }])
+    expect(sent('/feedback')).toEqual([{ comment: 'Felt great' }])
+  })
+
+  it('saves a comment alone and leaves the rating', async () => {
+    record = unwornRecord(3)
+    mount()
+    fireEvent.click(await screen.findByRole('button', { name: 'Change rating' }))
+    const dialog = within(screen.getByRole('dialog'))
+    fireEvent.change(dialog.getByRole('textbox'), { target: { value: 'Too warm' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(sent('/feedback')).toEqual([{ comment: 'Too warm' }])
+    expect(sent('/rating')).toEqual([])
+  })
+
   it('changes a rating from the card', async () => {
     record = unwornRecord(2)
     mount()
     expect(await screen.findByRole('img', { name: 'Rated 2 stars out of 5' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Change rating' }))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Rate 5 stars' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save' }))
     expect(await screen.findByRole('img', { name: 'Rated 5 stars out of 5' })).toBeInTheDocument()
   })
 
@@ -126,6 +158,7 @@ describe('card Rate control', () => {
     mount()
     fireEvent.click(await screen.findByRole('button', { name: 'Rate' }))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Rate 4 stars' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Could not save rating'))
     expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Rate 4 stars' })).toBeEnabled()
     expect(screen.getByRole('dialog')).toBeInTheDocument()
