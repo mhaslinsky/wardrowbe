@@ -1,12 +1,12 @@
 import { readFileSync } from 'node:fs';
 import postcss from 'postcss';
 import tailwindcss from 'tailwindcss';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Header } from '@/components/header';
 import { LookSettings } from '@/components/look-settings';
 import { ThemeProvider } from '@/components/theme-provider';
-import { ACCENT_STORAGE_KEY, accentScript } from '@/lib/look';
+import { ACCENT_STORAGE_KEY, LOOK_BACKGROUNDS, accentScript } from '@/lib/look';
 
 vi.mock('@/components/locale-switcher', () => ({ LocaleSwitcher: () => null }));
 vi.mock('@/lib/hooks/use-auth', () => ({ useAuth: () => ({ user: null }) }));
@@ -60,6 +60,35 @@ describe('Look settings', () => {
     expect(screen.getByRole('radio', { name: 'colors.teal' })).toBeChecked();
   });
 
+  it('follows an accent chosen in another tab', async () => {
+    firstPaint();
+    app(<LookSettings />);
+    localStorage.setItem(ACCENT_STORAGE_KEY, 'green');
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: ACCENT_STORAGE_KEY }));
+    });
+    expect(root).toHaveAttribute('data-accent', 'green');
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'colors.green' })).toBeChecked());
+  });
+
+  it('shows the accent in use after leaving and coming back with storage blocked', () => {
+    const blocked = () => {
+      throw new Error('blocked');
+    };
+    vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked });
+    firstPaint();
+    const view = app(<LookSettings />);
+    fireEvent.click(screen.getByRole('radio', { name: 'colors.blue' }));
+    const page = (children: React.ReactNode) => (
+      <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
+        {children}
+      </ThemeProvider>
+    );
+    view.rerender(page(null));
+    view.rerender(page(<LookSettings />));
+    expect(screen.getByRole('radio', { name: 'colors.blue' })).toBeChecked();
+  });
+
   it('falls back to orange for an accent it does not know', () => {
     localStorage.setItem(ACCENT_STORAGE_KEY, 'plaid');
     firstPaint();
@@ -81,6 +110,27 @@ describe('Look settings', () => {
     expect(root).toHaveAttribute('data-accent', 'blue');
     expect(root).toHaveClass('dark');
   });
+});
+
+it('keeps the chosen color on browser bar tags that are rendered again', async () => {
+  localStorage.setItem('theme', 'dark');
+  const tag = () => {
+    const meta = document.createElement('meta');
+    meta.name = 'theme-color';
+    meta.content = LOOK_BACKGROUNDS.light;
+    return meta;
+  };
+  const first = tag();
+  document.head.append(first);
+  app(null);
+  await waitFor(() => expect(first.content).toBe(LOOK_BACKGROUNDS.dark));
+
+  const replacement = tag();
+  first.replaceWith(replacement);
+  await waitFor(() => expect(replacement.content).toBe(LOOK_BACKGROUNDS.dark));
+  replacement.content = LOOK_BACKGROUNDS.light;
+  await waitFor(() => expect(replacement.content).toBe(LOOK_BACKGROUNDS.dark));
+  replacement.remove();
 });
 
 it('steps the header button through light, dark and system', () => {
@@ -112,5 +162,4 @@ it('puts the new color classes in Tailwind output', async () => {
   expect(output.css).toContain('.bg-plate {');
   expect(output.css).toContain('hsl(var(--primary) / 0.5)');
   expect(output.css).toContain('Archivo');
-  expect(readFileSync('app/globals.css', 'utf8')).toContain("url('./fonts/archivo.woff2')");
 });

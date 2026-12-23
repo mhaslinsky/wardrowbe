@@ -7,7 +7,6 @@ const { readSession, readHeaders } = vi.hoisted(() => ({
   readHeaders: vi.fn(() => new Headers()),
 }));
 
-vi.mock('next/font/google', () => ({ Inter: () => ({ variable: 'font-inter' }) }));
 vi.mock('next/headers', () => ({ headers: readHeaders }));
 vi.mock('next-auth', () => ({ getServerSession: readSession }));
 vi.mock('@/app/providers', () => ({

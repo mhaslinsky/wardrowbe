@@ -66,6 +66,17 @@ export function showAccent(accent: AccentKey): void {
   document.documentElement.setAttribute('data-accent', accent);
 }
 
+// The html attribute is the accent in use, even when storage cannot hold it.
+export function shownAccent(): AccentKey {
+  return toAccent(document.documentElement.getAttribute('data-accent'));
+}
+
+export function watchAccent(changed: () => void): () => void {
+  const observer = new MutationObserver(changed);
+  observer.observe(document.documentElement, { attributeFilter: ['data-accent'] });
+  return () => observer.disconnect();
+}
+
 export function chooseAccent(accent: AccentKey): void {
   showAccent(accent);
   try {

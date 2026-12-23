@@ -4,7 +4,6 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import sharp from 'sharp';
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('next/font/google', () => ({ Inter: () => ({ variable: 'inter' }) }));
 vi.mock('@/app/providers', () => ({ Providers: ({ children }: { children: React.ReactNode }) => children }));
 
 import RootLayout, { viewport } from '@/app/layout';
