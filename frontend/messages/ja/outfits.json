@@ -4,7 +4,9 @@
     "deletePartialFailed": "{count, plural, one {# 件のコーデ} other {# 件のコーデ}}の削除に失敗しました",
     "deleteRefused": "着用済みのコーデは削除できません",
     "deleteSuccess": "{count, plural, one {# 件のコーデ} other {# 件のコーデ}}を削除しました",
-    "select": "選択"
+    "select": "選択",
+    "deletedSome": "{count}件を削除しました。残りは削除されていません。",
+    "deleteUnknown": "{count, plural, =0 {何が削除されたかは不明です。} other {#件を削除しました。残りが削除されたかは不明です。}}"
   },
   "bulkDelete": {
     "confirmDescription": "選択したコーデを完全に削除します。この操作は取り消せません。",
@@ -107,7 +109,8 @@
     "myLooks": "保存したコーデはまだありません。",
     "pairings": "ペアリングはまだありません。",
     "replacements": "差し替えコーデはまだありません。",
-    "worn": "着用したコーデはまだありません。"
+    "worn": "着用したコーデはまだありません。",
+    "ready": "着用可能なコーデはありません。"
   },
   "filters": {
     "toRate": "未評価",
@@ -190,12 +193,7 @@
   },
   "newOutfit": "新しいコーデ",
   "search": "コーデを検索...",
-  "subtitle": "あなたのコーデ、着用履歴、AIの提案",
   "title": "コーデ",
-  "totalCount": "合計 {count}",
-  "viewCalendar": "カレンダー",
-  "viewList": "リスト",
-  "viewToggle": "表示切替",
   "day": {
     "choiceWithPieces": "{name}：{pieces}",
     "choiceNumbered": "{label}（{number}）",
@@ -337,5 +335,16 @@
     "showMore": "もっと見る",
     "gone": "クローゼットにありません: {names}",
     "unchecked": "確認できませんでした: {names}"
+  },
+  "list": {
+    "menu": "コーデのその他の操作",
+    "groups": "コーデの分類",
+    "only": "絞り込み対象",
+    "closeSearch": "検索を閉じる",
+    "filterCount": "絞り込み {count}",
+    "matches": "{count}件",
+    "show": "{count}件を表示",
+    "fromAi": "AIの提案",
+    "noMatch": "一致するコーデはありません。"
   }
 }

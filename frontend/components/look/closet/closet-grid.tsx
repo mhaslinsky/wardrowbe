@@ -1,17 +1,12 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
+import { GridLoading, GridMore, GridProblem, LIST_BLEED, listColumns } from '@/components/look/list-grid';
 import type { Item } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { PieceActions, PieceTile } from './piece-tile';
 import type { ClosetView } from './use-closet-view';
-
-// The photo bands run to the edges of the screen.
-const BLEED = '-mx-4 sm:-mx-6 lg:ml-0 xl:-mr-10 xl:ml-0';
-const columns = (across: 2 | 3) => cn('grid lg:grid-cols-5', across === 3 ? 'grid-cols-3' : 'grid-cols-2');
 
 export function ClosetGrid({ view, list, onMore, onAdd, selecting, isSelected, isErrorDismissed, actions }: {
   view: ClosetView;
@@ -24,45 +19,10 @@ export function ClosetGrid({ view, list, onMore, onAdd, selecting, isSelected, i
   actions: PieceActions;
 }) {
   const t = useTranslations('wardrobe');
-  const tc = useTranslations('common');
-  const end = useRef<HTMLDivElement>(null);
-  const canLoad = list.hasMore && !list.isFetching && !list.isError;
-  const more = useRef(onMore);
-  more.current = onMore;
-
-  useEffect(() => {
-    if (!canLoad || !end.current) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((entry) => entry.isIntersecting)) return;
-        observer.disconnect();
-        more.current();
-      },
-      { rootMargin: '800px' },
-    );
-    observer.observe(end.current);
-    return () => observer.disconnect();
-    // A page already in memory arrives without a fetch, so the count restarts the watch too.
-  }, [canLoad, list.loadedPages]);
-
-  const problem = list.isError && (
-    <div className="py-8 text-center">
-      <p className="text-danger">{t('errors.loadFailed')}</p>
-      <Button variant="outline" className="mt-4 h-11" onClick={() => window.location.reload()}>{tc('retry')}</Button>
-    </div>
-  );
+  const problem = list.isError && <GridProblem message={t('errors.loadFailed')} />;
 
   if (list.isLoading) {
-    return (
-      <div aria-busy="true" className={cn(columns(view.across), BLEED)}>
-        {Array.from({ length: 10 }, (_, index) => (
-          <div key={index} className="pb-4">
-            <Skeleton className="aspect-square rounded-none" />
-            <Skeleton className="mx-4 mt-2 h-4 w-2/3" />
-          </div>
-        ))}
-      </div>
-    );
+    return <GridLoading across={view.across} />;
   }
 
   if (list.items.length === 0) {
@@ -90,7 +50,7 @@ export function ClosetGrid({ view, list, onMore, onAdd, selecting, isSelected, i
 
   return (
     <>
-      <ul className={cn(columns(view.across), BLEED)}>
+      <ul className={cn(listColumns(view.across), LIST_BLEED)}>
         {list.items.map((item) => (
           <PieceTile
             key={item.id}
@@ -104,13 +64,7 @@ export function ClosetGrid({ view, list, onMore, onAdd, selecting, isSelected, i
         ))}
       </ul>
       {problem}
-      {list.hasMore && !list.isError && (
-        <div ref={end} className="flex justify-center py-4">
-          <Button variant="ghost" className="h-11" disabled={list.isFetching} onClick={onMore}>
-            {list.isFetching ? tc('loading') : tc('loadMore')}
-          </Button>
-        </div>
-      )}
+      <GridMore list={list} onMore={onMore} />
     </>
   );
 }

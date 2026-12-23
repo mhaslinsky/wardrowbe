@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import type { ItemListFilter } from '@/lib/hooks/use-items';
 import { CHART_COLORS } from './color-moods';
-import { useAddressQuery } from './use-address-query';
+import { useAddressQuery } from '@/components/look/use-address-query';
 
 export const SORT_OPTIONS = [
   { value: 'created_at', order: 'desc', message: 'newestFirst' },
@@ -60,7 +60,7 @@ function withOrder(query: string): string {
 
 /** What the closet shows. The address carries it, so Back, a refresh or a shared link keeps it. */
 export function useClosetView() {
-  const [query, change] = useAddressQuery(withOrder);
+  const [query, change] = useAddressQuery('/dashboard/wardrobe', withOrder);
   const params = new URLSearchParams(query);
   const search = params.get('search') ?? '';
   const group = GROUPS.find((name) => name === params.get('group')) ?? 'all';

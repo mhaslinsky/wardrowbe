@@ -197,9 +197,20 @@ An outfit you have not saved is kept in this browser for a day, so you can leave
 
 If the counting pieces match an outfit you already have, saving reuses that outfit instead of adding another. The new name replaces the old one, and new notes are added below the existing notes.
 
-The **Outfits** list shows each worn, rated, or saved outfit once by default. **To rate** shows unanswered suggestions for outfits you haven't worn, rated, or saved.
+**Outfits**, on the title line of **Build** and under **More**, shows your outfits as a grid. Each one has its picture (your own photo, else the AI picture if you chose it for the card, else its pieces), its name, how often you wore it, and its stars. A line says when pieces are in the wash. Tap an outfit to open its page. **View 3** and **View 2** switch between three and two across on a phone.
 
-Open **Saved** to search saved outfits by name or occasion. Use **Worn**, **AI**, and **Replacements** for other views. **AI** shows outfits that Wardrowbe has suggested to you. **Replacements** shows outfits where you swapped to another suggestion, wore a different piece instead, or left a piece out. Changing only a piece that rides along, such as socks by default, does not count. **Ready to wear** shows outfits made of owned pieces that don't need washing. **Calendar** opens the month in **History**, where you browse by date.
+The words above the grid choose what it shows:
+
+- **All**: each worn, rated, or saved outfit once.
+- **Ready to wear**: those made of owned pieces that don't need washing.
+- **To rate**: unanswered suggestions for outfits you haven't worn, rated, or saved.
+- **Saved** and **Worn**: the outfits you saved, or wore.
+
+**Search** finds outfits by name or occasion. Under **Filter**, choose **Replacements** for outfits where you swapped to another suggestion, wore a different piece instead, or left a piece out (changing only a piece that rides along, such as socks by default, does not count), or **From the AI** for outfits Wardrowbe suggested to you. **Ready to wear** is also there, to combine with another word. On a computer these sit in a column beside the grid.
+
+Going back from an outfit keeps the word, the filters and your place in the grid. Choosing another word drops what you have ticked.
+
+To delete several outfits, choose **To rate**, **Saved** or **Worn**, or **Replacements** or **From the AI** under **Filter**, then open **…** and choose **Select**. The month of what you wore is in **History**.
 
 On a saved outfit, choose **Wear today** to log it for today. For another day, open **More actions** (**⋯**), choose **Wear on…**, pick the **Wear date** (today or a past day), then select **Log wear**. For an outfit you have not saved yet, **Save to Outfits** under **More actions** saves that outfit under the name you enter, without making a copy. It is unavailable while the outfit holds a piece you do not own.
 
@@ -219,7 +230,7 @@ Choose **I wore this** to log the selected outfit, or **Swap a piece** to replac
 
 On a suggestion, **I wore this** logs the wear for the selected day in one step. The logged outfit appears under **Worn**. When you swap a piece that counts toward the outfit, the resulting outfit opens after logging. Swapping a piece that rides along, such as socks by default, updates the wear and keeps the same outfit. To write a note about an outfit, open **More actions** on its page and choose **Add note**. A note added this way joins the outfit's notes, on a new line under the earlier ones. To write or change the note of one wear, choose **Add note** under that wear on the outfit page. Later AI suggestions read your most recent notes on wears and outfits, up to 20, together with your **Not today** and **Never** notes.
 
-Every outfit page has five stars, and every outfit card in **Outfits** and the daily view, and **Today**, has **Rate**, whether or not you wore the outfit. On a card, select the stars, add a comment if you like, then choose **Save**. The card then shows the stars, and the comment joins the outfit's notes. **Clear rating** is unavailable while the comment has unsaved changes. In **To rate**, a rated outfit leaves the list instead. Choose **Change rating** to pick a different star, or **Clear rating** to remove it.
+Every outfit page has five stars, and every outfit card in the daily view, and **Today**, has **Rate**, whether or not you wore the outfit. On a card, select the stars, add a comment if you like, then choose **Save**. The card then shows the stars, and the comment joins the outfit's notes. **Clear rating** is unavailable while the comment has unsaved changes. On **Outfits**, you rate on the outfit’s page, and a rated outfit leaves **To rate**. Choose **Change rating** to pick a different star, or **Clear rating** to remove it.
 
 An outfit has one rating, shared by all its wears.
 
@@ -257,9 +268,9 @@ For just one piece, open it in Wardrobe and choose **Log wear**. Its item dialog
 
 ### Keep a photo with an outfit
 
-Open a saved outfit from **Outfits**. Under **Photo of me wearing it**, use **Add photo** to attach a photo without matching the garments again. The selected card picture appears to the right of the outfit’s pieces on phones and computers; with no picture, the pieces use the full width. On a card with seven or more pieces beside a picture, a piece in the wash shows a dot instead of the word **Wash**, and the line under the card still counts the pieces in the wash. The source badge sits beside the outfit details. Use **Show AI preview** to open the preview and its **Redraw**, **Comment**, and **Delete preview** controls. Before a preview is saved, use **AI preview** to open its creation controls. When the preview is the selected picture, opening its controls does not repeat the image. On the outfit page, expand **Photo of me wearing it** to manage the attached photo. Your photo always comes first there, whatever **Show on card** says.
+Open a saved outfit from **Outfits**. Under **Photo of me wearing it**, use **Add photo** to attach a photo without matching the garments again. On the outfit cards of the daily view, the selected card picture appears to the right of the outfit’s pieces; with no picture, the pieces use the full width. On a card with seven or more pieces beside a picture, a piece in the wash shows a dot instead of the word **Wash**, and the line under the card still counts the pieces in the wash. The source badge sits beside the outfit details. Use **Show AI preview** to open the preview and its **Redraw**, **Comment**, and **Delete preview** controls. Before a preview is saved, use **AI preview** to open its creation controls. When the preview is the selected picture, opening its controls does not repeat the image. On the outfit page, expand **Photo of me wearing it** to manage the attached photo. Your photo always comes first there, whatever **Show on card** says.
 
-Use **Show on card** to choose the picture shown in the outfit list:
+Use **Show on card** to choose the picture shown in **Outfits** and on outfit cards:
 
 - **Automatic** uses your photo when one exists; otherwise it keeps the garment thumbnails.
 - **My photo** uses the attached outfit photo.
@@ -267,7 +278,7 @@ Use **Show on card** to choose the picture shown in the outfit list:
 
 If the selected picture is unavailable, the card shows garment thumbnails. **Delete photo** removes the attached photo while keeping the outfit and its AI preview. The card then shows the outfit's newest remaining photo, unless you chose to show the AI preview. Deleting the outfit also deletes its attached photo. Deleting an unworn copy keeps a photo its outfit still shows. An outfit with a wear can't be deleted: undo its wears first. When you delete several outfits at once, the unworn ones are deleted and the worn ones stay. Deleting an outfit also removes the dates it was suggested. Family outfit cards show garment thumbnails; they do not show your attached photo or AI preview.
 
-Sources: [outfit builder](../frontend/app/dashboard/outfits/new/page.tsx), [outfits page](../frontend/app/dashboard/outfits/page.tsx), [outfit detail](../frontend/app/dashboard/outfits/[id]/page.tsx), [daily view](../frontend/components/day-outfits.tsx), [wear corrections](../frontend/components/undo-wear-actions.tsx), [history](../frontend/app/dashboard/history/page.tsx), [selfie page](../frontend/app/dashboard/selfie/page.tsx), [outfit photo controls](../frontend/components/outfit-photo.tsx), [outfit photo storage](../backend/app/services/outfit_photo_service.py), [feedback dialog](../frontend/components/feedback-dialog.tsx), [History rating action](../frontend/components/outfit-history-card.tsx), [card rating](../frontend/components/outfits/outfit-card-rating.tsx).
+Sources: [outfit builder](../frontend/app/dashboard/outfits/new/page.tsx), [outfits page](../frontend/components/look/outfits/outfits-screen.tsx), [outfit detail](../frontend/app/dashboard/outfits/[id]/page.tsx), [daily view](../frontend/components/day-outfits.tsx), [wear corrections](../frontend/components/undo-wear-actions.tsx), [history](../frontend/app/dashboard/history/page.tsx), [selfie page](../frontend/app/dashboard/selfie/page.tsx), [outfit photo controls](../frontend/components/outfit-photo.tsx), [outfit photo storage](../backend/app/services/outfit_photo_service.py), [feedback dialog](../frontend/components/feedback-dialog.tsx), [History rating action](../frontend/components/outfit-history-card.tsx), [card rating](../frontend/components/outfits/outfit-card-rating.tsx).
 
 ## Keep laundry up to date
 

@@ -7,12 +7,18 @@ import { outfitPhoto, picturePieces } from './month-data';
 const ROWS = ['grid-rows-1', 'grid-rows-1', 'grid-rows-[46fr_54fr]', 'grid-rows-[46fr_54fr_24fr]'];
 
 /** Decorative: the control around it names the day or the outfit. */
-export function DayPicture({ outfit, piecesOnly, className }: { outfit: Outfit; piecesOnly?: boolean; className?: string }) {
+export function DayPicture({ outfit, piecesOnly, fit = 'cover', className }: {
+  outfit: Outfit;
+  piecesOnly?: boolean;
+  /** `contain` shows the whole photo, on the plate where it does not fill the frame. */
+  fit?: 'cover' | 'contain';
+  className?: string;
+}) {
   const photo = piecesOnly ? null : outfitPhoto(outfit);
   if (photo) {
     return (
-      <span className={cn('relative block overflow-hidden', className)}>
-        <Image unoptimized src={photo} alt="" fill className="object-cover object-top md:object-contain" />
+      <span className={cn('relative block overflow-hidden', fit === 'contain' && 'bg-plate', className)}>
+        <Image unoptimized src={photo} alt="" fill className={fit === 'contain' ? 'object-contain' : 'object-cover object-top md:object-contain'} />
       </span>
     );
   }

@@ -1,24 +1,24 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 
-const onCloset = () => window.location.pathname === '/dashboard/wardrobe';
 const written = () => new URLSearchParams(window.location.search).toString();
-const url = (query: string) => (query ? `/dashboard/wardrobe?${query}` : '/dashboard/wardrobe');
 
 /**
  * The page's query. A change is written to the address at once, never through the router: a write
  * still on its way after Back would land on the earlier history entry.
  */
-export function useAddressQuery(complete: (query: string) => string) {
+export function useAddressQuery(path: string, complete: (query: string) => string) {
+  const onPage = useCallback(() => window.location.pathname === path, [path]);
+  const url = useCallback((query: string) => (query ? `${path}?${query}` : path), [path]);
   const address = useSearchParams().toString();
   const [query, setQuery] = useState(() => complete(address));
 
   // The router reports late, so its report only says when to read the window's address again.
   useEffect(() => {
     const read = () => {
-      if (!onCloset()) return;
+      if (!onPage()) return;
       const now = written();
       const full = complete(now);
       // The router's own state is carried over: on the first mount it is not listening yet.
@@ -28,16 +28,16 @@ export function useAddressQuery(complete: (query: string) => string) {
     read();
     window.addEventListener('popstate', read);
     return () => window.removeEventListener('popstate', read);
-  }, [address, complete]);
+  }, [address, complete, onPage, url]);
 
   const change = (edit: (params: URLSearchParams) => void) => {
-    const before = onCloset() ? complete(written()) : query;
+    const before = onPage() ? complete(written()) : query;
     const params = new URLSearchParams(before);
     edit(params);
     const next = params.toString();
     if (next === before) return;
     // Without the router's state in it, so that its hooks hear of the new address.
-    if (onCloset()) window.history.replaceState({ closetEntry: window.history.state?.closetEntry }, '', url(next));
+    if (onPage()) window.history.replaceState({ listEntry: window.history.state?.listEntry }, '', url(next));
     setQuery(next);
   };
 

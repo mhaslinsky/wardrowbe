@@ -4,7 +4,9 @@
     "deletePartialFailed": "刪除 {count, plural, one {# 套穿搭} other {# 套穿搭}} 失敗",
     "deleteRefused": "穿過的穿搭無法刪除",
     "deleteSuccess": "已刪除 {count, plural, one {# 套穿搭} other {# 套穿搭}}",
-    "select": "選擇"
+    "select": "選擇",
+    "deletedSome": "已刪除 {count} 套。其餘未刪除。",
+    "deleteUnknown": "{count, plural, =0 {無法得知刪除了什麼。} other {#套已刪除。其餘是否刪除尚不清楚。}}"
   },
   "bulkDelete": {
     "confirmDescription": "這將永久刪除所選穿搭。此操作無法復原。",
@@ -107,7 +109,8 @@
     "myLooks": "還沒有儲存的穿搭。",
     "pairings": "還沒有搭配。",
     "replacements": "還沒有替換穿搭。",
-    "worn": "還沒有穿著記錄。"
+    "worn": "還沒有穿著記錄。",
+    "ready": "沒有可直接穿的穿搭。"
   },
   "filters": {
     "toRate": "待評分",
@@ -190,12 +193,7 @@
   },
   "newOutfit": "新增穿搭",
   "search": "搜尋穿搭...",
-  "subtitle": "你的造型、穿著紀錄與 AI 建議",
   "title": "穿搭",
-  "totalCount": "共 {count} 個",
-  "viewCalendar": "日曆",
-  "viewList": "列表",
-  "viewToggle": "切換檢視",
   "day": {
     "choiceWithPieces": "{name}：{pieces}",
     "choiceNumbered": "{label}（{number}）",
@@ -337,5 +335,16 @@
     "showMore": "顯示更多",
     "gone": "已不在衣櫥中：{names}",
     "unchecked": "無法核對：{names}"
+  },
+  "list": {
+    "menu": "穿搭更多操作",
+    "groups": "穿搭分組",
+    "only": "僅顯示",
+    "closeSearch": "關閉搜尋",
+    "filterCount": "篩選 {count}",
+    "matches": "{count} 套",
+    "show": "顯示 {count} 套",
+    "fromAi": "來自 AI",
+    "noMatch": "沒有符合的穿搭。"
   }
 }
