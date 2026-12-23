@@ -115,10 +115,26 @@ it('saves the outfit rating from a wear and refreshes the shared outfit query', 
   await waitFor(() => expect(screen.getByLabelText('Outfit rating')).toHaveTextContent('3'));
   fireEvent.click(within(rows[0]).getByRole('button', { name: 'rate' }));
   fireEvent.click(within(screen.getByRole('dialog')).getAllByRole('button', { name: 'rateStars' })[4]);
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'save' }));
   await waitFor(() => expect(screen.getByLabelText('Outfit rating')).toHaveTextContent('5'));
   expect(requests).toHaveBeenCalledWith('/api/v1/outfits/outfit-one/rating', expect.objectContaining({
     method: 'PUT', body: JSON.stringify({ rating: 5 }),
   }));
+});
+
+it('changes the note of the day it was opened from', async () => {
+  outfits[0].wears[0].note = 'Too warm';
+  mount();
+  const rows = await screen.findAllByRole('listitem');
+  const row = rows.find((one) => one.textContent?.includes('Too warm')) ?? rows[1];
+  fireEvent.click(within(row).getByRole('button', { name: 'rate' }));
+  const dialog = within(screen.getByRole('dialog'));
+  expect(dialog.getByRole('textbox')).toHaveValue('Too warm');
+  fireEvent.change(dialog.getByRole('textbox'), { target: { value: 'Just right' } });
+  fireEvent.click(dialog.getByRole('button', { name: 'save' }));
+  await waitFor(() => expect(requests).toHaveBeenCalledWith('/api/v1/outfits/outfit-one/feedback', expect.objectContaining({
+    method: 'POST', body: JSON.stringify({ wear_id: outfits[0].wears[0].id, comment: 'Just right' }),
+  })));
 });
 
 it('shows the photo for the wear it belongs to', async () => {

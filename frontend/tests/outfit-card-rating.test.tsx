@@ -126,6 +126,39 @@ describe('card Rate control', () => {
     expect(sent('/rating')).toEqual([])
   })
 
+  it('keeps the comment and sends no rating when the comment fails, then saves both', async () => {
+    mount()
+    fireEvent.click(await screen.findByRole('button', { name: 'Rate' }))
+    const dialog = within(screen.getByRole('dialog'))
+    fireEvent.click(dialog.getByRole('button', { name: 'Rate 4 stars' }))
+    fireEvent.change(dialog.getByRole('textbox'), { target: { value: 'Felt great' } })
+    const answer = requests.getMockImplementation() as (url: string, options?: RequestInit) => Promise<Response>
+    requests.mockImplementation(async (url: string, options: RequestInit = {}) =>
+      url.endsWith('/feedback') ? new Response(null, { status: 500 }) : answer(url, options))
+    fireEvent.click(dialog.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    expect(dialog.getByRole('textbox')).toHaveValue('Felt great')
+    expect(sent('/rating')).toEqual([])
+    requests.mockImplementation(answer)
+    fireEvent.click(dialog.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(sent('/rating')).toEqual([{ rating: 4 }])
+  })
+
+  it('clears the rating and keeps an unsaved comment', async () => {
+    record = unwornRecord(3)
+    mount()
+    fireEvent.click(await screen.findByRole('button', { name: 'Change rating' }))
+    const dialog = within(screen.getByRole('dialog'))
+    fireEvent.change(dialog.getByRole('textbox'), { target: { value: 'Not sure' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Clear rating' }))
+    await waitFor(() => expect(sent('/rating')).toEqual([{ rating: null }]))
+    expect(dialog.getByRole('textbox')).toHaveValue('Not sure')
+    fireEvent.click(await dialog.findByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(sent('/feedback')).toEqual([{ comment: 'Not sure' }]))
+    expect(sent('/rating')).toEqual([{ rating: null }])
+  })
+
   it('changes a rating from the card', async () => {
     record = unwornRecord(2)
     mount()

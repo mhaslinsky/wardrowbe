@@ -175,7 +175,7 @@ An outfit has one rating, shared by all its wears. The outfit page also shows:
 
 A link or bookmark to an outfit that was merged into another opens the remaining outfit.
 
-**History** lists logged wears, newest first. Each wear shows the garments worn and a photo when available. Choose **Rate**, select the stars, add a comment if you like, then choose **Save**. Choose **Clear rating** to remove it.
+**History** lists logged wears, newest first. Each wear shows the garments worn and a photo when available. Choose **Rate**, select the stars, write or change that day's comment if you like, then choose **Save**. Choose **Clear rating** to remove it.
 
 To remove a wear, choose **Undo** on its row. If **Washed since?** appears, leave washed items checked, then choose **Confirm**.
 
