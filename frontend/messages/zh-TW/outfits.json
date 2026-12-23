@@ -336,6 +336,9 @@
     "tray": "你的搭配",
     "showMore": "顯示更多",
     "gone": "已不在衣櫥中：{names}",
-    "unchecked": "無法核對：{names}"
+    "unchecked": "無法核對：{names}",
+    "changePieces": "更換單品",
+    "otherSmallPieces": "圖中的小配件有所不同",
+    "piecesChanged": "單品已變更。請點按重試。"
   }
 }

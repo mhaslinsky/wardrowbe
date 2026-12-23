@@ -336,6 +336,9 @@
     "tray": "내 코디",
     "showMore": "더 보기",
     "gone": "옷장에 더 이상 없음: {names}",
-    "unchecked": "확인할 수 없음: {names}"
+    "unchecked": "확인할 수 없음: {names}",
+    "changePieces": "아이템 바꾸기",
+    "otherSmallPieces": "다른 소품과 함께 표시됨",
+    "piecesChanged": "아이템이 바뀌었습니다. 탭하여 다시 시도하세요."
   }
 }

@@ -10,6 +10,7 @@ function previewNetworkState(): ReturnType<typeof useOutfitPreview> {
     comparisonPending: false,
     comparisonError: false,
     missingPhoto: false,
+    piecesChanged: false,
     commentConflict: false,
     draw: vi.fn(async () => true),
     remove: vi.fn(async () => true),

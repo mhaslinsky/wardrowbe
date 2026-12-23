@@ -336,6 +336,9 @@
     "tray": "Il tuo outfit",
     "showMore": "Mostra altro",
     "gone": "Non più nel tuo armadio: {names}",
-    "unchecked": "Impossibile controllare: {names}"
+    "unchecked": "Impossibile controllare: {names}",
+    "changePieces": "Cambia i capi",
+    "otherSmallPieces": "Mostrato con altri piccoli accessori",
+    "piecesChanged": "I capi sono cambiati. Tocca per riprovare."
   }
 }

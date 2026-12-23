@@ -1,0 +1,262 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+import StudioEditorPage from '@/app/dashboard/outfits/new/page';
+import { ApiError } from '@/lib/api';
+
+type Fake = { id: string; type: string; name: string };
+type Record_ = { id: string; items: string[]; saved: boolean; picture?: { image_url: string; medium_url: string; created_at: string; stale: boolean; stale_reasons?: string[]; comment: string } };
+
+const server = vi.hoisted(() => ({
+  records: [] as any[],
+  calls: [] as string[],
+  drawn: 0,
+  failDraw: false,
+  noPhoto: false,
+  differ: false,
+  /** The record takes other pieces right after the try answers. */
+  drift: false,
+  hold: undefined as Promise<void> | undefined,
+}));
+
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }));
+vi.mock('next/image', () => ({ default: ({ fill, ...props }: any) => <img {...props} /> }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
+vi.mock('@/lib/hooks/use-user', () => ({ useUserToday: () => () => '2026-12-23' }));
+vi.mock('@/lib/hooks/use-translated-constants', () => ({ useTypeLabel: () => (value: string) => value }));
+vi.mock('@/components/shared/occasion-chips', () => ({
+  OccasionChips: ({ onSelect }: { onSelect: (value: string) => void }) => (
+    <button type="button" onClick={() => onSelect('casual')}>casual</button>
+  ),
+}));
+vi.mock('@/components/shared/item-picker', () => ({ ItemPicker: () => null }));
+vi.mock('@/components/shared/clone-to-lookbook-dialog', () => ({ CloneToLookbookDialog: () => null }));
+
+const wardrobe: Record<string, Fake[]> = {
+  tops: [{ id: 'tee', type: 't-shirt', name: 'Tee' }, { id: 'polo', type: 'polo', name: 'Polo' }],
+  bottoms: [{ id: 'jeans', type: 'jeans', name: 'Jeans' }],
+};
+const every = () => Object.values(wardrobe).flat();
+const fail = (status: number, detail: string) => new ApiError(detail, status, { detail });
+const same = (first: string[], second: string[]) => [...first].sort().join() === [...second].sort().join();
+
+vi.mock('@/lib/api', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/lib/api')>();
+  const recordOf = (url: string) => server.records.find((record) => url.includes(`/outfits/${record.id}/`));
+  const checkPieces = (record: Record_, asked: string[]) => {
+    if (!same(asked, record.items)) throw new real.ApiError('changed', 409, { detail: 'PREVIEW_PIECES_CHANGED' });
+  };
+  return {
+    ...real,
+    api: {
+      get: async (url: string, options?: { params: Record<string, string> }) => {
+        if (url === '/items') {
+          const items = wardrobe[options!.params.group] ?? [];
+          return { items, page: 1, has_more: false, total: items.length, page_size: 20 };
+        }
+        if (url.startsWith('/items/')) return every().find((item) => `/items/${item.id}` === url);
+        server.calls.push(`GET ${url}`);
+        const record = recordOf(url)!;
+        checkPieces(record, new URLSearchParams(url.split('?')[1]).getAll('item_ids'));
+        if (!record.picture) throw fail(404, 'NO_PREVIEW');
+        return record.picture;
+      },
+      post: async (url: string, body?: any) => {
+        server.calls.push(`POST ${url}`);
+        if (url === '/outfits/try') {
+          let record = server.records.find((entry) => same(entry.items, body.items));
+          if (!record) {
+            record = { id: `try-${server.records.length + 1}`, items: server.differ ? [...body.items, 'belt'] : body.items, saved: false };
+            server.records.push(record);
+          }
+          const items = record.items.map((id: string) => every().find((item) => item.id === id) ?? { id, type: 'belt', name: 'Belt' });
+          if (server.drift) record.items = ['polo'];
+          return { outfit: { id: record.id, items }, only_try: !record.saved, saved: record.saved, small_pieces_differ: server.differ };
+        }
+        if (url === '/outfits/studio') {
+          server.records.find((record) => same(record.items, body.items))!.saved = true;
+          return { id: 'saved' };
+        }
+        const record = recordOf(url)!;
+        checkPieces(record, body.item_ids);
+        if (server.noPhoto) throw fail(409, 'NO_PREVIEW_PHOTO');
+        await server.hold;
+        if (server.failDraw) throw fail(500, 'BROKEN');
+        server.drawn += 1;
+        record.picture = { image_url: `/${record.id}-${server.drawn}.jpg`, medium_url: `/${record.id}-${server.drawn}.jpg`, created_at: `${server.drawn}`, stale: false, comment: '' };
+        return record.picture;
+      },
+    },
+  };
+});
+
+const SLIDE = 236;
+const scrolled = new WeakMap<Element, number>();
+
+beforeEach(() => {
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(SLIDE);
+  Object.defineProperty(Element.prototype, 'scrollLeft', {
+    configurable: true,
+    get() { return scrolled.get(this) ?? 0; },
+    set(value: number) { scrolled.set(this, value); },
+  });
+  window.localStorage.clear();
+  Object.assign(server, { records: [], calls: [], drawn: 0, failDraw: false, noPhoto: false, differ: false, drift: false, hold: undefined });
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  delete (Element.prototype as { scrollLeft?: number }).scrollLeft;
+});
+
+const lane = (row: string) => document.querySelector(`[data-row="${row}"]`) as HTMLElement;
+const shown = (row: string) => lane(row)?.querySelector('[aria-current="true"]')?.textContent;
+function swipeTo(row: string, name: string) {
+  const list = lane(row).querySelector('ul')!;
+  const position = Array.from(list.children).findIndex((slide) => slide.textContent === name);
+  act(() => {
+    list.scrollLeft = position * SLIDE;
+    fireEvent.scroll(list);
+  });
+}
+async function open() {
+  render(<QueryClientProvider client={new QueryClient()}><StudioEditorPage /></QueryClientProvider>);
+  await waitFor(() => expect(shown('top')).toBe('Tee'));
+  await waitFor(() => expect(shown('bottom')).toBe('Jeans'));
+}
+const button = (name: string) => screen.getByRole('button', { name });
+const tap = (name: string) => fireEvent.click(button(name));
+const picture = () => screen.queryByRole('img', { name: 'preview' })?.getAttribute('src') ?? null;
+const pictured = (source: string) => waitFor(() => expect(picture()).toBe(source));
+const tries = () => server.calls.filter((call) => call === 'POST /outfits/try').length;
+const draws = () => server.calls.filter((call) => /^POST \/outfits\/try-\d+\/preview/.test(call));
+function gate() {
+  let release = () => {};
+  server.hold = new Promise<void>((resolve) => { release = resolve; });
+  return () => act(async () => release());
+}
+
+it('tries on, tries again with a changed piece, and saves with the picture', async () => {
+  await open();
+  tap('seeOnMe');
+  await pictured('/try-1-1.jpg');
+  tap('changePieces');
+  await waitFor(() => expect(shown('top')).toBe('Tee'));
+  swipeTo('top', 'Polo');
+  tap('seeOnMe');
+  await pictured('/try-2-2.jpg');
+
+  fireEvent.click(button('save'));
+  const sheet = await screen.findByRole('dialog');
+  fireEvent.change(within(sheet).getByLabelText(/^name/), { target: { value: 'Friday' } });
+  fireEvent.click(within(sheet).getByRole('button', { name: 'casual' }));
+  fireEvent.click(within(sheet).getByRole('button', { name: 'save' }));
+  await waitFor(() => expect(server.records.filter((record) => record.saved)).toHaveLength(1));
+  expect(server.records.find((record) => record.saved).picture.image_url).toBe('/try-2-2.jpg');
+});
+
+it('asks nothing on a swipe', async () => {
+  await open();
+  swipeTo('top', 'Polo');
+  swipeTo('top', 'Tee');
+  expect(server.calls).toEqual([]);
+});
+
+it('keeps a picture drawn for other pieces off the screen, and finds it again', async () => {
+  const release = gate();
+  await open();
+  tap('seeOnMe');
+  await waitFor(() => expect(draws()).toHaveLength(1));
+  swipeTo('top', 'Polo');
+  expect(button('seeOnMe')).toBeEnabled();
+  await release();
+  await waitFor(() => expect(server.drawn).toBe(1));
+  await act(async () => {});
+  expect(picture()).toBeNull();
+  expect(shown('top')).toBe('Polo');
+  swipeTo('top', 'Tee');
+  expect(picture()).toBeNull();
+  tap('seeOnMe');
+  await pictured('/try-1-1.jpg');
+  expect(draws()).toHaveLength(1);
+});
+
+it('shows the drawing that lands after its pieces are back', async () => {
+  const release = gate();
+  await open();
+  tap('seeOnMe');
+  await waitFor(() => expect(draws()).toHaveLength(1));
+  swipeTo('top', 'Polo');
+  swipeTo('top', 'Tee');
+  expect(screen.getByRole('status')).toHaveTextContent('drawing');
+  await release();
+  await pictured('/try-1-1.jpg');
+});
+
+it('shows a picture that exists without drawing, and redraws an old one only on Redraw', async () => {
+  server.records.push({ id: 'try-1', items: ['tee', 'jeans'], saved: true, picture: { image_url: '/old.jpg', medium_url: '/old.jpg', created_at: '0', stale: true, stale_reasons: ['person'], comment: '' } });
+  await open();
+  tap('seeOnMe');
+  await pictured('/old.jpg');
+  expect(screen.getByText('personChanged')).toBeInTheDocument();
+  expect(draws()).toEqual([]);
+  tap('redraw');
+  await pictured('/try-1-1.jpg');
+  expect(draws()).toEqual(['POST /outfits/try-1/preview?regenerate=true']);
+});
+
+it('says the picture shows other small pieces, and asks about the pieces it holds', async () => {
+  server.differ = true;
+  await open();
+  tap('seeOnMe');
+  await pictured('/try-1-1.jpg');
+  expect(screen.getByText('otherSmallPieces')).toBeInTheDocument();
+  expect(server.calls).toContain('GET /outfits/try-1/preview?item_ids=belt&item_ids=jeans&item_ids=tee');
+});
+
+it('leads to the body photo when there is none', async () => {
+  server.noPhoto = true;
+  await open();
+  tap('seeOnMe');
+  expect(await screen.findByRole('link', { name: 'addPhoto' })).toHaveAttribute('href', '/dashboard/settings#preview-photo');
+});
+
+it('says a drawing failed and tries again', async () => {
+  server.failDraw = true;
+  await open();
+  tap('seeOnMe');
+  expect(await screen.findByRole('alert')).toHaveTextContent('failed');
+  server.failDraw = false;
+  tap('tryAgain');
+  await pictured('/try-1-1.jpg');
+});
+
+it('gets its own line when the record holds other pieces by now', async () => {
+  server.drift = true;
+  await open();
+  tap('seeOnMe');
+  expect(await screen.findByText('piecesChanged')).toBeInTheDocument();
+  expect(picture()).toBeNull();
+  expect(server.drawn).toBe(0);
+});
+
+it('sends one request for two quick taps', async () => {
+  const release = gate();
+  await open();
+  const see = button('seeOnMe');
+  act(() => { fireEvent.click(see); fireEvent.click(see); });
+  await release();
+  await pictured('/try-1-1.jpg');
+  expect(tries()).toBe(1);
+  expect(draws()).toHaveLength(1);
+});
+
+it('works from the typing screen', async () => {
+  await open();
+  tap('typeAPiece');
+  tap('seeOnMe');
+  await pictured('/try-1-1.jpg');
+  tap('changePieces');
+  expect(screen.getByRole('textbox', { name: 'typeAPiece' })).toBeInTheDocument();
+});

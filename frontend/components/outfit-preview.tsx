@@ -7,6 +7,7 @@ import { Textarea } from '@/components/ui/textarea';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
+import { StaleLines } from '@/components/outfit-preview-stale';
 import { RedrawConfirmation } from '@/components/photo-redraw-controls';
 import { useOutfitPreview } from '@/lib/hooks/use-outfit-preview';
 
@@ -48,9 +49,7 @@ function PreviewContent({ outfitId, children, detail, autoDraw, cardImageUrl, ca
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={preview.medium_url || preview.image_url} alt={t('see')} className="max-h-96 w-full rounded-lg object-contain bg-muted" />
       </a>}
-      {preview.stale && <div className="space-y-1 text-sm">
-        {(preview.stale_reasons?.length ? preview.stale_reasons : ['unknown'] as const).map((reason) => <p key={reason}>{t(reason === 'clothes' ? 'clothesChanged' : reason === 'person' ? 'personChanged' : reason === 'preferences' ? 'preferencesChanged' : 'changed')}</p>)}
-      </div>}
+      <StaleLines preview={preview} />
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <Button size="sm" variant="outline" disabled={pending} onClick={() => { setNote(''); setComparisonCallId(undefined); setComparisonNotice(false); setAction('redraw'); }}>{t('redraw')}</Button>
         <Button size="sm" variant="outline" disabled={pending} onClick={() => { setNote(preview.comment); setAction('comment'); }}><MessageSquare className="mr-1 h-4 w-4" />{t('comment')}</Button>

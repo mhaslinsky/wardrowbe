@@ -336,6 +336,9 @@
     "tray": "Votre tenue",
     "showMore": "Afficher plus",
     "gone": "Plus dans votre garde-robe : {names}",
-    "unchecked": "Impossible de vérifier : {names}"
+    "unchecked": "Impossible de vérifier : {names}",
+    "changePieces": "Changer les pièces",
+    "otherSmallPieces": "Montré avec d’autres petits accessoires",
+    "piecesChanged": "Les pièces ont changé. Touchez pour réessayer."
   }
 }

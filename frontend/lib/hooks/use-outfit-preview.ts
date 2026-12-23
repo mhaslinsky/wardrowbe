@@ -111,14 +111,18 @@ function previewDeadline(signal: AbortSignal) {
   return { signal: controller.signal, clear: () => { clearTimeout(timer); signal.removeEventListener('abort', abort); } };
 }
 
-export function useOutfitPreview(outfitId: string) {
+/** `itemIds` are the pieces the caller means to see; the server refuses a record that holds others. */
+export function useOutfitPreview(outfitId: string, itemIds?: string[]) {
   useSetTokenIfAvailable();
   const client = useQueryClient();
   const active = useRef<AbortController | null>(null);
   useEffect(() => () => { active.current?.abort(); }, []);
-  const key = queryKeys.outfitPreview(outfitId);
+  const pieces = itemIds && [...itemIds].sort();
+  const key = pieces ? [...queryKeys.outfitPreview(outfitId), pieces.join()] : queryKeys.outfitPreview(outfitId);
+  const asked = pieces ? `?${new URLSearchParams(pieces.map((id) => ['item_ids', id]))}` : '';
+  const sent = pieces && { item_ids: pieces };
   const read = async (signal?: AbortSignal) => {
-    try { return checkedPhoto(await api.get<OutfitPreview>(`/outfits/${outfitId}/preview`, { signal })); }
+    try { return checkedPhoto(await api.get<OutfitPreview>(`/outfits/${outfitId}/preview${asked}`, { signal })); }
     catch (error) {
       if (error instanceof ApiError && error.status === 404 && ['NO_PREVIEW', 'NO_PREVIEW_PHOTO'].includes(previewErrorCode(error) ?? '')) return null;
       throw error;
@@ -140,7 +144,7 @@ export function useOutfitPreview(outfitId: string) {
       }
       if (signal.aborted) throw new Error('Preview cancelled');
       const request = previewDeadline(signal);
-      try { return checkedPhoto(await api.post<OutfitPreview>(`/outfits/${outfitId}/preview${regenerate ? '?regenerate=true' : ''}`, regenerate ? { note: note ?? '', ...(comparisonCallId ? { comparison_call_id: comparisonCallId } : {}) } : undefined, { signal: request.signal })); }
+      try { return checkedPhoto(await api.post<OutfitPreview>(`/outfits/${outfitId}/preview${regenerate ? '?regenerate=true' : ''}`, regenerate ? { ...sent, note: note ?? '', ...(comparisonCallId ? { comparison_call_id: comparisonCallId } : {}) } : sent, { signal: request.signal })); }
       catch (error) {
         if (signal.aborted) throw error;
         const inProgress = error instanceof ApiError && error.status === 409 && previewErrorCode(error) === 'PREVIEW_IN_PROGRESS';
@@ -213,5 +217,6 @@ export function useOutfitPreview(outfitId: string) {
   return { preview: query.data, pending: mutation.isPending || removal.isPending || feedback.isPending || comparison.isPending, comparisonPending: comparison.isPending, comparisonError: comparison.isError, error: (query.isError || mutation.isError || removal.isError || (feedback.isError && !(feedback.error instanceof ApiError && feedback.error.status === 409))) && !['NO_PREVIEW_PHOTO', 'PREVIEW_IN_PROGRESS'].includes(previewErrorCode(mutation.error) ?? ''),
     conflict: mutation.isError && previewErrorCode(mutation.error) === 'PREVIEW_IN_PROGRESS',
     commentConflict: feedback.isError && previewErrorCode(feedback.error) === 'PREVIEW_CHANGED',
-    missingPhoto: previewErrorCode(mutation.error) === 'NO_PREVIEW_PHOTO', draw, remove, saveComment, compare };
+    missingPhoto: previewErrorCode(mutation.error) === 'NO_PREVIEW_PHOTO',
+    piecesChanged: [query.error, mutation.error].some((error) => previewErrorCode(error) === 'PREVIEW_PIECES_CHANGED'), draw, remove, saveComment, compare };
 }

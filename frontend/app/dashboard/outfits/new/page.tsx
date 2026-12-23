@@ -27,7 +27,9 @@ import { boardReducer, blockedByPin, EMPTY_BOARD, pinnedTwin, rowPiece, extrasOf
 import { ADD_BELOW, coversBottom, toPiece, type BuildPiece, type Row } from '@/components/look/build/pieces';
 import { SaveSheet } from '@/components/look/build/save-sheet';
 import { SwipeRow } from '@/components/look/build/swipe-row';
+import { TryLines, TryPicture } from '@/components/look/build/try-view';
 import { TypeView, type Kind } from '@/components/look/build/type-view';
+import { useTryOn } from '@/components/look/build/use-try-on';
 import { useCover, usePhoneWidth } from '@/components/look/use-cover';
 import { useVisualViewport } from '@/components/look/build/use-visual-viewport';
 import { CloneToLookbookDialog } from '@/components/shared/clone-to-lookbook-dialog';
@@ -63,6 +65,7 @@ function StudioEditor({ editId }: { editId?: string }) {
   const t = useTranslations('outfits.new');
   const tb = useTranslations('outfits.build');
   const tc = useTranslations('common');
+  const tp = useTranslations('outfits.preview');
   const typeLabel = useTypeLabel();
   const router = useRouter();
   const isEditMode = !!editId;
@@ -80,6 +83,7 @@ function StudioEditor({ editId }: { editId?: string }) {
   const viewport = useVisualViewport();
   const screen = useRef<HTMLDivElement>(null);
   const covering = usePhoneWidth() && !!typing;
+  const tryOn = useTryOn(items.map((item) => item.id), occasion);
   // A phone turned sideways with its keyboard up.
   const short = covering && !!viewport && viewport.height < 300;
   const [day, setDay] = useState('');
@@ -296,6 +300,7 @@ function StudioEditor({ editId }: { editId?: string }) {
     setDay('');
     setWorn(false);
     setSaveOpen(false);
+    tryOn.reset();
   };
 
   const handleSave = async () => {
@@ -405,7 +410,13 @@ function StudioEditor({ editId }: { editId?: string }) {
     );
   }
 
-  const savedHref = isEditMode && editOutfit && !board.touched ? `/dashboard/outfits/${editOutfit.id}` : undefined;
+  // The try route takes only owned pieces, so a saved outfit with a wished-for one keeps its own page.
+  const pageHref = isEditMode && editOutfit?.unowned_item_ids?.length && !board.touched
+    ? `/dashboard/outfits/${editOutfit.id}` : undefined;
+  const seeLabel = tryOn.pending ? tp('drawing') : tryOn.failed ? tc('tryAgain') : tb('seeOnMe');
+  const seeOff = items.length === 0 || tryOn.pending;
+  // The picture stands in for the rows or the typing box until it is closed.
+  const typingShown = tryOn.shown ? null : typing;
   const saveButton = (
     <button type="button" className="min-h-11 min-w-11 uppercase disabled:text-muted-foreground" disabled={items.length === 0} onClick={() => setSaveOpen(true)}>
       {tb('save')}
@@ -416,10 +427,10 @@ function StudioEditor({ editId }: { editId?: string }) {
     <div
       ref={screen}
       // On a phone typing covers the whole uncovered screen, so the box sits on the keyboard.
-      style={typing && viewport ? ({ '--typing-height': `${viewport.height}px`, '--typing-top': `${viewport.top}px` } as React.CSSProperties) : undefined}
+      style={typingShown && viewport ? ({ '--typing-height': `${viewport.height}px`, '--typing-top': `${viewport.top}px` } as React.CSSProperties) : undefined}
       className={cn(
         'flex flex-col lg:static lg:z-auto lg:-mx-6 lg:-mb-6 lg:-mt-6 lg:h-[calc(100dvh-4rem-var(--dock))] xl:-mx-10',
-        typing
+        typingShown
           ? 'fixed inset-x-0 top-[var(--typing-top,0px)] z-50 h-[var(--typing-height,100dvh)] bg-background pt-[env(safe-area-inset-top)] lg:pt-0'
           : '-mx-4 -mb-6 -mt-6 h-[calc(100dvh-var(--dock)-env(safe-area-inset-top))] min-h-[34rem] sm:-mx-6'
       )}
@@ -434,10 +445,25 @@ function StudioEditor({ editId }: { editId?: string }) {
         />
       )}
 
-      {typing ? (
+      {tryOn.shown ? (
+        <>
+          {lostLine && <p role="status" className="shrink-0 px-4 text-center text-label">{lostLine}</p>}
+          <TryPicture tryOn={tryOn} />
+          <ActionBar
+            first={{ label: tb('changePieces'), onClick: tryOn.close }}
+            second={tryOn.preview?.stale ? { label: tryOn.pending ? tp('drawing') : tp('redraw'), onClick: tryOn.redraw, disabled: tryOn.pending, main: true } : undefined}
+          />
+        </>
+      ) : typing ? (
         <>
           {lostLine && <p role="status" className="shrink-0 px-4 text-center text-label">{lostLine}</p>}
           {uncheckedLine && <p role="status" className="shrink-0 px-4 text-center text-label">{uncheckedLine}</p>}
+          <TryLines tryOn={tryOn} />
+          {!short && (
+            <button type="button" className="min-h-11 shrink-0 self-end px-4 font-title text-action uppercase disabled:text-muted-foreground" disabled={seeOff} onClick={tryOn.see}>
+              {seeLabel}
+            </button>
+          )}
           <TypeView
             items={items}
             pinnedRows={board.pins}
@@ -479,6 +505,8 @@ function StudioEditor({ editId }: { editId?: string }) {
       {lostLine && <p role="status" className="shrink-0 bg-plate px-4 text-center text-label text-photo-ink">{lostLine}</p>}
       {uncheckedLine && <p role="status" className="shrink-0 bg-plate px-4 text-center text-label text-photo-ink">{uncheckedLine}</p>}
 
+      <TryLines tryOn={tryOn} className="bg-plate text-photo-ink" />
+
       <div className="flex min-h-12 shrink-0 flex-wrap items-center justify-center gap-1 bg-plate px-2 text-label uppercase text-photo-ink">
         {extras.map((item) => {
           const label = item.name || typeLabel(item.type);
@@ -500,10 +528,13 @@ function StudioEditor({ editId }: { editId?: string }) {
 
       <ActionBar
         first={{ label: tb('typeAPiece'), onClick: () => openTyping(null) }}
-        second={savedHref ? { label: tb('seeOnMe'), href: savedHref, main: true } : undefined}
+        second={pageHref ? { label: tb('seeOnMe'), href: pageHref, main: true }
+          : { label: seeLabel, onClick: tryOn.see, disabled: seeOff, main: true }}
       />
       </>
       )}
+
+      {tryOn.watchers}
 
       <SaveSheet
         open={saveOpen}
