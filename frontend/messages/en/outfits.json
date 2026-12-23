@@ -174,7 +174,7 @@
       "canvas": "Canvas",
       "details": "Details",
       "gone": "No longer in your closet: {names}",
-    "emptyWardrobe": "No items in your wardrobe yet. Add items first.",
+      "emptyWardrobe": "No items in your wardrobe yet. Add items first.",
       "yourWardrobe": "Your Wardrobe"
     },
     "validation": {
@@ -291,8 +291,6 @@
     "saveTitle": "Save outfit",
     "typeAPiece": "Type a piece",
     "seeOnMe": "See it on me",
-    "pickTitle": "Add a piece",
-    "done": "Done",
     "day": "Plan for a day",
     "wore": "I wore this",
     "futureWear": "Choose today or a past day",
@@ -323,6 +321,20 @@
     "rowError": "Could not load. Try again",
     "draftError": "Could not load your draft",
     "bottomPinned": "Unpin the bottom first",
-    "emptyWardrobe": "Your wardrobe is empty"
+    "swipeInstead": "Swipe instead",
+    "clear": "Clear",
+    "matches": "{count, plural, one {# match} other {# matches}}",
+    "toChoose": "{kind}: {count} to choose from",
+    "allToChoose": "{count} to choose from",
+    "noMatch": "Nothing matches “{query}”.",
+    "nothingHere": "Nothing here yet",
+    "addPiece": "Add {name}",
+    "inOutfit": "In outfit",
+    "extras": "Extras",
+    "replaced": "Replaced {names}",
+    "undo": "Undo",
+    "pinnedFirst": "Unpin {name} first",
+    "tray": "Your outfit",
+    "showMore": "Show more"
   }
 }

@@ -174,7 +174,7 @@
       "canvas": "Canvas",
       "details": "Dettagli",
       "gone": "Non più nel tuo armadio: {names}",
-    "emptyWardrobe": "Nessun capo nel tuo guardaroba. Aggiungi prima dei capi.",
+      "emptyWardrobe": "Nessun capo nel tuo guardaroba. Aggiungi prima dei capi.",
       "yourWardrobe": "Il tuo guardaroba"
     },
     "validation": {
@@ -291,8 +291,6 @@
     "saveTitle": "Salva outfit",
     "typeAPiece": "Scrivi un capo",
     "seeOnMe": "Vedilo su di me",
-    "pickTitle": "Aggiungi un capo",
-    "done": "Fine",
     "day": "Pianifica per un giorno",
     "wore": "L’ho indossato",
     "futureWear": "Scegli oggi o un giorno passato",
@@ -323,6 +321,20 @@
     "rowError": "Caricamento non riuscito. Riprova",
     "draftError": "Impossibile caricare la bozza",
     "bottomPinned": "Prima sblocca il sotto",
-    "emptyWardrobe": "Il tuo guardaroba è vuoto"
+    "swipeInstead": "Scorri invece",
+    "clear": "Cancella",
+    "matches": "{count, plural, one {# risultato} other {# risultati}}",
+    "toChoose": "{kind}: {count} tra cui scegliere",
+    "allToChoose": "{count} tra cui scegliere",
+    "noMatch": "Nessun risultato per «{query}».",
+    "nothingHere": "Ancora niente qui",
+    "addPiece": "Aggiungi {name}",
+    "inOutfit": "Nell’outfit",
+    "extras": "Extra",
+    "replaced": "Sostituito: {names}",
+    "undo": "Annulla",
+    "pinnedFirst": "Prima sblocca {name}",
+    "tray": "Il tuo outfit",
+    "showMore": "Mostra altro"
   }
 }

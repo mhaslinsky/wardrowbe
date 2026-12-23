@@ -174,7 +174,7 @@
       "canvas": "Canevas",
       "details": "Détails",
       "gone": "Plus dans votre garde-robe : {names}",
-    "emptyWardrobe": "Aucun article dans votre garde-robe. Ajoutez d'abord des articles.",
+      "emptyWardrobe": "Aucun article dans votre garde-robe. Ajoutez d'abord des articles.",
       "yourWardrobe": "Votre garde-robe"
     },
     "validation": {
@@ -291,8 +291,6 @@
     "saveTitle": "Enregistrer la tenue",
     "typeAPiece": "Saisir une pièce",
     "seeOnMe": "Voir sur moi",
-    "pickTitle": "Ajouter une pièce",
-    "done": "Terminé",
     "day": "Prévoir pour un jour",
     "wore": "Je l’ai portée",
     "futureWear": "Choisissez aujourd’hui ou avant",
@@ -323,6 +321,20 @@
     "rowError": "Échec du chargement. Réessayer",
     "draftError": "Impossible de charger le brouillon",
     "bottomPinned": "Détachez d’abord le bas",
-    "emptyWardrobe": "Votre garde-robe est vide"
+    "swipeInstead": "Balayer plutôt",
+    "clear": "Effacer",
+    "matches": "{count, plural, one {# résultat} other {# résultats}}",
+    "toChoose": "{kind} : {count} au choix",
+    "allToChoose": "{count} au choix",
+    "noMatch": "Aucun résultat pour « {query} ».",
+    "nothingHere": "Rien ici pour le moment",
+    "addPiece": "Ajouter {name}",
+    "inOutfit": "Dans la tenue",
+    "extras": "Extras",
+    "replaced": "Remplacé : {names}",
+    "undo": "Annuler",
+    "pinnedFirst": "Désépinglez d’abord {name}",
+    "tray": "Votre tenue",
+    "showMore": "Afficher plus"
   }
 }

@@ -21,14 +21,14 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ActionBar } from '@/components/look/action-bar';
 import { ScreenTitle } from '@/components/look/screen-title';
-import { boardReducer, blockedByPin, EMPTY_BOARD, rowPiece, extrasOf, visibleRows } from '@/components/look/build/board';
+import { boardReducer, blockedByPin, EMPTY_BOARD, pinnedTwin, rowPiece, extrasOf, visibleRows, type Board } from '@/components/look/build/board';
 import { ADD_BELOW, coversBottom, toPiece, type BuildPiece, type Row } from '@/components/look/build/pieces';
 import { SaveSheet } from '@/components/look/build/save-sheet';
 import { SwipeRow } from '@/components/look/build/swipe-row';
-import { ItemPicker } from '@/components/shared/item-picker';
+import { TypeView, type Kind } from '@/components/look/build/type-view';
+import { useVisualViewport } from '@/components/look/build/use-visual-viewport';
 import { CloneToLookbookDialog } from '@/components/shared/clone-to-lookbook-dialog';
 import { api, ApiError, getErrorMessage } from '@/lib/api';
 import { garmentImageUrl } from '@/lib/garment-image';
@@ -66,7 +66,11 @@ function StudioEditor({ editId }: { editId?: string }) {
   const [draft, setDraft] = useState<StudioDraft | null | undefined>(undefined);
   const [editLoaded, setEditLoaded] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
-  const [picking, setPicking] = useState<{ type?: string } | null>(null);
+  // Null while the rows are shown.
+  const [typing, setTyping] = useState<{ start: Kind | null } | null>(null);
+  const [replaced, setReplaced] = useState<{ before: Board; after: string; names: string } | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
+  const viewport = useVisualViewport();
   const [day, setDay] = useState('');
   const [worn, setWorn] = useState(false);
   // Starting over remounts the rows, so none of them keeps a piece from the old outfit.
@@ -172,17 +176,43 @@ function StudioEditor({ editId }: { editId?: string }) {
   const swipe = useCallback((row: Row, piece: BuildPiece | null) => dispatch({ type: 'SWIPE', row, piece }), []);
   const pin = useCallback((row: Row) => dispatch({ type: 'PIN', row }), []);
 
-  const selectedIds = useMemo(() => new Set(items.map((item) => item.id)), [items]);
   const extras = extrasOf(board);
 
-  const handlePick = (item: Item) => {
+  const idsOf = (pieces: readonly BuildPiece[]) => pieces.map((piece) => piece.id).sort().join();
+  const handleAdd = (item: Item) => {
     const piece = toPiece(item);
-    if (!selectedIds.has(piece.id) && blockedByPin(board, piece)) {
-      toast.error(tb('bottomPinned'));
-      return;
+    const twin = pinnedTwin(board, piece);
+    setReplaced(null);
+    setRefused(twin ? tb('pinnedFirst', { name: twin.name || typeLabel(twin.type) })
+      : blockedByPin(board, piece) ? tb('bottomPinned') : null);
+    const after = boardReducer(board, { type: 'ADD', piece }).studio.items;
+    const out = board.studio.items.filter((kept) => !after.some((next) => next.id === kept.id));
+    if (out.length > 0) {
+      const names = out.map((kept) => kept.name || typeLabel(kept.type)).join(', ');
+      setReplaced({ before: board, after: idsOf(after), names });
     }
-    dispatch({ type: 'PICK', piece });
+    dispatch({ type: 'ADD', piece });
   };
+  const openTyping = (start: Kind | null) => {
+    setReplaced(null);
+    setRefused(null);
+    setTyping({ start });
+  };
+  const leaveTyping = () => {
+    // An outfit typed this far is kept as it is; an empty one gets the rows' first pieces.
+    if (items.length > 0) dispatch({ type: 'SETTLE' });
+    setTyping(null);
+  };
+  const notice = refused ? (
+    <p role="status" className="px-4 pt-2 text-label">{refused}</p>
+  ) : replaced && replaced.after === idsOf(items) ? (
+    <p role="status" className="flex min-h-11 items-center gap-3 px-4 text-label text-muted-foreground">
+      {tb('replaced', { names: replaced.names })}
+      <button type="button" className="min-h-11 min-w-11 uppercase text-foreground underline" onClick={() => { dispatch({ type: 'UNDO', before: replaced.before }); setReplaced(null); }}>
+        {tb('undo')}
+      </button>
+    </p>
+  ) : null;
 
   // A late answer is checked against the outfit on screen now, which starting over also replaces.
   const shownItems = useRef<readonly BuildPiece[]>(items);
@@ -199,6 +229,7 @@ function StudioEditor({ editId }: { editId?: string }) {
     dispatch({ type: 'RESET' });
     setRound((previous) => previous + 1);
     setGone([]);
+    setReplaced(null);
     setDay('');
     setWorn(false);
     setSaveOpen(false);
@@ -317,7 +348,16 @@ function StudioEditor({ editId }: { editId?: string }) {
   );
 
   return (
-    <div className="-mx-4 -mb-6 -mt-6 flex h-[calc(100dvh-var(--dock)-env(safe-area-inset-top))] min-h-[34rem] flex-col sm:-mx-6 lg:h-[calc(100dvh-4rem-var(--dock))] xl:-mx-10">
+    <div
+      // On a phone typing covers the whole uncovered screen, so the box sits on the keyboard.
+      style={typing && viewport ? ({ '--typing-height': `${viewport.height}px`, '--typing-top': `${viewport.top}px` } as React.CSSProperties) : undefined}
+      className={cn(
+        'flex flex-col lg:static lg:z-auto lg:-mx-6 lg:-mb-6 lg:-mt-6 lg:h-[calc(100dvh-4rem-var(--dock))] xl:-mx-10',
+        typing
+          ? 'fixed inset-x-0 top-[var(--typing-top,0px)] z-50 h-[var(--typing-height,100dvh)] bg-background pt-[env(safe-area-inset-top)] lg:pt-0'
+          : '-mx-4 -mb-6 -mt-6 h-[calc(100dvh-var(--dock)-env(safe-area-inset-top))] min-h-[34rem] sm:-mx-6'
+      )}
+    >
       <ScreenTitle
         className="h-14 shrink-0 px-4"
         titles={isEditMode
@@ -326,6 +366,26 @@ function StudioEditor({ editId }: { editId?: string }) {
         action={saveButton}
       />
 
+      {typing ? (
+        <>
+          {gone.length > 0 && (
+            <p role="status" className="shrink-0 px-4 text-center text-label">
+              {tb('gone', { names: gone.map((entry) => entry.label).join(', ') })}
+            </p>
+          )}
+          <TypeView
+            items={items}
+            pinnedRows={board.pins}
+            pinnedIds={new Set(board.pins.map((row) => board.held[row] ?? ''))}
+            start={typing.start}
+            notice={notice}
+            onAdd={handleAdd}
+            onRemove={(id) => { setRefused(null); dispatch({ type: 'REMOVE', id }); }}
+            onBack={leaveTyping}
+          />
+        </>
+      ) : (
+      <>
       <div
         className={cn(
           'grid min-h-0 flex-1 grid-cols-1 bg-plate text-photo-ink',
@@ -368,35 +428,18 @@ function StudioEditor({ editId }: { editId?: string }) {
           );
         })}
         {ADD_BELOW.filter((type) => !extras.some((item) => item.type === type)).map((type) => (
-          <button key={type} type="button" className="min-h-11 px-3 uppercase" onClick={() => setPicking({ type })}>
+          <button key={type} type="button" className="min-h-11 px-3 uppercase" onClick={() => openTyping(type)}>
             {tb(`add.${type}`)}
           </button>
         ))}
       </div>
 
       <ActionBar
-        first={{ label: tb('typeAPiece'), onClick: () => setPicking({}) }}
+        first={{ label: tb('typeAPiece'), onClick: () => openTyping(null) }}
         second={savedHref ? { label: tb('seeOnMe'), href: savedHref, main: true } : undefined}
       />
-
-      <Dialog open={!!picking} onOpenChange={(open) => !open && setPicking(null)}>
-        <DialogContent className="flex h-[85dvh] flex-col">
-          <DialogHeader>
-            <DialogTitle>{tb('pickTitle')}</DialogTitle>
-            <DialogDescription className="sr-only">{tb('pickTitle')}</DialogDescription>
-          </DialogHeader>
-          <ItemPicker
-            selectedIds={selectedIds}
-            onToggle={handlePick}
-            hideNeedsWash={true}
-            filterType={picking?.type}
-            emptyMessage={tb('emptyWardrobe')}
-            heightClass="flex-1 min-h-0 basis-0"
-            slotFilters={!picking?.type}
-          />
-          <Button className="min-h-11" onClick={() => setPicking(null)}>{tb('done')}</Button>
-        </DialogContent>
-      </Dialog>
+      </>
+      )}
 
       <SaveSheet
         open={saveOpen}

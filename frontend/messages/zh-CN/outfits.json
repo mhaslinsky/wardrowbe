@@ -174,7 +174,7 @@
       "canvas": "画布",
       "details": "详情",
       "gone": "已不在衣橱中：{names}",
-    "emptyWardrobe": "您的衣橱中还没有单品。请先添加单品。",
+      "emptyWardrobe": "您的衣橱中还没有单品。请先添加单品。",
       "yourWardrobe": "您的衣橱"
     },
     "validation": {
@@ -291,8 +291,6 @@
     "saveTitle": "保存穿搭",
     "typeAPiece": "输入单品",
     "seeOnMe": "看我上身",
-    "pickTitle": "添加单品",
-    "done": "完成",
     "day": "计划到某一天",
     "wore": "我穿过了",
     "futureWear": "请选择今天或之前的日期",
@@ -323,6 +321,20 @@
     "rowError": "加载失败。重试",
     "draftError": "无法加载草稿",
     "bottomPinned": "请先取消固定下装",
-    "emptyWardrobe": "你的衣橱是空的"
+    "swipeInstead": "改用滑动",
+    "clear": "清除",
+    "matches": "{count} 个匹配",
+    "toChoose": "{kind}：{count} 件可选",
+    "allToChoose": "{count} 件可选",
+    "noMatch": "没有与“{query}”匹配的单品。",
+    "nothingHere": "这里还没有内容",
+    "addPiece": "添加{name}",
+    "inOutfit": "已在搭配中",
+    "extras": "配饰",
+    "replaced": "已替换{names}",
+    "undo": "撤销",
+    "pinnedFirst": "请先取消固定{name}",
+    "tray": "你的搭配",
+    "showMore": "显示更多"
   }
 }
