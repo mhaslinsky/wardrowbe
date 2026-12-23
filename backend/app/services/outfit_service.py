@@ -4,7 +4,7 @@ from itertools import combinations
 from uuid import UUID
 
 from fastapi import HTTPException, status
-from sqlalchemy import ColumnElement, Select, and_, func, inspect, or_, select
+from sqlalchemy import ColumnElement, Select, and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -21,7 +21,7 @@ from app.models.outfit import (
 )
 from app.models.outfit_record import OutfitWear
 from app.models.preference import UserPreference
-from app.models.preview import OutfitPreview
+from app.models.preview import OutfitPreview, PreviewFeedback
 from app.models.user import User
 from app.schemas.preference import stored_outfit_identity_types
 from app.services.inspiration_service import inspiration_created
@@ -35,6 +35,7 @@ from app.services.outfit_tries import (
     lock_user_and_outfit,
     only_try,
 )
+from app.services.preview_service import CLAIM_LIFETIME
 from app.services.studio_service import load_full_outfit, validate_item_ownership
 from app.services.suggestion_service import SuggestionService
 from app.services.wear_service import WearService
@@ -456,38 +457,54 @@ class OutfitService:
                 return new_outfit, False
 
         if tried is not None:
-            outfit = await self._fold_try(user.id, outfit, tried.id, new_key)
+            await self._fold_try(outfit, tried)
         if new_key != old_key and outfit.identity_key is not None:
             await self._write_edit_identity_key(outfit, new_key)
         await self._replace_items(outfit, new_ids)
         return outfit, False
 
-    async def _fold_try(self, user_id: UUID, outfit: Outfit, try_id: UUID, key: str) -> Outfit:
-        from app.services.outfit_merge_service import MergeGroup, merge_outfits
+    async def _fold_try(self, outfit: Outfit, tried: Outfit) -> None:
+        """Move the try's picture or running drawing to the outfit, then delete the try."""
+        from app.services.outfit_try_service import delete_try
 
-        pictures = dict(
-            (
+        try_id = tried.id
+        pictures = {
+            picture.outfit_id: picture
+            for picture in await self.db.scalars(
+                select(OutfitPreview)
+                .where(OutfitPreview.outfit_id.in_([outfit.id, try_id]))
+                .execution_options(populate_existing=True)
+            )
+        }
+        own, new = pictures.get(outfit.id), pictures.get(try_id)
+        finished = new is not None and bool(new.paths)
+        drawing = new is not None and new.claim_id is not None
+        if finished or (drawing and own is None):
+            if own is not None:
+                await self.db.delete(own)
+                await self.db.flush()
+            await self.db.execute(
+                update(OutfitPreview)
+                .where(OutfitPreview.outfit_id == try_id)
+                .values(outfit_id=outfit.id)
+            )
+            self.db.expunge(new)
+            if finished:
                 await self.db.execute(
-                    select(OutfitPreview.outfit_id, OutfitPreview).where(
-                        OutfitPreview.outfit_id.in_([outfit.id, try_id])
-                    )
+                    update(PreviewFeedback)
+                    .where(PreviewFeedback.outfit_id == try_id)
+                    .values(outfit_id=outfit.id)
                 )
-            ).all()
-        )
-        # The merge keeps the newest picture, and the one of the old pieces can be newer.
-        stale, fresh = pictures.get(outfit.id), pictures.get(try_id)
-        if stale is not None and stale.claim_id is None and fresh is not None and fresh.paths:
-            await self.db.delete(stale)
-        survivor_id = outfit.id
-        self.db.expire(outfit)
-        await merge_outfits(self.db, user_id, [MergeGroup(survivor_id, (try_id,), key, "edited")])
-        for loaded in list(self.db.identity_map.values()):
-            if isinstance(loaded, OutfitPreview) or (
-                isinstance(loaded, Outfit) and inspect(loaded).identity == (try_id,)
-            ):
-                self.db.expunge(loaded)
-        await self._lock_owned_outfit(survivor_id, user_id)
-        return await load_full_outfit(self.db, survivor_id)
+        elif drawing:
+            # A crashed claim never replaces a live one.
+            cutoff = datetime.now(UTC) - CLAIM_LIFETIME
+            if new.started_at > cutoff or own.claim_id is None or own.started_at <= cutoff:
+                own.claim_id, own.started_at = new.claim_id, new.started_at
+        # Loaded relationships would still hold the moved rows.
+        self.db.expire(tried)
+        self.db.expire(outfit, ["preview"])
+        await delete_try(self.db, try_id)
+        await self.db.flush()
 
     @staticmethod
     def _needs_regrouping() -> HTTPException:

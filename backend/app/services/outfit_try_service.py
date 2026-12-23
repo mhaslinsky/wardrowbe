@@ -135,6 +135,20 @@ class OutfitTryService:
         ) is not None
 
 
+async def delete_try(db: AsyncSession, outfit_id: UUID) -> None:
+    """Delete a try and the redirects to it; its files go after the commit unless still named."""
+    redirects = list(
+        await db.scalars(
+            delete(OutfitIdMap)
+            .where(OutfitIdMap.new_outfit_id == outfit_id)
+            .returning(OutfitIdMap.old_outfit_id)
+        )
+    )
+    outfit = await db.get(Outfit, outfit_id, populate_existing=True)
+    await SuggestionService(db).delete_outfit(outfit)
+    logger.info("Deleted try %s and the redirects to it: %s", outfit_id, redirects)
+
+
 def _abandoned(cutoff: datetime):
     """Only a try, and neither tried nor drawn since the cutoff."""
     return (
@@ -170,8 +184,7 @@ async def delete_abandoned_tries(open_session: Callable[[], AsyncSession]) -> in
                 )
                 if outfit is None:
                     continue
-                await db.execute(delete(OutfitIdMap).where(OutfitIdMap.new_outfit_id == outfit_id))
-                await SuggestionService(db).delete_outfit(outfit)
+                await delete_try(db, outfit_id)
                 await db.commit()
                 deleted += 1
             except Exception:
