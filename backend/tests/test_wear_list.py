@@ -1,6 +1,6 @@
 """GET /wears and worn state read from outfit_wears (WAR-245)."""
 
-from datetime import timedelta
+from datetime import UTC, date, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -446,6 +446,42 @@ async def test_an_outfit_without_a_photo_has_no_picture(
 ):
     shirt, jeans, _, _ = await closet(db_session, test_user)
     outfit = await record(db_session, test_user, [shirt, jeans])
+    await worn(db_session, outfit, get_user_today(test_user), [shirt, jeans])
+    await db_session.commit()
+
+    reply = (await wears(client, auth_headers))["wears"][0]["outfit"]
+
+    assert (reply["card_image_url"], reply["other_day_photo_url"]) == (None, None)
+
+
+async def test_a_photo_of_no_day_stands_only_for_the_day_it_was_added(
+    client, db_session, test_user, auth_headers
+):
+    shirt, jeans, _, _ = await closet(db_session, test_user)
+    outfit = await record(db_session, test_user, [shirt, jeans])
+    test_user.timezone = "America/New_York"
+    # An evening in New York, already the next day in UTC.
+    photo = stored_photo(outfit, test_user, "evening")
+    photo.created_at = datetime(2026, 10, 2, 2, 0, tzinfo=UTC)
+    db_session.add(photo)
+    await worn(db_session, outfit, date(2026, 10, 1), [shirt, jeans])
+    await worn(db_session, outfit, date(2026, 10, 2), [shirt, jeans])
+    await db_session.commit()
+
+    later, added = (await wears(client, auth_headers))["wears"]
+
+    assert "evening.jpg" in added["outfit"]["card_image_url"]
+    assert (later["outfit"]["card_image_url"], later["outfit"]["selfie_photo"]) == (None, None)
+    assert "evening.jpg" in later["outfit"]["other_day_photo_url"]
+
+
+async def test_another_persons_photo_of_the_outfit_is_never_shown(
+    client, db_session, test_user, auth_headers
+):
+    shirt, jeans, _, _ = await closet(db_session, test_user)
+    outfit = await record(db_session, test_user, [shirt, jeans])
+    other, _ = await relative_of(db_session, test_user)
+    db_session.add(stored_photo(outfit, other, "theirs"))
     await worn(db_session, outfit, get_user_today(test_user), [shirt, jeans])
     await db_session.commit()
 

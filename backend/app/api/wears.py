@@ -56,7 +56,7 @@ def _as_worn(
 ) -> OutfitResponse:
     """The outfit reply as it was on the day of one wear."""
     reply = outfit_to_response(entry.outfit, viewer_id=viewer_id, text=text)
-    # The day's picture is this wear's photo, else one of no day, never one from another day.
+    # The day's picture is this wear's photo, else one of no day added that day.
     # Another day's photo goes in its own field, for a large picture only.
     shown = entry.outfit
     photo = photo_fields(_Photo(entry.photo_paths, shown.card_image_choice), entry.preview_paths)
@@ -105,6 +105,7 @@ async def list_wears(
         date_from=date_from,
         date_to=date_to,
         before=before,
+        timezone=current_user.timezone,
         page=pagination.page,
         page_size=pagination.page_size,
     )
