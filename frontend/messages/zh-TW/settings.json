@@ -287,5 +287,26 @@
     "sameDay": "合併為一次的穿著紀錄",
     "willBeNever": "將標記為「不再推薦」",
     "markedNever": "已標記為「不再推薦」"
+  },
+  "look": {
+    "title": "外觀",
+    "description": "儲存在此裝置上。",
+    "mode": "模式",
+    "accent": "強調色",
+    "modes": {
+      "light": "淺色",
+      "dark": "深色",
+      "system": "跟隨系統"
+    },
+    "colors": {
+      "orange": "橘色",
+      "gold": "金色",
+      "green": "綠色",
+      "teal": "藍綠色",
+      "blue": "藍色",
+      "violet": "紫色",
+      "pink": "粉紅色",
+      "mono": "黑白"
+    }
   }
 }

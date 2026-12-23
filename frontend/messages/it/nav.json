@@ -21,9 +21,9 @@
   "signOut": "Esci",
   "suggest": "Suggerisci",
   "suggestOutfit": "Suggerisci Outfit",
-  "toggleTheme": "Cambia tema",
   "userFallback": "Utente",
   "wardrobe": "Guardaroba",
   "considering": "Lista dei desideri",
-  "fitProfile": "Profilo vestibilità"
+  "fitProfile": "Profilo vestibilità",
+  "theme": "Tema: {mode}"
 }

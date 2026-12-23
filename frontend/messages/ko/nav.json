@@ -21,9 +21,9 @@
   "signOut": "로그아웃",
   "suggest": "추천",
   "suggestOutfit": "코디 추천",
-  "toggleTheme": "테마 전환",
   "userFallback": "사용자",
   "wardrobe": "옷장",
   "considering": "위시리스트",
-  "fitProfile": "핏 프로필"
+  "fitProfile": "핏 프로필",
+  "theme": "테마: {mode}"
 }

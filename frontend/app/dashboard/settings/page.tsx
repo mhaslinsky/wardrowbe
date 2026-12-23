@@ -2,6 +2,7 @@
 
 import { AccessTokenSettings } from '@/components/access-token-settings';
 import { OutfitCountingSettings } from '@/components/outfit-regroup';
+import { LookSettings } from '@/components/look-settings';
 import { ColorSeasonDialog } from '@/components/color-season-dialog';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -633,6 +634,7 @@ export default function SettingsPage() {
 
       <fieldset disabled={resetting} className="grid min-w-0 gap-6">
         <Link href="/dashboard/fit-profile" className="text-sm text-primary underline underline-offset-4">{navigation('fitProfile')}</Link>
+        <LookSettings />
         <AccessTokenSettings />
         {/* Account Section */}
         <Card>

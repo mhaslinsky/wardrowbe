@@ -287,5 +287,26 @@
     "sameDay": "Ports réunis en un seul",
     "willBeNever": "Sera marquée « Jamais »",
     "markedNever": "Marquée « Jamais »"
+  },
+  "look": {
+    "title": "Apparence",
+    "description": "Enregistré sur cet appareil.",
+    "mode": "Mode",
+    "accent": "Couleur d'accentuation",
+    "modes": {
+      "light": "Clair",
+      "dark": "Sombre",
+      "system": "Système"
+    },
+    "colors": {
+      "orange": "Orange",
+      "gold": "Or",
+      "green": "Vert",
+      "teal": "Bleu canard",
+      "blue": "Bleu",
+      "violet": "Violet",
+      "pink": "Rose",
+      "mono": "Monochrome"
+    }
   }
 }

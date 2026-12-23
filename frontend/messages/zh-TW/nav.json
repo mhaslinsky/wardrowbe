@@ -21,9 +21,9 @@
   "signOut": "登出",
   "suggest": "建議",
   "suggestOutfit": "建議穿搭",
-  "toggleTheme": "切換主題",
   "userFallback": "使用者",
   "wardrobe": "衣櫥",
   "considering": "願望清單",
-  "fitProfile": "合身檔案"
+  "fitProfile": "合身檔案",
+  "theme": "主題：{mode}"
 }

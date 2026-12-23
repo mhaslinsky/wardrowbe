@@ -2,50 +2,94 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Weights cover each file's variable range. */
+@font-face {
+  font-family: 'Archivo';
+  src: url('./fonts/archivo.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Instrument Sans';
+  src: url('./fonts/instrument-sans.woff2') format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+/* Base values: the palette, as HSL parts. The accent values come from lib/look.ts. */
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 224 71.4% 4.1%;
-    --card: 0 0% 100%;
-    --card-foreground: 224 71.4% 4.1%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 224 71.4% 4.1%;
-    --primary: 220.9 39.3% 11%;
-    --primary-foreground: 210 20% 98%;
-    --secondary: 220 14.3% 95.9%;
-    --secondary-foreground: 220.9 39.3% 11%;
-    --muted: 220 14.3% 95.9%;
-    --muted-foreground: 220 8.9% 46.1%;
-    --accent: 220 14.3% 95.9%;
-    --accent-foreground: 220.9 39.3% 11%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 20% 98%;
-    --border: 220 13% 91%;
-    --input: 220 13% 91%;
-    --ring: 224 71.4% 4.1%;
-    --radius: 0.5rem;
+    --palette-paper: 45 28.6% 97.3%;
+    --palette-ink: 222.9 32.3% 12.7%;
+    --palette-muted: 221.2 7.9% 39.6%;
+    --palette-line: 180 1.2% 83.7%;
+    --palette-surface: 60 8.1% 92.7%;
+    --palette-hover: 60 6.7% 88.2%;
+    --palette-plate: 60 8.1% 92.7%;
+    --palette-button: 222.9 32.3% 12.7%;
+    --palette-on-button: 48 38.5% 97.5%;
+    --palette-green: 102.2 54.4% 26.7%;
+    --palette-amber: 40.3 100% 23.9%;
+    --palette-blue: 214.5 81.6% 38.4%;
+    --palette-red: 3.2 71.3% 41%;
   }
 
   .dark {
-    --background: 0 0% 3.9%;
-    --foreground: 0 0% 98%;
-    --card: 0 0% 3.9%;
-    --card-foreground: 0 0% 98%;
-    --popover: 0 0% 3.9%;
-    --popover-foreground: 0 0% 98%;
-    --primary: 0 0% 98%;
-    --primary-foreground: 0 0% 9%;
-    --secondary: 0 0% 14.9%;
-    --secondary-foreground: 0 0% 98%;
-    --muted: 0 0% 14.9%;
-    --muted-foreground: 0 0% 63.9%;
-    --accent: 0 0% 14.9%;
-    --accent-foreground: 0 0% 98%;
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 0 0% 14.9%;
-    --input: 0 0% 14.9%;
-    --ring: 0 0% 83.1%;
+    --palette-paper: 220 31.9% 9.2%;
+    --palette-ink: 49.1 33.3% 93.5%;
+    --palette-muted: 220 10.2% 71.2%;
+    --palette-line: 219.1 17.8% 25.3%;
+    --palette-surface: 220 27.3% 15.1%;
+    --palette-hover: 220.8 23.8% 20.6%;
+    --palette-plate: 216 6% 67.5%;
+    --palette-button: 55 20.7% 88.6%;
+    --palette-on-button: 220 29% 12.2%;
+    --palette-green: 94.2 47.8% 64.7%;
+    --palette-amber: 46 72.8% 59.6%;
+    --palette-blue: 215.5 93.2% 76.9%;
+    --palette-red: 5.4 100% 78.2%;
+  }
+}
+
+/* Purpose tokens: what components use. They only point at base values. */
+@layer base {
+  :root,
+  .dark {
+    --background: var(--palette-paper);
+    --foreground: var(--palette-ink);
+    --card: var(--palette-paper);
+    --card-foreground: var(--palette-ink);
+    --popover: var(--palette-paper);
+    --popover-foreground: var(--palette-ink);
+    --primary: var(--palette-button);
+    --primary-foreground: var(--palette-on-button);
+    --secondary: var(--palette-surface);
+    --secondary-foreground: var(--palette-ink);
+    --muted: var(--palette-surface);
+    --muted-foreground: var(--palette-muted);
+    --accent: var(--palette-hover);
+    --accent-foreground: var(--palette-ink);
+    --highlight: var(--palette-accent);
+    --highlight-foreground: var(--palette-paper);
+    --highlight-soft: var(--palette-accent-tint);
+    --success: var(--palette-green);
+    --success-foreground: var(--palette-paper);
+    --warning: var(--palette-amber);
+    --warning-foreground: var(--palette-paper);
+    --information: var(--palette-blue);
+    --information-foreground: var(--palette-paper);
+    --danger: var(--palette-red);
+    --danger-foreground: var(--palette-paper);
+    --destructive: var(--palette-red);
+    --destructive-foreground: var(--palette-paper);
+    --plate: var(--palette-plate);
+    --border: var(--palette-line);
+    --input: var(--palette-line);
+    --ring: var(--palette-ink);
+  }
+
+  :root {
+    --radius: 0.5rem;
   }
 }
 
