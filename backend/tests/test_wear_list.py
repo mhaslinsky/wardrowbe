@@ -3,12 +3,14 @@
 from datetime import timedelta
 from uuid import uuid4
 
+import pytest
 from sqlalchemy import select
 
 from app.api.auth import create_access_token
 from app.models.family import Family
 from app.models.outfit import Outfit, OutfitItem
 from app.models.outfit_record import OutfitPhoto, OutfitSuggestion, OutfitWear
+from app.models.preview import OutfitPreview
 from app.models.user import User
 from app.utils.timezone import get_user_today
 from tests.identity_helpers import add_users_with_identities
@@ -338,3 +340,115 @@ async def test_a_suggestion_worn_as_shown_is_unmodified_and_named_by_its_wear(
     assert not entry["outfit"]["feedback"]["wore_instead_items"]
     stored = await db_session.scalar(select(OutfitWear).where(OutfitWear.user_id == test_user.id))
     assert not stored.worn_with_modifications
+
+
+def stored_photo(outfit, user, name, wear=None):
+    return OutfitPhoto(
+        outfit_id=outfit.id,
+        user_id=user.id,
+        wear_id=wear.id if wear else None,
+        paths={"image_path": f"photos/{name}.jpg"},
+    )
+
+
+async def test_a_photo_added_before_the_outfit_was_marked_worn_is_shown(
+    client, db_session, test_user, auth_headers
+):
+    shirt, jeans, _, _ = await closet(db_session, test_user)
+    outfit = await record(db_session, test_user, [shirt, jeans])
+    outfit.selfie_paths = {"image_path": "photos/before.jpg"}
+    db_session.add(stored_photo(outfit, test_user, "before"))
+    await worn(db_session, outfit, get_user_today(test_user), [shirt, jeans])
+    await db_session.commit()
+
+    reply = (await wears(client, auth_headers))["wears"][0]["outfit"]
+
+    assert "before.jpg" in reply["card_image_url"]
+    assert "before.jpg" in reply["selfie_photo"]["image_url"]
+    assert reply["other_day_photo_url"] is None
+
+
+async def test_a_wears_own_photo_comes_before_a_newer_photo_of_no_day(
+    client, db_session, test_user, auth_headers
+):
+    shirt, jeans, _, _ = await closet(db_session, test_user)
+    outfit = await record(db_session, test_user, [shirt, jeans])
+    wear = await worn(db_session, outfit, get_user_today(test_user), [shirt, jeans])
+    db_session.add(stored_photo(outfit, test_user, "own", wear))
+    await db_session.commit()
+    db_session.add(stored_photo(outfit, test_user, "later"))
+    outfit.selfie_paths = {"image_path": "photos/later.jpg"}
+    await db_session.commit()
+
+    reply = (await wears(client, auth_headers))["wears"][0]["outfit"]
+
+    assert "own.jpg" in reply["card_image_url"]
+    assert reply["other_day_photo_url"] is None
+
+
+async def test_a_photo_from_another_day_is_given_apart_from_the_days_picture(
+    client, db_session, test_user, auth_headers
+):
+    shirt, jeans, _, _ = await closet(db_session, test_user)
+    outfit = await record(db_session, test_user, [shirt, jeans])
+    today = get_user_today(test_user)
+    earlier = await worn(db_session, outfit, today - timedelta(days=2), [shirt, jeans])
+    await worn(db_session, outfit, today, [shirt, jeans])
+    db_session.add(stored_photo(outfit, test_user, "earlier", earlier))
+    outfit.selfie_paths = {"image_path": "photos/earlier.jpg"}
+    await db_session.commit()
+
+    first, second = (await wears(client, auth_headers))["wears"]
+
+    assert (first["outfit"]["card_image_url"], first["outfit"]["selfie_photo"]) == (None, None)
+    assert "earlier.jpg" in first["outfit"]["other_day_photo_url"]
+    assert "earlier.jpg" in second["outfit"]["card_image_url"]
+    assert second["outfit"]["other_day_photo_url"] is None
+
+    # A removed card photo leaves the other days' photos usable.
+    outfit.selfie_paths = None
+    await db_session.commit()
+    first = (await wears(client, auth_headers))["wears"][0]["outfit"]
+    assert "earlier.jpg" in first["other_day_photo_url"]
+
+
+@pytest.mark.parametrize("drawn", [True, False])
+async def test_a_chosen_ai_picture_keeps_winning_over_every_photo(
+    client, db_session, test_user, auth_headers, drawn
+):
+    shirt, jeans, _, _ = await closet(db_session, test_user)
+    outfit = await record(db_session, test_user, [shirt, jeans])
+    outfit.card_image_choice = "preview"
+    outfit.selfie_paths = {"image_path": "photos/mine.jpg"}
+    db_session.add(stored_photo(outfit, test_user, "mine"))
+    if drawn:
+        db_session.add(
+            OutfitPreview(
+                outfit_id=outfit.id,
+                user_id=test_user.id,
+                paths={"image_path": "photos/drawn.jpg"},
+            )
+        )
+    await worn(db_session, outfit, get_user_today(test_user), [shirt, jeans])
+    await db_session.commit()
+
+    reply = (await wears(client, auth_headers))["wears"][0]["outfit"]
+
+    assert reply["other_day_photo_url"] is None
+    if drawn:
+        assert "drawn.jpg" in reply["card_image_url"]
+    else:
+        assert reply["card_image_url"] is None
+
+
+async def test_an_outfit_without_a_photo_has_no_picture(
+    client, db_session, test_user, auth_headers
+):
+    shirt, jeans, _, _ = await closet(db_session, test_user)
+    outfit = await record(db_session, test_user, [shirt, jeans])
+    await worn(db_session, outfit, get_user_today(test_user), [shirt, jeans])
+    await db_session.commit()
+
+    reply = (await wears(client, auth_headers))["wears"][0]["outfit"]
+
+    assert (reply["card_image_url"], reply["other_day_photo_url"]) == (None, None)
