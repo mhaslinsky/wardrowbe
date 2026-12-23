@@ -54,7 +54,7 @@ export function OutfitTile({ outfit, across, selecting, selected, onSelect }: {
       )}
       <div className={cn('flex flex-col gap-0.5 pt-2', across === 3 ? 'px-2' : 'px-4')}>
         <p className="break-words text-text font-semibold leading-[19px]">
-          {selecting ? name : <Link href={href} className="line-clamp-2 flex min-h-11 items-center">{name}</Link>}
+          {selecting ? name : <Link href={href} className="line-clamp-2 min-h-11">{name}</Link>}
         </p>
         <p className="text-label font-normal tracking-normal text-muted-foreground">
           {t('wearCount', { count: outfit.wears.length })}
