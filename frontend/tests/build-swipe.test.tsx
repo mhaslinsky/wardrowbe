@@ -23,7 +23,8 @@ vi.mock('@/lib/api', async (importOriginal) => ({
     get: async (url: string, options?: { params: Record<string, string> }) => {
       if (url !== '/items') return state.single[url.split('/').pop()!];
       const items = state.wardrobe[options!.params.group] ?? [];
-      return { items, page: 1, has_more: false, total: items.length, page_size: 20 };
+      const page = Number(options!.params.page), size = Number(options!.params.page_size);
+      return { items: items.slice((page - 1) * size, page * size), page, has_more: page * size < items.length, total: items.length, page_size: size };
     },
   },
 }));
@@ -122,6 +123,27 @@ it('starts with the first piece of each row and saves the one swiped to', async 
   swipeTo('top', 'Polo');
   expect(within(lane('top')).getByText('needsWash')).toBeInTheDocument();
   expect((await save()).items.sort()).toEqual(['boots', 'jacket', 'jeans', 'polo']);
+});
+
+it('loads the next page near the end of a row, and saves a piece from it', async () => {
+  state.wardrobe.tops = Array.from({ length: 25 }, (_, position) => (
+    { id: `tee-${position}`, type: 't-shirt', name: `Tee ${position}.` }
+  ));
+  open();
+  await waitFor(() => expect(shown('top')).toBe('Tee 0.'));
+  await waitFor(() => expect(shown('shoes')).toBe('Boots'));
+  expect(within(lane('top')).queryByText('Tee 20.')).toBeNull();
+  const list = lane('top').querySelector('ul')!;
+  act(() => {
+    list.scrollLeft = 19 * SLIDE;
+    fireEvent.scroll(list);
+  });
+  await within(lane('top')).findByText('Tee 24.');
+  act(() => {
+    list.scrollLeft = 25 * SLIDE;
+    fireEvent.scroll(list);
+  });
+  expect((await save()).items).toContain('tee-24');
 });
 
 it('keeps a pinned row where it is', async () => {
