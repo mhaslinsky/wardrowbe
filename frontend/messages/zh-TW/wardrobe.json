@@ -476,6 +476,9 @@
     "fit": "符合螢幕"
   },
   "considering": {
+    "add": "新增單品",
+    "menu": "願望清單操作",
+    "pieceMenu": "{name}的操作",
     "preview": "試穿預覽",
     "companions": "選擇已有衣物，或單獨預覽。",
     "emptyPicker": "暫無可選的已有衣物。",
