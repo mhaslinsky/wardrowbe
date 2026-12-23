@@ -312,7 +312,7 @@ Sources: [photo and preference settings](../frontend/components/preview-photo-se
 
 ## Try before buying
 
-**Wishlist** shows each piece's picture, brand, name, price, planned size and the first line of its note: two across on a phone, four on a computer. On a phone, open it from **More**; the **Closet** word on its title line leads back. The **…** button on a piece opens everything you can do with it; press it again to close.
+**Wishlist** shows each piece's picture, brand, name, price, planned size and the first line of its note: two across on a phone, four on a computer. On a phone, open it from **More**; **Closet** on its title line leads back. The **…** button on a piece opens its actions; press it again to close.
 
 1. Open **Wishlist**, then **Add a piece** (on a phone, in the **…** menu on the title line).
 2. Paste a **Product link** and choose **Read link**, or drop in a product screenshot. Link reading works with public pages, not signed-in store sessions. If a store blocks reading, try an image. The image form accepts JPEG, PNG, or WebP up to 20 MB.
