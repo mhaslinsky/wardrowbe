@@ -40,6 +40,7 @@ from app.services.outfit_read_service import replacement_record
 from app.services.outfit_repoint import redirected_outfit_id
 from app.services.outfit_service import OutfitListFilters, OutfitService, family_visible
 from app.services.outfit_text import OutfitText, outfit_texts, own_text
+from app.services.outfit_try_service import OutfitTryService
 from app.services.recommendation_service import (
     REJECTED_MARK,
     AIRecommendationError,
@@ -1854,6 +1855,42 @@ async def create_studio_outfit(
     return await wear_response(db, full, service.wear_id, current_user.id)
 
 
+class TryOutfitRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[UUID] = Field(min_length=1, max_length=20)
+    occasion: Occasion | None = None
+
+
+class TryOutfitResponse(BaseModel):
+    outfit: OutfitResponse
+    only_try: bool
+    saved: bool
+    small_pieces_differ: bool
+
+
+@router.post("/try", response_model=TryOutfitResponse)
+@wear_http()
+async def try_outfit(
+    request: TryOutfitRequest,
+    db: DbSession,
+    current_user: Annotated[User, Depends(get_current_user)],
+) -> TryOutfitResponse:
+    _check_studio_kill_switch()
+    await rate_limit_by_user(str(current_user.id), "studio_try", max_requests=30, window_seconds=60)
+
+    occasion = request.occasion or _default_occasion(current_user)
+    result = await OutfitTryService(db).try_on(current_user, request.items, occasion)
+    await db.commit()
+    full = await load_full_outfit(db, result.outfit.id)
+    return TryOutfitResponse(
+        outfit=await outfit_response(db, full, viewer_id=current_user.id),
+        only_try=result.only_try,
+        saved=result.saved,
+        small_pieces_differ=result.small_pieces_differ,
+    )
+
+
 @router.post("/{outfit_id}/wore-instead", response_model=OutfitResponse)
 @wear_http()
 async def create_wore_instead_outfit(
@@ -2013,16 +2050,21 @@ async def delete_family_rating(
 
 @router.get("/{outfit_id}/preview")
 async def get_outfit_preview(
-    outfit_id: UUID, db: DbSession, current_user: Annotated[User, Depends(get_current_user)]
+    outfit_id: UUID,
+    db: DbSession,
+    current_user: Annotated[User, Depends(get_current_user)],
+    item_ids: Annotated[list[UUID] | None, Query(max_length=20)] = None,
 ):
     from app.services.preview_service import PreviewService
 
-    return await PreviewService(db).saved(outfit_id, current_user.id)
+    return await PreviewService(db).saved(outfit_id, current_user.id, item_ids)
 
 
 class PreviewDrawRequest(BaseModel):
     comparison_call_id: UUID | None = None
     note: str | None = Field(default=None, max_length=500)
+    # The pieces the caller means to see; a different record is refused before it is drawn.
+    item_ids: list[UUID] | None = Field(default=None, max_length=20)
 
 
 class PreviewCommentRequest(BaseModel):
@@ -2070,6 +2112,7 @@ async def create_outfit_preview(
         regenerate,
         body.note if body else None,
         body.comparison_call_id if body else None,
+        body.item_ids if body else None,
     )
 
 

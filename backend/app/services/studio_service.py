@@ -18,6 +18,7 @@ from app.models.outfit_record import OutfitWear
 from app.models.user import User
 from app.services.learning_service import LearningService
 from app.services.outfit_rating_service import OutfitRatingService
+from app.services.outfit_tries import clear_try_mark, only_try
 from app.services.suggestion_service import SuggestionService
 from app.services.wear_service import (
     AlreadyThis,
@@ -151,6 +152,16 @@ class StudioService:
             match = await suggestions.find_keyed_outfit(user.id, key)
         if match is not None and keyed:
             return await self._reload_outfit(match.id)
+        if match is not None and (save or mark_worn):
+            # Asked before the save or wear writes anything that would end the try.
+            if await only_try(self.db, match.id):
+                from app.services.outfit_service import OutfitService
+
+                match = await OutfitService(self.db).patch_outfit(user, match.id, item_ids, {})
+                match.occasion = occasion
+                match.source_item_id = source_item_id
+                await self.db.flush()
+            await clear_try_mark(self.db, match)
         if match is not None and scheduled_for is None and not mark_worn:
             # Same counting pieces, so this only updates the ride-along ones.
             from app.services.outfit_service import OutfitService

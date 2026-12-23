@@ -38,10 +38,11 @@ from app.services.outfit_migration.notes import joined_lines
 from app.services.outfit_migration.wears import chosen_links, joined_text, newest_valid_rating
 from app.services.outfit_rating_service import never_after_combining
 from app.services.outfit_repoint import delete_merged_outfits, repoint_outfits
+from app.services.outfit_tries import TRY_KEY, is_only_try
 from app.services.suggestion_service import SuggestionService, referenced_paths
 from app.utils.timezone import get_user_today, resolve_timezone
 
-MergeReason = Literal["item_deleted", "types_changed", "item_bought"]
+MergeReason = Literal["item_deleted", "types_changed", "item_bought", "edited"]
 
 
 @dataclass(frozen=True)
@@ -115,6 +116,7 @@ async def merge_outfits(
         group.survivor_id: await _combine_fields(session, group, outfits, zone, root, losses)
         for group in groups
     }
+    await _combine_try_marks(session, groups, outfits, values)
     payloads = await _payloads(session, merges, outfits)
     for old, new in merges.items():
         # The survivor may have taken the merged row's image, and then already holds it.
@@ -157,6 +159,8 @@ async def merge_outfits(
             # JSON null reads as None, so an empty palette is written as SQL NULL.
             if combined["palette"] is None:
                 changes["palette"] = null()
+            if "source_payload" in changes and changes["source_payload"] is None:
+                changes["source_payload"] = null()
             await session.execute(
                 update(Outfit.__table__).where(Outfit.id == survivor_id).values(**changes)
             )
@@ -363,7 +367,7 @@ async def _combine_fields(session, group, outfits, zone, root: Path, losses) -> 
         reverse=True,
     )
     # After a deletion the survivor keeps what it set; a regroup takes the latest edit.
-    if group.reason == "item_deleted":
+    if group.reason in ("item_deleted", "edited"):
         newest.sort(key=lambda row: row.id != survivor.id)
     previews = await session.scalars(
         select(OutfitPreview.paths).where(OutfitPreview.outfit_id.in_(ids))
@@ -429,6 +433,21 @@ async def _combine_fields(session, group, outfits, zone, root: Path, losses) -> 
     return values
 
 
+async def _combine_try_marks(session, groups, outfits, values) -> None:
+    """Tries merged together stay a try; one record in real use ends it."""
+    ids = [one for group in groups for one in (group.survivor_id, *group.merged_ids)]
+    tries = set(await session.scalars(select(Outfit.id).where(Outfit.id.in_(ids), is_only_try())))
+    for group in groups:
+        members = (group.survivor_id, *group.merged_ids)
+        payload = outfits[group.survivor_id].source_payload
+        rest = {key: value for key, value in (payload or {}).items() if key != TRY_KEY}
+        if all(one in tries for one in members):
+            rest[TRY_KEY] = max(outfits[one].source_payload[TRY_KEY] for one in members)
+        elif not payload or TRY_KEY not in payload:
+            continue
+        values[group.survivor_id]["source_payload"] = rest or None
+
+
 async def _payloads(session, merges, outfits) -> dict[UUID, dict]:
     suggested = defaultdict(list)
     for outfit_id, response in await session.execute(
@@ -449,6 +468,12 @@ async def _payloads(session, merges, outfits) -> dict[UUID, dict]:
         row = outfits[old]
         own = [entry for entry in imports if entry.id == old or entry.outfit_id in (old, new)]
         payloads[old] = kept_payload(row, outfits[new], tuple(suggested[old]), own)
+        # The try mark describes a record, so a redirect never holds it.
+        if stored := payloads[old].pop("source_payload", None):
+            if isinstance(stored, dict):
+                stored = {key: value for key, value in stored.items() if key != TRY_KEY}
+            if stored:
+                payloads[old]["source_payload"] = stored
     return payloads
 
 

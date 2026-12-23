@@ -4,7 +4,7 @@ from itertools import combinations
 from uuid import UUID
 
 from fastapi import HTTPException, status
-from sqlalchemy import ColumnElement, Select, and_, func, or_, select
+from sqlalchemy import ColumnElement, Select, and_, func, inspect, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -21,6 +21,7 @@ from app.models.outfit import (
 )
 from app.models.outfit_record import OutfitWear
 from app.models.preference import UserPreference
+from app.models.preview import OutfitPreview
 from app.models.user import User
 from app.schemas.preference import stored_outfit_identity_types
 from app.services.inspiration_service import inspiration_created
@@ -28,6 +29,7 @@ from app.services.learning_service import LearningService
 from app.services.outfit_identity import outfit_identity_key
 from app.services.outfit_notes import authored_note_lines, wearer_lines
 from app.services.outfit_rating_service import OutfitRatingService
+from app.services.outfit_tries import clear_try_mark, is_only_try, only_try
 from app.services.studio_service import load_full_outfit, validate_item_ownership
 from app.services.suggestion_service import SuggestionService
 from app.services.wear_service import WearService
@@ -285,6 +287,7 @@ class OutfitService:
                     user.id, item_ids, record.id
                 )
             record.saved_at = now
+        await clear_try_mark(self.db, record)
         if legacy_accept:
             posted.status = OutfitStatus.accepted
             posted.responded_at = now
@@ -336,6 +339,10 @@ class OutfitService:
             match = await suggestions.find_keyed_outfit(user.id, new_key)
             if match is not None and match.id == outfit.id:
                 match = None
+        # An edit onto a try ends as it would without the try, and keeps its picture.
+        tried = None
+        if match is not None and await only_try(self.db, match.id):
+            tried, match = match, None
 
         protected = (
             outfit.feedback is not None
@@ -394,16 +401,32 @@ class OutfitService:
                         raise self._needs_regrouping()
                     if match.saved_at is None:
                         match.saved_at = datetime.now(UTC)
+                    await clear_try_mark(self.db, match)
                     await self._replace_items(match, new_ids)
                     return match, True
                 authored = await authored_note_lines(self.db, user.id, [outfit])
+                copied = {
+                    "occasion": outfit.occasion,
+                    "name": outfit.name,
+                    "notes": "\n".join(wearer_lines(outfit.notes, authored[outfit.id])) or None,
+                    "saved_at": datetime.now(UTC),
+                }
+                if tried is not None:
+                    tried = await self._lock_owned_outfit(tried.id, user.id)
+                    tried = await load_full_outfit(self.db, tried.id)
+                    for field, value in copied.items():
+                        setattr(tried, field, value)
+                    await clear_try_mark(self.db, tried)
+                    await self._replace_items(tried, new_ids)
+                    for link in tried.items:
+                        old = old_links.get(link.item_id)
+                        link.layer_type = old.layer_type if old else None
+                    await self.db.flush()
+                    return tried, False
                 new_outfit = Outfit(
                     user_id=user.id,
                     source=OutfitSource.manual,
-                    occasion=outfit.occasion,
-                    name=outfit.name,
-                    notes="\n".join(wearer_lines(outfit.notes, authored[outfit.id])) or None,
-                    saved_at=datetime.now(UTC),
+                    **copied,
                     items=[
                         OutfitItem(
                             item_id=item_id,
@@ -423,10 +446,39 @@ class OutfitService:
                     self.db.add(new_outfit)
                 return new_outfit, False
 
+        if tried is not None:
+            outfit = await self._fold_try(user.id, outfit, tried.id, new_key)
         if new_key != old_key and outfit.identity_key is not None:
             await self._write_edit_identity_key(outfit, new_key)
         await self._replace_items(outfit, new_ids)
         return outfit, False
+
+    async def _fold_try(self, user_id: UUID, outfit: Outfit, try_id: UUID, key: str) -> Outfit:
+        from app.services.outfit_merge_service import MergeGroup, merge_outfits
+
+        pictures = dict(
+            (
+                await self.db.execute(
+                    select(OutfitPreview.outfit_id, OutfitPreview).where(
+                        OutfitPreview.outfit_id.in_([outfit.id, try_id])
+                    )
+                )
+            ).all()
+        )
+        # The merge keeps the newest picture, and the one of the old pieces can be newer.
+        stale, fresh = pictures.get(outfit.id), pictures.get(try_id)
+        if stale is not None and stale.claim_id is None and fresh is not None and fresh.paths:
+            await self.db.delete(stale)
+        survivor_id = outfit.id
+        self.db.expire(outfit)
+        await merge_outfits(self.db, user_id, [MergeGroup(survivor_id, (try_id,), key, "edited")])
+        for loaded in list(self.db.identity_map.values()):
+            if isinstance(loaded, OutfitPreview) or (
+                isinstance(loaded, Outfit) and inspect(loaded).identity == (try_id,)
+            ):
+                self.db.expunge(loaded)
+        await self._lock_owned_outfit(survivor_id, user_id)
+        return await load_full_outfit(self.db, survivor_id)
 
     @staticmethod
     def _needs_regrouping() -> HTTPException:
@@ -497,7 +549,7 @@ class OutfitService:
     async def _build_filter_clauses(
         self, filters: OutfitListFilters, *, one_per_outfit: bool = False
     ) -> list:
-        clauses = [Outfit.user_id == filters.user_id]
+        clauses = [Outfit.user_id == filters.user_id, ~is_only_try()]
 
         if filters.worn is not None:
             clauses.append(Outfit.wears.any() if filters.worn else ~Outfit.wears.any())
