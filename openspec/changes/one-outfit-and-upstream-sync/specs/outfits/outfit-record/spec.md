@@ -175,3 +175,10 @@ Trying on pieces that have no outfit SHALL create the one record for them, marke
 - **GIVEN** a record that is only a try, last tried and drawn more than seven days ago
 - **WHEN** the nightly cleanup runs
 - **THEN** the record and its picture are deleted
+
+#### Scenario: A try meets a real outfit
+
+- **GIVEN** a record that is only a try and a real outfit that end with the same main pieces
+- **WHEN** an item delete, a regroup or a purchase combines them
+- **THEN** the real outfit survives with its occasion, small pieces and picture
+- **AND** the preview of what will be combined does not list the try

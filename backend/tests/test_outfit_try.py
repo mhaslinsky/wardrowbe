@@ -11,6 +11,7 @@ from app.models.outfit import Outfit, OutfitItem
 from app.models.outfit_record import OutfitIdMap, OutfitSuggestion, OutfitWear
 from app.models.preview import OutfitPreview, PreviewFeedback
 from app.models.user import User
+from app.services.image_service import ImageService
 from app.services.outfit_merge_service import MergeGroup, merge_outfits
 from app.services.outfit_service import OutfitService
 from app.services.outfit_tries import TRY_KEY, clear_try_mark
@@ -876,3 +877,37 @@ async def test_wears_moving_onto_a_try_make_their_own_outfit(
     )
     assert str(made) not in (tried, saved)
     assert await payload(db_session, made) is None
+
+
+async def test_a_merge_keeps_the_real_outfits_picture_over_a_newer_one_of_a_try(
+    client, auth_headers, db_session, test_user, pieces
+):
+    saved = UUID((await save(client, auth_headers, look(pieces)))["id"])
+    tried = UUID((await try_on(client, auth_headers, look(pieces, shoes="boots")))["outfit"]["id"])
+    for outfit_id, made in ((saved, LONG_AGO), (tried, datetime.now(UTC))):
+        path = f"{test_user.id}/previews/{outfit_id}.jpg"
+        file = ImageService().get_image_path(path)
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(_jpeg_bytes())
+        db_session.add(
+            OutfitPreview(
+                outfit_id=outfit_id,
+                user_id=test_user.id,
+                paths={"image_path": path},
+                created_at=made,
+            )
+        )
+    await db_session.commit()
+    key = await db_session.scalar(select(Outfit.identity_key).where(Outfit.id == saved))
+    await db_session.refresh(test_user)
+
+    await WearService(db_session).begin(test_user)
+    await merge_outfits(
+        db_session, test_user.id, [MergeGroup(saved, (tried,), key, "types_changed")]
+    )
+    await db_session.commit()
+
+    kept = await db_session.scalar(
+        select(OutfitPreview.paths).where(OutfitPreview.outfit_id == saved)
+    )
+    assert kept["image_path"].endswith(f"{saved}.jpg")
