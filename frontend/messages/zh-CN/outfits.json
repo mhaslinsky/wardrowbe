@@ -93,7 +93,6 @@
     "nameRequired": "（必填）",
     "required": "必填",
     "occasion": "场合",
-    "pickOccasion": "保存前请选择一个场合。",
     "skippedItem": "已跳过 {name}：{reason}",
     "warnings": {
       "multipleBottoms": "选择了多件下装。",
@@ -193,12 +192,7 @@
   },
   "newOutfit": "新建穿搭",
   "search": "搜索穿搭...",
-  "subtitle": "您的造型、穿着记录和 AI 建议",
   "title": "穿搭",
-  "totalCount": "共{count}组",
-  "viewCalendar": "日历",
-  "viewList": "列表",
-  "viewToggle": "切换视图",
   "day": {
     "choiceWithPieces": "{name}：{pieces}",
     "choiceNumbered": "{label}（{number}）",

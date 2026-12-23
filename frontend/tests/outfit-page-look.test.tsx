@@ -199,7 +199,7 @@ function heldRatingSaves() {
   return { sent, answer: (ok: boolean) => answers.shift()!(ok) }
 }
 const stars = (count: number) => screen.getByRole('button', { name: `Rate ${count} stars` })
-const filled = () => screen.getAllByRole('button', { name: /^Rate \d/ }).filter((star) => star.querySelector('svg')!.classList.contains('fill-yellow-400')).length
+const filled = () => screen.getAllByRole('button', { name: /^Rate \d/ }).filter((star) => star.querySelector('svg')!.classList.contains('fill-highlight')).length
 
 it('keeps the stars usable and sends only the last tap, one save at a time', async () => {
   const saves = heldRatingSaves()

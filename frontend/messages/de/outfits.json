@@ -93,7 +93,6 @@
     "nameRequired": "(erforderlich)",
     "required": "erforderlich",
     "occasion": "Anlass",
-    "pickOccasion": "Wähle vor dem Speichern einen Anlass.",
     "skippedItem": "{name} übersprungen: {reason}",
     "warnings": {
       "multipleBottoms": "Mehrere Unterteile ausgewählt.",
@@ -193,12 +192,7 @@
   },
   "newOutfit": "Neues Outfit",
   "search": "Outfits durchsuchen...",
-  "subtitle": "Deine Looks, getragenen Outfits und KI-Vorschläge",
   "title": "Outfits",
-  "totalCount": "{count} insgesamt",
-  "viewCalendar": "Kalender",
-  "viewList": "Liste",
-  "viewToggle": "Ansicht wechseln",
   "day": {
     "choiceWithPieces": "{name}: {pieces}",
     "choiceNumbered": "{label} ({number})",

@@ -93,7 +93,6 @@
     "nameRequired": "(필수)",
     "required": "필수",
     "occasion": "상황",
-    "pickOccasion": "저장하기 전에 상황을 선택하세요.",
     "skippedItem": "{name} 건너뜀: {reason}",
     "warnings": {
       "multipleBottoms": "하의가 여러 개 선택되었어요.",
@@ -193,12 +192,7 @@
   },
   "newOutfit": "새 코디",
   "search": "코디 검색...",
-  "subtitle": "내 룩, 착용한 코디, AI 추천",
   "title": "코디",
-  "totalCount": "총 {count}개",
-  "viewCalendar": "캘린더",
-  "viewList": "목록",
-  "viewToggle": "보기 전환",
   "day": {
     "choiceWithPieces": "{name}: {pieces}",
     "choiceNumbered": "{label} ({number})",

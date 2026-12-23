@@ -133,8 +133,8 @@ export function GeneratePairingsDialog({
         ) : (
           // Success state
           <div className="py-6 text-center space-y-4">
-            <div className="w-16 h-16 rounded-full bg-green-100 dark:bg-green-900/30 mx-auto flex items-center justify-center">
-              <Check className="h-8 w-8 text-green-600 dark:text-green-400" />
+            <div className="w-16 h-16 rounded-full bg-success/10 mx-auto flex items-center justify-center">
+              <Check className="h-8 w-8 text-success" />
             </div>
             <div>
               <p className="font-medium text-lg">

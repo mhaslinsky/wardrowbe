@@ -174,7 +174,7 @@ export function formatWornAgo(
  */
 export function getWornAgoColorClass(dateStr: string, timezone: string = 'UTC'): string {
   const days = getDaysSinceDateInTimezone(dateStr, timezone);
-  if (days < 7) return 'text-green-600 dark:text-green-400';
+  if (days < 7) return 'text-success';
   if (days <= 30) return 'text-muted-foreground';
   return 'text-muted-foreground/60';
 }

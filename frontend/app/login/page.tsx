@@ -48,7 +48,7 @@ function DevLogin({ getCallbackUrl }: { getCallbackUrl: () => string }) {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      <div className="rounded-md bg-yellow-500/10 border border-yellow-500/20 p-3 text-sm text-yellow-600 dark:text-yellow-400">
+      <div className="rounded-md bg-warning/10 border border-warning/20 p-3 text-sm text-warning">
         {t('devMode')}
       </div>
       <div className="space-y-2">

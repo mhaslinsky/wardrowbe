@@ -3,8 +3,8 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { SessionProvider } from 'next-auth/react';
 import { useState } from 'react';
-import { Toaster } from 'sonner';
 import { ThemeProvider } from '@/components/theme-provider';
+import { ThemeToaster } from '@/components/theme-toaster';
 import { AuthProvider } from '@/components/auth-provider';
 import { ProfileLocaleSync } from '@/components/profile-locale-sync';
 import { PostHogProvider } from '@/components/posthog-provider';
@@ -35,7 +35,7 @@ export function Providers({
             disableTransitionOnChange
           >
             {children}
-            <Toaster richColors position="top-center" />
+            <ThemeToaster />
           </ThemeProvider>
         </QueryClientProvider>
       </AuthProvider>

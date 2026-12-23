@@ -15,11 +15,11 @@ import { cn } from '@/lib/utils';
 const STATUS_ICONS: Record<OutfitStatus, { icon: typeof Clock; className: string }> = {
   pending: { icon: Clock, className: 'text-muted-foreground' },
   sent: { icon: Clock, className: 'text-muted-foreground' },
-  viewed: { icon: Eye, className: 'text-blue-500' },
-  accepted: { icon: ThumbsUp, className: 'text-green-500' },
-  rejected: { icon: ThumbsDown, className: 'text-red-500' },
+  viewed: { icon: Eye, className: 'text-information' },
+  accepted: { icon: ThumbsUp, className: 'text-success' },
+  rejected: { icon: ThumbsDown, className: 'text-danger' },
   skipped: { icon: SkipForward, className: 'text-muted-foreground' },
-  expired: { icon: Clock, className: 'text-orange-500' },
+  expired: { icon: Clock, className: 'text-warning' },
 };
 
 const ALL = 'all';

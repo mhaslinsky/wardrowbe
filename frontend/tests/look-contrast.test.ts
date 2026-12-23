@@ -6,7 +6,7 @@ import { ACCENTS, LOOK_BACKGROUNDS, accentCss } from '@/lib/look';
 const MODES = ['light', 'dark'] as const;
 type Mode = (typeof MODES)[number];
 
-const sheet = readFileSync('app/globals.css', 'utf8');
+const sheet = readFileSync('app/globals.css', 'utf8').replaceAll('\r\n', '\n');
 
 function rules(css: string): Rule[] {
   const found: Rule[] = [];
@@ -51,14 +51,29 @@ function channels(hsl: string): number[] {
   });
 }
 
-function luminance(hsl: string): number {
-  const [red, green, blue] = channels(hsl).map((value) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4));
+function relativeLuminance(parts: number[]): number {
+  const [red, green, blue] = parts.map((value) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4));
   return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
 }
 
+function luminance(hsl: string): number {
+  return relativeLuminance(channels(hsl));
+}
+
+function ratio(first: number, second: number): number {
+  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+}
+
 function contrast(values: Map<string, string>, first: string, second: string): number {
-  const [low, high] = [first, second].map((property) => luminance(resolve(values, property))).sort((one, two) => one - two);
-  return (high + 0.05) / (low + 0.05);
+  return ratio(luminance(resolve(values, first)), luminance(resolve(values, second)));
+}
+
+// Words on a tenth of their own color, as badges and notices are painted.
+function tintContrast(values: Map<string, string>, text: string, surface: string): number {
+  const over = channels(resolve(values, text));
+  const under = channels(resolve(values, surface));
+  const mixed = over.map((value, index) => value * 0.1 + under[index] * 0.9);
+  return ratio(luminance(resolve(values, text)), relativeLuminance(mixed));
 }
 
 const STATUS = ['success', 'warning', 'information', 'danger'];
@@ -78,11 +93,31 @@ describe.each(MODES)('%s mode', (mode) => {
     }
   });
 
+  it.each(ACCENTS.map((accent) => accent.key))('reads on its own tint with %s', (accent) => {
+    const values = variables(mode, accent);
+    for (const name of STATUS) {
+      for (const surface of ['--background', '--card']) {
+        expect(tintContrast(values, `--${name}`, surface), `--${name} on its tint over ${surface}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    expect(contrast(values, '--foreground', '--highlight-soft')).toBeGreaterThanOrEqual(4.5);
+  });
+
   it('gives the browser bar the background color', () => {
     const background = channels(resolve(variables(mode, 'orange'), '--background'));
     const hex = background.map((value) => Math.round(value * 255).toString(16).padStart(2, '0')).join('');
     expect(`#${hex}`).toBe(LOOK_BACKGROUNDS[mode]);
   });
+});
+
+it('reads the analyzing label over a white photo', () => {
+  const dialog = readFileSync('components/item-detail-dialog.tsx', 'utf8');
+  const shade = Number(dialog.match(/bg-photo-ink\/(\d+) flex flex-col/)![1]) / 100;
+  const values = variables('light', 'orange');
+  const ink = channels(resolve(values, '--photo-ink'));
+  const paper = channels(resolve(values, '--photo-paper'));
+  const mixed = ink.map((value, index) => value * shade + paper[index] * (1 - shade));
+  expect(ratio(luminance(resolve(values, '--photo-paper')), relativeLuminance(mixed))).toBeGreaterThanOrEqual(4.5);
 });
 
 it('keeps raw colors out of the purpose tokens', () => {
