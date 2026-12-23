@@ -269,3 +269,15 @@ it('lists the same outfit twice when it was worn twice that day', async () => {
   fireEvent.click(dayButton(15));
   expect(await screen.findAllByRole('link', { name: /Twice look/ })).toHaveLength(2);
 });
+
+it('shows every main piece of a planned day, and leaves the small ones out', async () => {
+  const items = [piece('coat', 'coat'), piece('tee'), piece('jeans', 'jeans'), piece('boots', 'boots'), piece('knit', 'sweater'), piece('socks', 'socks')];
+  cards = [{ ...suggested('one', '2026-10-15'), outfit_rating: null, outfit: outfit('p', 'Planned look', items) }];
+  suggestions = [suggested('one', '2026-10-15')];
+  mount();
+  await screen.findByText('month.empty');
+  fireEvent.click(dayButton(15));
+  const link = await screen.findByRole('link', { name: /Planned look/ });
+  expect(Array.from(link.querySelectorAll('img'), (image) => image.getAttribute('src')).sort())
+    .toEqual(['/photos/boots.jpg', '/photos/coat.jpg', '/photos/jeans.jpg', '/photos/knit.jpg', '/photos/tee.jpg']);
+});
