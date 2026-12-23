@@ -1,4 +1,5 @@
 from collections import Counter
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -216,3 +217,86 @@ async def test_wear_count_sort_is_stable_across_filtered_pages(db_session, close
         paged += [item.id for item in items]
     assert paged == sorted(paged)
     assert len(set(paged)) == 4
+
+
+# name: (type, colors, wear count, age in days, extra columns)
+NOTED = {
+    "Gray jeans": ("jeans", ["gray"], 40, 1, {"notes": "goes with olive tops"}),
+    "Bare overshirt": ("overshirt", [], 30, 2, {"notes": "nice over olive"}),
+    "Olive chinos": ("chinos", ["tan"], 0, 3, {}),
+    "Cords": ("pants", ["olive"], 1, 4, {}),
+}
+
+
+@pytest_asyncio.fixture
+async def noted(db_session, test_user):
+    now = datetime.now(UTC)
+    for name, (kind, colors, wears, age, extra) in NOTED.items():
+        db_session.add(
+            ClothingItem(
+                user_id=test_user.id,
+                name=name,
+                type=kind,
+                colors=colors or None,
+                primary_color=colors[0] if colors else None,
+                wear_count=wears,
+                created_at=now - timedelta(days=age),
+                image_path=f"{uuid4()}.jpg",
+                status=ItemStatus.ready,
+                **extra,
+            )
+        )
+    await db_session.commit()
+    return test_user
+
+
+async def _ordered(db_session, user, page=1, page_size=100, **filters):
+    items, total = await ItemService(db_session).get_list(
+        user.id, ItemFilter(**filters), page=page, page_size=page_size
+    )
+    return [item.name for item in items], total
+
+
+NAMED_FIRST = ["Olive chinos", "Cords", "Gray jeans", "Bare overshirt"]
+CORDS_FIRST = ["Cords", "Olive chinos", "Bare overshirt", "Gray jeans"]
+
+
+@pytest.mark.parametrize(
+    ("sort", "expected"),
+    [
+        ({}, NAMED_FIRST),
+        ({"sort_by": "name"}, NAMED_FIRST),
+        ({"sort_by": "name", "sort_order": "asc"}, CORDS_FIRST),
+        ({"sort_by": "created_at", "sort_order": "asc"}, CORDS_FIRST),
+        ({"sort_by": "wear_count"}, ["Cords", "Olive chinos", "Gray jeans", "Bare overshirt"]),
+        ({"sort_by": "wear_count", "sort_order": "asc"},
+         ["Olive chinos", "Cords", "Bare overshirt", "Gray jeans"]),
+        ({"sort_by": "group_wear"}, ["Cords", "Olive chinos", "Bare overshirt", "Gray jeans"]),
+    ],
+)  # fmt: skip
+async def test_notes_only_matches_come_last(db_session, noted, sort, expected):
+    assert await _ordered(db_session, noted, search="olive", **sort) == (expected, len(NOTED))
+
+
+async def test_notes_last_holds_across_pages(db_session, noted):
+    first, total = await _ordered(db_session, noted, search="olive", page_size=2)
+    second, _ = await _ordered(db_session, noted, search="olive", page=2, page_size=2)
+    assert total == len(NOTED)
+    assert first + second == NAMED_FIRST
+
+
+async def test_two_words_on_the_piece_come_before_the_text_in_notes(db_session, noted):
+    await _add(db_session, noted, "Field", "jacket", None, ["olive"], [], {})
+    await _add(
+        db_session, noted, "Scarf", "scarf", None, ["gray"], [], {"notes": "my olive jacket"}
+    )
+    await db_session.commit()
+    names, total = await _ordered(
+        db_session, noted, search="olive jacket", sort_by="name", sort_order="desc"
+    )
+    assert (names, total) == (["Field", "Scarf"], 2)
+
+
+async def test_no_search_words_keeps_the_chosen_order(db_session, noted):
+    names, _ = await _ordered(db_session, noted, search="  ", sort_by="wear_count")
+    assert names[:2] == ["Gray jeans", "Bare overshirt"]
