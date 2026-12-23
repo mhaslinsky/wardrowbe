@@ -57,7 +57,7 @@ export function OutfitPieces({ items, rideAlongIds, layout }: {
       className={cn('bg-plate', layout === 'column' ? 'absolute inset-0 flex flex-col overflow-y-auto' : 'grid')}
     >
       {layout === 'column' ? (
-        main.map((item) => tile(item, false, 'flex-1 shrink-0'))
+        main.map((item) => tile(item, false, 'min-h-24 flex-1 shrink-0'))
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3">{main.map((item) => tile(item, false, 'aspect-square'))}</div>
       )}

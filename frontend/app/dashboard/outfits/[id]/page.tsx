@@ -135,7 +135,7 @@ export default function OutfitDetailPage() {
   const openWearOn = () => { setWearDate(getUserToday()); setWearOpen(true); };
 
   return (
-    <div className="mx-auto max-w-6xl space-y-4">
+    <div className="mx-auto -mt-3 max-w-6xl space-y-2 lg:mt-0 lg:space-y-4">
       <div className="flex items-center justify-between gap-4">
         <Link href="/dashboard/history" className="flex min-h-11 items-center gap-2 font-title text-action uppercase">
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
@@ -180,7 +180,7 @@ export default function OutfitDetailPage() {
           )}
         </div>
 
-        <div className="min-w-0 space-y-4">
+        <div className="min-w-0 space-y-4 [&_section_button]:min-h-11">
           <div className="space-y-2">
             <h1 className="break-words text-title uppercase">{title}</h1>
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -193,7 +193,9 @@ export default function OutfitDetailPage() {
                 )}
                 {record && !lastWorn && <p className="text-text text-muted-foreground">{t('detail.notWornYet')}</p>}
               </div>
-              <OutfitCardRating outfitId={outfit.id} rating={record ? record.rating : outfit.feedback?.rating ?? null} />
+              <div className="[&_button]:min-h-11">
+                <OutfitCardRating outfitId={outfit.id} rating={record ? record.rating : outfit.feedback?.rating ?? null} />
+              </div>
             </div>
             {notes && <p className="whitespace-pre-line break-words text-text">{notes}</p>}
           </div>
@@ -229,14 +231,16 @@ export default function OutfitDetailPage() {
           <LineageCard outfit={outfit} />
 
           {preview && (
-            <OutfitPreview
-              key={outfit.id}
-              outfitId={outfit.id}
-              detail
-              hasRealPhoto={Boolean(own)}
-              cardImageUrl={picture ? picture.medium_url || picture.image_url : null}
-              cardImageIsPreview={!own}
-            />
+            <div className="[&_button]:min-h-11">
+              <OutfitPreview
+                key={outfit.id}
+                outfitId={outfit.id}
+                detail
+                hasRealPhoto={Boolean(own)}
+                cardImageUrl={picture ? picture.medium_url || picture.image_url : null}
+                cardImageIsPreview={!own}
+              />
+            </div>
           )}
 
           {picture ? (
