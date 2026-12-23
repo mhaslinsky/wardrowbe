@@ -335,6 +335,7 @@
     "pinnedFirst": "先に{name}の固定を解除してください",
     "tray": "あなたのコーデ",
     "showMore": "もっと見る",
-    "gone": "クローゼットにありません: {names}"
+    "gone": "クローゼットにありません: {names}",
+    "unchecked": "確認できませんでした: {names}"
   }
 }

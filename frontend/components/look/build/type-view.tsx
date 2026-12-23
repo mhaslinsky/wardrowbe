@@ -59,7 +59,7 @@ export function TypeView({ items, pinnedIds, pinnedRows, start, notice, paused, 
   const [chosenKind, setChosenKind] = useState<Kind | null>(start);
   const [pageCount, setPageCount] = useState(1);
   // The question an Enter came before the answer to; it holds only while nothing else changes.
-  const [waiting, setWaiting] = useState<{ words: string; kind: Kind | null; items: BuildPiece[] } | null>(null);
+  const [waiting, setWaiting] = useState<{ typed: string; kind: Kind | null; items: BuildPiece[] } | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const words = typed.trim();
 
@@ -102,6 +102,8 @@ export function TypeView({ items, pinnedIds, pinnedRows, start, notice, paused, 
     input.current?.focus();
   };
   const add = (item: Item) => {
+    // Any tap on a match ends a waiting Enter, a refused one too.
+    setWaiting(null);
     if (chosen.has(item.id)) return;
     toTop();
     if (!onAdd(item)) return;
@@ -114,7 +116,7 @@ export function TypeView({ items, pinnedIds, pinnedRows, start, notice, paused, 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!waiting) return;
-    const over = paused || pages.isError || waiting.words !== words || waiting.kind !== kind || waiting.items !== items;
+    const over = paused || pages.isError || waiting.typed !== typed || waiting.kind !== kind || waiting.items !== items;
     if (!over && !current) return;
     setWaiting(null);
     if (!over && first) add(first);
@@ -129,7 +131,7 @@ export function TypeView({ items, pinnedIds, pinnedRows, start, notice, paused, 
     }
     setAsked(words);
     setPageCount(1);
-    setWaiting({ words, kind, items });
+    setWaiting({ typed, kind, items });
   };
 
   const kindName = (value: Kind) => (isRow(value) ? t(`rows.${value}`) : value === 'extras' ? t('extras') : typeLabel(value));
@@ -202,7 +204,7 @@ export function TypeView({ items, pinnedIds, pinnedRows, start, notice, paused, 
 
       <div className="shrink-0 lg:order-2">{notice}</div>
 
-      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto overscroll-contain lg:order-3">
+      <div ref={scroller} data-matches className="min-h-0 flex-1 overflow-y-auto overscroll-contain lg:order-3">
         {pages.isError && (
           <button type="button" onClick={() => void queryClient.refetchQueries({ queryKey: queryKeys.items.all })} className="min-h-11 w-full text-label uppercase">
             {t('rowError')}

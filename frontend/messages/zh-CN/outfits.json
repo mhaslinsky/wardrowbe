@@ -335,6 +335,7 @@
     "pinnedFirst": "请先取消固定{name}",
     "tray": "你的搭配",
     "showMore": "显示更多",
-    "gone": "已不在衣橱中：{names}"
+    "gone": "已不在衣橱中：{names}",
+    "unchecked": "无法核对：{names}"
   }
 }

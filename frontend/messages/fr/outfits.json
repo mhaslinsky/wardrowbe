@@ -335,6 +335,7 @@
     "pinnedFirst": "Désépinglez d’abord {name}",
     "tray": "Votre tenue",
     "showMore": "Afficher plus",
-    "gone": "Plus dans votre garde-robe : {names}"
+    "gone": "Plus dans votre garde-robe : {names}",
+    "unchecked": "Impossible de vérifier : {names}"
   }
 }

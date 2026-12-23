@@ -335,6 +335,7 @@
     "pinnedFirst": "Unpin {name} first",
     "tray": "Your outfit",
     "showMore": "Show more",
-    "gone": "No longer in your closet: {names}"
+    "gone": "No longer in your closet: {names}",
+    "unchecked": "Could not check {names}"
   }
 }

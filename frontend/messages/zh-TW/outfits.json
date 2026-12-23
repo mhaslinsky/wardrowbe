@@ -335,6 +335,7 @@
     "pinnedFirst": "請先取消釘選{name}",
     "tray": "你的搭配",
     "showMore": "顯示更多",
-    "gone": "已不在衣櫥中：{names}"
+    "gone": "已不在衣櫥中：{names}",
+    "unchecked": "無法核對：{names}"
   }
 }

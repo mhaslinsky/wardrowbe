@@ -82,13 +82,14 @@ function StudioEditor({ editId }: { editId?: string }) {
   const covering = usePhoneWidth() && !!typing;
   // A phone turned sideways with its keyboard up.
   const short = covering && !!viewport && viewport.height < 300;
-  useCover(screen, covering);
   const [day, setDay] = useState('');
   const [worn, setWorn] = useState(false);
   // Starting over remounts the rows, so none of them keeps a piece from the old outfit.
   const [round, setRound] = useState(0);
   const [wornConflictOpen, setWornConflictOpen] = useState(false);
   const [cloneDialogOpen, setCloneDialogOpen] = useState(false);
+  // Whatever is open above the typing screen is never covered.
+  useCover(screen, covering && !saveOpen && !wornConflictOpen && !cloneDialogOpen);
 
   const createMutation = useCreateStudioOutfit();
   const patchMutation = usePatchOutfit();
@@ -163,21 +164,27 @@ function StudioEditor({ editId }: { editId?: string }) {
   });
   const [gone, setGone] = useState<{ id: string; label: string }[]>([]);
   const queryClient = useQueryClient();
-  // The pieces being asked about again; nothing is saved until the answers are in.
-  const [checking, setChecking] = useState(0);
+  // Pieces being asked about again, and those that could not be; only the ones still worn count.
+  const [checking, setChecking] = useState<string[]>([]);
+  const [unchecked, setUnchecked] = useState<{ id: string; label: string }[]>([]);
   const asked = useRef(new Set<string>());
   const shownItems = useRef<readonly BuildPiece[]>(items);
   shownItems.current = items;
 
   /** Asks the server again, as a cached answer may be from before a piece was restored. */
   const isLost = useCallback((id: string) => queryClient.fetchQuery({ ...itemQuery(id), staleTime: 0 })
-    .then((item) => !!item.is_archived, isGone), [queryClient]);
+    // Undefined when the server could not say.
+    .then((item) => !!item.is_archived, (error) => isGone(error) || undefined), [queryClient]);
   const forget = useCallback((piece: BuildPiece) => setGone((previous) => [
     ...previous.filter((entry) => entry.id !== piece.id),
     { id: piece.id, label: piece.name || typeLabel(piece.type) },
   ]), [typeLabel]);
 
   useEffect(() => {
+    // A piece that leaves and comes back is asked about afresh.
+    for (const answer of Array.from(asked.current)) {
+      if (!items.some((piece) => answer.startsWith(`${piece.id}:`))) asked.current.delete(answer);
+    }
     items.forEach((piece, position) => {
       const query = owned[position];
       if (!query.data?.is_archived && !(query.isError && isGone(query.error))) return;
@@ -185,15 +192,22 @@ function StudioEditor({ editId }: { editId?: string }) {
       const answer = `${piece.id}:${query.dataUpdatedAt}`;
       if (asked.current.has(answer)) return;
       asked.current.add(answer);
-      setChecking((count) => count + 1);
+      setChecking((ids) => [...ids, piece.id]);
+      setUnchecked((entries) => entries.filter((entry) => entry.id !== piece.id));
       void isLost(piece.id).then((lost) => {
-        setChecking((count) => count - 1);
-        if (!lost || !shownItems.current.some((shown) => shown.id === piece.id)) return;
+        setChecking((ids) => ids.filter((id) => id !== piece.id));
+        if (lost === false || !shownItems.current.some((shown) => shown.id === piece.id)) return;
+        if (lost === undefined) {
+          setUnchecked((entries) => [...entries, { id: piece.id, label: piece.name || typeLabel(piece.type) }]);
+          return;
+        }
         dispatch({ type: 'REMOVE', id: piece.id });
         forget(piece);
       });
     });
-  }, [items, owned, isLost, forget]);
+  }, [items, owned, isLost, forget, typeLabel]);
+  const inOutfit = (id: string) => items.some((piece) => piece.id === id);
+  const unsure = unchecked.filter((entry) => inOutfit(entry.id));
 
   const bottomHidden = !visibleRows(board).includes('bottom');
   const bottomPinned = board.pins.includes('bottom');
@@ -215,7 +229,7 @@ function StudioEditor({ editId }: { editId?: string }) {
       forget(piece);
       // A piece restored since can be added with the next tap.
       void isLost(item.id).then((lost) => {
-        if (!lost) setGone((previous) => previous.filter((entry) => entry.id !== item.id));
+        if (lost === false) setGone((previous) => previous.filter((entry) => entry.id !== item.id));
       });
       return false;
     }
@@ -313,6 +327,7 @@ function StudioEditor({ editId }: { editId?: string }) {
   };
 
   const lostLine = gone.length > 0 ? tb('gone', { names: gone.map((entry) => entry.label).join(', ') }) : null;
+  const uncheckedLine = unsure.length > 0 ? tb('unchecked', { names: unsure.map((entry) => entry.label).join(', ') }) : null;
   const pending = isEditMode ? patchMutation.isPending : createMutation.isPending;
   const editPhase = isEditMode
     ? computeEditLoadPhase({
@@ -411,6 +426,7 @@ function StudioEditor({ editId }: { editId?: string }) {
       {typing ? (
         <>
           {lostLine && <p role="status" className="shrink-0 px-4 text-center text-label">{lostLine}</p>}
+          {uncheckedLine && <p role="status" className="shrink-0 px-4 text-center text-label">{uncheckedLine}</p>}
           <TypeView
             items={items}
             pinnedRows={board.pins}
@@ -450,6 +466,7 @@ function StudioEditor({ editId }: { editId?: string }) {
       </div>
 
       {lostLine && <p role="status" className="shrink-0 bg-plate px-4 text-center text-label text-photo-ink">{lostLine}</p>}
+      {uncheckedLine && <p role="status" className="shrink-0 bg-plate px-4 text-center text-label text-photo-ink">{uncheckedLine}</p>}
 
       <div className="flex min-h-12 shrink-0 flex-wrap items-center justify-center gap-1 bg-plate px-2 text-label uppercase text-photo-ink">
         {extras.map((item) => {
@@ -489,7 +506,8 @@ function StudioEditor({ editId }: { editId?: string }) {
         today={getUserToday()}
         pending={pending}
         lost={lostLine}
-        checking={checking > 0}
+        unchecked={uncheckedLine}
+        checking={checking.some(inOutfit)}
         onNameChange={(value) => dispatch({ type: 'NAME', name: value })}
         onOccasionChange={(value) => dispatch({ type: 'OCCASION', occasion: value })}
         onAiMerge={handleMerge}

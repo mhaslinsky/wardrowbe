@@ -31,7 +31,10 @@ vi.mock('@/lib/api', async (importOriginal) => ({
     get: async (url: string, options?: { params: Record<string, string> }) => {
       const all = Object.values(state.wardrobe).flat();
       if (url !== '/items') {
-        const found = all.find((item) => item.id === url.split('/').pop());
+        const id = url.split('/').pop();
+        state.asked.push(`item:${id}`);
+        if (state.broken === `item:${id}`) throw new ApiError('down', 500, {});
+        const found = all.find((item) => item.id === id);
         await state.wait[`item:${found?.id}`];
         if (!found) throw new ApiError('gone', 404, {});
         // A copy, as a server's answer is, so that the cache is not edited behind its back.
@@ -99,8 +102,8 @@ const tap = async (name: string) => {
 };
 const stored = () => JSON.parse(window.localStorage.getItem('studio_draft_v1')!);
 
-async function openTyping(before?: () => void) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+async function openTyping(before?: () => void, staleTime = 0) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime } } });
   render(
     <QueryClientProvider client={client}>
       <nav>places</nav>
@@ -244,6 +247,7 @@ it.each([
   ['Save is opened', async () => { fireEvent.click(screen.getByRole('button', { name: 'save' })); }],
   ['another kind is tapped', async () => { fireEvent.click(gap('rows.shoes')); }],
   ['more is typed', async () => { type('coa'); type('coat'); }],
+  ['a space is typed at the end', async () => { type('coat '); }],
 ])('forgets a waiting Enter when %s', async (_, happens) => {
   await openTyping();
   empty();
@@ -276,6 +280,24 @@ it('forgets a waiting Enter when the read fails', async () => {
   expect(inTray()).toEqual([]);
 });
 
+it('forgets a waiting Enter when a tap is refused', async () => {
+  await openTyping(() => {
+    const top = document.querySelector('[data-row="top"]') as HTMLElement;
+    fireEvent.click(within(top).getByRole('button', { name: 'pin' }));
+  });
+  type('o');
+  const polo = await match('Polo');
+  const release = gate('coat');
+  type('coat');
+  enter();
+  await waitFor(() => expect(state.asked).toContain('coat'));
+  fireEvent.click(polo);
+  await release();
+  await match('Coat');
+  await act(async () => {});
+  expect(inTray()).toEqual(['Jacket', 'Tee', 'Jeans', 'Boots']);
+});
+
 it('does not take the old first match when Enter follows new words', async () => {
   await openTyping();
   empty();
@@ -294,7 +316,7 @@ it('keeps the line about the last tap outside the scrolling matches, which start
   type('polo');
   await waitFor(() => expect(state.answered).toContain('polo'));
   const button = await match('Polo');
-  const scroller = button.closest('.overflow-y-auto') as HTMLElement;
+  const scroller = button.closest('[data-matches]') as HTMLElement;
   scroller.scrollTop = 200;
   fireEvent.click(button);
   expect(scroller.scrollTop).toBe(0);
@@ -373,6 +395,77 @@ it('never adds a piece known to be archived', async () => {
   expect(inTray()).not.toContain('Polo');
   expect(box()).toHaveValue('polo');
   expect(await screen.findByText('gone')).toBeInTheDocument();
+});
+
+it('never covers a dialog that was open when the screen got narrow', async () => {
+  let narrow = () => {};
+  const query = { matches: false, addEventListener: (_: string, read: () => void) => {
+    narrow = () => { query.matches = true; read(); };
+  }, removeEventListener: () => {} };
+  vi.stubGlobal('matchMedia', () => query);
+  await openTyping();
+  fireEvent.click(screen.getByRole('button', { name: 'save' }));
+  const sheet = await screen.findByRole('dialog');
+  act(() => narrow());
+  expect(sheet.closest('[inert]')).toBeNull();
+});
+
+async function fillSheet() {
+  fireEvent.click(screen.getByRole('button', { name: 'save' }));
+  const sheet = await screen.findByRole('dialog');
+  fireEvent.change(within(sheet).getByLabelText(/^name/), { target: { value: 'Friday' } });
+  fireEvent.click(within(sheet).getByRole('button', { name: 'casual' }));
+  return within(sheet).getByRole('button', { name: 'save' });
+}
+const reads = () => state.asked.filter((key) => key === 'item:tee').length;
+/** Puts a stale "archived" answer in the cache and waits until the piece is being asked about. */
+async function looksArchived(client: QueryClient) {
+  const before = reads();
+  act(() => { client.setQueryData(queryKeys.item('tee'), cached('tee', 't-shirt', 'Tee')); });
+  await waitFor(() => expect(reads()).toBeGreaterThan(before));
+}
+
+it('asks again about a piece that comes back', async () => {
+  const client = await openTyping(undefined, Infinity);
+  state.broken = 'item:tee';
+  await looksArchived(client);
+  await screen.findByText('unchecked');
+  type('polo');
+  await waitFor(() => expect(state.answered).toContain('polo'));
+  await tap('Polo');
+  state.broken = '';
+  archive('tee');
+  fireEvent.click(screen.getByRole('button', { name: 'undo' }));
+  await screen.findByText('gone');
+  expect(inTray()).not.toContain('Tee');
+});
+
+it('frees Save when the piece being checked is taken out', async () => {
+  const client = await openTyping();
+  gate('item:tee');
+  await looksArchived(client);
+  fireEvent.click(within(tray()).getByText('Tee').closest('button')!);
+  expect(await fillSheet()).toBeEnabled();
+});
+
+it('frees Save after starting over while a piece is being checked', async () => {
+  const client = await openTyping();
+  gate('item:tee');
+  await looksArchived(client);
+  fireEvent.click(screen.getByRole('button', { name: 'save' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'draft.startFresh' }));
+  type('belt');
+  await tap('Belt');
+  expect(await fillSheet()).toBeEnabled();
+});
+
+it('says a piece could not be checked and lets it be saved', async () => {
+  const client = await openTyping();
+  state.broken = 'item:tee';
+  await looksArchived(client);
+  const button = await fillSheet();
+  await waitFor(() => expect(button).toBeEnabled());
+  expect(within(screen.getByRole('dialog')).getByText('unchecked')).toBeInTheDocument();
 });
 
 describe('adding a typed piece', () => {

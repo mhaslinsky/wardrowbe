@@ -24,6 +24,7 @@ interface SaveSheetProps {
   pending: boolean;
   /** The line about pieces that have left the closet. */
   lost: string | null;
+  unchecked: string | null;
   checking: boolean;
   onNameChange: (name: string) => void;
   onOccasionChange: (occasion: string) => void;
@@ -53,6 +54,7 @@ export function SaveSheet(props: SaveSheetProps) {
           <DialogDescription className="sr-only">{t('saveTitle')}</DialogDescription>
         </DialogHeader>
         {props.lost && <p role="status" className="text-label">{props.lost}</p>}
+        {props.unchecked && <p role="status" className="text-label">{props.unchecked}</p>}
         <DetailsPanel
           items={items}
           name={name}

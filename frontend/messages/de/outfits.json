@@ -335,6 +335,7 @@
     "pinnedFirst": "Zuerst {name} lösen",
     "tray": "Dein Outfit",
     "showMore": "Mehr anzeigen",
-    "gone": "Nicht mehr im Kleiderschrank: {names}"
+    "gone": "Nicht mehr im Kleiderschrank: {names}",
+    "unchecked": "{names} konnte nicht geprüft werden"
   }
 }

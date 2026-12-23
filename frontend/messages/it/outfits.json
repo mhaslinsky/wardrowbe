@@ -335,6 +335,7 @@
     "pinnedFirst": "Prima sblocca {name}",
     "tray": "Il tuo outfit",
     "showMore": "Mostra altro",
-    "gone": "Non più nel tuo armadio: {names}"
+    "gone": "Non più nel tuo armadio: {names}",
+    "unchecked": "Impossibile controllare: {names}"
   }
 }
