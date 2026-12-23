@@ -162,8 +162,10 @@ export function OutfitStage({ current, next, weather, onSwap, disabled, classNam
     // The weather's words arrive on their own time, and the fonts move the lines.
     const changed = new MutationObserver(measure);
     changed.observe(section, { childList: true, subtree: true, characterData: true });
-    void document.fonts?.ready.then(measure);
+    let live = true;
+    void document.fonts?.ready.then(() => { if (live) measure(); });
     return () => {
+      live = false;
       resized.disconnect();
       changed.disconnect();
     };

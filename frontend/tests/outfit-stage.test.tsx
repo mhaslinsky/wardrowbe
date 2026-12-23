@@ -59,3 +59,21 @@ it('puts the words on the plate in its own ink and leaves a picture to be measur
   fireEvent.load(photo)
   await waitFor(() => expect(section).toHaveAttribute('data-tl', 'light'))
 })
+
+it('does not measure when the fonts arrive after the stage is gone', async () => {
+  let fontsLoaded = () => {}
+  const ready = new Promise<void>((resolve) => { fontsLoaded = resolve })
+  Object.defineProperty(document, 'fonts', { configurable: true, value: { ready } })
+  try {
+    const { unmount } = render(stage('/one.webp'))
+    fireEvent.load(screen.getByRole('img'))
+    await waitFor(() => expect(measure).toHaveBeenCalled())
+    unmount()
+    measure.mockClear()
+    fontsLoaded()
+    await ready
+    expect(measure).not.toHaveBeenCalled()
+  } finally {
+    Reflect.deleteProperty(document, 'fonts')
+  }
+})
