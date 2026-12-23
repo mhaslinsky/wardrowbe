@@ -137,7 +137,7 @@ it('keeps every action of the page within reach', async () => {
   expect(screen.getByRole('button', { name: 'Wear today' })).toBeEnabled()
   fireEvent.keyDown(screen.getByRole('button', { name: 'More actions' }), { key: 'Enter' })
   expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(
-    ['Wear on…', 'Edit', 'Add note', 'Save to lookbook', 'Back to Outfits', 'Delete'],
+    ['Wear on…', 'Edit', 'Add note', 'Save to Outfits', 'Back to Outfits', 'Delete'],
   )
 })
 
@@ -148,7 +148,7 @@ it('clears a rating from the menu and shows the occasion without inner labels', 
   renderPage()
   await screen.findByText('Not worn yet')
   expect(screen.getByText('Casual')).toBeInTheDocument()
-  expect(screen.queryByText(/Lookbook template|Manual|On demand/)).not.toBeInTheDocument()
+  expect(screen.queryByText(/Saved outfit|Manual|On demand/)).not.toBeInTheDocument()
   choose('Clear rating')
   await waitFor(() => expect(request).toHaveBeenCalledWith(
     expect.stringContaining('/outfits/o1/rating'),
