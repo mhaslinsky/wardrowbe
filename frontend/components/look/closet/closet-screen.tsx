@@ -143,7 +143,8 @@ export function ClosetScreen() {
         }}
       />
 
-      {selection.selecting ? (
+      <ClosetControls view={view} hidden={selection.selecting} onSearch={selection.stop} />
+      {selection.selecting && (
         // Keeps the last captions clear of the toolbar.
         <>
           <div aria-hidden className="h-24" />
@@ -169,8 +170,6 @@ export function ClosetScreen() {
             variant="items"
           />
         </>
-      ) : (
-        <ClosetControls view={view} />
       )}
 
       <BulkDeleteResultDialog

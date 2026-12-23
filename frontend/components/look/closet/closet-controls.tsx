@@ -12,7 +12,12 @@ import { useClothingTypes } from '@/lib/hooks/use-translated-constants';
 import { ClosetView, SORT_OPTIONS } from './use-closet-view';
 
 /** Search and Filter at the thumb, and what each of them opens. */
-export function ClosetControls({ view }: { view: ClosetView }) {
+export function ClosetControls({ view, hidden, onSearch }: {
+  view: ClosetView;
+  /** While selecting, the toolbar takes this place; a search from the top bar still has to work. */
+  hidden: boolean;
+  onSearch: () => void;
+}) {
   const t = useTranslations('wardrobe');
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -22,16 +27,25 @@ export function ClosetControls({ view }: { view: ClosetView }) {
   const focusWanted = useRef(false);
 
   const openSearch = () => {
+    if (hidden) onSearch();
     focusWanted.current = true;
     setOpen('search');
     input.current?.focus();
   };
 
   useEffect(() => {
-    if (open !== 'search' || !focusWanted.current) return;
+    if (hidden || open !== 'search' || !focusWanted.current) return;
     focusWanted.current = false;
     input.current?.focus();
-  }, [open]);
+  }, [open, hidden]);
+
+  const latestOpen = useRef(openSearch);
+  latestOpen.current = openSearch;
+  useEffect(() => {
+    const wanted = () => latestOpen.current();
+    window.addEventListener('closet-search', wanted);
+    return () => window.removeEventListener('closet-search', wanted);
+  }, []);
 
   // Search in the top bar arrives as ?find=1: put the cursor in the box, once per press.
   useEffect(() => {
@@ -42,6 +56,8 @@ export function ClosetControls({ view }: { view: ClosetView }) {
     const next = params.toString();
     router.replace(next ? `/dashboard/wardrobe?${next}` : '/dashboard/wardrobe', { scroll: false });
   }, [searchParams, router]);
+
+  if (hidden) return null;
 
   return (
     <>

@@ -164,7 +164,10 @@ describe('the closet list', () => {
     expect(screen.getByRole('list')).toHaveClass('grid-cols-3')
   })
 
-  it('loads the next page and keeps it, with the place, on the way back', async () => {
+  it.each([
+    ['Back returns to the place', true],
+    ['a link starts at the top', false],
+  ])('loads the next page; then %s', async (_, back) => {
     stored = Array.from({ length: 31 }, (_, index) => item(`p${index}`))
     const first = open()
     await screen.findByText('Shirt p0')
@@ -177,9 +180,21 @@ describe('the closet list', () => {
     first.unmount()
     Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 })
 
+    listed = []
+    if (back) {
+      window.history.pushState(null, '', '/dashboard/wardrobe')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    }
     open()
-    await screen.findByText('Shirt p30')
-    await waitFor(() => expect(window.scrollTo).toHaveBeenCalledWith(0, 1200))
+    await screen.findByText('Shirt p0')
+
+    if (back) {
+      await screen.findByText('Shirt p30')
+      await waitFor(() => expect(window.scrollTo).toHaveBeenCalledWith(0, 1200))
+    } else {
+      expect(screen.queryByText('Shirt p30')).not.toBeInTheDocument()
+      expect(window.scrollTo).not.toHaveBeenCalled()
+    }
   })
 
   it('starts at the top with one page when the view differs', async () => {
@@ -189,6 +204,17 @@ describe('the closet list', () => {
 
     expect(listed.map((params) => params.page)).toEqual(['1'])
     expect(window.scrollTo).not.toHaveBeenCalled()
+  })
+
+  it('opens the box for the top bar on the closet, ending a selection', async () => {
+    open()
+    await screen.findByText('Shirt i1')
+    await menu('Select')
+
+    fireEvent(window, new Event('closet-search'))
+
+    await waitFor(() => expect(screen.getByRole('searchbox')).toHaveFocus())
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
   })
 
   it('offers to add the first piece to an empty closet', async () => {

@@ -32,7 +32,7 @@ The change applies at once and is saved on this device only.
 
 ### Browse the closet
 
-**Closet** shows your pieces two across with brand, name and how often each was worn, most worn first. **View 2** at the top switches to three across and back, and the device remembers it; on a computer there are always five across. On a narrow phone, **View** is in the **⋯** menu. More pieces load as you scroll, and **Show more** loads them by hand. Opening a piece and coming back keeps your place.
+**Closet** shows your pieces two across with brand, name and how often each was worn, most worn first. **View 2** at the top switches to three across and back, and the device remembers it; on a computer there are always five across. On a narrow phone, **View** is in the **⋯** menu. More pieces load as you scroll, and **Show more** loads them by hand. Opening a piece keeps your place, and so does **Back** from another page. Opening **Closet** from the bar starts at the top.
 
 **Wishlist** shares the title line, each title with its count. Below it, **All**, **Layers**, **Tops**, **Bottoms**, **Shoes** and **Extras** narrow the list to one group. **Search** and **Filter** sit at the bottom. **Filter** holds the sort order, clothing type, **Needs wash**, **Favorites** and **Archived**; a changed sort order is remembered on the device.
 

@@ -10,7 +10,16 @@ interface Place {
   top: number;
 }
 
+// Only Back (or Forward) returns to the old place; a link to the closet starts at the top.
+let cameBack = false;
+if (typeof window !== 'undefined') {
+  window.addEventListener('popstate', () => {
+    cameBack = window.location.pathname === '/dashboard/wardrobe';
+  });
+}
+
 function savedPlace(view: string): Place | null {
+  if (!cameBack) return null;
   try {
     const place = JSON.parse(window.sessionStorage.getItem(KEY) ?? 'null') as Place | null;
     return place?.view === view ? place : null;
@@ -27,6 +36,9 @@ export function useClosetPlace(view: string, loadedPages: number) {
   const pages = state.view === view ? state.pages : 1;
   const pending = useRef(start);
   const top = useRef(start?.top ?? 0);
+  useEffect(() => {
+    cameBack = false;
+  }, []);
   const latest = useRef({ view, pages });
   latest.current = { view, pages };
 
@@ -52,6 +64,7 @@ export function useClosetPlace(view: string, loadedPages: number) {
     window.addEventListener('scroll', scrolled, { passive: true });
     return () => {
       window.removeEventListener('scroll', scrolled);
+      cameBack = false;
       // The next screen may have reset the scroll already, so the last seen value is kept.
       save();
     };
