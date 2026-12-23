@@ -42,5 +42,15 @@
     "viewed": "已查看"
   },
   "subtitle": "查看过去的穿搭推荐",
-  "title": "历史记录"
+  "title": "历史记录",
+  "month": {
+    "previous": "上个月",
+    "next": "下个月",
+    "list": "列表",
+    "calendar": "月历",
+    "mostWorn": "穿过两次以上的衣服和鞋子",
+    "nothing": "没有记录。",
+    "empty": "本月没有记录。",
+    "notRated": "未评分"
+  }
 }

@@ -15,19 +15,7 @@
     "suggestedError": "Impossible de charger les suggestions",
     "wornError": "Impossible de charger les tenues portées",
     "legendOnDemand": "À la demande",
-    "legendScheduled": "Planifié",
-    "monthlyCount": "{count, plural, one {# tenue} other {# tenues}} ce mois-ci",
-    "noOutfitsOnDay": "Aucune tenue ce jour-là",
-    "outfitCount": "{count, plural, one {# tenue} other {# tenues}}",
-    "weekDays": {
-      "fri": "Ve",
-      "mon": "Lu",
-      "sat": "Sa",
-      "sun": "Di",
-      "thu": "Je",
-      "tue": "Ma",
-      "wed": "Me"
-    }
+    "legendScheduled": "Planifié"
   },
   "canvas": {
     "empty": "Appuyez sur les articles ci-dessous pour commencer à composer votre tenue",
@@ -238,7 +226,6 @@
     "comparisonChanged": "Vérifiez la note ou comparez à nouveau.",
     "comparing": "Comparaison des photos…",
     "comparisonFailed": "Échec de la comparaison",
-
     "comparePaid": "Envoie votre photo et l’aperçu à l’IA. Utilise un appel IA payant.",
     "compare": "Comparer avec ma photo",
     "commentChanged": "Rechargez pour commenter l’aperçu actuel.",

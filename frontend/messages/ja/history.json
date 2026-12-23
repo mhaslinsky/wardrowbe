@@ -42,5 +42,15 @@
     "viewed": "閲覧済み"
   },
   "subtitle": "過去のコーデ提案を見る",
-  "title": "履歴"
+  "title": "履歴",
+  "month": {
+    "previous": "前の月",
+    "next": "次の月",
+    "list": "リスト",
+    "calendar": "月",
+    "mostWorn": "2回以上着た服と靴",
+    "nothing": "記録はありません。",
+    "empty": "今月の記録はありません。",
+    "notRated": "未評価"
+  }
 }
