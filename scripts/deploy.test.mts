@@ -451,3 +451,26 @@ test("secrets and sign-in maps are set to 600 before they are written, and again
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("the dump and its record are set to 600 before they are written", () => {
+  const host = start([...live, "--allow-migration"], { heads: "rev2" });
+  host.go();
+  const directory = mkdtempSync(join(tmpdir(), "wardrowbe-private-")).replaceAll("\\", "/");
+  const local = (script: string) => script.replaceAll("/opt/wardrowbe-deploy", directory).replaceAll("/opt/wardrowbe/backups", directory);
+  const stubs = `set -eu
+chmod() { echo "$1 \${2##*/} $(wc -c < "$2" | tr -d ' ')" >> ${directory}/modes; }
+docker() { echo 'TABLE DATA'; }`;
+  try {
+    const dump = shell(stubs, local(found(host.scripts, "pg_restore -l")).replace(/^set -eu\n/, ""));
+    assert.equal(dump.status, 0, dump.stderr);
+    const record = local(found(host.scripts, "> /opt/wardrowbe-deploy/pre-migration-dump"))
+      .split("\n").find(line => line.includes(`> ${directory}/pre-migration-dump`))!;
+    assert.equal(shell(stubs, record).status, 0);
+    assert.match(readFileSync(`${directory}/modes`, "utf8"), /^600 pre-\S+\.dump\.part 0\n600 pre-migration-dump 0\n$/);
+    // An existing record is set again, and keeps what it holds.
+    assert.equal(shell(stubs, record).status, 0);
+    assert.match(readFileSync(`${directory}/modes`, "utf8"), /600 pre-migration-dump [1-9]\d*\n$/);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});

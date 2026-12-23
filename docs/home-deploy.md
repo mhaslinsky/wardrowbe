@@ -1,6 +1,6 @@
 # Deploying the home install
 
-The home install runs on the host reached by `ssh wardrobe-ct`. It has a main site (port 8080) and a dev site (port 8090). Both scripts run from a checkout on a machine with Node 24 and git. The deploy script also needs ssh and Docker inside WSL; the release script needs a signed-in `gh`.
+The home install runs on the host reached by `ssh wardrobe-ct`. It has a main site (port 8080) and a dev site (port 8090). Both scripts run from a checkout on a machine with Node 24 and git. The deploy script also needs ssh and Docker inside WSL.
 
 ## Dev site
 
@@ -19,7 +19,7 @@ The dev site is served at `https://wardrobe-dev.haslinsky.net` behind Cloudflare
 A release is a `vYYYY.MM.DD[.n]` tag on a commit of `deploy/home`.
 
 ```bash
-node scripts/release.mts <sha>                    # tags it and writes the GitHub release
+node scripts/release.mts <sha>                    # tags it, with the changes in the tag's message
 node scripts/deploy.mts live --tag v2026.12.23    # puts the tag on the main site
 ```
 
