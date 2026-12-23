@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import type { BulkDeleteResult } from '@/components/bulk-delete-result-dialog';
 import type { BulkSelection } from '@/components/bulk-action-toolbar';
-import { ApiError, NetworkError } from '@/lib/api';
+import { ApiError } from '@/lib/api';
 import {
   BulkOperationParams,
   deletedBefore,
@@ -151,15 +151,17 @@ export function useClosetSelection(view: ClosetView, items: Item[], total: numbe
       // A selection made in another view since is not this delete's to clear.
       if (shownView.current === startedIn) clear();
     } catch (error) {
-      const now = changedCount(error);
       // Earlier batches of a large delete stay deleted when a later one is refused.
       const done = deletedBefore(error);
-      // With no answer, the batch on its way may or may not have gone through.
-      if (error instanceof NetworkError) {
+      // Only a refusal says the batch on its way did not go through. A lost connection, a proxy's
+      // 5xx or an answer that cannot be read leaves that unknown.
+      const refused = error instanceof ApiError && error.status >= 400 && error.status < 500;
+      if (!refused) {
         toast.info(t('closet.deleteUnknown', { count: done }));
         return;
       }
       if (done > 0) toast.info(t('closet.deletedSome', { count: done }));
+      const now = changedCount(error);
       if (now === null) {
         if (done === 0) toast.error(t('bulkActions.deleteError'));
       } else if (now > 0 && shownView.current === startedIn) setRecount({ request, startedIn, count: now });

@@ -647,7 +647,7 @@
     "countChanged": "Die Anzahl hat sich geändert.",
     "nothingDeleted": "Es wurde nichts gelöscht.",
     "deletedSome": "{count, plural, one {# Teil} other {# Teile}} gelöscht. Der Rest nicht.",
-    "deleteUnknown": "{count, plural, =0 {Verbindung verloren. Unbekannt, was gelöscht wurde.} one {# Teil gelöscht. Verbindung verloren, der Rest ist unbekannt.} other {# Teile gelöscht. Verbindung verloren, der Rest ist unbekannt.}}",
+    "deleteUnknown": "{count, plural, =0 {Unbekannt, was gelöscht wurde.} one {# Teil gelöscht. Ob der Rest gelöscht wurde, ist unbekannt.} other {# Teile gelöscht. Ob der Rest gelöscht wurde, ist unbekannt.}}",
     "newest": "Neueste",
     "mood": "Stimmung",
     "color": "Farbe",

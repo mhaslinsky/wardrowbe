@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { AddItemDialog } from '@/components/add-item-dialog';
@@ -67,7 +67,6 @@ export function ClosetScreen() {
   const t = useTranslations('wardrobe');
   const tc = useTranslations('common');
   const searchParams = useSearchParams();
-  const router = useRouter();
   const view = useClosetView();
   const wide = useWide();
   const [loaded, setLoaded] = useState({ view: view.key, pages: 0 });
@@ -254,11 +253,7 @@ export function ClosetScreen() {
         onOpenChange={(open) => {
           if (open) return;
           setDetailId(null);
-          if (!searchParams.has('item')) return;
-          const params = new URLSearchParams(window.location.search);
-          params.delete('item');
-          const next = params.toString();
-          router.replace(next ? `/dashboard/wardrobe?${next}` : '/dashboard/wardrobe', { scroll: false });
+          view.forgetItem();
         }}
       />
     </div>

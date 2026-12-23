@@ -98,6 +98,7 @@ export function useClosetView() {
 
   return {
     search,
+    forgetItem: () => set({ item: false }),
     setSearch: (next: string) => set({ search: next }),
     group,
     chooseGroup: (next: string) => set({ group: next !== 'all' && next, type: false }),

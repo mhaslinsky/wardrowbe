@@ -647,7 +647,7 @@
     "countChanged": "The number changed.",
     "nothingDeleted": "Nothing was deleted.",
     "deletedSome": "{count, plural, one {# item} other {# items}} deleted. The rest were not.",
-    "deleteUnknown": "{count, plural, =0 {The connection was lost. It is not known what was deleted.} one {# item deleted. The connection was lost, so the rest is not known.} other {# items deleted. The connection was lost, so the rest is not known.}}",
+    "deleteUnknown": "{count, plural, =0 {It is not known what was deleted.} one {# item deleted. It is not known whether the rest were.} other {# items deleted. It is not known whether the rest were.}}",
     "newest": "Newest",
     "mood": "Mood",
     "color": "Color",

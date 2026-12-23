@@ -7,7 +7,7 @@ import { useTranslations } from 'next-intl';
 import { ActionBar } from '@/components/look/action-bar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { useInert } from '@/components/look/use-inert';
+import { useCover } from '@/components/look/use-cover';
 import { cn } from '@/lib/utils';
 import { FilterControls } from './filter-controls';
 import { ClosetView } from './use-closet-view';
@@ -53,7 +53,7 @@ export function ClosetControls({ view, wide, total, hidden, onSearch }: {
   }, [shown]);
 
   const covering = shown === 'filter' && !hidden && !wide;
-  useInert(covering, UNDER_THE_SHEET);
+  useCover(UNDER_THE_SHEET, covering);
   // A piece reached by keyboard scrolls to above the sheet, not behind it.
   useEffect(() => {
     if (!covering) return;

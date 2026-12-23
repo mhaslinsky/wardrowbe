@@ -25,11 +25,18 @@ const router = vi.hoisted(() => {
     if (state.hold) state.waiting.push(deliver)
     else deliver()
   }
-  // As Next does: the address changes at once, and its hooks hear of it afterwards.
-  const write = window.history.replaceState.bind(window.history)
-  window.history.replaceState = (data: any, unused: string, url?: string | URL | null) => {
-    write(data, unused, url)
-    if (url && !data?.__NA) report()
+  // As Next does: a write carrying the router's marker is its own and tells no hook. Any other gets
+  // the marker added, and the hooks hear of its address afterwards.
+  const originals = {
+    pushState: window.history.pushState.bind(window.history),
+    replaceState: window.history.replaceState.bind(window.history),
+  }
+  for (const name of ['pushState', 'replaceState'] as const) {
+    window.history[name] = (data: any, unused: string, url?: string | URL | null) => {
+      if (data?.__NA || data?._N) return originals[name](data, unused, url)
+      originals[name]({ ...data, __NA: true }, unused, url)
+      if (url) report()
+    }
   }
   window.addEventListener('popstate', report)
   return {
@@ -40,13 +47,15 @@ const router = vi.hoisted(() => {
       return () => listeners.delete(listener)
     },
     replace: vi.fn((url: string) => {
-      const go = () => window.history.replaceState(null, '', url)
+      const go = () => {
+        originals.replaceState({ __NA: true }, '', url)
+        report()
+      }
       if (state.hold) state.waiting.push(go)
       else go()
     }),
   }
 })
-const replace = router.replace
 vi.mock('next/navigation', async () => {
   const { useMemo, useSyncExternalStore } = await import('react')
   return {
@@ -59,7 +68,7 @@ vi.mock('next/navigation', async () => {
   }
 })
 const at = (query: string) => {
-  window.history.replaceState(null, '', `/dashboard/wardrobe?${query}`)
+  window.history.replaceState({ __NA: true }, '', `/dashboard/wardrobe?${query}`)
   router.reset()
 }
 vi.mock('@/lib/hooks/use-features', async (importOriginal) => ({
@@ -94,8 +103,8 @@ let stored: Item[] = []
 let listed: Record<string, string>[] = []
 
 beforeEach(() => {
-  replace.mockClear()
-  window.history.replaceState(null, '', '/dashboard/wardrobe')
+  router.replace.mockClear()
+  window.history.replaceState({ __NA: true }, '', '/dashboard/wardrobe')
   router.reset()
   window.localStorage.clear()
   window.sessionStorage.clear()
@@ -376,7 +385,7 @@ describe('the closet list', () => {
     await screen.findByText('Shirt i1')
 
     expect(asked()).toMatchObject({ sort_by: 'group_wear' })
-    expect(replace).not.toHaveBeenCalled()
+    expect(window.location.search).toBe('?sort=4')
   })
 
   it.each([
@@ -482,6 +491,25 @@ describe('the closet list', () => {
     expect(await screen.findByRole('dialog')).toHaveTextContent('Shirt i2')
   })
 
+  it('does not open a closed piece again when a filter is tapped at once', async () => {
+    at('item=i2')
+    open()
+    const dialog = await screen.findByRole('dialog')
+    router.state.hold = true
+
+    fireEvent.click(within(dialog).getByTitle('Close'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    fireEvent.click(button('Tops'))
+    // One at a time: together, React would only see the last address.
+    while (router.state.waiting.length) {
+      await act(async () => router.state.waiting.shift()!())
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    }
+
+    expect(window.location.search).not.toContain('item=')
+    expect(window.location.search).toContain('group=tops')
+  })
+
   it('opens Add Item from the title menu', async () => {
     open()
     await screen.findByText('Shirt i1')
@@ -536,7 +564,7 @@ describe('a delete that is running or half done', () => {
   const batch = { deleted: 200, failed: 0, errors: [], has_more: true, next_cursor: 'c' }
 
   it.each([
-    ['another refusal', new ApiError('gone', 500, undefined)],
+    ['another refusal', new ApiError('gone', 400, undefined)],
     ['nothing left to delete', new ApiError('changed', 409, { detail: { error_code: 'SELECTION_CHANGED', count: 0 } })],
   ])('says how many were deleted before %s', async (_, refusal) => {
     stored = Array.from({ length: 31 }, (_, index) => item(`p${index}`))
@@ -556,14 +584,21 @@ describe('a delete that is running or half done', () => {
     expect(toast.error).not.toHaveBeenCalled()
   })
 
+  const some = '200 items deleted. It is not known whether the rest were.'
+  const none = 'It is not known what was deleted.'
+  const proxy = new ApiError('Bad Gateway', 502, undefined)
+  const unreadable = new SyntaxError('Unexpected token < in JSON')
   it.each([
-    ['after a first batch', [batch], '200 items deleted. The connection was lost, so the rest is not known.'],
-    ['before any answer', [], 'The connection was lost. It is not known what was deleted.'],
-  ])('says what is known when the connection is lost %s', async (_, answers, line) => {
+    ['the connection is lost after a first batch', [batch], new NetworkError(), some],
+    ['the connection is lost before any answer', [], new NetworkError(), none],
+    ['the proxy fails on the first batch', [], proxy, none],
+    ['the proxy fails after a first batch', [batch], proxy, some],
+    ['an answer cannot be read', [], unreadable, none],
+  ])('says what is known when %s', async (_, answers, failure, line) => {
     stored = Array.from({ length: 31 }, (_, index) => item(`p${index}`))
     vi.mocked(api.post).mockReset()
     for (const answer of answers) vi.mocked(api.post).mockResolvedValueOnce(answer)
-    vi.mocked(api.post).mockRejectedValueOnce(new NetworkError())
+    vi.mocked(api.post).mockRejectedValueOnce(failure)
     open()
     await screen.findByText('Shirt p0')
     await menu('Select')
@@ -646,6 +681,8 @@ describe('filtering the closet', () => {
     fireEvent.click(button('Fall'))
     await waitFor(() => expect(asked()).toMatchObject({ colors: 'navy', seasons: 'fall' }))
     expect(window.location.search).toContain('colors=navy')
+    // The router's hooks hear of it too, for whatever else reads the address through them.
+    expect(router.state.reported).toContain('colors=navy')
 
     listed = []
     fireEvent.click(button('Fall'))
