@@ -173,7 +173,6 @@
     "tabs": {
       "canvas": "Canvas",
       "details": "Details",
-      "gone": "Nicht mehr im Kleiderschrank: {names}",
       "emptyWardrobe": "Noch keine Stücke in deinem Kleiderschrank. Füge zuerst Stücke hinzu.",
       "yourWardrobe": "Dein Kleiderschrank"
     },
@@ -335,6 +334,7 @@
     "undo": "Rückgängig",
     "pinnedFirst": "Zuerst {name} lösen",
     "tray": "Dein Outfit",
-    "showMore": "Mehr anzeigen"
+    "showMore": "Mehr anzeigen",
+    "gone": "Nicht mehr im Kleiderschrank: {names}"
   }
 }

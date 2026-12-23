@@ -97,7 +97,8 @@ async function openTyping(before?: () => void) {
     </QueryClientProvider>
   );
   // Every row takes its first piece before anything is typed.
-  await waitFor(() => expect(document.querySelectorAll('[aria-current="true"]')).toHaveLength(4));
+  await waitFor(() => expect(Array.from(document.querySelectorAll('[aria-current="true"]'), (slide) => slide.textContent))
+    .toEqual(['Jacket', 'Tee', 'Jeans', 'Boots']));
   before?.();
   fireEvent.click(screen.getByRole('button', { name: 'typeAPiece' }));
 }

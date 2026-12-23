@@ -173,7 +173,6 @@
     "tabs": {
       "canvas": "畫布",
       "details": "詳情",
-      "gone": "已不在衣櫥中：{names}",
       "emptyWardrobe": "你的衣櫥中還沒有單品，請先新增單品。",
       "yourWardrobe": "你的衣櫥"
     },
@@ -335,6 +334,7 @@
     "undo": "復原",
     "pinnedFirst": "請先取消釘選{name}",
     "tray": "你的搭配",
-    "showMore": "顯示更多"
+    "showMore": "顯示更多",
+    "gone": "已不在衣櫥中：{names}"
   }
 }

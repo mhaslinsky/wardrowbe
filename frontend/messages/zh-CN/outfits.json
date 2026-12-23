@@ -173,7 +173,6 @@
     "tabs": {
       "canvas": "画布",
       "details": "详情",
-      "gone": "已不在衣橱中：{names}",
       "emptyWardrobe": "您的衣橱中还没有单品。请先添加单品。",
       "yourWardrobe": "您的衣橱"
     },
@@ -335,6 +334,7 @@
     "undo": "撤销",
     "pinnedFirst": "请先取消固定{name}",
     "tray": "你的搭配",
-    "showMore": "显示更多"
+    "showMore": "显示更多",
+    "gone": "已不在衣橱中：{names}"
   }
 }

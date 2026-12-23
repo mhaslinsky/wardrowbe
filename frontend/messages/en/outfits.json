@@ -173,7 +173,6 @@
     "tabs": {
       "canvas": "Canvas",
       "details": "Details",
-      "gone": "No longer in your closet: {names}",
       "emptyWardrobe": "No items in your wardrobe yet. Add items first.",
       "yourWardrobe": "Your Wardrobe"
     },
@@ -335,6 +334,7 @@
     "undo": "Undo",
     "pinnedFirst": "Unpin {name} first",
     "tray": "Your outfit",
-    "showMore": "Show more"
+    "showMore": "Show more",
+    "gone": "No longer in your closet: {names}"
   }
 }

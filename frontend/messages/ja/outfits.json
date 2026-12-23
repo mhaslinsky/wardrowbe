@@ -173,7 +173,6 @@
     "tabs": {
       "canvas": "キャンバス",
       "details": "詳細",
-      "gone": "クローゼットにありません: {names}",
       "emptyWardrobe": "ワードローブにアイテムがありません。先にアイテムを追加してください。",
       "yourWardrobe": "あなたのワードローブ"
     },
@@ -335,6 +334,7 @@
     "undo": "元に戻す",
     "pinnedFirst": "先に{name}の固定を解除してください",
     "tray": "あなたのコーデ",
-    "showMore": "もっと見る"
+    "showMore": "もっと見る",
+    "gone": "クローゼットにありません: {names}"
   }
 }

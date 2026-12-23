@@ -173,7 +173,6 @@
     "tabs": {
       "canvas": "Canevas",
       "details": "Détails",
-      "gone": "Plus dans votre garde-robe : {names}",
       "emptyWardrobe": "Aucun article dans votre garde-robe. Ajoutez d'abord des articles.",
       "yourWardrobe": "Votre garde-robe"
     },
@@ -335,6 +334,7 @@
     "undo": "Annuler",
     "pinnedFirst": "Désépinglez d’abord {name}",
     "tray": "Votre tenue",
-    "showMore": "Afficher plus"
+    "showMore": "Afficher plus",
+    "gone": "Plus dans votre garde-robe : {names}"
   }
 }

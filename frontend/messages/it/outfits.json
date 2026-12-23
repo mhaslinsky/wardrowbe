@@ -173,7 +173,6 @@
     "tabs": {
       "canvas": "Canvas",
       "details": "Dettagli",
-      "gone": "Non più nel tuo armadio: {names}",
       "emptyWardrobe": "Nessun capo nel tuo guardaroba. Aggiungi prima dei capi.",
       "yourWardrobe": "Il tuo guardaroba"
     },
@@ -335,6 +334,7 @@
     "undo": "Annulla",
     "pinnedFirst": "Prima sblocca {name}",
     "tray": "Il tuo outfit",
-    "showMore": "Mostra altro"
+    "showMore": "Mostra altro",
+    "gone": "Non più nel tuo armadio: {names}"
   }
 }
