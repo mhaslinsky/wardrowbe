@@ -1684,6 +1684,8 @@ class StudioCreateRequest(OutfitAttributeFields):
     items: list[UUID] = Field(min_length=1, max_length=20)
     occasion: Occasion
     name: Annotated[str | None, Field(max_length=100)] = None
+    # Nobody typed the name, so it must not replace one a person gave.
+    name_is_suggestion: bool = False
     scheduled_for: date | None = None
     mark_worn: bool = False
     source_item_id: UUID | None = None
@@ -1841,6 +1843,7 @@ async def create_studio_outfit(
         item_ids=request.items,
         occasion=request.occasion,
         name=request.name,
+        name_is_suggestion=request.name_is_suggestion,
         scheduled_for=request.scheduled_for,
         mark_worn=request.mark_worn,
         source_item_id=request.source_item_id,

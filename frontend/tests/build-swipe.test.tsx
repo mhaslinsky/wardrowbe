@@ -307,9 +307,9 @@ function saveFrom(sheet: HTMLElement) {
   fireEvent.click(within(sheet).getByRole('button', { name: 'save' }));
 }
 
-const savedName = async () => {
+const saved = async () => {
   await waitFor(() => expect(state.create).toHaveBeenCalled());
-  return state.create.mock.calls[0][0].name;
+  return state.create.mock.calls[0][0];
 };
 
 const closeSheet = () => fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
@@ -325,7 +325,7 @@ it('fills the name box, and asks about the same pieces once', async () => {
   expect(box).toHaveValue('Rust city layers');
   expect(state.named).toEqual([['boots', 'jacket', 'jeans', 'tee']]);
   saveFrom(sheet);
-  expect(await savedName()).toBe('Rust city layers');
+  expect(await saved()).toMatchObject({ name: 'Rust city layers', name_is_suggestion: true });
 });
 
 it('asks again for other pieces at the next opening', async () => {
@@ -363,7 +363,7 @@ it('stays empty once a filled name is cleared, and saves the plain one', async (
   fireEvent.change(box, { target: { value: '' } });
   expect(box).toHaveValue('');
   saveFrom(sheet);
-  expect(await savedName()).toBe('Jeans');
+  expect(await saved()).toMatchObject({ name: 'Jeans', name_is_suggestion: true });
 });
 
 it.each([
@@ -377,6 +377,16 @@ it.each([
   await waitFor(() => expect(box).toHaveValue('Jeans'));
 });
 
+it('sends a typed name as the person\'s own, also for a worn outfit', async () => {
+  open();
+  await ready();
+  const { sheet, box } = await openSheet();
+  fireEvent.change(box, { target: { value: 'Mine' } });
+  fireEvent.click(within(sheet).getByRole('checkbox'));
+  saveFrom(sheet);
+  expect(await saved()).toMatchObject({ name: 'Mine', name_is_suggestion: false, mark_worn: true });
+});
+
 it('saves at once with the plain name while no name has come', async () => {
   heldName();
   open();
@@ -384,7 +394,7 @@ it('saves at once with the plain name while no name has come', async () => {
   const { sheet, box } = await openSheet();
   expect(box).toHaveValue('');
   saveFrom(sheet);
-  expect(await savedName()).toBe('Jeans');
+  expect(await saved()).toMatchObject({ name: 'Jeans', name_is_suggestion: true });
 });
 
 it.each([

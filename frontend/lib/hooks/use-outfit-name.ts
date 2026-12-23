@@ -77,6 +77,8 @@ export function useOutfitName({ open, owner, items, name }: OutfitNameOptions) {
     value: suggesting ? suggested : name,
     waiting: suggesting && !!openedWith && !data,
     forSave: (suggesting ? suggested : name.trim()) || plain,
+    /** Nobody typed what forSave holds. */
+    isSuggestion: suggesting || !name.trim(),
     touch: () => setTouched(true),
     reset: () => setTouched(false),
   };

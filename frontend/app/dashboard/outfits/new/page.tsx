@@ -352,6 +352,7 @@ function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
         items: itemIds,
         occasion,
         name: outfitName.forSave,
+        name_is_suggestion: outfitName.isSuggestion,
         scheduled_for: day || (worn ? getUserToday() : null),
         mark_worn: worn,
       });

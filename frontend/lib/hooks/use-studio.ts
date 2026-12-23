@@ -11,6 +11,7 @@ export interface StudioCreatePayload {
   items: string[];
   occasion: string;
   name?: string;
+  name_is_suggestion?: boolean;
   scheduled_for?: string | null;
   mark_worn?: boolean;
   source_item_id?: string | null;

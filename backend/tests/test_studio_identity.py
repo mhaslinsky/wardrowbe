@@ -245,3 +245,27 @@ async def test_saved_outfits_list_and_bulk_delete_share_one_selection(
     assert deleted.json()["deleted"] == 1
     remaining = await db_session.scalars(select(Outfit.id).where(Outfit.user_id == test_user.id))
     assert list(remaining) == [unsaved.id]
+
+
+@pytest.mark.parametrize("worn", [False, True])
+@pytest.mark.parametrize(
+    ("first", "again", "kept"),
+    [
+        ("Mine", {"name": "Suggested", "name_is_suggestion": True}, "Mine"),
+        (None, {"name": "Suggested", "name_is_suggestion": True}, "Suggested"),
+        ("Mine", {"name": "Typed"}, "Typed"),
+    ],
+)
+async def test_a_suggested_name_never_replaces_one(
+    client, auth_headers, db_session, wardrobe, worn, first, again, kept
+):
+    items = [wardrobe[name] for name in ("t-shirt", "jeans", "sneakers")]
+    body = {"items": items, "occasion": "casual"}
+    for extra in ({"name": first}, {**again, "mark_worn": worn}):
+        response = await client.post(
+            "/api/v1/outfits/studio", json={**body, **extra}, headers=auth_headers
+        )
+        assert response.status_code == 201, response.text
+
+    saved = await db_session.get(Outfit, UUID(response.json()["id"]), populate_existing=True)
+    assert saved.name == kept
