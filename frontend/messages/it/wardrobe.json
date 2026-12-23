@@ -568,7 +568,10 @@
       "duplicates": "Possiedi già",
       "sameFabric": "Stesso tessuto",
       "fullNote": "Nota completa",
-      "shortNote": "Nota breve"
+      "shortNote": "Nota breve",
+      "skipUnchecked": "Lista da evitare non controllata",
+      "thisPiece": "Questo capo",
+      "saveFailedLeft": "La modifica a {name} non è stata salvata."
     }
   },
   "import": {

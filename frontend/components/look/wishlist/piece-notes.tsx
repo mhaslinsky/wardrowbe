@@ -1,12 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ApiError } from '@/lib/api';
 import { useConsideringChange, type ConsideringEntry } from '@/lib/hooks/use-considering';
+import { readPieceDraft, usePieceDraft, writePieceDraft } from '@/lib/hooks/use-piece-draft';
 import { cn } from '@/lib/utils';
 
 const LONG_NOTE = 220;
@@ -16,7 +18,12 @@ export function PieceNotes({ entry }: { entry: ConsideringEntry }) {
   const common = useTranslations('common');
   const shared = useTranslations('wardrobe.considering');
   const change = useConsideringChange();
-  const [draft, setDraft] = useState<{ notes: string; link: string } | null>(null);
+  const [draft, setDraft] = usePieceDraft(entry.item.id);
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => { here.current = false; };
+  }, []);
   const [badLink, setBadLink] = useState(false);
   const [full, setFull] = useState(false);
   const long = (entry.item.notes?.length ?? 0) > LONG_NOTE;
@@ -26,20 +33,32 @@ export function PieceNotes({ entry }: { entry: ConsideringEntry }) {
   return (
     <section className="space-y-1">
       <h2 className="text-label font-semibold uppercase text-muted-foreground">{t('note')}</h2>
-      {draft ? (
+      {draft && entry.state !== 'bought' ? (
         <form noValidate className="space-y-3" onSubmit={(event) => {
           event.preventDefault();
           if (change.isPending) return;
           change.reset();
-          const link = draft.link.trim();
-          const invalid = link !== '' && !/^https?:\/\/[^\s/]/i.test(link);
+          const id = entry.item.id;
+          const sent = draft;
+          const link = sent.link.trim();
+          // Only what the person changed is sent, so an untouched field cannot undo another edit.
+          const fields = {
+            ...(sent.notes !== sent.base.notes && { notes: sent.notes.trim() || null }),
+            ...(link !== sent.base.link && { source_url: link || null }),
+          };
+          const invalid = 'source_url' in fields && link !== '' && !/^https?:\/\/[^\s/]/i.test(link);
           setBadLink(invalid);
           if (invalid) return;
-          // Only what changed is sent, so an untouched field cannot undo an edit made elsewhere.
-          change.mutate({ id: entry.item.id, action: 'edit', fields: {
-            ...(draft.notes !== (entry.item.notes ?? '') && { notes: draft.notes.trim() || null }),
-            ...(link !== (entry.source_url ?? '') && { source_url: link || null }),
-          } }, { onSuccess: () => setDraft(null) });
+          if (!Object.keys(fields).length) { setDraft(null); return; }
+          // The promise settles even after the page is left, unlike per-call callbacks.
+          change.mutateAsync({ id, action: 'edit', fields }).then(() => {
+            const now = readPieceDraft(id);
+            if (!now) return;
+            const unchanged = now.notes === sent.notes && now.link === sent.link;
+            writePieceDraft(id, unchanged ? null : { ...now, base: { notes: sent.notes, link: sent.link } });
+          }, () => {
+            if (!here.current) toast.error(t('saveFailedLeft', { name: entry.item.name || shared('unnamed') }));
+          });
         }}>
           <div>
             <Label htmlFor="piece-notes">{t('note')}</Label>
@@ -67,7 +86,11 @@ export function PieceNotes({ entry }: { entry: ConsideringEntry }) {
           )}
           {entry.state !== 'bought' && (
             <button type="button" className="min-h-11 text-label font-semibold uppercase underline"
-              onClick={() => { change.reset(); setDraft({ notes: entry.item.notes ?? '', link: entry.source_url ?? '' }); }}>
+              onClick={() => {
+                change.reset();
+                const saved = { notes: entry.item.notes ?? '', link: entry.source_url ?? '' };
+                setDraft({ ...saved, base: saved });
+              }}>
               {t('editNote')}
             </button>
           )}

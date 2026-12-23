@@ -568,7 +568,10 @@
       "duplicates": "你已经拥有",
       "sameFabric": "相同面料",
       "fullNote": "完整备注",
-      "shortNote": "收起备注"
+      "shortNote": "收起备注",
+      "skipUnchecked": "未检查避开清单",
+      "thisPiece": "这件单品",
+      "saveFailedLeft": "对{name}的修改未保存。"
     }
   },
   "import": {

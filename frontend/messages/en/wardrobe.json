@@ -568,7 +568,10 @@
       "duplicates": "You already own",
       "sameFabric": "Same fabric",
       "fullNote": "Full note",
-      "shortNote": "Shorter note"
+      "shortNote": "Shorter note",
+      "skipUnchecked": "Skip list not checked",
+      "thisPiece": "This piece",
+      "saveFailedLeft": "Your change to {name} was not saved."
     }
   },
   "import": {

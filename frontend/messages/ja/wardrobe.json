@@ -568,7 +568,10 @@
       "duplicates": "すでに持っています",
       "sameFabric": "同じ素材",
       "fullNote": "メモ全文",
-      "shortNote": "短く表示"
+      "shortNote": "短く表示",
+      "skipUnchecked": "避けるリストは未確認です",
+      "thisPiece": "このアイテム",
+      "saveFailedLeft": "{name}の変更は保存されませんでした。"
     }
   },
   "import": {

@@ -12,9 +12,16 @@ function OwnedLink({ id }: { id: string }) {
   return <li><Link className="flex min-h-11 items-center underline" href={`/dashboard/wardrobe?item=${encodeURIComponent(id)}`}>{item?.name || unnamed}</Link></li>;
 }
 
-export function FitEvidencePanel({ evidence, failed }: { evidence: ConsideringEvidence | undefined; failed: boolean }) {
+function OwnedNote({ id, quote }: { id: string; quote: string }) {
+  const unnamed = useTranslations('wardrobe.considering')('unnamed');
+  const item = useItem(id).data;
+  return <p>{item?.name || unnamed}: “{quote}”</p>;
+}
+
+export function FitEvidencePanel({ itemId, evidence, failed }: { itemId: string; evidence: ConsideringEvidence | undefined; failed: boolean }) {
   const t = useTranslations('wardrobe.considering.page');
   const common = useTranslations('common');
+  const profile = useTranslations('wardrobe.considering.buyCheck')('profile');
   const [open, setOpen] = useState(false);
 
   function body() {
@@ -32,11 +39,23 @@ export function FitEvidencePanel({ evidence, failed }: { evidence: ConsideringEv
         <ul>{ids.map((id) => <OwnedLink key={id} id={id} />)}</ul>
       </div>
     );
+    const noteItem = (sourceId: string) => evidence.sources[sourceId]?.item_id;
+    const notes = [...evidence.feel.fiber_notes].sort((first, second) =>
+      Number(noteItem(second.source_id) === itemId) - Number(noteItem(first.source_id) === itemId));
+    // An empty skip list is "unresolved" with no rows, and matches nothing.
+    const skip = evidence.skip.status === 'match' ? 'onSkipList'
+      : evidence.skip.unresolved.length ? 'skipUnchecked' : 'noSkipMatch';
     return <>
       <p>{evidence.size.status === 'known' && sizes.length ? t('profileSize', { size: sizes.join(', ') })
         : evidence.size.status === 'conflict' ? t('sizeConflict') : t('sizeUnknown')}</p>
-      <p>{evidence.skip.status === 'match' ? t('onSkipList') : t('noSkipMatch')}</p>
-      {evidence.feel.fiber_notes.map((note) => note.quote && <p key={note.source_id}>“{note.quote}”</p>)}
+      <p>{t(skip)}</p>
+      {notes.map((note) => {
+        if (!note.quote) return null;
+        const owner = noteItem(note.source_id);
+        return owner && owner !== itemId
+          ? <OwnedNote key={note.source_id} id={owner} quote={note.quote} />
+          : <p key={note.source_id}>{owner ? t('thisPiece') : profile}: “{note.quote}”</p>;
+      })}
       {list(t('duplicates'), duplicates)}
       {list(t('sameFabric'), sameFabric)}
     </>;

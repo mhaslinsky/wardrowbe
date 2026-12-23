@@ -12,10 +12,10 @@ const duplicateSchema = z.object({
   comparisons: z.array(z.object({ status: z.string() })),
 });
 const evidenceSchema = z.object({
-  sources: z.record(z.object({ excerpt: z.string().nullish() })),
+  sources: z.record(z.object({ excerpt: z.string().nullish(), item_id: z.string().nullish() })),
   facts: z.array(z.object({ fact_id: z.string(), source_id: z.string() })),
   size: z.object({ status: z.enum(['known', 'conflict', 'unknown']), recommended_size_fact_ids: z.array(z.string()) }),
-  skip: z.object({ status: z.enum(['match', 'unresolved', 'no_match']) }),
+  skip: z.object({ status: z.enum(['match', 'unresolved', 'no_match']), unresolved: z.array(z.unknown()) }),
   feel: z.object({
     references: z.array(z.object({ item_id: z.string() })),
     fiber_notes: z.array(z.object({ source_id: z.string(), quote: z.string().nullish() })),

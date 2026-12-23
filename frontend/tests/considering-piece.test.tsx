@@ -1,10 +1,12 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { toast } from 'sonner';
 import ConsideringPiecePage from '@/app/dashboard/considering/[id]/page';
 import { createQueryClient } from '@/lib/query-client';
 import { sessionMock, translationMock } from './setup';
 
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock('next/navigation', () => ({ useParams: () => ({ id: 'belt' }) }));
 vi.mock('@/lib/hooks/use-outfit-title', () => ({ useOutfitTitle: () => () => 'Look' }));
 vi.mock('@/lib/hooks/use-translated-constants', () => ({ useTypeLabel: () => (value: string) => value, useOccasionLabel: () => (value: string) => value }));
@@ -18,13 +20,15 @@ const full = {
 const bare = { ...full, source_url: null, price: null, planned_size: null,
   item: { ...full.item, brand: null, notes: null, image_url: null } };
 const evidence = {
-  sources: {}, facts: [], size: { status: 'unknown', recommended_size_fact_ids: [] }, skip: { status: 'no_match' },
-  feel: { references: [], fiber_notes: [] },
+  sources: {} as Record<string, { item_id?: string; excerpt?: string }>, facts: [], size: { status: 'unknown', recommended_size_fact_ids: [] },
+  skip: { status: 'no_match', unresolved: [] as unknown[] },
+  feel: { references: [], fiber_notes: [] as { source_id: string; quote: string }[] },
   duplicates: { matches: [], unresolved: [{ item_id: 'old', comparisons: [{ status: 'match' }, { status: 'match' }, { status: 'match' }] }] },
 };
 
 let entry: typeof full | null;
 let failSave: boolean;
+let holdSave: Promise<void> | null;
 let client: ReturnType<typeof createQueryClient>;
 beforeEach(() => {
   translationMock.includeNamespace = true;
@@ -32,6 +36,12 @@ beforeEach(() => {
   sessionMock.data = { accessToken: 'piece-token', expires: '2099-01-01', user: { email: 'piece@example.test' } };
   entry = structuredClone(full);
   failSave = false;
+  holdSave = null;
+  sessionStorage.clear();
+  evidence.sources = {};
+  evidence.feel.fiber_notes = [];
+  evidence.skip = { status: 'no_match', unresolved: [] };
+  vi.mocked(toast.error).mockClear();
   client = createQueryClient();
   client.setDefaultOptions({ queries: { retry: false } });
   vi.stubGlobal('confirm', vi.fn(() => true));
@@ -40,6 +50,7 @@ beforeEach(() => {
     const address = new URL(String(url), 'http://test').pathname.replace('/api/v1', '');
     const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
     if (options?.method === 'PATCH') {
+      await holdSave;
       if (failSave) return reply({ detail: 'Broken' }, 500);
       const { notes, ...fields } = JSON.parse(String(options.body));
       Object.assign(entry!, fields);
@@ -47,7 +58,12 @@ beforeEach(() => {
       return reply(entry);
     }
     if (options?.method === 'POST') {
-      entry!.state = address.endsWith('/passed') ? 'passed' : address.endsWith('/bought') ? 'bought' : 'considering';
+      if (address === '/considering/belt/buy-check') {
+        return reply({ status: 'insufficient', percentage: null, pluses: [], minuses: [], unknowns: [], near_duplicate: false, outfits: { status: 'unknown' } });
+      }
+      const next = { '/considering/belt/passed': 'passed', '/considering/belt/bought': 'bought', '/considering/belt/restore': 'considering' }[address];
+      if (!next) return reply({ detail: 'Not found' }, 404);
+      entry!.state = next;
       entry!.passed_reason = options.body ? JSON.parse(String(options.body)).reason ?? null : null;
       return reply(entry);
     }
@@ -55,7 +71,17 @@ beforeEach(() => {
     if (address === '/considering/belt') return entry ? reply(entry) : reply({ detail: 'Shelf item not found' }, 404);
     if (address === '/considering/belt/fit-evidence') return reply(evidence);
     if (address === '/items/old') return reply({ id: 'old', name: 'Black belt', wear_count: 6, image_url: '/old.jpg' });
-    if (address === '/outfits') return reply({ outfits: [{ id: 'look1', card_image_url: '/look.jpg', scheduled_for: '2026-12-21', items: [] }], total: 1, page: 1, has_more: false });
+    // look1 was worn with a photo, look2 is only planned, look3 is a drawing of a worn day.
+    if (address === '/items/old/history') return reply([
+      { id: 'h1', wear_id: 'w1', worn_at: '2026-12-17', outfit: { id: 'look1' } },
+      { id: 'h3', wear_id: 'w3', worn_at: '2026-12-10', outfit: { id: 'look3' } },
+    ]);
+    if (address === '/wears') return reply({ total: 3, page: 1, has_more: false, wears: [
+      { wear_id: 'other', local_date: '2026-12-19', outfit: { id: 'look2', selfie_photo: { image_url: '/other.jpg' }, card_image_url: '/other.jpg', items: [] } },
+      { wear_id: 'w1', local_date: '2026-12-17', outfit: { id: 'look1', selfie_photo: { image_url: '/look.jpg' }, card_image_url: '/look.jpg', items: [] } },
+      { wear_id: 'w3', local_date: '2026-12-10', outfit: { id: 'look3', selfie_photo: null, card_image_url: '/drawing.jpg', items: [] } },
+    ] });
+    if (address === '/outfits') return reply({ outfits: [{ id: 'plan', card_image_url: '/plan.jpg', scheduled_for: '2027-01-05', items: [] }], total: 1, page: 1, has_more: false });
     return reply({ detail: 'Not found' }, 404);
   });
 });
@@ -101,6 +127,8 @@ it('shows a piece with only a name, without empty parts', async () => {
     expect(await heading()).toHaveTextContent('Buffalo belt');
     fireEvent.click(screen.getByRole('button', { name: label('page.evidence') }));
     await screen.findByText(label('page.noSkipMatch'));
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes('/items/old'))).toHaveLength(0);
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
     expect(screen.queryByText(label('size'))).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: label('page.openShop') })).not.toBeInTheDocument();
@@ -187,4 +215,103 @@ it('keeps what was typed when a save fails, then saves it', async () => {
   expect(screen.getByText('Ask about width')).toBeInTheDocument();
   const [, options] = vi.mocked(fetch).mock.calls.filter(([, request]) => request?.method === 'PATCH')[1];
   expect(JSON.parse(String(options!.body))).toEqual({ notes: 'Ask about width' });
+});
+
+const patches = () => vi.mocked(fetch).mock.calls.filter(([, options]) => options?.method === 'PATCH').map(([, options]) => JSON.parse(String(options!.body)));
+const save = () => fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
+async function edit(text: string) {
+  await heading();
+  fireEvent.click(button('page.editNote'));
+  fireEvent.change(screen.getByLabelText(label('page.note')), { target: { value: text } });
+}
+
+it('says whose each fabric note is, this piece first', async () => {
+  evidence.sources = { a: { item_id: 'old' }, b: { item_id: 'belt' } };
+  evidence.feel.fiber_notes = [{ source_id: 'a', quote: 'Stiff nylon' }, { source_id: 'b', quote: 'Full grain' }];
+  open();
+  await heading();
+  fireEvent.click(button('page.evidence'));
+  await waitFor(() => expect(screen.getByText(/Stiff nylon/)).toHaveTextContent('Black belt'));
+  const mine = screen.getByText(/Full grain/);
+  expect(mine).toHaveTextContent(label('page.thisPiece'));
+  expect(mine.compareDocumentPosition(screen.getByText(/Stiff nylon/))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+});
+
+it.each([
+  ['no_match', [], 'page.noSkipMatch'],
+  ['unresolved', [], 'page.noSkipMatch'],
+  ['unresolved', [{}], 'page.skipUnchecked'],
+])('words a %s skip check honestly', async (status, unresolved, shown) => {
+  evidence.skip = { status, unresolved };
+  open();
+  await heading();
+  fireEvent.click(button('page.evidence'));
+  expect(await screen.findByText(label(shown))).toBeInTheDocument();
+});
+
+it('pictures only days this piece was worn', async () => {
+  open();
+  const picture = await screen.findByRole('img', { name: 'Look' });
+  expect(picture).toHaveAttribute('src', '/look.jpg');
+  expect(screen.getAllByRole('img', { name: 'Look' })).toHaveLength(1);
+});
+
+it('keeps words typed while a save is on its way', async () => {
+  let finish!: () => void;
+  holdSave = new Promise((resolve) => { finish = resolve; });
+  open();
+  await edit('First');
+  save();
+  fireEvent.change(screen.getByLabelText(label('page.note')), { target: { value: 'First and second' } });
+  finish();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'common.save' })).toBeEnabled());
+  expect(screen.getByLabelText(label('page.note'))).toHaveValue('First and second');
+  save();
+  await waitFor(() => expect(screen.queryByLabelText(label('page.note'))).not.toBeInTheDocument());
+  expect(patches()).toEqual([{ notes: 'First' }, { notes: 'First and second' }]);
+});
+
+it('says when a save fails after the page was left, and keeps the draft', async () => {
+  let finish!: () => void;
+  holdSave = new Promise((resolve) => { finish = resolve; });
+  failSave = true;
+  const view = open();
+  await edit('Ask about width');
+  save();
+  view.unmount();
+  finish();
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith(label('page.saveFailedLeft')));
+  open();
+  expect(await screen.findByLabelText(label('page.note'))).toHaveValue('Ask about width');
+});
+
+it('keeps an unsaved draft until it is cancelled', async () => {
+  const view = open();
+  await edit('Half a thought');
+  view.unmount();
+  open();
+  expect(await screen.findByLabelText(label('page.note'))).toHaveValue('Half a thought');
+  fireEvent.click(screen.getByRole('button', { name: 'common.cancel' }));
+  expect(sessionStorage.length).toBe(0);
+});
+
+it('sends only what was changed, even when the other field changed elsewhere', async () => {
+  open();
+  await edit('Mine');
+  entry!.source_url = 'https://elsewhere.example/belt';
+  await client.refetchQueries({ queryKey: ['considering'] });
+  await screen.findByRole('link', { name: label('page.openShop') });
+  save();
+  await waitFor(() => expect(patches()).toEqual([{ notes: 'Mine' }]));
+});
+
+it('keeps the buy check answer when a note is saved', async () => {
+  open();
+  await heading();
+  fireEvent.click(screen.getByRole('button', { name: label('buyCheck.checkItem') }));
+  await screen.findByText(label('buyCheck.insufficient'));
+  await edit('A new note');
+  save();
+  await waitFor(() => expect(screen.queryByLabelText(label('page.note'))).not.toBeInTheDocument());
+  expect(screen.getByText(label('buyCheck.insufficient'))).toBeInTheDocument();
 });

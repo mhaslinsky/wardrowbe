@@ -568,7 +568,10 @@
       "duplicates": "이미 가지고 있음",
       "sameFabric": "같은 소재",
       "fullNote": "메모 전체 보기",
-      "shortNote": "메모 접기"
+      "shortNote": "메모 접기",
+      "skipUnchecked": "제외 목록을 확인하지 못함",
+      "thisPiece": "이 옷",
+      "saveFailedLeft": "{name}의 변경 사항이 저장되지 않았습니다."
     }
   },
   "import": {

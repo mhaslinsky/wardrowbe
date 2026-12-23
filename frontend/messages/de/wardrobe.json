@@ -568,7 +568,10 @@
       "duplicates": "Besitzt du schon",
       "sameFabric": "Gleiches Material",
       "fullNote": "Ganze Notiz",
-      "shortNote": "Notiz kürzen"
+      "shortNote": "Notiz kürzen",
+      "skipUnchecked": "Ausschlussliste nicht geprüft",
+      "thisPiece": "Dieses Teil",
+      "saveFailedLeft": "Deine Änderung an {name} wurde nicht gespeichert."
     }
   },
   "import": {

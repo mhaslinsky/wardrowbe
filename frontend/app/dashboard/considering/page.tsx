@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input';
 import { ConsideringSuggestionsAction } from '@/components/considering-suggestions-action';
 import { ConsideringPreviewAction } from '@/components/considering-preview-action';
 import { ConsideringBuyCheck } from '@/components/considering-buy-check';
+import { buyCheckKey } from '@/lib/hooks/use-considering-buy-check';
 import { Label } from '@/components/ui/label';
 
 export default function ConsideringPage() {
@@ -63,7 +64,7 @@ export default function ConsideringPage() {
           return <WishTile key={entry.item.id} entry={entry}>
               {source && <a className="flex min-h-11 items-center underline" href={source} target="_blank" rel="noopener noreferrer">{t('source')}</a>}
               {state === 'considering' && <ConsideringBuyCheck
-                key={JSON.stringify([entry.item, entry.planned_size, entry.price, entry.currency])}
+                key={buyCheckKey(entry)}
                 itemId={entry.item.id} itemName={entry.item.name || t('unnamed')} disabled={busy || entry.item.status !== 'ready'} />}
               <div className="flex flex-wrap gap-2">
               <Button variant="outline" disabled={busy} onClick={(event) => openDialog(entry, 'edit', event.currentTarget)}>{common('edit')}</Button>

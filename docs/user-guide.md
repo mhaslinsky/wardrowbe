@@ -326,11 +326,11 @@ Sources: [photo and preference settings](../frontend/components/preview-photo-se
 
 A piece's page has its own address and shows the picture, brand, name, price, **Planned size** and **Your note** (**Full note** shows all of a long one). On a computer, the pictures at the top switch between pieces on your wishlist.
 
-- **Edit note and link** changes the note and the **Shop link**. Only http and https links are accepted. If saving fails, what you typed stays. A bought piece cannot be edited here.
+- **Edit note and link** changes the note and the **Shop link**. Only http and https links are accepted. Only what you changed is saved. An unsaved change stays on that piece in this browser tab until you press **Save** or **Cancel**, and if a save fails after you have left the page, a message says so. A bought piece cannot be edited here.
 - **Open** followed by the shop's name opens the link in a new tab. The shop is not told which page you came from, and Wardrowbe reads nothing from it until you follow the link.
 - **Should I buy this?** runs only when you press **Check**, and lists what speaks **For** and **Against**. The answer is not saved.
 - **Fit evidence** shows the size from your fit profile, skip-list matches, fabric notes and pieces you own that are alike.
-- **Similar piece you own** appears when one of your pieces matches this one in brand, type and other details closely enough. It shows how often you wore it and up to three pictures of outfits that use it.
+- A line starting **Your**, with the name of one of your pieces and how many times it was **worn**, appears when that piece is close to this one in brand, type and other details. Under it are up to three of your photos from days you wore that piece. A day without a photo is not shown.
 - **Passed**, **Bought it**, **Move back**, **What would I wear it with?** and **Preview on me** work as on the list. The page then says whether the piece was bought or passed.
 
 Outfit ideas from **What would I wear it with?** stay when you close the window, until you leave the page or ask again.

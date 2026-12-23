@@ -18,6 +18,7 @@ import { Label } from '@/components/ui/label';
 import { ApiError } from '@/lib/api';
 import { garmentImageUrl } from '@/lib/garment-image';
 import { combinedCount, useConsidering, useConsideringChange, useConsideringEntry, type ConsideringEntry } from '@/lib/hooks/use-considering';
+import { buyCheckKey } from '@/lib/hooks/use-considering-buy-check';
 import { useConsideringEvidence } from '@/lib/hooks/use-considering-evidence';
 import { useTypeLabel } from '@/lib/hooks/use-translated-constants';
 import { cn } from '@/lib/utils';
@@ -125,11 +126,11 @@ function Piece({ entry }: { entry: ConsideringEntry }) {
           <PieceNotes entry={entry} />
           {state === 'considering' && (
             <div className="[&_button]:min-h-11">
-              <ConsideringBuyCheck key={JSON.stringify([item, entry.planned_size, entry.price, entry.currency])}
+              <ConsideringBuyCheck key={buyCheckKey(entry)}
                 itemId={item.id} itemName={name} disabled={busy || !ready} />
             </div>
           )}
-          {state === 'considering' && ready && <FitEvidencePanel evidence={evidence.data} failed={evidence.isError} />}
+          {state === 'considering' && ready && <FitEvidencePanel itemId={item.id} evidence={evidence.data} failed={evidence.isError} />}
           {entry.planned_size && (
             <section>
               <h2 className="text-label font-semibold uppercase text-muted-foreground">{t('size')}</h2>

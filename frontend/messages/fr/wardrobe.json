@@ -568,7 +568,10 @@
       "duplicates": "Vous avez déjà",
       "sameFabric": "Même matière",
       "fullNote": "Note complète",
-      "shortNote": "Note abrégée"
+      "shortNote": "Note abrégée",
+      "skipUnchecked": "Liste à éviter non vérifiée",
+      "thisPiece": "Cette pièce",
+      "saveFailedLeft": "Votre modification de {name} n’a pas été enregistrée."
     }
   },
   "import": {
