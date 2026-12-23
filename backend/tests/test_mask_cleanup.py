@@ -169,7 +169,7 @@ class TestRedoFromOriginal:
         provider = _mock_provider()
         with patch("app.services.background_removal.get_provider", return_value=provider):
             first = svc.remove_background(item_with_image.image_path)
-            svc.remove_background(first["image_path"], backup_path=first["original_backup_path"])
+            svc.remove_background(first["image_path"])
 
         # A repeat run must use the green original rather than the blue cutout.
         second_source = provider.remove.call_args_list[1].args[0]

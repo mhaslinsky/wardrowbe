@@ -21,7 +21,6 @@ async def remove_item_background_job(
             item.image_path,
             bg_color,
             {field: getattr(item, field) for field in PHOTO_FIELDS},
-            item.original_image_path,
         )
         swap_photo(item, out, created)
         item.original_image_path = out["original_backup_path"]

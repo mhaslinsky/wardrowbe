@@ -56,6 +56,19 @@ ALLOWED_EXTENSIONS = frozenset(IMAGE_MIME_TYPES)
 ALLOWED_MIME_TYPES = frozenset(IMAGE_MIME_TYPES.values())
 
 
+def backup_path_for(image_path: str) -> str:
+    return f"{image_path.rsplit('.', 1)[0]}_orig.jpg"
+
+
+def owned_backup(item) -> str | None:
+    """The recorded original, if it is of the photo on show. Older rows can still record
+    the original of a photo that has since left."""
+    recorded = item.original_image_path
+    if item.image_path and recorded == backup_path_for(item.image_path):
+        return recorded
+    return None
+
+
 def _flatten_to_rgb(image: Image.Image) -> Image.Image:
     if image.mode in ("RGBA", "P", "LA"):
         background = Image.new("RGB", image.size, (255, 255, 255))
@@ -362,23 +375,16 @@ class ImageService:
         image_path: str,
         bg_color: tuple[int, int, int] | None = None,
         variant_paths: dict[str, str | None] | None = None,
-        backup_path: str | None = None,
     ) -> dict[str, str]:
-        base_path = image_path.rsplit(".", 1)[0]
         original_full = self.storage_path / image_path
 
         if not original_full.exists():
             raise ValueError(f"Image not found: {image_path}")
 
         # A second removal starts again from the true original, so redoing a bad
-        # cut-out does not cut a cut-out. The recorded backup comes first: a working
-        # copy of the photo has none under its own name.
-        derived = f"{base_path}_orig.jpg"
-        source_full = original_full
-        for candidate in (backup_path, derived):
-            if candidate and (self.storage_path / candidate).exists():
-                source_full = self.storage_path / candidate
-                break
+        # cut-out does not cut a cut-out.
+        beside = self.storage_path / backup_path_for(image_path)
+        source_full = beside if beside.exists() else original_full
 
         image = Image.open(source_full).convert("RGB")
         provider = background_removal.get_provider()
@@ -406,7 +412,7 @@ class ImageService:
         # The backup sits beside the photo it belongs to. An existing one is never
         # overwritten: a second removal must keep the true original.
         stored_as = paths["image_path"] if paths else image_path
-        backup = f"{stored_as.rsplit('.', 1)[0]}_orig.jpg"
+        backup = backup_path_for(stored_as)
         backup_full = self.storage_path / backup
         try:
             if not backup_full.exists():
@@ -466,7 +472,7 @@ class ImageService:
         # The background-removal backup turns with the photo, so undoing or redoing
         # the removal later keeps the rotation. It is written only once the photo and its
         # sizes are saved: a failure there leaves both in the old orientation.
-        backup_full = self.storage_path / f"{image_path.rsplit('.', 1)[0]}_orig.jpg"
+        backup_full = self.storage_path / backup_path_for(image_path)
         backup = None
         if backup_full.exists():
             backup = Image.open(backup_full)

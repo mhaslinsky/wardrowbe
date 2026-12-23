@@ -7,6 +7,7 @@ from sqlalchemy import select
 
 from app.models.item import ClothingItem, ItemImage
 from app.services import photo_redraw_service as photos
+from app.services.image_service import backup_path_for
 from app.workers.background_removal import remove_item_background_job
 from tests.image_job_helpers import remove_background_on_worker
 from tests.test_compressed_cutouts import paths_of, persisted_cutout, snapshot
@@ -250,3 +251,100 @@ async def test_old_primary_photo_coming_back_is_cut_from_its_first_photo(
 
     item = await remove(client, auth_headers, db_session, item_id)
     assert service.get_image_path(item.original_image_path).read_bytes() == first_photo
+
+
+async def seed_stale_original(db_session, service, item):
+    """Photo B on show while the row still records A's original, as set-primary once left it."""
+    stale = f"{Path(item.image_path).parent.as_posix()}/photo_a_orig.jpg"
+    service.get_image_path(stale).write_bytes(_jpeg_bytes(RED))
+    item.original_image_path = stale
+    await db_session.commit()
+    return stale
+
+
+@pytest.mark.parametrize("redraw_history", [False, True])
+@pytest.mark.parametrize("body", [{}, {"bg_color": "#000000"}])
+async def test_another_photos_original_is_not_used(
+    db_session, test_user, client, auth_headers, body, redraw_history
+):
+    item = await _make_item(db_session, test_user)
+    item_id = item.id
+    service = photos.ImageService()
+    if redraw_history:
+        item.photo_redraw = {"original": paths_of(item), "files": list(paths_of(item).values())}
+    stale = await seed_stale_original(db_session, service, item)
+    others = service.get_image_path(stale).read_bytes()
+    shown = service.get_image_path(item.image_path).read_bytes()
+    before = snapshot(service, test_user)
+
+    response = await client.get(f"/api/v1/items/{item_id}", headers=auth_headers)
+    assert response.json()["original_image_path"] is None
+    response = await client.post(f"/api/v1/items/{item_id}/restore-original", headers=auth_headers)
+    assert response.status_code == 400, response.text
+    assert snapshot(service, test_user) == before
+
+    item = await remove(client, auth_headers, db_session, item_id, body)
+
+    assert service.get_image_path(item.original_image_path).read_bytes() == shown
+    assert item.original_image_path == backup_path_for(item.image_path)
+    assert service.get_image_path(stale).read_bytes() == others
+
+
+@pytest.mark.parametrize("redraw_history", [False, True])
+async def test_rotate_then_remove_again_then_undo_gives_the_first_photo(
+    db_session, test_user, client, auth_headers, redraw_history
+):
+    item = await _make_item(db_session, test_user)
+    item_id = item.id
+    service = photos.ImageService()
+    service._save_all_sizes(Image.new("RGB", (600, 400), GREEN), item.image_path)
+    if redraw_history:
+        item.photo_redraw = {"original": paths_of(item), "files": list(paths_of(item).values())}
+        await db_session.commit()
+
+    await remove(client, auth_headers, db_session, item_id)
+    await post(client, auth_headers, item_id, "rotate")
+    await remove(client, auth_headers, db_session, item_id)
+    await post(client, auth_headers, item_id, "restore-original")
+    item = await current(db_session, item_id)
+
+    with Image.open(service.get_image_path(item.image_path)) as restored:
+        assert restored.size == (400, 600)
+        assert _close(restored.convert("RGB").getpixel((5, 5)), GREEN)
+
+
+async def test_failed_second_removal_removes_the_copied_original(
+    db_session, test_user, client, auth_headers
+):
+    item = await _make_item(db_session, test_user)
+    item_id = item.id
+    service = photos.ImageService()
+    item.photo_redraw = {"original": paths_of(item), "files": list(paths_of(item).values())}
+    await db_session.commit()
+    await remove(client, auth_headers, db_session, item_id)
+    before = snapshot(service, test_user)
+
+    # A redrawn piece is edited on a working copy, which carries the original.
+    with patch.object(photos.ImageService, "remove_background", side_effect=OSError("failed")):
+        response, result = await remove_background_on_worker(
+            client, auth_headers, db_session, item_id
+        )
+
+    assert result["status"] == "error", result
+    assert snapshot(service, test_user) == before
+
+
+async def test_replace_keeps_another_photos_original(db_session, test_user, client, auth_headers):
+    item = await _make_item(db_session, test_user)
+    item_id = item.id
+    service = photos.ImageService()
+    stale = await seed_stale_original(db_session, service, item)
+
+    response = await client.put(
+        f"/api/v1/items/{item_id}/image",
+        headers=auth_headers,
+        files={"image": ("c.jpg", _jpeg_bytes(GREEN), "image/jpeg")},
+    )
+
+    assert response.status_code == 200, response.text
+    assert service.get_image_path(stale).exists()

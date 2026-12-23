@@ -113,9 +113,7 @@ class TestRemoveBackgroundBackup:
 
         with patch("app.services.background_removal.get_provider", return_value=_mock_provider()):
             first = svc.remove_background(item_with_image.image_path)
-            second = svc.remove_background(
-                first["image_path"], backup_path=first["original_backup_path"]
-            )
+            second = svc.remove_background(first["image_path"])
 
         backup_full = svc.get_image_path(second["original_backup_path"])
         assert backup_full.read_bytes() == original_bytes
