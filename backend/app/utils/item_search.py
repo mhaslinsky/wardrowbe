@@ -80,8 +80,8 @@ def _term_clause(typed: str | None, pattern: str | None):
     return or_(*matches)
 
 
-def search_clause(search: str):
-    """Every word somewhere on the piece, or the whole text in its notes. None for no words."""
+def search_parts(search: str):
+    """(every word somewhere on the piece, the whole text in its notes). None for no words."""
     text = search.strip()
     if not text:
         return None
@@ -95,4 +95,10 @@ def search_clause(search: str):
         rest = spelling.sub(" ", rest)
     terms.extend(_term_clause(word, OTHER_WORDS.get(word)) for word in rest.split())
 
-    return or_(ClothingItem.notes.icontains(text, autoescape=True), and_(*terms))
+    return and_(*terms), ClothingItem.notes.icontains(text, autoescape=True)
+
+
+def search_clause(search: str):
+    """The pieces a search finds. None for no words."""
+    parts = search_parts(search)
+    return None if parts is None else or_(*parts)
