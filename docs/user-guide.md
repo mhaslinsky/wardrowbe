@@ -105,6 +105,22 @@ Exports include active, owned clothes. The skill, Markdown, and JSON include ite
 
 For the skill and JSON formats, clear **Include my style preferences and sizes** to leave out your profile. Open a catalog in a text editor, or add `SKILL.md` to an assistant that supports skills.
 
+## Today
+
+**Today** shows one outfit at a time as a large picture, with the current temperature, the day's high, the outfit's name and how many pieces it has. The pieces are listed below it, or beside it on a computer. **1 of 3** counts the suggestions still open for today. If the weather is missing, choose **Set location**.
+
+- **Wear this** logs the outfit for today. **Not today** passes on it and shows the next suggestion. **Undo** reverses either one.
+- **Swap one** or **Swap a piece** replaces a garment and logs the outfit with it. **Rate** rates the outfit.
+- **Never**, at the bottom on a phone and beside **Swap a piece** and **Rate** on a computer, asks once and cannot be undone. See what it does under **Suggest an outfit**.
+- An outfit without a picture shows its pieces and **See it on me**. A picture is drawn only when you choose it, because each drawing uses your AI service. **See clothes on yourself** explains the reference photos it needs.
+- With no open suggestion, choose **Get options**.
+- Once you have logged an outfit, **Today** shows what you are wearing, with **Undo**.
+- **Get another idea** opens **Suggest Outfit**, where you can ask for new suggestions, plan tomorrow, build around a piece, pick a saved or past outfit, or **Replace** what you logged.
+
+The strip on top shows the past six days, today and two days ahead. Select a past day's picture to open what you wore. Select an empty past day to log it under **Your day** on **Suggest Outfit**. **Schedules**, notification channels, **Analytics** and **Family Feed** are under **More**.
+
+Sources: [Today screen](../frontend/components/look/today.tsx), [outfit picture](../frontend/components/look/outfit-stage.tsx), [week strip](../frontend/components/look/week-strip.tsx).
+
 ## Get outfit ideas
 
 ### Suggest an outfit
@@ -149,10 +165,13 @@ Sources: [suggest page](../frontend/app/dashboard/suggest/page.tsx), [inspiratio
 
 ### Build an outfit or use your lookbook
 
-1. In **Outfits** (under **More**), choose **New Outfit**.
-2. Select pieces from **Your Wardrobe**. Use the clothing slots and search to find them (hoodies are under **Layers**, not **Jackets**); review the selected pieces on **Canvas**.
-3. Under **Details**, choose an occasion and give the look a name. With an occasion and at least one piece other than underwear selected, **Let AI finish this** can suggest additions.
-4. Choose **Save to Lookbook** to keep a reusable look, or **Wear Today** to save and log it as worn.
+1. Choose **Build**. The outfit lies in four rows: layer, top, bottom and shoes. Each row starts with the piece you have worn most.
+2. Swipe a row to change its piece. On a computer, use the arrows. Swipe back past the first piece to leave the row empty. Pieces that need washing say **Needs washing**; archived pieces are not listed.
+3. Choose the pin on a row to keep its piece where it is. A one-piece such as a dress takes the place of top and bottom. A suit goes in the layer row and takes the place of the bottom, so the top row stays. Neither is offered while the bottom is pinned. A bottom you add afterwards, such as tights under a dress, is kept and gets its row back.
+4. Choose **+ Belt**, **+ Socks** or **+ Watch band** to add one below the rows. **Type a piece** opens the list of your clean clothes, with search and clothing slots (hoodies are under **Layers**, not **Jackets**), for anything else. Tap a piece below the rows to take it off.
+5. Choose **Save**, then give the outfit a name and an occasion. You can also **Plan for a day**, or select **I wore this** to log it as worn (the name is then optional). With an occasion and at least one piece other than underwear, **Let AI finish this** can suggest additions.
+
+An outfit you have not saved is kept in this browser for a day, so you can leave the page and come back to it. **Start fresh**, under **Save**, clears it. **See it on me** appears once the outfit is saved: open it with **Edit** on the saved outfit, and the button takes you to its page.
 
 If the counting pieces match an outfit you already have, saving reuses that outfit instead of adding another. The new name replaces the old one, and new notes are added below the existing notes.
 
@@ -162,11 +181,11 @@ Open **Lookbook** to search saved outfits by name or occasion. Use **Worn**, **A
 
 On a saved outfit, choose **Wear today** to log it for today. For another day, open **More actions** (**⋯**), choose **Wear on…**, pick the **Wear date** (today or a past day), then select **Log wear**. For an outfit you have not saved yet, **Save to lookbook** under **More actions** saves that outfit under the name you enter, without making a copy. It is unavailable while the outfit holds a piece you do not own.
 
-In **Edit Outfit**, change a counting piece on a worn or rated outfit and choose **Save Changes** to save the new combination separately in **Outfits**; the editor then opens the saved outfit. On any outfit, if the new pieces match an outfit you already have, the save lands on that outfit instead. The original keeps its pieces, wear history, and rating. The new outfit gets your own notes, not text another app wrote for the original. Renaming the outfit or swapping a ride-along piece like socks keeps the same outfit. One case differs: after you buy an item you were considering, saving or renaming an unworn, unrated outfit that holds it goes to the outfit you already have with the same main pieces, if there is one.
+**Edit** on a saved outfit opens the same rows. There, **Save** asks only for the name. On the **Edit** screen, change a counting piece on a worn or rated outfit and choose **Save Changes** to save the new combination separately in **Outfits**; the editor then opens the saved outfit. On any outfit, if the new pieces match an outfit you already have, the save lands on that outfit instead. The original keeps its pieces, wear history, and rating. The new outfit gets your own notes, not text another app wrote for the original. Renaming the outfit or swapping a ride-along piece like socks keeps the same outfit. One case differs: after you buy an item you were considering, saving or renaming an unworn, unrated outfit that holds it goes to the outfit you already have with the same main pieces, if there is one.
 
 ### Use the daily view
 
-On the dashboard and Suggest page, **Your day** shows open suggestions for today or tomorrow. Switch dates and choose **Get options** to generate suggestions for that date. **Saved outfits** and **Past outfits** give you more choices. **Worn** lists every wear of the day with the pieces worn, and **Past outfits** lists every earlier wear. **I wore this** on a past card logs the pieces that card shows.
+On the **Suggest Outfit** page, **Your day** shows open suggestions for today or tomorrow. Switch dates and choose **Get options** to generate suggestions for that date. **Saved outfits** and **Past outfits** give you more choices. **Worn** lists every wear of the day with the pieces worn, and **Past outfits** lists every earlier wear. **I wore this** on a past card logs the pieces that card shows.
 
 **Your day** refreshes automatically when you edit an outfit or item, change an item photo, log an item wear, or update an item's wash status elsewhere in Wardrowbe.
 
@@ -178,7 +197,7 @@ Choose **I wore this** to log the selected outfit, or **Swap a piece** to replac
 
 On a suggestion, **I wore this** logs the wear for the selected day in one step. The logged outfit appears under **Worn**. When you swap a piece that counts toward the outfit, the resulting outfit opens after logging. Swapping a piece that rides along, such as socks by default, updates the wear and keeps the same outfit. To write a note about an outfit, open **More actions** on its page and choose **Add note**. A note added this way joins the outfit's notes, on a new line under the earlier ones. To write or change the note of one wear, choose **Add note** under that wear on the outfit page. Later AI suggestions read your most recent notes on wears and outfits, up to 20, together with your **Not today** and **Never** notes.
 
-Every outfit page has five stars, and every outfit card in **Outfits** and the daily view has **Rate**, whether or not you wore the outfit. On a card, select the stars, add a comment if you like, then choose **Save**. The card then shows the stars, and the comment joins the outfit's notes. **Clear rating** is unavailable while the comment has unsaved changes. In **To rate**, a rated outfit leaves the list instead. Choose **Change rating** to pick a different star, or **Clear rating** to remove it.
+Every outfit page has five stars, and every outfit card in **Outfits** and the daily view, and **Today**, has **Rate**, whether or not you wore the outfit. On a card, select the stars, add a comment if you like, then choose **Save**. The card then shows the stars, and the comment joins the outfit's notes. **Clear rating** is unavailable while the comment has unsaved changes. In **To rate**, a rated outfit leaves the list instead. Choose **Change rating** to pick a different star, or **Clear rating** to remove it.
 
 An outfit has one rating, shared by all its wears.
 

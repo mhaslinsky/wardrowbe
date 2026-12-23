@@ -88,7 +88,7 @@
     "letAiFinish": "Lascia completare all'IA",
     "name": "Nome",
     "namePlaceholder": "Brunch del venerdì",
-    "nameRequired": "(obbligatorio per il lookbook)",
+    "nameRequired": "(obbligatorio)",
     "required": "obbligatorio",
     "occasion": "Occasione",
     "pickOccasion": "Scegli un'occasione prima di salvare.",
@@ -162,7 +162,7 @@
       "notFound": "Outfit non trovato",
       "notFoundDesc": "Questo outfit non esiste più. Potrebbe essere stato eliminato da un'altra scheda o dispositivo."
     },
-    "nameRequired": "Dai un nome alla tua voce del lookbook prima di salvare",
+    "nameRequired": "Dai un nome all’outfit",
     "outfitUpdated": "Outfit aggiornato",
     "saveChanges": "Salva modifiche",
     "saveError": "Salvataggio dell'outfit non riuscito",
@@ -281,5 +281,47 @@
       "swapped": "Sostituito",
       "expired": "Scaduto"
     }
+  },
+  "build": {
+    "title": "Componi",
+    "editTitle": "Modifica",
+    "outfits": "Outfit",
+    "save": "Salva",
+    "saveTitle": "Salva outfit",
+    "typeAPiece": "Scrivi un capo",
+    "seeOnMe": "Vedilo su di me",
+    "pickTitle": "Aggiungi un capo",
+    "done": "Fine",
+    "day": "Pianifica per un giorno",
+    "wore": "L’ho indossato",
+    "futureWear": "Scegli oggi o un giorno passato",
+    "rows": {
+      "layer": "Strato",
+      "top": "Sopra",
+      "bottom": "Sotto",
+      "shoes": "Scarpe"
+    },
+    "empty": {
+      "layer": "Nessuno strato",
+      "top": "Niente sopra",
+      "bottom": "Niente sotto",
+      "shoes": "Senza scarpe"
+    },
+    "add": {
+      "belt": "+ Cintura",
+      "socks": "+ Calzini",
+      "watch": "+ Cinturino"
+    },
+    "swipeToChange": "{row}, scorri per cambiare",
+    "previous": "{row}: precedente",
+    "next": "{row}: successivo",
+    "pin": "Blocca {name}",
+    "unpin": "Sblocca {name}",
+    "remove": "Rimuovi {name}",
+    "needsWash": "Da lavare",
+    "rowError": "Caricamento non riuscito. Riprova",
+    "draftError": "Impossibile caricare la bozza",
+    "bottomPinned": "Prima sblocca il sotto",
+    "emptyWardrobe": "Il tuo guardaroba è vuoto"
   }
 }

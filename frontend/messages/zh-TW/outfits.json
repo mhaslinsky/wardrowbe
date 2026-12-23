@@ -88,7 +88,7 @@
     "letAiFinish": "讓 AI 完成搭配",
     "name": "名稱",
     "namePlaceholder": "週五早午餐",
-    "nameRequired": "（造型冊必填）",
+    "nameRequired": "（必填）",
     "required": "必填",
     "occasion": "場合",
     "pickOccasion": "儲存前請先選擇場合。",
@@ -162,7 +162,7 @@
       "notFound": "找不到穿搭",
       "notFoundDesc": "這套穿搭已不存在，可能已在其他分頁或裝置上被刪除。"
     },
-    "nameRequired": "儲存前請為造型冊項目命名",
+    "nameRequired": "請為穿搭命名",
     "outfitUpdated": "穿搭已更新",
     "saveChanges": "儲存變更",
     "saveError": "儲存穿搭失敗",
@@ -281,5 +281,47 @@
       "swapped": "已替換",
       "expired": "已過期"
     }
+  },
+  "build": {
+    "title": "搭配",
+    "editTitle": "編輯",
+    "outfits": "穿搭",
+    "save": "儲存",
+    "saveTitle": "儲存穿搭",
+    "typeAPiece": "輸入單品",
+    "seeOnMe": "看我上身",
+    "pickTitle": "新增單品",
+    "done": "完成",
+    "day": "安排到某一天",
+    "wore": "我穿過了",
+    "futureWear": "請選擇今天或之前的日期",
+    "rows": {
+      "layer": "外層",
+      "top": "上身",
+      "bottom": "下身",
+      "shoes": "鞋"
+    },
+    "empty": {
+      "layer": "無外層",
+      "top": "無上身",
+      "bottom": "無下身",
+      "shoes": "無鞋"
+    },
+    "add": {
+      "belt": "+ 腰帶",
+      "socks": "+ 襪子",
+      "watch": "+ 錶帶"
+    },
+    "swipeToChange": "{row}，滑動更換",
+    "previous": "{row}：上一件",
+    "next": "{row}：下一件",
+    "pin": "固定{name}",
+    "unpin": "取消固定{name}",
+    "remove": "移除{name}",
+    "needsWash": "需要清洗",
+    "rowError": "載入失敗。重試",
+    "draftError": "無法載入草稿",
+    "bottomPinned": "請先取消固定下身",
+    "emptyWardrobe": "你的衣櫥是空的"
   }
 }
