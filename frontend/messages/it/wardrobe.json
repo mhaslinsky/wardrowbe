@@ -330,7 +330,7 @@
     "usage": {
       "empty": "Non ancora in nessun outfit o abbinamento.",
       "loadFailed": "Impossibile caricare tutti i punti in cui è usato questo capo.",
-      "lookbook": "Lookbook",
+      "lookbook": "Salvati",
       "outfits": "Outfit ({count})",
       "pairings": "Abbinamenti ({count})",
       "title": "Usato in"

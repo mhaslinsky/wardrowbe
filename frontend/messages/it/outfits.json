@@ -29,7 +29,7 @@
     "record": "Voce {count}",
     "ai": "IA",
     "external": "Esterno",
-    "lookbookTemplate": "Modello lookbook",
+    "lookbookTemplate": "Outfit salvato",
     "outfitFallback": "Outfit {occasion}",
     "pairing": "Abbinamento",
     "replacement": "Sostituzione",
@@ -49,9 +49,9 @@
     "errorEmpty": "Inserisci un nome",
     "name": "Nome",
     "namePlaceholder": "Brunch del venerdì",
-    "saveError": "Salvataggio nel lookbook fallito",
-    "saved": "Salvato nel lookbook",
-    "title": "Salva nel lookbook"
+    "saveError": "Salvataggio negli outfit fallito",
+    "saved": "Salvato negli outfit",
+    "title": "Salva negli outfit"
   },
   "detail": {
     "addedToToday": "Aggiunto a oggi",
@@ -61,7 +61,7 @@
     "deleted": "Outfit eliminato",
     "items": "Capi ({count})",
     "notWornYet": "Non ancora indossato",
-    "saveToLookbook": "Salva nel lookbook",
+    "saveToLookbook": "Salva negli outfit",
     "stylingTip": "Suggerimento:",
     "wearOn": "Indossato il…",
     "wearDate": "Data di utilizzo",
@@ -104,7 +104,7 @@
     "toRate": "Nessun suggerimento da valutare.",
     "ai": "Nessun suggerimento IA ancora.",
     "all": "Nessun outfit ancora. Crea il tuo primo look!",
-    "myLooks": "Nessun modello lookbook ancora.",
+    "myLooks": "Nessun outfit salvato ancora.",
     "pairings": "Nessun abbinamento ancora.",
     "replacements": "Nessun outfit di sostituzione ancora.",
     "worn": "Nessun outfit indossato ancora."
@@ -113,7 +113,7 @@
     "toRate": "Da valutare",
     "ai": "IA",
     "all": "Tutti",
-    "lookbook": "Lookbook",
+    "lookbook": "Salvati",
     "pairings": "Abbinamenti",
     "replacements": "Sostituzioni",
     "worn": "Indossati",
@@ -139,7 +139,7 @@
     }
   },
   "lineage": {
-    "fromLookbook": "Dalla tua voce del lookbook {name}",
+    "fromLookbook": "Dal tuo outfit salvato {name}",
     "replaces": "Sostituisce il suggerimento {occasion}",
     "replacesWithDate": "Sostituisce il suggerimento {occasion} del {date}"
   },
@@ -166,9 +166,9 @@
     "outfitUpdated": "Outfit aggiornato",
     "saveChanges": "Salva modifiche",
     "saveError": "Salvataggio dell'outfit non riuscito",
-    "saveToLookbook": "Salva nel lookbook",
+    "saveToLookbook": "Salva negli outfit",
     "savedAndMarkedWorn": "Salvato e segnato come indossato",
-    "savedToLookbook": "Salvato nel lookbook",
+    "savedToLookbook": "Salvato negli outfit",
     "studio": "Studio",
     "tabs": {
       "canvas": "Canvas",
@@ -189,7 +189,7 @@
     }
   },
   "newOutfit": "Nuovo outfit",
-  "search": "Cerca nel lookbook...",
+  "search": "Cerca negli outfit...",
   "subtitle": "I tuoi look, outfit indossati e suggerimenti IA",
   "title": "Outfit",
   "totalCount": "{count} totali",

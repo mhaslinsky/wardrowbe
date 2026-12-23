@@ -330,7 +330,7 @@
     "usage": {
       "empty": "Noch in keinem Outfit und keiner Kombination.",
       "loadFailed": "Nicht alle Stellen, an denen dieses Teil verwendet wird, konnten geladen werden.",
-      "lookbook": "Lookbook",
+      "lookbook": "Gespeichert",
       "outfits": "Outfits ({count})",
       "pairings": "Kombinationen ({count})",
       "title": "Verwendet in"

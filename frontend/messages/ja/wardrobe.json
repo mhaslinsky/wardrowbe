@@ -330,7 +330,7 @@
     "usage": {
       "empty": "まだどのコーデや組み合わせにも含まれていません。",
       "loadFailed": "このアイテムの使用先をすべて読み込めませんでした。",
-      "lookbook": "ルックブック",
+      "lookbook": "保存済み",
       "outfits": "コーデ（{count}）",
       "pairings": "組み合わせ（{count}）",
       "title": "使用先"

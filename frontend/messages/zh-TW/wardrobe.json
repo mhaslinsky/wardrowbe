@@ -330,7 +330,7 @@
     "usage": {
       "empty": "尚未出現在任何穿搭或穿搭組合中。",
       "loadFailed": "無法完整載入此單品的使用情況。",
-      "lookbook": "造型冊",
+      "lookbook": "已儲存",
       "outfits": "穿搭（{count}）",
       "pairings": "穿搭組合（{count}）",
       "title": "用於"
