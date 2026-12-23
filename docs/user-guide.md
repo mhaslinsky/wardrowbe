@@ -34,7 +34,7 @@ The change applies at once and is saved on this device only.
 
 **Closet** shows your pieces two across with brand, name and how often each was worn, most worn first. **View 2** at the top switches to three across and back, and the device remembers it; on a computer there are always five across. On a narrow phone, **View** is in the **⋯** menu. More pieces load as you scroll, and **Load More** loads them by hand. Opening a piece keeps your place, and so does **Back** from another page. Opening **Closet** from the bar, also while you are on it, or changing the order, a filter or the search, starts at the top. On a phone, while **Filter** is open, a line shows the search words with **×** to drop them.
 
-**Wishlist** shares the title line, each title with its count. Below it, **All**, **Layers**, **Tops**, **Bottoms**, **Shoes** and **Extras** narrow the list to one group. On a phone, **Search** and **Filter** sit at the bottom. On a computer, the search box and the filters stand in a column beside the pieces, with the number of matching pieces and **Clear** under them.
+On a phone, **Wishlist** shares the title line, each title with its count; on a computer the title line names only **Closet**, and **Wishlist** is in the top bar. Below it, **All**, **Layers**, **Tops**, **Bottoms**, **Shoes** and **Extras** narrow the list to one group. On a phone, **Search** and **Filter** sit at the bottom. On a computer, the search box and the filters stand in a column beside the pieces, with the number of matching pieces and **Clear** under them.
 
 On a phone, **Filter** opens over the lower part of the screen; the pieces above stay in sight, scroll, and change with each tap. **Show** with the number of matching pieces closes it. The filters are:
 
@@ -372,7 +372,7 @@ Sources: [photo and preference settings](../frontend/components/preview-photo-se
 
 ## Try before buying
 
-**Wishlist** shows each piece's picture, brand, name, price, planned size and the first line of its note: two across on a phone, four on a computer. On a phone, open it from **More**; **Closet** on its title line leads back. The **…** button on a piece opens its actions; press it again to close. Press a piece's picture or name to open its own page.
+**Wishlist** shows each piece's picture, brand, name, price, planned size and the first line of its note: two across on a phone, four on a computer. A long name stops after two lines; the piece's own page shows all of it. On a phone, open it from **More**; **Closet** on its title line leads back. The **…** button on a piece opens its actions; press it again to close. Press a piece's picture or name to open its own page.
 
 1. Open **Wishlist**, then **Add a piece** (on a phone, in the **…** menu on the title line).
 2. Paste a **Product link** and choose **Read link**, or drop in a product screenshot. Link reading works with public pages, not signed-in store sessions. If a store blocks reading, try an image. The image form accepts JPEG, PNG, or WebP up to 20 MB.

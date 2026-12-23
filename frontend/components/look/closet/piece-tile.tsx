@@ -3,8 +3,7 @@
 import Image from 'next/image';
 import { Droplets, Heart, Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { PieceCaption } from '@/components/look/piece-caption';
-import { Checkbox } from '@/components/ui/checkbox';
+import { CUT_OUT, PiecePlate, Tile } from '@/components/look/tile';
 import { garmentImageUrl } from '@/lib/garment-image';
 import { formatAnalyzingElapsed, tagProcessingLabel } from '@/lib/hooks/use-items';
 import { useTypeLabel } from '@/lib/hooks/use-translated-constants';
@@ -40,58 +39,45 @@ export function PieceTile({ item, across, selecting, selected, errorDismissed, a
   const pressPhoto = () => (selecting ? actions.onSelect(item.id, !selected) : open());
 
   return (
-    <li className={cn('relative flex min-w-0 flex-col pb-4', selected && 'bg-highlight-soft')}>
-      {/* For touch and mouse; keyboards use the name and the checkbox. */}
-      <div
-        className={cn('relative cursor-pointer bg-plate lg:aspect-square', across === 3 ? 'aspect-[137/128]' : 'aspect-[103/113]')}
-        onClick={pressPhoto}
-      >
-        {image ? (
-          <Image
-            src={image}
-            alt={name}
-            fill
-            className={cn('object-contain mix-blend-multiply lg:p-3', across === 3 ? 'p-2' : 'px-3.5 py-3')}
-            sizes={`(min-width: 1024px) 20vw, ${across === 3 ? '33vw' : '50vw'}`}
-          />
-        ) : (
-          <div className="flex h-full items-center justify-center text-text text-photo-ink">{typeLabel(item.type)}</div>
-        )}
-      </div>
-      {selecting && (
-        <label className="absolute left-0 top-0 flex h-11 w-11 items-center justify-center">
-          <Checkbox
-            checked={selected}
-            aria-label={name}
-            onCheckedChange={(checked) => actions.onSelect(item.id, checked === true)}
-            className="bg-background"
-          />
-        </label>
-      )}
-      <div className={cn('flex flex-col pt-2', across === 3 ? 'px-2' : 'px-4')}>
-        <PieceCaption
-          brand={item.brand}
-          extra={t('worn', { count: item.wear_count })}
-          name={
-            <button type="button" onClick={open} className="line-clamp-2 w-full text-left font-sans">
-              {name}
-            </button>
-          }
+    <Tile
+      across={across}
+      selected={selected}
+      check={selecting ? (checked) => actions.onSelect(item.id, checked) : undefined}
+      brand={item.brand}
+      extra={t('worn', { count: item.wear_count })}
+      name={name}
+      onOpen={open}
+      photo={
+        // For touch and mouse; keyboards use the name and the checkbox.
+        <PiecePlate
+          className={cn('lg:aspect-square', across === 3 && 'aspect-[137/128]')}
+          onClick={pressPhoto}
+          fallback={typeLabel(item.type)}
+          picture={image ? (
+            <Image
+              src={image}
+              alt={name}
+              fill
+              className={cn(CUT_OUT, across === 3 && 'p-2')}
+              sizes={`(min-width: 1024px) 20vw, ${across === 3 ? '33vw' : '50vw'}`}
+            />
+          ) : null}
         />
-        <PieceStates item={item} errorDismissed={errorDismissed} actions={actions} />
-        {actions.onRestore && (
-          <button
-            type="button"
-            className={WORD_BUTTON}
-            disabled={actions.isRestoring}
-            aria-label={t('archive.restoreNamed', { name })}
-            onClick={() => actions.onRestore?.(item.id)}
-          >
-            {t('archive.restore')}
-          </button>
-        )}
-      </div>
-    </li>
+      }
+    >
+      <PieceStates item={item} errorDismissed={errorDismissed} actions={actions} />
+      {actions.onRestore && (
+        <button
+          type="button"
+          className={WORD_BUTTON}
+          disabled={actions.isRestoring}
+          aria-label={t('archive.restoreNamed', { name })}
+          onClick={() => actions.onRestore?.(item.id)}
+        >
+          {t('archive.restore')}
+        </button>
+      )}
+    </Tile>
   );
 }
 

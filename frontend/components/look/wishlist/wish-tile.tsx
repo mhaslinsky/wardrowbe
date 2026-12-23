@@ -4,7 +4,7 @@ import { useId, useState } from 'react';
 import Link from 'next/link';
 import { MoreHorizontal } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
-import { PieceCaption } from '@/components/look/piece-caption';
+import { CUT_OUT, PiecePlate, Tile } from '@/components/look/tile';
 import { garmentImageUrl } from '@/lib/garment-image';
 import type { ConsideringEntry } from '@/lib/hooks/use-considering';
 import { useTypeLabel } from '@/lib/hooks/use-translated-constants';
@@ -38,24 +38,27 @@ export function WishTile({ entry, children }: { entry: ConsideringEntry; childre
     : item.notes?.split('\n').map((line) => line.trim()).find(Boolean);
 
   return (
-    <li className="flex min-w-0 flex-col pb-4">
-      <div className={cn('relative aspect-[103/113] lg:aspect-[18/25]', cutOut || !image ? 'bg-plate' : 'bg-photo-paper')}>
-        {image ? (
-          <img src={image} alt={name} className={cn('absolute inset-0 h-full w-full object-contain', cutOut && 'p-3 mix-blend-multiply')} />
-        ) : (
-          item.type && item.type !== 'unknown' && (
-            <div className="flex h-full items-center justify-center text-text text-photo-ink">{typeLabel(item.type)}</div>
-          )
-        )}
-        {/* For pointers only: the name below is the keyboard way to the same page. */}
-        <Link href={href} tabIndex={-1} aria-hidden className="absolute inset-0" />
-      </div>
-      <div className="flex items-start gap-1 pl-4 pt-2 lg:pl-0 lg:pt-3">
-        <PieceCaption
-          className="flex-1 lg:[&_p]:text-[18px] lg:[&_p]:leading-[23px]"
-          brand={item.brand}
-          name={<span role="heading" aria-level={2}><Link href={href} className="flex min-h-11 items-center lg:min-h-0">{name}</Link></span>}
-        />
+    <Tile
+      brand={item.brand}
+      name={name}
+      href={href}
+      heading
+      className="lg:px-0"
+      captionClassName="lg:[&_p]:text-[18px] lg:[&_p]:leading-[23px]"
+      photo={
+        <PiecePlate
+          className="lg:aspect-[18/25]"
+          paper={!cutOut && !!image}
+          fallback={item.type && item.type !== 'unknown' ? typeLabel(item.type) : null}
+          picture={image ? (
+            <img src={image} alt={name} className={cn('absolute inset-0 h-full w-full object-contain', cutOut && CUT_OUT)} />
+          ) : null}
+        >
+          {/* For pointers only: the name below is the keyboard way to the same page. */}
+          <Link href={href} tabIndex={-1} aria-hidden className="absolute inset-0" />
+        </PiecePlate>
+      }
+      action={
         <button
           type="button"
           aria-label={t('pieceMenu', { name })}
@@ -66,8 +69,9 @@ export function WishTile({ entry, children }: { entry: ConsideringEntry; childre
         >
           <MoreHorizontal aria-hidden className="h-5 w-5" />
         </button>
-      </div>
-      <div className="space-y-1 px-4 lg:px-0">
+      }
+    >
+      <div className="space-y-1">
         {(entry.price !== null || entry.planned_size) && (
           <p className="flex flex-wrap items-baseline gap-x-3">
             {entry.price !== null && (
@@ -90,11 +94,11 @@ export function WishTile({ entry, children }: { entry: ConsideringEntry; childre
         <div
           id={panelId}
           hidden={!open}
-          className="mt-2 space-y-2 px-4 lg:px-0 [&_button]:h-auto [&_button]:min-h-11 [&_button]:max-w-full [&_button]:whitespace-normal"
+          className="mt-2 space-y-2 [&_button]:h-auto [&_button]:min-h-11 [&_button]:max-w-full [&_button]:whitespace-normal"
         >
           {children}
         </div>
       )}
-    </li>
+    </Tile>
   );
 }

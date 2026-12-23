@@ -4,7 +4,7 @@ import { useRef } from 'react';
 import Link from 'next/link';
 import { MoreHorizontal } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { ScreenTitle } from '@/components/look/screen-title';
+import { ListTitle } from '@/components/look/list-title';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -30,9 +30,7 @@ export function WishlistHeader({ count, passed, busy, onTogglePassed }: {
 
   return (
     <div>
-      {/* The computer's top bar already leads to the closet. */}
-      <ScreenTitle
-        className="gap-x-4 lg:items-end lg:[&>a]:hidden lg:pb-5 lg:[&_h1]:text-display lg:[&_sup]:-top-6"
+      <ListTitle
         titles={[
           { label: nav('closet'), count: closet.data?.total, href: '/dashboard/wardrobe' },
           { label: t('title'), count },

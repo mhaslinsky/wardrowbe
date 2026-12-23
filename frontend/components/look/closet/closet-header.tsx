@@ -2,7 +2,7 @@
 
 import { MoreHorizontal } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { ScreenTitle } from '@/components/look/screen-title';
+import { ListTitle } from '@/components/look/list-title';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -28,8 +28,7 @@ export function ClosetHeader({ view, onAdd, onSelect, onExport }: {
 
   return (
     <div>
-      <ScreenTitle
-        className="gap-x-4"
+      <ListTitle
         titles={[
           { label: t('closet.title'), count: closet.data?.total },
           { label: t('considering.title'), count: shelf.data?.length, href: '/dashboard/considering' },

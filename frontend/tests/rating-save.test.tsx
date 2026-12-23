@@ -62,10 +62,10 @@ function stars(outfitId: string, rereads = false) {
   const build = cache.build.bind(cache);
   cache.build = ((...args: Parameters<typeof build>) => {
     const mutation = build(...args);
-    const send = mutation.options.mutationFn!;
-    mutation.options.mutationFn = (variables: never) => {
-      const saving = send(variables);
-      taken.push(variables);
+    const send = mutation.options.mutationFn as unknown as (variables: number) => Promise<unknown>;
+    mutation.options.mutationFn = (variables: unknown) => {
+      const saving = send(variables as number);
+      taken.push(variables as number);
       return saving;
     };
     return mutation;
