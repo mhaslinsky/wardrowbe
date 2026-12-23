@@ -21,7 +21,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { ActionBar } from '@/components/look/action-bar';
+import { ActionBar, type BarAction } from '@/components/look/action-bar';
 import { ScreenTitle } from '@/components/look/screen-title';
 import { boardReducer, blockedByPin, EMPTY_BOARD, pinnedTwin, rowPiece, extrasOf, visibleRows, type Board } from '@/components/look/build/board';
 import { ADD_BELOW, coversBottom, toPiece, type BuildPiece, type Row } from '@/components/look/build/pieces';
@@ -87,8 +87,10 @@ function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
   const [refused, setRefused] = useState<string | null>(null);
   const viewport = useVisualViewport();
   const screen = useRef<HTMLDivElement>(null);
-  const covering = usePhoneWidth() && !!typing;
   const tryOn = useTryOn(items.map((item) => item.id), occasion);
+  // The picture stands in for the rows or the typing box until it is closed.
+  const typingShown = tryOn.shown ? null : typing;
+  const covering = usePhoneWidth() && !!typingShown;
   // A phone turned sideways with its keyboard up.
   const short = covering && !!viewport && viewport.height < 300;
   const [day, setDay] = useState('');
@@ -166,8 +168,11 @@ function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
 
   useEffect(() => {
     if (isEditMode || !board.touched || !owner) return;
-    saveDraft(owner, { items: items.map((item) => item.id), name, occasion, held: board.held, pins: board.pins });
-  }, [isEditMode, owner, board.touched, items, name, occasion, board.held, board.pins]);
+    const ids = items.map((item) => item.id);
+    // A bottom still owed to the outfit is kept, so that a reload brings it back.
+    if (board.owed && board.stash) ids.push(board.stash.id);
+    saveDraft(owner, { items: ids, name, occasion, held: board.held, pins: board.pins });
+  }, [isEditMode, owner, board.touched, board.owed, board.stash, items, name, occasion, board.held, board.pins]);
 
   // Asked for piece by piece: a list page that lacks one may only be behind.
   const owned = useQueries({
@@ -200,9 +205,10 @@ function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
     }
     items.forEach((piece, position) => {
       const query = owned[position];
-      if (!query.data?.is_archived && !(query.isError && isGone(query.error))) return;
+      // A read that failed for another reason says nothing, whatever an earlier one said.
+      if (!(query.isError ? isGone(query.error) : query.data?.is_archived)) return;
       // Once for each answer, so that a failing second request does not repeat itself.
-      const answer = `${piece.id}:${query.dataUpdatedAt}`;
+      const answer = `${piece.id}:${query.dataUpdatedAt}:${query.errorUpdatedAt}`;
       if (asked.current.has(answer)) return;
       asked.current.add(answer);
       void isLost(piece.id).then((lost) => {
@@ -423,11 +429,14 @@ function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
   // The try route takes only owned pieces, so a saved outfit with a wished-for one keeps its own page.
   const pageHref = isEditMode && editOutfit?.unowned_item_ids?.length && !board.touched
     ? `/dashboard/outfits/${editOutfit.id}` : undefined;
-  const seeLabel = tryOn.pending ? tp('drawing') : tryOn.failed ? tc('tryAgain') : tb('seeOnMe');
   const wished = !pageHref && items.some((item) => editOutfit?.unowned_item_ids?.includes(item.id));
-  const seeOff = items.length === 0 || tryOn.pending || wished;
-  // The picture stands in for the rows or the typing box until it is closed.
-  const typingShown = tryOn.shown ? null : typing;
+  // One answer for swiping and typing alike: the outfit's own page, or a try, which may be off.
+  const see: BarAction = pageHref ? { label: tb('seeOnMe'), href: pageHref } : {
+    label: tryOn.pending ? tp('drawing') : tryOn.failed ? tc('tryAgain') : tb('seeOnMe'),
+    onClick: tryOn.see,
+    disabled: items.length === 0 || tryOn.pending || wished,
+  };
+  const textButton = 'flex min-h-11 shrink-0 items-center self-end px-4 font-title text-action uppercase disabled:text-muted-foreground';
   const saveButton = (
     <button type="button" className="min-h-11 min-w-11 uppercase disabled:text-muted-foreground" disabled={items.length === 0} onClick={() => setSaveOpen(true)}>
       {tb('save')}
@@ -471,11 +480,11 @@ function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
           {uncheckedLine && <p role="status" className="shrink-0 px-4 text-center text-label">{uncheckedLine}</p>}
           <TryLines tryOn={tryOn} />
           {wished && <p role="status" className="shrink-0 px-4 text-center text-label">{to('cards.unbought')}</p>}
-          {!short && (
-            <button type="button" className="min-h-11 shrink-0 self-end px-4 font-title text-action uppercase disabled:text-muted-foreground" disabled={seeOff} onClick={tryOn.see}>
-              {seeLabel}
-            </button>
-          )}
+          {!short && (see.href ? (
+            <Link href={see.href} className={textButton}>{see.label}</Link>
+          ) : (
+            <button type="button" className={textButton} disabled={see.disabled} onClick={see.onClick}>{see.label}</button>
+          ))}
           <TypeView
             items={items}
             pinnedRows={board.pins}
@@ -541,8 +550,7 @@ function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
 
       <ActionBar
         first={{ label: tb('typeAPiece'), onClick: () => openTyping(null) }}
-        second={pageHref ? { label: tb('seeOnMe'), href: pageHref, main: true }
-          : { label: seeLabel, onClick: tryOn.see, disabled: seeOff, main: true }}
+        second={{ ...see, main: true }}
       />
       </>
       )}

@@ -36,7 +36,10 @@ vi.mock('@/components/shared/clone-to-lookbook-dialog', () => ({ CloneToLookbook
 const wardrobe: Record<string, Fake[]> = {
   tops: [{ id: 'tee', type: 't-shirt', name: 'Tee' }, { id: 'polo', type: 'polo', name: 'Polo' }],
   bottoms: [{ id: 'jeans', type: 'jeans', name: 'Jeans' }],
+  socks: [{ id: 'grey', type: 'socks', name: 'Grey socks' }, { id: 'red', type: 'socks', name: 'Red socks' }],
 };
+/** The pieces that tell one record from another; small ones such as socks do not. */
+const core = (ids: string[]) => ids.filter((id) => !wardrobe.socks.some((sock) => sock.id === id));
 const every = () => Object.values(wardrobe).flat();
 const fail = (status: number, detail: string) => new ApiError(detail, status, { detail });
 const same = (first: string[], second: string[]) => [...first].sort().join() === [...second].sort().join();
@@ -52,7 +55,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
     api: {
       get: async (url: string, options?: { params: Record<string, string> }) => {
         if (url === '/items') {
-          const items = wardrobe[options!.params.group] ?? [];
+          const items = options!.params.type ? every().filter((item) => item.type === options!.params.type) : wardrobe[options!.params.group] ?? [];
           return { items, page: 1, has_more: false, total: items.length, page_size: 20 };
         }
         if (url.startsWith('/items/')) return every().find((item) => `/items/${item.id}` === url);
@@ -65,7 +68,12 @@ vi.mock('@/lib/api', async (importOriginal) => {
       post: async (url: string, body?: any) => {
         server.calls.push(`POST ${url}`);
         if (url === '/outfits/try') {
-          let record = server.records.find((entry) => same(entry.items, body.items));
+          let record = server.records.find((entry) => same(core(entry.items), core(body.items)));
+          // A try takes the new small pieces, and its picture is then older than they are.
+          if (record && !record.saved && !server.differ && !same(record.items, body.items)) {
+            record.items = body.items;
+            if (record.picture) record.picture = { ...record.picture, stale: true, stale_reasons: ['clothes'] };
+          }
           if (!record) {
             record = { id: `try-${server.records.length + 1}`, items: server.differ ? [...body.items, 'belt'] : body.items, saved: false };
             server.records.push(record);
@@ -120,8 +128,8 @@ function swipeTo(row: string, name: string) {
     fireEvent.scroll(list);
   });
 }
-async function open() {
-  render(<QueryClientProvider client={new QueryClient()}><StudioEditorPage /></QueryClientProvider>);
+async function open(client = new QueryClient()) {
+  render(<QueryClientProvider client={client}><StudioEditorPage /></QueryClientProvider>);
   await waitFor(() => expect(shown('top')).toBe('Tee'));
   await waitFor(() => expect(shown('bottom')).toBe('Jeans'));
 }
@@ -259,4 +267,39 @@ it('works from the typing screen', async () => {
   await pictured('/try-1-1.jpg');
   tap('changePieces');
   expect(screen.getByRole('textbox', { name: 'typeAPiece' })).toBeInTheDocument();
+});
+
+/** Picks socks on the typing screen and goes back to the rows. */
+async function wear(socks: string) {
+  tap('add.socks');
+  fireEvent.click((await screen.findByText(socks)).closest('button')!);
+  tap('swipeInstead');
+}
+
+it('shows the earlier picture as old, with Redraw, for other socks, and draws nothing', async () => {
+  await open();
+  await wear('Grey socks');
+  tap('seeOnMe');
+  await pictured('/try-1-1.jpg');
+  tap('changePieces');
+  tap('remove');
+  await wear('Red socks');
+  tap('seeOnMe');
+  expect(await screen.findByText('clothesChanged')).toBeInTheDocument();
+  expect(button('redraw')).toBeEnabled();
+  expect(picture()).toBe('/try-1-1.jpg');
+  expect(draws()).toHaveLength(1);
+});
+
+it('drops a finished drawing once its pieces are off the screen', async () => {
+  const client = new QueryClient();
+  const held = () => client.getQueryCache().findAll({ queryKey: ['outfit-preview'] }).length;
+  await open(client);
+  tap('seeOnMe');
+  await pictured('/try-1-1.jpg');
+  tap('changePieces');
+  await waitFor(() => expect(shown('top')).toBe('Tee'));
+  expect(held()).toBe(1);
+  swipeTo('top', 'Polo');
+  await waitFor(() => expect(held()).toBe(0));
 });

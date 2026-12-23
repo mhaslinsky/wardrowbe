@@ -78,6 +78,15 @@ export function useTryOn(itemIds: string[], occasion: string | null) {
       return [other, { ...entry, open: other === key && (!current || current.pending) }];
     })));
   }, [key]);
+  // A finished drawing off the screen is let go; a tap finds its picture again.
+  useEffect(() => {
+    setAsks((previous) => {
+      const kept = Object.entries(previous).filter(([other, entry]) => (
+        other === key || (!entry.refused && (drawings[`${other}:${entry.run}`]?.pending ?? true))
+      ));
+      return kept.length === Object.keys(previous).length ? previous : Object.fromEntries(kept);
+    });
+  }, [key, drawings]);
 
   const see = () => {
     if (!key || pending || asking.current.has(key)) return;

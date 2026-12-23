@@ -22,6 +22,10 @@ const state = vi.hoisted(() => ({
   wait: {} as Record<string, Promise<void>>,
   broken: [] as string[],
   tried: 0,
+  /** How the next reads of a piece answer, before they answer as usual. */
+  reads: {} as Record<string, ('gone' | 'broken')[]>,
+  /** The pieces of the one try record, and whether its picture is older than they are. */
+  record: null as { items: string[]; stale: boolean } | null,
   wardrobe: {} as Record<string, { id: string; type: string; name: string; needs_wash?: boolean; is_archived?: boolean }[]>,
   single: {} as Record<string, { id: string; type: string; name: string }>,
 }));
@@ -35,21 +39,27 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/lib/api', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/lib/api')>(),
   api: {
-    post: async (url: string) => {
+    post: async (url: string, body?: { items: string[] }) => {
       if (url === '/outfits/try') {
         state.tried += 1;
-        return { outfit: { id: 'tried', items: [] }, only_try: true, saved: false, small_pieces_differ: false };
+        // The record takes the new pieces, and the picture it has was drawn for the earlier ones.
+        const changed = !!state.record && [...state.record.items].sort().join() !== [...body!.items].sort().join();
+        state.record = { items: body!.items, stale: !!state.record?.stale || changed };
+        const items = body!.items.map((id) => Object.values(state.wardrobe).flat().find((item) => item.id === id));
+        return { outfit: { id: 'tried', items }, only_try: true, saved: false, small_pieces_differ: false };
       }
       await state.wait.assist;
       state.answered.push('assist');
       return { items: [{ id: 'ai-belt', type: 'belt', name: 'Suggested belt' }] };
     },
     get: async (url: string, options?: { params: Record<string, string> }) => {
-      if (url.startsWith('/outfits/')) return { image_url: '/tried.jpg', medium_url: '/tried.jpg', created_at: '1', stale: false, comment: '' };
+      if (url.startsWith('/outfits/')) return { image_url: '/tried.jpg', medium_url: '/tried.jpg', created_at: '1', stale: !!state.record?.stale, stale_reasons: ['clothes'], comment: '' };
       if (url !== '/items') {
         const id = url.split('/').pop()!;
         await state.wait[id];
         state.answered.push(id);
+        const scripted = state.reads[id]?.shift();
+        if (scripted) throw new ApiError(scripted, scripted === 'gone' ? 404 : 500, {});
         if (state.broken.includes(id)) throw new ApiError('broken', 500, {});
         const found = state.single[id] ?? Object.values(state.wardrobe).flat().find((item) => item.id === id);
         if (!found) throw new ApiError('gone', 404, {});
@@ -108,6 +118,8 @@ beforeEach(() => {
   state.wait = {};
   state.broken = [];
   state.tried = 0;
+  state.reads = {};
+  state.record = null;
   state.wardrobe = {
     layers: [{ id: 'jacket', type: 'jacket', name: 'Jacket' }],
     tops: [
@@ -577,7 +589,8 @@ it('lets nothing take the place of a piece that leaves while the save sheet is o
   state.single.dress = { id: 'dress', type: 'dress', name: 'Dress', is_archived: true } as never;
   await act(() => client.invalidateQueries({ queryKey: queryKeys.item('dress') }));
   await within(sheet).findByText('gone');
-  expect(stored().items.sort()).toEqual(['boots', 'jacket']);
+  // The jeans are still owed, so the draft keeps them.
+  expect(stored().items.sort()).toEqual(['boots', 'jacket', 'jeans']);
   fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }));
   await waitFor(() => expect(shown('bottom')).toBe('Jeans'));
   expect(stored().items.sort()).toEqual(['boots', 'jacket', 'jeans']);
@@ -655,6 +668,62 @@ it('turns See it on me off while a wished-for piece is in the edited outfit', as
   expect(screen.getByRole('button', { name: 'seeOnMe' })).toBeDisabled();
   expect(screen.getByText('cards.unbought')).toBeInTheDocument();
   expect(state.tried).toBe(0);
+});
+
+it('brings back after a reload the bottom still owed to the outfit', async () => {
+  const client = new QueryClient();
+  const view = render(<QueryClientProvider client={client}><StudioEditorPage /></QueryClientProvider>);
+  await ready();
+  swipeTo('top', 'Dress');
+  fireEvent.click(screen.getByRole('button', { name: 'save' }));
+  const sheet = await screen.findByRole('dialog');
+  state.single.dress = { id: 'dress', type: 'dress', name: 'Dress', is_archived: true } as never;
+  await act(() => client.invalidateQueries({ queryKey: queryKeys.item('dress') }));
+  await within(sheet).findByText('gone');
+  view.unmount();
+  open();
+  await waitFor(() => expect(shown('bottom')).toBe('Jeans'));
+});
+
+it('asks again about a piece that reads as gone after a check that failed', async () => {
+  const client = new QueryClient();
+  render(<QueryClientProvider client={client}><StudioEditorPage /></QueryClientProvider>);
+  await ready();
+  swipeTo('top', 'Polo');
+  await waitFor(() => expect(state.answered).toContain('polo'));
+  await act(async () => {});
+  const read = () => act(() => client.invalidateQueries({ queryKey: queryKeys.item('polo') }));
+  state.reads.polo = ['gone', 'broken'];
+  await read();
+  await screen.findByText('unchecked');
+  state.reads.polo = ['gone', 'gone'];
+  await read();
+  await screen.findByText('gone');
+  expect(shown('top')).toBe('empty.top');
+});
+
+it('links from the typing screen too, for an unchanged outfit with a wished-for piece', async () => {
+  state.edit = 'wished';
+  state.outfit = { id: 'wished', name: 'Wished', occasion: 'casual', unowned_item_ids: ['jeans'], items: [
+    { id: 'tee', type: 't-shirt', name: 'Tee' }, { id: 'jeans', type: 'jeans', name: 'Jeans' },
+  ] };
+  open();
+  await waitFor(() => expect(shown('top')).toBe('Tee'));
+  fireEvent.click(screen.getByRole('button', { name: 'typeAPiece' }));
+  expect(screen.getByRole('link', { name: 'seeOnMe' })).toHaveAttribute('href', '/dashboard/outfits/wished');
+  expect(screen.queryByRole('button', { name: 'seeOnMe' })).toBeNull();
+});
+
+it('uncovers the header and the bar for a picture opened while typing on a phone', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
+  render(<QueryClientProvider client={new QueryClient()}><nav>places</nav><StudioEditorPage /></QueryClientProvider>);
+  await ready();
+  fireEvent.click(screen.getByRole('button', { name: 'typeAPiece' }));
+  expect(screen.getByText('places')).toHaveAttribute('inert');
+  fireEvent.click(screen.getByRole('button', { name: 'seeOnMe' }));
+  await screen.findByRole('img', { name: 'preview' });
+  expect(screen.getByText('places')).not.toHaveAttribute('inert');
+  vi.unstubAllGlobals();
 });
 
 it('keeps the same outfit when a merge adds nothing, so a later answer still lands', () => {
