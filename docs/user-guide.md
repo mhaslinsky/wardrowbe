@@ -11,6 +11,8 @@ This guide uses the English interface names. Open your Wardrowbe address in your
 3. Set your location for weather-aware suggestions. Choose favorite colors, colors to avoid, and how strongly you prefer different styles. Family setup is optional.
 4. Add a first item, then choose **Go to Dashboard** to reach **Today**. You can change your preferences in **Settings**.
 
+If the browser signs in as another account, for example in a second tab, an open tab starts over and shows only that account's wardrobe.
+
 Sources: [sign-in page](../frontend/app/login/page.tsx), [onboarding page](../frontend/app/onboarding/page.tsx).
 
 ## Find your way around
