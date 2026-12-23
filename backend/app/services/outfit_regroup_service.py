@@ -265,9 +265,9 @@ async def _joining_pieces(db: AsyncSession, plan: RegroupPlan, bought) -> list[t
     """(survivor, item, layer) for each bought item only a folded outfit holds."""
     joining = []
     for result in plan.results:
-        if not result.made_of or result.outfit_id is None:
+        if not result.kept or result.outfit_id is None:
             continue
-        survivor_id, *folded = result.made_of
+        survivor_id, *folded = result.kept
         for item_id in bought:
             holders = [one for one in folded if item_id in plan.pieces[one]]
             if holders and item_id not in plan.pieces[survivor_id]:
@@ -288,8 +288,8 @@ async def _drop_drawings_without(
         member
         for result in plan.results
         for item_id in bought
-        if any(item_id in plan.pieces[one] for one in result.made_of)
-        for member in result.made_of
+        if any(item_id in plan.pieces[one] for one in result.kept)
+        for member in result.kept
         if item_id not in plan.pieces[member]
     }
     dropped = list(

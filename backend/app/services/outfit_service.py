@@ -476,8 +476,7 @@ class OutfitService:
         )
         # The merge keeps the newest picture, and the one of the old pieces can be newer.
         stale, fresh = pictures.get(outfit.id), pictures.get(try_id)
-        drawn = fresh is not None and (fresh.paths or fresh.claim_id)
-        if stale is not None and stale.claim_id is None and drawn:
+        if stale is not None and stale.claim_id is None and fresh is not None and fresh.paths:
             await self.db.delete(stale)
         survivor_id = outfit.id
         self.db.expire(outfit)

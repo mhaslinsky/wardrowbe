@@ -150,14 +150,16 @@ async def _settle_outfits(db: AsyncSession, user: User, item_id: UUID) -> ItemDe
         members = [row.id for row in ordered]
         if existing is not None:
             members.insert(0, existing.id)
-        survivor, *merged = real_first(members, await tries_among(db, members))
-        if existing is None:
-            if ordered[0].identity_key == key and not merged:
-                continue
-            # It folds into nothing, so losing a main piece loses its mark. A fold keeps the
-            # marks for the merge to settle.
-            if not merged and ordered[0].never_at is not None:
-                unmarked[survivor] = None
+        tries = await tries_among(db, members)
+        survivor, *merged = real_first(members, tries)
+        if existing is None and ordered[0].identity_key == key and not merged:
+            continue
+        # A real outfit that folds into no other real one loses its mark with a main piece. A
+        # fold keeps the marks for the merge to settle.
+        real = [row for row in ordered if row.id not in tries]
+        alone = (existing is None or existing.id in tries) and len(real) == 1
+        if alone and real[0].identity_key != key and real[0].never_at is not None:
+            unmarked[real[0].id] = None
         # Every changed key goes through the one call, which can swap and chain them.
         groups.append(MergeGroup(survivor, tuple(merged), key, "item_deleted"))
 

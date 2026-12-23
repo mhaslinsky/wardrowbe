@@ -218,15 +218,15 @@ async def plan_regroup(
         move.item_ids = _in_order(worn[wear.id], pieces[source])
         move.occasion = occasions.get(wear.id) or outfits[source].occasion
 
+    tries = await tries_among(session, outfits)
     suggestion_moves = await _follow_suggestions(
-        session, user_id, closet, keys, affected, wears, wear_keys, moves
+        session, user_id, closet, keys, affected, wears, wear_keys, moves, tries
     )
     ordered_moves = list(moves.values())
     wears_under = defaultdict(list)
     for wear in wears:
         if wear.id in wear_keys:
             wears_under[wear_keys[wear.id]].append(wear)
-    tries = await tries_among(session, outfits)
     results = _results(
         outfits, pieces, keys, ordered_moves, affected, wears_under, split_keeps_values, tries
     )
@@ -319,11 +319,13 @@ async def _closet(session: AsyncSession, user_id: UUID, counts: CountingRule) ->
 
 
 async def _follow_suggestions(
-    session, user_id: UUID, closet: _Closet, keys, affected, wears, wear_keys, moves
+    session, user_id: UUID, closet: _Closet, keys, affected, wears, wear_keys, moves, tries
 ) -> list[tuple[UUID, str]]:
     """A worn suggestion goes with its wear; any other with the outfit that has its pieces."""
     worn_by = {wear.suggestion_id: wear for wear in wears if wear.suggestion_id}
-    present = set(keys.values()) | {key for _source, key in moves}
+    # A suggestion does not leave its outfit for a key only a try holds.
+    present = {key for outfit_id, key in keys.items() if outfit_id not in tries}
+    present |= {key for _source, key in moves}
     followed = []
     for row in await session.execute(
         select(

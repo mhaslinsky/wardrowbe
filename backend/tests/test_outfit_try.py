@@ -911,3 +911,234 @@ async def test_a_merge_keeps_the_real_outfits_picture_over_a_newer_one_of_a_try(
         select(OutfitPreview.paths).where(OutfitPreview.outfit_id == saved)
     )
     assert kept["image_path"].endswith(f"{saved}.jpg")
+
+
+async def give_picture(db_session, user_id, outfit_id, made, **claim):
+    path = f"{user_id}/previews/{uuid4().hex}.jpg"
+    file = ImageService().get_image_path(path)
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_bytes(_jpeg_bytes())
+    db_session.add(
+        OutfitPreview(
+            outfit_id=UUID(outfit_id),
+            user_id=user_id,
+            paths={"image_path": path},
+            created_at=made,
+            **claim,
+        )
+    )
+    await db_session.commit()
+    return path
+
+
+async def picture_of(db_session, outfit_id):
+    paths = await db_session.scalar(
+        select(OutfitPreview.paths).where(OutfitPreview.outfit_id == UUID(outfit_id))
+    )
+    return (paths or {}).get("image_path")
+
+
+async def state(db_session, outfit_id):
+    """What a person would see of the outfit."""
+    found = await row(
+        db_session,
+        outfit_id,
+        Outfit.never_at,
+        Outfit.rating,
+        Outfit.name,
+        Outfit.notes,
+        Outfit.occasion,
+        Outfit.source_item_id,
+        Outfit.season,
+    )
+    wears = await db_session.scalar(
+        select(func.count(OutfitWear.id)).where(OutfitWear.outfit_id == UUID(outfit_id))
+    )
+    return {
+        "there": found is not None,
+        "never": found is not None and found.never_at is not None,
+        "values": tuple(found[1:]) if found else None,
+        "pieces": await held(db_session, outfit_id),
+        "picture": await picture_of(db_session, outfit_id),
+        "wears": wears,
+    }
+
+
+@pytest.mark.parametrize("with_try", [False, True])
+@pytest.mark.parametrize(
+    "change,case",
+    [("delete", case) for case in ("plain", "never", "named", "pictured")]
+    + [("regroup", case) for case in ("plain", "never", "named", "rated", "worn", "pictured")],
+)
+async def test_a_try_on_the_target_key_changes_nothing_for_the_real_outfit(
+    client, auth_headers, db_session, test_user, pieces, change, case, with_try
+):
+    pieces = await add_jacket(db_session, test_user, pieces)
+    extra = "socks" if change == "delete" else "jacket"
+    real = (await save(client, auth_headers, look(pieces, extra)))["id"]
+    if with_try:
+        target = (
+            [pieces["top"], pieces["bottom"], pieces["other_socks"]]
+            if change == "delete"
+            else look(pieces)
+        )
+        tried = (await try_on(client, auth_headers, target, occasion="casual"))["outfit"]["id"]
+        await db_session.execute(
+            update(Outfit).where(Outfit.id == UUID(tried)).values(season="summer")
+        )
+        await db_session.commit()
+        await give_picture(db_session, test_user.id, tried, datetime.now(UTC))
+    mine = update(Outfit).where(Outfit.id == UUID(real))
+    if case == "never":
+        await db_session.execute(mine.values(never_at=datetime.now(UTC)))
+    elif case == "named":
+        await db_session.execute(mine.values(name="Friday", notes="tuck it"))
+    elif case == "rated":
+        await db_session.execute(mine.values(rating=2, rated_at=datetime.now(UTC)))
+    elif case == "worn":
+        response = await client.post(
+            f"/api/v1/outfits/{real}/wore",
+            json={"date": str(get_user_today(test_user))},
+            headers=auth_headers,
+        )
+        assert response.status_code == 200, response.text
+    elif case == "pictured":
+        await give_picture(db_session, test_user.id, real, LONG_AGO)
+    await db_session.commit()
+    before = await state(db_session, real)
+
+    if change == "delete":
+        response = await client.delete(f"/api/v1/items/{pieces['shoes']}", headers=auth_headers)
+        expected = {
+            **before,
+            "never": False,
+            "picture": None,
+            "pieces": before["pieces"] - {pieces["shoes"]},
+        }
+    else:
+        settings = {"outfit_identity_types": {"jacket": False}}
+        base = "/api/v1/users/me/preferences/outfit-types"
+        previewed = await client.post(f"{base}/preview", json=settings, headers=auth_headers)
+        response = await client.post(
+            f"{base}/apply",
+            json={**settings, "token": previewed.json()["token"]},
+            headers=auth_headers,
+        )
+        expected = before
+
+    assert response.status_code < 300, response.text
+    assert await state(db_session, real) == expected
+
+
+@pytest.mark.parametrize("claimed_minutes_ago", [1, 20])
+async def test_an_unfinished_drawing_of_a_try_leaves_the_real_picture(
+    client, auth_headers, db_session, test_user, pieces, claimed_minutes_ago
+):
+    original = (await save(client, auth_headers, look(pieces)))["id"]
+    stored = await give_picture(db_session, test_user.id, original, LONG_AGO)
+    target = look(pieces, shoes="boots")
+    tried = (await try_on(client, auth_headers, target))["outfit"]["id"]
+    started = datetime.now(UTC) - timedelta(minutes=claimed_minutes_ago)
+    db_session.add(
+        OutfitPreview(
+            outfit_id=UUID(tried), user_id=test_user.id, claim_id="drawing", started_at=started
+        )
+    )
+    await db_session.commit()
+
+    response = await client.patch(
+        f"/api/v1/outfits/{original}", json={"items": target}, headers=auth_headers
+    )
+
+    assert response.status_code == 200, response.text
+    assert await picture_of(db_session, original) == stored
+    claim = await db_session.scalar(
+        select(OutfitPreview.claim_id).where(OutfitPreview.outfit_id == UUID(original))
+    )
+    assert claim == "drawing"
+
+
+async def test_a_merge_keeps_the_real_picture_while_a_try_is_redrawn(
+    client, auth_headers, db_session, test_user, pieces
+):
+    saved = (await save(client, auth_headers, look(pieces)))["id"]
+    tried = (await try_on(client, auth_headers, look(pieces, shoes="boots")))["outfit"]["id"]
+    stored = await give_picture(db_session, test_user.id, saved, LONG_AGO)
+    await give_picture(
+        db_session,
+        test_user.id,
+        tried,
+        datetime.now(UTC),
+        claim_id="drawing",
+        started_at=datetime.now(UTC),
+    )
+    key = await db_session.scalar(select(Outfit.identity_key).where(Outfit.id == UUID(saved)))
+    await db_session.refresh(test_user)
+
+    await WearService(db_session).begin(test_user)
+    await merge_outfits(
+        db_session,
+        test_user.id,
+        [MergeGroup(UUID(saved), (UUID(tried),), key, "types_changed")],
+    )
+    await db_session.commit()
+
+    assert await picture_of(db_session, saved) == stored
+
+
+async def test_a_suggestion_takes_no_try_before_the_user_lock(
+    client, auth_headers, db_session, session_maker, test_user, pieces
+):
+    outfit_id = (await try_on(client, auth_headers, look(pieces)))["outfit"]["id"]
+    user_id, today = test_user.id, get_user_today(test_user)
+
+    async def suggest():
+        async with session_maker() as session:
+            await SuggestionService(session).record(
+                await session.get(User, user_id),
+                [
+                    {"item_id": item_id, "layer_type": None, "position": position}
+                    for position, item_id in enumerate(look(pieces))
+                ],
+                origin="on_demand",
+                suggested_for=today,
+                weather=None,
+                occasion="casual",
+                reasoning=None,
+                ai_raw_response=None,
+            )
+            await session.commit()
+
+    async with session_maker() as holder:
+        await holder.execute(select(User.id).where(User.id == user_id).with_for_update())
+        task = asyncio.create_task(suggest())
+        try:
+            await lock_waiter(session_maker, task)
+            await holder.execute(
+                select(Outfit.id).where(Outfit.id == UUID(outfit_id)).with_for_update(nowait=True)
+            )
+        finally:
+            await holder.rollback()
+            await task
+
+
+async def test_a_record_with_another_payload_is_not_a_try(
+    client, auth_headers, db_session, test_user, pieces
+):
+    saved = (await save(client, auth_headers, look(pieces)))["id"]
+    other = (await try_on(client, auth_headers, look(pieces, shoes="boots")))["outfit"]["id"]
+    await db_session.execute(
+        update(Outfit)
+        .where(Outfit.id == UUID(other))
+        .values(source_payload={"created_by": "inspiration"})
+    )
+    await db_session.commit()
+
+    listed = await client.get("/api/v1/outfits", headers=auth_headers)
+    assert {entry["id"] for entry in listed.json()["outfits"]} == {saved, other}
+    used_in = await client.get(f"/api/v1/outfits?item_id={pieces['boots']}", headers=auth_headers)
+    assert [entry["id"] for entry in used_in.json()["outfits"]] == [other]
+    record_ = await client.get(f"/api/v1/outfit-records/{saved}", headers=auth_headers)
+    assert [entry["id"] for entry in record_.json()["similar"]] == [other]
+    analytics = await client.get("/api/v1/analytics", headers=auth_headers)
+    assert analytics.json()["wardrobe"]["total_outfits"] == 2
