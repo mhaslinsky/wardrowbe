@@ -483,9 +483,9 @@
     "previewSelected": "Visualizza con i capi scelti",
     "chooseAgain": "Scegli di nuovo",
     "savedPreview": "Apri anteprima salvata",
-    "title": "Da valutare",
+    "title": "Lista dei desideri",
     "passed": "Scartati",
-    "empty": "Nessun articolo da valutare.",
+    "empty": "La tua lista dei desideri è vuota.",
     "emptyPassed": "Nessun articolo scartato.",
     "bought": "Acquistato",
     "buyConfirm": "Spostare questo articolo nel guardaroba?",
@@ -571,7 +571,7 @@
     "rate": "Troppe importazioni. Riprova più tardi.",
     "identity": "Usa l’account proprietario di questo token.",
     "signin": "Accedi a Wardrowbe in questo browser.",
-    "uncertain": "Salvataggio incerto. Controlla la lista prima di continuare.",
+    "uncertain": "Salvataggio incerto. Controlla la lista dei desideri prima di continuare.",
     "setup": "Crea un token nelle impostazioni di Wardrowbe.",
     "accessToken": "Token di accesso",
     "connect": "Connetti",
@@ -580,7 +580,7 @@
     "setupFailed": "Accedi a Wardrowbe e controlla il token.",
     "recovered": "Salvataggi incompleti aperti",
     "noneToRecover": "Nessun salvataggio incompleto",
-    "discardChecked": "Scaffale controllato, elimina questa bozza",
+    "discardChecked": "Lista dei desideri controllata, elimina questa bozza",
     "colorInNotes": "Colore non elencato conservato nelle note.",
     "captureFailed": "Acquisizione non riuscita. Apri una pagina prodotto e riprova.",
     "grantHost": "Consenti accesso a Wardrowbe",
@@ -588,13 +588,13 @@
     "permissionDenied": "Accesso non consentito"
   },
   "fallback": {
-    "title": "Aggiungi un articolo da valutare",
+    "title": "Aggiungi alla lista dei desideri",
     "link": "Link del prodotto",
     "readLink": "Leggi link",
     "imageDrop": "Trascina un’immagine o scegli un file",
     "publicOnly": "Solo pagine pubbliche. Sessioni dei negozi con accesso non disponibili.",
     "linkFailed": "Pagina non leggibile. Prova un’immagine.",
     "imageFailed": "Scegli un JPEG, PNG o WebP valido sotto 20 MB.",
-    "recoveryFailed": "Impossibile ripristinare la bozza. Controlla gli articoli da valutare."
+    "recoveryFailed": "Impossibile ripristinare la bozza. Controlla la lista dei desideri."
   }
 }

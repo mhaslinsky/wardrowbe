@@ -483,9 +483,9 @@
     "previewSelected": "Voir avec les vêtements choisis",
     "chooseAgain": "Choisir à nouveau",
     "savedPreview": "Ouvrir l’aperçu enregistré",
-    "title": "À envisager",
+    "title": "Liste d’envies",
     "passed": "Écartés",
-    "empty": "Aucun article à envisager.",
+    "empty": "Votre liste d’envies est vide.",
     "emptyPassed": "Aucun article écarté.",
     "bought": "Acheté",
     "buyConfirm": "Déplacer cet article dans votre garde-robe ?",
@@ -571,7 +571,7 @@
     "rate": "Trop d’importations. Réessayez plus tard.",
     "identity": "Utilisez le compte propriétaire de ce jeton.",
     "signin": "Connectez-vous à Wardrowbe dans ce navigateur.",
-    "uncertain": "Enregistrement incertain. Vérifiez votre sélection avant de continuer.",
+    "uncertain": "Enregistrement incertain. Vérifiez votre liste d’envies avant de continuer.",
     "setup": "Créez un jeton d’accès dans les paramètres Wardrowbe.",
     "accessToken": "Jeton d’accès",
     "connect": "Connecter",
@@ -580,7 +580,7 @@
     "setupFailed": "Connectez-vous à Wardrowbe et vérifiez votre jeton.",
     "recovered": "Enregistrements incomplets ouverts",
     "noneToRecover": "Aucun enregistrement incomplet",
-    "discardChecked": "Étagère vérifiée, abandonner ce brouillon",
+    "discardChecked": "Liste d’envies vérifiée, abandonner ce brouillon",
     "colorInNotes": "Couleur inconnue conservée dans les notes.",
     "captureFailed": "Capture impossible. Ouvrez une page produit et réessayez.",
     "grantHost": "Autoriser l’accès à Wardrowbe",
@@ -588,13 +588,13 @@
     "permissionDenied": "Accès non autorisé"
   },
   "fallback": {
-    "title": "Ajouter un article envisagé",
+    "title": "Ajouter à la liste d’envies",
     "link": "Lien du produit",
     "readLink": "Lire le lien",
     "imageDrop": "Déposez une image ou choisissez un fichier",
     "publicOnly": "Pages publiques uniquement. Sessions de boutique connectées indisponibles.",
     "linkFailed": "Page illisible. Essayez une image.",
     "imageFailed": "Choisissez un JPEG, PNG ou WebP valide de moins de 20 Mo.",
-    "recoveryFailed": "Brouillon non restauré. Vérifiez votre liste."
+    "recoveryFailed": "Brouillon non restauré. Vérifiez votre liste d’envies."
   }
 }

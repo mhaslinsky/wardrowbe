@@ -483,9 +483,9 @@
     "previewSelected": "搭配所选衣物预览",
     "chooseAgain": "重新选择",
     "savedPreview": "打开已保存的预览",
-    "title": "考虑购买",
+    "title": "心愿单",
     "passed": "已放弃",
-    "empty": "暂无考虑购买的单品。",
+    "empty": "心愿单是空的。",
     "emptyPassed": "暂无已放弃的单品。",
     "bought": "已购买",
     "buyConfirm": "将这件单品移入衣橱？",
@@ -571,7 +571,7 @@
     "rate": "导入过多。请稍后重试。",
     "identity": "请使用此令牌所属的账户。",
     "signin": "请在此浏览器中登录Wardrowbe。",
-    "uncertain": "保存状态未知。继续前请检查待购清单。",
+    "uncertain": "保存状态未知。继续前请检查心愿单。",
     "setup": "请在Wardrowbe设置中创建访问令牌。",
     "accessToken": "访问令牌",
     "connect": "连接",
@@ -580,7 +580,7 @@
     "setupFailed": "请登录Wardrowbe并检查令牌。",
     "recovered": "已打开未完成的保存",
     "noneToRecover": "没有未完成的保存",
-    "discardChecked": "已检查清单，丢弃此草稿",
+    "discardChecked": "已检查心愿单，丢弃此草稿",
     "colorInNotes": "未列出的颜色已保留在备注中。",
     "captureFailed": "无法抓取。请打开商品页面后重试。",
     "grantHost": "允许访问 Wardrowbe",
@@ -588,13 +588,13 @@
     "permissionDenied": "未允许访问"
   },
   "fallback": {
-    "title": "添加待购商品",
+    "title": "添加到心愿单",
     "link": "商品链接",
     "readLink": "读取链接",
     "imageDrop": "拖放图片或选择文件",
     "publicOnly": "仅支持公开页面，无法使用商店登录状态。",
     "linkFailed": "无法读取此页面，请尝试图片。",
     "imageFailed": "请选择小于20 MB的有效JPEG、PNG或WebP。",
-    "recoveryFailed": "无法恢复草稿，请检查待购列表。"
+    "recoveryFailed": "无法恢复草稿，请检查心愿单。"
   }
 }
