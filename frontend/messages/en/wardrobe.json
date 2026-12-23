@@ -483,9 +483,9 @@
     "previewSelected": "Preview with selected pieces",
     "chooseAgain": "Choose again",
     "savedPreview": "Open saved preview",
-    "title": "Considering",
+    "title": "Wishlist",
     "passed": "Passed",
-    "empty": "Nothing on your considering shelf.",
+    "empty": "Nothing on your wishlist.",
     "emptyPassed": "No passed items.",
     "bought": "Bought it",
     "buyConfirm": "Move this item to your wardrobe?",
@@ -571,7 +571,7 @@
     "rate": "Too many imports. Try again shortly.",
     "identity": "Use the account that owns this token.",
     "signin": "Sign in to Wardrowbe in this browser.",
-    "uncertain": "Save status unknown. Check your shelf before continuing.",
+    "uncertain": "Save status unknown. Check your wishlist before continuing.",
     "setup": "Create an access token in Wardrowbe Settings.",
     "accessToken": "Access token",
     "connect": "Connect",
@@ -580,7 +580,7 @@
     "setupFailed": "Sign in to Wardrowbe and check your token.",
     "recovered": "Opened unfinished saves",
     "noneToRecover": "No unfinished saves",
-    "discardChecked": "I checked my shelf, discard this",
+    "discardChecked": "I checked my wishlist, discard this",
     "colorInNotes": "Unlisted color kept in notes.",
     "captureFailed": "Could not capture. Open a product page and retry.",
     "grantHost": "Grant Wardrowbe access",
@@ -588,13 +588,13 @@
     "permissionDenied": "Access not granted"
   },
   "fallback": {
-    "title": "Add considering item",
+    "title": "Add to wishlist",
     "link": "Product link",
     "readLink": "Read link",
     "imageDrop": "Drop an image or choose a file",
     "publicOnly": "Public pages only. Signed-in store sessions are unavailable.",
     "linkFailed": "Could not read this page. Try an image.",
     "imageFailed": "Choose a valid JPEG, PNG or WebP under 20 MB.",
-    "recoveryFailed": "Could not restore the draft. Check your shelf."
+    "recoveryFailed": "Could not restore the draft. Check your wishlist."
   }
 }

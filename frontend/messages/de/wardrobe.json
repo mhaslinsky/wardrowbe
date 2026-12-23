@@ -483,9 +483,9 @@
     "previewSelected": "Mit ausgewählten Teilen ansehen",
     "chooseAgain": "Neu wählen",
     "savedPreview": "Gespeicherte Vorschau öffnen",
-    "title": "In Betracht",
+    "title": "Wunschliste",
     "passed": "Verworfen",
-    "empty": "Keine Artikel in Betracht.",
+    "empty": "Deine Wunschliste ist leer.",
     "emptyPassed": "Keine verworfenen Artikel.",
     "bought": "Gekauft",
     "buyConfirm": "Diesen Artikel in den Kleiderschrank verschieben?",
@@ -571,7 +571,7 @@
     "rate": "Zu viele Importe. Später erneut versuchen.",
     "identity": "Das Konto dieses Tokens verwenden.",
     "signin": "In diesem Browser bei Wardrowbe anmelden.",
-    "uncertain": "Speicherstatus unbekannt. Zuerst die Merkliste prüfen.",
+    "uncertain": "Speicherstatus unbekannt. Zuerst die Wunschliste prüfen.",
     "setup": "In den Wardrowbe-Einstellungen einen Zugriffstoken erstellen.",
     "accessToken": "Zugriffstoken",
     "connect": "Verbinden",
@@ -580,7 +580,7 @@
     "setupFailed": "Bei Wardrowbe anmelden und Token prüfen.",
     "recovered": "Unfertige Speichervorgänge geöffnet",
     "noneToRecover": "Keine unfertigen Speichervorgänge",
-    "discardChecked": "Ablage geprüft, Entwurf verwerfen",
+    "discardChecked": "Wunschliste geprüft, Entwurf verwerfen",
     "colorInNotes": "Unbekannte Farbe in Notizen gespeichert.",
     "captureFailed": "Erfassung fehlgeschlagen. Produktseite öffnen und erneut versuchen.",
     "grantHost": "Wardrowbe-Zugriff erlauben",
@@ -588,13 +588,13 @@
     "permissionDenied": "Zugriff nicht erlaubt"
   },
   "fallback": {
-    "title": "Artikel vormerken",
+    "title": "Zur Wunschliste hinzufügen",
     "link": "Produktlink",
     "readLink": "Link lesen",
     "imageDrop": "Bild ablegen oder Datei wählen",
     "publicOnly": "Nur öffentliche Seiten. Angemeldete Shop-Sitzungen sind nicht verfügbar.",
     "linkFailed": "Seite nicht lesbar. Versuche ein Bild.",
     "imageFailed": "Gültiges JPEG, PNG oder WebP unter 20 MB wählen.",
-    "recoveryFailed": "Entwurf nicht wiederhergestellt. Prüfe deine Merkliste."
+    "recoveryFailed": "Entwurf nicht wiederhergestellt. Prüfe deine Wunschliste."
   }
 }

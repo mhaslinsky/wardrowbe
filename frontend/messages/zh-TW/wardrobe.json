@@ -483,9 +483,9 @@
     "previewSelected": "搭配所選衣物預覽",
     "chooseAgain": "重新選擇",
     "savedPreview": "開啟已儲存的預覽",
-    "title": "考慮購買",
+    "title": "願望清單",
     "passed": "已放棄",
-    "empty": "暫無考慮購買的單品。",
+    "empty": "願望清單是空的。",
     "emptyPassed": "暫無已放棄的單品。",
     "bought": "已購買",
     "buyConfirm": "將這件單品移入衣櫥？",
@@ -495,7 +495,7 @@
     "pass": "放棄",
     "reason": "原因",
     "reasonRequired": "請輸入原因。",
-    "restore": "重新考慮",
+    "restore": "移回願望清單",
     "name": "名稱",
     "price": "價格",
     "currency": "貨幣",
@@ -571,7 +571,7 @@
     "rate": "匯入過多。請稍後重試。",
     "identity": "請使用此權杖所屬的帳號。",
     "signin": "請在此瀏覽器中登入Wardrowbe。",
-    "uncertain": "儲存狀態未知。繼續前請檢查考慮清單。",
+    "uncertain": "儲存狀態未知。繼續前請檢查願望清單。",
     "setup": "請在Wardrowbe設定中建立存取權杖。",
     "accessToken": "存取權杖",
     "connect": "連線",
@@ -580,7 +580,7 @@
     "setupFailed": "請登入Wardrowbe並檢查權杖。",
     "recovered": "已開啟未完成的儲存",
     "noneToRecover": "沒有未完成的儲存",
-    "discardChecked": "已檢查清單，捨棄此草稿",
+    "discardChecked": "已檢查願望清單，捨棄此草稿",
     "colorInNotes": "未列出的顏色已保留在備註中。",
     "captureFailed": "無法擷取。請開啟商品頁面後重試。",
     "grantHost": "允許存取 Wardrowbe",
@@ -588,13 +588,13 @@
     "permissionDenied": "未允許存取"
   },
   "fallback": {
-    "title": "新增考慮購買的商品",
+    "title": "加入願望清單",
     "link": "商品連結",
     "readLink": "讀取連結",
     "imageDrop": "拖放圖片或選擇檔案",
     "publicOnly": "僅支援公開頁面，無法使用商店登入狀態。",
     "linkFailed": "無法讀取此頁面，請嘗試圖片。",
     "imageFailed": "請選擇小於20 MB的有效JPEG、PNG或WebP。",
-    "recoveryFailed": "無法還原草稿，請檢查待購清單。"
+    "recoveryFailed": "無法還原草稿，請檢查願望清單。"
   }
 }

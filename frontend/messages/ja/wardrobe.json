@@ -483,9 +483,9 @@
     "previewSelected": "選んだ服とプレビュー",
     "chooseAgain": "選び直す",
     "savedPreview": "保存したプレビューを開く",
-    "title": "検討中",
+    "title": "ほしい物リスト",
     "passed": "見送り",
-    "empty": "検討中のアイテムはありません。",
+    "empty": "ほしい物リストは空です。",
     "emptyPassed": "見送ったアイテムはありません。",
     "bought": "購入した",
     "buyConfirm": "このアイテムをワードローブに移動しますか？",
@@ -495,7 +495,7 @@
     "pass": "見送る",
     "reason": "理由",
     "reasonRequired": "理由を入力してください。",
-    "restore": "検討中に戻す",
+    "restore": "ほしい物リストに戻す",
     "name": "名前",
     "price": "価格",
     "currency": "通貨",
@@ -571,7 +571,7 @@
     "rate": "取り込みが多すぎます。後でもう一度お試しください。",
     "identity": "このトークンの所有アカウントを使用してください。",
     "signin": "このブラウザーでWardrowbeにログインしてください。",
-    "uncertain": "保存状態が不明です。続行前に検討リストを確認してください。",
+    "uncertain": "保存状態が不明です。続行前にほしい物リストを確認してください。",
     "setup": "Wardrowbeの設定でアクセストークンを作成してください。",
     "accessToken": "アクセストークン",
     "connect": "接続",
@@ -580,7 +580,7 @@
     "setupFailed": "Wardrowbeへのログインとトークンを確認してください。",
     "recovered": "未完了の保存を開きました",
     "noneToRecover": "未完了の保存はありません",
-    "discardChecked": "棚を確認したので下書きを破棄",
+    "discardChecked": "ほしい物リストを確認したので下書きを破棄",
     "colorInNotes": "未登録の色はメモに保存されます。",
     "captureFailed": "取得できませんでした。商品ページを開いて再試行してください。",
     "grantHost": "Wardrowbeへのアクセスを許可",
@@ -588,13 +588,13 @@
     "permissionDenied": "アクセスが許可されていません"
   },
   "fallback": {
-    "title": "検討中のアイテムを追加",
+    "title": "ほしい物リストに追加",
     "link": "商品リンク",
     "readLink": "リンクを読み込む",
     "imageDrop": "画像をドロップするかファイルを選択",
     "publicOnly": "公開ページのみ。ショップのログイン状態は引き継ぎません。",
     "linkFailed": "ページを読み取れません。画像をお試しください。",
     "imageFailed": "20 MB未満の有効なJPEG、PNG、WebPを選択してください。",
-    "recoveryFailed": "下書きを復元できません。検討中の一覧を確認してください。"
+    "recoveryFailed": "下書きを復元できません。ほしい物リストを確認してください。"
   }
 }

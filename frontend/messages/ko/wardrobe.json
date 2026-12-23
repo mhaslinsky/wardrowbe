@@ -483,9 +483,9 @@
     "previewSelected": "선택한 옷과 미리보기",
     "chooseAgain": "다시 선택",
     "savedPreview": "저장된 미리보기 열기",
-    "title": "구매 고려 중",
+    "title": "위시리스트",
     "passed": "보류한 상품",
-    "empty": "구매 고려 중인 상품이 없습니다.",
+    "empty": "위시리스트가 비어 있습니다.",
     "emptyPassed": "보류한 상품이 없습니다.",
     "bought": "구매했어요",
     "buyConfirm": "이 상품을 옷장으로 옮길까요?",
@@ -495,7 +495,7 @@
     "pass": "보류하기",
     "reason": "이유",
     "reasonRequired": "이유를 입력하세요.",
-    "restore": "다시 고려하기",
+    "restore": "위시리스트로 되돌리기",
     "name": "이름",
     "price": "가격",
     "currency": "통화",
@@ -571,7 +571,7 @@
     "rate": "가져오기가 너무 많습니다. 잠시 후 다시 시도하세요.",
     "identity": "이 토큰을 소유한 계정을 사용하세요.",
     "signin": "이 브라우저에서 Wardrowbe에 로그인하세요.",
-    "uncertain": "저장 상태를 알 수 없습니다. 계속하기 전에 검토 목록을 확인하세요.",
+    "uncertain": "저장 상태를 알 수 없습니다. 계속하기 전에 위시리스트를 확인하세요.",
     "setup": "Wardrowbe 설정에서 액세스 토큰을 만드세요.",
     "accessToken": "액세스 토큰",
     "connect": "연결",
@@ -580,7 +580,7 @@
     "setupFailed": "Wardrowbe 로그인과 토큰을 확인하세요.",
     "recovered": "미완료 저장을 열었습니다",
     "noneToRecover": "미완료 저장 없음",
-    "discardChecked": "선반 확인 완료, 초안 삭제",
+    "discardChecked": "위시리스트 확인 완료, 초안 삭제",
     "colorInNotes": "목록에 없는 색상은 메모에 보관됩니다.",
     "captureFailed": "가져오지 못했습니다. 상품 페이지를 열고 다시 시도하세요.",
     "grantHost": "Wardrowbe 접근 허용",
@@ -588,13 +588,13 @@
     "permissionDenied": "접근 허용되지 않음"
   },
   "fallback": {
-    "title": "구매 검토 상품 추가",
+    "title": "위시리스트에 추가",
     "link": "상품 링크",
     "readLink": "링크 읽기",
     "imageDrop": "이미지를 놓거나 파일을 선택하세요",
     "publicOnly": "공개 페이지만 지원합니다. 쇼핑몰 로그인 상태는 공유되지 않습니다.",
     "linkFailed": "페이지를 읽을 수 없습니다. 이미지를 사용하세요.",
     "imageFailed": "20 MB 미만의 올바른 JPEG, PNG, WebP를 선택하세요.",
-    "recoveryFailed": "초안을 복원할 수 없습니다. 검토 목록을 확인하세요."
+    "recoveryFailed": "초안을 복원할 수 없습니다. 위시리스트를 확인하세요."
   }
 }
