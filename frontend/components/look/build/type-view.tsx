@@ -6,6 +6,7 @@ import { Pin, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useQueryClient } from '@tanstack/react-query';
 
+import { TILE_GAP } from '@/components/look/list-grid';
 import { clothesClass } from '@/components/look/tile';
 import { garmentImageUrl } from '@/lib/garment-image';
 import { queryKeys } from '@/lib/hooks/query-keys';
@@ -19,6 +20,8 @@ export type Kind = Row | (typeof ADD_BELOW)[number] | 'extras';
 
 const PAGE_SIZE = 30;
 const ASK_AFTER_MS = 200;
+// Four tiles and their three gaps fill the phone's width.
+const TRAY_TILE = 'w-[calc((100%-1.125rem)/4)] shrink-0 lg:w-32';
 
 const isRow = (kind: Kind | null): kind is Row => (ROWS as readonly (Kind | null)[]).includes(kind);
 
@@ -149,11 +152,11 @@ export function TypeView({ items, pinnedIds, pinnedRows, start, notice, paused, 
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {!short && <ul aria-label={t('tray')} className="flex shrink-0 overflow-x-auto border-b [scrollbar-width:none] lg:order-1">
+      {!short && <ul aria-label={t('tray')} className={cn('flex shrink-0 overflow-x-auto border-b [scrollbar-width:none] lg:order-1', TILE_GAP)}>
         {[...items].sort((one, two) => order(one) - order(two)).map((piece) => {
           const source = garmentImageUrl(piece, 'small');
           return (
-            <li key={piece.id} className="w-1/4 shrink-0 lg:w-32">
+            <li key={piece.id} className={TRAY_TILE}>
               <button type="button" onMouseDown={keepFocus} onClick={() => onRemove(piece.id)} aria-label={t('remove', { name: name(piece) })} className="relative flex h-[126px] w-full flex-col text-left">
                 <span className="relative block h-[84px] shrink-0 bg-plate">
                   {source && <Image src={source} alt="" fill sizes="128px" className={cn(clothesClass(source), 'object-contain px-2.5 py-1.5')} />}
@@ -166,7 +169,7 @@ export function TypeView({ items, pinnedIds, pinnedRows, start, notice, paused, 
           );
         })}
         {gaps.map((gap) => (
-          <li key={gap} className="w-1/4 shrink-0 lg:w-32">
+          <li key={gap} className={TRAY_TILE}>
             <button
               type="button"
               onMouseDown={keepFocus}
@@ -225,7 +228,7 @@ export function TypeView({ items, pinnedIds, pinnedRows, start, notice, paused, 
                   : kind ? t('toChoose', { kind: kindName(kind), count: shown.total })
                   : t('allToChoose', { count: shown.total })}
               </h2>
-              <ul aria-busy={!current} className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6">
+              <ul aria-busy={!current} className={cn('grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6', TILE_GAP)}>
                 {matches.map((item) => {
                   const source = garmentImageUrl(item, 'card');
                   return (
