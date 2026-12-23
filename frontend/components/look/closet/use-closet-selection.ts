@@ -8,6 +8,7 @@ import type { BulkSelection } from '@/components/bulk-action-toolbar';
 import { ApiError } from '@/lib/api';
 import {
   BulkOperationParams,
+  deletedBefore,
   useArchiveItems,
   useBulkDeleteItems,
   useBulkReanalyzeItems,
@@ -43,7 +44,13 @@ export function useClosetSelection(view: ClosetView, items: Item[], total: numbe
 
   const clear = () => setSelection(NOTHING());
 
-  useEffect(() => { clear(); }, [view.key]);
+  // A selection belongs to the view it was made in; while a delete runs it stays as it is.
+  const belongsTo = useRef(view.key);
+  useEffect(() => {
+    if (bulkDelete.isPending || belongsTo.current === view.key) return;
+    belongsTo.current = view.key;
+    clear();
+  }, [view.key, bulkDelete.isPending]);
 
   const shownView = useRef(view.key);
   shownView.current = view.key;
@@ -144,11 +151,22 @@ export function useClosetSelection(view: ClosetView, items: Item[], total: numbe
       // A selection made in another view since is not this delete's to clear.
       if (shownView.current === startedIn) clear();
     } catch (error) {
+      // Earlier batches of a large delete stay deleted when a later one is refused.
+      const done = deletedBefore(error);
+      // Only a refusal says the batch on its way did not go through. A lost connection, a proxy's
+      // 5xx or an answer that cannot be read leaves that unknown.
+      const refused = error instanceof ApiError && error.status >= 400 && error.status < 500;
+      if (!refused) {
+        toast.info(t('closet.deleteUnknown', { count: done }));
+        return;
+      }
+      if (done > 0) toast.info(t('closet.deletedSome', { count: done }));
       const now = changedCount(error);
-      if (now === null) toast.error(t('bulkActions.deleteError'));
-      else if (now > 0 && shownView.current === startedIn) setRecount({ request, startedIn, count: now });
+      if (now === null) {
+        if (done === 0) toast.error(t('bulkActions.deleteError'));
+      } else if (now > 0 && shownView.current === startedIn) setRecount({ request, startedIn, count: now });
       else {
-        toast.info(t('closet.nothingDeleted'));
+        if (done === 0) toast.info(t('closet.nothingDeleted'));
         if (now === 0) clear();
       }
     }

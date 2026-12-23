@@ -22,7 +22,7 @@ from app.models.outfit import Outfit
 from app.models.outfit_record import OutfitWear
 from app.models.preference import UserPreference
 from app.schemas.item import USER_TAG_KEYS, ItemCreate, ItemFilter, ItemUpdate
-from app.utils.item_search import search_clause, season_clause, types_in_group
+from app.utils.item_search import GROUPS, search_clause, season_clause, types_in_group
 from app.utils.tag_validation import normalize_tag_edits
 from app.utils.washing import (
     clear_unneeded_wash_state,
@@ -159,7 +159,13 @@ class ItemService:
         if filters.favorite is not None:
             query = query.where(ClothingItem.favorite == filters.favorite)
         if filters.colors:
-            query = query.where(ClothingItem.colors.overlap(filters.colors))
+            # The same reading as word search: a main color counts though the list lacks it.
+            query = query.where(
+                or_(
+                    ClothingItem.primary_color.in_(filters.colors),
+                    ClothingItem.colors.overlap(filters.colors),
+                )
+            )
 
         query = query.where(ClothingItem.is_archived == filters.is_archived)
 
@@ -203,10 +209,17 @@ class ItemService:
             "type": ClothingItem.type,
         }
         sort_col = sort_columns.get(filters.sort_by or "", ClothingItem.created_at)
-        if filters.sort_order == "asc":
-            query = query.order_by(sort_col.asc().nulls_last(), ClothingItem.id.asc())
-        else:
-            query = query.order_by(sort_col.desc().nulls_last(), ClothingItem.id.asc())
+        order = []
+        # Belts and watch bands are worn most, so wear alone would put them first.
+        if filters.sort_by == "group_wear":
+            sort_col = ClothingItem.wear_count
+            ranks = [
+                (ClothingItem.type.in_(types_in_group(group)), rank)
+                for rank, group in enumerate(GROUPS)
+            ]
+            order.append(case(*ranks, else_=len(GROUPS)))
+        direction = sort_col.asc() if filters.sort_order == "asc" else sort_col.desc()
+        query = query.order_by(*order, direction.nulls_last(), ClothingItem.id.asc())
         query = query.offset((page - 1) * page_size).limit(page_size)
 
         result = await self.db.execute(query)

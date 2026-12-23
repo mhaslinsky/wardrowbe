@@ -645,7 +645,24 @@
     "emptyGroup": "Nichts in dieser Gruppe.",
     "showAll": "Alle anzeigen",
     "countChanged": "Die Anzahl hat sich geändert.",
-    "nothingDeleted": "Es wurde nichts gelöscht."
+    "nothingDeleted": "Es wurde nichts gelöscht.",
+    "deletedSome": "{count, plural, one {# Teil} other {# Teile}} gelöscht. Der Rest nicht.",
+    "deleteUnknown": "{count, plural, =0 {Es ist unbekannt, was gelöscht wurde.} one {# Teil gelöscht. Ob der Rest gelöscht wurde, ist unbekannt.} other {# Teile gelöscht. Ob der Rest gelöscht wurde, ist unbekannt.}}",
+    "newest": "Neueste",
+    "mood": "Stimmung",
+    "color": "Farbe",
+    "season": "Jahreszeit",
+    "more": "Mehr",
+    "otherOrder": "Andere Reihenfolge",
+    "show": "{count} anzeigen",
+    "matches": "{count, plural, one {# Teil} other {# Teile}}",
+    "moodName": {
+      "earth": "Erdig",
+      "deep": "Satt",
+      "dark": "Dunkel",
+      "soft": "Sanft",
+      "bright": "Leuchtend"
+    }
   },
   "worn": "{count}× getragen",
   "favorite": "Favorit"

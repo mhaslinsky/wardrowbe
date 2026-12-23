@@ -401,6 +401,85 @@ class TestItemService:
         assert first_ids == second_ids == sorted(first_ids)
 
     @pytest.mark.asyncio
+    async def test_color_filter_finds_a_main_color_the_color_list_lacks(
+        self, db_session: AsyncSession, test_user
+    ):
+        pieces = {
+            "listed": ("black", ["black", "navy"]),
+            "empty list": ("navy", []),
+            "no list": ("navy", None),
+            "other list": ("navy", ["white"]),
+            "not navy": ("red", ["white"]),
+        }
+        db_session.add_all(
+            ClothingItem(
+                user_id=test_user.id,
+                type="shirt",
+                name=name,
+                primary_color=primary,
+                colors=colors,
+                image_path=f"test/{uuid4()}.jpg",
+                status=ItemStatus.ready,
+            )
+            for name, (primary, colors) in pieces.items()
+        )
+        await db_session.commit()
+
+        service = ItemService(db_session)
+        filters = ItemFilter(colors=["navy"])
+        items, total = await service.get_list(test_user.id, filters)
+        matching = await service.get_ids_by_filter(test_user.id, filters=filters)
+
+        expected = {"listed", "empty list", "no list", "other list"}
+        assert {item.name for item in items} == expected
+        assert total == 4
+        assert set(matching) == {item.id for item in items}
+        outside = await service.ids_outside_filter(test_user.id, matching, filters)
+        assert outside == set()
+
+    @pytest.mark.asyncio
+    async def test_group_wear_orders_by_group_then_wears_across_pages(
+        self, db_session: AsyncSession, test_user
+    ):
+        pieces = [
+            ("belt", 90),
+            ("shoes", 5),
+            ("pants", 7),
+            ("shirt", 2),
+            ("shirt", 9),
+            ("jacket", 1),
+            ("unknown", 99),
+        ]
+        db_session.add_all(
+            ClothingItem(
+                user_id=test_user.id,
+                type=item_type,
+                wear_count=wears,
+                image_path=f"test/{uuid4()}.jpg",
+                status=ItemStatus.ready,
+            )
+            for item_type, wears in pieces
+        )
+        await db_session.commit()
+
+        service = ItemService(db_session)
+        filters = ItemFilter(sort_by="group_wear", sort_order="desc")
+        listed = []
+        for page in (1, 2, 3):
+            items, _ = await service.get_list(test_user.id, filters, page=page, page_size=3)
+            listed += [(item.type, item.wear_count) for item in items]
+
+        assert listed == [
+            ("jacket", 1),
+            ("shirt", 9),
+            ("shirt", 2),
+            ("pants", 7),
+            ("shoes", 5),
+            ("belt", 90),
+            ("unknown", 99),
+        ]
+
+    @pytest.mark.asyncio
     async def test_record_wears_skips_items_owned_by_someone_else(
         self, db_session: AsyncSession, test_user
     ):

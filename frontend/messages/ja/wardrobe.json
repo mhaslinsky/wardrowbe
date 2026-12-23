@@ -645,7 +645,24 @@
     "emptyGroup": "このグループには何もありません。",
     "showAll": "すべて表示",
     "countChanged": "件数が変わりました。",
-    "nothingDeleted": "何も削除されませんでした。"
+    "nothingDeleted": "何も削除されませんでした。",
+    "deletedSome": "{count}点を削除しました。残りは削除されていません。",
+    "deleteUnknown": "{count, plural, =0 {何が削除されたかは不明です。} other {#点を削除しました。残りが削除されたかは不明です。}}",
+    "newest": "新着",
+    "mood": "ムード",
+    "color": "色",
+    "season": "季節",
+    "more": "その他",
+    "otherOrder": "別の並び順",
+    "show": "{count}点を表示",
+    "matches": "{count}点",
+    "moodName": {
+      "earth": "アース",
+      "deep": "ディープ",
+      "dark": "ダーク",
+      "soft": "ソフト",
+      "bright": "ブライト"
+    }
   },
   "worn": "着用 {count}",
   "favorite": "お気に入り"

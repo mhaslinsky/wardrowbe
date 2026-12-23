@@ -10,7 +10,7 @@ import { PieceActions, PieceTile } from './piece-tile';
 import type { ClosetView } from './use-closet-view';
 
 // The photo bands run to the edges of the screen.
-const BLEED = '-mx-4 sm:-mx-6 xl:-mx-10';
+const BLEED = '-mx-4 sm:-mx-6 lg:ml-0 xl:-mr-10 xl:ml-0';
 const columns = (across: 2 | 3) => cn('grid lg:grid-cols-5', across === 3 ? 'grid-cols-3' : 'grid-cols-2');
 
 export function ClosetGrid({ view, list, onMore, onAdd, selecting, isSelected, isErrorDismissed, actions }: {
