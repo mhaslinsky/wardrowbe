@@ -45,7 +45,7 @@ export function WeekStrip({ today, wears }: { today: string; wears: WearEntry[] 
               <span className="mt-1 grid h-[67px] w-9 place-items-center">
                 {picture ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={picture} alt="" className="h-full w-full object-cover" />
+                  <img src={picture} alt="" className="h-[67px] w-9 object-cover" />
                 ) : offset < 0 ? (
                   <Plus aria-hidden="true" className="h-3.5 w-3.5 text-muted-foreground" />
                 ) : (

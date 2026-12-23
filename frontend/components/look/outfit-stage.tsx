@@ -29,7 +29,7 @@ function Picture({ outfit, front }: { outfit: Outfit; front: boolean }) {
   if (saved) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
-      <img src={saved.medium_url || saved.image_url} alt={t('pictureOf', { name: title })} draggable={false} className="h-full w-full object-cover object-top" />
+      <img src={saved.medium_url || saved.image_url} alt={t('pictureOf', { name: title })} draggable={false} className="h-full w-full object-cover object-top lg:object-contain" />
     );
   }
   return (
@@ -85,11 +85,11 @@ export function OutfitStage({ current, next, weather, onSwap, disabled, classNam
           <div className={`pointer-events-auto min-w-0 max-w-[60%] p-1 ${ON_PHOTO}`}>
             <p className="text-label uppercase">{label}</p>
             <h1 className="line-clamp-3 break-words text-[17px] uppercase leading-[22px]">
-              <Link href={`/dashboard/outfits/${outfit.id}`}>{titleOf(outfit)}</Link>
+              <Link href={`/dashboard/outfits/${outfit.id}`} className="inline-block min-h-11">{titleOf(outfit)}</Link>
             </h1>
           </div>
           <div className={`pointer-events-auto flex shrink-0 flex-col items-end p-1 text-label uppercase ${ON_PHOTO}`}>
-            <a href="#pieces" className="flex min-h-6 items-center">{t('pieceCount', { count: outfit.items.length })}</a>
+            <a href="#pieces" className="flex min-h-11 min-w-11 items-center justify-end">{t('pieceCount', { count: outfit.items.length })}</a>
             {onSwap && (
               <button type="button" className="min-h-11 text-label uppercase underline underline-offset-4" disabled={disabled} onClick={onSwap}>
                 {t('swapOne')}

@@ -26,6 +26,7 @@ import { useUserProfile, useUserToday } from '@/lib/hooks/use-user';
 import { useWearsBetween } from '@/lib/hooks/use-wears';
 import { useWeather } from '@/lib/hooks/use-weather';
 import { displayValue, type TempUnit } from '@/lib/temperature';
+import { cn } from '@/lib/utils';
 
 const LINK = 'flex min-h-11 items-center font-title text-action uppercase underline underline-offset-4';
 
@@ -126,6 +127,8 @@ export function Today() {
   const failed = wears.isError || suggestions.isError;
   const busy = wear.isPending || dismiss.isPending || undoNotToday.isPending || generate.isPending;
 
+  const topLine = !!(notice || setAside || worn.length);
+
   const clear = () => {
     setNotice('');
     setSetAside(null);
@@ -172,12 +175,18 @@ export function Today() {
     <div className="-mx-4 -mt-[calc(1.5rem+env(safe-area-inset-top))] pt-[env(safe-area-inset-top)] sm:-mx-6 lg:-mt-6 xl:-mx-10">
       <WeekStrip today={today} wears={wears.data ?? []} />
 
-      {(notice || setAside) && (
-        <div className="flex min-h-11 items-center justify-between gap-3 px-4">
-          <p role="status" className="text-text">{notice || t('setAside')}</p>
+      {topLine && (
+        <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 px-4">
+          <p role="status" className="text-text">{notice || (setAside ? t('setAside') : '')}</p>
           {setAside && (
             <Button variant="outline" className="min-h-11" disabled={busy} onClick={() => bringBack(setAside)}>{day('undo')}</Button>
           )}
+          {worn.map((entry) => (
+            <div key={entry.wear_id} className="ml-auto flex items-center gap-3 [&_button]:min-h-11">
+              {worn.length > 1 && <span className="text-text">{titleOf(entry.outfit)}</span>}
+              <UndoWearActions outfit={entry.outfit} wearId={entry.wear_id} date={today} choices={[]} canReplace={false} disabled={busy} onNotice={(message) => { setSetAside(null); setNotice(message); }} />
+            </div>
+          ))}
         </div>
       )}
 
@@ -189,7 +198,11 @@ export function Today() {
         <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-6">
           {outfit ? (
             <OutfitStage
-              className="h-[calc(100dvh-var(--dock)-7rem)] min-h-[26rem] lg:h-[calc(100dvh-14rem)]"
+              className={cn(
+                'min-h-[26rem] lg:h-[calc(100dvh-14rem)]',
+                // The line above takes its height from the picture, so the name stays above the action bar.
+                topLine ? 'h-[calc(100dvh-var(--dock)-9.75rem)]' : 'h-[calc(100dvh-var(--dock)-7rem)]',
+              )}
               current={{ outfit, label: worn.length ? t('wearing') : t('position', { count: open.length }) }}
               next={next && { outfit: next.outfit, label: '' }}
               weather={<Degrees />}
@@ -197,7 +210,7 @@ export function Today() {
               disabled={busy}
             />
           ) : (
-            <section className="relative flex min-h-[26rem] flex-col items-center justify-center gap-4 bg-plate px-4 text-center text-photo-ink">
+            <section className="relative flex min-h-[26rem] flex-col items-center justify-center gap-4 bg-plate px-4 text-center text-photo-ink lg:h-[calc(100dvh-14rem)]">
               <Degrees />
               <h1 className="text-title uppercase">{t('nothing')}</h1>
               <Button className="min-h-11" disabled={busy} onClick={() => generate.mutate({ date: today, occasion: preferences?.default_occasion || 'casual' })}>
@@ -226,12 +239,6 @@ export function Today() {
                     <OutfitCardRating key={outfit.id} outfitId={outfit.id} rating={outfit.rating !== undefined ? outfit.rating : outfit.feedback?.rating ?? null} />
                   </div>
                 </div>
-                {worn.map((entry) => (
-                  <div key={entry.wear_id} className="flex flex-wrap items-center gap-3 [&_button]:min-h-11">
-                    <Link href={`/dashboard/outfits/${entry.outfit.id}`} className="flex min-h-11 items-center text-text">{titleOf(entry.outfit)}</Link>
-                    <UndoWearActions outfit={entry.outfit} wearId={entry.wear_id} date={today} choices={[]} canReplace={false} disabled={busy} onNotice={(message) => { setSetAside(null); setNotice(message); }} />
-                  </div>
-                ))}
                 <Pieces outfit={outfit} />
               </>
             )}
