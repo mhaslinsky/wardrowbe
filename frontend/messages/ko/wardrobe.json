@@ -566,7 +566,9 @@
       "onSkipList": "제외 목록에 있습니다.",
       "noSkipMatch": "제외 목록에 없습니다.",
       "duplicates": "이미 가지고 있음",
-      "sameFabric": "같은 소재"
+      "sameFabric": "같은 소재",
+      "fullNote": "메모 전체 보기",
+      "shortNote": "메모 접기"
     }
   },
   "import": {

@@ -566,7 +566,9 @@
       "onSkipList": "避けるリストに入っています。",
       "noSkipMatch": "避けるリストに該当なし。",
       "duplicates": "すでに持っています",
-      "sameFabric": "同じ素材"
+      "sameFabric": "同じ素材",
+      "fullNote": "メモ全文",
+      "shortNote": "短く表示"
     }
   },
   "import": {

@@ -566,7 +566,9 @@
       "onSkipList": "Sur votre liste à éviter.",
       "noSkipMatch": "Absent de votre liste à éviter.",
       "duplicates": "Vous avez déjà",
-      "sameFabric": "Même matière"
+      "sameFabric": "Même matière",
+      "fullNote": "Note complète",
+      "shortNote": "Note abrégée"
     }
   },
   "import": {

@@ -42,9 +42,12 @@ export default function ConsideringPiecePage() {
 
   return (
     <div className="space-y-4">
-      <Link href="/dashboard/considering" className="inline-flex min-h-11 items-center gap-3 text-label font-semibold uppercase">
-        <ArrowLeft aria-hidden className="h-5 w-5" />{t('title')}
-      </Link>
+      <div className="flex items-center justify-between gap-6">
+        <Link href="/dashboard/considering" className="inline-flex min-h-11 shrink-0 items-center gap-3 text-label font-semibold uppercase">
+          <ArrowLeft aria-hidden className="h-5 w-5" />{t('title')}
+        </Link>
+        {query.data && !missing && <Siblings current={id} />}
+      </div>
       {query.isLoading && <p role="status">{common('loading')}</p>}
       {query.isError && <p role="alert">{missing ? t('page.notFound') : t('loadFailed')}</p>}
       {query.data && !missing && <Piece key={id} entry={query.data} />}
@@ -58,7 +61,7 @@ function Siblings({ current }: { current: string }) {
   const entries = (shelf.data ?? []).filter((entry) => garmentImageUrl(entry.item, 'small'));
   if (!entries.some((entry) => entry.item.id !== current)) return null;
   return (
-    <nav aria-label={t('title')} className="hidden justify-end gap-3 overflow-x-auto lg:flex">
+    <nav aria-label={t('title')} className="hidden min-w-0 gap-3 overflow-x-auto lg:flex">
       {entries.map((entry) => (
         <Link key={entry.item.id} href={`/dashboard/considering/${entry.item.id}`} aria-current={entry.item.id === current ? 'page' : undefined}
           className={cn('shrink-0 border-b-2 pb-1', entry.item.id === current ? 'border-highlight' : 'border-transparent')}>
@@ -97,7 +100,6 @@ function Piece({ entry }: { entry: ConsideringEntry }) {
 
   return (
     <>
-      <Siblings current={item.id} />
       <div className="-mx-4 grid gap-4 sm:-mx-6 lg:mx-0 lg:grid-cols-2 lg:grid-rows-[auto_1fr] lg:gap-x-14 lg:gap-y-6">
         <div className={cn('relative aspect-[9/5] self-start max-lg:aspect-square', cutOut || !image ? 'bg-plate' : 'bg-photo-paper')}>
           {image ? (
@@ -122,8 +124,10 @@ function Piece({ entry }: { entry: ConsideringEntry }) {
           )}
           <PieceNotes entry={entry} />
           {state === 'considering' && (
-            <ConsideringBuyCheck key={JSON.stringify([item, entry.planned_size, entry.price, entry.currency])}
-              itemId={item.id} itemName={name} disabled={busy || !ready} />
+            <div className="[&_button]:min-h-11">
+              <ConsideringBuyCheck key={JSON.stringify([item, entry.planned_size, entry.price, entry.currency])}
+                itemId={item.id} itemName={name} disabled={busy || !ready} />
+            </div>
           )}
           {state === 'considering' && ready && <FitEvidencePanel evidence={evidence.data} failed={evidence.isError} />}
           {entry.planned_size && (
@@ -154,7 +158,7 @@ function Piece({ entry }: { entry: ConsideringEntry }) {
               </Button>
             )}
             {source && (
-              <Button asChild className={cn(ACTION, 'flex-[2] break-all')}>
+              <Button asChild className={cn(ACTION, 'basis-full break-words sm:flex-[2] sm:basis-0')}>
                 <a href={source.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">{t('page.openShop', { host: source.host })}</a>
               </Button>
             )}

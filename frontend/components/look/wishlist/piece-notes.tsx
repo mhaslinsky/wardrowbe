@@ -7,6 +7,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ApiError } from '@/lib/api';
 import { useConsideringChange, type ConsideringEntry } from '@/lib/hooks/use-considering';
+import { cn } from '@/lib/utils';
+
+const LONG_NOTE = 220;
 
 export function PieceNotes({ entry }: { entry: ConsideringEntry }) {
   const t = useTranslations('wardrobe.considering.page');
@@ -15,6 +18,8 @@ export function PieceNotes({ entry }: { entry: ConsideringEntry }) {
   const change = useConsideringChange();
   const [draft, setDraft] = useState<{ notes: string; link: string } | null>(null);
   const [badLink, setBadLink] = useState(false);
+  const [full, setFull] = useState(false);
+  const long = (entry.item.notes?.length ?? 0) > LONG_NOTE;
   const refusedLink = change.error instanceof ApiError && change.error.status === 422;
   const error = badLink || refusedLink ? t('badLink') : change.error ? shared('failed') : null;
 
@@ -54,7 +59,12 @@ export function PieceNotes({ entry }: { entry: ConsideringEntry }) {
         </form>
       ) : (
         <>
-          {entry.item.notes && <p className="whitespace-pre-wrap break-words text-[18px]">{entry.item.notes}</p>}
+          {entry.item.notes && <p className={cn('whitespace-pre-wrap break-words text-[18px]', long && !full && 'line-clamp-4')}>{entry.item.notes}</p>}
+          {long && (
+            <button type="button" aria-expanded={full} className="mr-6 min-h-11 text-label font-semibold uppercase underline" onClick={() => setFull(!full)}>
+              {t(full ? 'shortNote' : 'fullNote')}
+            </button>
+          )}
           {entry.state !== 'bought' && (
             <button type="button" className="min-h-11 text-label font-semibold uppercase underline"
               onClick={() => { change.reset(); setDraft({ notes: entry.item.notes ?? '', link: entry.source_url ?? '' }); }}>

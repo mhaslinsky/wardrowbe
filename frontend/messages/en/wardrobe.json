@@ -566,7 +566,9 @@
       "onSkipList": "On your skip list.",
       "noSkipMatch": "No skip-list match.",
       "duplicates": "You already own",
-      "sameFabric": "Same fabric"
+      "sameFabric": "Same fabric",
+      "fullNote": "Full note",
+      "shortNote": "Shorter note"
     }
   },
   "import": {

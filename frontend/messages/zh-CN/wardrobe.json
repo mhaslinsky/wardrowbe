@@ -566,7 +566,9 @@
       "onSkipList": "在你的避开清单上。",
       "noSkipMatch": "不在避开清单上。",
       "duplicates": "你已经拥有",
-      "sameFabric": "相同面料"
+      "sameFabric": "相同面料",
+      "fullNote": "完整备注",
+      "shortNote": "收起备注"
     }
   },
   "import": {

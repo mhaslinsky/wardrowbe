@@ -566,7 +566,9 @@
       "onSkipList": "Steht auf deiner Ausschlussliste.",
       "noSkipMatch": "Kein Treffer in der Ausschlussliste.",
       "duplicates": "Besitzt du schon",
-      "sameFabric": "Gleiches Material"
+      "sameFabric": "Gleiches Material",
+      "fullNote": "Ganze Notiz",
+      "shortNote": "Notiz kürzen"
     }
   },
   "import": {

@@ -566,7 +566,9 @@
       "onSkipList": "È nella lista da evitare.",
       "noSkipMatch": "Non è nella lista da evitare.",
       "duplicates": "Possiedi già",
-      "sameFabric": "Stesso tessuto"
+      "sameFabric": "Stesso tessuto",
+      "fullNote": "Nota completa",
+      "shortNote": "Nota breve"
     }
   },
   "import": {
