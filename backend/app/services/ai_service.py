@@ -769,7 +769,13 @@ class AIService:
         prompt: str,
         system_prompt: str | None = None,
         return_metadata: bool = False,
+        *,
+        reasoning_effort: str | None = None,
+        max_tokens: int | None = None,
     ) -> str | TextGenerationResult:
+        """reasoning_effort and max_tokens override the configured values for this call."""
+        max_tokens = max_tokens or self.settings.ai_max_tokens
+        reasoning_effort = reasoning_effort or self.settings.ai_reasoning_effort
         if self.telemetry is not None:
             self.telemetry.last_call_id = None
             self.telemetry.failure_reason = None
@@ -783,8 +789,8 @@ class AIService:
         for endpoint in self._endpoints:
             logger.info(f"Trying text generation via {endpoint.name}")
 
-            use_reasoning_effort = bool(self.settings.ai_reasoning_effort)
-            current_reasoning_effort = self.settings.ai_reasoning_effort
+            use_reasoning_effort = bool(reasoning_effort)
+            current_reasoning_effort = reasoning_effort
 
             async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
                 for attempt in range(self.settings.ai_max_retries):
@@ -794,7 +800,7 @@ class AIService:
                             "messages": messages,
                             "stream": False,
                             "temperature": 0.4,
-                            "max_tokens": self.settings.ai_max_tokens,
+                            "max_tokens": max_tokens,
                         }
                         if use_reasoning_effort and current_reasoning_effort:
                             request_body["reasoning_effort"] = current_reasoning_effort
@@ -828,7 +834,7 @@ class AIService:
                         content = message.get("content")
 
                         empty_error = _empty_response_error(
-                            choice, endpoint.name, used_model, self.settings.ai_max_tokens
+                            choice, endpoint.name, used_model, max_tokens
                         )
                         if empty_error is not None:
                             last_error = empty_error

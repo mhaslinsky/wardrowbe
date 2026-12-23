@@ -17,6 +17,8 @@ interface SaveSheetProps {
   editing: boolean;
   items: BuildPiece[];
   name: string;
+  /** A suggested name is still on its way. */
+  naming: boolean;
   occasion: string | null;
   day: string;
   worn: boolean;
@@ -43,7 +45,6 @@ export function SaveSheet(props: SaveSheetProps) {
   let missing: string | null = null;
   if (items.length === 0) missing = tn('validation.needItem');
   else if (!editing && !occasion) missing = tn('validation.needOccasion');
-  else if (!editing && !worn && !name.trim()) missing = tn('nameRequired');
   else if (!editing && worn && day > today) missing = t('futureWear');
 
   return (
@@ -60,7 +61,7 @@ export function SaveSheet(props: SaveSheetProps) {
           name={name}
           occasion={occasion}
           hideOccasion={editing}
-          nameRequired={!editing && !worn}
+          naming={props.naming}
           onNameChange={props.onNameChange}
           onOccasionChange={props.onOccasionChange}
           onAiMerge={props.onAiMerge}

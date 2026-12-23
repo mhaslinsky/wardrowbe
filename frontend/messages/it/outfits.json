@@ -90,7 +90,6 @@
     "letAiFinish": "Lascia completare all'IA",
     "name": "Nome",
     "namePlaceholder": "Brunch del venerdì",
-    "nameRequired": "(obbligatorio)",
     "required": "obbligatorio",
     "occasion": "Occasione",
     "skippedItem": "{name} saltato: {reason}",
@@ -99,7 +98,10 @@
       "noBottoms": "Nessun basso selezionato.",
       "noFootwear": "Nessuna calzatura selezionata.",
       "noTop": "Nessun alto selezionato."
-    }
+    },
+    "naming": "Nome in arrivo…",
+    "plainNameTwo": "{first} e {second} con {piece}",
+    "plainNameOne": "{piece}, {color}"
   },
   "empty": {
     "toRate": "Nessun suggerimento da valutare.",
@@ -164,7 +166,6 @@
       "notFound": "Outfit non trovato",
       "notFoundDesc": "Questo outfit non esiste più. Potrebbe essere stato eliminato da un'altra scheda o dispositivo."
     },
-    "nameRequired": "Dai un nome all’outfit",
     "outfitUpdated": "Outfit aggiornato",
     "saveChanges": "Salva modifiche",
     "saveError": "Salvataggio dell'outfit non riuscito",

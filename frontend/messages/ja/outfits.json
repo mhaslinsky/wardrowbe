@@ -90,7 +90,6 @@
     "letAiFinish": "AIに仕上げてもらう",
     "name": "名前",
     "namePlaceholder": "金曜のブランチ",
-    "nameRequired": "（必須）",
     "required": "必須",
     "occasion": "シーン",
     "skippedItem": "{name}をスキップ：{reason}",
@@ -99,7 +98,10 @@
       "noBottoms": "ボトムスが選択されていません。",
       "noFootwear": "靴が選択されていません。",
       "noTop": "トップスが選択されていません。"
-    }
+    },
+    "naming": "名前を考え中…",
+    "plainNameTwo": "{first}と{second}の{piece}コーデ",
+    "plainNameOne": "{color}の{piece}"
   },
   "empty": {
     "toRate": "評価する提案はありません。",
@@ -164,7 +166,6 @@
       "notFound": "コーデが見つかりません",
       "notFoundDesc": "このコーデはすでに存在しません。別のタブやデバイスから削除された可能性があります。"
     },
-    "nameRequired": "コーデに名前を付けてください",
     "outfitUpdated": "コーデを更新しました",
     "saveChanges": "変更を保存",
     "saveError": "コーデの保存に失敗しました",

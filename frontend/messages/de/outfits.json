@@ -90,7 +90,6 @@
     "letAiFinish": "KI vervollständigen lassen",
     "name": "Name",
     "namePlaceholder": "Brunch am Freitag",
-    "nameRequired": "(erforderlich)",
     "required": "erforderlich",
     "occasion": "Anlass",
     "skippedItem": "{name} übersprungen: {reason}",
@@ -99,7 +98,10 @@
       "noBottoms": "Kein Unterteil ausgewählt.",
       "noFootwear": "Keine Schuhe ausgewählt.",
       "noTop": "Kein Oberteil ausgewählt."
-    }
+    },
+    "naming": "Name kommt…",
+    "plainNameTwo": "{first} und {second} mit {piece}",
+    "plainNameOne": "{piece} in {color}"
   },
   "empty": {
     "toRate": "Keine Vorschläge zu bewerten.",
@@ -164,7 +166,6 @@
       "notFound": "Outfit nicht gefunden",
       "notFoundDesc": "Dieses Outfit existiert nicht mehr. Möglicherweise wurde es in einem anderen Tab oder auf einem anderen Gerät gelöscht."
     },
-    "nameRequired": "Gib dem Outfit einen Namen",
     "outfitUpdated": "Outfit aktualisiert",
     "saveChanges": "Änderungen speichern",
     "saveError": "Outfit konnte nicht gespeichert werden",

@@ -112,10 +112,12 @@ class StudioService:
         outfit_id: UUID | None = None,
         save: bool = False,
         keyed: bool = False,
+        name_is_suggestion: bool = False,
     ) -> Outfit:
         """Create an outfit; with save it reuses the one with these pieces and marks it saved.
 
         With keyed it returns the one with these pieces unchanged, or creates it with their key.
+        A suggested name only fills in for a reused outfit that has none.
         """
         if mark_worn:
             await WearService(self.db).begin(user, scheduled_for)
@@ -168,7 +170,7 @@ class StudioService:
             from app.services.outfit_service import OutfitService
 
             match = await OutfitService(self.db).patch_outfit(user, match.id, item_ids, {})
-            self._mark_saved(match, display)
+            self._mark_saved(match, display, name_is_suggestion)
             await self.db.flush()
             return await self._reload_outfit(match.id)
 
@@ -217,7 +219,7 @@ class StudioService:
                     if recorded.outfit_id != outfit.id:
                         # Another request can have made the outfit since the first look.
                         match = await self.db.get(Outfit, recorded.outfit_id)
-                        self._mark_saved(match, display)
+                        self._mark_saved(match, display, name_is_suggestion)
                         await self.db.flush()
                         return await self._reload_outfit(match.id)
             self.db.add(outfit)
@@ -245,13 +247,19 @@ class StudioService:
             self.wear_id = result.wear_id
         record = await suggestions.find_keyed_outfit(user.id, key)
         if save and record is not None:
-            self._mark_saved(record, display)
+            self._mark_saved(record, display, name_is_suggestion)
         await self.db.flush()
         return await self._reload_outfit(outfit.id)
 
     @staticmethod
-    def _mark_saved(record: Outfit, display: dict[str, str | list[str] | None]) -> None:
+    def _mark_saved(
+        record: Outfit,
+        display: dict[str, str | list[str] | None],
+        name_is_suggestion: bool = False,
+    ) -> None:
         """Count the record as saved; typed values replace older ones, and notes accumulate."""
+        if name_is_suggestion and record.name:
+            display = {**display, "name": None}
         record.saved_at = record.saved_at or datetime.now(UTC)
         # Saving takes back an earlier dismissal; never_at is left for a wear or a high rating.
         if record.status in (OutfitStatus.rejected, OutfitStatus.skipped, OutfitStatus.expired):

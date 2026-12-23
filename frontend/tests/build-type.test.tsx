@@ -61,7 +61,7 @@ vi.mock('@/lib/hooks/use-studio', () => ({
   usePatchOutfit: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 vi.mock('@/lib/hooks/use-user', () => ({ useUserToday: () => () => '2026-12-23' }));
-vi.mock('@/lib/hooks/use-translated-constants', () => ({ useTypeLabel: () => (value: string) => value }));
+vi.mock('@/lib/hooks/use-translated-constants', () => ({ useTypeLabel: () => (value: string) => value, useSubtypeLabel: () => (value: string) => value, useColorLabel: () => (value: string) => value }));
 vi.mock('@/components/shared/occasion-chips', () => ({
   OccasionChips: ({ onSelect }: { onSelect: (value: string) => void }) => (
     <button type="button" onClick={() => onSelect('casual')}>casual</button>

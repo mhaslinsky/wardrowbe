@@ -90,7 +90,6 @@
     "letAiFinish": "AI에게 맡기기",
     "name": "이름",
     "namePlaceholder": "금요일 브런치",
-    "nameRequired": "(필수)",
     "required": "필수",
     "occasion": "상황",
     "skippedItem": "{name} 건너뜀: {reason}",
@@ -99,7 +98,10 @@
       "noBottoms": "하의가 선택되지 않았어요.",
       "noFootwear": "신발이 선택되지 않았어요.",
       "noTop": "상의가 선택되지 않았어요."
-    }
+    },
+    "naming": "이름 짓는 중…",
+    "plainNameTwo": "{first}·{second} {piece} 코디",
+    "plainNameOne": "{color} {piece}"
   },
   "empty": {
     "toRate": "평가할 추천 코디가 없어요.",
@@ -164,7 +166,6 @@
       "notFound": "코디를 찾을 수 없어요",
       "notFoundDesc": "이 코디는 더 이상 존재하지 않아요. 다른 탭이나 기기에서 삭제되었을 수 있어요."
     },
-    "nameRequired": "코디 이름을 입력하세요",
     "outfitUpdated": "코디가 수정되었어요",
     "saveChanges": "변경사항 저장",
     "saveError": "코디 저장 실패",

@@ -24,7 +24,7 @@ interface DetailsPanelProps {
   occasion: string | null;
   /** An edit cannot change the occasion, so it is not asked there. */
   hideOccasion?: boolean;
-  nameRequired?: boolean;
+  naming?: boolean;
   onNameChange: (name: string) => void;
   onOccasionChange: (occasion: string) => void;
   /** False when the outfit changed while the answer was on its way. */
@@ -48,7 +48,7 @@ export function DetailsPanel({
   name,
   occasion,
   hideOccasion,
-  nameRequired,
+  naming,
   onNameChange,
   onOccasionChange,
   onAiMerge,
@@ -99,19 +99,12 @@ export function DetailsPanel({
   return (
     <div className="space-y-6">
       <div className="space-y-2">
-        <Label htmlFor="studio-name" className="flex items-center gap-1">
-          {t('name')}
-          {nameRequired && (
-            <span className="text-xs text-muted-foreground font-normal ml-1">
-              {t('nameRequired')}
-            </span>
-          )}
-        </Label>
+        <Label htmlFor="studio-name">{t('name')}</Label>
         <Input
           id="studio-name"
           value={name}
           onChange={(e) => onNameChange(e.target.value)}
-          placeholder={t('namePlaceholder')}
+          placeholder={naming ? t('naming') : t('namePlaceholder')}
           maxLength={100}
         />
       </div>

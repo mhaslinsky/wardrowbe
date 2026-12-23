@@ -26,7 +26,7 @@ vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.f
 vi.mock('next/image', () => ({ default: ({ fill, ...props }: any) => <img {...props} /> }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/hooks/use-user', () => ({ useUserToday: () => () => '2026-12-23' }));
-vi.mock('@/lib/hooks/use-translated-constants', () => ({ useTypeLabel: () => (value: string) => value }));
+vi.mock('@/lib/hooks/use-translated-constants', () => ({ useTypeLabel: () => (value: string) => value, useSubtypeLabel: () => (value: string) => value, useColorLabel: () => (value: string) => value }));
 vi.mock('@/components/shared/occasion-chips', () => ({
   OccasionChips: ({ onSelect }: { onSelect: (value: string) => void }) => (
     <button type="button" onClick={() => onSelect('casual')}>casual</button>
@@ -68,6 +68,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
         return record.picture;
       },
       post: async (url: string, body?: any) => {
+        if (url === '/outfits/suggest-name') return { name: null };
         server.calls.push(`POST ${url}`);
         if (url === '/outfits/try') {
           if (server.refusal) {
