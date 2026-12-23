@@ -722,8 +722,8 @@ async def test_any_write_by_the_person_ends_a_try(client, auth_headers, db_sessi
     assert await payload(db_session, outfit_id) is None
 
 
-async def lock_waiter(session_maker, task):
-    """Return once the task's session waits on a lock."""
+async def lock_waiter(session_maker, task, waiters=1):
+    """Return once that many sessions wait on a lock, the task's still among them."""
     async with session_maker() as watcher:
         while not task.done():
             waiting = await watcher.scalar(
@@ -733,7 +733,7 @@ async def lock_waiter(session_maker, task):
                 )
             )
             await watcher.rollback()
-            if waiting:
+            if waiting >= waiters:
                 return
             await asyncio.sleep(0)
     pytest.fail("finished without waiting")
@@ -1423,16 +1423,24 @@ async def item_and_files(db_session, item_id):
 
 
 async def test_a_deletion_that_would_deadlock_gives_up_and_the_other_write_goes_on(
-    client, auth_headers, db_session, session_maker, pieces
+    client, auth_headers, db_session, session_maker, test_user, pieces
 ):
-    early, late = await saved_pair(client, auth_headers, pieces)
-    async with session_maker() as writer:
+    pieces = await add_jacket(db_session, test_user, pieces)
+    third_id = (await save(client, auth_headers, look(pieces, "jacket")))["id"]
+    early, middle, late = sorted((*await saved_pair(client, auth_headers, pieces), UUID(third_id)))
+    async with session_maker() as writer, session_maker() as third:
         await writer.execute(lock_outfit(late))
+        await third.execute(lock_outfit(middle))
         deletion = asyncio.create_task(
             client.delete(f"/api/v1/items/{pieces['top']}", headers=auth_headers)
         )
+        # The deletion holds the early row and waits for the middle one.
         await lock_waiter(session_maker, deletion)
-        await writer.execute(lock_outfit(early))
+        # The writer waits first, so Postgres checks it first once the cycle closes.
+        write = asyncio.create_task(writer.execute(lock_outfit(early)))
+        await lock_waiter(session_maker, write, waiters=2)
+        await third.commit()
+        await write
         await writer.commit()
         response = await deletion
 
