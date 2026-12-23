@@ -110,9 +110,9 @@ export function BulkActionToolbar({
     <div className="fixed bottom-[calc(var(--dock)+1rem)] lg:bottom-6 left-1/2 -translate-x-1/2 z-50 flex w-max max-w-[calc(100vw-1rem)] flex-wrap items-center justify-center gap-1 sm:gap-3 bg-background border rounded-lg shadow-lg px-2 sm:px-4 py-2 sm:py-3">
       {/* Select All Checkbox */}
       <div
-        role="checkbox"
+        role="button"
         tabIndex={0}
-        aria-checked={isAllSelected ? true : isPartiallySelected ? 'mixed' : false}
+        aria-pressed={isAllSelected ? true : isPartiallySelected ? 'mixed' : false}
         aria-label={t('selectAll')}
         className="flex min-h-11 min-w-11 items-center justify-center gap-1 sm:min-h-0 sm:min-w-0 sm:gap-2 cursor-pointer shrink-0"
         onClick={onSelectAll}

@@ -257,7 +257,7 @@ describe('selecting several', () => {
     await screen.findByText('Shirt p0')
     await menu('Select')
 
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select all' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Select all' }))
     fireEvent.click(button('Select all 31 matching'))
     fireEvent.click(button('Re-analyze'))
 
