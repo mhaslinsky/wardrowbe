@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import type { BuildPiece } from '@/components/look/build/pieces';
 import { api } from '@/lib/api';
 import { queryKeys } from '@/lib/hooks/query-keys';
-import { useColorLabel, useSubtypeLabel, useTypeLabel } from '@/lib/hooks/use-translated-constants';
+import { useColorLabel, useTypeLabel } from '@/lib/hooks/use-translated-constants';
 import { ITEM_ROLE } from '@/lib/studio/canonical-order';
 
 // Which piece a plain name is about, and whose colors are seen first.
@@ -25,12 +25,11 @@ function usePlainName(items: readonly BuildPiece[]): string {
   const locale = useLocale();
   const colorLabel = useColorLabel();
   const typeLabel = useTypeLabel();
-  const subtypeLabel = useSubtypeLabel();
   const main = byRole(items, MAIN_ROLES)[0];
   if (!main) return '';
   // German writes its nouns with a capital, inside a sentence as well.
   const within = (label: string) => (locale === 'de' ? label : label.toLocaleLowerCase(locale));
-  const piece = within(main.subtype ? subtypeLabel(main.subtype) : typeLabel(main.type));
+  const piece = within(typeLabel(main.type));
   const colors = Array.from(new Set(
     byRole(items, SEEN_ROLES).flatMap((item) => (item.primary_color ? [item.primary_color] : []))
   )).map((color) => within(colorLabel(color)));
