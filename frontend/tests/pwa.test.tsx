@@ -14,7 +14,7 @@ const publicRoot = resolve(__dirname, '../public');
 describe('installable app', () => {
   it('declares standalone launch and correctly sized icons', async () => {
     const manifest = JSON.parse(readFileSync(resolve(publicRoot, 'manifest.json'), 'utf8'));
-    expect(manifest).toMatchObject({ name: 'Twill', short_name: 'Twill', start_url: '/dashboard', scope: '/', display: 'standalone', theme_color: '#1a1a1a', background_color: '#1a1a1a' });
+    expect(manifest).toMatchObject({ name: 'Twill', short_name: 'Twill', start_url: '/dashboard', scope: '/', display: 'standalone', theme_color: LOOK_BACKGROUNDS.dark, background_color: LOOK_BACKGROUNDS.dark });
     expect(manifest.icons).toEqual(expect.arrayContaining([
       expect.objectContaining({ sizes: '192x192', purpose: 'any' }),
       expect.objectContaining({ sizes: '512x512', purpose: 'any' }),
@@ -48,19 +48,24 @@ describe('installable app', () => {
     expect(Array.from(head.querySelectorAll('script')).map((node) => node.textContent)).toContain(accentScript());
   });
 
-  it('keeps the maskable artwork inside the central safe circle on an opaque background', async () => {
-    const { data, info } = await sharp(resolve(publicRoot, 'icon-maskable-512.png')).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  it('keeps the maskable hanger inside the central safe circle on an opaque background', async () => {
+    const drawing = readFileSync(resolve(publicRoot, 'logo.svg'), 'utf8');
+    const backgroundOnly = drawing.replace(/(<rect width="100" height="100") rx="\d+"([^>]*>)[\s\S]*<\/svg>/, '$1$2</svg>');
+    expect(backgroundOnly).not.toBe(drawing);
+    const pixels = (input: string | Buffer) => sharp(input).resize(512, 512).ensureAlpha().raw().toBuffer();
+    const icon = await pixels(resolve(publicRoot, 'icon-maskable-512.png'));
+    const background = await pixels(Buffer.from(backgroundOnly));
     let unsafePixels = 0;
-    for (let row = 0; row < info.height; row++) {
-      for (let column = 0; column < info.width; column++) {
-        const offset = (row * info.width + column) * 4;
-        if (Math.hypot(column - 255.5, row - 255.5) > 204.8) {
-          if (data[offset] !== 26 || data[offset + 1] !== 26 || data[offset + 2] !== 26 || data[offset + 3] !== 255) {
-            unsafePixels++;
-          }
-        }
+    let artworkPixels = 0;
+    for (let row = 0; row < 512; row++) {
+      for (let column = 0; column < 512; column++) {
+        const offset = (row * 512 + column) * 4;
+        const isBackground = [0, 1, 2].every((channel) => Math.abs(icon[offset + channel] - background[offset + channel]) <= 6);
+        if (!isBackground) artworkPixels++;
+        if (Math.hypot(column - 255.5, row - 255.5) > 204.8 && (!isBackground || icon[offset + 3] !== 255)) unsafePixels++;
       }
     }
     expect(unsafePixels).toBe(0);
+    expect(artworkPixels).toBeGreaterThan(20_000);
   });
 });

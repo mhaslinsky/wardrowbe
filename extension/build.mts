@@ -14,6 +14,7 @@ try {
     await copyFile(`${root}/extension/manifest.${target}.json`, `${outdir}/manifest.json`);
     await copyFile(`${root}/extension/options.html`, `${outdir}/options.html`);
     await copyFile(`${root}/extension/error.html`, `${outdir}/error.html`);
+    for (const size of [16, 32, 48, 128]) await copyFile(`${root}/frontend/public/icon-${size}.png`, `${outdir}/icon-${size}.png`);
     for (const locale of ['en', 'de', 'fr', 'it', 'ja', 'ko', 'zh-CN', 'zh-TW']) {
       const messages = JSON.parse(await readFile(`${root}/frontend/messages/${locale}/wardrobe.json`, 'utf8')).import;
       if (!messages) throw Error(`Missing import messages: ${locale}`);
