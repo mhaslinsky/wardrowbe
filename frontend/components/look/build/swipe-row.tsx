@@ -29,16 +29,19 @@ interface SwipeRowProps {
 export function SwipeRow({ row, current, pinned, unfilled, exclude, onFill, onSwipe, onPin, className }: SwipeRowProps) {
   const t = useTranslations('outfits.build');
   const typeLabel = useTypeLabel();
-  const { data, hasNextPage, isFetching, isError, fetchNextPage, refetch } = useRowPieces(ROW_GROUP[row]);
+  const { items, hasMore, isFetching, isError, fetchNextPage, refetch } = useRowPieces(ROW_GROUP[row]);
+  const [said, setSaid] = useState('');
+  // How long the row was when it last asked for more, until the person moves again.
+  const askedAt = useRef<number | null>(null);
   const track = useRef<HTMLUListElement>(null);
   // A drafted or picked piece may sit pages ahead, so it leads the row instead of being paged to.
   const [lead, setLead] = useState<BuildPiece | null>(null);
 
   const slides = useMemo<(BuildPiece | null)[]>(() => {
-    const loaded = (data ?? []).filter((item) => item.id !== lead?.id).map(toPiece);
+    const loaded = items.filter((item) => item.id !== lead?.id).map(toPiece);
     const pieces = lead ? [lead, ...loaded] : loaded;
     return [null, ...pieces.filter((piece) => piece.id === current?.id || !exclude?.(piece))];
-  }, [data, lead, current?.id, exclude]);
+  }, [items, lead, current?.id, exclude]);
   const index = slides.findIndex((piece) => (piece?.id ?? null) === (current?.id ?? null));
 
   const shownIndex = useCallback(() => {
@@ -63,20 +66,30 @@ export function SwipeRow({ row, current, pinned, unfilled, exclude, onFill, onSw
   }, [unfilled, current, first, onFill, row]);
 
   useEffect(() => {
-    if (hasNextPage && !isFetching && !isError && index >= slides.length - LOAD_AHEAD) void fetchNextPage();
-  }, [hasNextPage, isFetching, isError, index, slides.length, fetchNextPage]);
+    if (!hasMore || isFetching || isError || index < slides.length - LOAD_AHEAD) return;
+    // A row with no piece at all keeps looking, because there is nothing to move to.
+    if (slides.length > 1 && askedAt.current === slides.length) return;
+    askedAt.current = slides.length;
+    fetchNextPage();
+  }, [hasMore, isFetching, isError, index, slides.length, fetchNextPage]);
+
+  const move = (piece: BuildPiece | null) => {
+    askedAt.current = null;
+    setSaid(piece ? name(piece) : t(`empty.${row}`));
+    onSwipe(row, piece);
+  };
 
   const handleScroll = () => {
     if (pinned) return;
     const piece = slides[shownIndex()];
-    if (piece !== undefined && (piece?.id ?? null) !== (current?.id ?? null)) onSwipe(row, piece);
+    if (piece !== undefined && (piece?.id ?? null) !== (current?.id ?? null)) move(piece);
   };
 
   const label = t(`rows.${row}`);
   const name = (piece: BuildPiece) => piece.name || typeLabel(piece.type);
   const step = (by: number) => {
     const piece = slides[index + by];
-    if (piece !== undefined) onSwipe(row, piece);
+    if (piece !== undefined) move(piece);
   };
   const arrow = 'absolute top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-background text-foreground disabled:opacity-40';
   const hidden = 'sr-only focus:not-sr-only focus:absolute lg:not-sr-only lg:absolute lg:flex';
@@ -138,6 +151,7 @@ export function SwipeRow({ row, current, pinned, unfilled, exclude, onFill, onSw
       >
         <Pin className={cn('h-5 w-5', pinned && 'fill-current')} />
       </button>
+      <span aria-live="polite" className="sr-only">{said}</span>
       {isError && (
         <button type="button" onClick={() => void refetch()} className="absolute bottom-1 left-1/2 min-h-11 -translate-x-1/2 bg-background px-3 text-label uppercase text-foreground">
           {t('rowError')}

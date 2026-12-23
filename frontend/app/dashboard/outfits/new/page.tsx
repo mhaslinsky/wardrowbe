@@ -24,8 +24,8 @@ import {
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ActionBar } from '@/components/look/action-bar';
 import { ScreenTitle } from '@/components/look/screen-title';
-import { boardReducer, blockedByPin, EMPTY_BOARD, isBottomCovered, rowPiece } from '@/components/look/build/board';
-import { ADD_BELOW, coversBottom, ROWS, toPiece, type BuildPiece, type Row } from '@/components/look/build/pieces';
+import { boardReducer, blockedByPin, EMPTY_BOARD, rowPiece, extrasOf, visibleRows } from '@/components/look/build/board';
+import { ADD_BELOW, coversBottom, toPiece, type BuildPiece, type Row } from '@/components/look/build/pieces';
 import { SaveSheet } from '@/components/look/build/save-sheet';
 import { SwipeRow } from '@/components/look/build/swipe-row';
 import { ItemPicker } from '@/components/shared/item-picker';
@@ -47,13 +47,17 @@ import { cn } from '@/lib/utils';
 const isGone = (error: unknown) => error instanceof ApiError && error.status === 404;
 
 export default function StudioEditorPage() {
+  const editId = useSearchParams().get('edit') || undefined;
+  // Keyed so that nothing started for one outfit, such as a draft restore, lands on another.
+  return <StudioEditor key={editId ?? 'new'} editId={editId} />;
+}
+
+function StudioEditor({ editId }: { editId?: string }) {
   const t = useTranslations('outfits.new');
   const tb = useTranslations('outfits.build');
   const tc = useTranslations('common');
   const typeLabel = useTypeLabel();
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const editId = searchParams.get('edit') || undefined;
   const isEditMode = !!editId;
 
   const [board, dispatch] = useReducer(boardReducer, EMPTY_BOARD);
@@ -65,6 +69,8 @@ export default function StudioEditorPage() {
   const [picking, setPicking] = useState<{ type?: string } | null>(null);
   const [day, setDay] = useState('');
   const [worn, setWorn] = useState(false);
+  // Starting over remounts the rows, so none of them keeps a piece from the old outfit.
+  const [round, setRound] = useState(0);
   const [wornConflictOpen, setWornConflictOpen] = useState(false);
   const [cloneDialogOpen, setCloneDialogOpen] = useState(false);
 
@@ -97,7 +103,7 @@ export default function StudioEditorPage() {
   useEffect(() => {
     if (isEditMode) return;
     const stored = loadDraft();
-    setDraft(stored && stored.items.length > 0 ? stored : null);
+    setDraft(stored && (stored.items.length > 0 || stored.pins?.length) ? stored : null);
   }, [isEditMode]);
 
   // One request per piece, so that a drafted piece is found however far down the wardrobe it is.
@@ -118,9 +124,8 @@ export default function StudioEditorPage() {
       .map((query) => query.data)
       .filter((item): item is Item => !!item && !item.is_archived)
       .map(toPiece);
-    if (found.length === 0) {
-      clearDraft();
-    } else {
+    // With nothing readable the draft stays stored, as it may be another account's.
+    if (found.length > 0 || draft.items.length === 0) {
       dispatch({ type: 'LOAD', items: found, name: draft.name, occasion: draft.occasion, held: draft.held, pins: draft.pins });
     }
     setDraft(null);
@@ -131,7 +136,7 @@ export default function StudioEditorPage() {
     saveDraft({ items: items.map((item) => item.id), name, occasion, held: board.held, pins: board.pins });
   }, [isEditMode, board.touched, items, name, occasion, board.held, board.pins]);
 
-  const covered = isBottomCovered(board);
+  const bottomHidden = !visibleRows(board).includes('bottom');
   const bottomPinned = board.pins.includes('bottom');
   const exclude = useCallback((piece: BuildPiece) => bottomPinned && coversBottom(piece), [bottomPinned]);
   const fill = useCallback((row: Row, piece: BuildPiece) => dispatch({ type: 'FILL', row, piece }), []);
@@ -139,8 +144,7 @@ export default function StudioEditorPage() {
   const pin = useCallback((row: Row) => dispatch({ type: 'PIN', row }), []);
 
   const selectedIds = useMemo(() => new Set(items.map((item) => item.id)), [items]);
-  const shownInRows = new Set(Object.values(board.held));
-  const extras = items.filter((item) => !shownInRows.has(item.id));
+  const extras = extrasOf(board);
 
   const handlePick = (item: Item) => {
     const piece = toPiece(item);
@@ -154,6 +158,7 @@ export default function StudioEditorPage() {
   const handleStartOver = () => {
     clearDraft();
     dispatch({ type: 'RESET' });
+    setRound((previous) => previous + 1);
     setDay('');
     setWorn(false);
     setSaveOpen(false);
@@ -284,18 +289,18 @@ export default function StudioEditorPage() {
       <div
         className={cn(
           'grid min-h-0 flex-1 grid-cols-1 bg-plate text-photo-ink',
-          covered && !coversBottom(rowPiece(board, 'layer')) && 'grid-rows-[206fr_412fr_100fr]',
-          coversBottom(rowPiece(board, 'layer')) && 'grid-rows-[382fr_236fr_100fr]',
-          !covered && 'grid-rows-[206fr_176fr_236fr_100fr]'
+          bottomHidden && !coversBottom(rowPiece(board, 'layer')) && 'grid-rows-[206fr_412fr_100fr]',
+          bottomHidden && coversBottom(rowPiece(board, 'layer')) && 'grid-rows-[382fr_236fr_100fr]',
+          !bottomHidden && 'grid-rows-[206fr_176fr_236fr_100fr]'
         )}
       >
-        {ROWS.filter((row) => row !== 'bottom' || !covered).map((row) => (
+        {visibleRows(board).map((row) => (
           <SwipeRow
-            key={row}
+            key={`${row}:${round}`}
             row={row}
             current={rowPiece(board, row)}
             pinned={board.pins.includes(row)}
-            unfilled={board.unfilled.includes(row)}
+            unfilled={!saveOpen && board.unfilled.includes(row)}
             exclude={exclude}
             onFill={fill}
             onSwipe={swipe}

@@ -44,6 +44,7 @@ function itemListQuery(filters: ItemFilter, page: number, pageSize: number) {
         page_size: String(pageSize),
       };
       if (filters.type) params.type = filters.type;
+      if (filters.group) params.group = filters.group;
       if (filters.colors?.length) params.colors = filters.colors.join(',');
       if (filters.search) params.search = filters.search;
       if (filters.favorite !== undefined) params.favorite = String(filters.favorite);

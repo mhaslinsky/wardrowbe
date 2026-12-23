@@ -4,10 +4,17 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import StudioEditorPage from '@/app/dashboard/outfits/new/page';
-import { rowOfType, type Row } from '@/components/look/build/pieces';
+import { boardReducer, EMPTY_BOARD, extrasOf, visibleRows, type Board, type BoardAction } from '@/components/look/build/board';
+import { ROWS, rowOfType, type BuildPiece, type Row } from '@/components/look/build/pieces';
+import { ApiError } from '@/lib/api';
+import { queryKeys } from '@/lib/hooks/query-keys';
 
 const state = vi.hoisted(() => ({
   create: vi.fn(),
+  edit: null as string | null,
+  outfit: undefined as unknown,
+  asked: [] as string[],
+  wait: {} as Record<string, Promise<void>>,
   wardrobe: {} as Record<string, { id: string; type: string; name: string; needs_wash?: boolean; is_archived?: boolean }[]>,
   single: {} as Record<string, { id: string; type: string; name: string }>,
 }));
@@ -15,13 +22,21 @@ const state = vi.hoisted(() => ({
 vi.mock('next/image', () => ({ default: ({ fill, ...props }: any) => <img {...props} /> }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(state.edit ? `edit=${state.edit}` : ''),
 }));
 vi.mock('@/lib/api', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/lib/api')>(),
   api: {
     get: async (url: string, options?: { params: Record<string, string> }) => {
-      if (url !== '/items') return state.single[url.split('/').pop()!];
+      if (url !== '/items') {
+        const id = url.split('/').pop()!;
+        await state.wait[id];
+        if (!state.single[id]) throw new ApiError('gone', 404, {});
+        return state.single[id];
+      }
+      state.asked.push(`${options!.params.group}:${options!.params.page}`);
+      await new Promise((resolve) => setTimeout(resolve));
+      await state.wait[options!.params.group];
       const items = state.wardrobe[options!.params.group] ?? [];
       const page = Number(options!.params.page), size = Number(options!.params.page_size);
       return { items: items.slice((page - 1) * size, page * size), page, has_more: page * size < items.length, total: items.length, page_size: size };
@@ -29,7 +44,7 @@ vi.mock('@/lib/api', async (importOriginal) => ({
   },
 }));
 vi.mock('@/lib/hooks/use-outfits', () => ({
-  useOutfit: () => ({ data: undefined, isLoading: false, isError: false, error: null, refetch: vi.fn() }),
+  useOutfit: () => ({ data: state.edit ? state.outfit : undefined, isLoading: false, isError: false, error: null, refetch: vi.fn() }),
 }));
 vi.mock('@/lib/hooks/use-studio', () => ({
   useCreateStudioOutfit: () => ({ mutateAsync: state.create, isPending: false }),
@@ -61,6 +76,10 @@ beforeEach(() => {
   window.localStorage.clear();
   state.create.mockReset().mockResolvedValue({ id: 'saved' });
   state.single = {};
+  state.edit = null;
+  state.outfit = undefined;
+  state.asked = [];
+  state.wait = {};
   state.wardrobe = {
     layers: [{ id: 'jacket', type: 'jacket', name: 'Jacket' }],
     tops: [
@@ -169,7 +188,7 @@ it('keeps one-pieces out of the top row while the bottom is pinned', async () =>
   open();
   await ready();
   fireEvent.click(within(lane('bottom')).getByRole('button', { name: 'pin' }));
-  expect(within(lane('top')).queryByRole('img', { name: 'Dress' })).toBeNull();
+  expect(within(lane('top')).queryByText('Dress')).toBeNull();
 });
 
 it('saves with an empty row', async () => {
@@ -216,8 +235,185 @@ it('says the name is required only while it is', async () => {
   expect(within(sheet).queryByText('nameRequired', { selector: 'span' })).toBeNull();
 });
 
+function gate(key: string) {
+  let release = () => {};
+  state.wait[key] = new Promise<void>((resolve) => { release = resolve; });
+  return () => act(async () => release());
+}
+const stored = () => JSON.parse(window.localStorage.getItem('studio_draft_v1')!);
+const draftOf = (items: string[], rest: object = {}) => window.localStorage.setItem(
+  'studio_draft_v1', JSON.stringify({ items, name: '', occasion: null, timestamp: Date.now(), ...rest })
+);
+const piece = (id: string, type: string): BuildPiece => ({ id, type, name: id });
+const CLOSET = [
+  piece('tee', 't-shirt'), piece('dress', 'dress'), piece('jeans', 'jeans'), piece('tights', 'tights'),
+  piece('coat', 'coat'), piece('suit', 'suit'), piece('boots', 'boots'), piece('belt', 'belt'),
+];
+const [tee, dress, jeans, tights, coat] = CLOSET;
+
+const shownIds = (board: Board) => [
+  ...visibleRows(board).map((row) => board.held[row]).filter(Boolean),
+  ...extrasOf(board).map((item) => item.id),
+].sort();
+const savedIds = (board: Board) => board.studio.items.map((item) => item.id).sort();
+const run = (...actions: BoardAction[]) => actions.reduce(boardReducer, EMPTY_BOARD);
+const load = (...items: BuildPiece[]): BoardAction => ({ type: 'LOAD', items, name: '', occasion: null });
+
+describe('what is saved is what is on screen', () => {
+  it.each([
+    ['chosen from the list', run({ type: 'PICK', piece: dress }, { type: 'PICK', piece: tights })],
+    ['already in a saved outfit', run(load(dress, tights))],
+    ['added by a merge', run({ type: 'PICK', piece: dress }, { type: 'MERGE', items: [dress, tights] })],
+  ])('shows the row of a bottom under a one-piece %s', (_, board) => {
+    expect(visibleRows(board)).toContain('bottom');
+    expect(board.held.bottom).toBe('tights');
+  });
+
+  it.each([
+    ['over another top', run({ type: 'PICK', piece: jeans }, { type: 'PICK', piece: tee }, { type: 'PICK', piece: dress })],
+    ['with the top pinned', run({ type: 'PICK', piece: jeans }, { type: 'PICK', piece: tee }, { type: 'PIN', row: 'top' }, { type: 'PICK', piece: dress })],
+    ['a suit over a coat', run({ type: 'PICK', piece: jeans }, { type: 'PICK', piece: coat }, { type: 'PICK', piece: CLOSET[5] })],
+  ])('empties the bottom row when a one-piece is chosen %s', (_, board) => {
+    expect(savedIds(board)).not.toContain('jeans');
+  });
+
+  it('holds in every state a few actions can reach', () => {
+    const actions: BoardAction[] = [
+      load(dress, tights), load(tee, jeans, CLOSET[7]), { type: 'MERGE', items: [dress, tights, coat] },
+      ...CLOSET.map((item): BoardAction => ({ type: 'PICK', piece: item })),
+      ...CLOSET.map((item): BoardAction => ({ type: 'REMOVE', id: item.id })),
+      ...ROWS.map((row): BoardAction => ({ type: 'PIN', row })),
+      ...ROWS.flatMap((row) => [null, ...CLOSET.filter((item) => rowOfType(item.type) === row)]
+        .map((item): BoardAction => ({ type: 'SWIPE', row, piece: item }))),
+    ];
+    let states = [EMPTY_BOARD];
+    const seen = new Set<string>();
+    const wrong: string[] = [];
+    for (let depth = 0; depth < 4; depth++) {
+      states = states.flatMap((board) => actions.map((action) => boardReducer(board, action))).filter((board) => {
+        const key = JSON.stringify([board.held, board.pins, board.stash?.id, savedIds(board)]);
+        if (seen.has(key)) return false;
+        seen.add(key);
+        if (String(shownIds(board)) !== String(savedIds(board))) wrong.push(key);
+        return true;
+      });
+    }
+    expect(wrong.slice(0, 3)).toEqual([]);
+  });
+});
+
+it('does not bring a draft into an outfit opened while the draft loads', async () => {
+  state.single = { old: { id: 'old', type: 'shirt', name: 'Old shirt' } };
+  const release = gate('old');
+  draftOf(['old']);
+  const client = new QueryClient();
+  const tree = () => <QueryClientProvider client={client}><StudioEditorPage /></QueryClientProvider>;
+  const view = render(tree());
+  state.edit = 'saved';
+  state.outfit = { id: 'saved', name: 'Saved', occasion: 'casual', items: [{ id: 'kept', type: 'shirt', name: 'Kept shirt' }] };
+  view.rerender(tree());
+  await waitFor(() => expect(shown('top')).toBe('Kept shirt'));
+  await release();
+  expect(shown('top')).toBe('Kept shirt');
+});
+
+it('keeps row pages under the item list key, so item changes refresh them', async () => {
+  const client = new QueryClient();
+  render(<QueryClientProvider client={client}><StudioEditorPage /></QueryClientProvider>);
+  await ready();
+  state.wardrobe.shoes = [{ id: 'loafers', type: 'shoes', name: 'Loafers' }, ...state.wardrobe.shoes];
+  await act(() => client.invalidateQueries({ queryKey: queryKeys.items.all }));
+  await waitFor(() => expect(lane('shoes').textContent).toContain('Loafers'));
+});
+
+it('starts fresh after a restored draft', async () => {
+  state.single = { old: { id: 'old', type: 'shirt', name: 'Old shirt' } };
+  draftOf(['old']);
+  open();
+  await waitFor(() => expect(shown('top')).toBe('Old shirt'));
+  fireEvent.click(screen.getByRole('button', { name: 'save' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'draft.startFresh' }));
+  await waitFor(() => expect(shown('top')).toBe('Tee'));
+  expect(lane('top').textContent).not.toContain('Old shirt');
+});
+
+it('leaves the outfit alone when a row loads while the save dialog is open', async () => {
+  const release = gate('shoes');
+  open();
+  await waitFor(() => expect(shown('top')).toBe('Tee'));
+  fireEvent.click(screen.getByRole('button', { name: 'save' }));
+  const sheet = await screen.findByRole('dialog');
+  await release();
+  await waitFor(() => expect(lane('shoes').textContent).toContain('Boots'));
+  fireEvent.change(within(sheet).getByLabelText(/^name/), { target: { value: 'Friday' } });
+  fireEvent.click(within(sheet).getByRole('button', { name: 'casual' }));
+  fireEvent.click(within(sheet).getByRole('button', { name: 'save' }));
+  await waitFor(() => expect(state.create).toHaveBeenCalled());
+  expect(state.create.mock.calls[0][0].items).not.toContain('boots');
+});
+
+it('drops a drafted piece it cannot read without an error', async () => {
+  state.single = { old: { id: 'old', type: 'shirt', name: 'Old shirt' } };
+  draftOf(['old', 'deleted']);
+  open();
+  await waitFor(() => expect(shown('top')).toBe('Old shirt'));
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('keeps a draft none of whose pieces it can read', async () => {
+  draftOf(['theirs']);
+  open();
+  await ready();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(stored().items).toEqual(['theirs']);
+});
+
+it('keeps a pinned empty row empty after a reload', async () => {
+  state.single = { chinos: { id: 'chinos', type: 'chinos', name: 'Chinos' } };
+  draftOf(['chinos'], { held: {}, pins: ['bottom'] });
+  open();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'remove' })).toBeInTheDocument());
+  expect(shown('bottom')).toBe('empty.bottom');
+});
+
+it('keeps pins of a draft with every row empty', async () => {
+  draftOf([], { held: {}, pins: ['shoes'] });
+  open();
+  await waitFor(() => expect(within(lane('shoes')).getByRole('button', { name: 'unpin' })).toBeInTheDocument());
+  await waitFor(() => expect(lane('shoes').textContent).toContain('Boots'));
+  expect(shown('shoes')).toBe('empty.shoes');
+});
+
+it('stops asking for pages that add nothing until the person moves', async () => {
+  state.wardrobe.tops = [
+    { id: 'tee', type: 't-shirt', name: 'Tee' },
+    ...Array.from({ length: 79 }, (_, position) => ({ id: `dress-${position}`, type: 'dress', name: `Dress ${position}.` })),
+  ];
+  state.single = { jeans: { id: 'jeans', type: 'jeans', name: 'Jeans' } };
+  draftOf(['jeans'], { held: { bottom: 'jeans' }, pins: ['bottom'] });
+  open();
+  await waitFor(() => expect(lane('top').textContent).toContain('Tee'));
+  const tops = () => state.asked.filter((request) => request.startsWith('tops:')).length;
+  await waitFor(() => expect(tops()).toBe(2));
+  await waitFor(() => expect(lane('shoes').textContent).toContain('Boots'));
+  await act(async () => {});
+  expect(tops()).toBe(2);
+  swipeTo('top', 'Tee');
+  await waitFor(() => expect(tops()).toBe(3));
+});
+
+it('announces a piece the person moves to, and nothing before that', async () => {
+  open();
+  await ready();
+  const said = () => lane('top').querySelector('[aria-live="polite"]')!.textContent;
+  expect(said()).toBe('');
+  fireEvent.click(within(lane('top')).getByRole('button', { name: 'next' }));
+  expect(said()).toBe('Polo');
+});
+
 describe('row of a type', () => {
-  it('agrees with the groups the items route filters by', () => {
+  // The layer test below is a copy of group_of_type in backend/app/utils/item_search.py.
+  it('agrees with a copy of the groups the items route filters by', () => {
     const vocabulary = JSON.parse(readFileSync('../backend/app/data/garment_vocabulary.json', 'utf8'));
     for (const entry of vocabulary.types as { value: string; role: string; needs_base_top?: boolean }[]) {
       const layer = entry.needs_base_top || ['mid_layer', 'suit', 'outer_layer'].includes(entry.role);
