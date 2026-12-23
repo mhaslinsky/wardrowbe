@@ -204,7 +204,7 @@ export function TypeView({ items, pinnedIds, pinnedRows, start, notice, onAdd, o
             </p>
           ) : (
             <>
-              <h2 role="status" className="px-4 pb-2 pt-3 text-label uppercase text-muted-foreground">
+              <h2 aria-live="polite" className="px-4 pb-2 pt-3 text-label uppercase text-muted-foreground">
                 {shown.words ? t('matches', { count: shown.total })
                   : kind ? t('toChoose', { kind: kindName(kind), count: shown.total })
                   : t('allToChoose', { count: shown.total })}
