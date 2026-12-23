@@ -1,5 +1,4 @@
 {
-  "filtersButton": "フィルター",
   "archive": {
     "skipped": "{count, plural, one {#件はこの表示にありません} other {#件はこの表示にありません}}",
     "restoreNamed": "{name}を復元",
@@ -241,7 +240,6 @@
     "withColors": "{primary}（{others}を含む）"
   },
   "favorites": "お気に入り",
-  "itemCount": "{count, plural, one {ワードローブに# 件のアイテム} other {ワードローブに# 件のアイテム}}",
   "itemDetail": {
     "actions": {
       "backgroundRemoveError": "背景の削除に失敗しました",
@@ -375,7 +373,6 @@
     "openInWardrobe": "ワードローブで開く"
   },
   "needsWash": "洗濯が必要",
-  "pageSize": "{count} 件/ページ",
   "search": "アイテムを検索...",
   "sort": {
     "leastRecentlyWorn": "最も久しく着ていない",
@@ -599,5 +596,30 @@
     "linkFailed": "ページを読み取れません。画像をお試しください。",
     "imageFailed": "20 MB未満の有効なJPEG、PNG、WebPを選択してください。",
     "recoveryFailed": "下書きを復元できません。ほしい物リストを確認してください。"
-  }
+  },
+  "closet": {
+    "title": "クローゼット",
+    "view": "表示 {count}",
+    "menu": "クローゼットのその他の操作",
+    "select": "選択",
+    "done": "選択を終了",
+    "groups": "服のグループ",
+    "group": {
+      "all": "すべて",
+      "layers": "羽織り",
+      "tops": "トップス",
+      "bottoms": "ボトムス",
+      "shoes": "靴",
+      "extras": "小物"
+    },
+    "closeSearch": "検索を閉じる",
+    "filterCount": "絞り込み {count}",
+    "type": "種類",
+    "emptyGroup": "このグループには何もありません。",
+    "showAll": "すべて表示",
+    "countChanged": "件数が変わりました。",
+    "nothingDeleted": "何も削除されませんでした。"
+  },
+  "worn": "着用 {count}",
+  "favorite": "お気に入り"
 }

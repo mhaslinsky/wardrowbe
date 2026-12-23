@@ -1,5 +1,4 @@
 {
-  "filtersButton": "Filtres",
   "archive": {
     "skipped": "{count, plural, one {# article n'est plus dans cette vue} other {# articles ne sont plus dans cette vue}}",
     "restoreNamed": "Restaurer {name}",
@@ -241,7 +240,6 @@
     "withColors": "{primary} (avec {others})"
   },
   "favorites": "Favoris",
-  "itemCount": "{count, plural, one {# article dans votre garde-robe} other {# articles dans votre garde-robe}}",
   "itemDetail": {
     "actions": {
       "backgroundRemoveError": "Échec de la suppression de l'arrière-plan",
@@ -375,7 +373,6 @@
     "openInWardrobe": "Ouvrir dans la garde-robe"
   },
   "needsWash": "À laver",
-  "pageSize": "{count} par page",
   "search": "Rechercher des articles...",
   "sort": {
     "leastRecentlyWorn": "Moins récemment portés",
@@ -599,5 +596,30 @@
     "linkFailed": "Page illisible. Essayez une image.",
     "imageFailed": "Choisissez un JPEG, PNG ou WebP valide de moins de 20 Mo.",
     "recoveryFailed": "Brouillon non restauré. Vérifiez votre liste d’envies."
-  }
+  },
+  "closet": {
+    "title": "Dressing",
+    "view": "Vue {count}",
+    "menu": "Autres actions du dressing",
+    "select": "Sélectionner",
+    "done": "Terminer la sélection",
+    "groups": "Groupes de vêtements",
+    "group": {
+      "all": "Tout",
+      "layers": "Couches",
+      "tops": "Hauts",
+      "bottoms": "Bas",
+      "shoes": "Chaussures",
+      "extras": "Extras"
+    },
+    "closeSearch": "Fermer la recherche",
+    "filterCount": "Filtrer {count}",
+    "type": "Type",
+    "emptyGroup": "Rien dans ce groupe.",
+    "showAll": "Tout afficher",
+    "countChanged": "Le nombre a changé.",
+    "nothingDeleted": "Rien n'a été supprimé."
+  },
+  "worn": "Porté {count} fois",
+  "favorite": "Favori"
 }

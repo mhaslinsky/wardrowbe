@@ -85,6 +85,7 @@ vi.mock('@/lib/hooks/use-items', async (importOriginal) => {
     ...original, ...hooks,
     useItems: () => ({ data: itemsData, isLoading: false }),
     useItemTypes: () => ({ data: [] }),
+    useItemPages: () => ({ items: itemsData.items, total: 1, hasMore: false, loadedPages: 1, isLoading: false, isFetching: false, isError: false }),
   }
 })
 

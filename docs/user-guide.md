@@ -30,9 +30,19 @@ The change applies at once and is saved on this device only.
 
 ## Add and organize your clothes
 
+### Browse the closet
+
+**Closet** shows your pieces two across with brand, name and how often each was worn, most worn first. **View 2** at the top switches to three across and back, and the device remembers it; on a computer there are always five across. On a narrow phone, **View** is in the **⋯** menu. More pieces load as you scroll, and **Load More** loads them by hand. Opening a piece keeps your place, and so does **Back** from another page. Opening **Closet** from the bar, also while you are on it, or changing the order, a filter or the search, starts at the top. While **Filter** is open, a line shows the search words with **Clear**.
+
+**Wishlist** shares the title line, each title with its count. Below it, **All**, **Layers**, **Tops**, **Bottoms**, **Shoes** and **Extras** narrow the list to one group. **Search** and **Filter** sit at the bottom. **Filter** holds the sort order, clothing type, **Needs wash**, **Favorites** and **Archived**; a changed sort order is remembered on the device.
+
+A line under a piece says when it needs washing, is a favorite or archived, how many copies are clean, or that it is queued or being analyzed (with **Cancel**) or failed (with **Retry** and **Dismiss**; a failed rotation shows only **Dismiss**).
+
+To act on several pieces, open the **⋯** menu and choose **Select**. Tap photos or their checkboxes, then use the toolbar to select all, re-analyze, rotate, redraw, remove backgrounds, export or delete. A piece's name still opens it. After **select all matching**, if the number of matching pieces changes before **Delete** reaches the server, nothing more is deleted and you are asked again with the new number. If nothing matches any more, or the view changed meanwhile, a line says nothing was deleted. The selection cannot be changed while a delete runs. The **×** in the toolbar ends selecting.
+
 ### Upload photos
 
-1. Open **Closet**, then **Add Item**.
+1. Open **Closet**, then the **⋯** menu, then **Add Item**.
 2. Use **Single Item** for one piece or **Bulk Upload** for several photos. Photograph one garment at a time, with its shape and color visible. Uploads accept JPEG, PNG, WebP, and HEIC/HEIF.
 3. For a single item, you can enter its name, brand, notes, type, and primary color. Leave the type empty to let AI detect it.
 4. Keep the browser tab open until uploads finish. Uploading and AI analysis are separate steps: after upload, items can still be queued or analyzing.
@@ -46,7 +56,7 @@ Photo previews in **First Item**, **Single Item**, and **Bulk Upload** show the 
 
 ### Find and correct an item
 
-Search with a few words, such as **blue t-shirt** or **j crew cords**. Every word has to be in the item's name, brand, type, subtype or colors, in any order. Common other words work too: **tee** finds t-shirts, **pants** also finds chinos, cords, jeans and trousers, **blue** finds navy and **green** finds olive. Notes are searched for the text exactly as typed. Filter by clothing type or favorites, and change the sort order to find recently added or less-worn pieces. **Clear filters** clears the clothing type, **Needs wash**, favorites, and **Archived** filters. It leaves search text and sort order unchanged. With only a search active, this button may not appear; clear the search field yourself.
+Choose **Search** and type a few words, such as **blue t-shirt** or **j crew cords**. Every word has to be in the item's name, brand, type, subtype or colors, in any order. Common other words work too: **tee** finds t-shirts, **pants** also finds chinos, cords, jeans and trousers, **blue** finds navy and **green** finds olive. Notes are searched for the text exactly as typed. Under **Filter**, narrow by clothing type or favorites, and change the sort order to find recently added or less-worn pieces. **Clear filters** clears the search, the group and every filter, and leaves the sort order unchanged. With only a search active, close the search box to clear it.
 
 Open an item, choose **Edit item**, correct its details, then save. Add useful fit information to **Notes**, such as “roomy through the waist” or “sleeves run short.” Correcting an incorrect type or color improves future suggestions and previews. Changing a type between one that counts toward the outfit and one that doesn't, by you or by the AI, regroups the outfits holding the item, worn and rated ones too. Ratings, notes and **Never** marks move along. When you change the type yourself, a line says how many outfits were combined or split; nothing shows a change the AI makes. Changing the type back does not restore everything a merge dropped. If another change is running, nothing is saved: try again.
 
@@ -62,7 +72,7 @@ Turn on **Indoor only** in **Edit item** for pieces you only wear at home, such 
 
 The item dialog's **Used in** section lists the outfits and pairings that include the item, with the date each was last worn or planned (or **Lookbook** for a saved look with neither). Under outfits, each outfit appears once, even if it was suggested or worn on several days. An outfit that a pairing matched also appears under pairings, once for each pairing. Outfits also list one you once wore the item with, such as socks. Outfits and pairings that include a piece still on your **Wishlist** are left out. Select one to open it, and use **Load More** when a list is long.
 
-The item dialog also lets you rotate or replace photos, remove a background, choose a primary image, retry AI analysis, toggle a favorite, and delete an item. Deletion asks for confirmation and cannot be undone. An item you have worn, or that is in an outfit you have worn or rated, cannot be deleted: it can only be archived, so your history and ratings stay complete. Wardrowbe says why and offers **Archive**; nothing is archived until you choose it. When you delete several items and some can only be archived, a summary shows how many were deleted, how many can only be archived and how many failed. Choose **Archive all** to archive the ones that cannot be deleted. To find archived items, open the wardrobe filters and choose **Archived**, then choose **Restore** on an item to bring it back. The **Archived** view has no export, and its bulk actions are limited to deleting. An item you archive, restore or delete leaves your selection. If **Archive all** cannot archive some items, they stay selected so you can try again. **Delete** leaves alone any selected item that no longer matches the view you are in, and says how many. Deleting any other item takes it out of the outfits that held it and drops their AI previews. An outfit left with the same main pieces as another is combined with it, and the combined outfit is marked **Never** only if that was chosen after its last wear and after a 4 or 5 rating. Any other outfit that loses a main piece loses its **Never** mark, and an outfit left with no pieces is deleted.
+The item dialog also lets you rotate or replace photos, remove a background, choose a primary image, retry AI analysis, toggle a favorite, and delete an item. Deletion asks for confirmation and cannot be undone. An item you have worn, or that is in an outfit you have worn or rated, cannot be deleted: it can only be archived, so your history and ratings stay complete. Wardrowbe says why and offers **Archive**; nothing is archived until you choose it. When you delete several items and some can only be archived, a summary shows how many were deleted, how many can only be archived and how many failed. Choose **Archive all** to archive the ones that cannot be deleted. To find archived items, open **Filter** and choose **Archived**, then choose **Restore** on an item to bring it back. The **Archived** view has no export, and its bulk actions are limited to deleting. An item you archive, restore or delete leaves your selection. If **Archive all** cannot archive some items, they stay selected so you can try again. **Delete** leaves alone any selected item that no longer matches the view you are in, and says how many. Deleting any other item takes it out of the outfits that held it and drops their AI previews. An outfit left with the same main pieces as another is combined with it, and the combined outfit is marked **Never** only if that was chosen after its last wear and after a 4 or 5 rating. Any other outfit that loses a main piece loses its **Never** mark, and an outfit left with no pieces is deleted.
 
 Use Rotate left or Rotate right to turn a photo 90 degrees. The photo updates without a page refresh in the item and outfit dialogs.
 
@@ -82,7 +92,7 @@ Long bottoms have their own types: **Chinos**, **Trousers** (slacks and dress pa
 
 Choose **Robe** for loungewear. Robes stay out of outfit suggestions, pairings, and buying-check outfit ideas. You can add them to a manual outfit and its preview. The default wash interval is three wears, adjustable in **Settings**.
 
-Sources: [upload form](../frontend/components/add-item-dialog.tsx), [accepted image types](../frontend/lib/image-types.ts), [wardrobe page](../frontend/app/dashboard/wardrobe/page.tsx), [item dialog](../frontend/components/item-detail-dialog.tsx), [outfit preview dialog](../frontend/components/outfit-preview-dialog.tsx), [English wardrobe labels](../frontend/messages/en/wardrobe.json), [redraw controls](../frontend/components/photo-redraw-controls.tsx), [redraw service](../backend/app/services/photo_redraw_service.py).
+Sources: [upload form](../frontend/components/add-item-dialog.tsx), [accepted image types](../frontend/lib/image-types.ts), [closet screen](../frontend/components/look/closet/closet-screen.tsx), [item dialog](../frontend/components/item-detail-dialog.tsx), [outfit preview dialog](../frontend/components/outfit-preview-dialog.tsx), [English wardrobe labels](../frontend/messages/en/wardrobe.json), [redraw controls](../frontend/components/photo-redraw-controls.tsx), [redraw service](../backend/app/services/photo_redraw_service.py).
 
 ### Split a photo of several garments
 
@@ -94,7 +104,7 @@ Sources: [split dialog](../frontend/components/split-photo-dialog.tsx), [split e
 
 ### Export your wardrobe
 
-1. Open **Closet** and choose **Export**. If you selected items, choose **Export** in the selection toolbar.
+1. Open **Closet**, then the **⋯** menu, then **Export**. If you selected items, choose **Export** in the selection toolbar.
 2. If you selected items, choose the selection or **Everything shown**. With no selection, the export uses the current filtered view.
 3. Pick **AI assistant skill (SKILL.md)**, **Markdown catalog**, **Plain text**, or **JSON data**.
 4. Choose **Download** to save the file or **Copy** to copy its contents.
