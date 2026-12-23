@@ -184,3 +184,11 @@ it('keeps a paid answer when the piece actions are closed and opened again', asy
   expect(screen.getByText(key('scored'))).toBeVisible();
   expect(checks()).toHaveLength(1);
 });
+
+it('keeps the answer when only the note or the price changes', async () => {
+  await open(); await check(); await screen.findByText(key('scored'));
+  entry = { ...entry, price: '12', item: { ...entry.item, notes: 'New note', updated_at: 'later' } } as unknown as typeof entry;
+  await client.refetchQueries({ queryKey: ['considering'] });
+  await screen.findByText((words) => words.includes('12.00'));
+  expect(screen.getByText(key('scored'))).toBeInTheDocument();
+});

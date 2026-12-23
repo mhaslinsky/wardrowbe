@@ -110,3 +110,13 @@ it('keeps an in-flight suggestion dialog open when identical shelf data refetche
   expect(screen.getByRole('dialog')).toBeVisible();
   expect(screen.getByText('outfits.cards.unbought')).toBeVisible();
 });
+
+it('keeps a paid answer when the dialog closes', async () => {
+  open();
+  fireEvent.click(screen.getByRole('button', { name: label('suggest') }));
+  await screen.findByText('outfits.cards.unbought');
+  fireEvent.click(screen.getByRole('button', { name: 'common.cancel' }));
+  fireEvent.click(screen.getByRole('button', { name: label('wearWith') }));
+  expect(screen.getByText('outfits.cards.unbought')).toBeVisible();
+  expect(vi.mocked(fetch).mock.calls.filter(([, options]) => options?.method === 'POST')).toHaveLength(1);
+});

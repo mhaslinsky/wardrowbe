@@ -146,3 +146,39 @@ Saving a suggested outfit SHALL mark it saved without changing the suggestion. D
 - **GIVEN** an outfit with a wear
 - **WHEN** the user deletes it
 - **THEN** the delete is refused and the outfit is unchanged
+
+### Requirement: Trying pieces on does not add an outfit to the person's lists
+
+Trying on pieces that have no outfit SHALL create the one record for them, marked as a try, without saving it or drawing a picture. While a record is only a try, the system SHALL leave it out of outfit lists, similar outfits, an item's outfits and the outfit total, and reading it by ID SHALL still work. Saving, wearing, rating, planning or suggesting it SHALL make it a normal outfit that keeps its picture. A try neither tried nor drawn for seven days SHALL be deleted. A record without the mark SHALL NOT be deleted by this cleanup.
+
+#### Scenario: Saving after trying on
+
+- **GIVEN** a user tried on pieces and drew a picture
+- **WHEN** they save those pieces as an outfit
+- **THEN** the saved outfit is that record and shows the picture
+- **AND** it takes the occasion chosen when saving
+
+#### Scenario: Trying on other small pieces
+
+- **GIVEN** a record that is only a try
+- **WHEN** the same main pieces are tried with other small pieces and no picture is being drawn
+- **THEN** the record holds the new small pieces
+
+#### Scenario: Editing an outfit onto a try
+
+- **GIVEN** a try with a picture
+- **WHEN** a user edits another outfit so it has the try's main pieces
+- **THEN** one outfit results, as it would without the try, and it shows the try's picture
+
+#### Scenario: An abandoned try
+
+- **GIVEN** a record that is only a try, last tried and drawn more than seven days ago
+- **WHEN** the nightly cleanup runs
+- **THEN** the record and its picture are deleted
+
+#### Scenario: A try meets a real outfit
+
+- **GIVEN** a record that is only a try and a real outfit that end with the same main pieces
+- **WHEN** an item delete, a regroup or a purchase combines them
+- **THEN** the real outfit survives with its occasion, small pieces and picture
+- **AND** the preview of what will be combined does not list the try

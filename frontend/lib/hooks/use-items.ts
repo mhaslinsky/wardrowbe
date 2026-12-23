@@ -596,6 +596,8 @@ export function useItemWearStats(itemId: string) {
 
 export interface WearHistoryEntry {
   id: string;
+  // Absent when the piece was logged on its own.
+  wear_id?: string;
   worn_at: string;
   occasion?: string;
   notes?: string;

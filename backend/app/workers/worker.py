@@ -13,6 +13,7 @@ from app.models.outfit_record import OutfitSuggestion
 from app.models.user import User
 from app.services.ai_service import AIService
 from app.services.ai_telemetry_service import drain_recordings
+from app.services.outfit_try_service import delete_abandoned_tries
 from app.services.suggestion_service import OPEN_STATUSES
 from app.utils.timezone import resolve_timezone
 from app.workers.db import close_db, get_db_session, init_db
@@ -152,6 +153,11 @@ async def expire_old_suggestions(ctx: dict) -> None:
         logger.info("Expired %d old suggestions", expired)
 
 
+async def delete_old_tries(ctx: dict) -> None:
+    deleted = await delete_abandoned_tries(lambda: get_db_session(ctx))
+    logger.info("Deleted %d abandoned tries", deleted)
+
+
 async def shutdown(ctx: dict) -> None:
     logger.info("Worker shutting down...")
     await drain_recordings()
@@ -176,6 +182,7 @@ class WorkerSettings:
         cron(update_learning_profiles, minute=30, hour=None),
         cron(recover_stale_processing_items, minute={0, 15, 30, 45}),
         cron(expire_old_suggestions, hour=0, minute=15),
+        cron(delete_old_tries, hour=0, minute=45),
     ]
 
     on_startup = startup
