@@ -15,6 +15,7 @@
   },
   "today": {
     "anotherIdea": "다른 아이디어 보기",
+    "backUnderWorn": "착용을 취소하면 다시 보입니다",
     "dayAhead": "{date}: 아직 입은 옷 없음",
     "dayLog": "{date}: 입은 옷 기록",
     "dayWorn": "{date}: 입은 옷",

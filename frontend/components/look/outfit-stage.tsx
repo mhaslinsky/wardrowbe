@@ -12,6 +12,8 @@ import type { Outfit } from '@/lib/hooks/use-outfits';
 import { cn } from '@/lib/utils';
 
 export interface StageLook {
+  /** The suggestion an answer is for; absent once the outfit is worn. */
+  id?: string;
   outfit: Outfit;
   /** Which one this is, shown above the name. */
   label: string;
@@ -115,7 +117,7 @@ function Heading({ lean }: { lean: Side | null }) {
 
 export function OutfitStage({ current, next, weather, onSwap, disabled, className, onFlick, onLean, away, queued }: {
   /** A flick, or an arrow key while the picture has focus. */
-  onFlick?: (side: Side) => void;
+  onFlick?: (side: Side, id: string) => void;
   onLean?: (side: Side | null) => void;
   /** The side the current picture has left by, while its answer is saved. */
   away?: Side;
@@ -133,7 +135,8 @@ export function OutfitStage({ current, next, weather, onSwap, disabled, classNam
   const { outfit, label } = current;
   // Once the current picture has left, the next one is in front and can be flicked.
   const nextInFront = away === 'no' && !!next && !queued;
-  const { moved, lean, handlers } = useFlick({ enabled: !!onFlick && (away ? nextInFront : !disabled), onFlick, onLean });
+  const front = away ? next : current;
+  const { moved, lean, handlers } = useFlick({ target: front?.id, enabled: !!onFlick && (away ? nextInFront : !disabled), onFlick, onLean });
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const [tone, setTone] = useState<Measured | undefined>(PLATE);
   const [ratio, setRatio] = useState<number>();
@@ -170,12 +173,16 @@ export function OutfitStage({ current, next, weather, onSwap, disabled, classNam
       {...handlers}
       onDragStart={(event) => event.preventDefault()}
       onKeyDown={(event) => {
-        if (event.target !== event.currentTarget || !onFlick || disabled) return;
+        if (event.target !== event.currentTarget || !onFlick || disabled || !current.id) return;
         if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+        // With a modifier the arrow is the browser's, such as Back.
+        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
         event.preventDefault();
-        onFlick(event.key === 'ArrowLeft' ? 'no' : 'yes');
+        if (!event.repeat) onFlick(event.key === 'ArrowLeft' ? 'no' : 'yes', current.id);
       }}
-      tabIndex={onFlick ? 0 : undefined}
+      data-picture
+      // Stays focusable once worn, so that the answer does not throw the focus away.
+      tabIndex={onFlick ? 0 : -1}
       aria-keyshortcuts={onFlick ? 'ArrowLeft ArrowRight' : undefined}
       aria-label={t('outfit')}
       ref={stage}
@@ -184,7 +191,7 @@ export function OutfitStage({ current, next, weather, onSwap, disabled, classNam
       data-bl={tone?.bl}
       data-br={tone?.br}
       style={ratio ? ({ '--picture': ratio } as React.CSSProperties) : undefined}
-      className={cn('group/stage relative overflow-hidden bg-plate', onFlick && 'touch-pan-y select-none', className)}
+      className={cn('group/stage relative overflow-hidden bg-plate', onFlick && 'touch-pan-y touch-pinch-zoom select-none', className)}
     >
       {next && (
         <div key={`next:${next.outfit.id}`} data-stage="next" aria-hidden="true" {...cardProps(queued, away ? moved : null)} {...(moved === null && !away && { className: 'invisible absolute inset-0' })}>

@@ -15,6 +15,7 @@
   },
   "today": {
     "anotherIdea": "別の案を見る",
+    "backUnderWorn": "着用を取り消すと戻ります",
     "dayAhead": "{date}:まだ記録なし",
     "dayLog": "{date}:着た服を記録",
     "dayWorn": "{date}:着た服",

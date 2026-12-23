@@ -15,6 +15,7 @@
   },
   "today": {
     "anotherIdea": "Un’altra idea",
+    "backUnderWorn": "Torna dopo aver annullato il look indossato",
     "dayAhead": "{date}: ancora niente indossato",
     "dayLog": "{date}: registra cosa hai indossato",
     "dayWorn": "{date}: cosa hai indossato",

@@ -15,6 +15,7 @@
   },
   "today": {
     "anotherIdea": "Weitere Idee holen",
+    "backUnderWorn": "Wieder da, sobald du das Getragene zurücknimmst",
     "dayAhead": "{date}: noch nichts getragen",
     "dayLog": "{date}: Getragenes eintragen",
     "dayWorn": "{date}: was du getragen hast",

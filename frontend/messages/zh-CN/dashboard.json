@@ -15,6 +15,7 @@
   },
   "today": {
     "anotherIdea": "换个思路",
+    "backUnderWorn": "撤销穿着记录后即可看到",
     "dayAhead": "{date}:尚未穿着",
     "dayLog": "{date}:记录穿了什么",
     "dayWorn": "{date}:穿过的搭配",

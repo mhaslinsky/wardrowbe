@@ -51,7 +51,7 @@ describe('measuring the words', () => {
     }
     const box = { left: 10, top: 10, width: 300, height: 40, right: 310, bottom: 50 } as DOMRect
     Range.prototype.getClientRects = () => [box] as unknown as DOMRectList
-    const read = vi.fn((_x: number, _y: number, width: number, height: number) => ({ data: new Uint8ClampedArray(width * height * 4).fill(230) }))
+    const read = vi.fn((_left: number, _top: number, width: number, height: number) => ({ data: new Uint8ClampedArray(width * height * 4).fill(230) }))
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
       get canvas() { return canvas },
       drawImage: vi.fn(),

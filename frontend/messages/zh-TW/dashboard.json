@@ -15,6 +15,7 @@
   },
   "today": {
     "anotherIdea": "換個點子",
+    "backUnderWorn": "復原穿著紀錄後即可看到",
     "dayAhead": "{date}:尚未穿著",
     "dayLog": "{date}:記錄穿了什麼",
     "dayWorn": "{date}:穿過的穿搭",
