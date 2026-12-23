@@ -10,7 +10,7 @@ const host = "wardrobe-ct";
 const state = "/opt/wardrowbe-deploy";
 const liveDirectory = "/opt/wardrowbe";
 const compose = "docker compose -f docker-compose.prod.yml -f docker-compose.override.yml";
-const liveHost = "wardrobe.haslinsky.net";
+const liveHost = "twill.haslinsky.net";
 const liveContainers = ["backend", "worker", "image_worker", "frontend", "nginx", "postgres", "redis"]
   .map(name => `wardrobe_${name}`);
 const devCompose = `cd ${devDirectory} && docker compose --env-file images.env --env-file secrets.env -f compose.yml`;
@@ -51,7 +51,7 @@ export function parseArgs([mode, ...args]: string[]): Options {
 
 type Settings = { runner?: Runner; log?: (line: string) => void; devUrl?: string };
 
-export function deploy(args: string[], { runner = run, log = console.log, devUrl = "https://wardrobe-dev.haslinsky.net" }: Settings = {}) {
+export function deploy(args: string[], { runner = run, log = console.log, devUrl = "https://twill-dev.haslinsky.net" }: Settings = {}) {
   const options = parseArgs(args);
 
   // `dry` is what a dry run pretends the command answered.

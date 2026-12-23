@@ -3,10 +3,10 @@
   "name": "Send to Twill",
   "version": "0.1.0",
   "permissions": ["activeTab", "scripting", "storage"],
-  "host_permissions": ["https://wardrobe.haslinsky.net/*"],
+  "host_permissions": ["https://twill.haslinsky.net/*"],
   "action": {"default_title": "Send to Twill"},
   "background": {"service_worker": "background.js"},
   "options_ui": {"page": "options.html", "open_in_tab": true},
   "default_locale": "en",
-  "content_scripts": [{"matches": ["https://wardrobe.haslinsky.net/dashboard/considering/import*"], "js": ["bridge.js"], "run_at": "document_start"}]
+  "content_scripts": [{"matches": ["https://twill.haslinsky.net/dashboard/considering/import*"], "js": ["bridge.js"], "run_at": "document_start"}]
 }

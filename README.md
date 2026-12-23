@@ -104,7 +104,7 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
 
 ## AI Configuration
 
-Wardrowbe works with any OpenAI-compatible API. You need two types of models:
+Twill works with any OpenAI-compatible API. You need two types of models:
 - **Vision model**: Analyzes clothing images to extract colors, patterns, styles
 - **Text model**: Generates outfit recommendations and descriptions
 
@@ -227,7 +227,7 @@ See [k8s/](k8s/) for manifests (PostgreSQL and Redis with persistent storage, ba
 
 ### Client IPs behind a reverse proxy
 
-If a reverse proxy sits in front of Wardrowbe, set `TRUSTED_PROXY_COUNT` so sign-in rate limits see each client's address instead of the proxy's.
+If a reverse proxy sits in front of Twill, set `TRUSTED_PROXY_COUNT` so sign-in rate limits see each client's address instead of the proxy's.
 
 <details>
 <summary>Which value to use, and why</summary>
