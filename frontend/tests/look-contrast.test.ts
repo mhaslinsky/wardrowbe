@@ -110,6 +110,16 @@ describe.each(MODES)('%s mode', (mode) => {
   });
 });
 
+it('reads the analyzing label over a white photo', () => {
+  const dialog = readFileSync('components/item-detail-dialog.tsx', 'utf8');
+  const shade = Number(dialog.match(/bg-photo-ink\/(\d+) flex flex-col/)![1]) / 100;
+  const values = variables('light', 'orange');
+  const ink = channels(resolve(values, '--photo-ink'));
+  const paper = channels(resolve(values, '--photo-paper'));
+  const mixed = ink.map((value, index) => value * shade + paper[index] * (1 - shade));
+  expect(ratio(luminance(resolve(values, '--photo-paper')), relativeLuminance(mixed))).toBeGreaterThanOrEqual(4.5);
+});
+
 it('keeps raw colors out of the purpose tokens', () => {
   const purpose = rules(sheet).filter((rule) => rule.selector === ':root,\n  .dark');
   expect(purpose).toHaveLength(1);

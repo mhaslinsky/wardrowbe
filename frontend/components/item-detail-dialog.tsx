@@ -788,7 +788,7 @@ export function ItemDetailDialog({ item, open, onOpenChange, onItemLeft }: ItemD
                   );
                 })()}
                 {isAnalyzing && (
-                  <div className="absolute inset-0 bg-photo-ink/60 flex flex-col items-center justify-center gap-2">
+                  <div className="absolute inset-0 bg-photo-ink/70 flex flex-col items-center justify-center gap-2">
                     <Loader2 className="h-8 w-8 text-photo-paper animate-spin" />
                     <span className="text-photo-paper text-sm font-medium">
                       {processingLabel === 'removing_background'
