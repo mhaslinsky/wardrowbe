@@ -43,7 +43,14 @@ function keepPlace(entry: string, place: Place) {
 }
 
 /** How many pages the list holds, and the place in it, kept for the way back. */
-export function useClosetPlace(view: string, loadedPages: number, address: string) {
+export function useClosetPlace(
+  view: string,
+  loaded: { view: string; pages: number },
+  address: string,
+  onLink: () => void,
+) {
+  const beforeLink = useRef(onLink);
+  beforeLink.current = onLink;
   const [first] = useState(() => {
     const entry = currentEntry();
     const place = typeof window === 'undefined' ? undefined : savedPlaces()[entry];
@@ -66,6 +73,8 @@ export function useClosetPlace(view: string, loadedPages: number, address: strin
   useLayoutEffect(() => {
     if (shown.current === view) return;
     shown.current = view;
+    // Back changes the view to the one whose place is waiting.
+    if (pending.current?.view === view) return;
     pending.current = null;
     top.current = 0;
     window.scrollTo(0, 0);
@@ -73,10 +82,10 @@ export function useClosetPlace(view: string, loadedPages: number, address: strin
 
   useLayoutEffect(() => {
     const place = pending.current;
-    if (!place || loadedPages < place.pages) return;
+    if (!place || place.view !== view || loaded.view !== view || loaded.pages < place.pages) return;
     pending.current = null;
     window.scrollTo(0, place.top);
-  }, [loadedPages, state.visit]);
+  }, [view, loaded, state.visit]);
 
   useEffect(() => {
     const save = () => keepPlace(entry.current, { ...latest.current, top: top.current });
@@ -89,11 +98,11 @@ export function useClosetPlace(view: string, loadedPages: number, address: strin
     const arrive = (next: string) => {
       save();
       entry.current = next;
-      const saved = savedPlaces()[next];
-      const place = saved?.view === latest.current.view ? saved : null;
+      const place = savedPlaces()[next] ?? null;
       pending.current = place;
       top.current = place?.top ?? 0;
-      setState((before) => ({ view: latest.current.view, pages: place?.pages ?? 1, visit: before.visit + 1 }));
+      // The address, and with it the view, may arrive after this.
+      setState((before) => ({ view: place?.view ?? latest.current.view, pages: place?.pages ?? 1, visit: before.visit + 1 }));
     };
     // The bar's Closet link, pressed on the closet: the router would reuse the entry and stay put.
     const pressed = (event: MouseEvent) => {
@@ -101,6 +110,7 @@ export function useClosetPlace(view: string, loadedPages: number, address: strin
       if (link?.getAttribute('href') !== '/dashboard/wardrobe') return;
       if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
+      beforeLink.current();
       const next = newEntry();
       arrive(next);
       window.history.pushState({ ...window.history.state, closetEntry: next }, '');

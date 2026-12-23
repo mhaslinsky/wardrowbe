@@ -28,7 +28,7 @@ import { ADD_BELOW, coversBottom, toPiece, type BuildPiece, type Row } from '@/c
 import { SaveSheet } from '@/components/look/build/save-sheet';
 import { SwipeRow } from '@/components/look/build/swipe-row';
 import { TypeView, type Kind } from '@/components/look/build/type-view';
-import { useCover, usePhoneWidth } from '@/components/look/build/use-cover';
+import { useCover, usePhoneWidth } from '@/components/look/use-cover';
 import { useVisualViewport } from '@/components/look/build/use-visual-viewport';
 import { CloneToLookbookDialog } from '@/components/shared/clone-to-lookbook-dialog';
 import { api, ApiError, getErrorMessage } from '@/lib/api';

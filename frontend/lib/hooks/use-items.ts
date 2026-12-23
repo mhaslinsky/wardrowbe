@@ -48,6 +48,7 @@ function itemListQuery(filters: ItemListFilter, page: number, pageSize: number) 
       if (filters.type) params.type = filters.type;
       if (filters.group) params.group = filters.group;
       if (filters.colors?.length) params.colors = filters.colors.join(',');
+      if (filters.seasons?.length) params.seasons = filters.seasons.join(',');
       if (filters.search) params.search = filters.search;
       if (filters.favorite !== undefined) params.favorite = String(filters.favorite);
       if (filters.needs_wash !== undefined) params.needs_wash = String(filters.needs_wash);
@@ -817,6 +818,8 @@ export interface BulkOperationParams {
   filters?: {
     type?: string;
     group?: string;
+    colors?: string[];
+    seasons?: string[];
     search?: string;
     needs_wash?: boolean;
     favorite?: boolean;
@@ -866,6 +869,19 @@ function bulkActionLimitFrom(error: unknown): number | null {
   return match ? Number(match[1]) : null;
 }
 
+type PartlyDone = Error & { deletedBefore?: number };
+
+// What a delete's earlier batches removed travels with the error that stopped it.
+function addDeleted(error: unknown, count: number) {
+  if (count && error instanceof Error) (error as PartlyDone).deletedBefore = deletedBefore(error) + count;
+}
+
+export function deletedBefore(error: unknown): number {
+  return error instanceof Error ? (error as PartlyDone).deletedBefore ?? 0 : 0;
+}
+
+const deletedBy = (batch: BulkBatchResponse) => (batch as BulkBatchResponse & { deleted?: number }).deleted ?? 0;
+
 async function drainIdList<T extends BulkBatchResponse>(
   path: string,
   params: BulkOperationParams,
@@ -880,9 +896,14 @@ async function drainIdList<T extends BulkBatchResponse>(
       results.push(await api.post<T>(path, { ...params, item_ids: chunk }));
     } catch (error) {
       const limit = bulkActionLimitFrom(error);
-      if (limit === null || limit >= chunk.length) throw error;
-      learnedBulkActionLimit = limit;
-      results.push(await drainIdList<T>(path, params, chunk, sumKeys));
+      try {
+        if (limit === null || limit >= chunk.length) throw error;
+        learnedBulkActionLimit = limit;
+        results.push(await drainIdList<T>(path, params, chunk, sumKeys));
+      } catch (stopped) {
+        addDeleted(stopped, results.reduce((sum, result) => sum + deletedBy(result), 0));
+        throw stopped;
+      }
     }
   }
 
@@ -904,11 +925,16 @@ async function drainCursor<T extends BulkBatchResponse>(
       const done = batch as unknown as BulkDeleteResponse;
       left -= done.deleted + done.failed;
     }
-    batch = await api.post<T>(path, {
-      ...params,
-      after_id: batch.next_cursor,
-      ...(left !== undefined && { expected_count: left }),
-    });
+    try {
+      batch = await api.post<T>(path, {
+        ...params,
+        after_id: batch.next_cursor,
+        ...(left !== undefined && { expected_count: left }),
+      });
+    } catch (error) {
+      addDeleted(error, deletedBy(merged));
+      throw error;
+    }
     merged = mergeBulkBatches(merged, batch, sumKeys);
   }
 

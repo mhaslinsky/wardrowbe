@@ -146,6 +146,7 @@ export interface ItemFilter {
   type?: string;
   subtype?: string;
   colors?: string[];
+  seasons?: string[];
   status?: string;
   favorite?: boolean;
   needs_wash?: boolean;
