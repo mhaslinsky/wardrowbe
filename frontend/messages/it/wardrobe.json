@@ -619,7 +619,22 @@
     "showAll": "Mostra tutto",
     "countChanged": "Il numero è cambiato.",
     "nothingDeleted": "Non è stato eliminato nulla.",
-    "deletedSome": "{count, plural, one {# capo eliminato} other {# capi eliminati}}. Gli altri no."
+    "deletedSome": "{count, plural, one {# capo eliminato} other {# capi eliminati}}. Gli altri no.",
+    "newest": "Recenti",
+    "mood": "Atmosfera",
+    "color": "Colore",
+    "season": "Stagione",
+    "more": "Altro",
+    "otherOrder": "Altro ordine",
+    "show": "Mostra {count}",
+    "matches": "{count, plural, one {# capo} other {# capi}}",
+    "moodName": {
+      "earth": "Terra",
+      "deep": "Intenso",
+      "dark": "Scuro",
+      "soft": "Tenue",
+      "bright": "Vivace"
+    }
   },
   "worn": "Indossato {count} volte",
   "favorite": "Preferito"

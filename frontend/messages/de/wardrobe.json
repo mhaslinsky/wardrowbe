@@ -619,7 +619,22 @@
     "showAll": "Alle anzeigen",
     "countChanged": "Die Anzahl hat sich geändert.",
     "nothingDeleted": "Es wurde nichts gelöscht.",
-    "deletedSome": "{count, plural, one {# Teil} other {# Teile}} gelöscht. Der Rest nicht."
+    "deletedSome": "{count, plural, one {# Teil} other {# Teile}} gelöscht. Der Rest nicht.",
+    "newest": "Neueste",
+    "mood": "Stimmung",
+    "color": "Farbe",
+    "season": "Jahreszeit",
+    "more": "Mehr",
+    "otherOrder": "Andere Reihenfolge",
+    "show": "{count} anzeigen",
+    "matches": "{count, plural, one {# Teil} other {# Teile}}",
+    "moodName": {
+      "earth": "Erdig",
+      "deep": "Satt",
+      "dark": "Dunkel",
+      "soft": "Sanft",
+      "bright": "Leuchtend"
+    }
   },
   "worn": "{count}× getragen",
   "favorite": "Favorit"

@@ -619,7 +619,22 @@
     "showAll": "Show all",
     "countChanged": "The number changed.",
     "nothingDeleted": "Nothing was deleted.",
-    "deletedSome": "{count, plural, one {# item} other {# items}} deleted. The rest were not."
+    "deletedSome": "{count, plural, one {# item} other {# items}} deleted. The rest were not.",
+    "newest": "Newest",
+    "mood": "Mood",
+    "color": "Color",
+    "season": "Season",
+    "more": "More",
+    "otherOrder": "Other order",
+    "show": "Show {count}",
+    "matches": "{count, plural, one {# piece} other {# pieces}}",
+    "moodName": {
+      "earth": "Earth",
+      "deep": "Deep",
+      "dark": "Dark",
+      "soft": "Soft",
+      "bright": "Bright"
+    }
   },
   "worn": "Worn {count}",
   "favorite": "Favorite"

@@ -619,7 +619,22 @@
     "showAll": "顯示全部",
     "countChanged": "數量已改變。",
     "nothingDeleted": "未刪除任何內容。",
-    "deletedSome": "已刪除 {count} 件。其餘未刪除。"
+    "deletedSome": "已刪除 {count} 件。其餘未刪除。",
+    "newest": "最新",
+    "mood": "氛圍",
+    "color": "顏色",
+    "season": "季節",
+    "more": "更多",
+    "otherOrder": "其他排序",
+    "show": "顯示 {count} 件",
+    "matches": "{count} 件",
+    "moodName": {
+      "earth": "大地",
+      "deep": "濃郁",
+      "dark": "深暗",
+      "soft": "柔和",
+      "bright": "明亮"
+    }
   },
   "worn": "穿過 {count} 次",
   "favorite": "收藏"

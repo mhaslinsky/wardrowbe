@@ -48,6 +48,7 @@ function itemListQuery(filters: ItemListFilter, page: number, pageSize: number) 
       if (filters.type) params.type = filters.type;
       if (filters.group) params.group = filters.group;
       if (filters.colors?.length) params.colors = filters.colors.join(',');
+      if (filters.seasons?.length) params.seasons = filters.seasons.join(',');
       if (filters.search) params.search = filters.search;
       if (filters.favorite !== undefined) params.favorite = String(filters.favorite);
       if (filters.needs_wash !== undefined) params.needs_wash = String(filters.needs_wash);
@@ -815,6 +816,8 @@ export interface BulkOperationParams {
   filters?: {
     type?: string;
     group?: string;
+    colors?: string[];
+    seasons?: string[];
     search?: string;
     needs_wash?: boolean;
     favorite?: boolean;

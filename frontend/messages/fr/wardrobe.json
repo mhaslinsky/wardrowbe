@@ -619,7 +619,22 @@
     "showAll": "Tout afficher",
     "countChanged": "Le nombre a changé.",
     "nothingDeleted": "Rien n'a été supprimé.",
-    "deletedSome": "{count, plural, one {# article supprimé} other {# articles supprimés}}. Pas le reste."
+    "deletedSome": "{count, plural, one {# article supprimé} other {# articles supprimés}}. Pas le reste.",
+    "newest": "Récents",
+    "mood": "Ambiance",
+    "color": "Couleur",
+    "season": "Saison",
+    "more": "Plus",
+    "otherOrder": "Autre ordre",
+    "show": "Voir {count}",
+    "matches": "{count, plural, one {# article} other {# articles}}",
+    "moodName": {
+      "earth": "Terre",
+      "deep": "Profond",
+      "dark": "Sombre",
+      "soft": "Doux",
+      "bright": "Vif"
+    }
   },
   "worn": "Porté {count} fois",
   "favorite": "Favori"

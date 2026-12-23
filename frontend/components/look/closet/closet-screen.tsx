@@ -38,6 +38,7 @@ import { QueueLine } from './queue-line';
 import { useClosetPlace } from './use-closet-place';
 import { useClosetSelection } from './use-closet-selection';
 import { useClosetView } from './use-closet-view';
+import { useWide } from './use-wide';
 
 // Divides by two, three and five, so that a full page ends on a full row.
 const CLOSET_PAGE_SIZE = 30;
@@ -68,6 +69,7 @@ export function ClosetScreen() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const view = useClosetView();
+  const wide = useWide();
   const [loaded, setLoaded] = useState({ view: view.key, pages: 0 });
   const stopSelecting = useRef(() => {});
   const place = useClosetPlace(view.key, loaded, searchParams.toString(), () => stopSelecting.current());
@@ -140,7 +142,6 @@ export function ClosetScreen() {
         </p>
       )}
 
-      <ClosetControls view={view} hidden={selection.selecting} onSearch={selection.stop} />
       {selection.selecting && (
         // Keeps the last captions clear of the toolbar.
         <>
@@ -169,6 +170,15 @@ export function ClosetScreen() {
         </>
       )}
 
+      <div className="flex flex-col lg:flex-row lg:items-start lg:gap-6">
+      <ClosetControls
+        view={view}
+        wide={wide}
+        total={list.isLoading || list.isError ? undefined : total}
+        hidden={selection.selecting}
+        onSearch={selection.stop}
+      />
+      <div className="min-w-0 flex-1">
       <ClosetGrid
         view={view}
         list={list}
@@ -191,6 +201,8 @@ export function ClosetScreen() {
           isRestoring: restoreItem.isPending,
         }}
       />
+      </div>
+      </div>
 
       <AlertDialog open={selection.recount !== null} onOpenChange={(open) => !open && selection.dropRecount()}>
         <AlertDialogContent>

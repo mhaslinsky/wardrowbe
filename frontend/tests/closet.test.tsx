@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import WardrobePage from '@/app/dashboard/wardrobe/page'
 import { api, ApiError } from '@/lib/api'
+import { CLOTHING_COLORS } from '@/lib/generated/garment-vocabulary'
 import type { Item } from '@/lib/types'
 import { emptyApiGet } from './api-mocks'
 
@@ -170,10 +171,10 @@ describe('the closet list', () => {
   })
 
   it.each([
-    ['nothing remembered', null, '', { sort_by: 'wear_count', sort_order: 'desc' }],
+    ['nothing remembered', null, '', { sort_by: 'group_wear', sort_order: 'desc' }],
     ['a remembered order', '6', '', { sort_by: 'name', sort_order: 'asc' }],
     ['a linked order', '6', 'sort=0', { sort_by: 'created_at', sort_order: 'desc' }],
-    ['a broken remembered order', '99', '', { sort_by: 'wear_count', sort_order: 'desc' }],
+    ['a broken remembered order', '99', '', { sort_by: 'group_wear', sort_order: 'desc' }],
   ])('orders by %s', async (_, saved, query, expected) => {
     if (saved) window.localStorage.setItem('closet-sort', saved)
     if (query) at(query)
@@ -253,7 +254,7 @@ describe('the closet list', () => {
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'tee' } })
 
     fireEvent.click(button('Filter'))
-    fireEvent.click(button('Filter'))
+    fireEvent.click(await screen.findByRole('button', { name: /^Show/ }))
 
     expect(screen.getByRole('searchbox')).toHaveValue('tee')
   })
@@ -286,7 +287,7 @@ describe('the closet list', () => {
     expect(within(panel).getByText('Search: tee')).toBeInTheDocument()
 
     listed = []
-    fireEvent.click(within(panel).getByRole('button', { name: 'Clear' }))
+    fireEvent.click(within(panel).getByRole('button', { name: 'Close search' }))
 
     expect(within(panel).queryByText('Search: tee')).not.toBeInTheDocument()
     await waitFor(() => expect(asked()).toBeDefined())
@@ -354,7 +355,7 @@ describe('the closet list', () => {
     open()
     await screen.findByText('Shirt i1')
 
-    expect(asked()).toMatchObject({ sort_by: 'wear_count' })
+    expect(asked()).toMatchObject({ sort_by: 'group_wear' })
     expect(replace).not.toHaveBeenCalled()
   })
 
@@ -411,7 +412,7 @@ describe('the closet list', () => {
     const { client } = open(Infinity)
     await screen.findByText('Shirt p0')
     client.setQueryData(
-      ['items', { is_archived: false, sort_by: 'wear_count', sort_order: 'desc' }, 2, 30],
+      ['items', { is_archived: false, sort_by: 'group_wear', sort_order: 'desc' }, 2, 30],
       { items: stored.slice(30, 60), total: 61, page: 2, page_size: 30, has_more: true },
     )
     const reach = () => act(async () => {
@@ -560,6 +561,175 @@ describe('a delete that is running or half done', () => {
     // The selection belonged to the view left behind, so it goes once the delete is over.
     await act(async () => finish({ deleted: 1, failed: 0, errors: [] }))
     await waitFor(() => expect(screen.queryByText('1 selected')).not.toBeInTheDocument())
+  })
+})
+
+describe('filtering the closet', () => {
+  const openFilters = async () => {
+    const view = open()
+    await screen.findByText('Shirt i1')
+    fireEvent.click(button('Filter'))
+    return view
+  }
+  const pressed = (name: string) => expect(button(name)).toHaveAttribute('aria-pressed', 'true')
+  const colors = () => asked().colors?.split(',')
+
+  it.each<[string, string, Record<string, string>]>([
+    ['a color', 'Navy', { colors: 'navy' }],
+    ['a season', 'Fall', { seasons: 'fall' }],
+    ['least worn', 'Least worn', { sort_by: 'wear_count', sort_order: 'asc' }],
+    ['newest', 'Newest', { sort_by: 'created_at', sort_order: 'desc' }],
+    ['needs washing', 'Needs wash', { needs_wash: 'true' }],
+    ['favorites', 'Favorites', { favorite: 'true' }],
+    ['archived', 'Archived', { is_archived: 'true' }],
+  ])('filters by %s alone', async (_, name, expected) => {
+    await openFilters()
+    if (['Needs wash', 'Favorites', 'Archived'].includes(name)) fireEvent.click(button('More'))
+
+    fireEvent.click(button(name))
+
+    await waitFor(() => expect(asked()).toMatchObject(expected))
+    pressed(name)
+  })
+
+  it('combines a color with a season, and takes each off again', async () => {
+    await openFilters()
+
+    fireEvent.click(button('Navy'))
+    fireEvent.click(button('Fall'))
+    await waitFor(() => expect(asked()).toMatchObject({ colors: 'navy', seasons: 'fall' }))
+    expect(window.location.search).toContain('colors=navy')
+
+    listed = []
+    fireEvent.click(button('Fall'))
+    await waitFor(() => expect(asked()).toBeDefined())
+    expect(asked()).toMatchObject({ colors: 'navy' })
+    expect(asked().seasons).toBeUndefined()
+  })
+
+  it('ticks a mood, turns it off when a color changes, and clears it on a second tap', async () => {
+    await openFilters()
+
+    fireEvent.click(button('Earth'))
+    await waitFor(() => expect(colors()).toEqual(['beige', 'tan', 'brown', 'orange', 'yellow', 'olive']))
+    pressed('Earth')
+    pressed('Olive')
+
+    fireEvent.click(button('Olive'))
+    await waitFor(() => expect(colors()).toEqual(['beige', 'tan', 'brown', 'orange', 'yellow']))
+    expect(button('Earth')).toHaveAttribute('aria-pressed', 'false')
+
+    fireEvent.click(button('Earth'))
+    pressed('Olive')
+    listed = []
+    fireEvent.click(button('Earth'))
+    expect(button('Olive')).toHaveAttribute('aria-pressed', 'false')
+    expect(window.location.search).not.toContain('colors')
+  })
+
+  it('offers every vocabulary color by name', async () => {
+    await openFilters()
+
+    const chart = screen.getByRole('group', { name: 'Color' })
+
+    expect(within(chart).getAllByRole('button')).toHaveLength(CLOTHING_COLORS.length)
+    expect(within(chart).getByRole('button', { name: 'Pink' })).toBeInTheDocument()
+  })
+
+  it('counts what its own list matches on the main button, which closes the sheet', async () => {
+    stored = Array.from({ length: 31 }, (_, index) => item(`i${index}`))
+    open()
+    await screen.findByText('Shirt i1')
+    fireEvent.click(button('Filter'))
+    expect(button('Show 31')).toBeInTheDocument()
+
+    stored = [item('i1')]
+    fireEvent.click(button('Navy'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Show 1' }))
+
+    expect(screen.queryByRole('region', { name: 'Filter' })).not.toBeInTheDocument()
+    expect(button('Filter 1')).toHaveFocus()
+  })
+
+  it('says when nothing matches, and Clear resets every filter', async () => {
+    at('colors=navy&season=fall&favorite=true&group=tops&sort=5')
+    stored = []
+    open()
+    await screen.findByText('No items found matching your filters.')
+    fireEvent.click(button('Filter 3'))
+    expect(button('Show 0')).toBeInTheDocument()
+
+    listed = []
+    fireEvent.click(button('Clear'))
+
+    await waitFor(() => expect(window.location.search).toBe('?sort=5'))
+    expect(button('Clear')).toBeDisabled()
+    for (const name of ['Navy', 'Fall', 'Favorites']) expect(button(name)).toHaveAttribute('aria-pressed', 'false')
+    await waitFor(() => expect(asked()).toBeDefined())
+    expect(asked()).not.toHaveProperty('colors')
+    expect(asked()).not.toHaveProperty('seasons')
+    expect(asked()).not.toHaveProperty('favorite')
+  })
+
+  it('keeps the filters on the way back from a piece', async () => {
+    const first = await openFilters()
+    fireEvent.click(button('Navy'))
+    fireEvent.click(button('Fall'))
+    await waitFor(() => expect(window.location.search).toContain('season=fall'))
+    first.unmount()
+    window.history.pushState(null, '', '/dashboard/outfits/1')
+
+    await act(async () => {
+      const arrived = new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }))
+      window.history.back()
+      await arrived
+    })
+    listed = []
+    open()
+
+    await screen.findByText('Shirt i1')
+    expect(asked()).toMatchObject({ colors: 'navy', seasons: 'fall' })
+    fireEvent.click(button('Filter 2'))
+    pressed('Navy')
+    pressed('Fall')
+  })
+
+  it('sends a bulk action on all matching the same filters', async () => {
+    stored = Array.from({ length: 31 }, (_, index) => item(`p${index}`))
+    at('colors=navy,olive&season=fall')
+    vi.mocked(api.post).mockReset()
+    vi.mocked(api.post).mockResolvedValue({ queued: 31, skipped: 0, cooldown: 0, failed: 0, errors: [] })
+    open()
+    await screen.findByText('Shirt p0')
+    await menu('Select')
+
+    fireEvent.click(button('Select all'))
+    fireEvent.click(button('Select all 31 matching'))
+    fireEvent.click(button('Re-analyze'))
+
+    await waitFor(() => expect(api.post).toHaveBeenCalled())
+    expect(vi.mocked(api.post).mock.calls[0][1]).toMatchObject({
+      select_all: true, filters: { colors: ['olive', 'navy'], seasons: ['fall'] },
+    })
+  })
+
+  it('stands beside the grid on a computer, with no bar at the bottom', async () => {
+    const narrow = vi.mocked(window.matchMedia).getMockImplementation()!
+    vi.mocked(window.matchMedia).mockImplementation((query) => ({ ...narrow(query), matches: true }))
+    try {
+      open()
+      await screen.findByText('Shirt i1')
+      const column = screen.getByRole('complementary', { name: 'Filter' })
+
+      expect(screen.queryByRole('button', { name: 'Search' })).not.toBeInTheDocument()
+      expect(within(column).getByRole('status')).toHaveTextContent('2 pieces')
+      fireEvent.click(within(column).getByRole('button', { name: 'Navy' }))
+      await waitFor(() => expect(asked().colors).toBe('navy'))
+      fireEvent(window, new Event('closet-search'))
+      expect(within(column).getByRole('searchbox')).toHaveFocus()
+    } finally {
+      vi.mocked(window.matchMedia).mockImplementation(narrow)
+    }
   })
 })
 
