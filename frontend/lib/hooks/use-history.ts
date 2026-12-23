@@ -62,6 +62,9 @@ export function useRateHistoryOutfit(outfitId: string) {
     scope: { id: `rate-${outfitId}` },
     meta: { toastsOwnErrors: true },
     mutationFn: async (rating: number | null) => {
+      // A queued choice that a different one has replaced is not worth sending.
+      const newest = client.getMutationCache().findAll({ mutationKey: ratingKey(outfitId) }).at(-1);
+      if (newest && newest.state.variables !== rating) return;
       const token = getAccessToken();
       const response = await fetch(`${API_BASE_PATH}/outfits/${outfitId}/rating`, {
         method: 'PUT',

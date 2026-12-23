@@ -230,8 +230,9 @@ it('keeps the last choice when the page is left and opened again during a save',
   const first = renderPage(client)
   await screen.findByText('Not worn yet')
   fireEvent.click(stars(2))
-  fireEvent.click(stars(5))
   await waitFor(() => expect(saves.sent).toEqual([2]))
+  fireEvent.click(stars(5))
+  await waitFor(() => expect(filled()).toBe(5))
   first.unmount()
   route.id = 'o2'
   get.mockImplementation(async (path: string) => {
@@ -253,13 +254,13 @@ it('keeps the last choice when the page is left and opened again during a save',
   await waitFor(() => expect(filled()).toBe(4))
   expect(saves.sent).toEqual([2])
   saves.answer(true)
-  await waitFor(() => expect(saves.sent).toEqual([2, 5]))
+  // The replaced 5 is skipped, so 4 is what follows.
+  await waitFor(() => expect(saves.sent).toEqual([2, 4]))
   record = { ...emptyRecord, rating: 4 }
-  saves.answer(true)
-  await waitFor(() => expect(saves.sent).toEqual([2, 5, 4]))
   saves.answer(true)
   await waitFor(() => expect(client.isMutating()).toBe(0))
   expect(filled()).toBe(4)
+  expect(saves.sent).toEqual([2, 4])
   vi.unstubAllGlobals()
 })
 
