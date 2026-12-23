@@ -27,6 +27,6 @@ Sign in to Wardrowbe in this browser, including Cloudflare Access. In Wardrowbe 
 
 Open a product page, select its size and colour, then click Send to Wardrowbe. The confirmation tab shows the captured fields and image choices. Correct missing values, choose one to five images and select Save. Cancel creates nothing. A badge showing `!` opens setup after a missing or rejected token.
 
-If details fail after an item was created, Retry details updates that same item. Resume unfinished saves in extension options reopens retained partial saves. If the create response was lost, the extension blocks another create and asks you to check the wishlist. After checking the wishlist, use the discard action to remove the draft; it never deletes a shelf item.
+If details fail after an item was created, Retry details updates that same item. Resume unfinished saves in extension options reopens retained partial saves. If the create response was lost, the extension blocks another create and asks you to check the wishlist. After checking the wishlist, use the discard action to remove the draft; it never deletes a wishlist item.
 
 Browser requests include its existing Access session and the application token. The extension never reads cookies. A redirect or sign-in page is a connection failure. The public Access session must be checked in the actual browser; a localhost test cannot prove it.
