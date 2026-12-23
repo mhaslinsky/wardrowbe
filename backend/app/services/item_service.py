@@ -22,6 +22,7 @@ from app.models.outfit import Outfit
 from app.models.outfit_record import OutfitWear
 from app.models.preference import UserPreference
 from app.schemas.item import USER_TAG_KEYS, ItemCreate, ItemFilter, ItemUpdate
+from app.utils.item_search import search_clause, season_clause, types_in_group
 from app.utils.tag_validation import normalize_tag_edits
 from app.utils.washing import (
     clear_unneeded_wash_state,
@@ -165,16 +166,15 @@ class ItemService:
         if filters.needs_wash is not None:
             query = query.where(ClothingItem.needs_wash == filters.needs_wash)
 
+        if filters.seasons:
+            query = query.where(season_clause(filters.seasons))
+        if filters.group:
+            query = query.where(ClothingItem.type.in_(types_in_group(filters.group)))
+
         if filters.search:
-            search_term = f"%{filters.search}%"
-            query = query.where(
-                or_(
-                    ClothingItem.name.ilike(search_term),
-                    ClothingItem.brand.ilike(search_term),
-                    ClothingItem.type.ilike(search_term),
-                    ClothingItem.notes.ilike(search_term),
-                )
-            )
+            clause = search_clause(filters.search)
+            if clause is not None:
+                query = query.where(clause)
 
         return query
 
