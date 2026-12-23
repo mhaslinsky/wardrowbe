@@ -44,6 +44,7 @@ export function WishTile({ entry, children }: { entry: ConsideringEntry; childre
       href={href}
       heading
       className="lg:px-0"
+      linkClassName="lg:min-h-0"
       captionClassName="lg:[&_p]:text-[18px] lg:[&_p]:leading-[23px]"
       photo={
         <PiecePlate

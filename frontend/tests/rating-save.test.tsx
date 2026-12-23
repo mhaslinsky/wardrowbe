@@ -120,7 +120,7 @@ it('sends a rating chosen during the reread at once, so leaving keeps it', async
   expect(sent).toHaveLength(2);
 });
 
-it('sends nothing again when the page comes back after being left', async () => {
+it('sends the choice once more, alone, after leaving made two requests overlap', async () => {
   const { rate, reached, client } = stars('back', true);
   rate(2);
   await waitFor(() => expect(sent).toHaveLength(1));
@@ -132,8 +132,10 @@ it('sends nothing again when the page comes back after being left', async () => 
   act(() => { window.dispatchEvent(new Event('pageshow')); });
   await act(async () => { sent[0].answer(); });
   await act(async () => { sent[1].answer(); });
+  await waitFor(() => expect(values()).toEqual([2, 4, 4]));
+  await act(async () => { sent[2].answer(); });
   await waitFor(() => expect(client.isMutating()).toBe(0));
-  expect(values()).toEqual([2, 4]);
+  expect(values()).toEqual([2, 4, 4]);
 });
 
 it('sends the saved rating again on leaving when another one is on its way', async () => {
@@ -190,8 +192,27 @@ it('holds a new value until the request sent on leaving has ended too', async ()
   rate(2);
   await reached(2, 4, 2);
   await act(async () => { sent[0].answer(); });
-  await waitFor(() => expect(client.isMutating()).toBe(2));
   expect(values()).toEqual([2, 4]);
+  expect(client.isMutating()).toBe(3);
   await act(async () => { sent[1].answer(false); });
   await waitFor(() => expect(values()).toEqual([2, 4, 2]));
+});
+
+it('ends on a choice sent alone when an earlier one was chosen again during the overlap', async () => {
+  const { rate, reached, client } = stars('overlap', true);
+  rate(2);
+  await waitFor(() => expect(sent).toHaveLength(1));
+  rate(4);
+  await reached(2, 4);
+  leave();
+  rate(5);
+  await reached(2, 4, 5);
+  rate(4);
+  await reached(2, 4, 5, 4);
+  await act(async () => { sent[1].answer(); });
+  await act(async () => { sent[0].answer(); });
+  await waitFor(() => expect(values()).toEqual([2, 4, 4]));
+  await act(async () => { sent[2].answer(); });
+  await waitFor(() => expect(client.isMutating()).toBe(0));
+  expect(values()).toEqual([2, 4, 4]);
 });

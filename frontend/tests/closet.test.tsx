@@ -546,6 +546,31 @@ describe('selecting several', () => {
     expect(button('Filter')).toBeInTheDocument()
   })
 
+  it('opens a piece from the keyboard by its name, and ticks it while selecting', async () => {
+    // jsdom does not turn Enter into the click a browser gives a focused button.
+    const pressEnter = (name: string) => {
+      const control = screen.getByRole('button', { name })
+      control.focus()
+      expect(control).toHaveFocus()
+      fireEvent.keyDown(control, { key: 'Enter' })
+      fireEvent.click(control)
+    }
+    open()
+    await screen.findByText('Shirt i1')
+    pressEnter('Shirt i1')
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent('Shirt i1')
+    fireEvent.click(within(dialog).getByTitle('Close'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    await menu('Select')
+    pressEnter('Shirt i1')
+    expect(screen.getByRole('checkbox', { name: 'Shirt i1' })).toBeChecked()
+    pressEnter('Shirt i1')
+    expect(screen.getByRole('checkbox', { name: 'Shirt i1' })).not.toBeChecked()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
   it('selects all matching with the group in the filters', async () => {
     stored = Array.from({ length: 31 }, (_, index) => item(`p${index}`))
     at('group=tops')

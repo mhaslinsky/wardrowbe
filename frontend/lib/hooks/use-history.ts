@@ -75,6 +75,8 @@ function createSaver(outfitId: string) {
   let last: { rating: number | null; request: Promise<void> } | undefined;
   let running = false;
   const unended = new Set<Promise<void>>();
+  // Requests that ran together may be written in either order, so none of them says what is saved.
+  let overlapped = false;
   // Each learns whether the server took a choice; false when the failed one had been replaced.
   const waiting: { resolve: (saved: boolean) => void; reject: (error: unknown) => void }[] = [];
 
@@ -82,6 +84,7 @@ function createSaver(outfitId: string) {
     if (last?.rating === wanted) return last.request;
     const sent = { rating: wanted, request: putRating(outfitId, wanted) };
     last = sent;
+    overlapped ||= unended.size > 0;
     unended.add(sent.request);
     const ended = () => { unended.delete(sent.request); };
     sent.request.then(ended, ended);
@@ -96,13 +99,22 @@ function createSaver(outfitId: string) {
     window.addEventListener('pagehide', leaving);
     while (waiting.length) {
       // A request still out could end after a newer one and leave its value on the server.
-      while (unended.size && last?.rating !== wanted) await Promise.allSettled(Array.from(unended));
+      while (unended.size && (overlapped || last?.rating !== wanted)) await Promise.allSettled(Array.from(unended));
+      if (overlapped) {
+        overlapped = false;
+        last = undefined;
+      }
       const rating = wanted;
       const asked = waiting.splice(0);
       try {
         await send();
-        asked.forEach((ask) => ask.resolve(true));
+        if (overlapped) waiting.unshift(...asked);
+        else asked.forEach((ask) => ask.resolve(true));
       } catch (error) {
+        if (overlapped) {
+          waiting.unshift(...asked);
+          continue;
+        }
         // A newer choice, or a request sent since, is still to be settled.
         if (wanted === rating && !last) [...asked.splice(0), ...waiting.splice(0)].forEach((ask) => ask.reject(error));
         asked.forEach((ask) => ask.resolve(false));

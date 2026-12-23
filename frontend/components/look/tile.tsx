@@ -22,7 +22,7 @@ export function PiecePlate({ picture, fallback, paper, className, onClick, child
   );
 }
 
-export function Tile({ photo, across = 2, check, selected, brand, extra, name, href, onOpen, heading, action, className, captionClassName, children }: {
+export function Tile({ photo, across = 2, check, selected, brand, extra, name, href, onOpen, heading, action, className, captionClassName, linkClassName, children }: {
   photo: React.ReactNode;
   across?: 2 | 3;
   check?: (checked: boolean) => void;
@@ -36,12 +36,13 @@ export function Tile({ photo, across = 2, check, selected, brand, extra, name, h
   action?: React.ReactNode;
   className?: string;
   captionClassName?: string;
+  linkClassName?: string;
   children?: React.ReactNode;
 }) {
   const words = <span className="line-clamp-2">{name}</span>;
   // The link is taller than the text, which would show part of a third line if it did the clamping.
   const title = href ? (
-    <Link href={href} className="block min-h-11 lg:min-h-0">{words}</Link>
+    <Link href={href} className={cn('block min-h-11', linkClassName)}>{words}</Link>
   ) : onOpen ? (
     <button type="button" onClick={onOpen} className="line-clamp-2 w-full text-left font-sans">{name}</button>
   ) : words;
