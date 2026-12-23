@@ -9,7 +9,7 @@ from app.utils.garment_vocabulary import ITEM_ROLE, NEEDS_BASE_TOP_TYPES, TYPES,
 # boundaries, so "t shirt" does not also find a "knit shirt".
 PHRASES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(?<!\S)(?:t[ -]?shirts?|tees?)(?!\S)"), r"\m(t[ -]?shirts?|tees?)\M"),
-    (re.compile(r"(?<!\S)j[ .-]?crew(?!\S)"), r"\mj[ .-]?crew"),
+    (re.compile(r"(?<!\S)j(?:\. ?|[ -])?crew(?!\S)"), r"\mj(\. ?|[ -])?crew"),
 )
 
 # What a word also finds, as whole words.
@@ -82,11 +82,11 @@ def _term_clause(typed: str | None, pattern: str | None):
 
 def search_clause(search: str):
     """Every word somewhere on the piece, or the whole text in its notes. None for no words."""
-    text = " ".join(search.split())
+    text = search.strip()
     if not text:
         return None
 
-    rest = text.lower()
+    rest = " ".join(text.split()).lower()
     terms = []
     for spelling, pattern in PHRASES:
         for found in spelling.findall(rest):

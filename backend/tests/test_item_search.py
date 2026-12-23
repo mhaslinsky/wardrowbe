@@ -4,9 +4,10 @@ from uuid import uuid4
 import pytest
 import pytest_asyncio
 
+from app.api.items import _resolve_bulk_item_ids
 from app.models.item import ClothingItem, ItemStatus
 from app.models.user import User
-from app.schemas.item import BulkFilters, ItemFilter
+from app.schemas.item import BulkDeleteRequest, ItemFilter
 from app.services.item_service import ItemService
 from app.utils.garment_vocabulary import TYPES
 from app.utils.item_search import GROUPS, group_of_type, types_in_group
@@ -180,11 +181,29 @@ async def test_unknown_season_or_group_is_refused(client, auth_headers, params):
 async def test_bulk_selection_equals_the_list(db_session, closet, filters):
     service = ItemService(db_session)
     listed, _ = await service.get_list(closet.id, ItemFilter(**filters), page_size=100)
-    selected = await service.get_ids_by_filter(
-        closet.id, filters=ItemFilter(**BulkFilters(**filters).model_dump(exclude_none=True))
-    )
+    request = BulkDeleteRequest(select_all=True, filters=filters)
+    selected, _, has_more = await _resolve_bulk_item_ids(service, closet.id, request, "delete")
     assert listed
+    assert not has_more
     assert set(selected) == {item.id for item in listed}
+
+
+async def test_notes_match_the_text_with_its_inner_spaces(db_session, test_user):
+    notes = {"notes": "hem  taken up"}
+    await _add(db_session, test_user, "Altered", "jeans", None, ["blue"], [], notes)
+    await db_session.commit()
+    assert await _names(db_session, test_user, search="  hem  taken ") == ["Altered"]
+
+
+BRAND_SPELLINGS = ("J. Crew", "J.Crew", "J Crew", "J-Crew", "JCrew")
+
+
+@pytest.mark.parametrize("search", ["jcrew", "j crew", "j.crew", "j. crew"])
+async def test_every_brand_spelling_is_found(db_session, test_user, search):
+    for brand in BRAND_SPELLINGS:
+        await _add(db_session, test_user, brand, "chinos", brand, ["tan"], [], {})
+    await db_session.commit()
+    assert await _names(db_session, test_user, search=search) == sorted(BRAND_SPELLINGS)
 
 
 async def test_wear_count_sort_is_stable_across_filtered_pages(db_session, closet):
