@@ -23,10 +23,15 @@ function useDaysWorn(itemId: string) {
   const ids = new Set(history.flatMap((entry) => entry.wear_id ?? []));
   const list = useWearsBefore(ANY_DAY);
   const own = (list.data?.pages.flatMap((page) => page.wears) ?? []).filter((wear) => ids.has(wear.wear_id));
+  // Wears without a photo of their own share the outfit's, which is shown once.
+  const shown = new Set<string>();
   const days = own
     .flatMap((wear) => {
       const photo = wear.outfit.selfie_photo;
-      return photo ? [{ wear, picture: photo.medium_url || photo.image_url }] : [];
+      const picture = photo && (photo.medium_url || photo.image_url);
+      if (!picture || shown.has(picture)) return [];
+      shown.add(picture);
+      return [{ wear, picture }];
     })
     .slice(0, PICTURES);
   const more = days.length < PICTURES && own.length < ids.size && (list.data?.pages.length ?? 0) < PAGES_SEARCHED

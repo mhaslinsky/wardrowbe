@@ -373,6 +373,7 @@ export interface OutfitPhotoFields {
   selfie_photo?: { image_url: string; medium_url?: string } | null;
   card_image_choice?: 'automatic' | 'photo' | 'preview';
   card_image_url?: string | null;
+  other_day_photo_url?: string | null;
 }
 
 export interface Outfit extends OutfitPhotoFields {

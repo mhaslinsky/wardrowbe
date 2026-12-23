@@ -180,6 +180,8 @@ class OutfitResponse(BaseModel):
     selfie_photo: dict[str, str] | None = None
     card_image_choice: str = "automatic"
     card_image_url: str | None = None
+    # Set on a wear only: a large picture may use it, a dated one may not.
+    other_day_photo_url: str | None = None
     unowned_item_ids: list[UUID] = Field(default_factory=list)
     group_size: int = 1
     wear_count: int | None = None

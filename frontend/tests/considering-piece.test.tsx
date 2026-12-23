@@ -416,3 +416,10 @@ it('buys nothing when the unsaved words cannot be saved', async () => {
   expect(posts()).toHaveLength(0);
   expect(screen.getByLabelText(label('page.note'))).toHaveValue('Got it in navy');
 });
+
+it('shows a photo that two days share once', async () => {
+  const day = (id: string, date: string) => ({ wear_id: id, local_date: date, outfit: { id: 'look1', selfie_photo: { image_url: '/look.jpg' }, items: [] } });
+  wearPages = [[day('w1', '2026-12-17'), day('w3', '2026-12-10')]];
+  open();
+  expect(await screen.findAllByRole('img', { name: 'Look' })).toHaveLength(1);
+});

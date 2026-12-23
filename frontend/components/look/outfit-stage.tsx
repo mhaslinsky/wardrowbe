@@ -44,8 +44,8 @@ function Picture({ outfit, front, onImage }: { outfit: Outfit; front: boolean; o
   const title = useOutfitTitle()(outfit);
   const typeLabel = useTypeLabel();
   const { preview: saved, pending, error, missingPhoto, draw } = useOutfitPreview(outfit.id);
-  // The card's chosen picture, such as the person's own photo, comes before a drawn one.
-  const source = outfit.card_image_url || (saved ? saved.medium_url || saved.image_url : null);
+  // The card's chosen picture, then the person's photo from another day, before a drawn one.
+  const source = outfit.card_image_url || outfit.other_day_photo_url || (saved ? saved.medium_url || saved.image_url : null);
   const [loaded, setLoaded] = useState<HTMLImageElement | null>(null);
   useEffect(() => { onImage?.(loaded && loaded.getAttribute('src') === source ? loaded : null); }, [source, loaded, onImage]);
 

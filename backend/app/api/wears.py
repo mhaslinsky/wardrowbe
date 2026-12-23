@@ -25,6 +25,7 @@ from app.models.outfit_record import OutfitWear
 from app.models.user import User
 from app.services.outfit_photo_service import photo_fields
 from app.services.outfit_text import OutfitText, wear_texts
+from app.services.preview_service import urls
 from app.services.undo_wear_service import UndoWearService
 from app.services.wear_list_service import WearEntry, WearListService
 from app.services.wear_service import WearService, wear_http
@@ -55,12 +56,18 @@ def _as_worn(
 ) -> OutfitResponse:
     """The outfit reply as it was on the day of one wear."""
     reply = outfit_to_response(entry.outfit, viewer_id=viewer_id, text=text)
-    # The card shows this wear's photo, never one from another day.
+    # The day's picture is this wear's photo, else one of no day added that day.
+    # Another day's photo goes in its own field, for a large picture only.
     shown = entry.outfit
     photo = photo_fields(_Photo(entry.photo_paths, shown.card_image_choice), entry.preview_paths)
+    other_day = None
+    if entry.photo_paths is None and entry.other_day_paths and shown.card_image_choice != "preview":
+        found = urls(entry.other_day_paths)
+        other_day = found.get("medium_url") or found.get("image_url")
     return reply.model_copy(
         update={
             **photo,
+            "other_day_photo_url": other_day,
             "items": [
                 outfit_item_response(piece.item, piece.layer_type, position)
                 for position, piece in enumerate(entry.pieces)
@@ -98,6 +105,7 @@ async def list_wears(
         date_from=date_from,
         date_to=date_to,
         before=before,
+        timezone=current_user.timezone,
         page=pagination.page,
         page_size=pagination.page_size,
     )

@@ -8,7 +8,8 @@ vi.mock('@/components/look/photo-tone', async (original) => ({
   ...(await original<typeof import('@/components/look/photo-tone')>()),
   measureWords: measure,
 }))
-vi.mock('@/lib/hooks/use-outfit-preview', () => ({ useOutfitPreview: () => ({ preview: null }) }))
+const drawn = vi.hoisted(() => ({ current: null as { image_url: string } | null }))
+vi.mock('@/lib/hooks/use-outfit-preview', () => ({ useOutfitPreview: () => ({ preview: drawn.current }) }))
 
 const stage = (picture: string) => (
   <OutfitStage current={{ label: 'label', outfit: { id: 'a', name: 'Look', occasion: 'casual', items: [], card_image_url: picture } as unknown as Outfit }} />
@@ -16,6 +17,7 @@ const stage = (picture: string) => (
 
 afterEach(() => vi.restoreAllMocks())
 beforeEach(() => {
+  drawn.current = null
   measure.mockReset().mockReturnValue({ tl: 'light', tr: 'light', bl: 'dark', br: 'dark', top: 0.5, bottom: 0, topHeight: 113, bottomHeight: 0 })
   // jsdom computes no colors from classes.
   const style = window.getComputedStyle
@@ -76,4 +78,18 @@ it('does not measure when the fonts arrive for a picture that was swiped away', 
   } finally {
     Reflect.deleteProperty(document, 'fonts')
   }
+})
+
+const pictured = (fields: Partial<Outfit>) => (
+  <OutfitStage current={{ label: 'label', outfit: { id: 'a', name: 'Look', occasion: 'casual', items: [], ...fields } as unknown as Outfit }} />
+)
+
+it('shows a photo from another day before an AI picture, and the day’s picture before both', () => {
+  drawn.current = { image_url: '/drawn.webp' }
+  const { rerender } = render(pictured({ other_day_photo_url: '/other-day.webp' }))
+  expect(screen.getByRole('img')).toHaveAttribute('src', '/other-day.webp')
+  rerender(pictured({ card_image_url: '/today.webp', other_day_photo_url: '/other-day.webp' }))
+  expect(screen.getByRole('img')).toHaveAttribute('src', '/today.webp')
+  rerender(pictured({}))
+  expect(screen.getByRole('img')).toHaveAttribute('src', '/drawn.webp')
 })
