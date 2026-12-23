@@ -6,6 +6,7 @@ import { api, ApiError } from '@/lib/api';
 import type { Outfit } from '@/lib/hooks/use-outfits';
 import { useSetTokenIfAvailable } from '@/lib/hooks/use-session-token';
 import { invalidateEveryItemWearCache, invalidateOutfitCaches, invalidateOutfitViews } from '@/lib/hooks/cache-invalidation';
+import { ratingSaves } from './use-history';
 import { queryKeys } from '@/lib/hooks/query-keys';
 
 interface DaySuggestion {
@@ -50,7 +51,10 @@ export function useDismissDaySuggestion() {
   useSetTokenIfAvailable();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ suggestionId, action, comment }: { suggestionId: string; action: 'not-today' | 'never'; comment?: string }) => {
+    mutationFn: async ({ suggestionId, action, comment }: { suggestionId: string; action: 'not-today' | 'never'; comment?: string }) => {
+      // A rating arriving after Never would clear it.
+      const saving = action === 'never' ? ratingSaves() : null;
+      if (saving) await saving;
       const path = `/suggestions/${suggestionId}/${action}`;
       return comment ? api.post<DaySuggestion>(path, { comment }) : api.post<DaySuggestion>(path);
     },

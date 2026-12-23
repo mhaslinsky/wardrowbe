@@ -101,6 +101,13 @@ describe('the Outfits page', () => {
     await waitFor(() => expect(asked()).toContainEqual({ ...base, ...params }))
   })
 
+  it('keeps the name link tall enough to press at every width', async () => {
+    render(<OutfitsPage />, { wrapper })
+    const link = await screen.findByRole('link', { name: 'Blue day' })
+    expect(link).toHaveClass('min-h-11')
+    expect(link).not.toHaveClass('lg:min-h-0')
+  })
+
   it('keeps ready to wear together with another word', async () => {
     at('filter=worn')
     render(<OutfitsPage />, { wrapper })

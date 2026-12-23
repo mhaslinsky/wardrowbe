@@ -34,7 +34,7 @@ The change applies at once and is saved on this device only.
 
 **Closet** shows your pieces two across with brand, name and how often each was worn, most worn first. **View 2** at the top switches to three across and back, and the device remembers it; on a computer there are always five across. On a narrow phone, **View** is in the **⋯** menu. More pieces load as you scroll, and **Load More** loads them by hand. Opening a piece keeps your place, and so does **Back** from another page. Opening **Closet** from the bar, also while you are on it, or changing the order, a filter or the search, starts at the top. On a phone, while **Filter** is open, a line shows the search words with **×** to drop them.
 
-**Wishlist** shares the title line, each title with its count. Below it, **All**, **Layers**, **Tops**, **Bottoms**, **Shoes** and **Extras** narrow the list to one group. On a phone, **Search** and **Filter** sit at the bottom. On a computer, the search box and the filters stand in a column beside the pieces, with the number of matching pieces and **Clear** under them.
+On a phone, **Wishlist** shares the title line, each title with its count; on a computer the title line names only **Closet**, and **Wishlist** is in the top bar. Below it, **All**, **Layers**, **Tops**, **Bottoms**, **Shoes** and **Extras** narrow the list to one group. On a phone, **Search** and **Filter** sit at the bottom. On a computer, the search box and the filters stand in a column beside the pieces, with the number of matching pieces and **Clear** under them.
 
 On a phone, **Filter** opens over the lower part of the screen; the pieces above stay in sight, scroll, and change with each tap. **Show** with the number of matching pieces closes it. The filters are:
 
@@ -210,7 +210,7 @@ The words above the grid choose what it shows:
 
 **Search** finds outfits by name or occasion. Under **Filter**, choose **Replacements** for outfits where you swapped to another suggestion, wore a different piece instead, or left a piece out (changing only a piece that rides along, such as socks by default, does not count), or **From the AI** for outfits Wardrowbe suggested to you. **Ready to wear** is also there, to combine with another word. On a computer these sit in a column beside the grid.
 
-Going back from an outfit keeps the word, the filters and your place in the grid. Choosing another word drops what you have ticked.
+The browser's **Back** from an outfit keeps the word, the filters and your place in the grid; **Back to Outfits** in the outfit's **⋯** menu opens the full list. Choosing another word drops what you have ticked.
 
 To delete several outfits, choose **To rate**, **Saved** or **Worn**, or **Replacements** or **From the AI** under **Filter**, then open **…** and choose **Select**. The month of what you wore is in **History**.
 
@@ -376,7 +376,7 @@ Sources: [photo and preference settings](../frontend/components/preview-photo-se
 
 ## Try before buying
 
-**Wishlist** shows each piece's picture, brand, name, price, planned size and the first line of its note: two across on a phone, four on a computer. On a phone, open it from **More**; **Closet** on its title line leads back. The **…** button on a piece opens its actions; press it again to close. Press a piece's picture or name to open its own page.
+**Wishlist** shows each piece's picture, brand, name, price, planned size and the first line of its note: two across on a phone, four on a computer. A long name stops after two lines; the piece's own page shows all of it. On a phone, open it from **More**; **Closet** on its title line leads back. The **…** button on a piece opens its actions; press it again to close. Press a piece's picture or name to open its own page.
 
 1. Open **Wishlist**, then **Add a piece** (on a phone, in the **…** menu on the title line).
 2. Paste a **Product link** and choose **Read link**, or drop in a product screenshot. Link reading works with public pages, not signed-in store sessions. If a store blocks reading, try an image. The image form accepts JPEG, PNG, or WebP up to 20 MB.
@@ -386,11 +386,11 @@ Sources: [photo and preference settings](../frontend/components/preview-photo-se
 
 A piece's page has its own address and shows the picture, brand, name, price, **Planned size** and **Your note** (**Full note** shows all of a long one). On a computer, the pictures at the top switch between pieces on your wishlist.
 
-- **Edit note and link** changes the note and the **Shop link**. Only http and https links are accepted. Only what you changed is saved. An unsaved change stays on that piece in this browser tab until you press **Save** or **Cancel**, and if a save fails after you have left the page, a message says so. A bought piece cannot be edited here, so **Bought it** saves an unsaved change first. If that save fails, nothing is bought.
+- **Edit note and link** changes the note and the **Shop link**. Only http and https links are accepted. Only what you changed is saved. An unsaved change stays on that piece in this browser tab until you press **Save** or **Cancel**, and if a save fails after you have left the page, a message says so. A bought piece cannot be edited here, so **Bought it** saves an unsaved change first. If that save fails, or the unsaved link is not an http or https link, nothing is bought. **Edit note and link** is off while a change to the piece is being saved.
 - **Open** followed by the shop's name opens the link in a new tab. The shop is not told which page you came from, and Wardrowbe reads nothing from it until you follow the link.
 - **Should I buy this?** runs only when you press **Check**, and lists what speaks **For** and **Against**. The answer is not saved.
 - **Fit evidence** shows the size from your fit profile, skip-list matches, fabric notes and pieces you own that are alike.
-- A line starting **Your**, with the name of one of your pieces and how many times it was **worn**, appears when that piece is close to this one in brand, type and other details. Under it are up to three of your photos from days you wore that piece. A day without a photo is not shown.
+- A line starting **Your**, with the name of one of your pieces and how many times it was **worn**, appears when that piece is close to this one in brand, type and other details. Under it are up to three of your photos from days you wore that piece, looked for in your newest 40 wears. A day without a photo is not shown.
 - **Passed**, **Bought it**, **Move back**, **What would I wear it with?** and **Preview on me** work as on the list. The page then says whether the piece was bought or passed.
 
 Outfit ideas from **What would I wear it with?** stay when you close the window, until you leave the page or ask again.

@@ -7,8 +7,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ApiError } from '@/lib/api';
-import { useConsideringChange, type ConsideringEntry } from '@/lib/hooks/use-considering';
-import { draftFields, settleDraft, usePieceDraft } from '@/lib/hooks/use-piece-draft';
+import { useConsideringChange, useConsideringChanging, type ConsideringEntry } from '@/lib/hooks/use-considering';
+import { draftFields, isWebLink, settleDraft, usePieceDraft } from '@/lib/hooks/use-piece-draft';
 import { cn } from '@/lib/utils';
 
 const LONG_NOTE = 220;
@@ -18,6 +18,7 @@ export function PieceNotes({ entry }: { entry: ConsideringEntry }) {
   const common = useTranslations('common');
   const shared = useTranslations('wardrobe.considering');
   const change = useConsideringChange();
+  const changing = useConsideringChanging(entry.item.id);
   const [draft, setDraft] = usePieceDraft(entry.item.id);
   const here = useRef(true);
   useEffect(() => {
@@ -42,7 +43,7 @@ export function PieceNotes({ entry }: { entry: ConsideringEntry }) {
           const sent = draft;
           const link = sent.link.trim();
           const fields = draftFields(sent);
-          const invalid = 'source_url' in fields && link !== '' && !/^https?:\/\/[^\s/]/i.test(link);
+          const invalid = 'source_url' in fields && link !== '' && !isWebLink(link);
           setBadLink(invalid);
           if (invalid) return;
           if (!Object.keys(fields).length) { setDraft(null); return; }
@@ -76,7 +77,8 @@ export function PieceNotes({ entry }: { entry: ConsideringEntry }) {
             </button>
           )}
           {entry.state !== 'bought' && (
-            <button type="button" className="min-h-11 text-label font-semibold uppercase underline"
+            <button type="button" className="min-h-11 text-label font-semibold uppercase underline disabled:text-muted-foreground"
+              disabled={changing}
               onClick={() => {
                 change.reset();
                 const saved = { notes: entry.item.notes ?? '', link: entry.source_url ?? '' };

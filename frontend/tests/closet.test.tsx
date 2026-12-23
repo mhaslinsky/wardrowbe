@@ -104,6 +104,9 @@ let listed: Record<string, string>[] = []
 
 beforeEach(() => {
   router.replace.mockClear()
+  vi.mocked(toast.info).mockClear()
+  vi.mocked(toast.error).mockClear()
+  vi.mocked(toast.success).mockClear()
   window.history.replaceState({ __NA: true }, '', '/dashboard/wardrobe')
   router.reset()
   window.localStorage.clear()
@@ -543,6 +546,28 @@ describe('selecting several', () => {
     expect(button('Filter')).toBeInTheDocument()
   })
 
+  it('opens a piece from the keyboard by its name, also while selecting', async () => {
+    // jsdom does not turn Enter into the click a browser gives a focused button.
+    const pressEnter = (name: string) => {
+      const control = screen.getByRole('button', { name })
+      control.focus()
+      expect(control).toHaveFocus()
+      fireEvent.keyDown(control, { key: 'Enter' })
+      fireEvent.click(control)
+    }
+    open()
+    await screen.findByText('Shirt i1')
+    pressEnter('Shirt i1')
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent('Shirt i1')
+    fireEvent.click(within(dialog).getByTitle('Close'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    await menu('Select')
+    pressEnter('Shirt i1')
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Shirt i1')
+  })
+
   it('selects all matching with the group in the filters', async () => {
     stored = Array.from({ length: 31 }, (_, index) => item(`p${index}`))
     at('group=tops')
@@ -561,7 +586,7 @@ describe('selecting several', () => {
 })
 
 describe('a delete that is running or half done', () => {
-  const batch = { deleted: 200, failed: 0, errors: [], has_more: true, next_cursor: 'c' }
+  const batch = { deleted: 20, failed: 0, errors: [], has_more: true, next_cursor: 'c' }
 
   it.each([
     ['another refusal', new ApiError('gone', 400, undefined)],
@@ -579,12 +604,12 @@ describe('a delete that is running or half done', () => {
 
     fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
 
-    await waitFor(() => expect(toast.info).toHaveBeenCalledWith('200 items deleted. The rest were not.'))
+    await waitFor(() => expect(toast.info).toHaveBeenCalledWith('20 items deleted. The rest were not.'))
     expect(toast.info).not.toHaveBeenCalledWith('Nothing was deleted.')
     expect(toast.error).not.toHaveBeenCalled()
   })
 
-  const some = '200 items deleted. It is not known whether the rest were.'
+  const some = '20 items deleted. It is not known whether the rest were.'
   const none = 'It is not known what was deleted.'
   const proxy = new ApiError('Bad Gateway', 502, undefined)
   const unreadable = new SyntaxError('Unexpected token < in JSON')

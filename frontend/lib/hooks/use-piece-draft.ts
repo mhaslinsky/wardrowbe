@@ -45,6 +45,8 @@ export function writePieceDraft(itemId: string, draft: PieceDraft | null) {
   listeners.forEach((listener) => listener());
 }
 
+export const isWebLink = (link: string) => /^https?:\/\/[^\s/]/i.test(link);
+
 /** Only what the person changed, so an untouched field cannot undo another edit. */
 export function draftFields({ notes, link, base }: PieceDraft) {
   return {
