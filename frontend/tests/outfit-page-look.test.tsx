@@ -27,7 +27,8 @@ vi.mock('@/components/outfit-photo', () => ({ OutfitPhoto: () => null }))
 vi.mock('@/components/outfit-preview', () => ({ OutfitPreview: () => null }))
 vi.mock('@/components/shared/lineage-card', () => ({ LineageCard: () => null }))
 vi.mock('@/components/shared/clone-to-lookbook-dialog', () => ({ CloneToLookbookDialog: () => null }))
-vi.mock('@/lib/hooks/use-user', () => ({ useUserToday: () => () => '2026-10-05' }))
+const clock = vi.hoisted(() => ({ today: '2026-10-05' }))
+vi.mock('@/lib/hooks/use-user', () => ({ useUserToday: () => () => clock.today }))
 
 const base = {
   id: 'o1', name: 'Look', occasion: 'casual', source: 'on_demand', scheduled_for: null,
@@ -70,6 +71,7 @@ function renderPage(client = new QueryClient({ defaultOptions: { queries: { retr
 beforeEach(() => {
   record = emptyRecord
   outfit = base
+  clock.today = '2026-10-05'
   ai.preview = null
   ai.draw.mockReset()
   route.id = 'o1'
@@ -184,4 +186,85 @@ it('puts small pieces together after the main ones', async () => {
   await screen.findByText('Not worn yet')
   const links = screen.getAllByRole('link').filter((link) => link.getAttribute('href')?.startsWith('/dashboard/wardrobe'))
   expect(links.map((link) => link.getAttribute('href')!.split('=')[1])).toEqual(['jeans', 'belt', 'socks'])
+})
+
+// Each save stays open until the test answers it.
+function heldRatingSaves() {
+  const sent: (number | null)[] = []
+  const answers: ((ok: boolean) => void)[] = []
+  vi.stubGlobal('fetch', vi.fn((_url: string, init: { body: string }) => {
+    sent.push(JSON.parse(init.body).rating)
+    return new Promise((resolve) => answers.push((ok) => resolve({ ok })))
+  }))
+  return { sent, answer: (ok: boolean) => answers.shift()!(ok) }
+}
+const stars = (count: number) => screen.getByRole('button', { name: `Rate ${count} stars` })
+const filled = () => screen.getAllByRole('button', { name: /^Rate \d/ }).filter((star) => star.querySelector('svg')!.classList.contains('fill-yellow-400')).length
+
+it('keeps the stars usable and sends only the last tap, one save at a time', async () => {
+  const saves = heldRatingSaves()
+  renderPage()
+  await screen.findByText('Not worn yet')
+  fireEvent.click(stars(2))
+  await waitFor(() => expect(saves.sent).toEqual([2]))
+  expect(stars(3)).toBeEnabled()
+  fireEvent.click(stars(3))
+  fireEvent.click(stars(5))
+  expect(filled()).toBe(5)
+  expect(saves.sent).toEqual([2])
+  record = { ...emptyRecord, rating: 2 }
+  saves.answer(true)
+  await waitFor(() => expect(saves.sent).toEqual([2, 5]))
+  record = { ...emptyRecord, rating: 5 }
+  saves.answer(true)
+  await waitFor(() => expect(stars(5)).toHaveAttribute('aria-pressed', 'true'))
+  expect(saves.sent).toEqual([2, 5])
+  vi.unstubAllGlobals()
+})
+
+it('goes back to the saved rating when a save fails, with the pointer still on the stars', async () => {
+  record = { ...emptyRecord, rating: 2 }
+  const saves = heldRatingSaves()
+  renderPage()
+  await screen.findByText('Not worn yet')
+  fireEvent.mouseEnter(stars(5))
+  fireEvent.click(stars(5))
+  await waitFor(() => expect(saves.sent).toEqual([5]))
+  expect(filled()).toBe(5)
+  saves.answer(false)
+  await waitFor(() => expect(filled()).toBe(2))
+  vi.unstubAllGlobals()
+})
+
+it('logs the date of the tap when the day changed since the page was drawn', async () => {
+  post.mockResolvedValue({ id: 'o1' })
+  renderPage()
+  const button = await screen.findByRole('button', { name: 'Wear today' })
+  await screen.findByText('Not worn yet')
+  clock.today = '2026-10-06'
+  fireEvent.click(button)
+  await waitFor(() => expect(post).toHaveBeenCalledWith('/outfits/o1/wear-today', { scheduled_for: '2026-10-06' }))
+})
+
+it('lets the menu scroll on a short screen', async () => {
+  renderPage()
+  await screen.findByText('Not worn yet')
+  fireEvent.keyDown(screen.getByRole('button', { name: 'More actions' }), { key: 'Enter' })
+  expect(screen.getByRole('menu')).toHaveClass('max-h-[var(--radix-dropdown-menu-content-available-height)]', 'overflow-y-auto')
+})
+
+it('keeps the piece column tall enough beside a very wide photo', async () => {
+  outfit = { ...base, selfie_photo: photo }
+  renderPage()
+  await screen.findByText('Not worn yet')
+  expect(document.querySelector('[data-layout="picture-beside"]')).toHaveClass('lg:min-h-64')
+})
+
+it('keeps every piece reachable when there are more than fit', async () => {
+  outfit = { ...base, selfie_photo: photo, items: Array.from({ length: 12 }, (_, index) => ({ id: `top-${index}`, type: 'shirt', name: `Shirt ${index}` })) }
+  renderPage()
+  await screen.findByText('Not worn yet')
+  const column = document.querySelector('[data-layout="column"]')!
+  expect(column).toHaveClass('overflow-y-auto')
+  expect(column.querySelectorAll('a[href^="/dashboard/wardrobe?item="]')).toHaveLength(12)
 })

@@ -85,7 +85,7 @@ describe('outfit detail source label', () => {
   it.each([
     ['an unsaved preview', null, 0],
     ['a saved look', '2026-10-01T00:00:00Z', 1],
-  ])('labels %s and offers to save it only while unsaved', (_name, savedAt, labels) => {
+  ])('offers to save %s to the lookbook only while unsaved', (_name, savedAt, labels) => {
     Object.assign(outfit, { scheduled_for: null, saved_at: savedAt })
     const en = {
       outfits: messages('en', 'outfits'),

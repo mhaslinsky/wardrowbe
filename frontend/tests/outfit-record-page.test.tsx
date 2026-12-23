@@ -222,7 +222,7 @@ it('shows a selfie look photo once', async () => {
   expect(screen.queryByRole('img', { name: 'Photo from Oct 1, 2026' })).not.toBeInTheDocument()
 })
 
-it('shows the own photo first even when the list card uses the AI preview', async () => {
+it('keeps the photo under its day when the list card uses the drawn picture', async () => {
   const url = '/photos/selfie.jpg'
   get.mockImplementation(async (path: string) => {
     if (path === '/outfits/o1') {
@@ -234,7 +234,7 @@ it('shows the own photo first even when the list card uses the AI preview', asyn
   renderPage()
   await screen.findByText('Shirt w1')
   expect(screen.getByRole('img', { name: 'Photo of me wearing it' })).toHaveAttribute('src', url)
-  expect(screen.queryByRole('img', { name: 'Photo from Oct 1, 2026' })).not.toBeInTheDocument()
+  expect(screen.getByRole('img', { name: 'Photo from Oct 1, 2026' })).toHaveAttribute('src', url)
 })
 
 it('removes a photo listed under a wear', async () => {

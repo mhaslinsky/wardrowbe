@@ -15,7 +15,7 @@ export function OutfitPicture({ src, href, alt, children }: {
     <div
       data-layout="picture-beside"
       style={{ '--ratio': ratio } as CSSProperties}
-      className="grid h-[min(530px,62svh)] min-h-80 grid-cols-[minmax(0,262fr)_minmax(0,150fr)] lg:flex lg:h-auto lg:min-h-0 lg:[--tall:min(820px,calc(100svh-12rem))]"
+      className="grid h-[min(530px,62svh)] min-h-80 grid-cols-[minmax(0,262fr)_minmax(0,150fr)] lg:flex lg:h-auto lg:min-h-64 lg:[--tall:min(820px,calc(100svh-12rem))]"
     >
       <a href={href} target="_blank" rel="noopener noreferrer" className="relative min-h-0 min-w-0 bg-muted lg:aspect-[var(--ratio)] lg:w-[min(36vw,calc(var(--tall)*var(--ratio)))] lg:flex-none">
         {/* eslint-disable-next-line @next/next/no-img-element */}

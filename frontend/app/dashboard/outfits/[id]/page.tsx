@@ -6,6 +6,7 @@ import { ActionBar, type BarAction } from '@/components/look/action-bar';
 import { OutfitPicture } from '@/components/look/outfit/picture';
 import { OutfitPieces } from '@/components/look/outfit/pieces';
 import { OutfitStars } from '@/components/look/outfit/rating';
+import { useLatestRating } from '@/components/look/outfit/use-latest-rating';
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -36,7 +37,6 @@ import { CloneToLookbookDialog } from '@/components/shared/clone-to-lookbook-dia
 import { useDeleteOutfit, useOutfit } from '@/lib/hooks/use-outfits';
 import { useWearToday } from '@/lib/hooks/use-studio';
 import { useOutfitPreview } from '@/lib/hooks/use-outfit-preview';
-import { useRateHistoryOutfit } from '@/lib/hooks/use-history';
 import { useUserToday } from '@/lib/hooks/use-user';
 import { useOutfitTitle } from '@/lib/hooks/use-outfit-title';
 import { useOccasionLabel } from '@/lib/hooks/use-translated-constants';
@@ -64,7 +64,8 @@ export default function OutfitDetailPage() {
   // Reading only: a picture is drawn when the person asks for one.
   const { preview, pending: drawing, error: drawFailed, missingPhoto, draw } = useOutfitPreview(outfitId ?? '');
 
-  const rate = useRateHistoryOutfit(outfitId ?? '');
+  const saved = record ? record.rating : outfit?.feedback?.rating ?? null;
+  const { rating, save: saveRating } = useLatestRating(outfitId ?? '', saved, () => toast.error(t('cards.ratingError')));
 
   const [wearDate, setWearDate] = useState('');
   const [wearOpen, setWearOpen] = useState(false);
@@ -90,7 +91,7 @@ export default function OutfitDetailPage() {
   }
 
   const logWear = async (date: string) => {
-    if (!date || date > today || outfit?.unowned_item_ids?.length) return;
+    if (!date || date > getUserToday() || outfit?.unowned_item_ids?.length) return;
     try {
       const result = await wearTodayMutation.mutateAsync({ scheduled_for: date });
       const alreadyLogged = (result as typeof result & { already_logged?: boolean }).already_logged;
@@ -122,11 +123,6 @@ export default function OutfitDetailPage() {
   const rideAlongIds = record?.ride_along_item_ids ?? [];
   const notes = record?.notes ?? outfit.notes;
 
-  const saved = record ? record.rating : outfit.feedback?.rating ?? null;
-  const rating = rate.isPending ? rate.variables : saved;
-  const saveRating = (next: number | null) =>
-    rate.mutate(next, { onError: () => toast.error(t('cards.ratingError')) });
-
   const day = (value: string, weekday?: 'long') =>
     formatDate(value, locale, {
       ...(weekday ? { weekday } : {}),
@@ -153,7 +149,7 @@ export default function OutfitDetailPage() {
               <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="[&>*]:min-h-11">
+          <DropdownMenuContent align="end" className="max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto [&>*]:min-h-11">
             {canWear && (
               <DropdownMenuItem disabled={unbought || wearTodayMutation.isPending} onSelect={openWearOn}>{t('detail.wearOn')}</DropdownMenuItem>
             )}
@@ -161,8 +157,8 @@ export default function OutfitDetailPage() {
               <DropdownMenuItem disabled={drawing} onSelect={() => void draw()}>{tp('see')}</DropdownMenuItem>
             )}
             {!picture && <DropdownMenuItem asChild><Link href={edit}>{tc('edit')}</Link></DropdownMenuItem>}
-            {saved !== null && (
-              <DropdownMenuItem disabled={rate.isPending} onSelect={() => saveRating(null)}>{t('cards.clearRating')}</DropdownMenuItem>
+            {rating !== null && (
+              <DropdownMenuItem onSelect={() => void saveRating(null)}>{t('cards.clearRating')}</DropdownMenuItem>
             )}
             <DropdownMenuItem onSelect={() => setFeedbackOpen(true)}>{t('detail.addNote')}</DropdownMenuItem>
             {!outfit.saved_at && (
@@ -193,7 +189,7 @@ export default function OutfitDetailPage() {
           {/* One set of actions: a bar at the thumb on a phone, the head of this column on a computer. */}
           <ActionBar
             className="lg:static lg:h-11 lg:px-0 lg:pb-0 lg:[&>*]:border"
-            first={canWear ? { label: t('detail.wearToday'), onClick: () => void logWear(today), disabled: unbought || wearTodayMutation.isPending, main: true } : undefined}
+            first={canWear ? { label: t('detail.wearToday'), onClick: () => void logWear(getUserToday()), disabled: unbought || wearTodayMutation.isPending, main: true } : undefined}
             second={picture ? { label: tc('edit'), href: edit } : seeItOnMe}
           />
           <div className="space-y-2">
@@ -208,7 +204,7 @@ export default function OutfitDetailPage() {
                 )}
                 {record && !lastWorn && <p className="text-text text-muted-foreground">{t('detail.notWornYet')}</p>}
               </div>
-              <OutfitStars rating={rating} disabled={rate.isPending} onRate={saveRating} />
+              <OutfitStars rating={rating} onRate={(next) => void saveRating(next)} />
             </div>
             {notes && <p className="whitespace-pre-line break-words text-text">{notes}</p>}
           </div>
@@ -261,7 +257,7 @@ export default function OutfitDetailPage() {
           )}
 
           {recordFailed && <p role="alert" className="text-sm text-destructive">{t('record.loadError')}</p>}
-          {record && <OutfitRecordSections record={record} outfitId={outfit.id} shownPhotoUrl={own?.image_url} />}
+          {record && <OutfitRecordSections record={record} outfitId={outfit.id} shownPhotoUrl={outfit.card_image_choice === 'preview' && outfit.card_image_url ? undefined : own?.image_url} />}
         </div>
       </div>
 
