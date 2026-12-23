@@ -102,7 +102,7 @@ export function FilterControls({ view }: { view: ClosetView }) {
               aria-pressed={on}
               onClick={() => view.toggleColor(color.value)}
               className={cn(
-                'relative flex h-[50px] min-w-0 items-end break-words px-1 pb-[5px] text-left text-[10px] font-medium uppercase leading-[11px] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-4',
+                'relative flex h-[50px] min-w-0 items-end break-words px-0.5 pb-[5px] text-left text-[10px] font-medium uppercase tracking-tighter leading-[11px] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-4',
                 isLight(color.hex) ? 'text-photo-ink' : 'text-photo-paper',
               )}
               style={{ backgroundColor: color.hex }}

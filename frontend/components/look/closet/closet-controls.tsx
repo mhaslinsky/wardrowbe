@@ -114,7 +114,7 @@ export function ClosetControls({ view, wide, total, hidden, onSearch }: {
 
   if (wide) {
     return (
-      <aside aria-label={tc('filter')} className="sticky top-20 max-h-[calc(100dvh-6rem)] w-[22rem] shrink-0 self-start overflow-y-auto border-r">
+      <aside data-filter-column aria-label={tc('filter')} className="sticky top-20 max-h-[calc(100dvh-6rem)] w-[22rem] shrink-0 self-start overflow-y-auto border-r">
         <div className="px-4">{searchBox}</div>
         <FilterControls view={view} />
         <div className="flex min-h-14 items-center justify-between gap-2 border-t px-4">
