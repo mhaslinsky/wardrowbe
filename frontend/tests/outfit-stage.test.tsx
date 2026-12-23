@@ -60,15 +60,15 @@ it('puts the words on the plate in its own ink and leaves a picture to be measur
   await waitFor(() => expect(section).toHaveAttribute('data-tl', 'light'))
 })
 
-it('does not measure when the fonts arrive after the stage is gone', async () => {
+it('does not measure when the fonts arrive for a picture that was swiped away', async () => {
   let fontsLoaded = () => {}
   const ready = new Promise<void>((resolve) => { fontsLoaded = resolve })
   Object.defineProperty(document, 'fonts', { configurable: true, value: { ready } })
   try {
-    const { unmount } = render(stage('/one.webp'))
+    const { rerender } = render(stage('/one.webp'))
     fireEvent.load(screen.getByRole('img'))
     await waitFor(() => expect(measure).toHaveBeenCalled())
-    unmount()
+    rerender(stage('/two.webp'))
     measure.mockClear()
     fontsLoaded()
     await ready
