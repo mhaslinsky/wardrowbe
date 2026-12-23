@@ -48,7 +48,8 @@ function keepPlace(key: string, entry: string, place: Place) {
 export function useListPlace(
   { path, key }: { path: string; key: string },
   view: string,
-  loaded: { view: string; pages: number },
+  /** `all` says the list has no further page, so a kept count beyond it will never be reached. */
+  loaded: { view: string; pages: number; all?: boolean },
   address: string,
   onLink: () => void,
 ) {
@@ -87,7 +88,7 @@ export function useListPlace(
 
   useLayoutEffect(() => {
     const place = pending.current;
-    if (!place || place.view !== view || loaded.view !== view || loaded.pages < place.pages) return;
+    if (!place || place.view !== view || loaded.view !== view || (loaded.pages < place.pages && !loaded.all)) return;
     pending.current = null;
     window.scrollTo(0, place.top);
   }, [view, loaded, state.visit]);
