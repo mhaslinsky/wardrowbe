@@ -35,6 +35,7 @@ from app.services.ai_service import AIDisabledError
 from app.services.external_outfit_service import ExternalOutfitService
 from app.services.item_service import ItemService
 from app.services.learning_service import LearningService
+from app.services.outfit_name_service import ai_name, own_pieces
 from app.services.outfit_rating_service import OutfitRatingService
 from app.services.outfit_read_service import replacement_record
 from app.services.outfit_repoint import redirected_outfit_id
@@ -1857,6 +1858,37 @@ async def create_studio_outfit(
 
     full = await service.get_full_outfit(outfit.id)
     return await wear_response(db, full, service.wear_id, current_user.id)
+
+
+class SuggestNameRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[UUID] = Field(min_length=1, max_length=20)
+
+
+class SuggestNameResponse(BaseModel):
+    # None with "plain": the app words that name from its own translated labels.
+    name: str | None
+    source: Literal["ai", "plain"]
+
+
+@router.post("/suggest-name", response_model=SuggestNameResponse)
+async def suggest_outfit_name(
+    request: SuggestNameRequest,
+    db: DbSession,
+    current_user: Annotated[User, Depends(get_current_user)],
+) -> SuggestNameResponse:
+    items = await own_pieces(db, current_user.id, request.items)
+    if not items:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Items not found")
+    try:
+        await rate_limit_by_user(
+            str(current_user.id), "outfit_name", max_requests=20, window_seconds=60
+        )
+    except HTTPException:
+        return SuggestNameResponse(name=None, source="plain")
+    name = await ai_name(db, current_user, items)
+    return SuggestNameResponse(name=name, source="ai" if name else "plain")
 
 
 class TryOutfitRequest(BaseModel):
