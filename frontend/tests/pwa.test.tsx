@@ -8,6 +8,7 @@ vi.mock('next/font/google', () => ({ Inter: () => ({ variable: 'inter' }) }));
 vi.mock('@/app/providers', () => ({ Providers: ({ children }: { children: React.ReactNode }) => children }));
 
 import RootLayout, { viewport } from '@/app/layout';
+import { LOOK_BACKGROUNDS } from '@/lib/look';
 
 const publicRoot = resolve(__dirname, '../public');
 
@@ -35,7 +36,10 @@ describe('installable app', () => {
     const manifestLink = manifestLinks[0];
     expect(manifestLink?.getAttribute('href')).toBe('/manifest.json');
     expect(manifestLink?.getAttribute('crossorigin')).toBe('use-credentials');
-    expect(viewport.themeColor).toBe('#1a1a1a');
+    expect(viewport.themeColor).toEqual([
+      { media: '(prefers-color-scheme: light)', color: LOOK_BACKGROUNDS.light },
+      { media: '(prefers-color-scheme: dark)', color: LOOK_BACKGROUNDS.dark },
+    ]);
   });
 
   it('keeps the maskable artwork inside the central safe circle on an opaque background', async () => {
