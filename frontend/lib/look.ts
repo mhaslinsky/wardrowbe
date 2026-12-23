@@ -54,11 +54,13 @@ export function accentCss(): string {
   ].join('\n');
 }
 
-export function storedAccent(): AccentKey {
+// Null when storage is blocked or holds no accent we know.
+export function storedAccent(): AccentKey | null {
   try {
-    return toAccent(window.localStorage.getItem(ACCENT_STORAGE_KEY));
+    const value = window.localStorage.getItem(ACCENT_STORAGE_KEY);
+    return ACCENTS.find((accent) => accent.key === value)?.key ?? null;
   } catch {
-    return DEFAULT_ACCENT;
+    return null;
   }
 }
 

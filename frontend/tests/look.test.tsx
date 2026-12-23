@@ -71,6 +71,13 @@ describe('Look settings', () => {
     await waitFor(() => expect(screen.getByRole('radio', { name: 'colors.green' })).toBeChecked());
   });
 
+  it('takes an accent stored after the head script ran', () => {
+    firstPaint();
+    localStorage.setItem(ACCENT_STORAGE_KEY, 'violet');
+    app(<LookSettings />);
+    expect(root).toHaveAttribute('data-accent', 'violet');
+  });
+
   it('shows the accent in use after leaving and coming back with storage blocked', () => {
     const blocked = () => {
       throw new Error('blocked');
