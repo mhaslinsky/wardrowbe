@@ -238,7 +238,6 @@
     "comparisonChanged": "请检查备注或重新比较。",
     "comparing": "正在比较照片…",
     "comparisonFailed": "比较失败",
-
     "comparePaid": "将你的照片和预览发送给 AI。使用一次付费 AI 调用。",
     "compare": "与我的照片比较",
     "commentChanged": "请刷新后评论当前预览。",
@@ -290,5 +289,47 @@
       "swapped": "已替换",
       "expired": "已过期"
     }
+  },
+  "build": {
+    "title": "搭配",
+    "editTitle": "编辑",
+    "outfits": "穿搭",
+    "save": "保存",
+    "saveTitle": "保存穿搭",
+    "typeAPiece": "输入单品",
+    "seeOnMe": "看我上身",
+    "pickTitle": "添加单品",
+    "done": "完成",
+    "day": "计划到某一天",
+    "wore": "我穿过了",
+    "futureWear": "请选择今天或之前的日期",
+    "rows": {
+      "layer": "外层",
+      "top": "上装",
+      "bottom": "下装",
+      "shoes": "鞋"
+    },
+    "empty": {
+      "layer": "无外层",
+      "top": "无上装",
+      "bottom": "无下装",
+      "shoes": "无鞋"
+    },
+    "add": {
+      "belt": "+ 腰带",
+      "socks": "+ 袜子",
+      "watch": "+ 表带"
+    },
+    "swipeToChange": "{row}，滑动更换",
+    "previous": "{row}：上一件",
+    "next": "{row}：下一件",
+    "pin": "固定{name}",
+    "unpin": "取消固定{name}",
+    "remove": "移除{name}",
+    "needsWash": "需要清洗",
+    "rowError": "加载失败。重试",
+    "draftError": "无法加载草稿",
+    "bottomPinned": "请先取消固定下装",
+    "emptyWardrobe": "你的衣橱是空的"
   }
 }

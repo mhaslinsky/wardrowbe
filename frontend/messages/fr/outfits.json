@@ -238,7 +238,6 @@
     "comparisonChanged": "Vérifiez la note ou comparez à nouveau.",
     "comparing": "Comparaison des photos…",
     "comparisonFailed": "Échec de la comparaison",
-
     "comparePaid": "Envoie votre photo et l’aperçu à l’IA. Utilise un appel IA payant.",
     "compare": "Comparer avec ma photo",
     "commentChanged": "Rechargez pour commenter l’aperçu actuel.",
@@ -290,5 +289,47 @@
       "swapped": "Remplacée",
       "expired": "Expirée"
     }
+  },
+  "build": {
+    "title": "Composer",
+    "editTitle": "Modifier",
+    "outfits": "Tenues",
+    "save": "Enregistrer",
+    "saveTitle": "Enregistrer la tenue",
+    "typeAPiece": "Saisir une pièce",
+    "seeOnMe": "Voir sur moi",
+    "pickTitle": "Ajouter une pièce",
+    "done": "Terminé",
+    "day": "Prévoir pour un jour",
+    "wore": "Je l’ai portée",
+    "futureWear": "Choisissez aujourd’hui ou avant",
+    "rows": {
+      "layer": "Couche",
+      "top": "Haut",
+      "bottom": "Bas",
+      "shoes": "Chaussures"
+    },
+    "empty": {
+      "layer": "Sans couche",
+      "top": "Sans haut",
+      "bottom": "Sans bas",
+      "shoes": "Sans chaussures"
+    },
+    "add": {
+      "belt": "+ Ceinture",
+      "socks": "+ Chaussettes",
+      "watch": "+ Bracelet de montre"
+    },
+    "swipeToChange": "{row}, balayez pour changer",
+    "previous": "{row} : précédent",
+    "next": "{row} : suivant",
+    "pin": "Épingler {name}",
+    "unpin": "Détacher {name}",
+    "remove": "Retirer {name}",
+    "needsWash": "À laver",
+    "rowError": "Échec du chargement. Réessayer",
+    "draftError": "Impossible de charger le brouillon",
+    "bottomPinned": "Détachez d’abord le bas",
+    "emptyWardrobe": "Votre garde-robe est vide"
   }
 }

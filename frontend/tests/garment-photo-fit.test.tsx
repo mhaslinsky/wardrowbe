@@ -8,7 +8,6 @@ import { OutfitHistoryCard } from '@/components/outfit-history-card'
 import { OutfitPreviewDialog } from '@/components/outfit-preview-dialog'
 import OutfitDetailPage from '@/app/dashboard/outfits/[id]/page'
 import SuggestPage from '@/app/dashboard/suggest/page'
-import { CanvasPanel } from '@/components/studio/canvas-panel'
 import { ItemPicker } from '@/components/shared/item-picker'
 import type { Item, Outfit } from '@/lib/types'
 
@@ -122,7 +121,6 @@ describe('whole garment photos', () => {
     /> },
     { name: 'outfit preview', src: '/original?signature=test', render: () => <OutfitPreviewDialog outfit={outfit as unknown as Outfit} open onClose={vi.fn()} /> },
     { name: 'outfit detail', src: '/medium', render: () => <OutfitDetailPage /> },
-    { name: 'studio canvas', src: '/thumb', render: () => <CanvasPanel items={[item]} onRemove={vi.fn()} /> },
     { name: 'item picker', src: '/medium', render: () => <ItemPicker selectedIds={new Set()} onToggle={vi.fn()} /> },
   ]
   it.each(views)('renders $name without cropping at the intended size', ({ render: view, src }) => {

@@ -238,7 +238,6 @@
     "comparisonChanged": "메모를 확인하거나 다시 비교하세요.",
     "comparing": "사진 비교 중…",
     "comparisonFailed": "비교 실패",
-
     "comparePaid": "내 사진과 미리보기를 AI로 전송합니다. 유료 AI 호출을 한 번 사용합니다.",
     "compare": "내 사진과 비교",
     "commentChanged": "새로고침 후 현재 미리보기에 의견을 남겨 주세요.",
@@ -290,5 +289,47 @@
       "swapped": "교체함",
       "expired": "만료됨"
     }
+  },
+  "build": {
+    "title": "만들기",
+    "editTitle": "수정",
+    "outfits": "코디",
+    "save": "저장",
+    "saveTitle": "코디 저장",
+    "typeAPiece": "옷 입력",
+    "seeOnMe": "내게 입혀 보기",
+    "pickTitle": "옷 추가",
+    "done": "완료",
+    "day": "날짜에 계획",
+    "wore": "이걸 입었어요",
+    "futureWear": "오늘이나 지난 날짜를 선택하세요",
+    "rows": {
+      "layer": "겉옷",
+      "top": "상의",
+      "bottom": "하의",
+      "shoes": "신발"
+    },
+    "empty": {
+      "layer": "겉옷 없음",
+      "top": "상의 없음",
+      "bottom": "하의 없음",
+      "shoes": "신발 없음"
+    },
+    "add": {
+      "belt": "+ 벨트",
+      "socks": "+ 양말",
+      "watch": "+ 시계줄"
+    },
+    "swipeToChange": "{row}, 밀어서 바꾸기",
+    "previous": "{row}: 이전",
+    "next": "{row}: 다음",
+    "pin": "{name} 고정",
+    "unpin": "{name} 고정 해제",
+    "remove": "{name} 빼기",
+    "needsWash": "세탁 필요",
+    "rowError": "불러오지 못했습니다. 다시 시도",
+    "draftError": "임시 저장을 불러오지 못했습니다",
+    "bottomPinned": "먼저 하의 고정을 해제하세요",
+    "emptyWardrobe": "옷장이 비어 있습니다"
   }
 }

@@ -22,6 +22,8 @@ interface DetailsPanelProps {
   items: StudioItem[];
   name: string;
   occasion: string | null;
+  /** An edit cannot change the occasion, so it is not asked there. */
+  hideOccasion?: boolean;
   onNameChange: (name: string) => void;
   onOccasionChange: (occasion: string) => void;
   onAiMerge: (merged: StudioItem[]) => void;
@@ -42,6 +44,7 @@ export function DetailsPanel({
   items,
   name,
   occasion,
+  hideOccasion,
   onNameChange,
   onOccasionChange,
   onAiMerge,
@@ -107,7 +110,7 @@ export function DetailsPanel({
         />
       </div>
 
-      <div className="space-y-2">
+      <div className="space-y-2" hidden={hideOccasion}>
         <Label className="flex items-center gap-1">
           {t('occasion')}
           <span className="text-destructive" aria-label={t('required')}>*</span>
@@ -121,8 +124,8 @@ export function DetailsPanel({
       </div>
 
       {warnings.length > 0 && (
-        <Alert className="border-amber-200 bg-amber-50 text-amber-900">
-          <AlertTriangle className="h-4 w-4 text-amber-600" />
+        <Alert>
+          <AlertTriangle className="h-4 w-4 text-primary" />
           <AlertDescription>
             <ul className="list-disc pl-4 space-y-1">
               {warnings.map((w) => (

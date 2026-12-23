@@ -238,7 +238,6 @@
     "comparisonChanged": "メモを確認するか、もう一度比較してください。",
     "comparing": "写真を比較中…",
     "comparisonFailed": "比較に失敗しました",
-
     "comparePaid": "自分の写真とプレビューをAIに送信します。有料のAI呼び出しを1回使用します。",
     "compare": "自分の写真と比較",
     "commentChanged": "再読み込みして現在のプレビューにコメントしてください。",
@@ -290,5 +289,47 @@
       "swapped": "入れ替え",
       "expired": "期限切れ"
     }
+  },
+  "build": {
+    "title": "作る",
+    "editTitle": "編集",
+    "outfits": "コーデ",
+    "save": "保存",
+    "saveTitle": "コーデを保存",
+    "typeAPiece": "アイテムを入力",
+    "seeOnMe": "着た姿を見る",
+    "pickTitle": "アイテムを追加",
+    "done": "完了",
+    "day": "日付を予定する",
+    "wore": "これを着た",
+    "futureWear": "今日か過去の日を選んでください",
+    "rows": {
+      "layer": "重ね着",
+      "top": "トップス",
+      "bottom": "ボトムス",
+      "shoes": "靴"
+    },
+    "empty": {
+      "layer": "重ね着なし",
+      "top": "トップスなし",
+      "bottom": "ボトムスなし",
+      "shoes": "靴なし"
+    },
+    "add": {
+      "belt": "+ ベルト",
+      "socks": "+ 靴下",
+      "watch": "+ 時計バンド"
+    },
+    "swipeToChange": "{row}、スワイプで変更",
+    "previous": "{row}: 前へ",
+    "next": "{row}: 次へ",
+    "pin": "{name}を固定",
+    "unpin": "{name}の固定を解除",
+    "remove": "{name}を外す",
+    "needsWash": "要洗濯",
+    "rowError": "読み込めませんでした。再試行",
+    "draftError": "下書きを読み込めませんでした",
+    "bottomPinned": "先にボトムスの固定を解除してください",
+    "emptyWardrobe": "クローゼットは空です"
   }
 }
