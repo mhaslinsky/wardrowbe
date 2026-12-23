@@ -36,23 +36,32 @@ class TestPreprocessImage:
     def _sent(self, path) -> Image.Image:
         return Image.open(BytesIO(base64.b64decode(AIService()._preprocess_image(path))))
 
-    def test_a_cut_away_background_is_sent_white(self, tmp_path):
-        cutout = Image.new("RGBA", (100, 100), (220, 0, 0, 0))
-        cutout.paste((0, 0, 220, 255), (30, 30, 70, 70))
+    @pytest.mark.parametrize("size", [100, 1000])
+    def test_a_cut_away_background_is_sent_white(self, tmp_path, size):
+        cutout = Image.new("RGBA", (size, size), (220, 0, 0, 0))
+        edge = size * 3 // 10
+        cutout.paste((0, 0, 220, 255), (edge, edge, size - edge, size - edge))
         cutout.save(tmp_path / "piece.png")
 
         sent = self._sent(tmp_path / "piece.png")
 
+        middle = sent.width // 2
         assert min(sent.getpixel((5, 5))) > 245
-        assert sent.getpixel((50, 50))[2] > 200 and sent.getpixel((50, 50))[0] < 20
+        assert sent.getpixel((middle, middle))[2] > 200
+        assert sent.getpixel((middle, middle))[0] < 20
 
     @pytest.mark.parametrize(("mode", "name"), [("RGB", "photo.jpg"), ("RGBA", "photo.png")])
     def test_a_turned_photo_is_sent_upright(self, tmp_path, mode, name):
         exif = Image.Exif()
         exif[0x0112] = 6
-        Image.new(mode, (100, 50), "blue").save(tmp_path / name, exif=exif)
+        photo = Image.new(mode, (100, 50), "blue")
+        photo.paste("red", (0, 0, 50, 50))
+        photo.save(tmp_path / name, exif=exif)
 
-        assert self._sent(tmp_path / name).size == (50, 100)
+        sent = self._sent(tmp_path / name)
+
+        assert sent.size == (50, 100)
+        assert sent.getpixel((25, 20))[0] > 200 and sent.getpixel((25, 80))[2] > 200
 
 
 class TestLocalizedDescription:

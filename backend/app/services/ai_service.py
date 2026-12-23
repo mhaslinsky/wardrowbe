@@ -329,15 +329,19 @@ class AIService:
         Returns base64-encoded JPEG string.
         """
         with Image.open(image_path) as img:
+            if img.mode not in ("RGB", "RGBA"):
+                img = img.convert("RGBA" if img.has_transparency_data else "RGB")
+
+            # Resize to max 512x512 for faster AI processing, first so that the steps
+            # below copy a small picture
+            max_size = 512
+            img.thumbnail((max_size, max_size), Image.Resampling.LANCZOS)
+
             # Auto-orient based on EXIF, before flattening drops the EXIF data
             img = ImageOps.exif_transpose(img)
 
             # Dropping the transparency would bring back the background that was cut away
             img = _flatten_to_rgb(img)
-
-            # Resize to max 512x512 for faster AI processing
-            max_size = 512
-            img.thumbnail((max_size, max_size), Image.Resampling.LANCZOS)
 
             # Convert to JPEG bytes
             buffer = io.BytesIO()
