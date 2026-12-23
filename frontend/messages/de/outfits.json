@@ -31,7 +31,7 @@
     "record": "Eintrag {count}",
     "ai": "KI",
     "external": "Extern",
-    "lookbookTemplate": "Lookbook-Vorlage",
+    "lookbookTemplate": "Gespeichertes Outfit",
     "outfitFallback": "{occasion}-Outfit",
     "pairing": "Kombination",
     "replacement": "Ersatz",
@@ -51,9 +51,9 @@
     "errorEmpty": "Bitte gib einen Namen ein",
     "name": "Name",
     "namePlaceholder": "Brunch am Freitag",
-    "saveError": "Speichern im Lookbook fehlgeschlagen",
-    "saved": "Im Lookbook gespeichert",
-    "title": "Im Lookbook speichern"
+    "saveError": "Speichern in Outfits fehlgeschlagen",
+    "saved": "In Outfits gespeichert",
+    "title": "In Outfits speichern"
   },
   "detail": {
     "addedToToday": "Zu heute hinzugefügt",
@@ -63,7 +63,7 @@
     "deleted": "Outfit gelöscht",
     "items": "Stücke ({count})",
     "notWornYet": "Noch nicht getragen",
-    "saveToLookbook": "Im Lookbook speichern",
+    "saveToLookbook": "In Outfits speichern",
     "stylingTip": "Tipp:",
     "wearOn": "Tragen am…",
     "wearDate": "Tragedatum",
@@ -142,7 +142,7 @@
     }
   },
   "lineage": {
-    "fromLookbook": "Aus deinem Lookbook-Eintrag „{name}“",
+    "fromLookbook": "Aus deinem gespeicherten Outfit „{name}“",
     "replaces": "Ersetzt Vorschlag für {occasion}",
     "replacesWithDate": "Ersetzt Vorschlag für {occasion} vom {date}"
   },
@@ -169,9 +169,9 @@
     "outfitUpdated": "Outfit aktualisiert",
     "saveChanges": "Änderungen speichern",
     "saveError": "Outfit konnte nicht gespeichert werden",
-    "saveToLookbook": "Im Lookbook speichern",
+    "saveToLookbook": "In Outfits speichern",
     "savedAndMarkedWorn": "Gespeichert und als getragen markiert",
-    "savedToLookbook": "Im Lookbook gespeichert",
+    "savedToLookbook": "In Outfits gespeichert",
     "studio": "Studio",
     "tabs": {
       "canvas": "Canvas",

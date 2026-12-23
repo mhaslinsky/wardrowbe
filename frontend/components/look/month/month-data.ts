@@ -1,3 +1,4 @@
+import { SMALL_ROLES } from '@/components/look/outfit/pieces';
 import { rideAlongRoles } from '@/components/washing-settings';
 import { garmentImageUrl } from '@/lib/garment-image';
 import { ITEM_ROLE } from '@/lib/generated/garment-vocabulary';
@@ -12,16 +13,14 @@ export function outfitPhoto(outfit: Outfit) {
   return outfit.selfie_photo?.medium_url || outfit.selfie_photo?.image_url || outfit.card_image_url || null;
 }
 
-const SHOWN_ROLES = [['outer_layer', 'mid_layer', 'base_top', 'full_body', 'suit'], ['bottom'], ['footwear']];
+const ROLE_ORDER = ['outer_layer', 'mid_layer', 'base_top', 'full_body', 'suit', 'bottom', 'footwear'];
+const rank = (item: OutfitItem) => (ROLE_ORDER.indexOf(roleOf(item)) + 1) || ROLE_ORDER.length + 1;
 
-/** Up to three pieces to stand in for a picture: a top, a bottom and shoes where there are any. */
+/** The main pieces that stand in for a picture, top to toe; an outfit of small ones only shows those. */
 export function picturePieces(outfit: Outfit) {
   const drawn = outfit.items.filter((item) => garmentImageUrl(item, 'small'));
-  const picked = SHOWN_ROLES.flatMap((roles) => {
-    const found = roles.map((role) => drawn.find((item) => roleOf(item) === role)).find(Boolean);
-    return found ? [found] : [];
-  });
-  return picked.length ? picked : drawn.slice(0, 3);
+  const main = drawn.filter((item) => !SMALL_ROLES.has(roleOf(item)));
+  return (main.length ? main : drawn).sort((left, right) => rank(left) - rank(right));
 }
 
 /** The clothes and shoes worn twice or more over these wears, most worn first. */

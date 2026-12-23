@@ -146,6 +146,19 @@ describe('the Outfits page', () => {
     expect(container.querySelector('li img')).not.toHaveClass('object-cover')
   })
 
+  it('tells apart two outfits that differ only in the shirt under a layer', async () => {
+    const wearing = (id: string, type: string) => ({ ...piece, id, type, image_url: `/${id}.jpg` })
+    const under = (shirt: string) => [wearing('coat', 'jacket'), wearing(shirt, 't-shirt'), wearing('jeans', 'jeans'), wearing('boots', 'boots')]
+    records = [record('One', { pieces: under('white') }), record('Two', { pieces: under('black') })]
+    render(<OutfitsPage />, { wrapper })
+    await screen.findByText('Two')
+    const [one, two] = screen.getAllByRole('listitem').map((tile) =>
+      Array.from(tile.querySelectorAll('img'), (image) => image.getAttribute('src')!.match(/(white|black)\.jpg/)?.[1]).filter(Boolean),
+    )
+    expect(one).toEqual(['white'])
+    expect(two).toEqual(['black'])
+  })
+
   it('stops a long name after two lines, inside a link big enough for a finger', async () => {
     render(<OutfitsPage />, { wrapper })
     const link = await screen.findByRole('link', { name: 'Blue day' })

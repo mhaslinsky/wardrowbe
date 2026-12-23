@@ -9,7 +9,7 @@ import { useTypeLabel } from '@/lib/hooks/use-translated-constants';
 import type { OutfitItem } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
-const SMALL_ROLES = new Set(['socks', 'accessory', 'neckwear', 'underwear']);
+export const SMALL_ROLES = new Set(['socks', 'accessory', 'neckwear', 'underwear']);
 
 function Piece({ item, rideAlong, small, className }: {
   item: OutfitItem;

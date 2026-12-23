@@ -1,8 +1,9 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Today } from '@/components/look/today'
 import { ApiError } from '@/lib/api'
+import { queryKeys } from '@/lib/hooks/query-keys'
 import { sessionMock } from './setup'
 
 const state = vi.hoisted(() => ({
@@ -786,6 +787,63 @@ describe('flick', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'undo' })).toBeEnabled())
     undo()
     await waitFor(() => expect(posted().at(-1)).toBe('/suggestions/s-a/not-today/undo'))
+  })
+  it('reads again a list on screen whose first read an answer cancelled', async () => {
+    serve()
+    let reads = 0
+    // The first read never ends by itself.
+    function Month() {
+      const { data } = useQuery({ queryKey: queryKeys.wears.range('2026-11-01', '2026-11-30'), queryFn: () => (++reads === 1 ? new Promise<string>(() => {}) : Promise.resolve('November read')) })
+      return <p>{data}</p>
+    }
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    render(<QueryClientProvider client={client}><Today /><Month /></QueryClientProvider>)
+    await heading('First')
+    drag(-150)
+    expect(await screen.findByText('November read')).toBeInTheDocument()
+  })
+  it('leaves the focus alone when the picture was scrolled away, so an arrow answers nothing', async () => {
+    const gate = held()
+    show()
+    await heading('First')
+    // Nothing has the focus, so the answer may place it.
+    fireEvent.click(screen.getByRole('button', { name: 'notToday' }))
+    await waitFor(() => expect(state.post).toHaveBeenCalled())
+    vi.spyOn(picture(), 'getBoundingClientRect').mockReturnValue({ top: -900, bottom: -200 } as DOMRect)
+    await act(async () => gate.release(true))
+    await heading('Second')
+    await ready()
+    await settle()
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft' })
+    await settle()
+    expect(posted()).toEqual(['/suggestions/s-a/not-today'])
+  })
+  it('puts the focus on Generate when the answer leaves no picture and no bar', async () => {
+    state.suggestions = [suggestion('a', 'Only')]
+    state.post.mockImplementation(async () => { state.suggestions = []; return {} })
+    show()
+    await heading('Only')
+    screen.getByRole('button', { name: 'never' }).focus()
+    fireEvent.click(screen.getByRole('button', { name: 'never' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'never' }))
+    await heading('nothing')
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'generate' })))
+  })
+  it('does not move the focus on a later read after an Undo above has failed', async () => {
+    state.wears = [wearOf('2026-12-22')]
+    show()
+    await heading('Worn look')
+    state.post.mockRejectedValueOnce(new ApiError('Down', 500, {}))
+    undo()
+    await screen.findByText('failed')
+    ;(document.activeElement as HTMLElement).blur()
+    const reads = state.get.mock.calls.length
+    vi.setSystemTime(new Date('2026-12-23T06:00:00Z'))
+    fireEvent(document, new Event('visibilitychange'))
+    await waitFor(() => expect(state.get.mock.calls.length).toBeGreaterThan(reads))
+    await heading('First')
+    await settle()
+    expect(document.activeElement).toBe(document.body)
   })
   it.each([['First', 2], ['Only', 1]])('keeps the focus in reach after an arrow answers %s', async (name, count) => {
     if (count === 1) state.suggestions = [suggestion('a', 'Only')]

@@ -31,7 +31,7 @@
     "record": "记录 {count}",
     "ai": "AI",
     "external": "外部",
-    "lookbookTemplate": "造型册模板",
+    "lookbookTemplate": "已保存的穿搭",
     "outfitFallback": "{occasion}搭配",
     "pairing": "搭配",
     "replacement": "替换",
@@ -51,9 +51,9 @@
     "errorEmpty": "请输入名称",
     "name": "名称",
     "namePlaceholder": "周五早午餐",
-    "saveError": "保存到造型册失败",
-    "saved": "已保存到造型册",
-    "title": "保存到造型册"
+    "saveError": "保存到穿搭失败",
+    "saved": "已保存到穿搭",
+    "title": "保存到穿搭"
   },
   "detail": {
     "addedToToday": "已添加到今天",
@@ -63,7 +63,7 @@
     "deleted": "穿搭已删除",
     "items": "单品 ({count})",
     "notWornYet": "尚未穿过",
-    "saveToLookbook": "保存到造型册",
+    "saveToLookbook": "保存到穿搭",
     "stylingTip": "小贴士：",
     "wearOn": "选择穿着日期",
     "wearDate": "穿着日期",
@@ -142,7 +142,7 @@
     }
   },
   "lineage": {
-    "fromLookbook": "来自您的造型册条目 {name}",
+    "fromLookbook": "来自您保存的穿搭 {name}",
     "replaces": "替换 {occasion} 建议",
     "replacesWithDate": "替换来自 {date} 的 {occasion} 建议"
   },
@@ -169,9 +169,9 @@
     "outfitUpdated": "穿搭已更新",
     "saveChanges": "保存更改",
     "saveError": "保存穿搭失败",
-    "saveToLookbook": "保存到造型册",
+    "saveToLookbook": "保存到穿搭",
     "savedAndMarkedWorn": "已保存并标记为已穿",
-    "savedToLookbook": "已保存到造型册",
+    "savedToLookbook": "已保存到穿搭",
     "studio": "工作室",
     "tabs": {
       "canvas": "画布",

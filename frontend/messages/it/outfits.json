@@ -31,7 +31,7 @@
     "record": "Voce {count}",
     "ai": "IA",
     "external": "Esterno",
-    "lookbookTemplate": "Modello lookbook",
+    "lookbookTemplate": "Outfit salvato",
     "outfitFallback": "Outfit {occasion}",
     "pairing": "Abbinamento",
     "replacement": "Sostituzione",
@@ -51,9 +51,9 @@
     "errorEmpty": "Inserisci un nome",
     "name": "Nome",
     "namePlaceholder": "Brunch del venerdì",
-    "saveError": "Salvataggio nel lookbook fallito",
-    "saved": "Salvato nel lookbook",
-    "title": "Salva nel lookbook"
+    "saveError": "Salvataggio negli outfit fallito",
+    "saved": "Salvato negli outfit",
+    "title": "Salva negli outfit"
   },
   "detail": {
     "addedToToday": "Aggiunto a oggi",
@@ -63,7 +63,7 @@
     "deleted": "Outfit eliminato",
     "items": "Capi ({count})",
     "notWornYet": "Non ancora indossato",
-    "saveToLookbook": "Salva nel lookbook",
+    "saveToLookbook": "Salva negli outfit",
     "stylingTip": "Suggerimento:",
     "wearOn": "Indossato il…",
     "wearDate": "Data di utilizzo",
@@ -142,7 +142,7 @@
     }
   },
   "lineage": {
-    "fromLookbook": "Dalla tua voce del lookbook {name}",
+    "fromLookbook": "Dal tuo outfit salvato {name}",
     "replaces": "Sostituisce il suggerimento {occasion}",
     "replacesWithDate": "Sostituisce il suggerimento {occasion} del {date}"
   },
@@ -169,9 +169,9 @@
     "outfitUpdated": "Outfit aggiornato",
     "saveChanges": "Salva modifiche",
     "saveError": "Salvataggio dell'outfit non riuscito",
-    "saveToLookbook": "Salva nel lookbook",
+    "saveToLookbook": "Salva negli outfit",
     "savedAndMarkedWorn": "Salvato e segnato come indossato",
-    "savedToLookbook": "Salvato nel lookbook",
+    "savedToLookbook": "Salvato negli outfit",
     "studio": "Studio",
     "tabs": {
       "canvas": "Canvas",

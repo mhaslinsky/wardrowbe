@@ -31,7 +31,7 @@
     "record": "Entrée {count}",
     "ai": "IA",
     "external": "Externe",
-    "lookbookTemplate": "Modèle de lookbook",
+    "lookbookTemplate": "Tenue enregistrée",
     "outfitFallback": "Tenue {occasion}",
     "pairing": "Association",
     "replacement": "Remplacement",
@@ -51,9 +51,9 @@
     "errorEmpty": "Veuillez entrer un nom",
     "name": "Nom",
     "namePlaceholder": "Brunch du vendredi",
-    "saveError": "Échec de la sauvegarde dans le lookbook",
-    "saved": "Sauvegardé dans le lookbook",
-    "title": "Sauvegarder dans le lookbook"
+    "saveError": "Échec de la sauvegarde dans les tenues",
+    "saved": "Sauvegardé dans les tenues",
+    "title": "Sauvegarder dans les tenues"
   },
   "detail": {
     "addedToToday": "Ajoutée à aujourd'hui",
@@ -63,7 +63,7 @@
     "deleted": "Tenue supprimée",
     "items": "Articles ({count})",
     "notWornYet": "Pas encore portée",
-    "saveToLookbook": "Sauvegarder dans le lookbook",
+    "saveToLookbook": "Sauvegarder dans les tenues",
     "stylingTip": "Conseil :",
     "wearOn": "Portée le…",
     "wearDate": "Date de port",
@@ -142,7 +142,7 @@
     }
   },
   "lineage": {
-    "fromLookbook": "De votre entrée de lookbook {name}",
+    "fromLookbook": "De votre tenue enregistrée {name}",
     "replaces": "Remplace la suggestion {occasion}",
     "replacesWithDate": "Remplace la suggestion {occasion} du {date}"
   },
@@ -169,9 +169,9 @@
     "outfitUpdated": "Tenue mise à jour",
     "saveChanges": "Enregistrer les modifications",
     "saveError": "Échec de la sauvegarde de la tenue",
-    "saveToLookbook": "Sauvegarder dans le lookbook",
+    "saveToLookbook": "Sauvegarder dans les tenues",
     "savedAndMarkedWorn": "Enregistrée et marquée comme portée",
-    "savedToLookbook": "Sauvegardé dans le lookbook",
+    "savedToLookbook": "Sauvegardé dans les tenues",
     "studio": "Studio",
     "tabs": {
       "canvas": "Canevas",

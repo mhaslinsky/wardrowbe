@@ -18,13 +18,14 @@ export function DayPicture({ outfit, piecesOnly, fit = 'cover', className }: {
   if (photo) {
     return (
       <span className={cn('relative block overflow-hidden', fit === 'contain' && 'bg-plate', className)}>
-        <Image unoptimized src={photo} alt="" fill className={fit === 'contain' ? 'object-contain' : 'object-cover object-top'} />
+        <Image unoptimized src={photo} alt="" fill className={fit === 'contain' ? 'object-contain' : 'object-cover object-top md:object-contain'} />
       </span>
     );
   }
   const pieces = picturePieces(outfit);
   return (
-    <span className={cn('grid gap-px overflow-hidden bg-plate p-1', ROWS[pieces.length], className)}>
+    // Past three, one column would leave each piece too short to make out.
+    <span className={cn('grid gap-px overflow-hidden bg-plate p-1', ROWS[pieces.length] ?? 'auto-rows-fr grid-cols-2', className)}>
       {pieces.map((item) => (
         <span key={item.id} className="relative block min-h-0">
           <Image unoptimized src={garmentImageUrl(item, 'small')!} alt="" fill className="object-contain" />
