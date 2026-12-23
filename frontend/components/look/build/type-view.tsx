@@ -30,8 +30,7 @@ function filtersFor(kind: Kind | null, search: string): ItemFilter {
     // Words search the whole closet, so that any piece can be typed whatever comes next.
     if (!search) filters.group = ROW_GROUP[kind];
   } else if (kind === 'watch') {
-    filters.type = 'accessories';
-    filters.subtype_prefix = 'watch';
+    filters.watches = true;
   } else if (kind) filters.type = kind;
   return filters;
 }

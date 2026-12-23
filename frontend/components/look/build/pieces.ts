@@ -5,9 +5,9 @@ export type BuildPiece = StudioItem & { needs_wash?: boolean; medium_url?: strin
 
 type Kinded = { type: string; subtype?: string | null };
 
-/** A band is filed under accessories, so its type alone does not tell it apart. */
-export function isWatchBand(piece: Kinded): boolean {
-  return piece.type === 'accessories' && !!piece.subtype?.startsWith('watch');
+/** A watch, or a band filed under accessories. The server's `watches` filter has the same rule. */
+export function isWatch(piece: Kinded): boolean {
+  return piece.type === 'watch' || (piece.type === 'accessories' && !!piece.subtype?.toLowerCase().startsWith('watch'));
 }
 
 export const ROWS = ['layer', 'top', 'bottom', 'shoes'] as const;
@@ -17,9 +17,9 @@ export const ROW_GROUP: Record<Row, string> = { layer: 'layers', top: 'tops', bo
 
 export const ADD_BELOW = ['belt', 'socks', 'watch'] as const;
 
-/** Whether a piece is what this button below the rows adds; `watch` means a watch band. */
+/** Whether a piece is what this button below the rows adds; `watch` means a watch or a band. */
 export function isBelowKind(piece: Kinded, kind: (typeof ADD_BELOW)[number]): boolean {
-  return kind === 'watch' ? isWatchBand(piece) : piece.type === kind;
+  return kind === 'watch' ? isWatch(piece) : piece.type === kind;
 }
 
 const ROLE_ROW: Record<string, Row> = {

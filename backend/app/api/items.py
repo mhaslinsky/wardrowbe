@@ -221,7 +221,7 @@ async def list_items(
     pagination: Annotated[PaginationParams, Depends()],
     type: str | None = None,
     subtype: str | None = None,
-    subtype_prefix: str | None = None,
+    watches: bool = False,
     colors: str | None = None,
     seasons: str | None = None,
     group: str | None = None,
@@ -240,7 +240,7 @@ async def list_items(
         filters = ItemFilter(
             type=type,
             subtype=subtype,
-            subtype_prefix=subtype_prefix,
+            watches=watches,
             colors=color_list,
             seasons=seasons.split(",") if seasons else None,
             group=group or None,

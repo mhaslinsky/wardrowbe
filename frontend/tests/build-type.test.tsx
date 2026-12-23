@@ -42,12 +42,12 @@ vi.mock('@/lib/api', async (importOriginal) => ({
         // A copy, as a server's answer is, so that the cache is not edited behind its back.
         return { ...found };
       }
-      const { search, group, type, subtype_prefix: prefix, page, page_size: size } = options!.params;
+      const { search, group, type, watches, page, page_size: size } = options!.params;
       if (search) state.asked.push(search);
       await state.wait[search ?? group];
       if (search && search === state.broken) throw new ApiError('down', 500, {});
       const items = (group ? state.wardrobe[group] ?? [] : all)
-        .filter((item) => (!type || item.type === type) && (!prefix || !!(item as Piece).subtype?.startsWith(prefix)) && (!search || item.name.toLowerCase().includes(search)));
+        .filter((item) => (!type || item.type === type) && (!watches || item.type === 'watch' || (item.type === 'accessories' && !!(item as Piece).subtype?.toLowerCase().startsWith('watch'))) && (!search || item.name.toLowerCase().includes(search)));
       if (search) state.answered.push(search);
       return { items, page: Number(page), has_more: false, total: items.length, page_size: Number(size) };
     },
@@ -474,7 +474,8 @@ it('says a piece could not be checked and lets it be saved', async () => {
 const bands = () => {
   state.wardrobe.extras.push(
     { id: 'strap', type: 'accessories', subtype: 'watch-strap', name: 'Strap' },
-    { id: 'band', type: 'accessories', subtype: 'watch', name: 'Band' },
+    { id: 'band', type: 'accessories', subtype: 'Watch Strap', name: 'Band' },
+    { id: 'diver', type: 'watch', name: 'Diver' },
     { id: 'ring', type: 'accessories', subtype: 'ring', name: 'Ring' },
   );
 };
@@ -486,6 +487,7 @@ it('offers the watch bands, drops the button once one is on, and swaps it for th
   fireEvent.click(await screen.findByRole('button', { name: 'add.watch' }));
   expect(await match('Strap')).toBeInTheDocument();
   expect(offered('Band')).toBe(true);
+  expect(offered('Diver')).toBe(true);
   expect(offered('Ring')).toBe(false);
   await tap('Strap');
   fireEvent.click(screen.getByRole('button', { name: 'swipeInstead' }));
@@ -496,6 +498,14 @@ it('offers the watch bands, drops the button once one is on, and swaps it for th
   await tap('Band');
   expect(inTray()).toContain('Band');
   expect(inTray()).not.toContain('Strap');
+  fireEvent.click(gap('extras'));
+  type('diver');
+  await waitFor(() => expect(state.answered).toContain('diver'));
+  await tap('Diver');
+  expect(inTray()).toContain('Diver');
+  expect(inTray()).not.toContain('Band');
+  fireEvent.click(screen.getByRole('button', { name: 'swipeInstead' }));
+  expect(addBand()).toBeNull();
 });
 
 it('still knows the band in a draft that was stored before', async () => {

@@ -47,7 +47,7 @@ function itemListQuery(filters: ItemListFilter, page: number, pageSize: number) 
       };
       if (filters.type) params.type = filters.type;
       if (filters.group) params.group = filters.group;
-      if (filters.subtype_prefix) params.subtype_prefix = filters.subtype_prefix;
+      if (filters.watches) params.watches = 'true';
       if (filters.colors?.length) params.colors = filters.colors.join(',');
       if (filters.seasons?.length) params.seasons = filters.seasons.join(',');
       if (filters.search) params.search = filters.search;
