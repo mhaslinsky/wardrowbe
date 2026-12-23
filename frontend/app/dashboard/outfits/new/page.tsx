@@ -55,12 +55,15 @@ const itemQuery = (id: string) => ({
 
 export default function StudioEditorPage() {
   const editId = useSearchParams().get('edit') || undefined;
-  const account = useSession().data?.user?.id;
+  const id = useSession().data?.user?.id;
+  // A session that is gone for a moment keeps the last account, and with it the edits.
+  const [account, setAccount] = useState({ id, changes: 0 });
+  if (id && id !== account.id) setAccount({ id, changes: account.changes + (account.id ? 1 : 0) });
   // Keyed so that nothing started for one outfit or account, such as a draft, lands on another.
-  return <StudioEditor key={`${account}:${editId ?? 'new'}`} editId={editId} />;
+  return <StudioEditor key={`${account.changes}:${editId ?? 'new'}`} editId={editId} owner={id ?? account.id} />;
 }
 
-function StudioEditor({ editId }: { editId?: string }) {
+function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
   const t = useTranslations('outfits.new');
   const tb = useTranslations('outfits.build');
   const tc = useTranslations('common');
@@ -95,8 +98,7 @@ function StudioEditor({ editId }: { editId?: string }) {
   const createMutation = useCreateStudioOutfit();
   const patchMutation = usePatchOutfit();
   const getUserToday = useUserToday();
-  const { data: session, status } = useSession();
-  const owner = session?.user?.id;
+  const { status } = useSession();
   useSetTokenIfAvailable();
 
   const {
@@ -119,8 +121,11 @@ function StudioEditor({ editId }: { editId?: string }) {
     setEditLoaded(true);
   }, [editOutfit, editLoaded, isEditMode]);
 
+  // Once: reading storage again would cover the screen while the person is building.
+  const restored = useRef(false);
   useEffect(() => {
-    if (isEditMode || status === 'loading') return;
+    if (isEditMode || status === 'loading' || restored.current) return;
+    restored.current = !!owner;
     const stored = owner ? loadDraft(owner) : null;
     setDraft(stored && (stored.items.length > 0 || stored.pins?.length) ? stored : null);
   }, [isEditMode, owner, status]);

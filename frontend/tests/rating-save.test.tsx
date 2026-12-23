@@ -66,6 +66,8 @@ function stars(outfitId: string, rereads = false) {
   return { view, rate, failed };
 }
 const values = () => sent.map((request) => request.rating);
+const tick = () => act(async () => { await new Promise((done) => setTimeout(done, 0)); });
+const leave = () => act(() => { window.dispatchEvent(new Event('pagehide')); });
 
 it('shows the older rating when a newer save fails after it', async () => {
   const { view, rate, failed } = stars('newer-fails');
@@ -109,11 +111,58 @@ it('sends nothing again when the page comes back after being left', async () => 
   rate(2);
   await waitFor(() => expect(sent).toHaveLength(1));
   rate(4);
+  // The mutation reaches the saver a tick after the choice.
+  await tick();
   act(() => { window.dispatchEvent(new Event('pagehide')); });
+  expect(values()).toEqual([2, 4]);
   act(() => { window.dispatchEvent(new Event('pagehide')); });
   act(() => { window.dispatchEvent(new Event('pageshow')); });
   await act(async () => { sent[0].answer(); });
   await act(async () => { sent[1].answer(); });
   await act(async () => { await new Promise((done) => setTimeout(done, 0)); });
   expect(values()).toEqual([2, 4]);
+});
+
+it('sends the saved rating again on leaving when another one is on its way', async () => {
+  const { rate } = stars('again', true);
+  rate(2);
+  await waitFor(() => expect(sent).toHaveLength(1));
+  rate(4);
+  await tick();
+  await act(async () => { sent[0].answer(); });
+  await waitFor(() => expect(values()).toEqual([2, 4]));
+  rate(2);
+  await tick();
+  leave();
+  expect(values()).toEqual([2, 4, 2]);
+  expect(sent[2].keepalive).toBe(true);
+});
+
+it('sends the last choice last after a page that was left comes back', async () => {
+  const { rate } = stars('returned', true);
+  rate(2);
+  await waitFor(() => expect(sent).toHaveLength(1));
+  rate(4);
+  await tick();
+  leave();
+  expect(values()).toEqual([2, 4]);
+  rate(2);
+  await tick();
+  await act(async () => { sent[0].answer(); });
+  await act(async () => { sent[1].answer(); });
+  await waitFor(() => expect(values()).toEqual([2, 4, 2]));
+});
+
+it('sends a rating again when its answer was lost', async () => {
+  const { rate } = stars('lost', true);
+  rate(2);
+  await waitFor(() => expect(sent).toHaveLength(1));
+  rate(4);
+  await tick();
+  leave();
+  await act(async () => { sent[1].answer(false); });
+  rate(4);
+  await tick();
+  await act(async () => { sent[0].answer(); });
+  await waitFor(() => expect(values()).toEqual([2, 4, 4]));
 });

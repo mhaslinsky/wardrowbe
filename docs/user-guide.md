@@ -237,7 +237,7 @@ The outfit page also shows:
 
 A link or bookmark to an outfit that was merged into another opens the remaining outfit.
 
-**History** opens on the month. A day you wore something shows its picture: your own photo, else the outfit's AI picture if you chose it for the card, else its main pieces, without small ones such as socks and accessories. A day with several outfits shows the first picture and how many there are. A dot marks a day with a scheduled suggestion, another a day with a suggestion you asked for. A suggested pairing marks no day until you wear it.
+**History** opens on the month. A day you wore something shows its picture: your own photo, else the outfit's AI picture if you chose it for the card, else its main pieces, without small ones such as socks and accessories (an outfit of only small pieces shows those). A day with several outfits shows the first picture and how many there are. A dot marks a day with a scheduled suggestion, another a day with a suggestion you asked for. A suggested pairing marks no day until you wear it.
 
 Tap a day to see its outfits (below the calendar on a phone, beside it on a computer), both worn and suggested, with their stars; tap an outfit to open it, and tap the day again to close it. A planned outfit is shown as its pieces. With no day chosen, the space shows the clothes and shoes you wore twice or more that month (swipe the row if there are more than four); socks, underwear and accessories are not counted. Change months with the buttons at the bottom of a phone screen, or the arrows at the top on a computer.
 

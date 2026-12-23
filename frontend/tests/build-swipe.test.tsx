@@ -197,7 +197,7 @@ it('lets a one-piece take the place of top and bottom, and gives the bottom back
   await ready();
   swipeTo('top', 'Dress');
   expect(lane('bottom')).toBeNull();
-  expect(JSON.parse(window.localStorage.getItem('studio_draft_v2:me')!).items).not.toContain('polo');
+  expect(JSON.parse(window.localStorage.getItem('studio_draft_v2:me')!).items).not.toContain('jeans');
   swipeTo('top', 'Tee');
   await waitFor(() => expect(shown('bottom')).toBe('Jeans'));
 });
@@ -292,7 +292,7 @@ describe('what is saved is what is on screen', () => {
     ['with the top pinned', run({ type: 'PICK', piece: jeans }, { type: 'PICK', piece: tee }, { type: 'PIN', row: 'top' }, { type: 'PICK', piece: dress })],
     ['a suit over a coat', run({ type: 'PICK', piece: jeans }, { type: 'PICK', piece: coat }, { type: 'PICK', piece: CLOSET[5] })],
   ])('empties the bottom row when a one-piece is chosen %s', (_, board) => {
-    expect(savedIds(board)).not.toContain('polo');
+    expect(savedIds(board)).not.toContain('jeans');
   });
 
   it('holds in every state a few actions can reach', () => {
@@ -604,4 +604,19 @@ it('starts afresh when another account signs in while Build is open', async () =
   expect(shown('top')).not.toBe('Polo');
   expect(JSON.parse(window.localStorage.getItem('studio_draft_v2:other')!).items).not.toContain('polo');
   expect(JSON.parse(window.localStorage.getItem('studio_draft_v2:other')!).items).toContain('boots');
+});
+
+it('keeps the edits of an outfit while the session is gone for a moment', async () => {
+  const client = new QueryClient();
+  const page = () => <QueryClientProvider client={client}><StudioEditorPage /></QueryClientProvider>;
+  const view = render(page());
+  await ready();
+  swipeTo('top', 'Polo');
+  const session = sessionMock.data;
+  Object.assign(sessionMock, { status: 'unauthenticated', data: null });
+  view.rerender(page());
+  expect(shown('top')).toContain('Polo');
+  Object.assign(sessionMock, { status: 'authenticated', data: session });
+  view.rerender(page());
+  expect(shown('top')).toContain('Polo');
 });

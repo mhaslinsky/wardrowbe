@@ -71,40 +71,36 @@ async function putRating(outfitId: string, rating: number | null) {
 /** Saves one outfit's rating, one request at a time, whether or not a page is still asking. */
 function createSaver(outfitId: string) {
   let wanted: number | null = null;
-  let known: number | null | undefined;
-  let sending: number | null | undefined;
-  let left: { rating: number | null; request: Promise<void> } | undefined;
-  // Each learns whether the server took its choice; false when a later one replaced it.
+  // The last request sent, until it fails. Only its value can end up on the server.
+  let last: { rating: number | null; request: Promise<void> } | undefined;
+  let running = false;
+  // Each learns whether the server took a choice; false when the failed one had been replaced.
   const waiting: { resolve: (saved: boolean) => void; reject: (error: unknown) => void }[] = [];
 
-  // A page being left runs nothing later, so what is still wanted goes now.
-  const leaving = () => {
-    if (wanted === known || wanted === sending || (left && left.rating === wanted)) return;
-    left = { rating: wanted, request: putRating(outfitId, wanted) };
-    left.request.catch(() => {});
+  const send = () => {
+    if (last?.rating === wanted) return last.request;
+    const sent = { rating: wanted, request: putRating(outfitId, wanted) };
+    last = sent;
+    sent.request.catch(() => { if (last === sent) last = undefined; });
+    return sent.request;
   };
+  // A page being left runs nothing later, so what is still wanted goes now.
+  const leaving = () => { void send(); };
 
   const run = async () => {
+    running = true;
     window.addEventListener('pagehide', leaving);
     while (waiting.length) {
       const rating = wanted;
       const asked = waiting.splice(0);
-      const early = left;
-      left = undefined;
-      let saved = false;
-      if (rating !== known) {
-        sending = rating;
-        try {
-          await (early && early.rating === rating ? early.request : putRating(outfitId, rating));
-          known = rating;
-          saved = true;
-        } catch (error) {
-          // A newer choice is still to be tried; otherwise this failure is the answer.
-          if (wanted === rating) [...asked.splice(0), ...waiting.splice(0)].forEach((ask) => ask.reject(error));
-        }
-        sending = undefined;
+      try {
+        await send();
+        asked.forEach((ask) => ask.resolve(true));
+      } catch (error) {
+        // A newer choice, or a request sent since, is still to be settled.
+        if (wanted === rating && !last) [...asked.splice(0), ...waiting.splice(0)].forEach((ask) => ask.reject(error));
+        asked.forEach((ask) => ask.resolve(false));
       }
-      asked.forEach((ask) => ask.resolve(saved));
     }
     window.removeEventListener('pagehide', leaving);
     savers.delete(outfitId);
@@ -113,7 +109,7 @@ function createSaver(outfitId: string) {
   return (rating: number | null) => new Promise<boolean>((resolve, reject) => {
     wanted = rating;
     waiting.push({ resolve, reject });
-    if (waiting.length === 1 && sending === undefined) void run();
+    if (!running) void run();
   });
 }
 
