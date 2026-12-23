@@ -4,6 +4,7 @@ import SettingsPage from '@/app/dashboard/settings/page';
 import type { UserProfile } from '@/lib/hooks/use-user';
 import type { Preferences } from '@/lib/types';
 import { secretSelector } from '@/lib/posthog';
+import { accentScript } from '@/lib/look';
 
 const state = vi.hoisted(() => ({
   preferences: {} as Partial<Preferences>,
@@ -55,6 +56,16 @@ afterEach(async () => {
 function selectFor(text: string) {
   return screen.getByText(text).parentElement!.querySelector('select')!;
 }
+
+it('applies the units and accent a browser saved before the rename', () => {
+  const saved: Record<string, string> = { wardrowbe_unit_system: 'imperial', 'wardrowbe-accent': 'teal' };
+  vi.stubGlobal('localStorage', { getItem: (key: string) => saved[key] ?? null, setItem: vi.fn() });
+  new Function(accentScript())();
+  render(<SettingsPage />);
+  expect(screen.getByText('body.imperial')).toBeInTheDocument();
+  expect(document.documentElement).toHaveAttribute('data-accent', 'teal');
+  document.documentElement.removeAttribute('data-accent');
+});
 
 it('marks the AI endpoint URL as a secret', () => {
   state.preferences.ai_endpoints = [{

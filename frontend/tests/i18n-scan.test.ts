@@ -3,8 +3,9 @@ import { createRequire } from 'node:module'
 import { describe, expect, it } from 'vitest'
 
 // Vite's SSR transform leaves the CLI shebang in the function body it evaluates.
-const { scanSource } = createRequire(import.meta.url)('../scripts/i18n-scan.mjs') as {
+const { scanSource, scanMessages } = createRequire(import.meta.url)('../scripts/i18n-scan.mjs') as {
   scanSource: (source: string, fileName: string) => { kind: string; value: string }[]
+  scanMessages: (messages: object, fileName: string) => { kind: string; value: string }[]
 }
 
 function kinds(source: string) {
@@ -38,12 +39,19 @@ describe('i18n scan', () => {
         <>
           <img alt={t('photo')} />
           <a title="https://example.com" />
-          <span aria-label="Wardrowbe" />
+          <span aria-label="Twill" />
           <span title="--" />
           <img alt={\`\${name}\`} />
         </>
       )`),
     ).toEqual([])
+  })
+
+  it('flags the old product name in code and in message files', () => {
+    expect(kinds('const A = () => <h1>wardrowbe</h1>')).toEqual([['jsx-text', 'wardrowbe']])
+    expect(scanMessages({ nav: { brandName: 'Twill', greeting: 'Welcome to Wardrowbe!' } }, 'nav.json')).toEqual([
+      expect.objectContaining({ kind: 'old-name', value: 'nav.greeting: Welcome to Wardrowbe!' }),
+    ])
   })
 
   it('still treats identifier-like literals as non-copy outside the text attributes', () => {

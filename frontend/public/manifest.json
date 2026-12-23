@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Wardrowbe",
-  "short_name": "Wardrowbe",
+  "name": "Twill",
+  "short_name": "Twill",
   "start_url": "/dashboard",
   "scope": "/",
   "display": "standalone",
