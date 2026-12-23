@@ -163,7 +163,7 @@ Choose **I wore this** to log the selected outfit, or **Swap a piece** to replac
 
 On a suggestion, **I wore this** logs the wear for the selected day in one step. The logged outfit appears under **Worn**. When you swap a piece that counts toward the outfit, the resulting outfit opens after logging. Swapping a piece that rides along, such as socks by default, updates the wear and keeps the same outfit. To write a note about an outfit, choose **Add note** on its page. A note added this way joins the outfit's notes, on a new line under the earlier ones. To write or change the note of one wear, choose **Add note** under that wear on the outfit page. Later AI suggestions read your most recent notes on wears and outfits, up to 20, together with your **Not today** and **Never** notes.
 
-Every outfit page, and every outfit card in **Outfits** and the daily view, has **Rate**, whether or not you wore the outfit. Select the stars, add a comment if you like, then choose **Save**. The card then shows the stars, and the comment joins the outfit's notes. In **To rate**, a rated outfit leaves the list instead. Choose **Change rating** to pick a different star, or **Clear rating** to remove it.
+Every outfit page, and every outfit card in **Outfits** and the daily view, has **Rate**, whether or not you wore the outfit. Select the stars, add a comment if you like, then choose **Save**. The card then shows the stars, and the comment joins the outfit's notes. **Clear rating** is unavailable while the comment has unsaved changes. In **To rate**, a rated outfit leaves the list instead. Choose **Change rating** to pick a different star, or **Clear rating** to remove it.
 
 An outfit has one rating, shared by all its wears. The outfit page also shows:
 
@@ -175,7 +175,7 @@ An outfit has one rating, shared by all its wears. The outfit page also shows:
 
 A link or bookmark to an outfit that was merged into another opens the remaining outfit.
 
-**History** lists logged wears, newest first. Each wear shows the garments worn and a photo when available. Choose **Rate**, select the stars, write or change that day's comment if you like, then choose **Save**. Choose **Clear rating** to remove it.
+**History** lists logged wears, newest first. Each wear shows the garments worn and a photo when available. Choose **Rate**, select the stars, write or change that day's comment if you like, then choose **Save**. Choose **Clear rating** to remove it; it is unavailable while the comment has unsaved changes.
 
 To remove a wear, choose **Undo** on its row. If **Washed since?** appears, leave washed items checked, then choose **Confirm**.
 
