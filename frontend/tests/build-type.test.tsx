@@ -1,3 +1,4 @@
+import { sessionMock } from './setup';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -69,6 +70,7 @@ vi.mock('@/components/shared/clone-to-lookbook-dialog', () => ({ CloneToLookbook
 
 beforeEach(() => {
   window.localStorage.clear();
+  Object.assign(sessionMock, { status: 'authenticated', data: { user: { id: 'me' }, expires: '' } });
   state.create.mockReset().mockResolvedValue({ id: 'saved' });
   state.asked = [];
   state.answered = [];
@@ -100,7 +102,7 @@ const tap = async (name: string) => {
   const button = await match(name);
   fireEvent.click(button);
 };
-const stored = () => JSON.parse(window.localStorage.getItem('studio_draft_v1')!);
+const stored = () => JSON.parse(window.localStorage.getItem('studio_draft_v2:me')!);
 
 async function openTyping(before?: () => void, staleTime = 0) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime } } });

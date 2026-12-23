@@ -1,4 +1,6 @@
-const DRAFT_KEY = 'studio_draft_v1';
+// Drafts under this key name no account, so they are shown to nobody.
+const UNOWNED_KEY = 'studio_draft_v1';
+const draftKey = (owner: string) => `studio_draft_v2:${owner}`;
 const DRAFT_TTL_MS = 24 * 60 * 60 * 1000;
 
 export interface StudioDraft {

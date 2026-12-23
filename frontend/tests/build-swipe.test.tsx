@@ -1,3 +1,4 @@
+import { sessionMock } from './setup';
 import { readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -87,6 +88,7 @@ beforeEach(() => {
     set(value: number) { scrolled.set(this, value); },
   });
   window.localStorage.clear();
+  Object.assign(sessionMock, { status: 'authenticated', data: { user: { id: 'me' }, expires: '' } });
   state.create.mockReset().mockResolvedValue({ id: 'saved' });
   state.single = {};
   state.edit = null;
@@ -195,7 +197,7 @@ it('lets a one-piece take the place of top and bottom, and gives the bottom back
   await ready();
   swipeTo('top', 'Dress');
   expect(lane('bottom')).toBeNull();
-  expect(JSON.parse(window.localStorage.getItem('studio_draft_v1')!).items).not.toContain('jeans');
+  expect(JSON.parse(window.localStorage.getItem('studio_draft_v2:me')!).items).not.toContain('jeans');
   swipeTo('top', 'Tee');
   await waitFor(() => expect(shown('bottom')).toBe('Jeans'));
 });
@@ -218,7 +220,7 @@ it('saves with an empty row', async () => {
 
 it('brings a draft back with pieces the rows have not loaded, its empty rows and its pins', async () => {
   state.single = { old: { id: 'old', type: 'shirt', name: 'Shirt from page five' } };
-  window.localStorage.setItem('studio_draft_v1', JSON.stringify({
+  window.localStorage.setItem('studio_draft_v2:me', JSON.stringify({
     items: ['old'], name: '', occasion: null, held: { top: 'old' }, pins: ['top'], timestamp: Date.now(),
   }));
   open();
@@ -256,9 +258,9 @@ function gate(key: string) {
   state.wait[key] = new Promise<void>((resolve) => { release = resolve; });
   return () => act(async () => release());
 }
-const stored = () => JSON.parse(window.localStorage.getItem('studio_draft_v1')!);
+const stored = () => JSON.parse(window.localStorage.getItem('studio_draft_v2:me')!);
 const draftOf = (items: string[], rest: object = {}) => window.localStorage.setItem(
-  'studio_draft_v1', JSON.stringify({ items, name: '', occasion: null, timestamp: Date.now(), ...rest })
+  'studio_draft_v2:me', JSON.stringify({ items, name: '', occasion: null, timestamp: Date.now(), ...rest })
 );
 const piece = (id: string, type: string): BuildPiece => ({ id, type, name: id });
 const CLOSET = [
@@ -575,4 +577,14 @@ describe('row of a type', () => {
       expect([entry.value, rowOfType(entry.value)]).toEqual([entry.value, row]);
     }
   });
+});
+
+it('never shows one account the outfit another left half built', async () => {
+  window.localStorage.setItem('studio_draft_v2:other', JSON.stringify({ items: ['jeans'], name: '', occasion: null, timestamp: Date.now() }));
+  window.localStorage.setItem('studio_draft_v1', JSON.stringify({ items: ['jeans'], name: '', occasion: null, timestamp: Date.now() }));
+  open();
+  await ready();
+  expect(screen.queryByRole('button', { name: 'draft.startFresh' })).toBeNull();
+  expect(window.localStorage.getItem('studio_draft_v1')).toBeNull();
+  expect(window.localStorage.getItem('studio_draft_v2:other')).not.toBeNull();
 });
