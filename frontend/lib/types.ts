@@ -145,6 +145,7 @@ export interface TaggingProgress {
 export interface ItemFilter {
   type?: string;
   subtype?: string;
+  watches?: boolean;
   colors?: string[];
   seasons?: string[];
   status?: string;

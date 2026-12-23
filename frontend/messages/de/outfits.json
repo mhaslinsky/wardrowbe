@@ -320,6 +320,7 @@
     "swipeInstead": "Stattdessen wischen",
     "clear": "Löschen",
     "matches": "{count, plural, one {# Treffer} other {# Treffer}}",
+    "watchBand": "Uhrenarmband",
     "toChoose": "{kind}: {count} zur Auswahl",
     "allToChoose": "{count} zur Auswahl",
     "noMatch": "Nichts passt zu „{query}“.",

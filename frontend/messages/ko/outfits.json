@@ -320,6 +320,7 @@
     "swipeInstead": "밀어서 고르기",
     "clear": "지우기",
     "matches": "{count}개 일치",
+    "watchBand": "시계줄",
     "toChoose": "{kind}: {count}개 중 선택",
     "allToChoose": "{count}개 중 선택",
     "noMatch": "“{query}”와 일치하는 항목이 없습니다.",

@@ -114,6 +114,48 @@ class TestItemList:
         assert len(data["items"]) == 2
         assert all(item["type"] == "shirt" for item in data["items"])
 
+    @pytest.mark.asyncio
+    async def test_list_items_filter_watches(
+        self, client: AsyncClient, test_user, auth_headers, db_session: AsyncSession
+    ):
+        for item_type, subtype in [
+            ("watch", None),
+            ("accessories", "watch-strap"),
+            ("accessories", "Watch Strap"),
+            ("accessories", "ring"),
+            ("accessories", None),
+            ("belt", "watch"),
+        ]:
+            db_session.add(
+                ClothingItem(
+                    user_id=test_user.id,
+                    type=item_type,
+                    subtype=subtype,
+                    image_path=f"test/{uuid4()}.jpg",
+                    status=ItemStatus.ready,
+                )
+            )
+        await db_session.commit()
+
+        response = await client.get(
+            "/api/v1/items", params={"watches": "true", "page_size": 2}, headers=auth_headers
+        )
+        assert response.status_code == 200
+        data = response.json()
+        assert data["total"] == 3
+        assert data["has_more"] is True
+        second = await client.get(
+            "/api/v1/items",
+            params={"watches": "true", "page_size": 2, "page": 2},
+            headers=auth_headers,
+        )
+        found = data["items"] + second.json()["items"]
+        assert {(item["type"], item["subtype"]) for item in found} == {
+            ("watch", None),
+            ("accessories", "watch-strap"),
+            ("accessories", "Watch Strap"),
+        }
+
 
 class TestItemCRUD:
     """Tests for item CRUD operations."""

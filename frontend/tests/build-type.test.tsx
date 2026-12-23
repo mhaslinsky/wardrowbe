@@ -9,14 +9,14 @@ import type { BuildPiece } from '@/components/look/build/pieces';
 import { ApiError } from '@/lib/api';
 import { queryKeys } from '@/lib/hooks/query-keys';
 
-type Piece = { id: string; type: string; name: string };
+type Piece = { id: string; type: string; name: string; subtype?: string };
 
 const state = vi.hoisted(() => ({
   create: vi.fn(),
   asked: [] as string[],
   answered: [] as string[],
   wait: {} as Record<string, Promise<void>>,
-  wardrobe: {} as Record<string, { id: string; type: string; name: string; is_archived?: boolean }[]>,
+  wardrobe: {} as Record<string, { id: string; type: string; name: string; subtype?: string; is_archived?: boolean }[]>,
   broken: '',
 }));
 
@@ -29,6 +29,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/lib/api', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/lib/api')>(),
   api: {
+    post: async () => ({ items: state.wardrobe.extras }),
     get: async (url: string, options?: { params: Record<string, string> }) => {
       const all = Object.values(state.wardrobe).flat();
       if (url !== '/items') {
@@ -41,12 +42,12 @@ vi.mock('@/lib/api', async (importOriginal) => ({
         // A copy, as a server's answer is, so that the cache is not edited behind its back.
         return { ...found };
       }
-      const { search, group, type, page, page_size: size } = options!.params;
+      const { search, group, type, watches, page, page_size: size } = options!.params;
       if (search) state.asked.push(search);
       await state.wait[search ?? group];
       if (search && search === state.broken) throw new ApiError('down', 500, {});
       const items = (group ? state.wardrobe[group] ?? [] : all)
-        .filter((item) => (!type || item.type === type) && (!search || item.name.toLowerCase().includes(search)));
+        .filter((item) => (!type || item.type === type) && (!watches || item.type === 'watch' || (item.type === 'accessories' && !!(item as Piece).subtype?.toLowerCase().startsWith('watch'))) && (!search || item.name.toLowerCase().includes(search)));
       if (search) state.answered.push(search);
       return { items, page: Number(page), has_more: false, total: items.length, page_size: Number(size) };
     },
@@ -470,6 +471,66 @@ it('says a piece could not be checked and lets it be saved', async () => {
   expect(within(screen.getByRole('dialog')).getByText('unchecked')).toBeInTheDocument();
 });
 
+const bands = () => {
+  state.wardrobe.extras.push(
+    { id: 'strap', type: 'accessories', subtype: 'watch-strap', name: 'Strap' },
+    { id: 'band', type: 'accessories', subtype: 'Watch Strap', name: 'Band' },
+    { id: 'diver', type: 'watch', name: 'Diver' },
+    { id: 'ring', type: 'accessories', subtype: 'ring', name: 'Ring' },
+  );
+};
+const addBand = () => screen.queryByRole('button', { name: 'add.watch' });
+
+it('offers the watch bands, drops the button once one is on, and swaps it for the next', async () => {
+  bands();
+  render(<QueryClientProvider client={new QueryClient()}><StudioEditorPage /></QueryClientProvider>);
+  fireEvent.click(await screen.findByRole('button', { name: 'add.watch' }));
+  expect(await match('Strap')).toBeInTheDocument();
+  expect(offered('Band')).toBe(true);
+  expect(offered('Diver')).toBe(true);
+  expect(offered('Ring')).toBe(false);
+  await tap('Strap');
+  fireEvent.click(screen.getByRole('button', { name: 'swipeInstead' }));
+  expect(addBand()).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'typeAPiece' }));
+  type('band');
+  await waitFor(() => expect(state.answered).toContain('band'));
+  await tap('Band');
+  expect(inTray()).toContain('Band');
+  expect(inTray()).not.toContain('Strap');
+  fireEvent.click(gap('extras'));
+  type('diver');
+  await waitFor(() => expect(state.answered).toContain('diver'));
+  await tap('Diver');
+  expect(inTray()).toContain('Diver');
+  expect(inTray()).not.toContain('Band');
+  fireEvent.click(screen.getByRole('button', { name: 'swipeInstead' }));
+  expect(addBand()).toBeNull();
+});
+
+it('still knows the band in a draft that was stored before', async () => {
+  bands();
+  window.localStorage.setItem('studio_draft_v2:me', JSON.stringify({ items: ['strap'], name: '', occasion: null, timestamp: Date.now() }));
+  render(<QueryClientProvider client={new QueryClient()}><StudioEditorPage /></QueryClientProvider>);
+  await screen.findByRole('button', { name: 'remove' });
+  expect(addBand()).toBeNull();
+});
+
+it('knows a band the AI added to the outfit', async () => {
+  bands();
+  state.wardrobe.extras = state.wardrobe.extras.filter((item) => item.id === 'strap');
+  await openTyping();
+  fireEvent.click(screen.getByRole('button', { name: 'save' }));
+  const sheet = await screen.findByRole('dialog');
+  fireEvent.click(within(sheet).getByRole('button', { name: 'casual' }));
+  fireEvent.click(within(sheet).getByRole('button', { name: 'letAiFinish' }));
+  await waitFor(() => expect(stored().items).toContain('strap'));
+  fireEvent.keyDown(sheet, { key: 'Escape' });
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  fireEvent.click(screen.getByRole('button', { name: 'swipeInstead' }));
+  expect(addBand()).toBeNull();
+});
+
 describe('adding a typed piece', () => {
   const piece = (id: string, kind: string): BuildPiece => ({ id, type: kind, name: id });
   const run = (...actions: BoardAction[]) => actions.reduce(boardReducer, EMPTY_BOARD);
@@ -478,6 +539,11 @@ describe('adding a typed piece', () => {
 
   it('never takes off a piece that is already in the outfit', () => {
     expect(ids(run(add('tee', 't-shirt'), add('tee', 't-shirt')))).toEqual(['tee']);
+  });
+
+  it('keeps other accessories, and a band loaded without its subtype', () => {
+    const accessory = (id: string, subtype?: string): BoardAction => ({ type: 'ADD', piece: { ...piece(id, 'accessories'), subtype } });
+    expect(ids(run(accessory('ring', 'ring'), accessory('old'), accessory('strap', 'watch-strap')))).toEqual(['old', 'ring', 'strap']);
   });
 
   it('keeps one belt', () => {

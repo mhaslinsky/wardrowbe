@@ -320,6 +320,7 @@
     "swipeInstead": "改用滑動",
     "clear": "清除",
     "matches": "{count} 個相符",
+    "watchBand": "錶帶",
     "toChoose": "{kind}：{count} 件可選",
     "allToChoose": "{count} 件可選",
     "noMatch": "沒有符合「{query}」的單品。",

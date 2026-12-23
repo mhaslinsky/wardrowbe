@@ -274,6 +274,7 @@ class ItemListResponse(BaseModel):
 class ItemFilter(BaseModel):
     type: str | None = None
     subtype: str | None = None
+    watches: bool = False
     colors: ColorList | None = None
     seasons: list[Literal[SEASONS]] | None = None
     group: Literal[GROUPS] | None = None

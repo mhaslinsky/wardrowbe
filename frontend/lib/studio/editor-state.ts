@@ -3,6 +3,7 @@ import { canonicalItemOrder } from '@/lib/studio/canonical-order';
 export interface StudioItem {
   id: string;
   type: string;
+  subtype?: string | null;
   name: string | null;
   thumbnail_url?: string | null;
   image_url?: string | null;

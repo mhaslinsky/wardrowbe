@@ -320,6 +320,7 @@
     "swipeInstead": "Balayer plutôt",
     "clear": "Effacer",
     "matches": "{count, plural, one {# résultat} other {# résultats}}",
+    "watchBand": "Bracelet de montre",
     "toChoose": "{kind} : {count} au choix",
     "allToChoose": "{count} au choix",
     "noMatch": "Aucun résultat pour « {query} ».",

@@ -158,6 +158,13 @@ class ItemService:
             query = query.where(ClothingItem.type == filters.type)
         if filters.subtype:
             query = query.where(ClothingItem.subtype == filters.subtype)
+        if filters.watches:
+            # The same rule as isWatch in the app; change the two together.
+            band = and_(
+                ClothingItem.type == "accessories",
+                func.lower(ClothingItem.subtype).startswith("watch"),
+            )
+            query = query.where(or_(ClothingItem.type == "watch", band))
         if filters.status:
             query = query.where(ClothingItem.status == filters.status)
         if filters.tagging_status:
