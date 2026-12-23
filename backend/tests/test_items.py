@@ -401,6 +401,48 @@ class TestItemService:
         assert first_ids == second_ids == sorted(first_ids)
 
     @pytest.mark.asyncio
+    async def test_group_wear_orders_by_group_then_wears_across_pages(
+        self, db_session: AsyncSession, test_user
+    ):
+        pieces = [
+            ("belt", 90),
+            ("shoes", 5),
+            ("pants", 7),
+            ("shirt", 2),
+            ("shirt", 9),
+            ("jacket", 1),
+            ("unknown", 99),
+        ]
+        db_session.add_all(
+            ClothingItem(
+                user_id=test_user.id,
+                type=item_type,
+                wear_count=wears,
+                image_path=f"test/{uuid4()}.jpg",
+                status=ItemStatus.ready,
+            )
+            for item_type, wears in pieces
+        )
+        await db_session.commit()
+
+        service = ItemService(db_session)
+        filters = ItemFilter(sort_by="group_wear", sort_order="desc")
+        listed = []
+        for page in (1, 2, 3):
+            items, _ = await service.get_list(test_user.id, filters, page=page, page_size=3)
+            listed += [(item.type, item.wear_count) for item in items]
+
+        assert listed == [
+            ("jacket", 1),
+            ("shirt", 9),
+            ("shirt", 2),
+            ("pants", 7),
+            ("shoes", 5),
+            ("belt", 90),
+            ("unknown", 99),
+        ]
+
+    @pytest.mark.asyncio
     async def test_record_wears_skips_items_owned_by_someone_else(
         self, db_session: AsyncSession, test_user
     ):
