@@ -26,7 +26,7 @@ export function picturePieces(outfit: Outfit) {
 const UNCOUNTED_ROLES = new Set(['socks', 'underwear', 'accessory']);
 
 /** The clothes and shoes worn twice or more over these wears, most worn first. */
-export function mostWorn(wears: WearEntry[], limit = 4) {
+export function mostWorn(wears: WearEntry[]) {
   const counts = new Map<string, { item: OutfitItem; count: number }>();
   for (const wear of wears) {
     for (const item of wear.outfit.items) {
@@ -39,6 +39,5 @@ export function mostWorn(wears: WearEntry[], limit = 4) {
   return Array.from(counts.values())
     .filter(({ count }) => count > 1)
     .sort((left, right) => right.count - left.count)
-    .slice(0, limit)
     .map(({ item }) => item);
 }

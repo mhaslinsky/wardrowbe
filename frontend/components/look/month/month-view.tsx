@@ -69,7 +69,7 @@ export function MonthView() {
   return (
     <div className="mx-auto max-w-6xl">
       <ScreenTitle
-        className="justify-between"
+        className="justify-between [&_h1]:text-display max-[399px]:[&_h1]:text-[34px]"
         titles={[{ label: title }]}
         action={
           <div className="flex items-center gap-3">
@@ -80,9 +80,6 @@ export function MonthView() {
             <button type="button" className={arrow} aria-label={t('month.next')} onClick={() => shift(1)}>
               <ChevronRight aria-hidden="true" className="size-5" />
             </button>
-            <Link href="/dashboard/history?view=list" className="flex min-h-11 min-w-11 items-center justify-center text-muted-foreground">
-              {t('month.list')}
-            </Link>
           </div>
         }
       />
@@ -96,6 +93,9 @@ export function MonthView() {
             selectedDay={day}
             onSelectDay={(picked) => go(asked, picked === day ? null : picked)}
           />
+          <Link href="/dashboard/history?view=list" className="ml-auto flex min-h-11 w-fit min-w-11 items-center justify-center px-4 font-title text-action uppercase text-muted-foreground">
+            {t('month.list')}
+          </Link>
         </div>
         {/* A fixed height, so that nothing above moves when what is in it changes. */}
         <div data-month-space className="h-[164px] lg:h-auto">

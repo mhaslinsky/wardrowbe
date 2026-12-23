@@ -54,12 +54,12 @@ export function MostWorn({ items }: { items: OutfitItem[] }) {
   return (
     <section>
       <h2 className="px-4 pb-2 pt-3 text-label uppercase text-muted-foreground">{t('mostWorn')}</h2>
-      <ul className="grid grid-cols-4 bg-plate">
+      <ul className="flex overflow-x-auto bg-plate">
         {items.map((item) => {
           const picture = garmentImageUrl(item, 'small');
           const name = item.name || typeLabel(item.type);
           return (
-            <li key={item.id}>
+            <li key={item.id} className="w-1/4 shrink-0">
               <Link href={`/dashboard/wardrobe?item=${item.id}`} aria-label={name} className="relative block h-28">
                 {picture ? (
                   <Image unoptimized src={picture} alt="" fill className="object-contain p-2" />

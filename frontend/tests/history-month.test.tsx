@@ -94,14 +94,14 @@ it('shows an empty month with every day and no worn pieces', async () => {
 });
 
 it('counts clothes and shoes worn twice, without socks, underwear or accessories', async () => {
-  const items = [piece('jeans', 'jeans'), piece('socks', 'socks'), piece('briefs', 'underwear'), piece('watch', 'watch')];
+  const items = [piece('jeans', 'jeans'), piece('socks', 'socks'), piece('briefs', 'underwear'), piece('watch', 'watch'), piece('tee'), piece('belt-loop'), piece('coat', 'coat'), piece('boots', 'boots')];
   wears = [
     worn('one', '2026-10-14', outfit('a', 'First', [...items, piece('once')])),
     worn('two', '2026-10-15', outfit('b', 'Second', items)),
   ];
   mount();
   expect(await screen.findByText('mostWorn')).toBeInTheDocument();
-  expect(within(space()).getAllByRole('link').map((link) => link.getAttribute('aria-label'))).toEqual(['jeans']);
+  expect(within(space()).getAllByRole('link').map((link) => link.getAttribute('aria-label'))).toEqual(['jeans', 'tee', 'belt-loop', 'coat', 'boots']);
 });
 
 it('shows every outfit of a day, with a count on its picture', async () => {
