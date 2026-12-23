@@ -1597,6 +1597,12 @@ async def delete_item(
                 "reasons": refusal.reasons,
             },
         ) from None
+    except RegroupBusy:
+        await db.rollback()
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            detail={"error_code": "REGROUP_BUSY", "message": "Try again in a moment"},
+        ) from None
     if deletion is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

@@ -169,6 +169,8 @@ Trying on pieces that have no outfit SHALL create the one record for them, marke
 - **GIVEN** a try with a picture
 - **WHEN** a user edits another outfit so it has the try's main pieces
 - **THEN** one outfit results, as it would without the try, and it shows the try's picture
+- **AND** its card choice, name, notes, rating and Never mark do not change
+- **AND** a drawing of the try that is still running lands on that outfit
 
 #### Scenario: An abandoned try
 
@@ -179,6 +181,12 @@ Trying on pieces that have no outfit SHALL create the one record for them, marke
 #### Scenario: A try meets a real outfit
 
 - **GIVEN** a record that is only a try and a real outfit that end with the same main pieces
-- **WHEN** an item delete, a regroup or a purchase combines them
-- **THEN** the real outfit survives with its occasion, small pieces and picture
+- **WHEN** an item delete, a regroup or a purchase gives them those pieces
+- **THEN** the try is deleted with its picture, and the real outfit is left as it would be without the try
 - **AND** the preview of what will be combined does not list the try
+
+#### Scenario: A drawing ends after its record is gone
+
+- **GIVEN** a picture being drawn for a record
+- **WHEN** the record is deleted before the drawing ends
+- **THEN** the drawing is answered with "Preview changed" and leaves no file

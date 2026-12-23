@@ -49,5 +49,5 @@ def combined_and_split(regrouped: Regrouped | None) -> tuple[int, int]:
     if regrouped is None:
         return 0, 0
     plan = regrouped.plan
-    combined = sum(1 for result in plan.results if len(result.kept) > 1)
+    combined = sum(1 for result in plan.results if len(result.made_of) > 1)
     return combined, len({move.source_id for move in plan.moves})

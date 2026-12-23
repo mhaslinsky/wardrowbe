@@ -20,11 +20,17 @@ from app.services.item_service import ItemService
 from app.services.learning_service import LearningService
 from app.services.outfit_merge_service import MergeGroup, merge_outfits
 from app.services.outfit_migration.rows import update_outfits
-from app.services.outfit_tries import real_first, tries_among
+from app.services.outfit_regroup_service import _lock_rows, busy_if_locked
+from app.services.outfit_tries import tries_among
+from app.services.outfit_try_service import delete_try
 from app.services.suggestion_service import OPEN_STATUSES, SuggestionService
 from app.services.wear_service import WearService
 
 logger = logging.getLogger(__name__)
+
+# Under Postgres's deadlock_timeout (1s): the deletion gives up before the other write, which
+# takes outfit rows one at a time, can be picked as the deadlock's victim.
+LOCK_TIMEOUT = "500ms"
 
 ArchiveReason = Literal["worn", "rated_outfit"]
 
@@ -45,24 +51,28 @@ async def delete_item(db: AsyncSession, user: User, item_id: UUID) -> ItemDeleti
     """Delete the user's item, or raise ItemArchiveOnly; None when it is not theirs.
 
     The caller commits, which is also what removes the files, and rolls back on any error.
+    RegroupBusy when another write holds a row it needs.
     """
-    await WearService(db).begin(user)
-    item = await ItemService(db).get_by_id(item_id, user.id)
-    if item is None:
-        return None
-    item = await photos.lock_photo(db, item)
-    if reasons := await _archive_reasons(db, item_id):
-        raise ItemArchiveOnly(reasons)
+    async with busy_if_locked(db, LOCK_TIMEOUT):
+        await WearService(db).begin(user)
+        item = await ItemService(db).get_by_id(item_id, user.id)
+        if item is None:
+            return None
+        item = await photos.lock_photo(db, item)
+        # A save or a rating takes no wear lock, and decides whether an outfit is still only a try.
+        await _lock_rows(db, user.id)
+        if reasons := await _archive_reasons(db, item_id):
+            raise ItemArchiveOnly(reasons)
 
-    paths = [*photos.retained_paths(item).values()]
-    for image in item.additional_images:
-        paths += [image.image_path, image.medium_path, image.thumbnail_path]
+        paths = [*photos.retained_paths(item).values()]
+        for image in item.additional_images:
+            paths += [image.image_path, image.medium_path, image.thumbnail_path]
 
-    result = await _settle_outfits(db, user, item_id)
-    await _leave_suggestions(db, user.id, item_id)
-    await ItemService(db).delete(item)
-    await _queue_files(db, user.id, [path for path in paths if path])
-    return result
+        result = await _settle_outfits(db, user, item_id)
+        await _leave_suggestions(db, user.id, item_id)
+        await ItemService(db).delete(item)
+        await _queue_files(db, user.id, [path for path in paths if path])
+        return result
 
 
 async def _archive_reasons(db: AsyncSession, item_id: UUID) -> list[ArchiveReason]:
@@ -135,34 +145,41 @@ async def _settle_outfits(db: AsyncSession, user: User, item_id: UUID) -> ItemDe
 
     groups = []
     unmarked = {}
+    removed_tries = []
     for key, shrunk in by_key.items():
-        existing = (
-            await db.execute(
-                select(Outfit.id).where(
-                    Outfit.user_id == user.id,
-                    Outfit.identity_key == key,
-                    Outfit.id.not_in(holders),
-                )
+        existing = await db.scalar(
+            select(Outfit.id).where(
+                Outfit.user_id == user.id,
+                Outfit.identity_key == key,
+                Outfit.id.not_in(holders),
             )
-        ).first()
+        )
         # An outfit that already has the key survives, else the oldest.
         ordered = sorted(shrunk, key=lambda row: (row.identity_key != key, row.created_at, row.id))
         members = [row.id for row in ordered]
         if existing is not None:
-            members.insert(0, existing.id)
+            members.insert(0, existing)
         tries = await tries_among(db, members)
-        survivor, *merged = real_first(members, tries)
-        if existing is None and ordered[0].identity_key == key and not merged:
+        # A try never meets a real outfit; it goes before the merge.
+        if real := [one for one in members if one not in tries]:
+            removed_tries += tries
+            members = real
+            ordered = [row for row in ordered if row.id not in tries]
+            # Only tries came to it, so it stays as it is.
+            if not ordered:
+                continue
+        survivor, *merged = members
+        if not merged and ordered[0].identity_key == key:
             continue
-        # A real outfit that folds into no other real one loses its mark with a main piece. A
+        # A real outfit that folds into no other one loses its mark with a main piece. A
         # fold keeps the marks for the merge to settle.
-        real = [row for row in ordered if row.id not in tries]
-        alone = (existing is None or existing.id in tries) and len(real) == 1
-        if alone and real[0].identity_key != key and real[0].never_at is not None:
-            unmarked[real[0].id] = None
+        if not merged and ordered[0].never_at is not None:
+            unmarked[survivor] = None
         # Every changed key goes through the one call, which can swap and chain them.
         groups.append(MergeGroup(survivor, tuple(merged), key, "item_deleted"))
 
+    for outfit_id in removed_tries:
+        await delete_try(db, outfit_id)
     await update_outfits(db, "never_at", unmarked)
     if groups:
         report = await merge_outfits(db, user.id, groups)
