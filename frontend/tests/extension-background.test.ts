@@ -19,7 +19,7 @@ async function handleMessage(message: unknown, sender: unknown) {
 }
 const reference = `draft-${'a'.repeat(64)}`;
 const owner = 'primary-user';
-const sender = { id: runtime.id, frameId: 0, url: `https://wardrobe.haslinsky.net/dashboard/considering/import?draft=${reference}`, tab: { id: 7 } };
+const sender = { id: runtime.id, frameId: 0, url: `https://twill.haslinsky.net/dashboard/considering/import?draft=${reference}`, tab: { id: 7 } };
 const capture = { source_url: 'https://store.example/shirt', name: 'Shirt', images: ['https://store.example/shirt.jpg'], colors: ['blue'], sizes: ['XL'], material_detail: '80% cotton', selected_size: 'XL', selected_color: 'blue' };
 const message = (action: string) => ({ reference, owner, action, capture });
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -51,12 +51,12 @@ describe('extension draft isolation and save', () => {
     expect(creates).toBe(1); expect(records.has(reference)).toBe(false);
     expect(item.tags).toMatchObject({ material_detail: '80% cotton', size: 'XL', colors: ['blue'] });
     for (const request of requests) {
-      expect(request.url).toMatch(/^https:\/\/wardrobe.haslinsky.net\/api\/v1\//);
+      expect(request.url).toMatch(/^https:\/\/twill.haslinsky.net\/api\/v1\//);
       expect(request.options).toMatchObject({ credentials: 'include', redirect: 'error', headers: { Authorization: 'Bearer wbt_disposable' } });
     }
   });
   it('rejects a foreign origin, tab, frame, reference and mismatched account before any create', async () => {
-    for (const foreign of [{ ...sender, url: sender.url.replace('wardrobe.haslinsky.net', 'evil.example') }, { ...sender, tab: { id: 8 } }, { ...sender, frameId: 1 }, { ...sender, id: 'other-extension' }]) await expect(handleMessage(message('save'), foreign)).rejects.toThrow('bridge');
+    for (const foreign of [{ ...sender, url: sender.url.replace('twill.haslinsky.net', 'evil.example') }, { ...sender, tab: { id: 8 } }, { ...sender, frameId: 1 }, { ...sender, id: 'other-extension' }]) await expect(handleMessage(message('save'), foreign)).rejects.toThrow('bridge');
     await expect(handleMessage({ ...message('save'), reference: `draft-${'b'.repeat(64)}` }, sender)).rejects.toThrow('bridge');
     await expect(handleMessage({ ...message('save'), owner: 'foreign-user' }, sender)).rejects.toThrow('identity');
     expect(creates).toBe(0);

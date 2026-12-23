@@ -15,7 +15,7 @@ document.querySelector('#recover')!.addEventListener('click', async () => {
 });
 export {};
 
-const host = { origins: ['https://wardrobe.haslinsky.net/*'] };
+const host = { origins: ['https://twill.haslinsky.net/*'] };
 const grant = document.querySelector<HTMLButtonElement>('#grant')!;
 void browser.permissions.contains(host).then((allowed: boolean) => { grant.hidden = allowed; });
 grant.addEventListener('click', async () => {

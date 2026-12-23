@@ -9,9 +9,9 @@ beforeEach(() => {
 });
 it('checks host permission and requests it only from the grant button', async () => {
   await import('../../extension/options');
-  await vi.waitFor(() => expect(contains).toHaveBeenCalledWith({ origins: ['https://wardrobe.haslinsky.net/*'] }));
+  await vi.waitFor(() => expect(contains).toHaveBeenCalledWith({ origins: ['https://twill.haslinsky.net/*'] }));
   expect(request).not.toHaveBeenCalled();
   document.querySelector<HTMLButtonElement>('#grant')!.click();
-  await vi.waitFor(() => expect(request).toHaveBeenCalledWith({ origins: ['https://wardrobe.haslinsky.net/*'] }));
+  await vi.waitFor(() => expect(request).toHaveBeenCalledWith({ origins: ['https://twill.haslinsky.net/*'] }));
   expect(document.querySelector('#status')).toHaveTextContent('permissionGranted');
 });

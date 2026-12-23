@@ -2,7 +2,7 @@ import { captureProduct, validateCapture, type ProductCapture } from '../fronten
 import { confirmedPayload } from '../frontend/lib/extension-reader/confirmation';
 declare const chrome: any;
 const browser = (globalThis as any).browser || chrome;
-const APP_ORIGIN = 'https://wardrobe.haslinsky.net';
+const APP_ORIGIN = 'https://twill.haslinsky.net';
 const IMPORT_PATH = '/dashboard/considering/import';
 const PRECOMMIT_REJECTION_STATUSES = new Set([400, 401, 403, 404, 409, 413, 429]);
 type Draft = { capture: ProductCapture; owner: string; tab: number; item?: string; update?: ReturnType<typeof confirmedPayload>['update']; creating?: boolean };

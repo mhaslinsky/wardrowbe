@@ -12,7 +12,7 @@ node scripts/deploy.mts dev --refresh-data   # also copies live's database and u
 
 The dev site has its own containers, network, database, Redis, uploads and secrets. It has no AI, mail, notification, Home Assistant or PostHog keys. A refresh removes notification channels, pending notifications, access tokens, family invites and saved AI endpoints from the copy. The deploy fails if a live container's ID or start time changes while it runs.
 
-The dev site is served at `https://wardrobe-dev.haslinsky.net` behind Cloudflare Access; set `WARDROWBE_DEV_URL` for another address. Its proxy accepts only the tunnel host and the host itself. The maps from an Access email to an account are copied on the host from live's `/opt/wardrowbe/local-patches/nginx-default.conf.template`; they hold addresses and stay out of this repository.
+The dev site is served at `https://twill-dev.haslinsky.net` behind Cloudflare Access; set `WARDROWBE_DEV_URL` for another address. Its proxy accepts only the tunnel host and the host itself. The maps from an Access email to an account are copied on the host from live's `/opt/wardrowbe/local-patches/nginx-default.conf.template`; they hold addresses and stay out of this repository.
 
 ### Keeping it up to date
 
