@@ -53,7 +53,7 @@ class NotificationMessage:
     title: str
     body: str
     url: str | None = None
-    url_label: str = "Open Wardrowbe"
+    url_label: str = "Open Twill"
     tags: list[str] = field(default_factory=list)
     data: dict = field(default_factory=dict)
     heading: str | None = None
@@ -164,8 +164,8 @@ class NtfyProvider:
             result = await self.send(
                 NtfyNotification(
                     topic=self.topic,
-                    title="Wardrowbe Test",
-                    message="This is a test notification from Wardrowbe.",
+                    title="Twill Test",
+                    message="This is a test notification from Twill.",
                     tags=["white_check_mark", "shirt"],
                     priority=2,
                 )
@@ -193,7 +193,7 @@ class MattermostAttachment:
 @dataclass
 class MattermostMessage:
     text: str
-    username: str = "Wardrowbe"
+    username: str = "Twill"
     icon_emoji: str = ":shirt:"
     attachments: list[MattermostAttachment] = field(default_factory=list)
 
@@ -299,9 +299,7 @@ class MattermostProvider:
 
     async def test_connection(self) -> tuple[bool, str]:
         try:
-            result = await self.send(
-                MattermostMessage(text="This is a test message from Wardrowbe.")
-            )
+            result = await self.send(MattermostMessage(text="This is a test message from Twill."))
             if result.get("success"):
                 return True, "Test notification sent successfully"
             return False, result.get("error", "Unknown error")
@@ -450,9 +448,9 @@ class EmailProvider:
             result = await self.send(
                 EmailMessage(
                     to=self.to_address,
-                    subject="Wardrowbe - Test Notification",
-                    html_body="<p>This is a test email from Wardrowbe.</p>",
-                    text_body="This is a test email from Wardrowbe.",
+                    subject="Twill - Test Notification",
+                    html_body="<p>This is a test email from Twill.</p>",
+                    text_body="This is a test email from Twill.",
                 )
             )
             if result.get("success"):
@@ -536,7 +534,7 @@ class ExpoPushProvider:
             result = await self.send(
                 ExpoPushMessage(
                     to=self.push_token,
-                    title="Wardrowbe Test",
+                    title="Twill Test",
                     body="Push notifications are working!",
                 )
             )
@@ -693,7 +691,7 @@ def _email_cta_html(message: NotificationMessage) -> str:
 
 def _email_text(message: NotificationMessage) -> str:
     lead = message.lead if message.has_sections else message.body
-    parts = [f"Wardrowbe - {message.full_heading}"]
+    parts = [f"Twill - {message.full_heading}"]
     if lead:
         parts.append(lead)
     if message.highlights:
@@ -723,7 +721,7 @@ def build_notification_email(to: str, message: NotificationMessage) -> EmailMess
 </head>
 <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
     <div style="text-align: center; margin-bottom: 30px;">
-        <h1 style="color: #1F2937; margin: 0;">Wardrowbe</h1>
+        <h1 style="color: #1F2937; margin: 0;">Twill</h1>
     </div>
 
     <div style="background: #F9FAFB; border-radius: 12px; padding: 20px; margin-bottom: 20px;">
@@ -742,7 +740,7 @@ def build_notification_email(to: str, message: NotificationMessage) -> EmailMess
     {_email_cta_html(message)}
 
     <div style="text-align: center; color: #9CA3AF; font-size: 12px; margin-top: 40px;">
-        <p>Sent by Wardrowbe</p>
+        <p>Sent by Twill</p>
         <p>
             <a href="{html.escape(settings_url)}" style="color: #6B7280;">
                 Manage notification settings
@@ -769,9 +767,9 @@ def build_family_invite_email(
     settings = get_settings()
     home_url = settings.app_link(email=to)
     invite_url = settings.app_link(f"/invite?token={invite_token}", email=to)
-    subject = f"{inviter_name} invited you to join {family_name} on Wardrowbe"
+    subject = f"{inviter_name} invited you to join {family_name} on Twill"
     body_text = (
-        f'{inviter_name} invited you to join the family "{family_name}" on Wardrowbe. '
+        f'{inviter_name} invited you to join the family "{family_name}" on Twill. '
         f"Click here to accept: {invite_url}"
     )
     html_body = f"""\
@@ -779,7 +777,7 @@ def build_family_invite_email(
     <h2 style="color: #111827;">You&rsquo;re invited!</h2>
     <p style="color: #374151; line-height: 1.6;">
         <strong>{html.escape(inviter_name)}</strong> invited you to join the family
-        <strong>{html.escape(family_name)}</strong> on Wardrowbe.
+        <strong>{html.escape(family_name)}</strong> on Twill.
     </p>
     <div style="text-align: center; margin: 30px 0;">
         <a href="{html.escape(invite_url)}"
@@ -788,9 +786,9 @@ def build_family_invite_email(
         </a>
     </div>
     <p style="color: #9CA3AF; font-size: 13px;">
-        If you don&rsquo;t have a Wardrowbe account yet, you&rsquo;ll be asked to create one first.
+        If you don&rsquo;t have a Twill account yet, you&rsquo;ll be asked to create one first.
     </p>
     <hr style="border: none; border-top: 1px solid #E5E7EB; margin: 20px 0;">
-    <p style="color: #9CA3AF; font-size: 12px;">Sent by <a href="{html.escape(home_url)}" style="color: #9CA3AF;">Wardrowbe</a></p>
+    <p style="color: #9CA3AF; font-size: 12px;">Sent by <a href="{html.escape(home_url)}" style="color: #9CA3AF;">Twill</a></p>
 </div>"""
     return EmailMessage(to=to, subject=subject, html_body=html_body, text_body=body_text)

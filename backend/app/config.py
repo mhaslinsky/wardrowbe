@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     )
 
     # Application
-    app_name: str = "Wardrowbe"
+    app_name: str = "Twill"
     debug: bool = False
     secret_key: str = Field(default=DEFAULT_SECRET_KEY)
     studio_disabled: bool = False
@@ -179,7 +179,7 @@ class Settings(BaseSettings):
     smtp_user: str | None = None
     smtp_password: str | None = None
     smtp_use_tls: bool = True
-    smtp_from_name: str = "Wardrowbe"
+    smtp_from_name: str = "Twill"
     smtp_from_email: str | None = None
     # Storage
     storage_path: str = Field(default="/data/wardrobe")

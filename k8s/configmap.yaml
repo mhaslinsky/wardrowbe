@@ -72,7 +72,7 @@ data:
   # Optional: email notifications (SMTP_USER/SMTP_PASSWORD live in wardrobe-notifications)
   SMTP_HOST: ""
   SMTP_PORT: "587"
-  SMTP_FROM_NAME: "Wardrowbe"
+  SMTP_FROM_NAME: "Twill"
   SMTP_FROM_EMAIL: ""
 
   # Image worker (rotation, background removal)

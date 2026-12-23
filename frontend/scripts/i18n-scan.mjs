@@ -36,7 +36,9 @@ const NOT_COPY = [
 ];
 
 // The product name is a proper noun and stays identical in every locale.
-const BRAND = new Set(['Wardrowbe', 'wardrowbe']);
+const BRAND = new Set(['Twill']);
+// The lookahead lets a message name a WARDROWBE_ environment variable.
+const OLD_BRAND = /wardrowbe(?!_)/i;
 
 function isCopy(raw, { identifierIsCopy = false } = {}) {
   // &ldquo; &rarr; &#8212; are typographic punctuation, not translatable copy, but their
@@ -45,6 +47,7 @@ function isCopy(raw, { identifierIsCopy = false } = {}) {
   if (s.length < 2) return false;
   if (!/\p{L}.*\p{L}/u.test(s)) return false;
   if (BRAND.has(s)) return false;
+  if (s.toLowerCase() === 'wardrowbe') return true;
   if (!identifierIsCopy && IDENTIFIER.test(s)) return false;
   return !NOT_COPY.some((re) => re.test(s));
 }
@@ -120,12 +123,27 @@ export function scanSource(text, fileName) {
   return findings;
 }
 
+export function scanMessages(value, fileName, path = '') {
+  if (typeof value === 'string')
+    return OLD_BRAND.test(value) ? [{ file: fileName, line: 0, kind: 'old-name', value: `${path}: ${value}` }] : [];
+  return Object.entries(value).flatMap(([key, child]) =>
+    scanMessages(child, fileName, path ? `${path}.${key}` : key),
+  );
+}
+
 function scanTree() {
   const findings = [];
   for (const file of SCAN_DIRS.flatMap((d) => walk(join(ROOT, d)))) {
     const rel = relative(ROOT, file);
     if (SKIP_FILES.has(rel)) continue;
     findings.push(...scanSource(readFileSync(file, 'utf8'), rel));
+  }
+  const messages = join(ROOT, 'messages');
+  for (const locale of readdirSync(messages)) {
+    for (const name of readdirSync(join(messages, locale))) {
+      const file = join(messages, locale, name);
+      findings.push(...scanMessages(JSON.parse(readFileSync(file, 'utf8')), relative(ROOT, file)));
+    }
   }
   return findings;
 }

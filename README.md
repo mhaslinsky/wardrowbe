@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="./frontend/public/logo.svg" alt="wardrowbe" width="120" height="120">
+  <img src="./frontend/public/logo.svg" alt="Twill" width="120" height="120">
 </p>
 
-<h1 align="center">wardrowbe</h1>
+<h1 align="center">Twill</h1>
 
 <p align="center">
   Put your wardrobe in rows. Snap. Organize. Wear.
@@ -40,7 +40,9 @@
 
 Self-hosted wardrobe management with AI-powered outfit recommendations. Take photos of your clothes, let AI tag them, and get daily outfit suggestions based on weather and occasion.
 
-[Using Wardrowbe](docs/user-guide.md)
+Twill began as a fork of [Wardrowbe](https://github.com/Anyesh/wardrowbe).
+
+[Using Twill](docs/user-guide.md)
 
 ## Features
 
@@ -313,7 +315,7 @@ Upgrading from a release before sign-in identities (the `user_identities` table)
 | `SMTP_USER` | SMTP username | No |
 | `SMTP_PASSWORD` | SMTP password | No |
 | `SMTP_USE_TLS` | Use STARTTLS for SMTP (default: true) | No |
-| `SMTP_FROM_NAME` | Sender name on notification emails (default: Wardrowbe) | No |
+| `SMTP_FROM_NAME` | Sender name on notification emails (default: Twill) | No |
 | `SMTP_FROM_EMAIL` | Sender address (default: `SMTP_USER`) | No |
 
 </details>

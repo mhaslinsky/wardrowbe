@@ -10,7 +10,7 @@ import { LOCALE_METADATA, type SupportedLocale } from '@/lib/i18n/locales';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Wardrowbe',
+  title: 'Twill',
   description: 'AI-powered wardrobe management and outfit recommendations',
   icons: {
     icon: [

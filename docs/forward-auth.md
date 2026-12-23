@@ -1,11 +1,11 @@
 # Forward-auth (TinyAuth, Authelia)
 
-Forward-auth lets an authenticating reverse proxy sign people in to Wardrowbe. It works like this:
+Forward-auth lets an authenticating reverse proxy sign people in to Twill. It works like this:
 
 1. The proxy (TinyAuth or Authelia behind Caddy, Traefik or nginx) authenticates the browser and adds `Remote-User`, `Remote-Email`, optionally `Remote-Name`, and a static `X-Forward-Auth-Secret` header to every request it forwards.
 2. On `/login` the app signs in by itself: the backend checks the secret, then signs in the forward-auth identity named by `Remote-User`, creating an account for it when no account matches (see [Accounts and sign-in identities](sign-in-identities.md#accounts-and-sign-in-identities)). A wrong secret is refused, and `Remote-*` headers sent without the secret are ignored.
-3. After sign-in, requests use Wardrowbe's own session token, and the proxy headers never sign a request in.
-4. Logging out ends the Wardrowbe session, then sends the browser to the proxy's logout page so the proxy session ends too (TinyAuth's page asks for one more click).
+3. After sign-in, requests use Twill's own session token, and the proxy headers never sign a request in.
+4. Logging out ends the Twill session, then sends the browser to the proxy's logout page so the proxy session ends too (TinyAuth's page asks for one more click).
 
 <details>
 <summary>What happens to a session when the proxy user changes</summary>
@@ -42,7 +42,7 @@ Put the proxy in front of the frontend on `:3000` with the default `docker-compo
 
 Then set `TRUSTED_PROXY_COUNT` to `1` with the default compose or `2` with the prod compose, so sign-in rate limits see each browser's address instead of the proxy's (see [Client IPs behind a reverse proxy](../README.md#client-ips-behind-a-reverse-proxy)).
 
-Every snippet below strips any `Remote-*` and `X-Forward-Auth-Secret` headers the client sent before the auth server's headers are set, and adds the secret on the way to Wardrowbe. Keep both steps if you adapt them to another proxy.
+Every snippet below strips any `Remote-*` and `X-Forward-Auth-Secret` headers the client sent before the auth server's headers are set, and adds the secret on the way to Twill. Keep both steps if you adapt them to another proxy.
 
 **Caddy + TinyAuth**, both on the stack's Docker network (with the prod compose, proxy to `nginx:80` instead of `frontend:3000`):
 
@@ -88,7 +88,7 @@ services:
 Traefik applies the middlewares in the listed order, and an empty `customrequestheaders` value removes that header.
 
 > [!WARNING]
-> The first time a `Remote-User` signs in, a `Remote-Email` that matches an existing account with a verified email joins that account, alongside its other sign-ins. OIDC sign-in does this only when the provider marks the email as verified, but the proxy sends no such flag, so Wardrowbe trusts every `Remote-Email`. The proxy's identity provider must therefore pass only emails it has verified. TinyAuth with a generic OAuth provider that lets people set an unverified email, or with an empty OAuth whitelist so that anyone can sign up there, lets someone claim an address they do not own and sign in to the matching Wardrowbe account. TinyAuth also makes up `<username>@<cookie domain>` for a local or LDAP user with no email, so give every such user their real address, or a username whose made-up address nobody else uses. This matters most when OIDC is configured alongside forward-auth, because the OIDC users' accounts are what such an email would join.
+> The first time a `Remote-User` signs in, a `Remote-Email` that matches an existing account with a verified email joins that account, alongside its other sign-ins. OIDC sign-in does this only when the provider marks the email as verified, but the proxy sends no such flag, so Twill trusts every `Remote-Email`. The proxy's identity provider must therefore pass only emails it has verified. TinyAuth with a generic OAuth provider that lets people set an unverified email, or with an empty OAuth whitelist so that anyone can sign up there, lets someone claim an address they do not own and sign in to the matching Twill account. TinyAuth also makes up `<username>@<cookie domain>` for a local or LDAP user with no email, so give every such user their real address, or a username whose made-up address nobody else uses. This matters most when OIDC is configured alongside forward-auth, because the OIDC users' accounts are what such an email would join.
 >
 > If this database ever ran in development mode, anyone could also have signed in under any email address they typed. Check the existing users' emails before turning forward-auth on.
 
@@ -106,7 +106,7 @@ UPDATE users SET email = 'proxy-user@example.com', email_verified = true WHERE i
 <details>
 <summary>Using the mobile app alongside forward-auth</summary>
 
-The mobile app cannot sign in through a forward-auth proxy, so it needs OIDC. Both can be configured at once: set `OIDC_ISSUER_URL` and `OIDC_CLIENT_ID` alongside `FORWARD_AUTH_SECRET`, and browsers use the proxy while the app uses OIDC. The app has to reach Wardrowbe through a separate hostname that skips the forward-auth check, since it cannot complete the proxy's login page; expose only `/api/v1/` there. If it has to be a path on the browser's hostname instead, let it skip the check only for `/api/v1/`, never for pages or `/api/auth/`, since the app signs out a forward-auth session on any page load that did not come through the proxy. With that path, the browser's own API calls skip the proxy too, so a tab that is already open when the proxy user changes keeps acting as the previous user until it reloads.
+The mobile app cannot sign in through a forward-auth proxy, so it needs OIDC. Both can be configured at once: set `OIDC_ISSUER_URL` and `OIDC_CLIENT_ID` alongside `FORWARD_AUTH_SECRET`, and browsers use the proxy while the app uses OIDC. The app has to reach Twill through a separate hostname that skips the forward-auth check, since it cannot complete the proxy's login page; expose only `/api/v1/` there. If it has to be a path on the browser's hostname instead, let it skip the check only for `/api/v1/`, never for pages or `/api/auth/`, since the app signs out a forward-auth session on any page load that did not come through the proxy. With that path, the browser's own API calls skip the proxy too, so a tab that is already open when the proxy user changes keeps acting as the previous user until it reloads.
 
 </details>
 
