@@ -22,9 +22,9 @@ A release is a `vYYYY.MM.DD[.n]` tag on a commit of `deploy/home`, pushed to ori
 node scripts/deploy.mts live --tag v2026.12.23   # puts the tag on the main site
 ```
 
-`live` dumps the database into `/opt/wardrowbe/backups`, switches the images and checks the site. When the site does not answer, it puts the previous images back and exits with an error.
+`live` dumps the database into `/opt/wardrowbe/backups`, switches the images and checks that the site answers and every app container runs the new images. When that fails, it puts the previous images back and exits with an error.
 
-A release that holds a migration stops unless `--allow-migration` is given. Going back does not undo a migration; restore the dump if the old version needs the old schema.
+A release that holds a migration stops unless `--allow-migration` is given. With it, `live` stops the backend and both workers, dumps, migrates and then switches. If the run fails once the database has moved to the new version, or its version cannot be read, the old images are not started. Going back then means restoring the dump by hand and starting `wardrowbe-home:backend-previous` and `frontend-previous`; the error names the dump.
 
 ## Options and failures
 

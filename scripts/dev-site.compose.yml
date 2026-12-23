@@ -65,7 +65,7 @@ services:
     image: nginx:alpine
     container_name: wardrobe_dev_nginx
     restart: unless-stopped
-    ports: ["8090:80"]
+    ports: ["0.0.0.0:8090:80"]
     environment:
       FORWARD_AUTH_SECRET: ${FORWARD_AUTH_SECRET:?}
     volumes:

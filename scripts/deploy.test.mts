@@ -15,6 +15,7 @@ const template = readFileSync(new URL("../nginx/templates/default.conf.template"
 type World = {
   free?: number; lockHeld?: boolean; heads?: string; wrongLabel?: boolean; noTag?: boolean;
   filesChanged?: boolean; baseImage?: boolean; healthFails?: number; liveChanges?: boolean; images?: string;
+  migrationFails?: boolean; after?: string; previousHead?: string; uploads?: number; devUploads?: number; lockStuck?: boolean;
 };
 
 function fake(world: World = {}) {
@@ -23,6 +24,7 @@ function fake(world: World = {}) {
   const built = new Set<string>();
   let healthFailures = world.healthFails ?? 0;
   let snapshots = 0;
+  let broken = false;
   const runner: Runner = (program, args, options) => {
     const line = `${program} ${args.join(" ")}`;
     calls.push(line);
@@ -40,6 +42,16 @@ function fake(world: World = {}) {
     scripts.push(script);
     if (/docker build .* -t /.test(script)) built.add(/-t (\S+)/.exec(script)![1]);
     if (script.includes("docker load")) built.add(`wardrowbe-home:frontend-${commit.slice(0, 12)}`);
+    if (script.includes("du -sk")) {
+      return ok(String((script.includes("wardrobe_dev_uploads") ? world.devUploads ?? 0 : world.uploads ?? 1) * 1024 ** 2));
+    }
+    if (script.includes("pg_database_size")) return ok(String(20 * 1024 ** 2));
+    if (script.includes("rmdir /opt")) return world.lockStuck ? fail : ok();
+    if (script.includes("alembic upgrade head") && world.migrationFails) {
+      broken = true;
+      return fail;
+    }
+    if (script.includes("backend-previous heads")) return ok(`${world.previousHead ?? "rev1"} (head)`);
     if (script.includes("mkdir /opt/wardrowbe-deploy/lock")) return world.lockHeld ? fail : ok();
     if (script.includes("df -Pk")) return ok(String((world.free ?? 20) * 1024 ** 2));
     if (script.includes("index .Config.Labels")) {
@@ -48,11 +60,17 @@ function fake(world: World = {}) {
       return ok(built.has(image) ? (world.wrongLabel ? "b".repeat(40) : commit) : "");
     }
     if (script.includes("{{.Name}} {{.Id}}")) return ok(world.liveChanges && snapshots++ ? "changed" : "same");
-    if (script.includes("alembic_version")) return ok("rev1");
+    if (script.includes("alembic_version")) {
+      if (broken && world.after === "unreadable") return fail;
+      return ok(broken ? world.after ?? "rev1" : "rev1");
+    }
     if (script.includes(" heads")) return ok(`${world.heads ?? "rev1"} (head)`);
     if (script.includes("docker image ls")) return ok(world.images ?? "");
     if (script.includes("docker ps -aq")) return ok("sha256:live\nsha256:before");
-    if (script.includes("answers()") && healthFailures-- > 0) return fail;
+    if (script.includes("answers()") && healthFailures-- > 0) {
+      broken = true;
+      return fail;
+    }
     return ok();
   };
   return { runner, scripts, calls, output: [] as string[] };
@@ -109,7 +127,7 @@ test("a dev deploy only reads live", () => {
   const named = host.all().split("\n").filter(line => liveName.test(line) && !line.includes("docker image inspect -f '{{.Id}}'"));
   assert.ok(named.length >= 3);
   for (const line of named) {
-    assert.match(line, /docker container inspect |pg_dump |-v wardrowbe_uploads_data:\/live:ro |for name in |^awk .* \/opt\/wardrowbe\/local-patches\/\S+ > \/opt\/wardrowbe-deploy\//);
+    assert.match(line, /docker container inspect |pg_dump |-v wardrowbe_uploads_data:\/live:ro |for name in |^echo .select pg_database_size\(current_database\(\)\). \| docker exec -i wardrobe_postgres |docker volume inspect -f '\{\{\.Mountpoint\}\}' wardrowbe_uploads_data\)|^awk .* \/opt\/wardrowbe\/local-patches\/\S+ > \/opt\/wardrowbe-deploy\//);
   }
   assert.doesNotMatch(host.all(), /docker (tag|restart|stop|rm) /);
   assert.ok(host.output.includes("live containers untouched"));
@@ -235,4 +253,113 @@ test("a hand-labelled base with a short commit is accepted", () => {
   deploy(["dev"], { log: () => {}, runner: (program, args, options) =>
     options?.input?.includes("backend-full 2>") ? { status: 0, stdout: "a4013ab7" } : host.runner(program, args, options) });
   assert.match(host.all(), /Dockerfile\.thin/);
+});
+
+// Runs a script the fake host received in a real shell, with docker and curl stood in for.
+const shell = (stubs: string, script: string) => spawnSync("sh", ["-c", `${stubs}\n${script}`], { encoding: "utf8" });
+const found = (scripts: string[], part: string) => scripts.find(script => script.includes(part))!;
+
+test("the dev port is published on IPv4 only", () => {
+  const file = readFileSync(new URL("./dev-site.compose.yml", import.meta.url), "utf8");
+  assert.match(file, /^    ports: \["0\.0\.0\.0:8090:80"\]\r?$/m);
+});
+
+test("a migration stops the writers before the dump and the switch", () => {
+  const host = start([...live, "--allow-migration"], { heads: "rev2" });
+  host.go();
+  const order = ["stop backend worker image-worker", "pg_dump", "alembic upgrade head", "up -d --no-deps --no-build"]
+    .map(step => host.all().indexOf(step));
+  assert.ok(order.every(position => position >= 0), String(order));
+  assert.deepEqual(order, [...order].sort((first, second) => first - second));
+});
+
+test("old code is never started on a migrated or unreadable database", () => {
+  const cases: World[] = [{ migrationFails: true, after: "rev2" }, { healthFails: 1, after: "rev2" },
+    { migrationFails: true, after: "unreadable" }];
+  for (const world of cases) {
+    const host = start([...live, "--allow-migration"], { heads: "rev2", ...world });
+    assert.throws(host.go, /pre-v2026\.12\.23-\S+\.dump.*backend-previous.*frontend-previous.*by hand/);
+    assert.doesNotMatch(host.all(), /docker tag wardrowbe-home:backend-previous wardrowbe-home:backend\n/);
+  }
+  const unchanged = start([...live, "--allow-migration"], { heads: "rev2", migrationFails: true });
+  assert.throws(unchanged.go, /The old version answers again/);
+  // A retry after a migration has nothing pending, and its way back is still the older schema.
+  const retry = start(live, { healthFails: 1, previousHead: "rev0" });
+  assert.throws(retry.go, /by hand/);
+});
+
+test("no container command can read the rest of its script", () => {
+  const scripts = [["dev", "--refresh-data"], live, [...live, "--allow-migration"]].flatMap((args, index) => {
+    const host = start(args, index === 2 ? { heads: "rev2" } : {});
+    host.go();
+    return host.scripts.filter(script => script.startsWith("set -eu"));
+  });
+  const commands = scripts.join("\n").split("\n").filter(line => /docker (compose [^|]*)?(run|exec) /.test(line));
+  assert.ok(commands.length >= 8);
+  for (const line of commands) assert.match(line, /\| *docker |(^| )< ?\S/, line);
+});
+
+test("a retry keeps the way back of the release before", () => {
+  const host = start(live);
+  host.go();
+  const script = found(host.scripts, "wardrowbe-home:backend-previous\n");
+  const tags = (backend: string, frontend: string) => shell(`docker() { case "$*" in
+    *wardrobe_backend) echo ${backend};;  *wardrobe_frontend) echo ${frontend};;
+    tag*) echo "$*";;  *backend-aaa*) echo new-back;;  *frontend-aaa*) echo new-front;;  esac; }`, script).stdout;
+  assert.equal(tags("old-back", "old-front").split("\n").filter(line => line.startsWith("tag ")).length, 2);
+  for (const [backend, frontend] of [["new-back", "new-front"], ["new-back", "old-front"], ["old-back", "new-front"]]) {
+    assert.equal(tags(backend, frontend), "", `${backend} ${frontend}`);
+  }
+});
+
+test("healthy means every app container runs the new images", () => {
+  for (const [args, prefix] of [[live, "wardrobe_"], [["dev"], "wardrobe_dev_"]] as [string[], string][]) {
+    const host = start(args);
+    host.go();
+    const script = found(host.scripts, "answers()");
+    const check = (name: string, image: string, status: string) => shell(`sleep() { :; }
+curl() { echo 200; }
+docker() { case "$*" in
+  *State.Health*) echo healthy;;
+  "image inspect"*backend-*) echo img-back;;  "image inspect"*frontend-*) echo img-front;;
+  *${prefix}${name}) echo "${image} ${status}";;
+  *frontend) echo "img-front running";;  *) echo "img-back running";;  esac; }`, script).status;
+    assert.equal(check("none", "", ""), 0, prefix);
+    for (const name of ["backend", "worker", "image_worker", "frontend"]) {
+      assert.notEqual(check(name, "img-other", "running"), 0, `${prefix}${name} image`);
+    }
+    for (const name of ["worker", "image_worker"]) {
+      const image = "img-back";
+      assert.notEqual(check(name, image, "restarting"), 0, `${prefix}${name} status`);
+    }
+  }
+});
+
+test("a refresh needs room for what it copies", () => {
+  const refresh = ["dev", "--refresh-data"];
+  assert.throws(start(refresh, { free: 4.5, uploads: 2 }).go, /Not enough disk/);
+  start(refresh, { free: 4.5, uploads: 1.3 }).go();
+  // Dev's old uploads are deleted before the copy, so their room counts for it.
+  start(refresh, { free: 3.1, uploads: 1.3, devUploads: 1.3 }).go();
+  assert.throws(start(refresh, { free: 1, uploads: 1.3, devUploads: 9 }).go, /Not enough disk/);
+});
+
+test("a failing cleanup does not hide the first error", () => {
+  assert.throws(start(live, { heads: "rev2", lockStuck: true }).go, /holds a migration/);
+  assert.throws(start(["dev"], { filesChanged: true, lockStuck: true }).go, /full build/);
+  assert.throws(start(["dev"], { lockStuck: true }).go, /failed on wardrobe-ct/);
+});
+
+test("removal stops when the container list cannot be read", () => {
+  const host = start(live);
+  host.go();
+  const result = shell(`docker() { case "$1" in ps) return 1;; esac; }`, found(host.scripts, "docker ps -aq"));
+  assert.notEqual(result.status, 0);
+});
+
+test("--full-build builds although an image for the commit exists", () => {
+  const host = start(["dev", "--full-build"]);
+  deploy(["dev", "--full-build"], { log: () => {}, runner: (program, args, options) =>
+    options?.input?.includes("index .Config.Labels") ? { status: 0, stdout: commit } : host.runner(program, args, options) });
+  assert.match(host.all(), /docker build -t wardrowbe-home:backend-a{12} -t wardrowbe-home:backend-full/);
 });

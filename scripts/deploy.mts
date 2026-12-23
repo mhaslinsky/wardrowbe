@@ -22,7 +22,8 @@ const liveProxyFile = `${liveDirectory}/local-patches/nginx-default.conf.templat
 const fullBuildFiles = ["Dockerfile", "requirements*.txt", "docker-entrypoint.sh", ".dockerignore"].map(file => `backend/${file}`);
 const thinDockerfile = (base: string) =>
   `FROM ${base}\nWORKDIR /app\nRUN rm -rf /app/*\nCOPY --chown=appuser:appuser . .\n`;
-const freeGigabytes = { deploy: 2, fullBuild: 2, refresh: 1.5 };
+const freeGigabytes = { deploy: 2, fullBuild: 2, refreshMargin: 1 };
+const appServices = ["backend", "worker", "image_worker", "frontend"];
 
 export type Options = { fullBuild: boolean; dryRun: boolean } & (
   | { mode: "dev"; ifChanged: boolean; refreshData: boolean }
@@ -89,11 +90,46 @@ export function deploy(args: string[], { runner = run, log = console.log, devUrl
     return git("rev-parse", "--verify", `${ref}^{commit}`);
   }
 
+  // A failure while cleaning up is reported, but never takes the place of the failure before it.
+  function withCleanup<Result>(body: () => Result, cleanup: () => void): Result {
+    let failed = true;
+    try {
+      const result = body();
+      failed = false;
+      return result;
+    } finally {
+      try {
+        cleanup();
+      } catch (error) {
+        if (!failed) throw error;
+        log(`Cleanup also failed: ${error instanceof Error ? error.message : error}`);
+      }
+    }
+  }
+
+  const query = (sql: string, dry = "head") => remote(
+    `echo '${sql}' | docker exec -i wardrobe_postgres sh -c 'psql -X -At -U $POSTGRES_USER -d $POSTGRES_DB'`, { dry });
+  const volumeKilobytes = (volume: string) => `path=$(docker volume inspect -f '{{.Mountpoint}}' ${volume})
+size=$(du -sk "$path")
+echo "\${size%%[!0-9]*}"`;
+
   function checkDisk() {
-    const needed = freeGigabytes.deploy + (options.fullBuild ? freeGigabytes.fullBuild : 0) +
-      (options.mode === "dev" && options.refreshData ? freeGigabytes.refresh : 0);
-    const free = Number(remote("df -Pk /var/lib/docker | awk 'NR==2 {print $4}'", { dry: "999999999" })) / 1024 ** 2;
-    if (!(free >= needed)) throw new Error(`Not enough disk on ${host}: ${free.toFixed(1)} GB free, ${needed} GB needed.`);
+    const gigabytes = (kilobytes: string) => Number(kilobytes || NaN) / 1024 ** 2;
+    const build = freeGigabytes.deploy + (options.fullBuild ? freeGigabytes.fullBuild : 0);
+    const free = gigabytes(remote("df -Pk /var/lib/docker | awk 'NR==2 {print $4}'", { dry: "999999999" }));
+    let needed = build;
+    if (options.mode === "dev" && options.refreshData) {
+      const uploads = gigabytes(remote(volumeKilobytes("wardrowbe_uploads_data"), { dry: "0", step: "uploads size" }));
+      const database = gigabytes(String(Number(query("select pg_database_size(current_database())", "0") || NaN) / 1024));
+      // Dev's old uploads are deleted before the copy, but only after the build has had its room.
+      const old = gigabytes(remote(`if docker volume inspect wardrobe_dev_uploads_data >/dev/null 2>&1; then
+${volumeKilobytes("wardrobe_dev_uploads_data")}
+else echo 0; fi`, { dry: "0", step: "dev uploads size" }));
+      needed = Math.max(build, build + uploads + database + freeGigabytes.refreshMargin - old);
+    }
+    if (!(free >= needed)) {
+      throw new Error(`Not enough disk on ${host}: ${free.toFixed(1)} GB free, ${needed.toFixed(1)} GB needed.`);
+    }
   }
 
   const label = (image: string, dry: string) => remote(
@@ -120,7 +156,7 @@ export function deploy(args: string[], { runner = run, log = console.log, devUrl
       git("archive", "--format=tar", `--output=${file}`, ...extra, `${commit}:${directory}`);
       return file;
     };
-    if (label(backend, "") !== commit) {
+    if (options.fullBuild || label(backend, "") !== commit) {
       if (needsFullBuild(commit)) {
         remote(`docker build -t ${backend} -t ${fullImage} ${labels} -`,
           { stdinFile: context("backend"), step: "backend full build", showErrors: true });
@@ -144,20 +180,27 @@ export function deploy(args: string[], { runner = run, log = console.log, devUrl
     return { backend, frontend };
   }
 
-  // Waits for the backend's health check and the sign-in page, on the host itself.
-  const answers = (container: string, port: number, hostHeader = "") =>
-    `answers() { for attempt in $(seq 1 60); do
-  [ "$(docker inspect -f '{{.State.Health.Status}}' ${container})" = healthy ] &&
+  // Waits for the backend's health check, the sign-in page and every app container on these images.
+  const answers = (prefix: string, images: { backend: string; frontend: string }, port: number, hostHeader = "") => {
+    const runs = appServices.map(service => {
+      const image = service === "frontend" ? images.frontend : images.backend;
+      return `  [ "$(docker inspect -f '{{.Image}} {{.State.Status}}' ${prefix}${service})" = "$(docker image inspect -f '{{.Id}}' ${image}) running" ] &&`;
+    }).join("\n");
+    return `answers() { for attempt in $(seq 1 60); do
+  [ "$(docker inspect -f '{{.State.Health.Status}}' ${prefix}backend)" = healthy ] &&
+${runs}
   [ "$(curl -s -o /dev/null -w '%{http_code}' -m 4 ${hostHeader ? `-H 'Host: ${hostHeader}' ` : ""}http://127.0.0.1:${port}/login)" = 200 ] && return 0
   sleep 2; done; return 1; }
 answers`;
+  };
 
   function prune() {
     const rows = remote(`docker image ls --no-trunc --filter label=${builtBy} --format '{{.Repository}}:{{.Tag}} {{.ID}}'`);
     const kept = new Set(remote(`for name in backend frontend backend-previous frontend-previous backend-full; do
   docker image inspect -f '{{.Id}}' wardrowbe-home:$name 2>/dev/null || true
 done
-docker ps -aq | xargs -r docker inspect -f '{{.Image}}'`).split("\n"));
+containers=$(docker ps -aq)
+if [ -n "$containers" ]; then docker inspect -f '{{.Image}}' $containers; fi`).split("\n"));
     const old = rows.split("\n").map(row => row.split(" "))
       .filter(([name, id]) => /^wardrowbe-home:(backend|frontend)-[a-f0-9]{12}$/.test(name) && !kept.has(id))
       .map(([name]) => name);
@@ -173,7 +216,7 @@ ${devCompose} up -d --wait dev-postgres`, { step: "dev database start" });
     remote(`umask 077
 work=$(mktemp -d ${state}/refresh.XXXXXX)
 trap 'rm -rf "$work"' EXIT
-docker exec wardrobe_postgres sh -c 'pg_dump -Fc -U $POSTGRES_USER -d $POSTGRES_DB' > "$work/live.dump"
+docker exec wardrobe_postgres sh -c 'pg_dump -Fc -U $POSTGRES_USER -d $POSTGRES_DB' < /dev/null > "$work/live.dump"
 echo 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;' > "$work/restore.sql"
 docker exec -i wardrobe_dev_postgres pg_restore --no-owner --no-privileges -f - < "$work/live.dump" >> "$work/restore.sql"
 cat >> "$work/restore.sql" <<'WARDROWBE_SQL'
@@ -182,7 +225,7 @@ ${scrubSql}
 WARDROWBE_SQL
 docker exec -i wardrobe_dev_postgres psql -X -q -v ON_ERROR_STOP=1 --single-transaction -U wardrobe_dev -d wardrobe_dev < "$work/restore.sql" > /dev/null`,
       { step: "database copy" });
-    remote(`docker run --rm --network none --user 0:0 --entrypoint sh -v wardrowbe_uploads_data:/live:ro -v wardrobe_dev_uploads_data:/data ${backend} -c 'find /data -mindepth 1 -delete && cp -a /live/. /data/'`,
+    remote(`docker run --rm --network none --user 0:0 --entrypoint sh -v wardrowbe_uploads_data:/live:ro -v wardrobe_dev_uploads_data:/data ${backend} -c 'find /data -mindepth 1 -delete && cp -a /live/. /data/' < /dev/null`,
       { step: "uploads copy" });
     log("dev data refreshed from live, without its channels and tokens");
   }
@@ -204,56 +247,78 @@ docker exec -i wardrobe_dev_postgres psql -X -q -v ON_ERROR_STOP=1 --single-tran
       { step: "sign-in map copy (live's proxy file must hold exactly three map blocks)" });
     if (options.mode === "dev" && options.refreshData) refreshData(images.backend);
     remote(`${devCompose} up -d --wait dev-postgres dev-redis
-${devCompose} run --rm --no-deps backend alembic upgrade head
+${devCompose} run --rm --no-deps backend alembic upgrade head < /dev/null
 ${devCompose} up -d --no-build
 ${devCompose} up -d --no-build --no-deps --force-recreate nginx`, { step: "dev start" });
-    remote(answers("wardrobe_dev_backend", 8090), { step: "dev health check" });
+    remote(answers("wardrobe_dev_", images, 8090), { step: "dev health check" });
   }
 
   function startLive(commit: string, images: ReturnType<typeof build>, tag: string, allowMigration: boolean) {
-    const query = (sql: string) => remote(
-      `echo '${sql}' | docker exec -i wardrobe_postgres sh -c 'psql -X -At -U $POSTGRES_USER -d $POSTGRES_DB'`,
-      { dry: "head" });
-    const current = query("select version_num from alembic_version");
-    const target = remote(`docker run --rm --network none --entrypoint alembic ${images.backend} heads`, { dry: "head (head)" })
-      .split(" ")[0];
+    const version = () => query("select version_num from alembic_version");
+    const head = (image: string, dry: string) => remote(
+      `docker run --rm --network none --entrypoint alembic ${image} heads < /dev/null`, { dry }).split(" ")[0];
+    const current = version();
+    const target = head(images.backend, "head (head)");
     const migrate = current !== target;
     if (migrate && !allowMigration) {
       throw new Error(`${tag} holds a migration (${current} to ${target}). Run again with --allow-migration.`);
     }
-    remote(`docker tag "$(docker inspect -f '{{.Image}}' wardrobe_backend)" wardrowbe-home:backend-previous
-docker tag "$(docker inspect -f '{{.Image}}' wardrobe_frontend)" wardrowbe-home:frontend-previous`, { step: "way back" });
+    const previous = { backend: "wardrowbe-home:backend-previous", frontend: "wardrowbe-home:frontend-previous" };
+    // A retry finds the new images running; tagging those would lose the release before.
+    remote(`backend=$(docker inspect -f '{{.Image}}' wardrobe_backend)
+frontend=$(docker inspect -f '{{.Image}}' wardrobe_frontend)
+new_backend=$(docker image inspect -f '{{.Id}}' ${images.backend})
+new_frontend=$(docker image inspect -f '{{.Id}}' ${images.frontend})
+if [ "$backend" != "$new_backend" ] && [ "$frontend" != "$new_frontend" ]; then
+  docker tag "$backend" ${previous.backend}
+  docker tag "$frontend" ${previous.frontend}
+fi
+docker image inspect ${previous.backend} ${previous.frontend} >/dev/null`, { step: "way back" });
     const stamp = new Date().toISOString().replaceAll(/[-:]|\..*/g, "");
     const dump = `${liveDirectory}/backups/pre-${tag}-${stamp}Z.dump`;
-    remote(`umask 077
-docker exec wardrobe_postgres sh -c 'pg_dump -Fc -U $POSTGRES_USER -d $POSTGRES_DB' > ${dump}
-docker exec -i wardrobe_postgres pg_restore -l < ${dump} | grep -q 'TABLE DATA'`, { step: "database dump" });
-    log(`dumped to ${dump}`);
-    const counts = () => log(`migration and counts: ${["select version_num from alembic_version",
-      "select count(*) from clothing_items", "select count(*) from outfits", "select count(*) from outfit_wears"]
-      .map(query).join(" ")}`);
-    counts();
-    const tagAs = (backend: string, frontend: string) =>
-      `docker tag ${backend} wardrowbe-home:backend\ndocker tag ${frontend} wardrowbe-home:frontend`;
+    const counts = () => log(`migration and counts: ${[version(), ...["clothing_items", "outfits", "outfit_wears"]
+      .map(table => query(`select count(*) from ${table}`))].join(" ")}`);
+    const tagAs = (from: { backend: string; frontend: string }) =>
+      `docker tag ${from.backend} wardrowbe-home:backend\ndocker tag ${from.frontend} wardrowbe-home:frontend`;
     // nginx keeps the old container addresses until it restarts.
     const up = `cd ${liveDirectory}
 ${compose} up -d --no-deps --no-build --pull never backend worker image-worker frontend
 docker restart wardrobe_nginx`;
-    const check = answers("wardrobe_backend", 8080, liveHost);
-    try {
-      if (migrate) {
-        remote(`${tagAs(images.backend, images.frontend)}
-cd ${liveDirectory} && ${compose} run --rm --no-deps backend alembic upgrade head`, { step: "migration" });
+
+    // The old code may only start on the schema it was built for.
+    function goBack(reason: string) {
+      const byHand = `Dump: ${dump}. Previous images: ${previous.backend} and ${previous.frontend}. The old version was NOT started; going back means restoring the dump by hand.`;
+      let fits: boolean;
+      try {
+        fits = version() === head(previous.backend, "head (head)");
+      } catch {
+        throw new Error(`${reason} The database version could not be read. ${byHand}`);
       }
-      remote(`${tagAs(images.backend, images.frontend)}\n${up}`, { step: "switch" });
-      remote(check, { step: "health check" });
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
+      if (!fits) throw new Error(`${reason} The database is ahead of the old version. ${byHand}`);
       log(`NOT released: ${reason} Going back.`);
-      remote(`${tagAs("wardrowbe-home:backend-previous", "wardrowbe-home:frontend-previous")}\n${up}\n${check}`,
+      remote(`${tagAs(previous)}\n${up}\n${answers("wardrobe_", previous, 8080, liveHost)}`,
         { step: `going back (the site may be down; the dump is ${dump})` });
-      const schema = migrate ? ` The migration may have run; the dump from before it is ${dump}.` : "";
-      throw new Error(`${reason} The old version answers again.${schema}`);
+      throw new Error(`${reason} The old version answers again.`);
+    }
+
+    try {
+      // Nothing may write between the dump and the migration, and old code must not meet the new schema.
+      if (migrate) {
+        remote(`cd ${liveDirectory} && ${compose} stop backend worker image-worker`, { step: "stopping the writers" });
+      }
+      remote(`umask 077
+docker exec wardrobe_postgres sh -c 'pg_dump -Fc -U $POSTGRES_USER -d $POSTGRES_DB' < /dev/null > ${dump}
+docker exec -i wardrobe_postgres pg_restore -l < ${dump} | grep -q 'TABLE DATA'`, { step: "database dump" });
+      log(`dumped to ${dump}`);
+      counts();
+      if (migrate) {
+        remote(`${tagAs(images)}
+cd ${liveDirectory} && ${compose} run --rm --no-deps backend alembic upgrade head < /dev/null`, { step: "migration" });
+      }
+      remote(`${tagAs(images)}\n${up}`, { step: "switch" });
+      remote(answers("wardrobe_", images, 8080, liveHost), { step: "health check" });
+    } catch (error) {
+      goBack(error instanceof Error ? error.message : String(error));
     }
     counts();
     log("site answers");
@@ -264,38 +329,39 @@ cd ${liveDirectory} && ${compose} run --rm --no-deps backend alembic upgrade hea
     step: `taking the lock (another deploy holds it; if none runs, remove ${state}/lock)`,
   });
   const scratch = mkdtempSync(join(tmpdir(), "wardrowbe-deploy-"));
-  try {
+  function locked() {
     const stamp = `${state}/dev-sha`;
     if (options.mode === "dev" && options.ifChanged && !options.refreshData &&
         remote(`cat ${stamp} 2>/dev/null || true`) === commit) {
       log(`dev already runs ${commit}`);
-      return;
+      return false;
     }
     checkDisk();
-    const before = options.mode === "dev" ? snapshot() : undefined;
-    try {
-      const images = build(commit, scratch);
-      if (options.mode === "dev") {
-        remote(`rm -f ${stamp}`);
-        startDev(commit, images);
-        remote(`echo ${commit} > ${stamp}`);
-      } else {
-        startLive(commit, images, options.tag, options.allowMigration);
-      }
+    if (options.mode === "live") {
+      startLive(commit, build(commit, scratch), options.tag, options.allowMigration);
       prune();
-    } finally {
-      if (before !== undefined) {
-        const after = snapshot();
-        log(`live before:\n${before}\nlive after:\n${after}`);
-        if (after !== before) throw new Error("Live containers changed during the dev deploy.");
-        log("live containers untouched");
-      }
+      return true;
     }
-    log(`${options.mode} ${options.dryRun ? "dry run for" : "deployed"} ${commit}`);
-  } finally {
-    rmSync(scratch, { recursive: true, force: true });
-    remote(`rmdir ${state}/lock`);
+    const before = snapshot();
+    withCleanup(() => {
+      const images = build(commit, scratch);
+      remote(`rm -f ${stamp}`);
+      startDev(commit, images);
+      remote(`echo ${commit} > ${stamp}`);
+      prune();
+    }, () => {
+      const after = snapshot();
+      log(`live before:\n${before}\nlive after:\n${after}`);
+      if (after !== before) throw new Error("Live containers changed during the dev deploy.");
+      log("live containers untouched");
+    });
+    return true;
   }
+  const done = withCleanup(locked, () => {
+    rmSync(scratch, { recursive: true, force: true });
+    remote(`rmdir ${state}/lock`, { step: "lock removal" });
+  });
+  if (done) log(`${options.mode} ${options.dryRun ? "dry run for" : "deployed"} ${commit}`);
 }
 
 if (import.meta.main) {
