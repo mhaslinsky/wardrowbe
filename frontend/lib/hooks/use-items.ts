@@ -314,7 +314,7 @@ export function useRemoveBackground() {
     mutationFn: async ({ id, bg_color }: { id: string; bg_color?: string }) => {
       applySessionToken(session);
       return api.post<RemoveBackgroundQueuedResponse>(`/items/${id}/remove-background`, {
-        bg_color: bg_color ?? '#FFFFFF',
+        bg_color,
       });
     },
     // The photo only changes when the image worker finishes; the caller refreshes image queries then.

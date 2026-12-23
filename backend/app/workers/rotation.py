@@ -12,7 +12,7 @@ async def rotate_item_image_job(
 ) -> dict:
     """Rotate fresh photo copies and commit their paths."""
 
-    async def rotate(item: ClothingItem) -> None:
+    async def rotate(item: ClothingItem, _created: dict[str, str]) -> None:
         await asyncio.to_thread(
             ImageService().rotate_image,
             item.image_path,

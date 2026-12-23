@@ -127,6 +127,13 @@ class ItemResponse(ItemBase):
     original_image_path: str | None = None
     photo_redraw: dict | None = None
 
+    @model_validator(mode="after")
+    def _offer_only_the_shown_photos_original(self):
+        from app.services.image_service import owned_backup
+
+        self.original_image_path = owned_backup(self)
+        return self
+
     @field_serializer("photo_redraw")
     def serialize_photo_redraw(self, photo: dict | None) -> dict | None:
         from app.services.photo_redraw_service import stale_claim
@@ -434,10 +441,10 @@ class BulkRotateResponse(BulkBatchResponse):
 
 
 class BulkRemoveBackgroundRequest(BulkSelectionRequest):
-    bg_color: str = Field(
-        default="#FFFFFF",
+    bg_color: str | None = Field(
+        default=None,
         pattern=r"^#[0-9A-Fa-f]{6}$",
-        description="Hex color for the replacement background",
+        description="Hex color for a solid background; without one the background is see-through",
     )
 
 
@@ -481,10 +488,10 @@ class ReorderImagesRequest(BaseModel):
 
 
 class RemoveBackgroundRequest(BaseModel):
-    bg_color: str = Field(
-        default="#FFFFFF",
+    bg_color: str | None = Field(
+        default=None,
         pattern=r"^#[0-9A-Fa-f]{6}$",
-        description="Hex color for the replacement background",
+        description="Hex color for a solid background; without one the background is see-through",
     )
 
 

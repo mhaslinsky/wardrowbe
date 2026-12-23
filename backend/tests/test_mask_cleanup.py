@@ -168,8 +168,8 @@ class TestRedoFromOriginal:
         svc = ImageService()
         provider = _mock_provider()
         with patch("app.services.background_removal.get_provider", return_value=provider):
-            svc.remove_background(item_with_image.image_path)
-            svc.remove_background(item_with_image.image_path)
+            first = svc.remove_background(item_with_image.image_path)
+            svc.remove_background(first["image_path"])
 
         # A repeat run must use the green original rather than the blue cutout.
         second_source = provider.remove.call_args_list[1].args[0]
@@ -190,9 +190,9 @@ class TestRedoFromOriginal:
         provider = MagicMock(spec=provider_class)
         provider.remove.side_effect = _mock_provider().remove.side_effect
         with patch("app.services.background_removal.get_provider", return_value=provider):
-            service.remove_background(item_with_image.image_path)
+            result = service.remove_background(item_with_image.image_path)
         assert provider.remove.call_args.args[0].size == expected_size
-        with Image.open(service.get_image_path(item_with_image.image_path)) as saved:
+        with Image.open(service.get_image_path(result["image_path"])) as saved:
             assert saved.size == (1800, 2400)
 
     @pytest.mark.asyncio
@@ -206,8 +206,8 @@ class TestRedoFromOriginal:
         ):
             svc.remove_background(item_with_image.image_path)
 
-        backup = item_with_image.image_path.rsplit(".", 1)[0] + "_orig.jpg"
-        assert not svc.get_image_path(backup).exists()
+        directory = svc.get_image_path(item_with_image.image_path).parent
+        assert not list(directory.glob("*_orig.jpg")) and not list(directory.glob("*.png"))
 
     @pytest.mark.asyncio
     async def test_filtered_empty_mask_preserves_all_stored_images(
@@ -228,8 +228,8 @@ class TestRedoFromOriginal:
         assert {
             name: service.get_image_path(path).read_bytes() for name, path in paths.items()
         } == before
-        backup = service.get_image_path(item_with_image.image_path.rsplit(".", 1)[0] + "_orig.jpg")
-        assert not backup.exists()
+        directory = service.get_image_path(item_with_image.image_path).parent
+        assert not list(directory.glob("*_orig.jpg")) and not list(directory.glob("*.png"))
 
     @pytest.mark.asyncio
     async def test_partial_backup_write_cannot_be_restored(self, item_with_image: ClothingItem):
@@ -250,9 +250,10 @@ class TestRedoFromOriginal:
         ):
             service.remove_background(item_with_image.image_path)
 
-        backup = service.get_image_path(item_with_image.image_path.rsplit(".", 1)[0] + "_orig.jpg")
-        assert not backup.exists()
-        assert not list(backup.parent.glob(".*.tmp"))
+        directory = service.get_image_path(item_with_image.image_path).parent
+        assert not list(directory.glob("*_orig.jpg"))
+        assert not list(directory.glob("*.png")) and not list(directory.glob("*.webp"))
+        assert not list(directory.glob(".*.tmp"))
         assert service.get_image_path(item_with_image.image_path).read_bytes() == original
 
     @pytest.mark.asyncio
@@ -262,15 +263,15 @@ class TestRedoFromOriginal:
         svc = ImageService()
         svc._save_all_sizes(_photo((800, 500)), item_with_image.image_path)
         with patch("app.services.background_removal.get_provider", return_value=_mock_provider()):
-            svc.remove_background(item_with_image.image_path)
-        backup = svc.get_image_path(item_with_image.image_path.rsplit(".", 1)[0] + "_orig.jpg")
+            result = svc.remove_background(item_with_image.image_path)
+        backup = svc.get_image_path(result["original_backup_path"])
         before = Image.open(backup).size
 
         with (
             patch.object(ImageService, "_save_all_sizes", side_effect=OSError("disk full")),
             pytest.raises(OSError),
         ):
-            svc.rotate_image(item_with_image.image_path, "cw")
+            svc.rotate_image(result["image_path"], "cw")
 
         # The photo was not turned, so neither is its backup.
         assert Image.open(backup).size == before
@@ -285,7 +286,7 @@ class TestRedoFromOriginal:
         with Image.open(backup_full) as before:
             width, height = before.size
 
-        svc.rotate_image(item_with_image.image_path, "cw")
+        svc.rotate_image(result["image_path"], "cw")
 
         with Image.open(backup_full) as after:
             assert after.size == (height, width)

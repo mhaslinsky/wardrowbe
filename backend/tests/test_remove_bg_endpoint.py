@@ -74,9 +74,9 @@ async def _post(client: AsyncClient, headers, item_id, redis=None, **pool_kwargs
 
 
 class TestRemoveBackgroundRequest:
-    def test_default_white(self):
+    def test_no_colour_by_default(self):
         req = RemoveBackgroundRequest()
-        assert req.bg_color == "#FFFFFF"
+        assert req.bg_color is None
 
     def test_valid_hex(self):
         req = RemoveBackgroundRequest(bg_color="#FF0000")
@@ -147,7 +147,7 @@ class TestRemoveBackgroundEndpoint:
         redis.enqueue_job.assert_awaited_once_with(
             "remove_item_background_job",
             str(item_id),
-            "#FFFFFF",
+            None,
             _job_id=body["job_id"],
             _queue_name=IMAGE_QUEUE,
             final_status="ready",

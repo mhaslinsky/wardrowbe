@@ -226,10 +226,20 @@ async def test_edits_preserve_formats_and_update_content(
         assert all(paths_of(item)[field] != path for field, path in paths.items())
         assert all(service.get_image_path(path).exists() for path in paths.values())
     else:
-        assert paths_of(item) == paths
+        # A see-through result stays .png; a solid one (a colour, or an opaque original
+        # put back) moves to .jpg.
+        suffix = ".png" if operation == "remove-background" else ".jpg"
+        assert item.image_path.endswith(suffix)
+        assert all(paths_of(item)[field] != path for field, path in paths.items())
+        assert all(service.get_image_path(path).exists() for path in paths.values())
     assert service.get_image_path(item.medium_path).read_bytes() != before
     with Image.open(service.get_image_path(item.medium_path)) as preview:
-        assert preview.format == ("WEBP" if backfilled else "PNG")
+        if operation in ("remove_worker", "restore-original"):
+            assert preview.format == "JPEG"
+        elif operation == "remove-background":
+            assert preview.format == "WEBP"
+        else:
+            assert preview.format == ("WEBP" if backfilled else "PNG")
         if operation.startswith("rotate"):
             assert preview.size == (400, 800)
         elif operation == "restore-original":

@@ -83,7 +83,7 @@ from app.schemas.item import (
 )
 from app.services import photo_redraw_service as photos
 from app.services.export_service import ExportService, ExportTooLargeError
-from app.services.image_service import ImageService
+from app.services.image_service import ImageService, owned_backup
 from app.services.item_delete_service import ItemArchiveOnly
 from app.services.item_delete_service import delete_item as delete_item_and_settle
 from app.services.item_service import ImageJobClaim, ItemService, TagVocabularyError
@@ -1230,13 +1230,11 @@ async def bulk_remove_background_items(
     already_processing = [
         item for item in items_to_process if item.status == ItemStatus.processing and item.ai_job_id
     ]
-    # original_image_path set means a previous run already flattened this
+    # An original of the photo on show means a previous run already flattened this
     # item's background - re-running the provider would stomp the existing
     # backup with a background-removed image of a background-removed image.
     already_done = [
-        item
-        for item in items_to_process
-        if item not in already_processing and item.original_image_path
+        item for item in items_to_process if item not in already_processing and owned_backup(item)
     ]
     already_done_count = len(already_done)
     to_queue = [
@@ -2178,25 +2176,25 @@ async def restore_item_original(
         )
     _refuse_archived(item)
 
-    if not item.original_image_path:
+    item = await photos.lock_photo(db, item)
+    _refuse_during_image_job(item)
+    if not owned_backup(item):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="No original image to restore",
         )
-
-    item = await photos.lock_photo(db, item)
-    _refuse_during_image_job(item)
     try:
         image_service = ImageService()
-        async with photos.edit_photo(db, item):
+        async with photos.edit_photo(db, item) as created:
             backup_path = item.original_image_path
             photos.retain_backup(item)
-            await asyncio.to_thread(
+            restored = await asyncio.to_thread(
                 image_service.restore_original,
                 item.image_path,
                 item.original_image_path,
                 {field: getattr(item, field) for field in photos.PHOTO_FIELDS},
             )
+            photos.swap_photo(item, restored, created)
             item.original_image_path = None
     except ValueError as e:
         raise HTTPException(
@@ -2272,7 +2270,7 @@ async def replace_item_image(
         "image_path": item.image_path,
         "medium_path": item.medium_path,
         "thumbnail_path": item.thumbnail_path,
-        "original_backup_path": item.original_image_path,
+        "original_backup_path": owned_backup(item),
     }
 
     if item.photo_redraw:
@@ -2462,8 +2460,8 @@ async def set_primary_image(
             detail="Image not found",
         )
 
-    if item.photo_redraw:
-        item = await photos.lock_photo(db, item)
+    # Locked so that a running removal commits its backup before it is cleared here.
+    item = await photos.lock_photo(db, item)
 
     # Swap paths: current primary -> additional, additional -> primary
     old_primary = {
@@ -2481,6 +2479,8 @@ async def set_primary_image(
         },
         "custom",
     )
+    # The backup is of the photo that just left, so undo must not put it over this one.
+    item.original_image_path = None
 
     item_image.image_path = old_primary["image_path"]
     item_image.thumbnail_path = old_primary["thumbnail_path"]

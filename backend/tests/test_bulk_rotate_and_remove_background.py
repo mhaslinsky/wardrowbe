@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.item import ClothingItem, ItemStatus
 from app.models.user import User
-from app.services.image_service import ImageService
+from app.services.image_service import ImageService, backup_path_for
 from app.workers.background_removal import remove_item_background_job
 
 BLUE = (0, 0, 255)
@@ -322,7 +322,7 @@ class TestBulkRemoveBackground:
         mock_redis.enqueue_job.assert_called_once_with(
             "remove_item_background_job",
             str(item_id),
-            "#FFFFFF",
+            None,
             _job_id=ANY,
             _queue_name="arq:images",
             final_status="ready",
@@ -420,7 +420,9 @@ class TestBulkRemoveBackground:
         # original_image_path set means a previous run already flattened this
         # item's background - re-running the provider over it would stomp the
         # backup with a background-removed image of a background-removed image.
-        done = await _make_item(db_session, test_user, original_image_path="test/orig.jpg")
+        done = await _make_item(db_session, test_user)
+        done.original_image_path = backup_path_for(done.image_path)
+        await db_session.commit()
         fresh = await _make_item(db_session, test_user)
 
         with patch("app.api.items.create_pool", new_callable=AsyncMock) as mock_create_pool:
@@ -442,7 +444,7 @@ class TestBulkRemoveBackground:
         mock_redis.enqueue_job.assert_called_once_with(
             "remove_item_background_job",
             str(fresh.id),
-            "#FFFFFF",
+            None,
             _job_id=ANY,
             _queue_name="arq:images",
             final_status="ready",
@@ -472,7 +474,7 @@ class TestBulkRemoveBackground:
         refreshed = await _get_item(db_session, item_id)
         refreshed.status = ItemStatus.ready
         refreshed.processing_kind = None
-        refreshed.original_image_path = "test/orig.jpg"
+        refreshed.original_image_path = backup_path_for(refreshed.image_path)
         await db_session.commit()
 
         with patch("app.api.items.create_pool", new_callable=AsyncMock) as mock_create_pool:

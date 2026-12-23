@@ -21,7 +21,7 @@ from app.config import get_settings
 from app.models.item import ClothingItem, ItemStatus
 from app.services.ai_telemetry_service import CallContext, record_ai_call
 from app.services.background_removal import get_provider
-from app.services.image_service import ImageService
+from app.services.image_service import ImageService, backup_path_for, owned_backup
 from app.services.mask_cleanup import NoGarmentFound, clean_cutout
 from app.utils.garment_vocabulary import canonical_color, types_for_role
 from app.utils.prompts import load_prompt
@@ -125,6 +125,25 @@ def set_active_photo(item, new_paths, selected) -> None:
             setattr(item, field, new_paths[field])
 
 
+def swap_photo(item, stored: dict[str, str], created: dict[str, str]) -> None:
+    """Point the item at an edit's output. Replaced files stay on disk: gallery entries,
+    looks and other rows may still show them.
+
+    `created` is edit_photo's record of what to remove if the edit is not committed.
+    """
+    backups = {item.original_image_path}
+    if item.image_path:
+        backups.add(backup_path_for(item.image_path))
+    new_paths = {field: stored[field] for field in PHOTO_FIELDS if stored.get(field)}
+    for field, path in new_paths.items():
+        if path != getattr(item, field):
+            created[f"new_{field}"] = path
+    backup = stored.get("original_backup_path")
+    if backup and backup not in backups:
+        created["new_backup"] = backup
+    set_active_photo(item, new_paths, "custom")
+
+
 def live_paths(item) -> dict[str, str]:
     """Return disposable working copies only while they are still active."""
     paths = (item.photo_redraw or {}).get("live", {})
@@ -148,13 +167,30 @@ def select_photo(item, choice: str) -> dict[str, str]:
 def retain_backup(item) -> None:
     """Register edit outputs and their backup with the same photo owner."""
     if item.photo_redraw:
-        path = f"{item.image_path.rsplit('.', 1)[0]}_orig.jpg"
+        path = backup_path_for(item.image_path)
         if ImageService().get_image_path(path).exists():
             item.photo_redraw = {
                 **item.photo_redraw,
                 "files": list(dict.fromkeys([*retained_paths(item).values(), path])),
             }
         set_active_photo(item, {field: getattr(item, field) for field in PHOTO_FIELDS}, "custom")
+
+
+def carry_backup(item, new_image_path: str) -> None:
+    """Copy the original beside a working copy of the photo on show, before the item is
+    pointed at the copy. Another photo's recorded original is left where it is."""
+    service = ImageService()
+    beside = service.get_image_path(backup_path_for(item.image_path))
+    if not beside.exists():
+        return
+    new_backup = backup_path_for(new_image_path)
+    shutil.copy2(beside, service.get_image_path(new_backup))
+    if owned_backup(item):
+        if item.photo_redraw:
+            # The old original stays listed, so it goes when the item is deleted.
+            files = dict.fromkeys(retained_paths(item).values())
+            item.photo_redraw = {**item.photo_redraw, "files": list(files)}
+        item.original_image_path = new_backup
 
 
 def prepare_photo_edit(item) -> dict[str, str]:
@@ -165,6 +201,11 @@ def prepare_photo_edit(item) -> dict[str, str]:
     created = not live_paths(item)
     if created:
         paths = ImageService().copy_photo(paths)
+        try:
+            carry_backup(item, paths["image_path"])
+        except BaseException:
+            ImageService().delete_images({**paths, "backup": backup_path_for(paths["image_path"])})
+            raise
     set_active_photo(item, paths, "custom")
     item.photo_redraw = {**item.photo_redraw, "live": paths}
     return paths if created else {}
@@ -184,15 +225,8 @@ async def edit_photo(db, item, *, fresh_copy=False):
             if not service.get_image_path(item.image_path).is_file():
                 raise ValueError(f"Image not found: {item.image_path}")
             paths = {field: getattr(item, field) for field in PHOTO_FIELDS}
-            backup = f"{item.image_path.rsplit('.', 1)[0]}_orig.jpg"
             created = await asyncio.to_thread(service.copy_photo, paths)
-            if service.get_image_path(backup).exists():
-                new_backup = f"{created['image_path'].rsplit('.', 1)[0]}_orig.jpg"
-                await asyncio.to_thread(
-                    shutil.copy2, service.get_image_path(backup), service.get_image_path(new_backup)
-                )
-                if item.original_image_path == backup:
-                    item.original_image_path = new_backup
+            await asyncio.to_thread(carry_backup, item, created["image_path"])
             set_active_photo(item, created, "custom")
             if item.photo_redraw:
                 item.photo_redraw = {
@@ -201,7 +235,7 @@ async def edit_photo(db, item, *, fresh_copy=False):
                 }
         else:
             created = prepare_photo_edit(item)
-        yield
+        yield created
         await db.commit()
     except BaseException:
         await db.rollback()
@@ -209,10 +243,9 @@ async def edit_photo(db, item, *, fresh_copy=False):
             # A failed commit acknowledgement can still leave committed owners.
             current = await lock_photo(db, item_id, missing_ok=True)
             owned = set(retained_paths(current).values()) if current is not None else set()
-            candidates = {
-                **created,
-                "backup": f"{created['image_path'].rsplit('.', 1)[0]}_orig.jpg",
-            }
+            candidates = dict(created)
+            if "image_path" in created:
+                candidates["backup"] = backup_path_for(created["image_path"])
             ImageService().delete_images(
                 {field: path for field, path in candidates.items() if path not in owned}
             )

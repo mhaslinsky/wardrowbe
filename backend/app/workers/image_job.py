@@ -11,7 +11,7 @@ from app.services.photo_redraw_service import edit_photo, lock_photo, retain_bac
 
 logger = logging.getLogger(__name__)
 
-ImageWork = Callable[[ClothingItem], Awaitable[None]]
+ImageWork = Callable[[ClothingItem, dict[str, str]], Awaitable[None]]
 
 
 def _owned_by_job(item_id: UUID, job_id: str):
@@ -65,8 +65,9 @@ async def run_image_job(
 ) -> dict:
     """Run one image job against the item its job id still owns.
 
-    `work` edits the locked item's photo in place. The status changes only while
-    the item still carries this job's id, and an archived item stays archived.
+    `work` edits the locked item's photo and records the files it wrote. The status
+    changes only while the item still carries this job's id, and an archived item
+    stays archived.
     """
     job_id = ctx["job_id"]
     item_uuid = UUID(item_id)
@@ -86,8 +87,8 @@ async def run_image_job(
                 await db.rollback()
                 logger.info(f"Skipping {label} for item {item_id}: its job was cancelled")
                 return {"status": "cancelled", "item_id": item_id}
-            async with edit_photo(db, item, fresh_copy=fresh_copy):
-                await work(item)
+            async with edit_photo(db, item, fresh_copy=fresh_copy) as created:
+                await work(item, created)
                 retain_backup(item)
                 # The photo on disk has changed either way; the status is ours to set
                 # only while the item still carries this job's id.
