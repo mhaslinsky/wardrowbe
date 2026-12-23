@@ -72,7 +72,6 @@
     "deleteError": "Löschen fehlgeschlagen",
     "deleted": "Outfit gelöscht",
     "items": "Stücke ({count})",
-    "lookbookTemplate": "Lookbook-Vorlage",
     "notWornYet": "Noch nicht getragen",
     "saveToLookbook": "Im Lookbook speichern",
     "stylingTip": "Tipp:",
@@ -88,7 +87,9 @@
     "addNote": "Notiz hinzufügen",
     "history": "Verlauf",
     "more": "Weitere Aktionen",
-    "alsoWorn": "Auch getragen: {dates}"
+    "alsoWorn": "Auch getragen: {dates}",
+    "yourRating": "Deine Bewertung",
+    "band": "Armband"
   },
   "details": {
     "addedItems": "{count, plural, one {# Stück} other {# Stücke}} von der KI hinzugefügt",

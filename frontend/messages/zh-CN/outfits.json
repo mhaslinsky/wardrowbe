@@ -72,7 +72,6 @@
     "deleteError": "删除失败",
     "deleted": "穿搭已删除",
     "items": "单品 ({count})",
-    "lookbookTemplate": "造型册模板",
     "notWornYet": "尚未穿过",
     "saveToLookbook": "保存到造型册",
     "stylingTip": "小贴士：",
@@ -88,7 +87,9 @@
     "addNote": "添加备注",
     "history": "历史",
     "more": "更多操作",
-    "alsoWorn": "还穿过：{dates}"
+    "alsoWorn": "还穿过：{dates}",
+    "yourRating": "你的评分",
+    "band": "表带"
   },
   "details": {
     "addedItems": "已从 AI 添加 {count, plural, one {# 件单品} other {# 件单品}}",

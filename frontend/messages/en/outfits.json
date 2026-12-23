@@ -72,7 +72,6 @@
     "deleteError": "Failed to delete",
     "deleted": "Outfit deleted",
     "items": "Items ({count})",
-    "lookbookTemplate": "Lookbook template",
     "notWornYet": "Not worn yet",
     "saveToLookbook": "Save to lookbook",
     "stylingTip": "Tip:",
@@ -88,7 +87,9 @@
     "addNote": "Add note",
     "history": "History",
     "more": "More actions",
-    "alsoWorn": "Also worn {dates}"
+    "alsoWorn": "Also worn {dates}",
+    "yourRating": "Your rating",
+    "band": "Band"
   },
   "details": {
     "addedItems": "Added {count, plural, one {# item} other {# items}} from AI",

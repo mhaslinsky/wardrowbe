@@ -91,7 +91,7 @@ it('lists both wears and the photo of a twice-worn outfit', async () => {
   expect(screen.getByRole('img', { name: 'Photo from Oct 4, 2026' })).toHaveAttribute('src', '/photos/wear.jpg')
 })
 
-it('saves a star from Rate on the page and shows the new rating', async () => {
+it('saves a tapped star on the page and shows the new rating', async () => {
   const request = vi.fn(async () => {
     record = { ...emptyRecord, rating: 4 }
     return { ok: true }
@@ -99,10 +99,8 @@ it('saves a star from Rate on the page and shows the new rating', async () => {
   vi.stubGlobal('fetch', request)
   renderPage()
   await screen.findByText('Not worn yet')
-  fireEvent.click(screen.getByRole('button', { name: 'Rate' }))
   fireEvent.click(screen.getByRole('button', { name: 'Rate 4 stars' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-  expect(await screen.findByRole('button', { name: 'Change rating' })).toBeInTheDocument()
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Rate 4 stars' })).toHaveAttribute('aria-pressed', 'true'))
   expect(request).toHaveBeenCalledWith(
     expect.stringContaining('/outfits/o1/rating'),
     expect.objectContaining({ method: 'PUT', body: JSON.stringify({ rating: 4 }) }),

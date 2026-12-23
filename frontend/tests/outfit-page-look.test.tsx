@@ -131,12 +131,34 @@ it('keeps every action of the page within reach', async () => {
   renderPage()
   await screen.findByText('Not worn yet')
   expect(screen.getByRole('link', { name: 'History' })).toHaveAttribute('href', '/dashboard/history')
-  expect(screen.getByRole('button', { name: 'Rate' })).toBeInTheDocument()
+  expect(screen.getByRole('group', { name: 'Your rating' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Wear today' })).toBeEnabled()
   fireEvent.keyDown(screen.getByRole('button', { name: 'More actions' }), { key: 'Enter' })
   expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(
     ['Wear on…', 'Edit', 'Add note', 'Save to lookbook', 'Back to Outfits', 'Delete'],
   )
+})
+
+it('clears a rating from the menu and shows the occasion without inner labels', async () => {
+  record = { ...emptyRecord, rating: 2 }
+  const request = vi.fn(async () => ({ ok: true }))
+  vi.stubGlobal('fetch', request)
+  renderPage()
+  await screen.findByText('Not worn yet')
+  expect(screen.getByText('Casual')).toBeInTheDocument()
+  expect(screen.queryByText(/Lookbook template|Manual|On demand/)).not.toBeInTheDocument()
+  choose('Clear rating')
+  await waitFor(() => expect(request).toHaveBeenCalledWith(
+    expect.stringContaining('/outfits/o1/rating'),
+    expect.objectContaining({ method: 'PUT', body: JSON.stringify({ rating: null }) }),
+  ))
+  vi.unstubAllGlobals()
+})
+
+it('calls a watch strap a band', async () => {
+  outfit = { ...base, items: [{ id: 'strap', type: 'accessories', subtype: 'watch', name: 'Navy strap' }] }
+  renderPage()
+  expect(await screen.findByText('Band')).toBeInTheDocument()
 })
 
 it('logs today from Wear today', async () => {

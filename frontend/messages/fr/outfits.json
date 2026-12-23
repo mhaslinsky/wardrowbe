@@ -72,7 +72,6 @@
     "deleteError": "Échec de la suppression",
     "deleted": "Tenue supprimée",
     "items": "Articles ({count})",
-    "lookbookTemplate": "Modèle de lookbook",
     "notWornYet": "Pas encore portée",
     "saveToLookbook": "Sauvegarder dans le lookbook",
     "stylingTip": "Conseil :",
@@ -88,7 +87,9 @@
     "addNote": "Ajouter une note",
     "history": "Historique",
     "more": "Autres actions",
-    "alsoWorn": "Aussi porté : {dates}"
+    "alsoWorn": "Aussi porté : {dates}",
+    "yourRating": "Votre note",
+    "band": "Bracelet"
   },
   "details": {
     "addedItems": "{count, plural, one {# article ajouté} other {# articles ajoutés}} par l’IA",

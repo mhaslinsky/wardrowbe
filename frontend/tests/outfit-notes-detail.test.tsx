@@ -8,6 +8,7 @@ import OutfitDetailPage from '@/app/dashboard/outfits/[id]/page'
 import { OutfitCard } from '@/components/outfits/outfit-card'
 import type { Outfit } from '@/lib/hooks/use-outfits'
 
+vi.mock('@/lib/hooks/use-history', async (original) => ({ ...await original<typeof import('@/lib/hooks/use-history')>(), useRateHistoryOutfit: () => ({ isPending: false, mutate: vi.fn(), mutateAsync: vi.fn() }) }))
 vi.mock('@/lib/hooks/use-outfit-preview', () => ({ useOutfitPreview: () => ({ preview: null, draw: vi.fn() }) }))
 vi.mock('@/lib/hooks/use-outfit-record', () => ({ useOutfitRecord: () => ({ data: null }) }))
 vi.mock('@/components/outfit-photo', () => ({ OutfitPhoto: () => null }))
@@ -93,11 +94,12 @@ it.each([null, '2026-10-05'])('opens note feedback for outfit dated %s', (schedu
   expect(screen.queryByText('Overall Rating')).not.toBeInTheDocument()
 })
 
-it.each([[null, 'Rate'], [4, 'Change rating']] as const)('opens stars on the page for rating %s', (rating, label) => {
+it.each([[null, 0], [4, 1]] as const)('marks the saved stars on the page for rating %s', (rating, pressed) => {
   outfit.feedback = wornOutfit('o1', '2026-10-05', rating).feedback
-  renderOutfit(<QueryClientProvider client={new QueryClient()}><OutfitDetailPage /></QueryClientProvider>)
-  fireEvent.click(screen.getByRole('button', { name: label }))
-  expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Rate 5 stars' })).toBeVisible()
+  renderOutfit()
+  const stars = within(screen.getByRole('group', { name: 'Your rating' })).getAllByRole('button')
+  expect(stars).toHaveLength(5)
+  expect(stars.filter((star) => star.getAttribute('aria-pressed') === 'true')).toHaveLength(pressed)
 })
 
 it.each([[null, 'Rate'], [4, 'Change rating']] as const)('opens stars from a worn outfit card with rating %s', (rating, label) => {

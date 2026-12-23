@@ -5,6 +5,7 @@ import { NextIntlClientProvider } from 'next-intl'
 import { describe, expect, it, vi } from 'vitest'
 import OutfitDetailPage from '@/app/dashboard/outfits/[id]/page'
 
+vi.mock('@/lib/hooks/use-history', () => ({ useRateHistoryOutfit: () => ({ isPending: false, mutate: vi.fn() }) }))
 vi.mock('@/lib/hooks/use-outfit-preview', () => ({ useOutfitPreview: () => ({ preview: null, draw: vi.fn() }) }))
 vi.mock('@/lib/hooks/use-outfit-record', () => ({ useOutfitRecord: () => ({ data: null }) }))
 vi.mock('@/components/outfit-photo', () => ({ OutfitPhoto: () => null }))
@@ -97,7 +98,6 @@ describe('outfit detail source label', () => {
         <OutfitDetailPage />
       </NextIntlClientProvider>,
     )
-    expect(screen.queryAllByText(en.outfits.detail.lookbookTemplate)).toHaveLength(labels)
     openMenu()
     expect(screen.queryAllByRole('menuitem', { name: en.outfits.detail.saveToLookbook })).toHaveLength(
       1 - labels,
@@ -123,7 +123,7 @@ describe('outfit detail source label', () => {
     Object.assign(outfit, { scheduled_for: '2026-10-05', unowned_item_ids: [] })
   })
 
-  it('shows the translated source on the German locale', () => {
+  it('shows the translated occasion and no source label on the German locale', () => {
     const de = {
       outfits: messages('de', 'outfits'),
       common: messages('de', 'common'),
@@ -135,8 +135,8 @@ describe('outfit detail source label', () => {
         <OutfitDetailPage />
       </NextIntlClientProvider>,
     )
-    expect(screen.getByText(de.constants.outfitSources.onDemand)).toBeInTheDocument()
-    expect(screen.queryByText('on demand')).not.toBeInTheDocument()
+    expect(screen.getByText(de.constants.occasions.casual)).toBeInTheDocument()
+    expect(screen.queryByText(de.constants.outfitSources.onDemand)).not.toBeInTheDocument()
   })
 
   it('shows the translated wore-instead title for an unnamed replacement', () => {

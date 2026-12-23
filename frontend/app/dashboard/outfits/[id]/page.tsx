@@ -5,6 +5,7 @@ import { OutfitPreview } from '@/components/outfit-preview';
 import { ActionBar, type BarAction } from '@/components/look/action-bar';
 import { OutfitPicture } from '@/components/look/outfit/picture';
 import { OutfitPieces } from '@/components/look/outfit/pieces';
+import { OutfitStars } from '@/components/look/outfit/rating';
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -16,7 +17,6 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -29,15 +29,14 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
 import { FeedbackDialog } from '@/components/feedback-dialog';
-import { OutfitCardRating } from '@/components/outfits/outfit-card-rating';
 import { OutfitRecordSections } from '@/components/outfit-record-sections';
 import { useOutfitRecord } from '@/lib/hooks/use-outfit-record';
-import { SourceBadge } from '@/components/shared/source-badge';
 import { LineageCard } from '@/components/shared/lineage-card';
 import { CloneToLookbookDialog } from '@/components/shared/clone-to-lookbook-dialog';
 import { useDeleteOutfit, useOutfit } from '@/lib/hooks/use-outfits';
 import { useWearToday } from '@/lib/hooks/use-studio';
 import { useOutfitPreview } from '@/lib/hooks/use-outfit-preview';
+import { useRateHistoryOutfit } from '@/lib/hooks/use-history';
 import { useUserToday } from '@/lib/hooks/use-user';
 import { useOutfitTitle } from '@/lib/hooks/use-outfit-title';
 import { useOccasionLabel } from '@/lib/hooks/use-translated-constants';
@@ -64,6 +63,8 @@ export default function OutfitDetailPage() {
   const getUserToday = useUserToday();
   // Reading only: a picture is drawn when the person asks for one.
   const { preview, pending: drawing, error: drawFailed, missingPhoto, draw } = useOutfitPreview(outfitId ?? '');
+
+  const rate = useRateHistoryOutfit(outfitId ?? '');
 
   const [wearDate, setWearDate] = useState('');
   const [wearOpen, setWearOpen] = useState(false);
@@ -121,6 +122,11 @@ export default function OutfitDetailPage() {
   const rideAlongIds = record?.ride_along_item_ids ?? [];
   const notes = record?.notes ?? outfit.notes;
 
+  const saved = record ? record.rating : outfit.feedback?.rating ?? null;
+  const rating = rate.isPending ? rate.variables : saved;
+  const saveRating = (next: number | null) =>
+    rate.mutate(next, { onError: () => toast.error(t('cards.ratingError')) });
+
   const day = (value: string, weekday?: 'long') =>
     formatDate(value, locale, {
       ...(weekday ? { weekday } : {}),
@@ -155,6 +161,9 @@ export default function OutfitDetailPage() {
               <DropdownMenuItem disabled={drawing} onSelect={() => void draw()}>{tp('see')}</DropdownMenuItem>
             )}
             {!picture && <DropdownMenuItem asChild><Link href={edit}>{tc('edit')}</Link></DropdownMenuItem>}
+            {saved !== null && (
+              <DropdownMenuItem disabled={rate.isPending} onSelect={() => saveRating(null)}>{t('cards.clearRating')}</DropdownMenuItem>
+            )}
             <DropdownMenuItem onSelect={() => setFeedbackOpen(true)}>{t('detail.addNote')}</DropdownMenuItem>
             {!outfit.saved_at && (
               <DropdownMenuItem disabled={unbought} onSelect={() => setCloneDialogOpen(true)}>{t('detail.saveToLookbook')}</DropdownMenuItem>
@@ -165,7 +174,7 @@ export default function OutfitDetailPage() {
         </DropdownMenu>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2 lg:items-start lg:gap-8">
+      <div className={picture ? 'grid gap-4 lg:grid-cols-[auto_minmax(0,1fr)] lg:items-start lg:gap-8' : 'grid gap-4 lg:grid-cols-2 lg:items-start lg:gap-8'}>
         <div className="-mx-4 min-w-0 sm:mx-0">
           {picture ? (
             <OutfitPicture
@@ -181,6 +190,12 @@ export default function OutfitDetailPage() {
         </div>
 
         <div className="min-w-0 space-y-4 [&_section_button]:min-h-11">
+          {/* One set of actions: a bar at the thumb on a phone, the head of this column on a computer. */}
+          <ActionBar
+            className="lg:static lg:h-11 lg:px-0 lg:[&>*]:border"
+            first={canWear ? { label: t('detail.wearToday'), onClick: () => void logWear(today), disabled: unbought || wearTodayMutation.isPending, main: true } : undefined}
+            second={picture ? { label: tc('edit'), href: edit } : seeItOnMe}
+          />
           <div className="space-y-2">
             <h1 className="break-words text-title uppercase">{title}</h1>
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -193,9 +208,7 @@ export default function OutfitDetailPage() {
                 )}
                 {record && !lastWorn && <p className="text-text text-muted-foreground">{t('detail.notWornYet')}</p>}
               </div>
-              <div className="[&_button]:min-h-11">
-                <OutfitCardRating outfitId={outfit.id} rating={record ? record.rating : outfit.feedback?.rating ?? null} />
-              </div>
+              <OutfitStars rating={rating} disabled={rate.isPending} onRate={saveRating} />
             </div>
             {notes && <p className="whitespace-pre-line break-words text-text">{notes}</p>}
           </div>
@@ -205,15 +218,10 @@ export default function OutfitDetailPage() {
           {!preview && missingPhoto && <Link className="block text-sm underline" href="/dashboard/settings#preview-photo">{tp('addPhoto')}</Link>}
           {!preview && drawFailed && <p role="alert" className="text-sm text-destructive">{tp('failed')}</p>}
 
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="outline" className="capitalize">{occasionLabel(outfit.occasion)}</Badge>
-            <SourceBadge source={outfit.source} />
-            <span className="text-sm text-muted-foreground">
-              {outfit.scheduled_for
-                ? formatRelativeDate(outfit.scheduled_for, locale, today)
-                : outfit.saved_at && t('detail.lookbookTemplate')}
-            </span>
-          </div>
+          <p className="text-sm text-muted-foreground">
+            <span className="capitalize">{occasionLabel(outfit.occasion)}</span>
+            {outfit.scheduled_for && !lastWorn && ` · ${formatRelativeDate(outfit.scheduled_for, locale, today)}`}
+          </p>
 
           {outfit.name && outfit.reasoning && <p className="break-words text-sm font-medium">{outfit.reasoning}</p>}
           {outfit.highlights && outfit.highlights.length > 0 && (
@@ -256,11 +264,6 @@ export default function OutfitDetailPage() {
           {record && <OutfitRecordSections record={record} outfitId={outfit.id} shownPhotoUrl={own?.image_url} />}
         </div>
       </div>
-
-      <ActionBar
-        first={canWear ? { label: t('detail.wearToday'), onClick: () => void logWear(today), disabled: unbought || wearTodayMutation.isPending, main: true } : undefined}
-        second={picture ? { label: tc('edit'), href: edit } : seeItOnMe}
-      />
 
       <Dialog open={wearOpen} onOpenChange={setWearOpen}>
         <DialogContent>

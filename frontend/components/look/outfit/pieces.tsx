@@ -20,6 +20,8 @@ function Piece({ item, rideAlong, small, className }: {
   const typeLabel = useTypeLabel();
   const t = useTranslations('outfits');
   const src = garmentImageUrl(item, 'card');
+  // "Accessories" does not fit under a small tile, and a watch strap has a shorter name.
+  const kind = item.type === 'accessories' && item.subtype?.startsWith('watch') ? t('detail.band') : typeLabel(item.type);
   return (
     <Link
       href={`/dashboard/wardrobe?item=${item.id}`}
@@ -29,7 +31,7 @@ function Piece({ item, rideAlong, small, className }: {
         {src && <Image src={src} alt={item.name || typeLabel(item.type)} fill className="object-contain mix-blend-multiply" sizes="(max-width: 640px) 36vw, 220px" />}
       </span>
       {!src && item.name && <span className="sr-only">{item.name}</span>}
-      <span className="w-full truncate text-label font-semibold tracking-normal">{typeLabel(item.type)}</span>
+      <span className="line-clamp-2 w-full break-words text-label font-semibold tracking-normal">{kind}</span>
       {item.needs_wash && <span className="text-label">{t('cards.inTheWash')}</span>}
       {rideAlong && <span className="text-label font-normal">{t('record.rideAlong')}</span>}
     </Link>

@@ -9,6 +9,7 @@ import OutfitDetailPage from '@/app/dashboard/outfits/[id]/page'
 
 vi.unmock('next-intl')
 
+vi.mock('@/lib/hooks/use-history', () => ({ useRateHistoryOutfit: () => ({ isPending: false, mutate: vi.fn() }) }))
 vi.mock('@/lib/hooks/use-outfit-preview', () => ({ useOutfitPreview: () => ({ preview: null, draw: vi.fn() }) }))
 vi.mock('@/lib/hooks/use-outfit-record', () => ({ useOutfitRecord: () => ({ data: null }) }))
 vi.mock('next/navigation', () => ({
