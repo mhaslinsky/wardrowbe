@@ -13,6 +13,9 @@ import { queryKeys } from '@/lib/hooks/query-keys';
 
 const state = vi.hoisted(() => ({
   create: vi.fn(),
+  /** The bodies sent for a name, and what answers them. */
+  named: [] as string[][],
+  naming: (() => Promise.resolve({ name: null })) as () => Promise<{ name: string | null }>,
   toast: vi.fn(),
   saving: false,
   answered: [] as string[],
@@ -42,6 +45,10 @@ vi.mock('@/lib/api', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/lib/api')>(),
   api: {
     post: async (url: string, body?: { items: string[] }) => {
+      if (url === '/outfits/suggest-name') {
+        state.named.push(body!.items);
+        return state.naming();
+      }
       if (url === '/outfits/try') {
         state.tried += 1;
         // The record takes the new pieces, and the picture it has was drawn for the earlier ones.
@@ -91,6 +98,8 @@ vi.mock('@/lib/hooks/use-studio', () => ({
 vi.mock('@/lib/hooks/use-user', () => ({ useUserToday: () => () => '2026-12-23' }));
 vi.mock('@/lib/hooks/use-translated-constants', () => ({
   useTypeLabel: () => (value: string) => value,
+  useSubtypeLabel: () => (value: string) => value,
+  useColorLabel: () => (value: string) => value,
 }));
 vi.mock('@/components/shared/occasion-chips', () => ({
   OccasionChips: ({ onSelect }: { onSelect: (value: string) => void }) => (
@@ -120,6 +129,8 @@ beforeEach(() => {
   state.asked = [];
   state.answered = [];
   state.saving = false;
+  state.named = [];
+  state.naming = () => Promise.resolve({ name: null });
   state.toast.mockReset();
   state.wait = {};
   state.broken = [];
@@ -272,14 +283,127 @@ it('keeps the outfit after the page is left', async () => {
   await waitFor(() => expect(shown('top')).toContain('Polo'));
 });
 
-it('says the name is required only while it is', async () => {
-  open();
-  await ready();
+/** An answer the test lets through when it likes. */
+function heldName() {
+  let answer!: (name: string | null) => void;
+  const held = new Promise<{ name: string | null }>((resolve) => { answer = (name) => resolve({ name }); });
+  state.naming = () => held;
+  return (name: string | null) => act(async () => {
+    answer(name);
+    await held;
+    // The query tells the screen on the next turn of the event loop.
+    await new Promise((resolve) => setTimeout(resolve));
+  });
+}
+
+async function openSheet() {
   fireEvent.click(screen.getByRole('button', { name: 'save' }));
   const sheet = await screen.findByRole('dialog');
-  expect(within(sheet).getByText('nameRequired', { selector: 'span' })).toBeInTheDocument();
-  fireEvent.click(within(sheet).getByRole('checkbox'));
-  expect(within(sheet).queryByText('nameRequired', { selector: 'span' })).toBeNull();
+  return { sheet, box: within(sheet).getByLabelText('name') as HTMLInputElement };
+}
+
+function saveFrom(sheet: HTMLElement) {
+  fireEvent.click(within(sheet).getByRole('button', { name: 'casual' }));
+  fireEvent.click(within(sheet).getByRole('button', { name: 'save' }));
+}
+
+const savedName = async () => {
+  await waitFor(() => expect(state.create).toHaveBeenCalled());
+  return state.create.mock.calls[0][0].name;
+};
+
+const closeSheet = () => fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+
+it('fills the name box, and asks about the same pieces once', async () => {
+  state.naming = () => Promise.resolve({ name: 'Rust city layers' });
+  open();
+  await ready();
+  let { sheet, box } = await openSheet();
+  await waitFor(() => expect(box).toHaveValue('Rust city layers'));
+  closeSheet();
+  ({ sheet, box } = await openSheet());
+  expect(box).toHaveValue('Rust city layers');
+  expect(state.named).toEqual([['boots', 'jacket', 'jeans', 'tee']]);
+  saveFrom(sheet);
+  expect(await savedName()).toBe('Rust city layers');
+});
+
+it('asks again for other pieces at the next opening', async () => {
+  state.naming = () => Promise.resolve({ name: 'First look' });
+  open();
+  await ready();
+  const { box } = await openSheet();
+  await waitFor(() => expect(box).toHaveValue('First look'));
+  closeSheet();
+  state.naming = () => Promise.resolve({ name: 'Second look' });
+  swipeTo('top', 'Polo');
+  const again = await openSheet();
+  await waitFor(() => expect(again.box).toHaveValue('Second look'));
+  expect(state.named).toHaveLength(2);
+});
+
+it.each([['Mine'], ['']])('keeps %j typed before a late answer', async (typed) => {
+  const answer = heldName();
+  open();
+  await ready();
+  const { box } = await openSheet();
+  expect(box).toHaveAttribute('placeholder', 'naming');
+  fireEvent.change(box, { target: { value: 'M' } });
+  fireEvent.change(box, { target: { value: typed } });
+  await answer('Too late');
+  expect(box).toHaveValue(typed);
+});
+
+it('stays empty once a filled name is cleared, and saves the plain one', async () => {
+  state.naming = () => Promise.resolve({ name: 'Rust city layers' });
+  open();
+  await ready();
+  const { sheet, box } = await openSheet();
+  await waitFor(() => expect(box).toHaveValue('Rust city layers'));
+  fireEvent.change(box, { target: { value: '' } });
+  expect(box).toHaveValue('');
+  saveFrom(sheet);
+  expect(await savedName()).toBe('Jeans');
+});
+
+it.each([
+  ['the server has no AI name', () => Promise.resolve({ name: null })],
+  ['the request fails', () => Promise.reject(new ApiError('down', 500, {}))],
+])('fills the plain name when %s', async (_case, naming) => {
+  state.naming = naming;
+  open();
+  await ready();
+  const { box } = await openSheet();
+  await waitFor(() => expect(box).toHaveValue('Jeans'));
+});
+
+it('saves at once with the plain name while no name has come', async () => {
+  heldName();
+  open();
+  await ready();
+  const { sheet, box } = await openSheet();
+  expect(box).toHaveValue('');
+  saveFrom(sheet);
+  expect(await savedName()).toBe('Jeans');
+});
+
+it.each([
+  ['an outfit being edited', () => {
+    state.edit = 'saved';
+    state.single = { kept: { id: 'kept', type: 'shirt', name: 'Kept shirt' } };
+    state.outfit = { id: 'saved', name: 'Old name', occasion: 'casual', items: [state.single.kept] };
+  }],
+  ['a draft with a name', () => {
+    state.single = { kept: { id: 'kept', type: 'shirt', name: 'Kept shirt' } };
+    draftOf(['kept'], { name: 'Old name' });
+  }],
+])('keeps the name of %s', async (_case, arrange) => {
+  arrange();
+  open();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'save' })).toBeEnabled());
+  const { box } = await openSheet();
+  expect(box).toHaveValue('Old name');
+  expect(state.named).toEqual([]);
 });
 
 function gate(key: string) {

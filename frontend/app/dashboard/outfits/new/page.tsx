@@ -38,6 +38,7 @@ import { api, ApiError, getErrorMessage } from '@/lib/api';
 import { garmentImageUrl } from '@/lib/garment-image';
 import { queryKeys } from '@/lib/hooks/query-keys';
 import { useOutfit } from '@/lib/hooks/use-outfits';
+import { useOutfitName } from '@/lib/hooks/use-outfit-name';
 import { useSetTokenIfAvailable } from '@/lib/hooks/use-session-token';
 import { useCreateStudioOutfit, usePatchOutfit } from '@/lib/hooks/use-studio';
 import { useTypeLabel } from '@/lib/hooks/use-translated-constants';
@@ -108,6 +109,7 @@ function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
   const getUserToday = useUserToday();
   const { status } = useSession();
   useSetTokenIfAvailable();
+  const outfitName = useOutfitName({ open: saveOpen && !isEditMode, owner, items, name });
 
   const {
     data: editOutfit,
@@ -317,6 +319,7 @@ function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
     setReplaced(null);
     setDay('');
     setWorn(false);
+    outfitName.reset();
     setSaveOpen(false);
     tryOn.reset();
   };
@@ -348,7 +351,7 @@ function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
       await createMutation.mutateAsync({
         items: itemIds,
         occasion,
-        name: name.trim() || undefined,
+        name: outfitName.forSave,
         scheduled_for: day || (worn ? getUserToday() : null),
         mark_worn: worn,
       });
@@ -564,7 +567,8 @@ function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
         onOpenChange={setSaveOpen}
         editing={isEditMode}
         items={items}
-        name={name}
+        name={isEditMode ? name : outfitName.value}
+        naming={outfitName.waiting}
         occasion={occasion}
         day={day}
         worn={worn}
@@ -573,7 +577,7 @@ function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
         lost={lostLine}
         unchecked={uncheckedLine}
         checking={Array.from(known.values()).some((entry) => entry.state === 'checking')}
-        onNameChange={(value) => dispatch({ type: 'NAME', name: value })}
+        onNameChange={(value) => { outfitName.touch(); dispatch({ type: 'NAME', name: value }); }}
         onOccasionChange={(value) => dispatch({ type: 'OCCASION', occasion: value })}
         onAiMerge={handleMerge}
         onDayChange={setDay}

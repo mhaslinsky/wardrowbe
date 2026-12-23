@@ -90,7 +90,6 @@
     "letAiFinish": "讓 AI 完成搭配",
     "name": "名稱",
     "namePlaceholder": "週五早午餐",
-    "nameRequired": "（必填）",
     "required": "必填",
     "occasion": "場合",
     "skippedItem": "已略過 {name}：{reason}",
@@ -99,7 +98,10 @@
       "noBottoms": "未選擇下身單品。",
       "noFootwear": "未選擇鞋類。",
       "noTop": "未選擇上衣。"
-    }
+    },
+    "naming": "正在命名…",
+    "plainNameTwo": "{first}配{second}的{piece}",
+    "plainNameOne": "{color}{piece}"
   },
   "empty": {
     "toRate": "沒有待評分的推薦。",
@@ -164,7 +166,6 @@
       "notFound": "找不到穿搭",
       "notFoundDesc": "這套穿搭已不存在，可能已在其他分頁或裝置上被刪除。"
     },
-    "nameRequired": "請為穿搭命名",
     "outfitUpdated": "穿搭已更新",
     "saveChanges": "儲存變更",
     "saveError": "儲存穿搭失敗",

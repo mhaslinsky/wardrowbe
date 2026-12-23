@@ -1,7 +1,7 @@
 import { ITEM_ROLE, slotsForType } from '@/lib/studio/canonical-order';
 import type { StudioItem } from '@/lib/studio/editor-state';
 
-export type BuildPiece = StudioItem & { needs_wash?: boolean; medium_url?: string | null };
+export type BuildPiece = StudioItem & { needs_wash?: boolean; medium_url?: string | null; subtype?: string | null };
 
 type Kinded = { type: string; subtype?: string | null };
 
@@ -53,6 +53,7 @@ export function toPiece(item: {
   medium_url?: string | null;
   image_url?: string | null;
   primary_color?: string | null;
+  subtype?: string | null;
   needs_wash?: boolean;
 }): BuildPiece {
   return {
@@ -64,6 +65,7 @@ export function toPiece(item: {
     medium_url: item.medium_url ?? null,
     image_url: item.image_url ?? null,
     primary_color: item.primary_color ?? null,
+    subtype: item.subtype ?? null,
     needs_wash: item.needs_wash,
   };
 }

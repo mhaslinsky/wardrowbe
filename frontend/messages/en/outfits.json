@@ -90,7 +90,6 @@
     "letAiFinish": "Let AI finish this",
     "name": "Name",
     "namePlaceholder": "Friday brunch",
-    "nameRequired": "(required)",
     "required": "required",
     "occasion": "Occasion",
     "skippedItem": "Skipped {name}: {reason}",
@@ -99,7 +98,10 @@
       "noBottoms": "No bottoms selected.",
       "noFootwear": "No footwear selected.",
       "noTop": "No top selected."
-    }
+    },
+    "naming": "Naming…",
+    "plainNameTwo": "{first} and {second} with {piece}",
+    "plainNameOne": "{color} {piece}"
   },
   "empty": {
     "toRate": "No suggestions to rate.",
@@ -164,7 +166,6 @@
       "notFound": "Outfit not found",
       "notFoundDesc": "This outfit no longer exists. It may have been deleted from another tab or device."
     },
-    "nameRequired": "Give the outfit a name",
     "outfitUpdated": "Outfit updated",
     "saveChanges": "Save Changes",
     "saveError": "Failed to save outfit",
