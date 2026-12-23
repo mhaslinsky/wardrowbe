@@ -8,6 +8,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { clothesClass } from '@/components/look/tile';
 import { SwapPicker } from '@/components/day-outfits';
 import { ActionBar } from '@/components/look/action-bar';
+import { TILE_GAP } from '@/components/look/list-grid';
 import { OutfitStage } from '@/components/look/outfit-stage';
 import { PHOTO_TEXT } from '@/components/look/photo-tone';
 import { PieceCaption } from '@/components/look/piece-caption';
@@ -94,7 +95,7 @@ function Pieces({ outfit }: { outfit: Outfit }) {
   const typeLabel = useTypeLabel();
   return (
     <section id="pieces" aria-label={t('pieces')}>
-      <ul className="grid grid-cols-3 gap-y-3">
+      <ul className={cn('grid grid-cols-3 gap-y-3', TILE_GAP)}>
         {outfit.items.map((item) => {
           const source = item.thumbnail_url || item.image_url;
           return (

@@ -6,6 +6,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { useTranslations } from 'next-intl';
 import { ApiError } from '@/lib/api';
 import { BadDraftLink, combinedCount, DraftNotSaved, useConsidering, type ConsideringEntry } from '@/lib/hooks/use-considering';
+import { TILE_GAP } from '@/components/look/list-grid';
 import { WishlistHeader } from '@/components/look/wishlist/wishlist-header';
 import { WishTile } from '@/components/look/wishlist/wish-tile';
 import { Button } from '@/components/ui/button';
@@ -15,6 +16,7 @@ import { ConsideringPreviewAction } from '@/components/considering-preview-actio
 import { ConsideringBuyCheck } from '@/components/considering-buy-check';
 import { buyCheckKey } from '@/lib/hooks/use-considering-buy-check';
 import { Label } from '@/components/ui/label';
+import { cn } from '@/lib/utils';
 
 export default function ConsideringPage() {
   const t = useTranslations('wardrobe.considering');
@@ -58,7 +60,7 @@ export default function ConsideringPage() {
       {shelf.isLoading && <p role="status">{common('loading')}</p>}
       {shelf.isError && <p role="alert">{t('loadFailed')}</p>}
       {!shelf.isError && shelf.data?.length === 0 && <p className="py-8 text-center text-muted-foreground">{state === 'considering' ? t('empty') : t('emptyPassed')}</p>}
-      <ul className="-mx-4 grid grid-cols-2 items-start sm:-mx-6 lg:mx-0 lg:grid-cols-4 lg:gap-x-6 lg:gap-y-4">
+      <ul className={cn('-mx-4 grid grid-cols-2 items-start sm:-mx-6 lg:mx-0 lg:grid-cols-4 lg:gap-x-6 lg:gap-y-4', TILE_GAP)}>
         {shelf.data?.map((entry) => {
           const source = entry.source_url && /^https?:\/\//i.test(entry.source_url) ? entry.source_url : null;
           return <WishTile key={entry.item.id} entry={entry}>

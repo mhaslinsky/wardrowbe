@@ -8,7 +8,9 @@ import { cn } from '@/lib/utils';
 
 // The photo bands run to the edges of the screen.
 export const LIST_BLEED = '-mx-4 sm:-mx-6 lg:ml-0 xl:-mr-10 xl:ml-0';
-export const listColumns = (across: 2 | 3) => cn('grid lg:grid-cols-5', across === 3 ? 'grid-cols-3' : 'grid-cols-2');
+// In dark mode, photo backgrounds that touch read as one long bar.
+export const TILE_GAP = 'gap-x-1.5';
+export const listColumns = (across: 2 | 3) => cn('grid', TILE_GAP, 'lg:grid-cols-5', across === 3 ? 'grid-cols-3' : 'grid-cols-2');
 
 export function GridLoading({ across }: { across: 2 | 3 }) {
   return (
