@@ -6,7 +6,7 @@ import { ActionBar, type BarAction } from '@/components/look/action-bar';
 import { OutfitPicture } from '@/components/look/outfit/picture';
 import { OutfitPieces } from '@/components/look/outfit/pieces';
 import { OutfitStars } from '@/components/look/outfit/rating';
-import { useLatestRating } from '@/components/look/outfit/use-latest-rating';
+import { useLatestRating } from '@/lib/hooks/use-latest-rating';
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';

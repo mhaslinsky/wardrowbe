@@ -51,10 +51,15 @@ export function useHistory() {
   });
 }
 
+export const ratingKey = (outfitId: string) => ['rate-outfit', outfitId];
+
 export function useRateHistoryOutfit(outfitId: string) {
   const client = useQueryClient();
 
   return useMutation({
+    mutationKey: ratingKey(outfitId),
+    // Saves for one outfit run in the order chosen, from whichever page they were made.
+    scope: { id: `rate-${outfitId}` },
     meta: { toastsOwnErrors: true },
     mutationFn: async (rating: number | null) => {
       const token = getAccessToken();

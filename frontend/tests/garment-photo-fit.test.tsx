@@ -23,7 +23,7 @@ const outfit = vi.hoisted(() => ({
 }))
 const post = vi.hoisted(() => vi.fn())
 const itemsData = vi.hoisted(() => ({ items: [] as any[], total: 1, total_pages: 1 }))
-vi.mock('@/lib/hooks/use-history', async (original) => ({ ...await original<typeof import('@/lib/hooks/use-history')>(), useRateHistoryOutfit: () => ({ isPending: false, mutate: vi.fn() }) }))
+vi.mock('@/lib/hooks/use-latest-rating', () => ({ useLatestRating: (_id: string, saved: number | null) => ({ rating: saved, save: vi.fn() }) }))
 vi.mock('@/lib/hooks/use-outfit-preview', () => ({ useOutfitPreview: () => ({ preview: null, draw: vi.fn() }) }))
 vi.mock('@/lib/hooks/use-outfit-record', () => ({ useOutfitRecord: () => ({ data: null }) }))
 vi.mock('next/image', () => ({ default: ({ fill, priority, ...props }: any) => <img {...props} /> }))

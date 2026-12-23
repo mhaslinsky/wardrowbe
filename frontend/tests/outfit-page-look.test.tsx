@@ -203,22 +203,63 @@ const filled = () => screen.getAllByRole('button', { name: /^Rate \d/ }).filter(
 
 it('keeps the stars usable and sends only the last tap, one save at a time', async () => {
   const saves = heldRatingSaves()
-  renderPage()
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  renderPage(client)
   await screen.findByText('Not worn yet')
   fireEvent.click(stars(2))
   await waitFor(() => expect(saves.sent).toEqual([2]))
   expect(stars(3)).toBeEnabled()
   fireEvent.click(stars(3))
   fireEvent.click(stars(5))
-  expect(filled()).toBe(5)
+  await waitFor(() => expect(filled()).toBe(5))
   expect(saves.sent).toEqual([2])
   record = { ...emptyRecord, rating: 2 }
   saves.answer(true)
   await waitFor(() => expect(saves.sent).toEqual([2, 5]))
   record = { ...emptyRecord, rating: 5 }
   saves.answer(true)
-  await waitFor(() => expect(stars(5)).toHaveAttribute('aria-pressed', 'true'))
+  await waitFor(() => expect(client.isMutating()).toBe(0))
+  expect(stars(5)).toHaveAttribute('aria-pressed', 'true')
   expect(saves.sent).toEqual([2, 5])
+  vi.unstubAllGlobals()
+})
+
+it('keeps the last choice when the page is left and opened again during a save', async () => {
+  const saves = heldRatingSaves()
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const first = renderPage(client)
+  await screen.findByText('Not worn yet')
+  fireEvent.click(stars(2))
+  fireEvent.click(stars(5))
+  await waitFor(() => expect(saves.sent).toEqual([2]))
+  first.unmount()
+  route.id = 'o2'
+  get.mockImplementation(async (path: string) => {
+    if (path === '/outfits/o1') return outfit
+    if (path === '/outfits/o2') return { ...base, id: 'o2' }
+    if (path === '/outfit-records/o1') return record
+    if (path === '/outfit-records/o2') return { ...emptyRecord, id: 'o2' }
+    throw new Error(`Unexpected request ${path}`)
+  })
+  const other = renderPage(client)
+  await screen.findByText('Not worn yet')
+  expect(filled()).toBe(0)
+  other.unmount()
+  route.id = 'o1'
+  renderPage(client)
+  await screen.findByText('Not worn yet')
+  expect(filled()).toBe(5)
+  fireEvent.click(stars(4))
+  await waitFor(() => expect(filled()).toBe(4))
+  expect(saves.sent).toEqual([2])
+  saves.answer(true)
+  await waitFor(() => expect(saves.sent).toEqual([2, 5]))
+  record = { ...emptyRecord, rating: 4 }
+  saves.answer(true)
+  await waitFor(() => expect(saves.sent).toEqual([2, 5, 4]))
+  saves.answer(true)
+  await waitFor(() => expect(client.isMutating()).toBe(0))
+  expect(filled()).toBe(4)
   vi.unstubAllGlobals()
 })
 
