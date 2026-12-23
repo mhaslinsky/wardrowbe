@@ -290,8 +290,6 @@
     "saveTitle": "Outfit speichern",
     "typeAPiece": "Teil eingeben",
     "seeOnMe": "An mir ansehen",
-    "pickTitle": "Teil hinzufügen",
-    "done": "Fertig",
     "day": "Für einen Tag planen",
     "wore": "Das habe ich getragen",
     "futureWear": "Heute oder früher wählen",
@@ -322,6 +320,22 @@
     "rowError": "Laden fehlgeschlagen. Erneut versuchen",
     "draftError": "Entwurf konnte nicht geladen werden",
     "bottomPinned": "Erst das Unterteil lösen",
-    "emptyWardrobe": "Dein Kleiderschrank ist leer"
+    "swipeInstead": "Stattdessen wischen",
+    "clear": "Löschen",
+    "matches": "{count, plural, one {# Treffer} other {# Treffer}}",
+    "toChoose": "{kind}: {count} zur Auswahl",
+    "allToChoose": "{count} zur Auswahl",
+    "noMatch": "Nichts passt zu „{query}“.",
+    "nothingHere": "Noch nichts hier",
+    "addPiece": "{name} hinzufügen",
+    "inOutfit": "Im Outfit",
+    "extras": "Extras",
+    "replaced": "{names} ersetzt",
+    "undo": "Rückgängig",
+    "pinnedFirst": "Zuerst {name} lösen",
+    "tray": "Dein Outfit",
+    "showMore": "Mehr anzeigen",
+    "gone": "Nicht mehr im Kleiderschrank: {names}",
+    "unchecked": "{names} konnte nicht geprüft werden"
   }
 }

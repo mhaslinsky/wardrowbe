@@ -22,6 +22,10 @@ interface SaveSheetProps {
   worn: boolean;
   today: string;
   pending: boolean;
+  /** The line about pieces that have left the closet. */
+  lost: string | null;
+  unchecked: string | null;
+  checking: boolean;
   onNameChange: (name: string) => void;
   onOccasionChange: (occasion: string) => void;
   onAiMerge: (items: BuildPiece[], from: readonly BuildPiece[]) => boolean;
@@ -49,6 +53,8 @@ export function SaveSheet(props: SaveSheetProps) {
           <DialogTitle>{editing ? tn('saveChanges') : t('saveTitle')}</DialogTitle>
           <DialogDescription className="sr-only">{t('saveTitle')}</DialogDescription>
         </DialogHeader>
+        {props.lost && <p role="status" className="text-label">{props.lost}</p>}
+        {props.unchecked && <p role="status" className="text-label">{props.unchecked}</p>}
         <DetailsPanel
           items={items}
           name={name}
@@ -71,7 +77,7 @@ export function SaveSheet(props: SaveSheetProps) {
             </Label>
           </div>
         )}
-        <Button className="min-h-11 w-full" disabled={!!missing || pending} onClick={props.onSave}>
+        <Button className="min-h-11 w-full" disabled={!!missing || pending || props.checking} onClick={props.onSave}>
           {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : editing ? tn('saveChanges') : t('save')}
         </Button>
         {missing && <p role="status" className="text-center text-label text-muted-foreground">{missing}</p>}

@@ -1,6 +1,6 @@
 import { ITEM_ROLE } from '@/lib/studio/canonical-order';
 import { INITIAL_STUDIO_STATE, studioReducer, type StudioEditorState } from '@/lib/studio/editor-state';
-import { coversBottom, ROWS, rowOfType, type BuildPiece, type Row } from './pieces';
+import { ADD_BELOW, coversBottom, ROWS, rowOfType, type BuildPiece, type Row } from './pieces';
 
 export type Held = Partial<Record<Row, string>>;
 
@@ -33,6 +33,11 @@ export type BoardAction =
   | { type: 'PIN'; row: Row }
   | { type: 'PICK'; piece: BuildPiece }
   | { type: 'REMOVE'; id: string }
+  /** A typed match: unlike PICK it never takes a piece off, and it replaces its own kind. */
+  | { type: 'ADD'; piece: BuildPiece }
+  | { type: 'UNDO'; before: Board }
+  /** Leaves empty rows empty from here on. */
+  | { type: 'SETTLE' }
   /** `from` is the outfit the merge was asked for. */
   | { type: 'MERGE'; items: BuildPiece[]; from?: readonly BuildPiece[] }
   | { type: 'NAME'; name: string }
@@ -109,6 +114,22 @@ export function blockedByPin(board: Board, piece: BuildPiece): boolean {
   return board.pins.includes('bottom') && coversBottom(piece);
 }
 
+/** The pinned piece a new one of its kind would have to replace. */
+export function pinnedTwin(board: Board, piece: BuildPiece): BuildPiece | null {
+  const row = rowOfType(piece.type);
+  const shown = row && board.pins.includes(row) ? rowPiece(board, row) : null;
+  return shown && shown.id !== piece.id && ITEM_ROLE[shown.type] === ITEM_ROLE[piece.type] ? shown : null;
+}
+
+/** A second piece of this kind outside its row, or a second belt, socks or watch band. */
+function looseTwin(board: Board, piece: BuildPiece): BuildPiece | undefined {
+  const row = rowOfType(piece.type);
+  if (!row && !(ADD_BELOW as readonly string[]).includes(piece.type)) return undefined;
+  return extrasOf(board).find((item) => row
+    ? rowOfType(item.type) === row && ITEM_ROLE[item.type] === ITEM_ROLE[piece.type]
+    : item.type === piece.type);
+}
+
 export function boardReducer(board: Board, action: BoardAction): Board {
   switch (action.type) {
     case 'LOAD': {
@@ -173,8 +194,30 @@ export function boardReducer(board: Board, action: BoardAction): Board {
       const items = board.studio.items.filter((item) => item.id !== action.id);
       return { ...withBottomBack(board, items, board.held), touched: true };
     }
+    case 'ADD': {
+      if (board.studio.items.some((item) => item.id === action.piece.id) || pinnedTwin(board, action.piece)) return board;
+      if (blockedByPin(board, action.piece)) return board;
+      const twin = looseTwin(board, action.piece);
+      const cleared = twin ? boardReducer(board, { type: 'REMOVE', id: twin.id }) : board;
+      return boardReducer(cleared, { type: 'PICK', piece: action.piece });
+    }
+    case 'UNDO':
+      return {
+        ...board,
+        held: action.before.held,
+        stash: action.before.stash,
+        studio: { ...board.studio, items: action.before.studio.items },
+        touched: true,
+      };
+    case 'SETTLE':
+      return { ...board, unfilled: [] };
     case 'MERGE':
       if (action.from && action.from !== board.studio.items) return board;
+      // A new list would turn away a second answer asked for this same outfit.
+      if (action.items.length === board.studio.items.length
+        && action.items.every((item) => board.studio.items.some((kept) => kept.id === item.id))) {
+        return { ...board, unfilled: [] };
+      }
       return { ...withItems(board, action.items, adopt(action.items, board.held, board.pins)), unfilled: [], touched: true };
     case 'NAME':
       return { ...board, studio: studioReducer(board.studio, { type: 'SET_NAME', name: action.name }), touched: true };

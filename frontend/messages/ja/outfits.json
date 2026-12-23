@@ -290,8 +290,6 @@
     "saveTitle": "コーデを保存",
     "typeAPiece": "アイテムを入力",
     "seeOnMe": "着た姿を見る",
-    "pickTitle": "アイテムを追加",
-    "done": "完了",
     "day": "日付を予定する",
     "wore": "これを着た",
     "futureWear": "今日か過去の日を選んでください",
@@ -322,6 +320,22 @@
     "rowError": "読み込めませんでした。再試行",
     "draftError": "下書きを読み込めませんでした",
     "bottomPinned": "先にボトムスの固定を解除してください",
-    "emptyWardrobe": "クローゼットは空です"
+    "swipeInstead": "スワイプで選ぶ",
+    "clear": "消去",
+    "matches": "{count}件一致",
+    "toChoose": "{kind}: 候補{count}点",
+    "allToChoose": "候補{count}点",
+    "noMatch": "「{query}」に一致するものはありません。",
+    "nothingHere": "まだ何もありません",
+    "addPiece": "{name}を追加",
+    "inOutfit": "コーデに追加済み",
+    "extras": "小物",
+    "replaced": "{names}を入れ替えました",
+    "undo": "元に戻す",
+    "pinnedFirst": "先に{name}の固定を解除してください",
+    "tray": "あなたのコーデ",
+    "showMore": "もっと見る",
+    "gone": "クローゼットにありません: {names}",
+    "unchecked": "確認できませんでした: {names}"
   }
 }
