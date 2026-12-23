@@ -49,6 +49,8 @@ const outfit = (id: string, name: string) => ({
 })
 const suggestion = (id: string, name: string) => ({ id: `s-${id}`, status: 'suggested', origin: 'on_demand', outfit: outfit(id, name), outfit_rating: null })
 const wearOf = (date: string, name = 'Worn look') => ({ wear_id: `wear-${date}`, local_date: date, outfit: outfit('worn', name) })
+// A wear logged through a suggestion names it.
+const answeredWear = () => ({ ...wearOf('2026-12-22'), suggestion_id: 's-a' })
 
 function show() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
@@ -137,7 +139,7 @@ describe('actions', () => {
     show()
     await heading('First')
     state.post.mockImplementation(async (path: string) => {
-      if (path === '/suggestions/s-a/wear') state.wears = [wearOf('2026-12-22')]
+      if (path === '/suggestions/s-a/wear') state.wears = [answeredWear()]
       if (path === '/wears/wear-2026-12-22/undo') { state.wears = []; return { learning_stale: false } }
       return { outfit_id: 'a' }
     })
@@ -362,7 +364,7 @@ describe('a swap and a list that cannot be read', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('notRefreshed')
     expect(screen.getByRole('button', { name: 'wear' })).toBeDisabled()
     state.fail = []
-    state.wears = [wearOf('2026-12-22')]
+    state.wears = [answeredWear()]
     fireEvent.click(again)
     expect(await screen.findByRole('button', { name: 'undo' })).toBeInTheDocument()
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
@@ -380,5 +382,147 @@ describe('a swap and a list that cannot be read', () => {
     fireEvent.click(again)
     expect(await heading('Second')).toBeInTheDocument()
     await waitFor(() => expect(screen.getByRole('button', { name: 'wear' })).toBeEnabled())
+  })
+})
+
+describe('flick', () => {
+  const picture = () => screen.getByRole('region', { name: 'outfit' })
+  const drag = (distance: number, end: 'pointerUp' | 'pointerCancel' = 'pointerUp') => {
+    const at = (clientX: number) => ({ pointerId: 1, isPrimary: true, button: 0, clientX })
+    fireEvent.pointerDown(picture(), at(200))
+    fireEvent.pointerMove(picture(), at(200 + distance))
+    fireEvent[end](picture(), at(200 + distance))
+  }
+  const ready = () => waitFor(() => expect(screen.getByRole('button', { name: 'notToday' })).toBeEnabled())
+  // Answers each post the way the server's lists would change.
+  function serve() {
+    const all = state.suggestions as ReturnType<typeof suggestion>[]
+    let open = [...all]
+    state.post.mockImplementation(async (path: string) => {
+      const [, , id, action, undo] = path.split('/')
+      if (path.startsWith('/wears/')) {
+        state.wears = []
+        state.suggestions = open
+        return { learning_stale: false }
+      }
+      if (undo) open = all.filter((row) => row.id === id || open.includes(row))
+      else if (action === 'not-today') open = open.filter((row) => row.id !== id)
+      else state.wears = [{ ...wearOf('2026-12-22'), suggestion_id: id }]
+      state.suggestions = open
+      return { outfit_id: 'a' }
+    })
+  }
+
+  it.each([[-111, '/suggestions/s-a/not-today'], [111, '/suggestions/s-a/wear']])('answers a drag of %s px', async (distance, path) => {
+    serve()
+    show()
+    await heading('First')
+    drag(distance)
+    expect(await screen.findByRole('button', { name: 'undo' })).toBeInTheDocument()
+    expect(posted()).toEqual([path])
+  })
+  it('springs back from a short drag and from one the browser takes for scrolling', async () => {
+    show()
+    await heading('First')
+    drag(-110)
+    drag(300, 'pointerCancel')
+    expect(state.post).not.toHaveBeenCalled()
+    expect(picture().querySelector<HTMLElement>('[data-stage="current"]')!.style.transform).toBe('')
+  })
+  it('steps Undo back one at a time across both kinds', async () => {
+    serve()
+    show()
+    await heading('First')
+    drag(-150)
+    await heading('Second')
+    await ready()
+    drag(150)
+    await screen.findByRole('button', { name: 'wearing' })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'undo' })).toBeEnabled())
+    fireEvent.click(screen.getByRole('button', { name: 'undo' }))
+    await heading('Second')
+    await ready()
+    fireEvent.click(screen.getByRole('button', { name: 'undo' }))
+    await heading('First')
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'undo' })).not.toBeInTheDocument())
+    expect(posted()).toEqual(['/suggestions/s-a/not-today', '/suggestions/s-b/wear', '/wears/wear-2026-12-22/undo', '/suggestions/s-a/not-today/undo'])
+  })
+  it('hands an Undo that must ask about washed pieces to the line above', async () => {
+    serve()
+    show()
+    await heading('First')
+    drag(150)
+    await screen.findByRole('button', { name: 'wearing' })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'undo' })).toBeEnabled())
+    state.post.mockRejectedValueOnce(new ApiError('washed', 409, { detail: { error_code: 'WASH_SINCE_WEAR', items: [{ id: 'x', name: 'Tee', washed_at: '2026-12-22' }] } }))
+    fireEvent.click(screen.getByRole('button', { name: 'undo' }))
+    expect(await screen.findByText('washedSince')).toBeInTheDocument()
+    // The bar no longer has it, so the one left is the line's, which opens the question.
+    expect(screen.getAllByRole('button', { name: 'undo' })).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'undo' }).closest('[data-action-bar]')).toBeNull()
+  })
+  it('keeps Undo after the last outfit', async () => {
+    state.suggestions = [suggestion('a', 'Only')]
+    serve()
+    show()
+    await heading('Only')
+    drag(-150)
+    await heading('nothing')
+    fireEvent.click(await screen.findByRole('button', { name: 'undo' }))
+    expect(await heading('Only')).toBeInTheDocument()
+    expect(picture().querySelector<HTMLElement>('[data-stage="current"]')!.style.transform).toBe('')
+  })
+  it.each([[-150], [150]])('puts the outfit back when a drag of %s px cannot be saved', async (distance) => {
+    state.post.mockRejectedValue(new Error('offline'))
+    show()
+    await heading('First')
+    drag(distance)
+    expect(await screen.findByText('failed')).toBeInTheDocument()
+    expect(picture().querySelector<HTMLElement>('[data-stage="current"]')!.style.transform).toBe('')
+    expect(screen.queryByRole('button', { name: 'undo' })).not.toBeInTheDocument()
+  })
+  it.each([['saved'], ['refused']])('holds a flick at the next outfit until the first is %s', async (outcome) => {
+    serve()
+    const save = state.post.getMockImplementation()!
+    let release = () => {}
+    state.post.mockImplementationOnce((path: string) => new Promise((done, fail) => {
+      release = () => (outcome === 'saved' ? done(save(path)) : fail(new Error('offline')))
+    }))
+    show()
+    await heading('First')
+    drag(-150)
+    drag(-150)
+    await waitFor(() => expect(posted()).toHaveLength(1))
+    expect(posted()).toEqual(['/suggestions/s-a/not-today'])
+    await act(async () => release())
+    if (outcome === 'saved') {
+      await heading('Third')
+      expect(posted()).toEqual(['/suggestions/s-a/not-today', '/suggestions/s-b/not-today'])
+    } else {
+      expect(await screen.findByText('failed')).toBeInTheDocument()
+      await ready()
+      expect(posted()).toEqual(['/suggestions/s-a/not-today'])
+      expect(screen.getByRole('heading', { name: 'First' })).toBeInTheDocument()
+    }
+  })
+  it.each([['ArrowLeft', '/suggestions/s-a/not-today'], ['ArrowRight', '/suggestions/s-a/wear']])('answers %s on the focused picture', async (key, path) => {
+    serve()
+    show()
+    await heading('First')
+    fireEvent.keyDown(screen.getByRole('link', { name: 'First' }), { key })
+    expect(state.post).not.toHaveBeenCalled()
+    fireEvent.keyDown(picture(), { key })
+    await waitFor(() => expect(posted()).toEqual([path]))
+  })
+  it('acts when a finger lifts from a button, and once', async () => {
+    serve()
+    show()
+    await heading('First')
+    const button = screen.getByRole('button', { name: 'notToday' })
+    fireEvent.pointerUp(button, { pointerType: 'touch', clientX: 0, clientY: 0 })
+    fireEvent.click(button)
+    await heading('Second')
+    await ready()
+    expect(posted()).toEqual(['/suggestions/s-a/not-today'])
   })
 })

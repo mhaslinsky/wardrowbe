@@ -3,12 +3,14 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { Undo2 } from 'lucide-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { SwapPicker } from '@/components/day-outfits';
 import { ActionBar } from '@/components/look/action-bar';
 import { OutfitStage } from '@/components/look/outfit-stage';
 import { PHOTO_TEXT } from '@/components/look/photo-tone';
 import { PieceCaption } from '@/components/look/piece-caption';
+import type { Side } from '@/components/look/use-flick';
 import { shiftDay, WeekStrip } from '@/components/look/week-strip';
 import { OutfitCardRating } from '@/components/outfits/outfit-card-rating';
 import { UndoWearActions } from '@/components/undo-wear-actions';
@@ -17,7 +19,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { api, ApiError } from '@/lib/api';
 import { invalidateOutfitViews } from '@/lib/hooks/cache-invalidation';
 import { queryKeys } from '@/lib/hooks/query-keys';
-import { loggedOutfitName, useDaySuggestions, useDismissDaySuggestion, useGenerateDayOptions, useLogDayWear } from '@/lib/hooks/use-day-outfits';
+import { loggedOutfitName, useDaySuggestions, useDismissDaySuggestion, useGenerateDayOptions, useLogDayWear, useUndoDayWear } from '@/lib/hooks/use-day-outfits';
 import { useOutfitTitle } from '@/lib/hooks/use-outfit-title';
 import type { Outfit } from '@/lib/hooks/use-outfits';
 import { usePreferences } from '@/lib/hooks/use-preferences';
@@ -31,6 +33,12 @@ import { cn } from '@/lib/utils';
 
 // A look keeps the day it was suggested for, however long it stays open.
 type Look = NonNullable<ReturnType<typeof useDaySuggestions>['data']>[number] & { date: string };
+
+// What Undo steps back through: the answers given by a flick or its buttons since the page was opened.
+type Step =
+  | { kind: 'not-today'; suggestionId: string }
+  | { kind: 'wear'; suggestionId: string; outfitId: string; date: string };
+type Answer = { id: string; side: Side };
 
 const LINK = 'flex min-h-11 items-center font-title text-action uppercase underline underline-offset-4';
 
@@ -135,9 +143,14 @@ export function Today() {
   const wear = useLogDayWear();
   const dismiss = useDismissDaySuggestion();
   const undoNotToday = useUndoNotToday();
+  const undoWear = useUndoDayWear();
   const generate = useGenerateDayOptions();
   const [notice, setNotice] = useState('');
-  const [setAside, setSetAside] = useState<string | null>(null);
+  const [steps, setSteps] = useState<Step[]>([]);
+  const [flying, setFlying] = useState<Answer | null>(null);
+  // A flick at the next outfit while the one before it is still being saved.
+  const [queued, setQueued] = useState<Answer | null>(null);
+  const [lean, setLean] = useState<Side | null>(null);
   // The questions keep the outfit they were opened for, whatever the list does meanwhile.
   const [swapFor, setSwapFor] = useState<Look | null>(null);
   const [neverFor, setNeverFor] = useState<Look | null>(null);
@@ -159,11 +172,26 @@ export function Today() {
   const waiting = !!current && current.suggestionId === answered;
   // What is on screen is out of date after an answer, so a failed read needs a way to ask again.
   const unread = unconfirmed && (suggestions.isError || wears.isError);
-  const busy = waiting || unread || wear.isPending || dismiss.isPending || undoNotToday.isPending || generate.isPending;
+  const busy = waiting || unread || wear.isPending || dismiss.isPending || undoNotToday.isPending || undoWear.isPending || generate.isPending;
+  const away = current && [flying, queued].find((answer) => answer?.id === current.suggestionId)?.side;
+
+  const step: Step | undefined = steps[steps.length - 1];
+  const wearOf = (of: Extract<Step, { kind: 'wear' }>) => {
+    const thatDay = (wears.data ?? []).filter((entry) => entry.local_date === of.date);
+    return thatDay.find((entry) => entry.suggestion_id === of.suggestionId || entry.swapped_suggestion_id === of.suggestionId)
+      ?? thatDay.find((entry) => entry.outfit.id === of.outfitId);
+  };
+  const stepWear = step?.kind === 'wear' ? wearOf(step) : undefined;
+  // Undo of this one is in the bar.
+  const wornAbove = worn.filter((entry) => entry !== stepWear);
+  const dropStep = () => setSteps((all) => all.slice(0, -1));
 
   const stillOpen = open.some((look) => look.suggestionId === answered);
   useEffect(() => {
-    if (answered && !stillOpen) setAnswered(null);
+    if (answered && !stillOpen) {
+      setAnswered(null);
+      setFlying(null);
+    }
   }, [answered, stillOpen]);
 
   // Joins a read that is already running.
@@ -176,7 +204,7 @@ export function Today() {
     void readAgain();
   };
 
-  const topLine = !!(notice || setAside || worn.length);
+  const topLine = !!(notice || wornAbove.length);
 
   // One request at a time: a second tap lands before the buttons have turned off.
   const once = async (send: () => Promise<void>) => {
@@ -192,6 +220,7 @@ export function Today() {
 
   const logWear = (look: Look, itemIds?: string[]) => once(async () => {
     const date = getToday();
+    if (!itemIds) setFlying({ id: look.suggestionId, side: 'yes' });
     try {
       // A suggestion is logged on its own day, so after midnight its pieces are logged as they are.
       await wear.mutateAsync(date === look.date
@@ -199,10 +228,11 @@ export function Today() {
         : { outfitId: look.outfit.id, date, itemIds: itemIds ?? look.outfit.items.map((item) => item.id) });
       setAnswered(look.suggestionId);
       answerAccepted();
-      setSetAside(null);
+      if (!itemIds) setSteps((all) => [...all, { kind: 'wear', suggestionId: look.suggestionId, outfitId: look.outfit.id, date }]);
       setSwapFor(null);
       setNotice(day('logged'));
     } catch (error) {
+      setFlying(null);
       setSwapFor(null);
       const name = await loggedOutfitName(error).catch(() => null);
       setNotice(name ? day('alreadyLogged', { name }) : day('failed'));
@@ -211,27 +241,75 @@ export function Today() {
 
   const setOutfitAside = (look: Look, action: 'not-today' | 'never') => once(async () => {
     setNeverFor(null);
+    if (action === 'not-today') setFlying({ id: look.suggestionId, side: 'no' });
     try {
       await dismiss.mutateAsync({ suggestionId: look.suggestionId, action });
       setAnswered(look.suggestionId);
       answerAccepted();
-      if (action === 'not-today') setSetAside(look.suggestionId);
+      if (action === 'not-today') {
+        setSteps((all) => [...all, { kind: 'not-today', suggestionId: look.suggestionId }]);
+        setNotice(t('setAside'));
+      }
     } catch {
+      setFlying(null);
       setNotice(day('failed'));
     }
   });
 
-  const bringBack = (suggestionId: string) => once(async () => {
+  const takenBack = () => {
+    dropStep();
+    setAnswered(null);
+    setFlying(null);
+    answerAccepted();
+  };
+
+  const stepBack = (last: Step) => once(async () => {
     try {
-      await undoNotToday.mutateAsync(suggestionId);
-      setAnswered(null);
-      answerAccepted();
-      setSetAside(null);
+      if (last.kind === 'not-today') {
+        await undoNotToday.mutateAsync(last.suggestionId);
+        takenBack();
+        return;
+      }
+      const entry = wearOf(last);
+      if (!entry) {
+        dropStep();
+        setNotice(t('undoGone'));
+        return;
+      }
+      const result = await undoWear.mutateAsync({ outfitId: entry.outfit.id, wearId: entry.wear_id });
+      // The line above has the Undo that asks about pieces washed since.
+      if ('washedItems' in result) {
+        dropStep();
+        setNotice(day('washedSince'));
+        return;
+      }
+      takenBack();
+      setNotice(result.learning_stale ? day('learningStale') : day('undone'));
     } catch (error) {
       const refused = error instanceof ApiError && error.status === 409;
-      if (refused) setSetAside(null);
+      if (refused) dropStep();
       setNotice(refused ? t('undoGone') : day('failed'));
     }
+  });
+
+  const answer = (look: Look, side: Side) => (side === 'no' ? setOutfitAside(look, 'not-today') : logWear(look));
+
+  const flick = (side: Side) => {
+    if (!current) return;
+    if (!busy) void answer(current, side);
+    else if (next && flying?.id === current.suggestionId && flying.side === 'no') setQueued({ id: next.suggestionId, side });
+  };
+
+  // The queued flick answers only the outfit it was made on. Every draw looks at it.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!queued) return;
+    if (unread) setQueued(null);
+    else if (current?.suggestionId === queued.id) {
+      if (busy || sending.current) return;
+      setQueued(null);
+      void answer(current, queued.side);
+    } else if (!flying) setQueued(null);
   });
 
   const retry = (read: () => unknown) => (
@@ -247,14 +325,11 @@ export function Today() {
 
       {topLine && (
         <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 px-4">
-          <p role="status" className="text-text">{notice || (setAside ? t('setAside') : '')}</p>
-          {setAside && (
-            <Button variant="outline" className="min-h-11" disabled={wear.isPending || dismiss.isPending || undoNotToday.isPending} onClick={() => bringBack(setAside)}>{day('undo')}</Button>
-          )}
-          {worn.map((entry) => (
+          <p role="status" className="text-text">{notice}</p>
+          {wornAbove.map((entry) => (
             <div key={entry.wear_id} className="ml-auto flex items-center gap-3 [&_button]:min-h-11">
               {worn.length > 1 && <span className="text-text">{titleOf(entry.outfit)}</span>}
-              <UndoWearActions outfit={entry.outfit} wearId={entry.wear_id} date={today} choices={[]} canReplace={false} disabled={busy} onNotice={(message) => { setSetAside(null); setNotice(message); }} />
+              <UndoWearActions outfit={entry.outfit} wearId={entry.wear_id} date={today} choices={[]} canReplace={false} disabled={busy} onNotice={setNotice} />
             </div>
           ))}
         </div>
@@ -277,6 +352,10 @@ export function Today() {
               )}
               current={{ outfit, label: worn.length ? t('wearing') : t('position', { count: open.length }) }}
               next={next && { outfit: next.outfit, label: '' }}
+              onFlick={current ? flick : undefined}
+              onLean={setLean}
+              away={away}
+              queued={next && queued?.id === next.suggestionId ? queued.side : undefined}
               weather={<Degrees />}
               onSwap={current ? () => setSwapFor(current) : undefined}
               disabled={busy}
@@ -294,11 +373,19 @@ export function Today() {
           )}
 
           <div className="grid min-w-0 flex-1 grid-cols-[1fr_auto] content-start gap-x-3 gap-y-4 px-4 pt-4">
-            {current && (
+            {(current || step) && (
               <ActionBar
+                flicked
                 className="col-span-2 lg:static lg:border-b"
-                first={{ label: day('notToday'), onClick: () => setOutfitAside(current, 'not-today'), disabled: busy }}
-                second={{ label: t('wear'), onClick: () => logWear(current), disabled: busy, main: true }}
+                first={{ label: day('notToday'), onClick: () => current && answer(current, 'no'), disabled: busy || !current, main: lean === 'no' }}
+                middle={step && {
+                  label: <><Undo2 aria-hidden="true" className="h-4 w-4" />{day('undo')}</>,
+                  onClick: () => stepBack(step),
+                  // A wear can be taken back once it has been read.
+                  disabled: busy || (step.kind === 'wear' && !stepWear && wears.isFetching),
+                  accent: true,
+                }}
+                second={{ label: worn.length ? t('wearing') : t('wear'), onClick: () => current && answer(current, 'yes'), disabled: busy || !current, main: lean !== 'no' }}
               />
             )}
             {outfit && (

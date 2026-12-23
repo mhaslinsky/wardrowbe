@@ -109,7 +109,8 @@ For the skill and JSON formats, clear **Include my style preferences and sizes**
 
 **Today** shows one outfit at a time as a large picture, with the current temperature, the day's high, the outfit's name and how many pieces it has. The pieces are listed below it, or beside it on a computer. **1 of 3** counts the suggestions still open for today. If the weather is missing, choose **Set location**.
 
-- **Wear this** logs the outfit for today. **Not today** passes on it and shows the next suggestion. **Undo** reverses either one.
+- **Wear this** logs the outfit for today. **Not today** passes on it and shows the next suggestion. You can also flick the picture: right is **Wear this**, left is **Not today**. A short drag springs back. With a keyboard, select the picture and press the right or left arrow key.
+- **Undo** appears after either answer and steps back one answer at a time, for as long as the page stays open. If the page cannot be refreshed after an answer, choose **Try again**.
 - **Swap one** or **Swap a piece** replaces a garment and logs the outfit with it. **Rate** rates the outfit.
 - **Never**, at the bottom on a phone and beside **Swap a piece** and **Rate** on a computer, asks once and cannot be undone. See what it does under **Suggest an outfit**.
 - An outfit without a picture shows its pieces and **See it on me**. A picture is drawn only when you choose it, because each drawing uses your AI service. **See clothes on yourself** explains the reference photos it needs.
@@ -119,7 +120,7 @@ For the skill and JSON formats, clear **Include my style preferences and sizes**
 
 The strip on top shows the past six days, today and two days ahead. Select a past day's picture to open what you wore. Select an empty past day to log it under **Your day** on **Suggest Outfit**. **Schedules**, notification channels, **Analytics** and **Family Feed** are under **More**.
 
-Sources: [Today screen](../frontend/components/look/today.tsx), [outfit picture](../frontend/components/look/outfit-stage.tsx), [week strip](../frontend/components/look/week-strip.tsx).
+Sources: [Today screen](../frontend/components/look/today.tsx), [outfit picture](../frontend/components/look/outfit-stage.tsx), [flick](../frontend/components/look/use-flick.ts), [week strip](../frontend/components/look/week-strip.tsx).
 
 ## Get outfit ideas
 
