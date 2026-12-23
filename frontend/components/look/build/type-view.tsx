@@ -39,12 +39,17 @@ interface TypeViewProps {
   start: Kind | null;
   /** The line about the last tap, such as what it replaced. */
   notice: React.ReactNode;
-  onAdd: (piece: Item) => void;
+  /** Something else is being done, such as saving. */
+  paused: boolean;
+  /** Too little height for the tray beside the box and the matches. */
+  short: boolean;
+  /** False when the piece was refused. */
+  onAdd: (piece: Item) => boolean;
   onRemove: (id: string) => void;
   onBack: () => void;
 }
 
-export function TypeView({ items, pinnedIds, pinnedRows, start, notice, onAdd, onRemove, onBack }: TypeViewProps) {
+export function TypeView({ items, pinnedIds, pinnedRows, start, notice, paused, short, onAdd, onRemove, onBack }: TypeViewProps) {
   const t = useTranslations('outfits.build');
   const typeLabel = useTypeLabel();
   const queryClient = useQueryClient();
@@ -53,8 +58,9 @@ export function TypeView({ items, pinnedIds, pinnedRows, start, notice, onAdd, o
   const [asked, setAsked] = useState('');
   const [chosenKind, setChosenKind] = useState<Kind | null>(start);
   const [pageCount, setPageCount] = useState(1);
-  // Set by an Enter that came before the answer for these words.
-  const [entered, setEntered] = useState(false);
+  // The question an Enter came before the answer to; it holds only while nothing else changes.
+  const [waiting, setWaiting] = useState<{ words: string; kind: Kind | null; items: BuildPiece[] } | null>(null);
+  const scroller = useRef<HTMLDivElement>(null);
   const words = typed.trim();
 
   const covered = items.some(coversBottom);
@@ -74,9 +80,10 @@ export function TypeView({ items, pinnedIds, pinnedRows, start, notice, onAdd, o
   // Each question has its own cache entry, so a late answer never lands on a newer one.
   const pages = useItemPages(filtersFor(kind, asked), pageCount, PAGE_SIZE);
   const answered = pages.loadedPages > 0;
-  const last = useRef({ items: [] as Item[], total: 0, hasMore: false, words: '' });
-  if (answered) last.current = { items: pages.items, total: pages.total, hasMore: pages.hasMore, words: asked };
-  const shown = last.current;
+  const last = useRef({ items: [] as Item[], total: 0, hasMore: false, words: '', kind });
+  if (answered) last.current = { items: pages.items, total: pages.total, hasMore: pages.hasMore, words: asked, kind };
+  // The last answer stays up while the words change, but never under another kind's name.
+  const shown = last.current.kind === kind ? last.current : { items: [], total: 0, hasMore: false, words: '' };
   // Stable, so the server's order holds within each half.
   const matches = shown.words && isRow(kind)
     ? [...shown.items].sort((first, second) => Number(rowOfType(second.type) === kind) - Number(rowOfType(first.type) === kind))
@@ -85,29 +92,31 @@ export function TypeView({ items, pinnedIds, pinnedRows, start, notice, onAdd, o
   const current = answered && asked === words;
   const first = current && words ? matches.find((item) => !chosen.has(item.id)) : undefined;
 
-  const restart = (value: string) => {
-    setTyped(value);
-    setEntered(false);
+  const toTop = () => {
+    if (scroller.current) scroller.current.scrollTop = 0;
   };
   const choose = (next: Kind) => {
     setChosenKind(next);
     setPageCount(1);
+    toTop();
     input.current?.focus();
   };
   const add = (item: Item) => {
     if (chosen.has(item.id)) return;
-    onAdd(item);
-    restart('');
+    toTop();
+    if (!onAdd(item)) return;
+    setTyped('');
     setAsked('');
     setChosenKind(null);
     setPageCount(1);
   };
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!entered || !current) return;
-    setEntered(false);
-    if (first) add(first);
+    if (!waiting) return;
+    const over = paused || pages.isError || waiting.words !== words || waiting.kind !== kind || waiting.items !== items;
+    if (!over && !current) return;
+    setWaiting(null);
+    if (!over && first) add(first);
   });
 
   const enter = (event: React.FormEvent) => {
@@ -119,7 +128,7 @@ export function TypeView({ items, pinnedIds, pinnedRows, start, notice, onAdd, o
     }
     setAsked(words);
     setPageCount(1);
-    setEntered(true);
+    setWaiting({ words, kind, items });
   };
 
   const kindName = (value: Kind) => (isRow(value) ? t(`rows.${value}`) : value === 'extras' ? t('extras') : typeLabel(value));
@@ -134,7 +143,7 @@ export function TypeView({ items, pinnedIds, pinnedRows, start, notice, onAdd, o
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <ul aria-label={t('tray')} className="flex shrink-0 overflow-x-auto border-b [scrollbar-width:none] lg:order-1">
+      {!short && <ul aria-label={t('tray')} className="flex shrink-0 overflow-x-auto border-b [scrollbar-width:none] lg:order-1">
         {[...items].sort((one, two) => order(one) - order(two)).map((piece) => {
           const source = garmentImageUrl(piece, 'small');
           return (
@@ -166,14 +175,14 @@ export function TypeView({ items, pinnedIds, pinnedRows, start, notice, onAdd, o
             </button>
           </li>
         ))}
-      </ul>
+      </ul>}
 
       <form onSubmit={enter} className="order-last flex shrink-0 items-center gap-1 border-t bg-background pl-4 pr-2 lg:order-2 lg:border-b lg:border-t-0">
         <input
           ref={input}
           autoFocus
           value={typed}
-          onChange={(event) => restart(event.target.value)}
+          onChange={(event) => setTyped(event.target.value)}
           aria-label={t('typeAPiece')}
           placeholder={t('typeAPiece')}
           enterKeyHint="go"
@@ -181,7 +190,7 @@ export function TypeView({ items, pinnedIds, pinnedRows, start, notice, onAdd, o
           className="h-14 min-w-0 flex-1 bg-transparent text-xl outline-none placeholder:text-muted-foreground"
         />
         {typed && (
-          <button type="button" onMouseDown={keepFocus} onClick={() => restart('')} aria-label={t('clear')} className="flex h-11 w-11 shrink-0 items-center justify-center">
+          <button type="button" onMouseDown={keepFocus} onClick={() => setTyped('')} aria-label={t('clear')} className="flex h-11 w-11 shrink-0 items-center justify-center">
             <X className="h-5 w-5" />
           </button>
         )}
@@ -190,8 +199,9 @@ export function TypeView({ items, pinnedIds, pinnedRows, start, notice, onAdd, o
         </button>
       </form>
 
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain lg:order-3">
-        {notice}
+      <div className="shrink-0 lg:order-2">{notice}</div>
+
+      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto overscroll-contain lg:order-3">
         {pages.isError && (
           <button type="button" onClick={() => void queryClient.refetchQueries({ queryKey: queryKeys.items.all })} className="min-h-11 w-full text-label uppercase">
             {t('rowError')}
@@ -204,7 +214,7 @@ export function TypeView({ items, pinnedIds, pinnedRows, start, notice, onAdd, o
             </p>
           ) : (
             <>
-              <h2 aria-live="polite" className="px-4 pb-2 pt-3 text-label uppercase text-muted-foreground">
+              <h2 aria-live="polite" className={cn('px-4 pb-2 pt-3 text-label uppercase text-muted-foreground', short && 'sr-only')}>
                 {shown.words ? t('matches', { count: shown.total })
                   : kind ? t('toChoose', { kind: kindName(kind), count: shown.total })
                   : t('allToChoose', { count: shown.total })}
@@ -215,7 +225,7 @@ export function TypeView({ items, pinnedIds, pinnedRows, start, notice, onAdd, o
                   return (
                     <li key={item.id} className="min-w-0">
                       <button type="button" onMouseDown={keepFocus} onClick={() => add(item)} aria-label={t('addPiece', { name: name(item) })} aria-disabled={chosen.has(item.id)} className="flex h-full w-full flex-col pb-3 text-left">
-                        <span className={cn('relative block h-[126px] w-full shrink-0 bg-plate lg:h-40', item.id === first?.id && 'border-b-[3px] border-highlight')}>
+                        <span className={cn('relative block w-full shrink-0 bg-plate', short ? 'h-16' : 'h-[126px] lg:h-40', item.id === first?.id && 'border-b-[3px] border-highlight')}>
                           {source && <Image src={source} alt="" fill sizes="(max-width: 640px) 33vw, 200px" className="object-contain p-2" />}
                         </span>
                         <span className="mx-2 mt-2 min-h-3.5 text-[0.5625rem] uppercase tracking-wider text-muted-foreground">

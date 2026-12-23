@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'r
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useQueries } from '@tanstack/react-query';
+import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { useSession } from 'next-auth/react';
 import { useTranslations } from 'next-intl';
 import { AlertCircle, AlertTriangle, Loader2, X } from 'lucide-react';
@@ -28,6 +28,7 @@ import { ADD_BELOW, coversBottom, toPiece, type BuildPiece, type Row } from '@/c
 import { SaveSheet } from '@/components/look/build/save-sheet';
 import { SwipeRow } from '@/components/look/build/swipe-row';
 import { TypeView, type Kind } from '@/components/look/build/type-view';
+import { useCover, usePhoneWidth } from '@/components/look/build/use-cover';
 import { useVisualViewport } from '@/components/look/build/use-visual-viewport';
 import { CloneToLookbookDialog } from '@/components/shared/clone-to-lookbook-dialog';
 import { api, ApiError, getErrorMessage } from '@/lib/api';
@@ -45,6 +46,12 @@ import type { Item } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
 const isGone = (error: unknown) => error instanceof ApiError && error.status === 404;
+const itemQuery = (id: string) => ({
+  queryKey: queryKeys.item(id),
+  queryFn: () => api.get<Item>(`/items/${id}`),
+  retry: false,
+  meta: { toastsOwnErrors: true },
+});
 
 export default function StudioEditorPage() {
   const editId = useSearchParams().get('edit') || undefined;
@@ -71,6 +78,11 @@ function StudioEditor({ editId }: { editId?: string }) {
   const [replaced, setReplaced] = useState<{ before: Board; after: string; names: string } | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
   const viewport = useVisualViewport();
+  const screen = useRef<HTMLDivElement>(null);
+  const covering = usePhoneWidth() && !!typing;
+  // A phone turned sideways with its keyboard up.
+  const short = covering && !!viewport && viewport.height < 300;
+  useCover(screen, covering);
   const [day, setDay] = useState('');
   const [worn, setWorn] = useState(false);
   // Starting over remounts the rows, so none of them keeps a piece from the old outfit.
@@ -128,7 +140,7 @@ function StudioEditor({ editId }: { editId?: string }) {
     if (!draft || !draftReady) return;
     const found = drafted
       .map((query) => query.data)
-      .filter((item): item is Item => !!item && !item.is_archived)
+      .filter((item): item is Item => !!item)
       .map(toPiece);
     // With nothing readable the draft stays stored, as it may be another account's.
     if (found.length > 0 || draft.items.length === 0) {
@@ -145,26 +157,43 @@ function StudioEditor({ editId }: { editId?: string }) {
   // Asked for piece by piece: a list page that lacks one may only be behind.
   const owned = useQueries({
     queries: items.map((item) => ({
-      queryKey: queryKeys.item(item.id),
-      queryFn: () => api.get<Item>(`/items/${item.id}`),
+      ...itemQuery(item.id),
       enabled: status !== 'loading',
-      retry: false,
-      meta: { toastsOwnErrors: true },
     })),
   });
   const [gone, setGone] = useState<{ id: string; label: string }[]>([]);
+  const queryClient = useQueryClient();
+  // The pieces being asked about again; nothing is saved until the answers are in.
+  const [checking, setChecking] = useState(0);
+  const asked = useRef(new Set<string>());
+  const shownItems = useRef<readonly BuildPiece[]>(items);
+  shownItems.current = items;
+
+  /** Asks the server again, as a cached answer may be from before a piece was restored. */
+  const isLost = useCallback((id: string) => queryClient.fetchQuery({ ...itemQuery(id), staleTime: 0 })
+    .then((item) => !!item.is_archived, isGone), [queryClient]);
+  const forget = useCallback((piece: BuildPiece) => setGone((previous) => [
+    ...previous.filter((entry) => entry.id !== piece.id),
+    { id: piece.id, label: piece.name || typeLabel(piece.type) },
+  ]), [typeLabel]);
+
   useEffect(() => {
-    const lost = items.filter((_, position) => {
+    items.forEach((piece, position) => {
       const query = owned[position];
-      return query.data?.is_archived || (query.isError && isGone(query.error));
+      if (!query.data?.is_archived && !(query.isError && isGone(query.error))) return;
+      // Once for each answer, so that a failing second request does not repeat itself.
+      const answer = `${piece.id}:${query.dataUpdatedAt}`;
+      if (asked.current.has(answer)) return;
+      asked.current.add(answer);
+      setChecking((count) => count + 1);
+      void isLost(piece.id).then((lost) => {
+        setChecking((count) => count - 1);
+        if (!lost || !shownItems.current.some((shown) => shown.id === piece.id)) return;
+        dispatch({ type: 'REMOVE', id: piece.id });
+        forget(piece);
+      });
     });
-    if (lost.length === 0) return;
-    for (const piece of lost) dispatch({ type: 'REMOVE', id: piece.id });
-    setGone((previous) => [
-      ...previous.filter((entry) => !lost.some((piece) => piece.id === entry.id)),
-      ...lost.map((piece) => ({ id: piece.id, label: piece.name || typeLabel(piece.type) })),
-    ]);
-  }, [items, owned, typeLabel]);
+  }, [items, owned, isLost, forget]);
 
   const bottomHidden = !visibleRows(board).includes('bottom');
   const bottomPinned = board.pins.includes('bottom');
@@ -181,10 +210,20 @@ function StudioEditor({ editId }: { editId?: string }) {
   const idsOf = (pieces: readonly BuildPiece[]) => pieces.map((piece) => piece.id).sort().join();
   const handleAdd = (item: Item) => {
     const piece = toPiece(item);
+    const known = queryClient.getQueryData<Item>(queryKeys.item(item.id));
+    if (item.is_archived || known?.is_archived || gone.some((entry) => entry.id === item.id)) {
+      forget(piece);
+      // A piece restored since can be added with the next tap.
+      void isLost(item.id).then((lost) => {
+        if (!lost) setGone((previous) => previous.filter((entry) => entry.id !== item.id));
+      });
+      return false;
+    }
     const twin = pinnedTwin(board, piece);
     setReplaced(null);
     setRefused(twin ? tb('pinnedFirst', { name: twin.name || typeLabel(twin.type) })
       : blockedByPin(board, piece) ? tb('bottomPinned') : null);
+    if (twin || blockedByPin(board, piece)) return false;
     const after = boardReducer(board, { type: 'ADD', piece }).studio.items;
     const out = board.studio.items.filter((kept) => !after.some((next) => next.id === kept.id));
     if (out.length > 0) {
@@ -192,6 +231,7 @@ function StudioEditor({ editId }: { editId?: string }) {
       setReplaced({ before: board, after: idsOf(after), names });
     }
     dispatch({ type: 'ADD', piece });
+    return true;
   };
   const openTyping = (start: Kind | null) => {
     setReplaced(null);
@@ -215,8 +255,6 @@ function StudioEditor({ editId }: { editId?: string }) {
   ) : null;
 
   // A late answer is checked against the outfit on screen now, which starting over also replaces.
-  const shownItems = useRef<readonly BuildPiece[]>(items);
-  shownItems.current = items;
   useEffect(() => () => { shownItems.current = []; }, []);
   const handleMerge = (merged: BuildPiece[], from: readonly BuildPiece[]) => {
     if (shownItems.current !== from) return false;
@@ -274,6 +312,7 @@ function StudioEditor({ editId }: { editId?: string }) {
     }
   };
 
+  const lostLine = gone.length > 0 ? tb('gone', { names: gone.map((entry) => entry.label).join(', ') }) : null;
   const pending = isEditMode ? patchMutation.isPending : createMutation.isPending;
   const editPhase = isEditMode
     ? computeEditLoadPhase({
@@ -349,6 +388,7 @@ function StudioEditor({ editId }: { editId?: string }) {
 
   return (
     <div
+      ref={screen}
       // On a phone typing covers the whole uncovered screen, so the box sits on the keyboard.
       style={typing && viewport ? ({ '--typing-height': `${viewport.height}px`, '--typing-top': `${viewport.top}px` } as React.CSSProperties) : undefined}
       className={cn(
@@ -358,27 +398,27 @@ function StudioEditor({ editId }: { editId?: string }) {
           : '-mx-4 -mb-6 -mt-6 h-[calc(100dvh-var(--dock)-env(safe-area-inset-top))] min-h-[34rem] sm:-mx-6'
       )}
     >
-      <ScreenTitle
-        className="h-14 shrink-0 px-4"
-        titles={isEditMode
-          ? [{ label: tb('editTitle') }, { label: tc('cancel'), href: `/dashboard/outfits/${editId}` }]
-          : [{ label: tb('title') }, { label: tb('outfits'), href: '/dashboard/outfits' }]}
-        action={saveButton}
-      />
+      {!short && (
+        <ScreenTitle
+          className="h-14 shrink-0 px-4"
+          titles={isEditMode
+            ? [{ label: tb('editTitle') }, { label: tc('cancel'), href: `/dashboard/outfits/${editId}` }]
+            : [{ label: tb('title') }, { label: tb('outfits'), href: '/dashboard/outfits' }]}
+          action={saveButton}
+        />
+      )}
 
       {typing ? (
         <>
-          {gone.length > 0 && (
-            <p role="status" className="shrink-0 px-4 text-center text-label">
-              {tb('gone', { names: gone.map((entry) => entry.label).join(', ') })}
-            </p>
-          )}
+          {lostLine && <p role="status" className="shrink-0 px-4 text-center text-label">{lostLine}</p>}
           <TypeView
             items={items}
             pinnedRows={board.pins}
             pinnedIds={new Set(board.pins.map((row) => board.held[row] ?? ''))}
             start={typing.start}
             notice={notice}
+            paused={saveOpen}
+            short={short}
             onAdd={handleAdd}
             onRemove={(id) => { setRefused(null); dispatch({ type: 'REMOVE', id }); }}
             onBack={leaveTyping}
@@ -409,11 +449,7 @@ function StudioEditor({ editId }: { editId?: string }) {
         ))}
       </div>
 
-      {gone.length > 0 && (
-        <p role="status" className="shrink-0 bg-plate px-4 text-center text-label text-photo-ink">
-          {tb('gone', { names: gone.map((entry) => entry.label).join(', ') })}
-        </p>
-      )}
+      {lostLine && <p role="status" className="shrink-0 bg-plate px-4 text-center text-label text-photo-ink">{lostLine}</p>}
 
       <div className="flex min-h-12 shrink-0 flex-wrap items-center justify-center gap-1 bg-plate px-2 text-label uppercase text-photo-ink">
         {extras.map((item) => {
@@ -452,6 +488,8 @@ function StudioEditor({ editId }: { editId?: string }) {
         worn={worn}
         today={getUserToday()}
         pending={pending}
+        lost={lostLine}
+        checking={checking > 0}
         onNameChange={(value) => dispatch({ type: 'NAME', name: value })}
         onOccasionChange={(value) => dispatch({ type: 'OCCASION', occasion: value })}
         onAiMerge={handleMerge}

@@ -6,6 +6,7 @@ import StudioEditorPage from '@/app/dashboard/outfits/new/page';
 import { boardReducer, EMPTY_BOARD, type BoardAction } from '@/components/look/build/board';
 import type { BuildPiece } from '@/components/look/build/pieces';
 import { ApiError } from '@/lib/api';
+import { queryKeys } from '@/lib/hooks/query-keys';
 
 type Piece = { id: string; type: string; name: string };
 
@@ -14,7 +15,8 @@ const state = vi.hoisted(() => ({
   asked: [] as string[],
   answered: [] as string[],
   wait: {} as Record<string, Promise<void>>,
-  wardrobe: {} as Record<string, { id: string; type: string; name: string }[]>,
+  wardrobe: {} as Record<string, { id: string; type: string; name: string; is_archived?: boolean }[]>,
+  broken: '',
 }));
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }));
@@ -30,12 +32,15 @@ vi.mock('@/lib/api', async (importOriginal) => ({
       const all = Object.values(state.wardrobe).flat();
       if (url !== '/items') {
         const found = all.find((item) => item.id === url.split('/').pop());
+        await state.wait[`item:${found?.id}`];
         if (!found) throw new ApiError('gone', 404, {});
-        return found;
+        // A copy, as a server's answer is, so that the cache is not edited behind its back.
+        return { ...found };
       }
       const { search, group, type, page, page_size: size } = options!.params;
       if (search) state.asked.push(search);
-      await state.wait[search];
+      await state.wait[search ?? group];
+      if (search && search === state.broken) throw new ApiError('down', 500, {});
       const items = (group ? state.wardrobe[group] ?? [] : all)
         .filter((item) => (!type || item.type === type) && (!search || item.name.toLowerCase().includes(search)));
       if (search) state.answered.push(search);
@@ -65,6 +70,7 @@ beforeEach(() => {
   state.asked = [];
   state.answered = [];
   state.wait = {};
+  state.broken = '';
   state.wardrobe = {
     layers: [{ id: 'jacket', type: 'jacket', name: 'Jacket' }, { id: 'coat', type: 'coat', name: 'Coat' }],
     tops: [{ id: 'tee', type: 't-shirt', name: 'Tee' }, { id: 'polo', type: 'polo', name: 'Polo' }],
@@ -73,7 +79,10 @@ beforeEach(() => {
     extras: [{ id: 'belt', type: 'belt', name: 'Belt' }],
   };
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const box = () => screen.getByRole('textbox', { name: 'typeAPiece' });
 const tray = () => screen.getByRole('list', { name: 'tray' });
@@ -91,8 +100,10 @@ const tap = async (name: string) => {
 const stored = () => JSON.parse(window.localStorage.getItem('studio_draft_v1')!);
 
 async function openTyping(before?: () => void) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={client}>
+      <nav>places</nav>
       <StudioEditorPage />
     </QueryClientProvider>
   );
@@ -101,6 +112,27 @@ async function openTyping(before?: () => void) {
     .toEqual(['Jacket', 'Tee', 'Jeans', 'Boots']));
   before?.();
   fireEvent.click(screen.getByRole('button', { name: 'typeAPiece' }));
+  return client;
+}
+
+/** Holds back the answers asked under this key until released. */
+function gate(key: string) {
+  let release = () => {};
+  state.wait[key] = new Promise<void>((resolve) => { release = resolve; });
+  return async () => {
+    await act(async () => release());
+    await act(async () => {});
+  };
+}
+const gap = (name: string) => within(tray()).getByRole('button', { name });
+const offered = (name: string) => screen.queryAllByText(name).some((found) => found.closest('button[aria-label="addPiece"]'));
+const archive = (id: string) => {
+  for (const item of Object.values(state.wardrobe).flat()) if (item.id === id) item.is_archived = true;
+};
+const cached = (id: string, type: string, name: string) => ({ id, type, name, is_archived: true });
+function screenHeight(height: number) {
+  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
+  vi.stubGlobal('visualViewport', { height, offsetTop: 0, addEventListener: () => {}, removeEventListener: () => {} });
 }
 
 function empty() {
@@ -204,7 +236,143 @@ it('leaves a pinned piece in place and says to unpin it', async () => {
   await waitFor(() => expect(state.answered).toContain('polo'));
   await tap('Polo');
   expect(screen.getByText('pinnedFirst')).toBeInTheDocument();
+  expect(box()).toHaveValue('polo');
   expect(inTray()).toEqual(['Jacket', 'Tee', 'Jeans', 'Boots']);
+});
+
+it.each([
+  ['Save is opened', async () => { fireEvent.click(screen.getByRole('button', { name: 'save' })); }],
+  ['another kind is tapped', async () => { fireEvent.click(gap('rows.shoes')); }],
+  ['more is typed', async () => { type('coa'); type('coat'); }],
+])('forgets a waiting Enter when %s', async (_, happens) => {
+  await openTyping();
+  empty();
+  // The belt keeps Save usable with an otherwise empty outfit.
+  type('belt');
+  await tap('Belt');
+  const list = tray();
+  const release = gate('coat');
+  type('coat');
+  enter();
+  await waitFor(() => expect(state.asked).toContain('coat'));
+  await happens();
+  await release();
+  await waitFor(() => expect(state.answered).toContain('coat'));
+  await act(async () => {});
+  expect(list.textContent).not.toContain('Coat');
+});
+
+it('forgets a waiting Enter when the read fails', async () => {
+  await openTyping();
+  empty();
+  state.broken = 'coat';
+  type('coat');
+  enter();
+  const again = await screen.findByRole('button', { name: 'rowError' });
+  state.broken = '';
+  fireEvent.click(again);
+  await match('Coat');
+  await act(async () => {});
+  expect(inTray()).toEqual([]);
+});
+
+it('does not take the old first match when Enter follows new words', async () => {
+  await openTyping();
+  empty();
+  type('co');
+  await match('Coat');
+  const release = gate('polo');
+  type('polo');
+  enter();
+  expect(inTray()).toEqual([]);
+  await release();
+  await waitFor(() => expect(inTray()).toEqual(['Polo']));
+});
+
+it('keeps the line about the last tap outside the scrolling matches, which start at the top again', async () => {
+  await openTyping();
+  type('polo');
+  await waitFor(() => expect(state.answered).toContain('polo'));
+  const button = await match('Polo');
+  const scroller = button.closest('.overflow-y-auto') as HTMLElement;
+  scroller.scrollTop = 200;
+  fireEvent.click(button);
+  expect(scroller.scrollTop).toBe(0);
+  expect(scroller).not.toContainElement(screen.getByText('replaced'));
+});
+
+it('shows nothing of the last kind under the name of the next one', async () => {
+  await openTyping();
+  empty();
+  await match('Jacket');
+  const release = gate('shoes');
+  fireEvent.click(gap('rows.shoes'));
+  expect(offered('Jacket')).toBe(false);
+  await release();
+  await match('Boots');
+});
+
+it('puts what it covers out of reach until it is left', async () => {
+  screenHeight(600);
+  await openTyping();
+  expect(screen.getByText('places')).toHaveAttribute('inert');
+  fireEvent.click(screen.getByRole('button', { name: 'swipeInstead' }));
+  expect(screen.getByText('places')).not.toHaveAttribute('inert');
+});
+
+it('gives the matches the room of the title and tray on a very low screen', async () => {
+  screenHeight(200);
+  render(<QueryClientProvider client={new QueryClient()}><StudioEditorPage /></QueryClientProvider>);
+  fireEvent.click(await screen.findByRole('button', { name: 'typeAPiece' }));
+  expect(screen.queryByRole('list', { name: 'tray' })).toBeNull();
+  expect(screen.queryByRole('heading', { name: 'title' })).toBeNull();
+  expect(box()).toBeInTheDocument();
+});
+
+it('says in the open save sheet that a piece is gone', async () => {
+  const client = await openTyping();
+  fireEvent.click(screen.getByRole('button', { name: 'save' }));
+  const sheet = await screen.findByRole('dialog');
+  archive('tee');
+  const release = gate('item:tee');
+  await act(async () => { void client.invalidateQueries({ queryKey: queryKeys.item('tee') }); });
+  await release();
+  await waitFor(() => expect(within(sheet).getByText('gone')).toBeInTheDocument());
+});
+
+it('cannot be saved while a piece that looks gone is being asked for again', async () => {
+  const client = await openTyping();
+  const release = gate('item:tee');
+  act(() => { client.setQueryData(queryKeys.item('tee'), cached('tee', 't-shirt', 'Tee')); });
+  fireEvent.click(screen.getByRole('button', { name: 'save' }));
+  const sheet = await screen.findByRole('dialog');
+  fireEvent.change(within(sheet).getByLabelText(/^name/), { target: { value: 'Friday' } });
+  fireEvent.click(within(sheet).getByRole('button', { name: 'casual' }));
+  const button = within(sheet).getByRole('button', { name: 'save' });
+  expect(button).toBeDisabled();
+  await release();
+  await waitFor(() => expect(button).toBeEnabled());
+});
+
+it('keeps a restored piece that the cache still calls archived', async () => {
+  const client = await openTyping();
+  act(() => { client.setQueryData(queryKeys.item('tee'), cached('tee', 't-shirt', 'Tee')); });
+  await waitFor(() => expect(client.getQueryData(queryKeys.item('tee'))).not.toHaveProperty('is_archived', true));
+  await act(async () => {});
+  expect(inTray()).toContain('Tee');
+  expect(screen.queryByText('gone')).toBeNull();
+});
+
+it('never adds a piece known to be archived', async () => {
+  const client = await openTyping();
+  archive('polo');
+  client.setQueryData(queryKeys.item('polo'), cached('polo', 'polo', 'Polo'));
+  type('polo');
+  await waitFor(() => expect(state.answered).toContain('polo'));
+  await tap('Polo');
+  expect(inTray()).not.toContain('Polo');
+  expect(box()).toHaveValue('polo');
+  expect(await screen.findByText('gone')).toBeInTheDocument();
 });
 
 describe('adding a typed piece', () => {
