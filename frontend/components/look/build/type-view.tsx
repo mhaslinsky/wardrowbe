@@ -111,6 +111,7 @@ export function TypeView({ items, pinnedIds, pinnedRows, start, notice, paused, 
     setPageCount(1);
   };
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!waiting) return;
     const over = paused || pages.isError || waiting.words !== words || waiting.kind !== kind || waiting.items !== items;
