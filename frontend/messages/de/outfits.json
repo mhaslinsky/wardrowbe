@@ -60,7 +60,6 @@
     "deleteError": "Löschen fehlgeschlagen",
     "deleted": "Outfit gelöscht",
     "items": "Stücke ({count})",
-    "lookbookTemplate": "Lookbook-Vorlage",
     "notWornYet": "Noch nicht getragen",
     "saveToLookbook": "Im Lookbook speichern",
     "stylingTip": "Tipp:",
@@ -73,7 +72,12 @@
     "wearToday": "Heute tragen",
     "wearTodayError": "Konnte nicht als heute getragen markiert werden",
     "wornCount": "{count, plural, one {# Mal getragen} other {# Mal getragen}}",
-    "addNote": "Notiz hinzufügen"
+    "addNote": "Notiz hinzufügen",
+    "history": "Verlauf",
+    "more": "Weitere Aktionen",
+    "alsoWorn": "Auch getragen: {dates}",
+    "yourRating": "Deine Bewertung",
+    "band": "Armband"
   },
   "details": {
     "addedItems": "{count, plural, one {# Stück} other {# Stücke}} von der KI hinzugefügt",
@@ -84,7 +88,7 @@
     "letAiFinish": "KI vervollständigen lassen",
     "name": "Name",
     "namePlaceholder": "Brunch am Freitag",
-    "nameRequired": "(für das Lookbook erforderlich)",
+    "nameRequired": "(erforderlich)",
     "required": "erforderlich",
     "occasion": "Anlass",
     "pickOccasion": "Wähle vor dem Speichern einen Anlass.",
@@ -158,7 +162,7 @@
       "notFound": "Outfit nicht gefunden",
       "notFoundDesc": "Dieses Outfit existiert nicht mehr. Möglicherweise wurde es in einem anderen Tab oder auf einem anderen Gerät gelöscht."
     },
-    "nameRequired": "Gib deinem Lookbook-Eintrag vor dem Speichern einen Namen",
+    "nameRequired": "Gib dem Outfit einen Namen",
     "outfitUpdated": "Outfit aktualisiert",
     "saveChanges": "Änderungen speichern",
     "saveError": "Outfit konnte nicht gespeichert werden",
@@ -277,5 +281,47 @@
       "swapped": "Getauscht",
       "expired": "Abgelaufen"
     }
+  },
+  "build": {
+    "title": "Bauen",
+    "editTitle": "Bearbeiten",
+    "outfits": "Outfits",
+    "save": "Speichern",
+    "saveTitle": "Outfit speichern",
+    "typeAPiece": "Teil eingeben",
+    "seeOnMe": "An mir ansehen",
+    "pickTitle": "Teil hinzufügen",
+    "done": "Fertig",
+    "day": "Für einen Tag planen",
+    "wore": "Das habe ich getragen",
+    "futureWear": "Heute oder früher wählen",
+    "rows": {
+      "layer": "Schicht",
+      "top": "Oberteil",
+      "bottom": "Unterteil",
+      "shoes": "Schuhe"
+    },
+    "empty": {
+      "layer": "Keine Schicht",
+      "top": "Kein Oberteil",
+      "bottom": "Kein Unterteil",
+      "shoes": "Keine Schuhe"
+    },
+    "add": {
+      "belt": "+ Gürtel",
+      "socks": "+ Socken",
+      "watch": "+ Uhrenarmband"
+    },
+    "swipeToChange": "{row}, zum Wechseln wischen",
+    "previous": "{row}: zurück",
+    "next": "{row}: weiter",
+    "pin": "{name} fixieren",
+    "unpin": "{name} lösen",
+    "remove": "{name} entfernen",
+    "needsWash": "Muss gewaschen werden",
+    "rowError": "Laden fehlgeschlagen. Erneut versuchen",
+    "draftError": "Entwurf konnte nicht geladen werden",
+    "bottomPinned": "Erst das Unterteil lösen",
+    "emptyWardrobe": "Dein Kleiderschrank ist leer"
   }
 }

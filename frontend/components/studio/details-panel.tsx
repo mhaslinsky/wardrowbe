@@ -22,9 +22,13 @@ interface DetailsPanelProps {
   items: StudioItem[];
   name: string;
   occasion: string | null;
+  /** An edit cannot change the occasion, so it is not asked there. */
+  hideOccasion?: boolean;
+  nameRequired?: boolean;
   onNameChange: (name: string) => void;
   onOccasionChange: (occasion: string) => void;
-  onAiMerge: (merged: StudioItem[]) => void;
+  /** False when the outfit changed while the answer was on its way. */
+  onAiMerge: (merged: StudioItem[], from: StudioItem[]) => boolean | void;
 }
 
 function toStudioItem(item: OutfitItem): StudioItem {
@@ -42,6 +46,8 @@ export function DetailsPanel({
   items,
   name,
   occasion,
+  hideOccasion,
+  nameRequired,
   onNameChange,
   onOccasionChange,
   onAiMerge,
@@ -67,7 +73,7 @@ export function DetailsPanel({
       const aiStudioItems = result.items.map(toStudioItem);
       const { merged, skipped } = mergeAiAssist(items, aiStudioItems);
 
-      onAiMerge(merged);
+      if (onAiMerge(merged, items) === false) return;
 
       if (skipped.length > 0) {
         for (const { item, reason } of skipped) {
@@ -94,9 +100,11 @@ export function DetailsPanel({
       <div className="space-y-2">
         <Label htmlFor="studio-name" className="flex items-center gap-1">
           {t('name')}
-          <span className="text-xs text-muted-foreground font-normal ml-1">
-            {t('nameRequired')}
-          </span>
+          {nameRequired && (
+            <span className="text-xs text-muted-foreground font-normal ml-1">
+              {t('nameRequired')}
+            </span>
+          )}
         </Label>
         <Input
           id="studio-name"
@@ -107,7 +115,7 @@ export function DetailsPanel({
         />
       </div>
 
-      <div className="space-y-2">
+      <div className="space-y-2" hidden={hideOccasion}>
         <Label className="flex items-center gap-1">
           {t('occasion')}
           <span className="text-destructive" aria-label={t('required')}>*</span>
@@ -121,8 +129,8 @@ export function DetailsPanel({
       </div>
 
       {warnings.length > 0 && (
-        <Alert className="border-amber-200 bg-amber-50 text-amber-900">
-          <AlertTriangle className="h-4 w-4 text-amber-600" />
+        <Alert>
+          <AlertTriangle className="h-4 w-4 text-highlight" />
           <AlertDescription>
             <ul className="list-disc pl-4 space-y-1">
               {warnings.map((w) => (

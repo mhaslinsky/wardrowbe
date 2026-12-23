@@ -154,6 +154,7 @@ export interface ItemFilter {
   sort_by?: string;
   sort_order?: 'asc' | 'desc';
   ids?: string;
+  group?: string;
 }
 
 export interface StyleProfile {

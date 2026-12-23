@@ -1,10 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { useQueries } from '@tanstack/react-query';
+import { useSession } from 'next-auth/react';
 import { useTranslations } from 'next-intl';
-import { AlertCircle, AlertTriangle, ChevronLeft, Loader2 } from 'lucide-react';
+import { AlertCircle, AlertTriangle, Loader2, X } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
@@ -18,48 +21,64 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { CanvasPanel } from '@/components/studio/canvas-panel';
-import { DetailsPanel } from '@/components/studio/details-panel';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { ActionBar } from '@/components/look/action-bar';
+import { ScreenTitle } from '@/components/look/screen-title';
+import { boardReducer, blockedByPin, EMPTY_BOARD, rowPiece, extrasOf, visibleRows } from '@/components/look/build/board';
+import { ADD_BELOW, coversBottom, toPiece, type BuildPiece, type Row } from '@/components/look/build/pieces';
+import { SaveSheet } from '@/components/look/build/save-sheet';
+import { SwipeRow } from '@/components/look/build/swipe-row';
 import { ItemPicker } from '@/components/shared/item-picker';
 import { CloneToLookbookDialog } from '@/components/shared/clone-to-lookbook-dialog';
-import { ApiError, getErrorMessage } from '@/lib/api';
-import { useItems } from '@/lib/hooks/use-items';
+import { api, ApiError, getErrorMessage } from '@/lib/api';
+import { garmentImageUrl } from '@/lib/garment-image';
+import { queryKeys } from '@/lib/hooks/query-keys';
 import { useOutfit } from '@/lib/hooks/use-outfits';
+import { useSetTokenIfAvailable } from '@/lib/hooks/use-session-token';
 import { useCreateStudioOutfit, usePatchOutfit } from '@/lib/hooks/use-studio';
+import { useTypeLabel } from '@/lib/hooks/use-translated-constants';
 import { useUserToday } from '@/lib/hooks/use-user';
-import {
-  INITIAL_STUDIO_STATE,
-  studioReducer,
-  type StudioItem,
-} from '@/lib/studio/editor-state';
-import {
-  clearDraft,
-  loadDraft,
-  saveDraft,
-  type StudioDraft,
-} from '@/lib/studio/draft-storage';
-import type { Item } from '@/lib/types';
-import { isWornImmutableError } from '@/lib/studio/errors';
+import { clearDraft, loadDraft, saveDraft, type StudioDraft } from '@/lib/studio/draft-storage';
 import { computeEditLoadPhase } from '@/lib/studio/edit-load';
+import { isWornImmutableError } from '@/lib/studio/errors';
+import type { Item } from '@/lib/types';
+import { cn } from '@/lib/utils';
+
+const isGone = (error: unknown) => error instanceof ApiError && error.status === 404;
 
 export default function StudioEditorPage() {
-  const t = useTranslations('outfits');
+  const editId = useSearchParams().get('edit') || undefined;
+  // Keyed so that nothing started for one outfit, such as a draft restore, lands on another.
+  return <StudioEditor key={editId ?? 'new'} editId={editId} />;
+}
+
+function StudioEditor({ editId }: { editId?: string }) {
+  const t = useTranslations('outfits.new');
+  const tb = useTranslations('outfits.build');
   const tc = useTranslations('common');
+  const typeLabel = useTypeLabel();
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const editId = searchParams.get('edit') || undefined;
   const isEditMode = !!editId;
 
-  const [state, dispatch] = useReducer(studioReducer, INITIAL_STUDIO_STATE);
-  const [draftPrompted, setDraftPrompted] = useState(false);
-  const [pendingDraft, setPendingDraft] = useState<StudioDraft | null>(null);
+  const [board, dispatch] = useReducer(boardReducer, EMPTY_BOARD);
+  const { items, name, occasion } = board.studio;
+  // Undefined until storage has been read, null once there is nothing to restore.
+  const [draft, setDraft] = useState<StudioDraft | null | undefined>(undefined);
   const [editLoaded, setEditLoaded] = useState(false);
+  const [saveOpen, setSaveOpen] = useState(false);
+  const [picking, setPicking] = useState<{ type?: string } | null>(null);
+  const [day, setDay] = useState('');
+  const [worn, setWorn] = useState(false);
+  // Starting over remounts the rows, so none of them keeps a piece from the old outfit.
+  const [round, setRound] = useState(0);
   const [wornConflictOpen, setWornConflictOpen] = useState(false);
   const [cloneDialogOpen, setCloneDialogOpen] = useState(false);
 
   const createMutation = useCreateStudioOutfit();
   const patchMutation = usePatchOutfit();
   const getUserToday = useUserToday();
+  const { status } = useSession();
+  useSetTokenIfAvailable();
 
   const {
     data: editOutfit,
@@ -68,179 +87,135 @@ export default function StudioEditorPage() {
     error: editError,
     refetch: refetchEdit,
   } = useOutfit(editId);
-
-  const editErrorStatus =
-    editError instanceof ApiError ? editError.status : null;
+  const editErrorStatus = editError instanceof ApiError ? editError.status : null;
 
   useEffect(() => {
     if (!isEditMode || editLoaded || !editOutfit) return;
-    const items: StudioItem[] = editOutfit.items.map((item) => ({
-      id: item.id,
-      type: item.type,
-      name: item.name ?? null,
-      thumbnail_url: item.thumbnail_url ?? null,
-      image_url: item.image_url ?? null,
-      primary_color: item.primary_color ?? null,
-    }));
     dispatch({
       type: 'LOAD',
-      state: {
-        items,
-        name: editOutfit.name ?? '',
-        occasion: editOutfit.occasion ?? null,
-      },
+      items: editOutfit.items.map(toPiece),
+      name: editOutfit.name ?? '',
+      occasion: editOutfit.occasion ?? null,
     });
     setEditLoaded(true);
-    setDraftPrompted(true);
   }, [editOutfit, editLoaded, isEditMode]);
 
   useEffect(() => {
-    if (isEditMode || draftPrompted) return;
-    const draft = loadDraft();
-    if (draft && draft.items.length > 0) {
-      setPendingDraft(draft);
-    }
-    setDraftPrompted(true);
-  }, [draftPrompted, isEditMode]);
+    if (isEditMode) return;
+    const stored = loadDraft();
+    setDraft(stored && (stored.items.length > 0 || stored.pins?.length) ? stored : null);
+  }, [isEditMode]);
 
-  const draftItemCount = pendingDraft?.items.length ?? 0;
-  const { data: draftItemsData } = useItems(
-    pendingDraft
-      ? { ids: pendingDraft.items.join(','), is_archived: false }
-      : { is_archived: false },
-    1,
-    draftItemCount > 0 ? draftItemCount : 50
-  );
-
-  const handleResumeDraft = useCallback(() => {
-    if (!pendingDraft || !draftItemsData?.items) return;
-    const byId = new Map(draftItemsData.items.map((i) => [i.id, i]));
-    const resumedItems: StudioItem[] = pendingDraft.items
-      .map((id) => byId.get(id))
-      .filter((item): item is NonNullable<typeof item> => item !== undefined)
-      .map((item) => ({
-        id: item.id,
-        type: item.type,
-        name: item.name ?? null,
-        thumbnail_url: item.thumbnail_url ?? null,
-        image_url: item.image_url ?? null,
-        primary_color: item.primary_color ?? null,
-      }));
-    dispatch({
-      type: 'LOAD',
-      state: {
-        items: resumedItems,
-        name: pendingDraft.name,
-        occasion: pendingDraft.occasion,
-      },
-    });
-    setPendingDraft(null);
-  }, [pendingDraft, draftItemsData]);
-
-  const handleDiscardDraft = useCallback(() => {
-    clearDraft();
-    setPendingDraft(null);
-  }, []);
+  // One request per piece, so that a drafted piece is found however far down the wardrobe it is.
+  const drafted = useQueries({
+    queries: (draft?.items ?? []).map((id) => ({
+      queryKey: queryKeys.item(id),
+      queryFn: () => api.get<Item>(`/items/${id}`),
+      enabled: status !== 'loading',
+      retry: false,
+      // A piece that is gone is dropped without a word; other failures get the screen below.
+      meta: { toastsOwnErrors: true },
+    })),
+  });
+  const draftFailed = !!draft && drafted.some((query) => query.isError && !isGone(query.error));
+  const draftReady = !!draft && drafted.every((query) => query.data || isGone(query.error));
 
   useEffect(() => {
-    if (isEditMode) return;
-    if (!state.isDirty) return;
-    const timer = setTimeout(() => {
-      saveDraft({
-        items: state.items.map((i) => i.id),
-        name: state.name,
-        occasion: state.occasion,
-      });
-    }, 500);
-    return () => clearTimeout(timer);
-  }, [state.isDirty, state.items, state.name, state.occasion, isEditMode]);
+    if (!draft || !draftReady) return;
+    const found = drafted
+      .map((query) => query.data)
+      .filter((item): item is Item => !!item && !item.is_archived)
+      .map(toPiece);
+    // With nothing readable the draft stays stored, as it may be another account's.
+    if (found.length > 0 || draft.items.length === 0) {
+      dispatch({ type: 'LOAD', items: found, name: draft.name, occasion: draft.occasion, held: draft.held, pins: draft.pins });
+    }
+    setDraft(null);
+  }, [draft, draftReady, drafted]);
 
-  const selectedIds = useMemo(
-    () => new Set(state.items.map((i) => i.id)),
-    [state.items]
-  );
+  useEffect(() => {
+    if (isEditMode || !board.touched) return;
+    saveDraft({ items: items.map((item) => item.id), name, occasion, held: board.held, pins: board.pins });
+  }, [isEditMode, board.touched, items, name, occasion, board.held, board.pins]);
 
-  const handleToggle = useCallback((item: Item) => {
-    const existing = state.items.find((i) => i.id === item.id);
-    if (existing) {
-      dispatch({ type: 'REMOVE_ITEM', itemId: item.id });
+  const bottomHidden = !visibleRows(board).includes('bottom');
+  const bottomPinned = board.pins.includes('bottom');
+  const exclude = useCallback((piece: BuildPiece) => bottomPinned && coversBottom(piece), [bottomPinned]);
+  const fill = useCallback((row: Row, piece: BuildPiece) => dispatch({ type: 'FILL', row, piece }), []);
+  const swipe = useCallback((row: Row, piece: BuildPiece | null) => dispatch({ type: 'SWIPE', row, piece }), []);
+  const pin = useCallback((row: Row) => dispatch({ type: 'PIN', row }), []);
+
+  const selectedIds = useMemo(() => new Set(items.map((item) => item.id)), [items]);
+  const extras = extrasOf(board);
+
+  const handlePick = (item: Item) => {
+    const piece = toPiece(item);
+    if (!selectedIds.has(piece.id) && blockedByPin(board, piece)) {
+      toast.error(tb('bottomPinned'));
       return;
     }
-    dispatch({
-      type: 'ADD_ITEM',
-      item: {
-        id: item.id,
-        type: item.type,
-        name: item.name ?? null,
-        thumbnail_url: item.thumbnail_url ?? null,
-        image_url: item.image_url ?? null,
-        primary_color: item.primary_color ?? null,
-      },
-    });
-  }, [state.items]);
+    dispatch({ type: 'PICK', piece });
+  };
 
-  const handleSave = async (markWorn: boolean) => {
-    if (state.items.length === 0) {
-      toast.error(t('new.validation.needItem'));
-      return;
-    }
-    if (!state.occasion) {
-      toast.error(t('new.validation.needOccasion'));
-      return;
-    }
+  // A late answer is checked against the outfit on screen now, which starting over also replaces.
+  const shownItems = useRef<readonly BuildPiece[]>(items);
+  shownItems.current = items;
+  useEffect(() => () => { shownItems.current = []; }, []);
+  const handleMerge = (merged: BuildPiece[], from: readonly BuildPiece[]) => {
+    if (shownItems.current !== from) return false;
+    dispatch({ type: 'MERGE', items: merged, from });
+    return true;
+  };
 
+  const handleStartOver = () => {
+    clearDraft();
+    dispatch({ type: 'RESET' });
+    setRound((previous) => previous + 1);
+    setDay('');
+    setWorn(false);
+    setSaveOpen(false);
+  };
+
+  const handleSave = async () => {
+    const itemIds = items.map((item) => item.id);
     if (isEditMode && editId) {
       try {
         // The save lands on another outfit when the new pieces match one or this outfit's pieces are frozen.
         const saved = await patchMutation.mutateAsync({
           // An old address can name an outfit since combined into the one that loaded.
           id: editOutfit?.id ?? editId,
-          payload: {
-            name: state.name.trim() || undefined,
-            items: state.items.map((i) => i.id),
-          },
+          payload: { name: name.trim() || undefined, items: itemIds },
         });
-        toast.success(t('new.outfitUpdated'));
+        toast.success(t('outfitUpdated'));
         router.push(`/dashboard/outfits/${saved.id}`);
       } catch (error) {
         if (isWornImmutableError(error)) {
+          setSaveOpen(false);
           setWornConflictOpen(true);
           return;
         }
-        toast.error(getErrorMessage(error, t('new.saveError')));
+        toast.error(getErrorMessage(error, t('saveError')));
       }
       return;
     }
-
-    if (!markWorn && !state.name.trim()) {
-      toast.error(t('new.nameRequired'));
-      return;
-    }
-
+    if (!occasion) return;
     try {
       await createMutation.mutateAsync({
-        items: state.items.map((i) => i.id),
-        occasion: state.occasion,
-        name: state.name.trim() || undefined,
-        scheduled_for: markWorn ? getUserToday() : null,
-        mark_worn: markWorn,
+        items: itemIds,
+        occasion,
+        name: name.trim() || undefined,
+        scheduled_for: day || (worn ? getUserToday() : null),
+        mark_worn: worn,
       });
       clearDraft();
-      toast.success(markWorn ? t('new.savedAndMarkedWorn') : t('new.savedToLookbook'));
-      router.push(
-        markWorn
-          ? '/dashboard/outfits?filter=worn'
-          : '/dashboard/outfits?filter=my-looks'
-      );
+      toast.success(worn ? t('savedAndMarkedWorn') : t('savedToLookbook'));
+      router.push(worn ? '/dashboard/outfits?filter=worn' : '/dashboard/outfits?filter=my-looks');
     } catch (error) {
-      toast.error(getErrorMessage(error, t('new.saveError')));
+      toast.error(getErrorMessage(error, t('saveError')));
     }
   };
 
-  const mutationPending = isEditMode ? patchMutation.isPending : createMutation.isPending;
-  const canSave =
-    state.items.length > 0 && state.occasion !== null && !mutationPending;
-
+  const pending = isEditMode ? patchMutation.isPending : createMutation.isPending;
   const editPhase = isEditMode
     ? computeEditLoadPhase({
         isLoading: editLoading,
@@ -250,25 +225,16 @@ export default function StudioEditorPage() {
         editLoaded,
       })
     : 'ready';
-
-  if (isEditMode && editPhase === 'loading') {
-    return (
-      <div className="flex items-center justify-center h-[60vh]">
-        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-      </div>
-    );
-  }
+  const restoring = !isEditMode && draft !== null;
 
   if (isEditMode && editPhase === 'missing') {
     return (
       <div className="flex flex-col items-center justify-center h-[60vh] px-4 text-center">
         <AlertCircle className="h-10 w-10 text-muted-foreground mb-3" />
-        <h2 className="text-lg font-semibold mb-1">{t('new.errors.notFound')}</h2>
-        <p className="text-sm text-muted-foreground mb-4 max-w-md">
-          {t('new.errors.notFoundDesc')}
-        </p>
+        <h2 className="text-lg font-semibold mb-1">{t('errors.notFound')}</h2>
+        <p className="text-sm text-muted-foreground mb-4 max-w-md">{t('errors.notFoundDesc')}</p>
         <Button asChild>
-          <Link href="/dashboard/outfits">{t('new.errors.backToOutfits')}</Link>
+          <Link href="/dashboard/outfits">{t('errors.backToOutfits')}</Link>
         </Button>
       </div>
     );
@@ -276,17 +242,13 @@ export default function StudioEditorPage() {
 
   if (isEditMode && editPhase === 'error') {
     const isAuthError = editErrorStatus === 401 || editErrorStatus === 403;
-    const headline = isAuthError
-      ? t('new.errors.cannotEdit')
-      : t('new.errors.couldNotLoad');
-    const body = isAuthError
-      ? t('new.errors.couldNotLoadDesc')
-      : t('new.errors.genericError');
     return (
       <div className="flex flex-col items-center justify-center h-[60vh] px-4 text-center">
         <AlertTriangle className="h-10 w-10 text-destructive mb-3" />
-        <h2 className="text-lg font-semibold mb-1">{headline}</h2>
-        <p className="text-sm text-muted-foreground mb-4 max-w-md">{body}</p>
+        <h2 className="text-lg font-semibold mb-1">{isAuthError ? t('errors.cannotEdit') : t('errors.couldNotLoad')}</h2>
+        <p className="text-sm text-muted-foreground mb-4 max-w-md">
+          {isAuthError ? t('errors.couldNotLoadDesc') : t('errors.genericError')}
+        </p>
         <div className="flex gap-2">
           {!isAuthError && (
             <Button variant="outline" onClick={() => refetchEdit()}>
@@ -294,147 +256,149 @@ export default function StudioEditorPage() {
             </Button>
           )}
           <Button asChild>
-            <Link href="/dashboard/outfits">{t('new.errors.backToOutfits')}</Link>
+            <Link href="/dashboard/outfits">{t('errors.backToOutfits')}</Link>
           </Button>
         </div>
       </div>
     );
   }
 
-  const cancelHref = isEditMode && editId ? `/dashboard/outfits/${editId}` : '/dashboard/outfits';
+  if (draftFailed) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-3 h-[60vh] text-center">
+        <p role="alert">{tb('draftError')}</p>
+        <Button onClick={() => drafted.forEach((query) => query.isError && void query.refetch())}>{tc('tryAgain')}</Button>
+        <Button variant="ghost" onClick={() => { clearDraft(); setDraft(null); }}>{t('draft.startFresh')}</Button>
+      </div>
+    );
+  }
+
+  if (editPhase === 'loading' || restoring) {
+    return (
+      <div className="flex items-center justify-center h-[60vh]">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  const savedHref = isEditMode && editOutfit && !board.touched ? `/dashboard/outfits/${editOutfit.id}` : undefined;
+  const saveButton = (
+    <button type="button" className="min-h-11 min-w-11 uppercase disabled:text-muted-foreground" disabled={items.length === 0} onClick={() => setSaveOpen(true)}>
+      {tb('save')}
+    </button>
+  );
 
   return (
-    <div className="flex flex-col h-[calc(100dvh-var(--dock)-3rem-env(safe-area-inset-top))] lg:h-[calc(100dvh-7rem)]">
-      <div className="sticky top-0 z-10 bg-background border-b px-4 py-3 flex items-center justify-between">
-        <Button variant="ghost" size="sm" asChild>
-          <Link href={cancelHref}>
-            <ChevronLeft className="h-4 w-4 mr-1" />
-            {tc('cancel')}
-          </Link>
-        </Button>
-        <h1 className="text-lg font-semibold">
-          {isEditMode ? t('new.editOutfit') : t('new.studio')}
-        </h1>
-        <div className="flex flex-col items-end">
-          <div className="flex gap-2">
-            {!isEditMode && (
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={!canSave}
-                onClick={() => handleSave(true)}
-              >
-                {mutationPending ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  t('new.wearToday')
-                )}
-              </Button>
-            )}
-            <Button size="sm" disabled={!canSave} onClick={() => handleSave(false)}>
-              {mutationPending ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : isEditMode ? (
-                t('new.saveChanges')
-              ) : (
-                t('new.saveToLookbook')
-              )}
-            </Button>
-          </div>
-          {!canSave && !mutationPending && (
-            <p className="text-xs text-muted-foreground mt-1 text-right">
-              {state.items.length === 0 && state.occasion === null
-                ? t('new.validation.needItemAndOccasion')
-                : state.items.length === 0
-                  ? t('new.validation.needItem')
-                  : state.occasion === null
-                    ? t('new.validation.needOccasion')
-                    : ''}
-            </p>
-          )}
-        </div>
+    <div className="-mx-4 -mb-6 -mt-6 flex h-[calc(100dvh-var(--dock)-env(safe-area-inset-top))] min-h-[34rem] flex-col sm:-mx-6 lg:h-[calc(100dvh-4rem-var(--dock))] xl:-mx-10">
+      <ScreenTitle
+        className="h-14 shrink-0 px-4"
+        titles={isEditMode
+          ? [{ label: tb('editTitle') }, { label: tc('cancel'), href: `/dashboard/outfits/${editId}` }]
+          : [{ label: tb('title') }, { label: tb('outfits'), href: '/dashboard/outfits' }]}
+        action={saveButton}
+      />
+
+      <div
+        className={cn(
+          'grid min-h-0 flex-1 grid-cols-1 bg-plate text-photo-ink',
+          bottomHidden && !coversBottom(rowPiece(board, 'layer')) && 'grid-rows-[206fr_412fr_100fr]',
+          bottomHidden && coversBottom(rowPiece(board, 'layer')) && 'grid-rows-[382fr_236fr_100fr]',
+          !bottomHidden && 'grid-rows-[206fr_176fr_236fr_100fr]'
+        )}
+      >
+        {visibleRows(board).map((row) => (
+          <SwipeRow
+            key={`${row}:${round}`}
+            row={row}
+            current={rowPiece(board, row)}
+            pinned={board.pins.includes(row)}
+            unfilled={!saveOpen && board.unfilled.includes(row)}
+            exclude={exclude}
+            onFill={fill}
+            onSwipe={swipe}
+            onPin={pin}
+          />
+        ))}
       </div>
 
-      {pendingDraft && (
-        <div className="bg-blue-50 border-b border-blue-200 px-4 py-3 flex items-center justify-between gap-4">
-          <p className="text-sm text-blue-900">
-            {t('new.draft.found')}
-          </p>
-          <div className="flex gap-2">
-            <Button size="sm" variant="outline" onClick={handleDiscardDraft}>
-              {t('new.draft.startFresh')}
-            </Button>
-            <Button size="sm" onClick={handleResumeDraft}>
-              {t('new.draft.resume')}
-            </Button>
-          </div>
-        </div>
-      )}
-
-      <div className="flex-1 min-h-0 overflow-y-auto p-4 flex flex-col">
-        <div className="max-w-6xl mx-auto w-full flex-1 flex flex-col gap-6">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div>
-              <h2 className="text-sm font-semibold text-muted-foreground mb-2 uppercase tracking-wide">
-                {t('new.tabs.canvas')}
-              </h2>
-              <CanvasPanel
-                items={state.items}
-                onRemove={(id) => dispatch({ type: 'REMOVE_ITEM', itemId: id })}
-              />
-            </div>
-            <div>
-              <h2 className="text-sm font-semibold text-muted-foreground mb-2 uppercase tracking-wide">
-                {t('new.tabs.details')}
-              </h2>
-              <DetailsPanel
-                items={state.items}
-                name={state.name}
-                occasion={state.occasion}
-                onNameChange={(n) => dispatch({ type: 'SET_NAME', name: n })}
-                onOccasionChange={(o) =>
-                  dispatch({ type: 'SET_OCCASION', occasion: o })
-                }
-                onAiMerge={(merged) =>
-                  dispatch({ type: 'REPLACE_CANVAS', items: merged })
-                }
-              />
-            </div>
-          </div>
-
-          <div className="flex flex-1 min-h-min lg:min-h-64 flex-col">
-            <h2 className="text-sm font-semibold text-muted-foreground mb-2 uppercase tracking-wide">
-              {t('new.tabs.yourWardrobe')}
-            </h2>
-            <ItemPicker
-              selectedIds={selectedIds}
-              onToggle={handleToggle}
-              hideNeedsWash={true}
-              emptyMessage={t('new.tabs.emptyWardrobe')}
-              heightClass="flex-1 min-h-[calc(100dvh-8rem)] lg:min-h-0 basis-0"
-              slotFilters
-            />
-          </div>
-        </div>
+      <div className="flex min-h-12 shrink-0 flex-wrap items-center justify-center gap-1 bg-plate px-2 text-label uppercase text-photo-ink">
+        {extras.map((item) => {
+          const label = item.name || typeLabel(item.type);
+          const source = garmentImageUrl(item, 'small');
+          return (
+            <button key={item.id} type="button" className="flex min-h-11 items-center gap-1.5 px-2" aria-label={tb('remove', { name: label })} onClick={() => dispatch({ type: 'REMOVE', id: item.id })}>
+              {source && <Image src={source} alt="" width={38} height={38} className="h-[38px] w-auto max-w-14 object-contain" />}
+              <span className="max-w-24 truncate">{label}</span>
+              <X className="h-3 w-3" />
+            </button>
+          );
+        })}
+        {ADD_BELOW.filter((type) => !extras.some((item) => item.type === type)).map((type) => (
+          <button key={type} type="button" className="min-h-11 px-3 uppercase" onClick={() => setPicking({ type })}>
+            {tb(`add.${type}`)}
+          </button>
+        ))}
       </div>
+
+      <ActionBar
+        first={{ label: tb('typeAPiece'), onClick: () => setPicking({}) }}
+        second={savedHref ? { label: tb('seeOnMe'), href: savedHref, main: true } : undefined}
+      />
+
+      <Dialog open={!!picking} onOpenChange={(open) => !open && setPicking(null)}>
+        <DialogContent className="flex h-[85dvh] flex-col">
+          <DialogHeader>
+            <DialogTitle>{tb('pickTitle')}</DialogTitle>
+            <DialogDescription className="sr-only">{tb('pickTitle')}</DialogDescription>
+          </DialogHeader>
+          <ItemPicker
+            selectedIds={selectedIds}
+            onToggle={handlePick}
+            hideNeedsWash={true}
+            filterType={picking?.type}
+            emptyMessage={tb('emptyWardrobe')}
+            heightClass="flex-1 min-h-0 basis-0"
+            slotFilters={!picking?.type}
+          />
+          <Button className="min-h-11" onClick={() => setPicking(null)}>{tb('done')}</Button>
+        </DialogContent>
+      </Dialog>
+
+      <SaveSheet
+        open={saveOpen}
+        onOpenChange={setSaveOpen}
+        editing={isEditMode}
+        items={items}
+        name={name}
+        occasion={occasion}
+        day={day}
+        worn={worn}
+        today={getUserToday()}
+        pending={pending}
+        onNameChange={(value) => dispatch({ type: 'NAME', name: value })}
+        onOccasionChange={(value) => dispatch({ type: 'OCCASION', occasion: value })}
+        onAiMerge={handleMerge}
+        onDayChange={setDay}
+        onWornChange={setWorn}
+        onSave={handleSave}
+        onStartOver={handleStartOver}
+      />
 
       <AlertDialog open={wornConflictOpen} onOpenChange={setWornConflictOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{t('new.worn.title')}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t('new.worn.description')}
-            </AlertDialogDescription>
+            <AlertDialogTitle>{t('worn.title')}</AlertDialogTitle>
+            <AlertDialogDescription>{t('worn.description')}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>{t('new.discardChanges')}</AlertDialogCancel>
+            <AlertDialogCancel>{t('discardChanges')}</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => {
                 setWornConflictOpen(false);
                 setCloneDialogOpen(true);
               }}
             >
-              {t('new.worn.saveAsNew')}
+              {t('worn.saveAsNew')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
