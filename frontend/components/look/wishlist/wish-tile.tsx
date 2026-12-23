@@ -4,7 +4,7 @@ import { useId, useState } from 'react';
 import Link from 'next/link';
 import { MoreHorizontal } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
-import { CUT_OUT, PiecePlate, Tile } from '@/components/look/tile';
+import { clothesClass, CUT_OUT, PiecePlate, Tile } from '@/components/look/tile';
 import { garmentImageUrl } from '@/lib/garment-image';
 import type { ConsideringEntry } from '@/lib/hooks/use-considering';
 import { useTypeLabel } from '@/lib/hooks/use-translated-constants';
@@ -52,7 +52,7 @@ export function WishTile({ entry, children }: { entry: ConsideringEntry; childre
           paper={!cutOut && !!image}
           fallback={item.type && item.type !== 'unknown' ? typeLabel(item.type) : null}
           picture={image ? (
-            <img src={image} alt={name} className={cn('absolute inset-0 h-full w-full object-contain', cutOut && CUT_OUT)} />
+            <img src={image} alt={name} className={cn('absolute inset-0 h-full w-full object-contain', cutOut && [clothesClass(image), CUT_OUT])} />
           ) : null}
         >
           {/* For pointers only: the name below is the keyboard way to the same page. */}

@@ -126,6 +126,7 @@ it('shows a full piece with the similar one owned, and sends no buy check', asyn
   expect(shop).toHaveAttribute('referrerpolicy', 'no-referrer');
   expect(await screen.findByText(label('page.yours'))).toBeInTheDocument();
   expect(await screen.findByRole('img', { name: 'Look' })).toHaveAttribute('src', '/look.jpg');
+  expect(document.querySelector('.clothes-picture')).not.toHaveClass('bg-plate');
   expect(button('pass')).toBeEnabled();
   expect(button('bought')).toBeEnabled();
   expect(screen.getByRole('button', { name: label('buyCheck.checkItem') })).toBeEnabled();

@@ -25,7 +25,7 @@
     --palette-line: 180 1.2% 83.7%;
     --palette-surface: 60 8.1% 92.7%;
     --palette-hover: 60 6.7% 88.2%;
-    --palette-plate: 60 8.1% 92.7%;
+    --palette-plate: 60 10% 95%;
     --palette-button: 222.9 32.3% 12.7%;
     --palette-on-button: 48 38.5% 97.5%;
     --palette-green: 102.2 54.4% 26.7%;
@@ -44,7 +44,7 @@
     --palette-line: 219.1 17.8% 25.3%;
     --palette-surface: 220 27.3% 15.1%;
     --palette-hover: 220.8 23.8% 20.6%;
-    --palette-plate: 216 6% 67.5%;
+    --palette-plate: 220 30% 11.8%;
     --palette-button: 55 20.7% 88.6%;
     --palette-on-button: 220 29% 12.2%;
     --palette-green: 94.2 47.8% 64.7%;
@@ -86,6 +86,7 @@
     --destructive: var(--palette-red);
     --destructive-foreground: var(--palette-paper);
     --plate: var(--palette-plate);
+    --plate-foreground: var(--palette-ink);
     --photo-ink: var(--palette-photo-ink);
     --photo-paper: var(--palette-photo-paper);
     --border: var(--palette-line);
@@ -133,6 +134,16 @@
   body {
     padding-left: env(safe-area-inset-left);
     padding-right: env(safe-area-inset-right);
+  }
+}
+
+/* On the dark plate nothing is multiplied, and a cut-out is lifted so that dark clothes stay visible. */
+@layer components {
+  .dark .clothes-picture {
+    mix-blend-mode: normal;
+  }
+  .dark .clothes-lifted {
+    filter: brightness(1.22) contrast(0.94) drop-shadow(0 0 0.6px hsl(var(--photo-paper) / 0.4));
   }
 }
 

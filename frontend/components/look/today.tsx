@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Undo2 } from 'lucide-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { clothesClass } from '@/components/look/tile';
 import { SwapPicker } from '@/components/day-outfits';
 import { ActionBar } from '@/components/look/action-bar';
 import { OutfitStage } from '@/components/look/outfit-stage';
@@ -102,7 +103,7 @@ function Pieces({ outfit }: { outfit: Outfit }) {
                 <span className="block h-32 bg-plate p-2">
                   {source && (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={source} alt="" className="h-full w-full object-contain" />
+                    <img src={source} alt="" className={cn(clothesClass(source), 'h-full w-full object-contain')} />
                   )}
                 </span>
                 <PieceCaption className="px-2 pt-1" name={item.name || typeLabel(item.type)} brand={item.needs_wash ? cards('wash') : null} />
@@ -414,7 +415,7 @@ export function Today() {
               disabled={busy}
             />
           ) : (
-            <section className="relative flex min-h-[26rem] flex-col items-center justify-center gap-4 bg-plate px-4 text-center text-photo-ink lg:h-[calc(100dvh-14rem)] lg:w-[calc(max(26rem,100dvh-14rem)*var(--picture,0.667))] lg:max-w-[60%] lg:shrink-0">
+            <section className="relative flex min-h-[26rem] flex-col items-center justify-center gap-4 bg-plate px-4 text-center text-plate-foreground dark:[&_[data-words]]:text-plate-foreground dark:[&_[data-words]]:[text-shadow:none] lg:h-[calc(100dvh-14rem)] lg:w-[calc(max(26rem,100dvh-14rem)*var(--picture,0.667))] lg:max-w-[60%] lg:shrink-0">
               <Degrees />
               <h1 className="text-title uppercase">{t('nothing')}</h1>
               <Button data-generate className="min-h-11" disabled={busy} onClick={() => generate.mutate({ date: getToday(), occasion: preferences?.default_occasion || 'casual' })}>

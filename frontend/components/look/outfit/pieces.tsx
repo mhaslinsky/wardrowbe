@@ -3,6 +3,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
+import { clothesClass } from '@/components/look/tile';
 import { garmentImageUrl } from '@/lib/garment-image';
 import { ITEM_ROLE } from '@/lib/generated/garment-vocabulary';
 import { useTypeLabel } from '@/lib/hooks/use-translated-constants';
@@ -25,10 +26,10 @@ function Piece({ item, rideAlong, small, className }: {
   return (
     <Link
       href={`/dashboard/wardrobe?item=${item.id}`}
-      className={cn('flex min-h-11 min-w-0 flex-col items-center p-1 text-center text-photo-ink', className)}
+      className={cn('flex min-h-11 min-w-0 flex-col items-center p-1 text-center text-plate-foreground', className)}
     >
       <span className={cn('relative block w-full flex-1', small ? 'min-h-12' : 'min-h-16')}>
-        {src && <Image src={src} alt={item.name || typeLabel(item.type)} fill className="object-contain mix-blend-multiply" sizes="(max-width: 640px) 36vw, 220px" />}
+        {src && <Image src={src} alt={item.name || typeLabel(item.type)} fill className={`${clothesClass(src)} object-contain mix-blend-multiply`} sizes="(max-width: 640px) 36vw, 220px" />}
       </span>
       {!src && item.name && <span className="sr-only">{item.name}</span>}
       <span className="line-clamp-2 w-full break-words text-label font-semibold tracking-normal">{kind}</span>

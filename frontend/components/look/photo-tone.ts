@@ -1,14 +1,14 @@
 /** Ink that stands bare on the picture. `data-<corner>` on the stage says what is under each corner. */
 export const PHOTO_TEXT = {
-  tl: 'text-photo-ink [text-shadow:0_0_6px_hsl(var(--photo-paper)),0_0_2px_hsl(var(--photo-paper))] group-data-[tl=dark]/stage:[text-shadow:none] group-data-[tl=light]/stage:text-photo-paper group-data-[tl=light]/stage:[text-shadow:none]',
-  tr: 'text-photo-ink [text-shadow:0_0_6px_hsl(var(--photo-paper)),0_0_2px_hsl(var(--photo-paper))] group-data-[tr=dark]/stage:[text-shadow:none] group-data-[tr=light]/stage:text-photo-paper group-data-[tr=light]/stage:[text-shadow:none]',
-  bl: 'text-photo-ink [text-shadow:0_0_6px_hsl(var(--photo-paper)),0_0_2px_hsl(var(--photo-paper))] group-data-[bl=dark]/stage:[text-shadow:none] group-data-[bl=light]/stage:text-photo-paper group-data-[bl=light]/stage:[text-shadow:none]',
-  br: 'text-photo-ink [text-shadow:0_0_6px_hsl(var(--photo-paper)),0_0_2px_hsl(var(--photo-paper))] group-data-[br=dark]/stage:[text-shadow:none] group-data-[br=light]/stage:text-photo-paper group-data-[br=light]/stage:[text-shadow:none]',
+  tl: 'text-photo-ink [text-shadow:0_0_6px_hsl(var(--photo-paper)),0_0_2px_hsl(var(--photo-paper))] group-data-[tl=dark]/stage:[text-shadow:none] group-data-[tl=light]/stage:text-photo-paper group-data-[tl=light]/stage:[text-shadow:none] group-data-[tl=plate]/stage:text-plate-foreground group-data-[tl=plate]/stage:[text-shadow:none]',
+  tr: 'text-photo-ink [text-shadow:0_0_6px_hsl(var(--photo-paper)),0_0_2px_hsl(var(--photo-paper))] group-data-[tr=dark]/stage:[text-shadow:none] group-data-[tr=light]/stage:text-photo-paper group-data-[tr=light]/stage:[text-shadow:none] group-data-[tr=plate]/stage:text-plate-foreground group-data-[tr=plate]/stage:[text-shadow:none]',
+  bl: 'text-photo-ink [text-shadow:0_0_6px_hsl(var(--photo-paper)),0_0_2px_hsl(var(--photo-paper))] group-data-[bl=dark]/stage:[text-shadow:none] group-data-[bl=light]/stage:text-photo-paper group-data-[bl=light]/stage:[text-shadow:none] group-data-[bl=plate]/stage:text-plate-foreground group-data-[bl=plate]/stage:[text-shadow:none]',
+  br: 'text-photo-ink [text-shadow:0_0_6px_hsl(var(--photo-paper)),0_0_2px_hsl(var(--photo-paper))] group-data-[br=dark]/stage:[text-shadow:none] group-data-[br=light]/stage:text-photo-paper group-data-[br=light]/stage:[text-shadow:none] group-data-[br=plate]/stage:text-plate-foreground group-data-[br=plate]/stage:[text-shadow:none]',
 };
 
 export type Corner = keyof typeof PHOTO_TEXT;
-/** Which ink to use: dark ink on a light picture, light ink on a dark one. */
-export type Ink = 'dark' | 'light';
+/** Which ink to use: dark on a light picture, light on a dark one, the plate's own without a picture. */
+export type Ink = 'dark' | 'light' | 'plate';
 export type Edge = 'top' | 'bottom';
 type Rgb = [number, number, number];
 

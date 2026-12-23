@@ -10,6 +10,7 @@ import { useTranslations } from 'next-intl';
 import { AlertCircle, AlertTriangle, Loader2, X } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { clothesClass } from '@/components/look/tile';
 import { Button } from '@/components/ui/button';
 import {
   AlertDialog,
@@ -503,7 +504,7 @@ function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
       <>
       <div
         className={cn(
-          'grid min-h-0 flex-1 grid-cols-1 bg-plate text-photo-ink',
+          'grid min-h-0 flex-1 grid-cols-1 bg-plate text-plate-foreground',
           bottomHidden && !coversBottom(rowPiece(board, 'layer')) && 'grid-rows-[206fr_412fr_100fr]',
           bottomHidden && coversBottom(rowPiece(board, 'layer')) && 'grid-rows-[382fr_236fr_100fr]',
           !bottomHidden && 'grid-rows-[206fr_176fr_236fr_100fr]'
@@ -524,19 +525,19 @@ function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
         ))}
       </div>
 
-      {lostLine && <p role="status" className="shrink-0 bg-plate px-4 text-center text-label text-photo-ink">{lostLine}</p>}
-      {uncheckedLine && <p role="status" className="shrink-0 bg-plate px-4 text-center text-label text-photo-ink">{uncheckedLine}</p>}
+      {lostLine && <p role="status" className="shrink-0 bg-plate px-4 text-center text-label text-plate-foreground">{lostLine}</p>}
+      {uncheckedLine && <p role="status" className="shrink-0 bg-plate px-4 text-center text-label text-plate-foreground">{uncheckedLine}</p>}
 
-      <TryLines tryOn={tryOn} className="bg-plate text-photo-ink" />
-      {wished && <p role="status" className="shrink-0 bg-plate px-4 text-center text-label text-photo-ink">{to('cards.unbought')}</p>}
+      <TryLines tryOn={tryOn} className="bg-plate text-plate-foreground" />
+      {wished && <p role="status" className="shrink-0 bg-plate px-4 text-center text-label text-plate-foreground">{to('cards.unbought')}</p>}
 
-      <div className="flex min-h-12 shrink-0 flex-wrap items-center justify-center gap-1 bg-plate px-2 text-label uppercase text-photo-ink">
+      <div className="flex min-h-12 shrink-0 flex-wrap items-center justify-center gap-1 bg-plate px-2 text-label uppercase text-plate-foreground">
         {extras.map((item) => {
           const label = item.name || typeLabel(item.type);
           const source = garmentImageUrl(item, 'small');
           return (
             <button key={item.id} type="button" className="flex min-h-11 items-center gap-1.5 px-2" aria-label={tb('remove', { name: label })} onClick={() => dispatch({ type: 'REMOVE', id: item.id })}>
-              {source && <Image src={source} alt="" width={38} height={38} className="h-[38px] w-auto max-w-14 object-contain" />}
+              {source && <Image src={source} alt="" width={38} height={38} className={cn(clothesClass(source), 'h-[38px] w-auto max-w-14 object-contain')} />}
               <span className="max-w-24 truncate">{label}</span>
               <X className="h-3 w-3" />
             </button>

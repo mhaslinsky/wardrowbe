@@ -3,6 +3,11 @@ import { PieceCaption } from '@/components/look/piece-caption';
 import { Checkbox } from '@/components/ui/checkbox';
 import { cn } from '@/lib/utils';
 
+/** For a picture of a piece on the plate. Only see-through ones (stored as PNG with WebP previews) are lifted. */
+export function clothesClass(src: string | null | undefined) {
+  const seeThrough = /\.(png|webp)$/i.test(src?.split(/[?#]/)[0] ?? '');
+  return seeThrough ? 'clothes-picture clothes-lifted' : 'clothes-picture';
+}
 export const CUT_OUT = 'object-contain px-3.5 py-3 mix-blend-multiply lg:p-3';
 
 export function PiecePlate({ picture, fallback, paper, className, onClick, children }: {
@@ -16,7 +21,7 @@ export function PiecePlate({ picture, fallback, paper, className, onClick, child
 }) {
   return (
     <div className={cn('relative aspect-[103/113]', paper ? 'bg-photo-paper' : 'bg-plate', onClick && 'cursor-pointer', className)} onClick={onClick}>
-      {picture || (fallback && <div className="flex h-full items-center justify-center text-text text-photo-ink">{fallback}</div>)}
+      {picture || (fallback && <div className={cn('flex h-full items-center justify-center text-text', paper ? 'text-photo-ink' : 'text-plate-foreground')}>{fallback}</div>)}
       {children}
     </div>
   );
