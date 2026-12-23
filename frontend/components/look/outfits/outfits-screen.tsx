@@ -180,7 +180,8 @@ export function OutfitsScreen() {
             totalItems={total}
             pageItems={outfits.length}
             onSelectAll={selection.selectLoaded}
-            onSelectAllMatching={selection.selectMatching}
+            // The list still shows the earlier words, so "all matching" would mean another set.
+            onSelectAllMatching={search === view.search ? selection.selectMatching : undefined}
             onClear={selection.clear}
             onDone={selection.stop}
             onDelete={selection.remove}

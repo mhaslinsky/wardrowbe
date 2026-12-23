@@ -37,7 +37,7 @@ export function useAddressQuery(path: string, complete: (query: string) => strin
     const next = params.toString();
     if (next === before) return;
     // Without the router's state in it, so that its hooks hear of the new address.
-    if (onPage()) window.history.replaceState({ closetEntry: window.history.state?.closetEntry }, '', url(next));
+    if (onPage()) window.history.replaceState({ listEntry: window.history.state?.listEntry }, '', url(next));
     setQuery(next);
   };
 

@@ -72,7 +72,7 @@ export function useOutfitsView() {
 
   return {
     word,
-    chooseWord: (next: string) => set({ filter: next !== 'all' && next, ...(next === 'ready' && { ready: false }) }),
+    chooseWord: (next: string) => set({ filter: next !== 'all' && next }),
     search,
     // The server refuses a longer search.
     setSearch: (next: string) => set({ search: next.slice(0, 50) }),

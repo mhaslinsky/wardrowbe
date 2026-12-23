@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { toast } from 'sonner'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import OutfitsPage from '@/app/dashboard/outfits/page'
 import { api, ApiError } from '@/lib/api'
+import { createQueryClient } from '@/lib/query-client'
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn(), back: vi.fn() }),
@@ -14,6 +15,15 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/lib/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/api')>()),
   api: { get: vi.fn(), post: vi.fn() },
+}))
+
+vi.mock('next-intl', () => ({
+  useLocale: () => 'en',
+  useTranslations: () =>
+    Object.assign(
+      (key: string, values?: { count?: number }) => (values?.count === undefined ? key : `${key} ${values.count}`),
+      { has: () => true },
+    ),
 }))
 
 const piece = { id: 'tee', type: 't-shirt', name: 'Tee', needs_wash: false, image_url: '/tee.jpg' }
@@ -36,7 +46,7 @@ const asked = () =>
 const lastAsked = () => asked().at(-1)
 const row = (name: string) => within(screen.getByRole('group', { name: 'list.groups' })).getByRole('button', { name })
 const openFilter = () => {
-  fireEvent.click(screen.getByRole('button', { name: /^(filter|list\.filterCount)$/ }))
+  fireEvent.click(screen.getByRole('button', { name: /^(filter|list\.filterCount \d+)$/ }))
   return screen.getByRole('region', { name: 'filter' })
 }
 const base = { page: '1', page_size: '30' }
@@ -123,7 +133,7 @@ describe('the Outfits page', () => {
     expect(await screen.findByRole('link', { name: 'Blue day' })).toHaveAttribute('href', '/dashboard/outfits/Blue day')
     expect(container.querySelector('li img')?.getAttribute('src')).toContain('tee.jpg')
     expect(screen.getByRole('img', { name: 'ratedStars' })).toBeInTheDocument()
-    expect(screen.getByText('wearCount')).toBeInTheDocument()
+    expect(screen.getByText('wearCount 2')).toBeInTheDocument()
   })
 
   it('shows the outfit picture in place of the pieces', async () => {
@@ -162,12 +172,18 @@ describe('the Outfits page', () => {
   })
 
   it('counts what the list holds', async () => {
-    records = [record('One'), record('Two')]
+    at('filter=worn')
+    vi.mocked(api.get).mockImplementation(async (_path, options) => {
+      const outfits = (options as { params: Record<string, string> }).params.worn
+        ? [record('One')]
+        : [record('One'), record('Two')]
+      return { outfits, total: outfits.length, page: 1, page_size: 30, has_more: false }
+    })
     render(<OutfitsPage />, { wrapper })
-    await screen.findByText('Two')
-    expect(screen.getAllByRole('listitem')).toHaveLength(2)
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('build.outfits2')
-    expect(within(openFilter()).getByRole('button', { name: 'list.show' })).toBeInTheDocument()
+    await screen.findByText('One')
+    expect(screen.getAllByRole('listitem')).toHaveLength(1)
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('build.outfits2'))
+    expect(within(openFilter()).getByRole('button', { name: 'list.show 1' })).toBeInTheDocument()
   })
 
   it('searches under any word, by name or occasion', async () => {
@@ -207,14 +223,128 @@ describe('a delete that does not go through', () => {
     await screen.findByText('o0')
     fireEvent.keyDown(screen.getByRole('button', { name: 'list.menu' }), { key: 'Enter' })
     fireEvent.click(await screen.findByRole('menuitem', { name: 'bulkActions.select' }))
-    fireEvent.click(screen.getByText('selectAll'))
-    fireEvent.click(screen.getByText('bulkActions.selectAllMatching', { selector: 'button' }))
-    fireEvent.click(screen.getByLabelText('delete', { selector: 'button' }))
-    const before = vi.mocked(api.get).mock.calls.length
-    fireEvent.click(screen.getByText('delete', { selector: 'button' }))
+    fireEvent.click(screen.getByText(/^selectAll/))
+    fireEvent.click(screen.getByText(/^bulkActions.selectAllMatching/, { selector: 'button' }))
+    fireEvent.click(screen.getByLabelText(/^delete/, { selector: 'button' }))
+    fireEvent.click(screen.getByText(/^delete/, { selector: 'button' }))
 
-    await waitFor(() => expect(said[kind]).toHaveBeenCalledWith(line))
+    await waitFor(() =>
+      expect(said[kind]).toHaveBeenCalledWith(line === 'bulkActions.deleteError' ? line : `${line} ${answers.length * 100}`),
+    )
     expect(said[kind === 'info' ? 'error' : 'info']).not.toHaveBeenCalled()
-    await waitFor(() => expect(vi.mocked(api.get).mock.calls.length).toBeGreaterThan(before))
+    const deleted = vi.mocked(api.post).mock.invocationCallOrder.at(-1)!
+    await waitFor(() =>
+      expect(vi.mocked(api.get).mock.invocationCallOrder.at(-1)!).toBeGreaterThan(deleted),
+    )
+  })
+})
+
+const paged = (all: ReturnType<typeof record>[]) =>
+  vi.mocked(api.get).mockImplementation(async (_path, options) => {
+    const { params } = options as { params: Record<string, string> }
+    const size = Number(params.page_size)
+    const page = Number(params.page)
+    return { outfits: all.slice((page - 1) * size, page * size), total: all.length, page, page_size: size, has_more: page * size < all.length }
+  })
+const numbered = (length: number) => Array.from({ length }, (_, index) => record(`o${index}`))
+const startSelecting = () => {
+  fireEvent.keyDown(screen.getByRole('button', { name: 'list.menu' }), { key: 'Enter' })
+  fireEvent.click(screen.getByRole('menuitem', { name: 'bulkActions.select' }))
+}
+const picked = () => screen.queryAllByRole('checkbox', { checked: true })
+
+describe('what is kept between views and visits', () => {
+  it('loads a page beyond those a new visit already holds', async () => {
+    paged(numbered(61))
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
+    const shared = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    const first = render(<OutfitsPage />, { wrapper: shared })
+    await screen.findByText('o0')
+    fireEvent.click(screen.getByRole('button', { name: 'loadMore' }))
+    await screen.findByText('o30')
+    first.unmount()
+    window.history.pushState({}, '', '/dashboard/outfits')
+
+    render(<OutfitsPage />, { wrapper: shared })
+    expect(await screen.findByText('o30')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'loadMore' }))
+    expect(await screen.findByText('o60')).toBeInTheDocument()
+  })
+
+  it('drops the picks when another word is chosen', async () => {
+    at('filter=to-rate')
+    render(<OutfitsPage />, { wrapper })
+    await screen.findByText('Blue day')
+    startSelecting()
+    fireEvent.click(screen.getByRole('checkbox'))
+    expect(picked()).toHaveLength(1)
+    fireEvent.click(row('filters.worn'))
+    await screen.findByText('Blue day')
+    await waitFor(() => expect(picked()).toHaveLength(0))
+  })
+
+  it('offers no select all matching, and keeps no pick, across search words still settling', async () => {
+    at('filter=worn')
+    paged(numbered(61))
+    render(<OutfitsPage />, { wrapper })
+    await screen.findByText('o0')
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'search' }))
+      fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'blue' } })
+      startSelecting()
+      fireEvent.click(screen.getByText(/^selectAll/))
+      expect(picked()).toHaveLength(30)
+      expect(screen.queryByText(/^bulkActions.selectAllMatching/)).not.toBeInTheDocument()
+      act(() => vi.advanceTimersByTime(300))
+      expect(picked()).toHaveLength(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps the Ready filter while the word Ready to wear stands for it', async () => {
+    at('filter=my-looks&ready=true')
+    render(<OutfitsPage />, { wrapper })
+    await screen.findByText('Blue day')
+    fireEvent.click(row('filters.readyToWear'))
+    fireEvent.click(row('filters.lookbook'))
+    expect(window.location.search).toBe('?filter=my-looks&ready=true')
+    await waitFor(() =>
+      expect(asked()).toContainEqual({ ...base, view: 'all', is_lookbook: 'true', ready_to_wear: 'true' }),
+    )
+  })
+
+  it('ignores the history entry another page left', async () => {
+    window.history.replaceState({ listEntry: { path: '/dashboard/wardrobe', id: 'theirs' } }, '', '/dashboard/outfits')
+    window.sessionStorage.setItem(
+      'outfits-places',
+      JSON.stringify({ theirs: { view: JSON.stringify(['all', '', []]), pages: 1, top: 500 } }),
+    )
+    render(<OutfitsPage />, { wrapper })
+    await screen.findByText('Blue day')
+    expect(window.scrollTo).not.toHaveBeenCalledWith(0, 500)
+    expect(window.history.state.listEntry.path).toBe('/dashboard/outfits')
+  })
+
+  it('says a stopped delete once, with the client the app uses', async () => {
+    at('filter=worn')
+    vi.mocked(api.post).mockReset()
+    vi.mocked(api.post).mockRejectedValueOnce(new ApiError('Bad Gateway', 502, undefined))
+    const info = vi.spyOn(toast, 'info')
+    const error = vi.spyOn(toast, 'error')
+    info.mockClear()
+    error.mockClear()
+    const client = createQueryClient()
+    render(<OutfitsPage />, {
+      wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    })
+    await screen.findByText('Blue day')
+    startSelecting()
+    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByLabelText(/^delete/, { selector: 'button' }))
+    fireEvent.click(screen.getByText(/^delete/, { selector: 'button' }))
+    await waitFor(() => expect(info).toHaveBeenCalledWith('bulkActions.deleteUnknown 0'))
+    expect(error).not.toHaveBeenCalled()
   })
 })

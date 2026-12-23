@@ -13,14 +13,17 @@ interface Place {
 // The place belongs to a history entry: Back finds it again, and a link makes a new entry without one.
 const newEntry = () => Math.random().toString(36).slice(2);
 
-function currentEntry(): string {
-  const known = typeof window === 'undefined' ? undefined : window.history.state?.closetEntry;
-  return known ?? newEntry();
+// The state can still be the page before's while this one first renders, so it names its page.
+function entryOf(path: string): string | undefined {
+  const kept = typeof window === 'undefined' ? undefined : window.history.state?.listEntry;
+  return kept?.path === path ? kept.id : undefined;
 }
 
+const stateWith = (path: string, id: string) => ({ ...window.history.state, listEntry: { path, id } });
+
 function stamp(path: string, entry: string) {
-  if (window.location.pathname !== path || window.history.state?.closetEntry === entry) return;
-  window.history.replaceState({ ...window.history.state, closetEntry: entry }, '');
+  if (window.location.pathname !== path || entryOf(path) === entry) return;
+  window.history.replaceState(stateWith(path, entry), '');
 }
 
 function savedPlaces(key: string): Record<string, Place> {
@@ -52,19 +55,21 @@ export function useListPlace(
   const beforeLink = useRef(onLink);
   beforeLink.current = onLink;
   const [first] = useState(() => {
-    const entry = currentEntry();
+    const entry = entryOf(path) ?? newEntry();
     const place = typeof window === 'undefined' ? undefined : savedPlaces(key)[entry];
     return { entry, place: place?.view === view ? place : null };
   });
   const entry = useRef(first.entry);
-  // `visit` restarts the return to a place when the entry changes and the closet stays mounted.
+  // `visit` restarts the return to a place when the entry changes and the page stays mounted.
   const [state, setState] = useState({ view, pages: first.place?.pages ?? 1, visit: 0 });
   // A changed view starts at one page in the same render, so the old count never loads for it.
   const pages = state.view === view ? state.pages : 1;
   const pending = useRef(first.place);
   const top = useRef(first.place?.top ?? 0);
-  const latest = useRef({ view, pages });
-  latest.current = { view, pages };
+  // A new visit counts one page while the cache may still hold more.
+  const held = loaded.view === view ? Math.max(pages, loaded.pages) : pages;
+  const latest = useRef({ view, pages: held });
+  latest.current = { view, pages: held };
 
   // The router writes its own state on each address change, so the stamp is put back after it.
   useEffect(() => stamp(path, entry.current), [path, address]);
@@ -113,11 +118,11 @@ export function useListPlace(
       beforeLink.current();
       const next = newEntry();
       arrive(next);
-      window.history.pushState({ ...window.history.state, closetEntry: next }, '');
+      window.history.pushState(stateWith(path, next), '');
       window.scrollTo(0, 0);
     };
     const moved = () => {
-      const next = window.history.state?.closetEntry;
+      const next = entryOf(path);
       if (next && next !== entry.current) arrive(next);
     };
     window.addEventListener('scroll', scrolled, { passive: true });
@@ -134,6 +139,6 @@ export function useListPlace(
 
   return {
     pages,
-    loadMore: () => setState((before) => ({ view, pages: pages + 1, visit: before.visit })),
+    loadMore: () => setState((before) => ({ view, pages: held + 1, visit: before.visit })),
   };
 }

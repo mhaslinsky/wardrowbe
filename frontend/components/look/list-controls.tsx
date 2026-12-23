@@ -46,7 +46,7 @@ export function ListControls({ view, words, searchId, asked, wide, total, hidden
   const input = useRef<HTMLInputElement>(null);
   const focusWanted = useRef(false);
   const panel = useRef<HTMLDivElement>(null);
-  // Words that narrow the closet stay in sight.
+  // Words that narrow the list stay in sight.
   const shown = open ?? (view.search ? 'search' : null);
 
   const returnFocus = useRef(false);
@@ -65,7 +65,7 @@ export function ListControls({ view, words, searchId, asked, wide, total, hidden
 
   const covering = shown === 'filter' && !hidden && !wide;
   useCover(UNDER_THE_SHEET, covering);
-  // A piece reached by keyboard scrolls to above the sheet, not behind it.
+  // Anything reached by keyboard scrolls to above the sheet, not behind it.
   useEffect(() => {
     if (!covering) return;
     const root = document.documentElement;
@@ -177,7 +177,7 @@ export function ListControls({ view, words, searchId, asked, wide, total, hidden
         }}
       />
       {shown && (
-        // Room to scroll the last pieces above the panel.
+        // Room to scroll the end of the list above the panel.
         <div aria-hidden className={cn('order-last shrink-0', shown === 'filter' ? 'h-[62dvh]' : 'h-16')} />
       )}
       {shown === 'search' && (

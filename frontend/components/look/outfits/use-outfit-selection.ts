@@ -40,8 +40,10 @@ export function useOutfitSelection({ filters, view, outfits, total }: {
     clear();
   };
 
-  // A changed list drops the picks; another loaded page does not.
-  useEffect(stop, [view]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A changed list drops the picks; another loaded page does not. The search words reach the
+  // list after they reach the address, so both count.
+  const asked = JSON.stringify(filters);
+  useEffect(stop, [view, asked]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const isSelected = (id: string) =>
     selection.mode === 'all' ? !selection.excludedIds.has(id) : selection.selectedIds.has(id);

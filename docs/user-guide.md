@@ -151,7 +151,7 @@ In **Settings > Recommendation Settings > Outfit options per day**, choose 1 to 
 1. Open **Suggest Outfit**. Set your location in Settings first if weather is missing.
 2. Choose the occasion. To include a particular piece, open **Build around a specific piece (optional)** and choose it from your wardrobe.
 3. Select **Get Suggestion**. Compare the options with **Compare All**, or look at one with **Focus View**. Read the weather information and styling advice before choosing.
-4. Use **Generate 3 New Looks** or **Try Another** when you want other options. Each option has **I wore this**, **Swap a piece**, **Not today**, **Never** and **Save**. **Save** keeps the outfit under **Lookbook** on the **Outfits** page.
+4. Use **Generate 3 New Looks** or **Try Another** when you want other options. Each option has **I wore this**, **Swap a piece**, **Not today**, **Never** and **Save**. **Save** keeps the outfit under **Saved** on the **Outfits** page.
 5. **Not today** passes on the option for that date. **Never** also keeps that outfit out of future suggestions. It withdraws the outfit's other open suggestions for today and later, including scheduled notifications not yet sent, and trip days that held it show **No outfit**. Wearing the outfit or rating it 4 or 5 stars allows it again but does not bring those back. Both ask **What was wrong?** Add an optional note, such as "too dressy for sweatpants", then confirm. Ctrl+Enter or Cmd+Enter also sends it. Later suggestions take the note into account. If you use Home Assistant, a dismissed suggestion also leaves the today view, and its "wore today" action logs today's suggestion with the pieces you still own.
 6. The page lists only suggestions that are still open for the selected date. If a request for new options leaves none open, it shows **No open suggestions**.
 
@@ -208,7 +208,7 @@ The words above the grid choose what it shows:
 
 **Search** finds outfits by name or occasion. Under **Filter**, choose **Replacements** for outfits where you swapped to another suggestion, wore a different piece instead, or left a piece out (changing only a piece that rides along, such as socks by default, does not count), or **From the AI** for outfits Wardrowbe suggested to you. **Ready to wear** is also there, to combine with another word. On a computer these sit in a column beside the grid.
 
-To delete several outfits, choose any word but **All**, or a filter under **Filter**, then open **…** and choose **Select**. The month of what you wore is in **History**.
+To delete several outfits, choose **To rate**, **Saved** or **Worn**, or **Replacements** or **From the AI** under **Filter**, then open **…** and choose **Select**. The month of what you wore is in **History**.
 
 On a saved outfit, choose **Wear today** to log it for today. For another day, open **More actions** (**⋯**), choose **Wear on…**, pick the **Wear date** (today or a past day), then select **Log wear**. For an outfit you have not saved yet, **Save to lookbook** under **More actions** saves that outfit under the name you enter, without making a copy. It is unavailable while the outfit holds a piece you do not own.
 

@@ -30,7 +30,8 @@ interface BulkActionToolbarProps {
   totalItems: number;
   pageItems: number;
   onSelectAll: () => void;
-  onSelectAllMatching: () => void;
+  /** Left out while "all matching" cannot be told. */
+  onSelectAllMatching?: () => void;
   onClear: () => void;
   /** Leaves selecting altogether; the close button then stays when nothing is picked. */
   onDone?: () => void;
@@ -102,7 +103,7 @@ export function BulkActionToolbar({
   const hasSelection = selectedCount > 0;
   const isEverythingSelected = hasSelection && selectedCount === totalItems;
   const canSelectAllMatching =
-    selection.mode === 'some' && selection.selectedIds.size === pageItems && pageItems > 0 && pageItems < totalItems;
+    onSelectAllMatching !== undefined && selection.mode === 'some' && selection.selectedIds.size === pageItems && pageItems > 0 && pageItems < totalItems;
 
   const totalPages = pagination ? Math.ceil(totalItems / pagination.pageSize) : 0;
 
