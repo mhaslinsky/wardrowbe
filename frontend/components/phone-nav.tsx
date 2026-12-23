@@ -13,7 +13,7 @@ export function PhoneNav() {
   return (
     <nav
       aria-label={t('main')}
-      className="fixed inset-x-0 bottom-0 z-40 h-[var(--places)] bg-background pb-[env(safe-area-inset-bottom)] lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 h-[var(--places)] bg-background pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] lg:hidden"
     >
       <ul className="flex h-full justify-between px-1.5 max-[389px]:px-0.5">
         {phonePlaces().map((place) => (

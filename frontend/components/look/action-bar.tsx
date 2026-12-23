@@ -25,7 +25,7 @@ function Action({ label, href, onClick, disabled, main }: BarAction) {
 export function ActionBar({ first, second, className }: { first?: BarAction; second?: BarAction; className?: string }) {
   if (!first && !second) return null;
   return (
-    <div data-action-bar className={cn('fixed inset-x-0 bottom-[var(--places)] z-40 flex h-14 bg-background', className)}>
+    <div data-action-bar className={cn('fixed inset-x-0 bottom-[var(--places)] z-40 flex h-14 bg-background pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]', className)}>
       {first && <Action {...first} />}
       {second && <Action {...second} />}
     </div>

@@ -106,7 +106,7 @@
 
   @media (min-width: 1024px) {
     :root {
-      --places: 0px;
+      --places: env(safe-area-inset-bottom);
     }
   }
 }
@@ -124,6 +124,37 @@
   h1, h2, h3, button:not([role]) {
     @apply font-title;
   }
+  /* A phone held sideways: keep the page clear of the notch. Fixed elements pad themselves. */
+  body {
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+  }
+}
+
+/* The full-screen photo viewers and the notices at the top are fixed, so body padding misses them. */
+.yarl__root .yarl__toolbar {
+  top: env(safe-area-inset-top);
+  right: env(safe-area-inset-right);
+}
+.yarl__root .yarl__navigation_prev {
+  left: env(safe-area-inset-left);
+}
+.yarl__root .yarl__navigation_next {
+  right: env(safe-area-inset-right);
+}
+.yarl__root .yarl__slide {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.yarl__root .yarl__slide_title,
+.yarl__root .yarl__slide_description_container {
+  padding-left: max(20px, env(safe-area-inset-left));
+  padding-right: max(20px, env(safe-area-inset-right));
+}
+.yarl__root .yarl__slide_description_container {
+  padding-bottom: max(20px, env(safe-area-inset-bottom));
+}
+[data-sonner-toaster][data-y-position='top'] {
+  margin-top: env(safe-area-inset-top);
 }
 
 /* Prevent iOS Safari zoom on input focus (requires 16px minimum) */
