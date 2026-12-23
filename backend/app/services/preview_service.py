@@ -39,6 +39,8 @@ from app.utils.rate_limit import rate_limit_by_user
 logger = logging.getLogger(__name__)
 ANGLES = ("front", "quarter", "side")
 FACE_REFERENCE_TIMEOUT = 3.0
+# A drawing still claimed after this has crashed.
+CLAIM_LIFETIME = timedelta(minutes=15)
 DRAWING_MEASUREMENT_FIELDS = frozenset(
     ("height", "inseam", "shirt_size", "pants_size", "shoe_size")
 )
@@ -547,7 +549,7 @@ class PreviewService:
             record
             and record.claim_id
             and record.started_at
-            and record.started_at > datetime.now(UTC) - timedelta(minutes=15)
+            and record.started_at > datetime.now(UTC) - CLAIM_LIFETIME
         ):
             raise HTTPException(409, "PREVIEW_IN_PROGRESS")
         if record is None or not record.paths:
@@ -592,7 +594,7 @@ class PreviewService:
                 record
                 and record.claim_id
                 and record.started_at
-                and record.started_at > datetime.now(UTC) - timedelta(minutes=15)
+                and record.started_at > datetime.now(UTC) - CLAIM_LIFETIME
             ):
                 raise HTTPException(409, "PREVIEW_IN_PROGRESS")
             try:

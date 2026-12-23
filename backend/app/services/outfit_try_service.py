@@ -19,6 +19,7 @@ from app.models.preview import OutfitPreview
 from app.models.user import User
 from app.services.outfit_service import OutfitService
 from app.services.outfit_tries import TRY_KEY, is_only_try, only_try, try_mark
+from app.services.preview_service import CLAIM_LIFETIME
 from app.services.studio_service import ItemOwnershipError, load_full_outfit
 from app.services.suggestion_service import SuggestionService
 from app.services.wear_service import WearService
@@ -27,7 +28,6 @@ from app.utils.clothing import canonical_item_order
 logger = logging.getLogger(__name__)
 
 TRY_KEPT_FOR = timedelta(days=7)
-CLAIM_LIFETIME = timedelta(minutes=15)
 
 
 @dataclass
