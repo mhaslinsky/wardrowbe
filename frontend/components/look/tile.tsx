@@ -43,7 +43,7 @@ export function Tile({ photo, across = 2, check, selected, brand, extra, name, h
   const title = href ? (
     <Link href={href} className="block min-h-11 lg:min-h-0">{words}</Link>
   ) : onOpen ? (
-    <button type="button" onClick={onOpen} className="block w-full text-left font-sans">{words}</button>
+    <button type="button" onClick={onOpen} className="line-clamp-2 w-full text-left font-sans">{name}</button>
   ) : words;
 
   return (
