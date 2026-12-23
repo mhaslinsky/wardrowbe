@@ -331,7 +331,10 @@ docker restart wardrobe_nginx`;
       if (migrate) {
         remote(`cd ${liveDirectory} && ${compose} stop backend worker image-worker`, { step: "stopping the writers" });
       }
+      // The host's default ACL beats umask, so the modes are set by name, before any content.
       remote(`umask 077
+: > ${dump}.part
+chmod 600 ${dump}.part
 docker exec wardrobe_postgres sh -c 'pg_dump -Fc -U $POSTGRES_USER -d $POSTGRES_DB' < /dev/null > ${dump}.part
 docker exec -i wardrobe_postgres pg_restore -l < ${dump}.part | grep -q 'TABLE DATA'
 mv ${dump}.part ${dump}`, { step: "database dump" });
@@ -339,7 +342,7 @@ mv ${dump}.part ${dump}`, { step: "database dump" });
       log(`dumped to ${dump}`);
       counts();
       if (migrate) {
-        remote(`[ -s ${record} ] || echo ${dump} > ${record}
+        remote(`: >> ${record}; chmod 600 ${record}; [ -s ${record} ] || echo ${dump} > ${record}
 ${tagAs(images)}
 cd ${liveDirectory} && ${compose} run --rm --no-deps backend alembic upgrade head < /dev/null`, { step: "migration" });
       }

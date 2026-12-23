@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { deploy, parseArgs } from "./deploy.mts";
-import { copySignInMaps, devSettings, signInTemplate } from "./dev-site.mts";
+import { copySignInMaps, createSecrets, devDirectory, devSettings, signInTemplate } from "./dev-site.mts";
 import type { Runner } from "./run.mts";
 
 const commit = "a".repeat(40);
@@ -427,4 +427,50 @@ test("an unreadable version without a migration does not advise a restore", () =
     assert.doesNotMatch(String(error), /restor/i);
     return true;
   });
+});
+
+// A default ACL on the host beats umask, so the mode has to be set by name.
+test("secrets and sign-in maps are set to 600 before they are written, and again when already there", () => {
+  const directory = mkdtempSync(join(tmpdir(), "wardrowbe-mode-")).replaceAll("\\", "/");
+  // Windows keeps no file modes, so chmod is stood in for and records each file's size at that moment.
+  const modes = (script: string) => {
+    rmSync(directory + "/modes", { force: true });
+    const result = shell(`set -eu\nchmod() { echo "$1 \${2##*/} $(wc -c < "$2" | tr -d ' ')" >> ${directory}/modes; }`, script);
+    assert.equal(result.status, 0, result.stderr);
+    return readFileSync(directory + "/modes", "utf8").trim().split("\n");
+  };
+  try {
+    const secrets = createSecrets.replaceAll(devDirectory, directory);
+    assert.equal(modes(secrets)[0], "600 secrets.env.new 0");
+    assert.match(modes(secrets).join(), /^600 secrets\.env [1-9]\d*$/);
+    writeFileSync(directory + "/live", ["a", "b", "c"].map(name => `map $x $${name} {\n}\n`).join(""));
+    const maps = copySignInMaps(directory + "/live", directory + "/maps.conf");
+    assert.deepEqual(modes(maps), ["600 maps.conf.new 0"]);
+    assert.match(modes(maps).join(), /^600 maps\.conf [1-9]\d*,600 maps\.conf\.new 0$/);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("the dump and its record are set to 600 before they are written", () => {
+  const host = start([...live, "--allow-migration"], { heads: "rev2" });
+  host.go();
+  const directory = mkdtempSync(join(tmpdir(), "wardrowbe-private-")).replaceAll("\\", "/");
+  const local = (script: string) => script.replaceAll("/opt/wardrowbe-deploy", directory).replaceAll("/opt/wardrowbe/backups", directory);
+  const stubs = `set -eu
+chmod() { echo "$1 \${2##*/} $(wc -c < "$2" | tr -d ' ')" >> ${directory}/modes; }
+docker() { echo 'TABLE DATA'; }`;
+  try {
+    const dump = shell(stubs, local(found(host.scripts, "pg_restore -l")).replace(/^set -eu\n/, ""));
+    assert.equal(dump.status, 0, dump.stderr);
+    const record = local(found(host.scripts, "> /opt/wardrowbe-deploy/pre-migration-dump"))
+      .split("\n").find(line => line.includes(`> ${directory}/pre-migration-dump`))!;
+    assert.equal(shell(stubs, record).status, 0);
+    assert.match(readFileSync(`${directory}/modes`, "utf8"), /^600 pre-\S+\.dump\.part 0\n600 pre-migration-dump 0\n$/);
+    // An existing record is set again, and keeps what it holds.
+    assert.equal(shell(stubs, record).status, 0);
+    assert.match(readFileSync(`${directory}/modes`, "utf8"), /600 pre-migration-dump [1-9]\d*\n$/);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });

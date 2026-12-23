@@ -1,6 +1,6 @@
 # Deploying the home install
 
-The home install runs on the host reached by `ssh wardrobe-ct`. It has a main site (port 8080) and a dev site (port 8090). The deploy script runs from a checkout on a machine with Node 24, git, ssh and Docker inside WSL.
+The home install runs on the host reached by `ssh wardrobe-ct`. It has a main site (port 8080) and a dev site (port 8090). Both scripts run from a checkout on a machine with Node 24 and git. The deploy script also needs ssh and Docker inside WSL.
 
 ## Dev site
 
@@ -16,13 +16,14 @@ The dev site is served at `https://wardrobe-dev.haslinsky.net` behind Cloudflare
 
 ## Main site
 
-A release is a `vYYYY.MM.DD[.n]` tag on a commit of `deploy/home`, pushed to origin.
+A release is a `vYYYY.MM.DD[.n]` tag on a commit of `deploy/home`.
 
 ```bash
-node scripts/deploy.mts live --tag v2026.12.23   # puts the tag on the main site
+node scripts/release.mts <sha>                    # tags it, with the changes in the tag's message
+node scripts/deploy.mts live --tag v2026.12.23    # puts the tag on the main site
 ```
 
-`live` dumps the database into `/opt/wardrowbe/backups`, switches the images and checks that the site answers and every app container runs the new images. When that fails, it puts the previous images back and exits with an error.
+`live` dumps the database into `/opt/wardrowbe/backups`, switches the images and checks that the site answers and every app container runs the new images, twice in a row without a restart. When that fails, it puts the previous images back and exits with an error.
 
 A release that holds a migration stops unless `--allow-migration` is given. With it, `live` stops the backend and both workers, dumps, migrates and then switches. If the run fails once the database has moved to the new version, or its version cannot be read, the old images are not started. Going back then means restoring the dump by hand and starting `wardrowbe-home:backend-previous` and `frontend-previous`; the error names the dump from before the migration, which `/opt/wardrowbe-deploy/pre-migration-dump` holds until a release ends well.
 
