@@ -88,7 +88,7 @@
     "letAiFinish": "Let AI finish this",
     "name": "Name",
     "namePlaceholder": "Friday brunch",
-    "nameRequired": "(required for lookbook)",
+    "nameRequired": "(required)",
     "required": "required",
     "occasion": "Occasion",
     "pickOccasion": "Pick an occasion before saving.",
@@ -162,7 +162,7 @@
       "notFound": "Outfit not found",
       "notFoundDesc": "This outfit no longer exists. It may have been deleted from another tab or device."
     },
-    "nameRequired": "Give your lookbook entry a name before saving",
+    "nameRequired": "Give the outfit a name",
     "outfitUpdated": "Outfit updated",
     "saveChanges": "Save Changes",
     "saveError": "Failed to save outfit",
@@ -281,5 +281,47 @@
       "swapped": "Swapped",
       "expired": "Expired"
     }
+  },
+  "build": {
+    "title": "Build",
+    "editTitle": "Edit",
+    "outfits": "Outfits",
+    "save": "Save",
+    "saveTitle": "Save outfit",
+    "typeAPiece": "Type a piece",
+    "seeOnMe": "See it on me",
+    "pickTitle": "Add a piece",
+    "done": "Done",
+    "day": "Plan for a day",
+    "wore": "I wore this",
+    "futureWear": "Choose today or a past day",
+    "rows": {
+      "layer": "Layer",
+      "top": "Top",
+      "bottom": "Bottom",
+      "shoes": "Shoes"
+    },
+    "empty": {
+      "layer": "No layer",
+      "top": "No top",
+      "bottom": "No bottom",
+      "shoes": "No shoes"
+    },
+    "add": {
+      "belt": "+ Belt",
+      "socks": "+ Socks",
+      "watch": "+ Watch band"
+    },
+    "swipeToChange": "{row}, swipe to change",
+    "previous": "{row}: previous",
+    "next": "{row}: next",
+    "pin": "Pin {name}",
+    "unpin": "Unpin {name}",
+    "remove": "Remove {name}",
+    "needsWash": "Needs washing",
+    "rowError": "Could not load. Try again",
+    "draftError": "Could not load your draft",
+    "bottomPinned": "Unpin the bottom first",
+    "emptyWardrobe": "Your wardrobe is empty"
   }
 }

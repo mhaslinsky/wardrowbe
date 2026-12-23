@@ -5,6 +5,8 @@ export interface StudioDraft {
   items: string[];
   name: string;
   occasion: string | null;
+  held?: Partial<Record<'layer' | 'top' | 'bottom' | 'shoes', string>>;
+  pins?: ('layer' | 'top' | 'bottom' | 'shoes')[];
   timestamp: number;
 }
 

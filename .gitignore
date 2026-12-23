@@ -9,6 +9,7 @@ venv/
 .next/
 dist/
 build/
+!frontend/components/look/build/
 *.egg-info/
 *.tsbuildinfo
 
