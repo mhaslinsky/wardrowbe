@@ -250,8 +250,10 @@ export function useSubmitFeedback() {
     mutationFn: ({ outfitId, feedback }: { outfitId: string; feedback: FeedbackData }) =>
       api.post<FeedbackResponse>(`/outfits/${outfitId}/feedback`, feedback),
     onSuccess: (_, { outfitId, feedback }) => {
-      invalidateOutfitCaches(queryClient, outfitId);
+      const historyRefresh = invalidateOutfitCaches(queryClient, outfitId);
       if (feedback.worn) invalidateEveryItemWearCache(queryClient);
+      // History opens its window with the day's note, so it must not still hold the old one.
+      return historyRefresh;
     },
   });
 }
