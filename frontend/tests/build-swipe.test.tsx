@@ -342,6 +342,36 @@ it('asks again for other pieces at the next opening', async () => {
   expect(state.named).toHaveLength(2);
 });
 
+it('asks for the new pieces when AI adds one behind the open sheet', async () => {
+  state.single = { 'ai-belt': { id: 'ai-belt', type: 'belt', name: 'Suggested belt' } };
+  state.naming = () => Promise.resolve({ name: 'First look' });
+  open();
+  await ready();
+  const { sheet, box } = await openSheet();
+  await waitFor(() => expect(box).toHaveValue('First look'));
+  const answer = heldName();
+  fireEvent.click(within(sheet).getByRole('button', { name: 'casual' }));
+  fireEvent.click(within(sheet).getByRole('button', { name: 'letAiFinish' }));
+  await waitFor(() => expect(state.named).toHaveLength(2));
+  expect(state.named[1]).toContain('ai-belt');
+  expect(box).toHaveValue('');
+  await answer('Belted look');
+  expect(box).toHaveValue('Belted look');
+});
+
+it('shows the plain name for more pieces than can be asked about', async () => {
+  const many = Array.from({ length: 21 }, (_, position) => (
+    { id: `piece-${position}`, type: 'belt', name: `Belt ${position}` }
+  ));
+  state.single = Object.fromEntries(many.map((item) => [item.id, item]));
+  draftOf(many.map((item) => item.id));
+  open();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'save' })).toBeEnabled());
+  const { box } = await openSheet();
+  expect(box).toHaveValue('Belt');
+  expect(state.named).toEqual([]);
+});
+
 it.each([['Mine'], ['']])('keeps %j typed before a late answer', async (typed) => {
   const answer = heldName();
   open();

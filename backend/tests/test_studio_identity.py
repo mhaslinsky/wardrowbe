@@ -247,7 +247,7 @@ async def test_saved_outfits_list_and_bulk_delete_share_one_selection(
     assert list(remaining) == [unsaved.id]
 
 
-@pytest.mark.parametrize("worn", [False, True])
+@pytest.mark.parametrize("when", ["saved", "worn", "planned"])
 @pytest.mark.parametrize(
     ("first", "again", "kept"),
     [
@@ -257,15 +257,25 @@ async def test_saved_outfits_list_and_bulk_delete_share_one_selection(
     ],
 )
 async def test_a_suggested_name_never_replaces_one(
-    client, auth_headers, db_session, wardrobe, worn, first, again, kept
+    client, auth_headers, db_session, test_user, wardrobe, when, first, again, kept
 ):
     items = [wardrobe[name] for name in ("t-shirt", "jeans", "sneakers")]
     body = {"items": items, "occasion": "casual"}
-    for extra in ({"name": first}, {**again, "mark_worn": worn}):
+    extras = {
+        "saved": {},
+        "worn": {"mark_worn": True},
+        "planned": {"scheduled_for": str(get_user_today(test_user) + timedelta(days=3))},
+    }
+    for extra in ({"name": first}, {**again, **extras[when]}):
         response = await client.post(
             "/api/v1/outfits/studio", json={**body, **extra}, headers=auth_headers
         )
         assert response.status_code == 201, response.text
 
-    saved = await db_session.get(Outfit, UUID(response.json()["id"]), populate_existing=True)
+    # A planned save answers with the dated suggestion, on the one outfit with these pieces.
+    [saved] = await db_session.scalars(
+        select(Outfit)
+        .where(Outfit.user_id == test_user.id, Outfit.saved_at.is_not(None))
+        .execution_options(populate_existing=True)
+    )
     assert saved.name == kept

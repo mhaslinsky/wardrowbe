@@ -54,28 +54,27 @@ export function useOutfitName({ open, owner, items, name }: OutfitNameOptions) {
   const locale = useLocale();
   const plain = usePlainName(items);
   const [touched, setTouched] = useState(false);
-  // The pieces as they were when the sheet opened.
-  const [openedWith, setOpenedWith] = useState<string | null>(null);
   const pieces = items.map((item) => item.id).sort().join();
-  if (open && openedWith === null && pieces) setOpenedWith(pieces);
-  if (!open && openedWith !== null) setOpenedWith(null);
+  // The server takes no more than this.
+  const askable = items.length > 0 && items.length <= 20;
   const suggesting = !touched && !name;
 
   const { data } = useQuery({
-    queryKey: queryKeys.outfitName(owner ?? '', locale, openedWith ?? ''),
+    queryKey: queryKeys.outfitName(owner ?? '', locale, pieces),
     // A failure is kept as an answer too, so the same pieces are not asked about again.
     queryFn: () => api
-      .post<{ name: string | null }>('/outfits/suggest-name', { items: openedWith!.split(',') })
+      .post<{ name: string | null }>('/outfits/suggest-name', { items: pieces.split(',') })
       .catch(() => ({ name: null })),
-    enabled: suggesting && !!openedWith && openedWith.split(',').length <= 20,
+    enabled: open && suggesting && askable,
     staleTime: Infinity,
     gcTime: Infinity,
   });
-  const suggested = data ? data.name || plain : '';
+  const waiting = askable && !data;
+  const suggested = waiting ? '' : data?.name || plain;
 
   return {
     value: suggesting ? suggested : name,
-    waiting: suggesting && !!openedWith && !data,
+    waiting: suggesting && waiting,
     forSave: (suggesting ? suggested : name.trim()) || plain,
     /** Nobody typed what forSave holds. */
     isSuggestion: suggesting || !name.trim(),
