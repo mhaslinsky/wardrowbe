@@ -348,6 +348,25 @@ describe('a swap and a list that cannot be read', () => {
     confirm()
     await waitFor(() => expect(state.post).toHaveBeenCalledWith('/outfits/a/wore', { date: '2026-12-23', item_ids: ['spare'] }))
   })
+  it.each([['wear'], ['swap']])('offers Try again and then Undo when only the wears cannot be read after %s', async (name) => {
+    show()
+    await heading('First')
+    const confirm = name === 'swap' ? await swapShirt() : () => fireEvent.click(screen.getByRole('button', { name: 'wear' }))
+    state.post.mockImplementation(async () => {
+      state.fail = ['/wears']
+      state.suggestions = state.suggestions.slice(1)
+      return { outfit_id: 'a' }
+    })
+    confirm()
+    const again = await screen.findByRole('button', { name: 'tryAgain' })
+    expect(screen.getByRole('alert')).toHaveTextContent('notRefreshed')
+    expect(screen.getByRole('button', { name: 'wear' })).toBeDisabled()
+    state.fail = []
+    state.wears = [wearOf('2026-12-22')]
+    fireEvent.click(again)
+    expect(await screen.findByRole('button', { name: 'undo' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+  })
   it.each([['never'], ['notToday'], ['wear']])('offers Try again when the list cannot be read after %s', async (name) => {
     state.post.mockImplementation(async () => { state.fail = ['/suggestions', '/wears']; return { outfit_id: 'a' } })
     show()

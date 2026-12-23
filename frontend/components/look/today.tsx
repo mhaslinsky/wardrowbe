@@ -144,6 +144,8 @@ export function Today() {
   // Answered, and still on screen until the list has been read again.
   const [answered, setAnswered] = useState<string | null>(null);
   const sending = useRef(false);
+  // Set by an accepted answer until both lists have been read again.
+  const [unconfirmed, setUnconfirmed] = useState(false);
 
   const worn = (wears.data ?? []).filter((entry) => entry.local_date === today);
   const open = worn.length ? [] : suggestions.data ?? [];
@@ -155,16 +157,24 @@ export function Today() {
   const noWears = wears.isError && !wears.data;
   const noSuggestions = suggestions.isError && !suggestions.data;
   const waiting = !!current && current.suggestionId === answered;
-  const busy = waiting || wear.isPending || dismiss.isPending || undoNotToday.isPending || generate.isPending;
+  // What is on screen is out of date after an answer, so a failed read needs a way to ask again.
+  const unread = unconfirmed && (suggestions.isError || wears.isError);
+  const busy = waiting || unread || wear.isPending || dismiss.isPending || undoNotToday.isPending || generate.isPending;
 
   const stillOpen = open.some((look) => look.suggestionId === answered);
   useEffect(() => {
     if (answered && !stillOpen) setAnswered(null);
   }, [answered, stillOpen]);
 
-  // The answered outfit stays off until the list is read, so a failed read needs a way to ask again.
-  const unread = waiting && (suggestions.isError || wears.isError);
-  const readAgain = () => Promise.all([suggestions.refetch(), wears.refetch()]);
+  // Joins a read that is already running.
+  const readAgain = async () => {
+    const reads = await Promise.all([suggestions.refetch({ cancelRefetch: false }), wears.refetch({ cancelRefetch: false })]);
+    if (reads.every((read) => read.isSuccess)) setUnconfirmed(false);
+  };
+  const answerAccepted = () => {
+    setUnconfirmed(true);
+    void readAgain();
+  };
 
   const topLine = !!(notice || setAside || worn.length);
 
@@ -188,6 +198,7 @@ export function Today() {
         ? { outfitId: look.outfit.id, date, suggestionId: look.suggestionId, itemIds }
         : { outfitId: look.outfit.id, date, itemIds: itemIds ?? look.outfit.items.map((item) => item.id) });
       setAnswered(look.suggestionId);
+      answerAccepted();
       setSetAside(null);
       setSwapFor(null);
       setNotice(day('logged'));
@@ -203,6 +214,7 @@ export function Today() {
     try {
       await dismiss.mutateAsync({ suggestionId: look.suggestionId, action });
       setAnswered(look.suggestionId);
+      answerAccepted();
       if (action === 'not-today') setSetAside(look.suggestionId);
     } catch {
       setNotice(day('failed'));
@@ -213,6 +225,7 @@ export function Today() {
     try {
       await undoNotToday.mutateAsync(suggestionId);
       setAnswered(null);
+      answerAccepted();
       setSetAside(null);
     } catch (error) {
       const refused = error instanceof ApiError && error.status === 409;
@@ -223,7 +236,7 @@ export function Today() {
 
   const retry = (read: () => unknown) => (
     <div role="alert" className="flex items-center gap-3 px-4">
-      <p>{day('failed')}</p>
+      <p>{t('notRefreshed')}</p>
       <Button variant="outline" className="min-h-11" onClick={() => read()}>{common('tryAgain')}</Button>
     </div>
   );
