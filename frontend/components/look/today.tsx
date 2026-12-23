@@ -6,7 +6,8 @@ import { useTranslations } from 'next-intl';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { SwapPicker } from '@/components/day-outfits';
 import { ActionBar } from '@/components/look/action-bar';
-import { OutfitStage, ON_PHOTO } from '@/components/look/outfit-stage';
+import { OutfitStage } from '@/components/look/outfit-stage';
+import { PHOTO_TEXT } from '@/components/look/photo-tone';
 import { PieceCaption } from '@/components/look/piece-caption';
 import { shiftDay, WeekStrip } from '@/components/look/week-strip';
 import { OutfitCardRating } from '@/components/outfits/outfit-card-rating';
@@ -54,19 +55,19 @@ function Degrees() {
     <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-3 p-3">
       {weather ? (
         <>
-          <p className={`p-1 ${ON_PHOTO}`}>
+          <p className={PHOTO_TEXT.tl}>
             <span className="block font-title text-display">{degrees(weather.temperature)}</span>
             <span className="block text-label uppercase">{t('now')}<br />{conditionLabel(weather.condition)}</span>
           </p>
           {weather.temp_max != null && (
-            <p className={`p-1 text-right ${ON_PHOTO}`}>
+            <p className={`ml-auto text-right ${PHOTO_TEXT.tr}`}>
               <span className="block font-title text-display">{degrees(weather.temp_max)}</span>
               <span className="block text-label uppercase">{t('high')}</span>
             </p>
           )}
         </>
       ) : isError ? (
-        <Link href="/dashboard/settings" className={`pointer-events-auto px-2 ${LINK} ${ON_PHOTO}`}>{t('setLocation')}</Link>
+        <Link href="/dashboard/settings" className={`pointer-events-auto ${LINK} ${PHOTO_TEXT.tl}`}>{t('setLocation')}</Link>
       ) : null}
     </div>
   );
@@ -195,11 +196,11 @@ export function Today() {
       ) : failed ? (
         <p role="alert" className="p-4">{day('failed')}</p>
       ) : (
-        <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-6">
+        <div className="lg:flex lg:items-start lg:gap-6">
           {outfit ? (
             <OutfitStage
               className={cn(
-                'min-h-[26rem] lg:h-[calc(100dvh-14rem)]',
+                'min-h-[26rem] lg:h-[calc(100dvh-14rem)] lg:w-[calc(max(26rem,100dvh-14rem)*var(--picture,0.667))] lg:max-w-[60%] lg:shrink-0',
                 // The line above takes its height from the picture, so the name stays above the action bar.
                 topLine ? 'h-[calc(100dvh-var(--dock)-9.75rem)]' : 'h-[calc(100dvh-var(--dock)-7rem)]',
               )}
@@ -210,7 +211,7 @@ export function Today() {
               disabled={busy}
             />
           ) : (
-            <section className="relative flex min-h-[26rem] flex-col items-center justify-center gap-4 bg-plate px-4 text-center text-photo-ink lg:h-[calc(100dvh-14rem)]">
+            <section className="relative flex min-h-[26rem] flex-col items-center justify-center gap-4 bg-plate px-4 text-center text-photo-ink lg:h-[calc(100dvh-14rem)] lg:w-[calc(max(26rem,100dvh-14rem)*var(--picture,0.667))] lg:max-w-[60%] lg:shrink-0">
               <Degrees />
               <h1 className="text-title uppercase">{t('nothing')}</h1>
               <Button className="min-h-11" disabled={busy} onClick={() => generate.mutate({ date: today, occasion: preferences?.default_occasion || 'casual' })}>
@@ -221,17 +222,17 @@ export function Today() {
             </section>
           )}
 
-          <div className="space-y-4 px-4 pt-4">
+          <div className="grid min-w-0 flex-1 grid-cols-[1fr_auto] content-start gap-x-3 gap-y-4 px-4 pt-4">
             {current && (
               <ActionBar
-                className="lg:static lg:border-b"
+                className="col-span-2 lg:static lg:border-b"
                 first={{ label: day('notToday'), onClick: () => setOutfitAside('not-today'), disabled: busy }}
                 second={{ label: t('wear'), onClick: () => logWear(), disabled: busy, main: true }}
               />
             )}
             {outfit && (
               <>
-                <div className="flex flex-wrap items-center gap-3">
+                <div className="col-span-2 flex flex-wrap items-center gap-3 lg:col-span-1">
                   {current && (
                     <Button variant="outline" className="min-h-11" disabled={busy} onClick={() => setSwapping(true)}>{day('swap')}</Button>
                   )}
@@ -239,12 +240,13 @@ export function Today() {
                     <OutfitCardRating key={outfit.id} outfitId={outfit.id} rating={outfit.rating !== undefined ? outfit.rating : outfit.feedback?.rating ?? null} />
                   </div>
                 </div>
-                <Pieces outfit={outfit} />
+                <div className="col-span-2"><Pieces outfit={outfit} /></div>
               </>
             )}
-            <Link href="/dashboard/suggest" className={LINK}>{t('anotherIdea')}</Link>
+            <Link href="/dashboard/suggest" className={`col-span-2 justify-self-start ${LINK}`}>{t('anotherIdea')}</Link>
             {current && (
-              <div>
+              /* Last on a phone; on a computer it shares the row of Swap and Rate. */
+              <div className="col-span-2 lg:col-span-1 lg:col-start-2 lg:row-start-2 lg:justify-self-end">
                 <Button variant="ghost" className="min-h-11 text-muted-foreground" disabled={busy} onClick={() => setConfirmingNever(true)}>{day('never')}</Button>
               </div>
             )}

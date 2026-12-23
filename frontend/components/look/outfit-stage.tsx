@@ -2,8 +2,8 @@
 
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { ClothesBand } from '@/components/look/clothes-band';
-import { Button } from '@/components/ui/button';
+import { useCallback, useEffect, useState } from 'react';
+import { measureInks, PHOTO_TEXT, type Corner, type Ink } from '@/components/look/photo-tone';
 import { useOutfitPreview } from '@/lib/hooks/use-outfit-preview';
 import { useOutfitTitle } from '@/lib/hooks/use-outfit-title';
 import { useTypeLabel } from '@/lib/hooks/use-translated-constants';
@@ -15,43 +15,51 @@ export interface StageLook {
   label: string;
 }
 
-/** Its own backing, so that the words read on a dark picture as well as on a light one. */
-export const ON_PHOTO = 'bg-photo-paper/85 text-photo-ink';
+const TEXT_BUTTON = 'flex min-h-11 items-center text-label uppercase underline underline-offset-4';
+// The pieces on their plate are light in both modes.
+const PLATE: Record<Corner, Ink> = { tl: 'dark', tr: 'dark', bl: 'dark', br: 'dark' };
 
 // Only a tap draws: each drawing costs money.
-function Picture({ outfit, front }: { outfit: Outfit; front: boolean }) {
+function Picture({ outfit, front, onImage }: { outfit: Outfit; front: boolean; onImage?: (image: HTMLImageElement | null) => void }) {
   const t = useTranslations('dashboard.today');
   const preview = useTranslations('outfits.preview');
   const title = useOutfitTitle()(outfit);
   const typeLabel = useTypeLabel();
   const { preview: saved, pending, error, missingPhoto, draw } = useOutfitPreview(outfit.id);
+  const source = saved ? saved.medium_url || saved.image_url : null;
+  const [loaded, setLoaded] = useState<HTMLImageElement | null>(null);
+  useEffect(() => { onImage?.(source && loaded ? loaded : null); }, [source, loaded, onImage]);
 
-  if (saved) {
+  if (source) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
-      <img src={saved.medium_url || saved.image_url} alt={t('pictureOf', { name: title })} draggable={false} className="h-full w-full object-cover object-top lg:object-contain" />
+      <img src={source} alt={t('pictureOf', { name: title })} draggable={false} onLoad={(event) => setLoaded(event.currentTarget)} className="h-full w-full object-cover object-top" />
     );
   }
   return (
-    <div className="flex h-full w-full flex-col items-center justify-center gap-4 bg-plate px-3 text-photo-ink">
-      <ClothesBand className="h-2/5">
+    <div className="flex h-full w-full flex-col items-center gap-1 bg-plate px-3 pb-28 pt-24 text-photo-ink">
+      <ul className={`grid min-h-0 w-full flex-1 auto-rows-fr gap-2 ${outfit.items.length > 4 ? 'grid-cols-3' : 'grid-cols-2'}`}>
         {outfit.items.map((item) => {
-          const source = item.medium_url || item.image_url || item.thumbnail_url;
-          return source ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img key={item.id} src={source} alt={item.name || typeLabel(item.type)} className="h-full w-full object-contain p-1" />
-          ) : (
-            <span key={item.id} className="grid place-items-center text-center text-label">{item.name || typeLabel(item.type)}</span>
+          const piece = item.medium_url || item.image_url || item.thumbnail_url;
+          return (
+            <li key={item.id} className="grid min-h-0 min-w-0 grid-rows-1 place-items-center">
+              {piece ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={piece} alt={item.name || typeLabel(item.type)} className="h-full w-full object-contain" />
+              ) : (
+                <span className="text-center text-label">{item.name || typeLabel(item.type)}</span>
+              )}
+            </li>
           );
         })}
-      </ClothesBand>
+      </ul>
       {front && (
-        <div className={`flex flex-col items-center gap-2 p-1 text-center ${ON_PHOTO}`}>
-          <Button variant="outline" className="min-h-11" disabled={pending} onClick={() => draw()}>
+        <div className="flex flex-col items-center text-center">
+          <button type="button" className={TEXT_BUTTON} disabled={pending} onClick={() => draw()}>
             {pending ? preview('drawing') : preview('see')}
-          </Button>
-          {pending && <p role="status" className="text-text">{preview('drawing')}</p>}
-          {missingPhoto && <Link className="flex min-h-11 items-center text-text underline" href="/dashboard/settings#preview-photo">{preview('addPhoto')}</Link>}
+          </button>
+          {pending && <p role="status" className="sr-only">{preview('drawing')}</p>}
+          {missingPhoto && <Link className={TEXT_BUTTON} href="/dashboard/settings#preview-photo">{preview('addPhoto')}</Link>}
           {error && <p role="alert" className="text-text">{preview('failed')}</p>}
         </div>
       )}
@@ -70,28 +78,50 @@ export function OutfitStage({ current, next, weather, onSwap, disabled, classNam
   const t = useTranslations('dashboard.today');
   const titleOf = useOutfitTitle();
   const { outfit, label } = current;
+  const [image, setImage] = useState<HTMLImageElement | null>(null);
+  const [inks, setInks] = useState<Record<Corner, Ink> | undefined>(PLATE);
+  const [ratio, setRatio] = useState<number>();
+  const measure = useCallback(() => {
+    setInks(image ? measureInks(image) : PLATE);
+    setRatio(image?.naturalHeight ? image.naturalWidth / image.naturalHeight : undefined);
+  }, [image]);
+  useEffect(() => {
+    measure();
+    if (!image) return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(image);
+    return () => observer.disconnect();
+  }, [image, measure]);
 
   return (
-    <section aria-label={t('outfit')} className={`relative overflow-hidden bg-plate ${className ?? ''}`}>
+    <section
+      aria-label={t('outfit')}
+      data-tl={inks?.tl}
+      data-tr={inks?.tr}
+      data-bl={inks?.bl}
+      data-br={inks?.br}
+      style={ratio ? ({ '--picture': ratio } as React.CSSProperties) : undefined}
+      className={`group/stage relative overflow-hidden bg-plate ${className ?? ''}`}
+    >
       {next && (
         <div key={next.outfit.id} data-stage="next" aria-hidden="true" className="invisible absolute inset-0">
           <Picture outfit={next.outfit} front={false} />
         </div>
       )}
       <div key={outfit.id} data-stage="current" className="absolute inset-0">
-        <Picture outfit={outfit} front />
+        <Picture outfit={outfit} front onImage={setImage} />
         {weather}
         <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-3">
-          <div className={`pointer-events-auto min-w-0 max-w-[60%] p-1 ${ON_PHOTO}`}>
+          <div className={`pointer-events-auto w-[7.5rem] shrink-0 ${PHOTO_TEXT.bl}`}>
             <p className="text-label uppercase">{label}</p>
             <h1 className="line-clamp-3 break-words text-[17px] uppercase leading-[22px]">
               <Link href={`/dashboard/outfits/${outfit.id}`} className="inline-block min-h-11">{titleOf(outfit)}</Link>
             </h1>
           </div>
-          <div className={`pointer-events-auto flex shrink-0 flex-col items-end p-1 text-label uppercase ${ON_PHOTO}`}>
-            <a href="#pieces" className="flex min-h-11 min-w-11 items-center justify-end">{t('pieceCount', { count: outfit.items.length })}</a>
+          <div className={`pointer-events-auto flex shrink-0 flex-col items-end text-label uppercase ${PHOTO_TEXT.br}`}>
+            <a href="#pieces" className="flex min-h-11 min-w-11 items-end justify-end">{t('pieceCount', { count: outfit.items.length })}</a>
             {onSwap && (
-              <button type="button" className="min-h-11 text-label uppercase underline underline-offset-4" disabled={disabled} onClick={onSwap}>
+              <button type="button" className="flex min-h-11 items-start text-label uppercase underline underline-offset-4" disabled={disabled} onClick={onSwap}>
                 {t('swapOne')}
               </button>
             )}
