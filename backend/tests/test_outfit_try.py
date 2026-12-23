@@ -27,6 +27,7 @@ from app.services.preview_service import PreviewService
 from app.services.suggestion_service import SuggestionService
 from app.services.wear_service import WearService
 from app.utils.timezone import get_user_today
+from tests.test_day_options import TEST_HANG_CEILING_SECONDS
 from tests.test_image_undo_replace import _jpeg_bytes, _make_item
 from tests.test_outfit_preview import provider, provider_gate, upload  # noqa: F401
 
@@ -1450,7 +1451,7 @@ async def test_a_deletion_that_would_deadlock_gives_up_and_the_other_write_goes_
 
 
 async def test_a_bulk_deletion_counts_a_busy_piece_as_failed_and_goes_on(
-    client, auth_headers, db_session, session_maker, pieces, monkeypatch
+    client, auth_headers, db_session, session_maker, pieces, monkeypatch, caplog
 ):
     held_outfit, _other = await saved_pair(client, auth_headers, pieces)
     delete_item = items_api.delete_item_and_settle
@@ -1471,9 +1472,10 @@ async def test_a_bulk_deletion_counts_a_busy_piece_as_failed_and_goes_on(
             headers=auth_headers,
         )
         # A ceiling only: a deletion that never gives up would wait here for good.
-        response = await asyncio.wait_for(request, timeout=30)
+        response = await asyncio.wait_for(request, timeout=TEST_HANG_CEILING_SECONDS)
 
     assert response.status_code == 200, response.text
     assert (response.json()["deleted"], response.json()["failed"]) == (1, 1)
     assert await item_and_files(db_session, pieces["socks"])
     assert not await item_and_files(db_session, pieces["other_socks"])
+    assert f"Failed to delete item {pieces['socks']}: busy" in caplog.messages

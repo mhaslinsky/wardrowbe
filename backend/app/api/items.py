@@ -713,7 +713,8 @@ async def bulk_delete_items(
             continue
         except Exception as error:
             await db.rollback()
-            logger.error(f"Failed to delete item {item_id}: {error}")
+            reason = "busy" if isinstance(error, RegroupBusy) else error
+            logger.error(f"Failed to delete item {item_id}: {reason}")
             errors.append(f"Failed to delete item {item_id}")
             failed_ids.append(item_id)
             continue
