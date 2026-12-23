@@ -2,7 +2,7 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createSecrets, devDirectory, devSettings, scrubSql, signInTemplate } from "./dev-site.mts";
+import { copySignInMaps, createSecrets, devDirectory, devSettings, scrubSql, signInTemplate } from "./dev-site.mts";
 import { run, type RunOptions, type Runner } from "./run.mts";
 
 const usage = "Usage: deploy.mts dev [--if-changed] [--refresh-data] | live --tag <vYYYY.MM.DD[.n]> [--allow-migration]; both take [--full-build] [--dry-run]";
@@ -17,6 +17,7 @@ const devCompose = `cd ${devDirectory} && docker compose --env-file images.env -
 const builtBy = "wardrowbe.built-by=deploy";
 const commitLabel = "wardrowbe.commit";
 const fullImage = "wardrowbe-home:backend-full";
+const liveProxyFile = `${liveDirectory}/local-patches/nginx-default.conf.template`;
 // A change to any of these cannot be shipped by replacing the code layer alone.
 const fullBuildFiles = ["Dockerfile", "requirements*.txt", "docker-entrypoint.sh", ".dockerignore"].map(file => `backend/${file}`);
 const thinDockerfile = (base: string) =>
@@ -49,7 +50,7 @@ export function parseArgs([mode, ...args]: string[]): Options {
 
 type Settings = { runner?: Runner; log?: (line: string) => void; devUrl?: string };
 
-export function deploy(args: string[], { runner = run, log = console.log, devUrl = "http://10.0.0.207:8090" }: Settings = {}) {
+export function deploy(args: string[], { runner = run, log = console.log, devUrl = "https://wardrobe-dev.haslinsky.net" }: Settings = {}) {
   const options = parseArgs(args);
 
   // `dry` is what a dry run pretends the command answered.
@@ -101,7 +102,7 @@ export function deploy(args: string[], { runner = run, log = console.log, devUrl
   function needsFullBuild(commit: string) {
     if (options.fullBuild) return true;
     const base = label(fullImage, commit);
-    const unchanged = /^[a-f0-9]{40}$/.test(base) &&
+    const unchanged = /^[a-f0-9]{7,40}$/.test(base) &&
       runner("git", ["diff", "--quiet", base, commit, "--", ...fullBuildFiles]).status === 0;
     if (!unchanged) {
       throw new Error(`The backend needs a full build (${base ? "its build files changed" : `no ${fullImage} image yet`}). Run again with --full-build.`);
@@ -199,6 +200,8 @@ docker exec -i wardrobe_dev_postgres psql -X -q -v ON_ERROR_STOP=1 --single-tran
       file("images.env", lines({ BACKEND_IMAGE: images.backend, FRONTEND_IMAGE: images.frontend })),
       createSecrets,
     ].join("\n"), { step: "dev configuration" });
+    remote(copySignInMaps(liveProxyFile, `${devDirectory}/maps.conf`),
+      { step: "sign-in map copy (live's proxy file must hold exactly three map blocks)" });
     if (options.mode === "dev" && options.refreshData) refreshData(images.backend);
     remote(`${devCompose} up -d --wait dev-postgres dev-redis
 ${devCompose} run --rm --no-deps backend alembic upgrade head

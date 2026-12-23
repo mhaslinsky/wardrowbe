@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { deploy, parseArgs } from "./deploy.mts";
-import { devSettings, signInTemplate } from "./dev-site.mts";
+import { copySignInMaps, devSettings, signInTemplate } from "./dev-site.mts";
 import type { Runner } from "./run.mts";
 
 const commit = "a".repeat(40);
@@ -106,7 +109,7 @@ test("a dev deploy only reads live", () => {
   const named = host.all().split("\n").filter(line => liveName.test(line) && !line.includes("docker image inspect -f '{{.Id}}'"));
   assert.ok(named.length >= 3);
   for (const line of named) {
-    assert.match(line, /docker container inspect |pg_dump |-v wardrowbe_uploads_data:\/live:ro |for name in /);
+    assert.match(line, /docker container inspect |pg_dump |-v wardrowbe_uploads_data:\/live:ro |for name in |^awk .* \/opt\/wardrowbe\/local-patches\/\S+ > \/opt\/wardrowbe-deploy\//);
   }
   assert.doesNotMatch(host.all(), /docker (tag|restart|stop|rm) /);
   assert.ok(host.output.includes("live containers untouched"));
@@ -194,8 +197,41 @@ test("the sign-in headers reach every proxied location", () => {
   const locations = result.split("location ").slice(1);
   assert.ok(locations.length >= 4);
   for (const location of locations) {
-    assert.match(location, /Remote-Email \$http_cf_access_authenticated_user_email;/);
+    assert.match(location, /Remote-User \$fa_user;[\s\S]*Remote-Email \$fa_email;[\s\S]*Remote-Name \$fa_name;/);
     assert.match(location, /X-Forward-Auth-Secret "\$\{FORWARD_AUTH_SECRET\}";/);
   }
+  const rules = "allow 10.0.0.206;\n    allow 172.16.0.0/12;\n    allow 127.0.0.1;\n    deny all;";
+  assert.ok(result.indexOf(rules) > 0 && result.indexOf(rules) < result.indexOf("location "));
   assert.doesNotMatch(result, /\$\{(BACKEND|NGINX)_/);
+});
+
+test("only live's three maps are copied, and nothing is printed", () => {
+  const directory = mkdtempSync(join(tmpdir(), "wardrowbe-maps-")).replaceAll("\\", "/");
+  const block = (name: string) => `map $http_cf_access_authenticated_user_email $${name} {\n    default "";\n}\n`;
+  const server = 'server {\n    proxy_set_header X-Forward-Auth-Secret "hidden";\n}\n';
+  const copy = (content: string) => {
+    writeFileSync(`${directory}/live`, content);
+    rmSync(`${directory}/maps`, { force: true });
+    return spawnSync("sh", ["-c", `set -eu\n${copySignInMaps(`${directory}/live`, `${directory}/maps`)}`], { encoding: "utf8" });
+  };
+  const maps = block("fa_user") + block("fa_email") + block("fa_name");
+  try {
+    const result = copy(maps + server);
+    assert.deepEqual([result.status, result.stdout, result.stderr], [0, "", ""]);
+    assert.equal(readFileSync(`${directory}/maps`, "utf8"), maps);
+    for (const bad of [block("fa_user") + block("fa_email") + server, maps + block("extra"),
+      block("fa_user") + block("fa_email") + "map $a $fa_name {\n" + server.replace("}\n", "")]) {
+      assert.notEqual(copy(bad).status, 0);
+      assert.ok(!existsSync(`${directory}/maps`));
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("a hand-labelled base with a short commit is accepted", () => {
+  const host = start(["dev"]);
+  deploy(["dev"], { log: () => {}, runner: (program, args, options) =>
+    options?.input?.includes("backend-full 2>") ? { status: 0, stdout: "a4013ab7" } : host.runner(program, args, options) });
+  assert.match(host.all(), /Dockerfile\.thin/);
 });

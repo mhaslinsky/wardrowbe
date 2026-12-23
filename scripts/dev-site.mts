@@ -35,20 +35,34 @@ if [ ! -s ${devDirectory}/secrets.env ]; then
   mv ${devDirectory}/secrets.env.new ${devDirectory}/secrets.env
 fi`;
 
-// Cloudflare Access names the person in one header; the app reads forward-auth headers.
+// Only the tunnel host may send the Access header. 172.16.0.0/12 is Docker, which is where a
+// request from the host itself comes from.
+const allowed = ["10.0.0.206", "172.16.0.0/12", "127.0.0.1"];
+
+// Live's maps from the Access email to an account hold people's addresses, so they are copied
+// on the host, never read back and never written here.
+export function copySignInMaps(source: string, target: string): string {
+  const blocks = "/^map /{count++; open=1} open{print} open && /^}/{open=0} END{exit (count != 3 || open)}";
+  return `umask 077
+awk '${blocks}' ${source} > ${target}.new
+! grep -qiE 'proxy_set_header|secret' ${target}.new
+mv ${target}.new ${target}`;
+}
+
 export function signInTemplate(template: string): string {
   const host = /^([ \t]*)proxy_set_header Host \$host;$/gm;
   if (!host.test(template)) throw new Error("The nginx template has no place for the sign-in headers.");
-  const email = "$http_cf_access_authenticated_user_email";
+  const rules = [...allowed.map(address => `    allow ${address};`), "    deny all;"].join("\n");
   return template
+    .replace(/^[ \t]*location /m, location => `${rules}\n\n${location}`)
     .replaceAll("${BACKEND_HOST}:${BACKEND_INTERNAL_PORT}", "backend:8000")
     .replaceAll("${NGINX_AI_TIMEOUT}", "600")
     .replaceAll("${NGINX_CLIENT_MAX_BODY_SIZE}", "50M")
     .replace(host, (line, indent) => [
       line,
-      `${indent}proxy_set_header Remote-User ${email};`,
-      `${indent}proxy_set_header Remote-Email ${email};`,
-      `${indent}proxy_set_header Remote-Name "";`,
+      `${indent}proxy_set_header Remote-User $fa_user;`,
+      `${indent}proxy_set_header Remote-Email $fa_email;`,
+      `${indent}proxy_set_header Remote-Name $fa_name;`,
       `${indent}proxy_set_header X-Forward-Auth-Secret "\${FORWARD_AUTH_SECRET}";`,
     ].join("\n"));
 }
