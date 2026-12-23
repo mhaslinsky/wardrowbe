@@ -162,11 +162,11 @@ function StudioEditor({ editId }: { editId?: string }) {
       enabled: status !== 'loading',
     })),
   });
-  const [gone, setGone] = useState<{ id: string; label: string }[]>([]);
+  // The pieces taken out of the outfit for having left the closet, by id.
+  const [gone, setGone] = useState<Record<string, string>>({});
   const queryClient = useQueryClient();
-  // Pieces being asked about again, and those that could not be; only the ones still worn count.
-  const [checking, setChecking] = useState<string[]>([]);
-  const [unchecked, setUnchecked] = useState<{ id: string; label: string }[]>([]);
+  const sheetOpen = useRef(saveOpen);
+  sheetOpen.current = saveOpen;
   const asked = useRef(new Set<string>());
   const shownItems = useRef<readonly BuildPiece[]>(items);
   shownItems.current = items;
@@ -175,10 +175,9 @@ function StudioEditor({ editId }: { editId?: string }) {
   const isLost = useCallback((id: string) => queryClient.fetchQuery({ ...itemQuery(id), staleTime: 0 })
     // Undefined when the server could not say.
     .then((item) => !!item.is_archived, (error) => isGone(error) || undefined), [queryClient]);
-  const forget = useCallback((piece: BuildPiece) => setGone((previous) => [
-    ...previous.filter((entry) => entry.id !== piece.id),
-    { id: piece.id, label: piece.name || typeLabel(piece.type) },
-  ]), [typeLabel]);
+  const forget = useCallback((piece: BuildPiece) => setGone((previous) => (
+    { ...previous, [piece.id]: piece.name || typeLabel(piece.type) }
+  )), [typeLabel]);
 
   useEffect(() => {
     // A piece that leaves and comes back is asked about afresh.
@@ -192,27 +191,39 @@ function StudioEditor({ editId }: { editId?: string }) {
       const answer = `${piece.id}:${query.dataUpdatedAt}`;
       if (asked.current.has(answer)) return;
       asked.current.add(answer);
-      setChecking((ids) => [...ids, piece.id]);
-      setUnchecked((entries) => entries.filter((entry) => entry.id !== piece.id));
       void isLost(piece.id).then((lost) => {
-        setChecking((ids) => ids.filter((id) => id !== piece.id));
-        if (lost === false || !shownItems.current.some((shown) => shown.id === piece.id)) return;
-        if (lost === undefined) {
-          setUnchecked((entries) => [...entries, { id: piece.id, label: piece.name || typeLabel(piece.type) }]);
-          return;
-        }
-        dispatch({ type: 'REMOVE', id: piece.id });
+        if (!lost || !shownItems.current.some((shown) => shown.id === piece.id)) return;
+        dispatch({ type: 'REMOVE', id: piece.id, wait: sheetOpen.current });
         forget(piece);
       });
     });
-  }, [items, owned, isLost, forget, typeLabel]);
-  const inOutfit = (id: string) => items.some((piece) => piece.id === id);
-  const unsure = unchecked.filter((entry) => inOutfit(entry.id));
+  }, [items, owned, isLost, forget]);
+  // Nothing takes the place of a lost piece behind the save sheet.
+  useEffect(() => {
+    if (!saveOpen) dispatch({ type: 'RETURN' });
+  }, [saveOpen]);
+
+  const known = new Map<string, { label: string; state: 'checking' | 'unchecked' | 'gone' }>(
+    Object.entries(gone).map(([id, label]) => [id, { label, state: 'gone' }])
+  );
+  items.forEach((piece, position) => {
+    const query = owned[position];
+    const failed = !!query?.isError && !isGone(query.error);
+    const lost = !!query?.data?.is_archived || (!!query?.isError && isGone(query.error));
+    const label = piece.name || typeLabel(piece.type);
+    if (failed) known.set(piece.id, { label, state: 'unchecked' });
+    else if (lost) known.set(piece.id, { label, state: 'checking' });
+    else known.delete(piece.id);
+  });
+  const namesOf = (state: 'unchecked' | 'gone') => Array.from(known.values())
+    .filter((entry) => entry.state === state)
+    .map((entry) => entry.label)
+    .join(', ');
 
   const bottomHidden = !visibleRows(board).includes('bottom');
   const bottomPinned = board.pins.includes('bottom');
   const exclude = useCallback(
-    (piece: BuildPiece) => gone.some((entry) => entry.id === piece.id) || (bottomPinned && coversBottom(piece)),
+    (piece: BuildPiece) => piece.id in gone || (bottomPinned && coversBottom(piece)),
     [bottomPinned, gone]
   );
   const fill = useCallback((row: Row, piece: BuildPiece) => dispatch({ type: 'FILL', row, piece }), []);
@@ -224,12 +235,12 @@ function StudioEditor({ editId }: { editId?: string }) {
   const idsOf = (pieces: readonly BuildPiece[]) => pieces.map((piece) => piece.id).sort().join();
   const handleAdd = (item: Item) => {
     const piece = toPiece(item);
-    const known = queryClient.getQueryData<Item>(queryKeys.item(item.id));
-    if (item.is_archived || known?.is_archived || gone.some((entry) => entry.id === item.id)) {
+    const cached = queryClient.getQueryData<Item>(queryKeys.item(item.id));
+    if (item.is_archived || cached?.is_archived || item.id in gone) {
       forget(piece);
       // A piece restored since can be added with the next tap.
       void isLost(item.id).then((lost) => {
-        if (lost === false) setGone((previous) => previous.filter((entry) => entry.id !== item.id));
+        if (lost === false) setGone(({ [item.id]: _, ...rest }) => rest);
       });
       return false;
     }
@@ -280,7 +291,7 @@ function StudioEditor({ editId }: { editId?: string }) {
     clearDraft();
     dispatch({ type: 'RESET' });
     setRound((previous) => previous + 1);
-    setGone([]);
+    setGone({});
     setReplaced(null);
     setDay('');
     setWorn(false);
@@ -326,8 +337,8 @@ function StudioEditor({ editId }: { editId?: string }) {
     }
   };
 
-  const lostLine = gone.length > 0 ? tb('gone', { names: gone.map((entry) => entry.label).join(', ') }) : null;
-  const uncheckedLine = unsure.length > 0 ? tb('unchecked', { names: unsure.map((entry) => entry.label).join(', ') }) : null;
+  const lostLine = namesOf('gone') ? tb('gone', { names: namesOf('gone') }) : null;
+  const uncheckedLine = namesOf('unchecked') ? tb('unchecked', { names: namesOf('unchecked') }) : null;
   const pending = isEditMode ? patchMutation.isPending : createMutation.isPending;
   const editPhase = isEditMode
     ? computeEditLoadPhase({
@@ -507,7 +518,7 @@ function StudioEditor({ editId }: { editId?: string }) {
         pending={pending}
         lost={lostLine}
         unchecked={uncheckedLine}
-        checking={checking.some(inOutfit)}
+        checking={Array.from(known.values()).some((entry) => entry.state === 'checking')}
         onNameChange={(value) => dispatch({ type: 'NAME', name: value })}
         onOccasionChange={(value) => dispatch({ type: 'OCCASION', occasion: value })}
         onAiMerge={handleMerge}

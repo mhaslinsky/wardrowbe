@@ -19,6 +19,7 @@ const state = vi.hoisted(() => ({
   outfit: undefined as unknown,
   asked: [] as string[],
   wait: {} as Record<string, Promise<void>>,
+  broken: [] as string[],
   wardrobe: {} as Record<string, { id: string; type: string; name: string; needs_wash?: boolean; is_archived?: boolean }[]>,
   single: {} as Record<string, { id: string; type: string; name: string }>,
 }));
@@ -42,6 +43,7 @@ vi.mock('@/lib/api', async (importOriginal) => ({
         const id = url.split('/').pop()!;
         await state.wait[id];
         state.answered.push(id);
+        if (state.broken.includes(id)) throw new ApiError('broken', 500, {});
         const found = state.single[id] ?? Object.values(state.wardrobe).flat().find((item) => item.id === id);
         if (!found) throw new ApiError('gone', 404, {});
         return found;
@@ -96,6 +98,7 @@ beforeEach(() => {
   state.saving = false;
   state.toast.mockReset();
   state.wait = {};
+  state.broken = [];
   state.wardrobe = {
     layers: [{ id: 'jacket', type: 'jacket', name: 'Jacket' }],
     tops: [
@@ -552,6 +555,35 @@ it.each([
   expect(screen.getByText('gone')).toBeInTheDocument();
   expect(order()).not.toContain('Polo');
   expect((await save()).items).not.toContain('polo');
+});
+
+it('lets nothing take the place of a piece that leaves while the save sheet is open', async () => {
+  const client = new QueryClient();
+  render(<QueryClientProvider client={client}><StudioEditorPage /></QueryClientProvider>);
+  await ready();
+  swipeTo('top', 'Dress');
+  expect(lane('bottom')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'save' }));
+  const sheet = await screen.findByRole('dialog');
+  state.single.dress = { id: 'dress', type: 'dress', name: 'Dress', is_archived: true } as never;
+  await act(() => client.invalidateQueries({ queryKey: queryKeys.item('dress') }));
+  await within(sheet).findByText('gone');
+  expect(stored().items.sort()).toEqual(['boots', 'jacket']);
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }));
+  await waitFor(() => expect(shown('bottom')).toBe('Jeans'));
+  expect(stored().items.sort()).toEqual(['boots', 'jacket', 'jeans']);
+});
+
+it('says a piece could not be checked, from the first read until a good one', async () => {
+  state.broken = ['tee'];
+  const client = new QueryClient();
+  render(<QueryClientProvider client={client}><StudioEditorPage /></QueryClientProvider>);
+  await ready();
+  expect(await screen.findByText('unchecked')).toBeInTheDocument();
+  state.broken = [];
+  await act(() => client.invalidateQueries({ queryKey: queryKeys.item('tee') }));
+  await waitFor(() => expect(screen.queryByText('unchecked')).toBeNull());
+  expect(shown('top')).toBe('Tee');
 });
 
 it('keeps the same outfit when a merge adds nothing, so a later answer still lands', () => {
