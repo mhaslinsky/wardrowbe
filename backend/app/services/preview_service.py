@@ -400,7 +400,7 @@ class PreviewService:
     @staticmethod
     def require_pieces(outfit, item_ids):
         """Refuse when the caller asked about other pieces than the outfit holds now."""
-        if item_ids and set(item_ids) != {link.item_id for link in outfit.items}:
+        if item_ids is not None and set(item_ids) != {link.item_id for link in outfit.items}:
             raise HTTPException(409, "PREVIEW_PIECES_CHANGED")
 
     async def preview_preferences(self, user_id):

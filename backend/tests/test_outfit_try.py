@@ -1,21 +1,25 @@
+import asyncio
 from datetime import UTC, date, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
 
 from app.models.considering import ItemPurchase
 from app.models.outfit import Outfit, OutfitItem
-from app.models.outfit_record import OutfitIdMap, OutfitSuggestion
+from app.models.outfit_record import OutfitIdMap, OutfitSuggestion, OutfitWear
 from app.models.preview import OutfitPreview, PreviewFeedback
+from app.models.user import User
 from app.services.outfit_merge_service import MergeGroup, merge_outfits
+from app.services.outfit_service import OutfitService
 from app.services.outfit_tries import TRY_KEY, clear_try_mark
 from app.services.outfit_try_service import delete_abandoned_tries
+from app.services.preview_service import PreviewService
 from app.services.suggestion_service import SuggestionService
 from app.services.wear_service import WearService
 from app.utils.timezone import get_user_today
-from tests.test_image_undo_replace import _make_item
+from tests.test_image_undo_replace import _jpeg_bytes, _make_item
 from tests.test_outfit_preview import provider, upload  # noqa: F401
 
 pytestmark = pytest.mark.asyncio
@@ -622,3 +626,253 @@ async def test_a_try_merged_alone_stays_a_try(client, auth_headers, db_session, 
     await db_session.commit()
 
     assert await payload(db_session, outfit_id) == mark
+
+
+async def add_jacket(db_session, test_user, pieces):
+    item = await _make_item(db_session, test_user)
+    item.type = "jacket"
+    await db_session.commit()
+    return {**pieces, "jacket": str(item.id)}
+
+
+async def record(db_session, outfit_id):
+    return await row(db_session, outfit_id, Outfit.occasion, Outfit.saved_at, Outfit.source_payload)
+
+
+async def test_deleting_an_item_never_folds_a_real_outfit_into_a_try(
+    client, auth_headers, db_session, test_user, pieces
+):
+    saved = (await save(client, auth_headers, look(pieces, "socks")))["id"]
+    short = [pieces["top"], pieces["bottom"], pieces["other_socks"]]
+    tried = (await try_on(client, auth_headers, short, occasion="casual"))["outfit"]["id"]
+
+    response = await client.delete(f"/api/v1/items/{pieces['shoes']}", headers=auth_headers)
+
+    assert response.status_code < 300, response.text
+    assert await row(db_session, tried, Outfit.id) is None
+    occasion, saved_at, mark = await record(db_session, saved)
+    assert (occasion, saved_at is not None, mark) == ("formal", True, None)
+    assert await held(db_session, saved) == {pieces["top"], pieces["bottom"], pieces["socks"]}
+
+
+async def test_regrouping_never_folds_a_real_outfit_into_a_try(
+    client, auth_headers, db_session, test_user, pieces
+):
+    pieces = await add_jacket(db_session, test_user, pieces)
+    tried = (await try_on(client, auth_headers, look(pieces)))["outfit"]["id"]
+    saved = (await save(client, auth_headers, look(pieces, "jacket")))["id"]
+    settings = {"outfit_identity_types": {"jacket": False}}
+    base = "/api/v1/users/me/preferences/outfit-types"
+
+    previewed = await client.post(f"{base}/preview", json=settings, headers=auth_headers)
+    assert previewed.status_code == 200, previewed.text
+    assert previewed.json()["results"] == []
+    applied = await client.post(
+        f"{base}/apply",
+        json={**settings, "token": previewed.json()["token"]},
+        headers=auth_headers,
+    )
+
+    assert applied.status_code == 200, applied.text
+    assert await row(db_session, tried, Outfit.id) is None
+    occasion, saved_at, mark = await record(db_session, saved)
+    assert (occasion, saved_at is not None, mark) == ("formal", True, None)
+    assert await held(db_session, saved) == set(look(pieces, "jacket"))
+
+
+@pytest.mark.parametrize("write", ["notes", "name", "photo", "photo_choice", "reject", "skip"])
+async def test_any_write_by_the_person_ends_a_try(client, auth_headers, db_session, pieces, write):
+    outfit_id = (await try_on(client, auth_headers, look(pieces)))["outfit"]["id"]
+    url = f"/api/v1/outfits/{outfit_id}"
+    if write in ("notes", "name"):
+        response = await client.patch(url, json={write: "x"}, headers=auth_headers)
+    elif write == "photo":
+        response = await client.put(
+            f"{url}/photo",
+            headers=auth_headers,
+            files={"image": ("me.jpg", _jpeg_bytes(), "image/jpeg")},
+        )
+    elif write == "photo_choice":
+        response = await client.patch(
+            f"{url}/photo-choice", json={"choice": "automatic"}, headers=auth_headers
+        )
+    else:
+        response = await client.post(f"{url}/{write}", headers=auth_headers)
+
+    assert response.status_code < 300, response.text
+    assert await payload(db_session, outfit_id) is None
+
+
+async def lock_waiter(session_maker, task):
+    """Return once the task's session waits on a lock."""
+    async with session_maker() as watcher:
+        while not task.done():
+            waiting = await watcher.scalar(
+                text(
+                    "SELECT count(*) FROM pg_stat_activity "
+                    "WHERE datname = current_database() AND wait_event_type = 'Lock'"
+                )
+            )
+            await watcher.rollback()
+            if waiting:
+                return
+            await asyncio.sleep(0)
+    pytest.fail("finished without waiting")
+
+
+async def edit_in_background(session_maker, user_id, outfit_id, item_ids):
+    async with session_maker() as session:
+        user = await session.get(User, user_id)
+        updated = await OutfitService(session).patch_outfit(
+            user, UUID(outfit_id), [UUID(one) for one in item_ids], {}
+        )
+        await session.commit()
+        return str(updated.id)
+
+
+async def test_an_edit_takes_no_outfit_before_the_photo_upload_lock(
+    client, auth_headers, db_session, session_maker, test_user, pieces
+):
+    original = (await save(client, auth_headers, look(pieces)))["id"]
+    async with session_maker() as holder:
+        await holder.execute(select(User.id).where(User.id == test_user.id).with_for_update())
+        task = asyncio.create_task(
+            edit_in_background(session_maker, test_user.id, original, look(pieces, shoes="boots"))
+        )
+        try:
+            await lock_waiter(session_maker, task)
+            await holder.execute(
+                select(Outfit.id).where(Outfit.id == UUID(original)).with_for_update(nowait=True)
+            )
+        finally:
+            await holder.rollback()
+            await task
+
+
+async def test_an_edit_asks_about_a_try_only_once_it_holds_it(
+    client, auth_headers, db_session, session_maker, test_user, pieces
+):
+    original = (await save(client, auth_headers, look(pieces)))["id"]
+    target = look(pieces, shoes="boots")
+    tried = (await try_on(client, auth_headers, target))["outfit"]["id"]
+    async with session_maker() as holder:
+        await holder.execute(
+            update(Outfit).where(Outfit.id == UUID(tried)).values(saved_at=datetime.now(UTC))
+        )
+        task = asyncio.create_task(
+            edit_in_background(session_maker, test_user.id, original, target)
+        )
+        await lock_waiter(session_maker, task)
+        await holder.commit()
+        result = await task
+
+    assert result == tried
+    assert await row(db_session, original, Outfit.id) is not None
+
+
+async def test_an_edit_keeps_a_first_drawing_still_in_progress(
+    client,
+    auth_headers,
+    db_session,
+    session_maker,
+    test_user,
+    pieces,
+    provider,  # noqa: F811
+):
+    await upload(client, auth_headers)
+    original = (await save(client, auth_headers, look(pieces)))["id"]
+    await draw(client, auth_headers, original, look(pieces))
+    target = look(pieces, shoes="boots")
+    tried = (await try_on(client, auth_headers, target))["outfit"]["id"]
+    entered, release = asyncio.Event(), asyncio.Event()
+    drawn = provider.return_value
+
+    async def blocked(*_args, **_kwargs):
+        entered.set()
+        await release.wait()
+        return drawn
+
+    provider.side_effect = blocked
+    async with session_maker() as drawing:
+        task = asyncio.create_task(
+            PreviewService(drawing).generate(UUID(tried), test_user.id, False)
+        )
+        await entered.wait()
+        response = await client.patch(
+            f"/api/v1/outfits/{original}", json={"items": target}, headers=auth_headers
+        )
+        release.set()
+        picture = await task
+
+    assert response.status_code == 200, response.text
+    kept = await client.get(f"/api/v1/outfits/{original}/preview", headers=auth_headers)
+    assert kept.status_code == 200, kept.text
+    assert stable(kept.json()) == stable({**picture, "created_at": kept.json()["created_at"]})
+
+
+def stable(picture):
+    return picture["image_url"].split("?")[0]
+
+
+async def test_an_empty_list_of_pieces_is_not_a_match(client, auth_headers, pieces):
+    outfit_id = (await try_on(client, auth_headers, look(pieces)))["outfit"]["id"]
+
+    response = await client.post(
+        f"/api/v1/outfits/{outfit_id}/preview", json={"item_ids": []}, headers=auth_headers
+    )
+
+    assert (response.status_code, response.json()["detail"]) == (409, "PREVIEW_PIECES_CHANGED")
+
+
+async def test_one_failing_try_does_not_end_the_cleanup(
+    client, auth_headers, db_session, session_maker, pieces, monkeypatch
+):
+    first = (await try_on(client, auth_headers, look(pieces)))["outfit"]["id"]
+    second = (await try_on(client, auth_headers, look(pieces, shoes="boots")))["outfit"]["id"]
+    await age(db_session, first)
+    await age(db_session, second)
+    delete_outfit = SuggestionService.delete_outfit
+    failed = []
+
+    async def fail_once(service, outfit):
+        if not failed:
+            failed.append(str(outfit.id))
+            raise RuntimeError("disk")
+        await delete_outfit(service, outfit)
+
+    monkeypatch.setattr(SuggestionService, "delete_outfit", fail_once)
+    await delete_abandoned_tries(session_maker)
+
+    other = second if failed == [first] else first
+    assert await row(db_session, other, Outfit.id) is None
+
+
+async def test_wears_moving_onto_a_try_make_their_own_outfit(
+    client, auth_headers, db_session, test_user, pieces
+):
+    pieces = await add_jacket(db_session, test_user, pieces)
+    saved = (await save(client, auth_headers, look(pieces)))["id"]
+    worn = await client.post(
+        f"/api/v1/outfits/{saved}/wore",
+        json={"date": str(get_user_today(test_user)), "item_ids": look(pieces, "socks")},
+        headers=auth_headers,
+    )
+    assert worn.status_code == 200, worn.text
+    tried = (await try_on(client, auth_headers, look(pieces, "jacket", "socks")))["outfit"]["id"]
+    settings = {"outfit_identity_types": {"jacket": False, "socks": True}}
+    base = "/api/v1/users/me/preferences/outfit-types"
+    previewed = await client.post(f"{base}/preview", json=settings, headers=auth_headers)
+
+    applied = await client.post(
+        f"{base}/apply",
+        json={**settings, "token": previewed.json()["token"]},
+        headers=auth_headers,
+    )
+
+    assert applied.status_code == 200, applied.text
+    assert await row(db_session, tried, Outfit.id) is None
+    made = await db_session.scalar(
+        select(OutfitWear.outfit_id).where(OutfitWear.user_id == test_user.id)
+    )
+    assert str(made) not in (tried, saved)
+    assert await payload(db_session, made) is None

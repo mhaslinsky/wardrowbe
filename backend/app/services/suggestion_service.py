@@ -363,6 +363,7 @@ class SuggestionService:
                 .with_for_update()
                 .execution_options(populate_existing=True)
             )
+            await clear_try_mark(self.db, outfit)
             outfit.never_at = now
             await self.withdraw(user.id, outfit.id, get_user_today(user), suggestion.id)
         return suggestion

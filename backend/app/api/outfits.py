@@ -40,6 +40,7 @@ from app.services.outfit_read_service import replacement_record
 from app.services.outfit_repoint import redirected_outfit_id
 from app.services.outfit_service import OutfitListFilters, OutfitService, family_visible
 from app.services.outfit_text import OutfitText, outfit_texts, own_text
+from app.services.outfit_tries import clear_try_mark
 from app.services.outfit_try_service import OutfitTryService
 from app.services.recommendation_service import (
     REJECTED_MARK,
@@ -1109,6 +1110,8 @@ async def _own_outfit(db: AsyncSession, user_id: UUID, outfit_id: UUID) -> Outfi
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"message": "Outfit not found", "error_code": "OUTFIT_NOT_FOUND"},
         )
+    # Every caller writes what the person answered.
+    await clear_try_mark(db, outfit)
     return outfit
 
 
@@ -1310,6 +1313,7 @@ async def submit_feedback(
     if not outfit:
         raise LookupError("Outfit not found")
 
+    await clear_try_mark(db, outfit)
     if request.accepted is not None:
         await OutfitService(db).require_owned(outfit.id, current_user.id)
     posted = outfit

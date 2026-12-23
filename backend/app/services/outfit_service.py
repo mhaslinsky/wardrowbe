@@ -29,7 +29,12 @@ from app.services.learning_service import LearningService
 from app.services.outfit_identity import outfit_identity_key
 from app.services.outfit_notes import authored_note_lines, wearer_lines
 from app.services.outfit_rating_service import OutfitRatingService
-from app.services.outfit_tries import clear_try_mark, is_only_try, only_try
+from app.services.outfit_tries import (
+    clear_try_mark,
+    is_only_try,
+    lock_user_and_outfit,
+    only_try,
+)
 from app.services.studio_service import load_full_outfit, validate_item_ownership
 from app.services.suggestion_service import SuggestionService
 from app.services.wear_service import WearService
@@ -307,7 +312,9 @@ class OutfitService:
         fields: dict[str, str | None],
     ) -> Outfit:
         await WearService(self.db).begin(user)
+        await lock_user_and_outfit(self.db, user.id, outfit_id)
         outfit = await self._lock_owned_outfit(outfit_id, user.id)
+        await clear_try_mark(self.db, outfit)
         if items is not None:
             outfit, reused = await self._patch_items(user, outfit, items)
             if reused:
@@ -341,8 +348,10 @@ class OutfitService:
                 match = None
         # An edit onto a try ends as it would without the try, and keeps its picture.
         tried = None
-        if match is not None and await only_try(self.db, match.id):
-            tried, match = match, None
+        if match is not None:
+            await lock_user_and_outfit(self.db, user.id, match.id)
+            if await only_try(self.db, match.id):
+                tried, match = match, None
 
         protected = (
             outfit.feedback is not None
@@ -467,7 +476,8 @@ class OutfitService:
         )
         # The merge keeps the newest picture, and the one of the old pieces can be newer.
         stale, fresh = pictures.get(outfit.id), pictures.get(try_id)
-        if stale is not None and stale.claim_id is None and fresh is not None and fresh.paths:
+        drawn = fresh is not None and (fresh.paths or fresh.claim_id)
+        if stale is not None and stale.claim_id is None and drawn:
             await self.db.delete(stale)
         survivor_id = outfit.id
         self.db.expire(outfit)

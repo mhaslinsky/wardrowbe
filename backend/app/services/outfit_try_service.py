@@ -18,7 +18,13 @@ from app.models.outfit_record import OutfitIdMap
 from app.models.preview import OutfitPreview
 from app.models.user import User
 from app.services.outfit_service import OutfitService
-from app.services.outfit_tries import TRY_KEY, is_only_try, only_try, try_mark
+from app.services.outfit_tries import (
+    TRY_KEY,
+    is_only_try,
+    lock_user_and_outfit,
+    only_try,
+    try_mark,
+)
 from app.services.preview_service import CLAIM_LIFETIME
 from app.services.studio_service import ItemOwnershipError, load_full_outfit
 from app.services.suggestion_service import SuggestionService
@@ -70,11 +76,8 @@ class OutfitTryService:
         if record is None:
             record = await self._create(user, new_id, key, ordered, occasion)
 
-        # The order a drawing takes them in, so its claim cannot appear after it is read.
-        await self.db.execute(
-            select(User.id).where(User.id == user.id).with_for_update(key_share=True)
-        )
-        await self.db.execute(select(Outfit.id).where(Outfit.id == record.id).with_for_update())
+        # A drawing claims under these, so its claim cannot appear after it is read.
+        await lock_user_and_outfit(self.db, user.id, record.id)
         outfit = await load_full_outfit(self.db, record.id)
         differ = {link.item_id for link in outfit.items} != set(ordered)
         tried = await only_try(self.db, outfit.id)
@@ -159,10 +162,7 @@ async def delete_abandoned_tries(open_session: Callable[[], AsyncSession]) -> in
             try:
                 user = await db.get(User, user_id)
                 await WearService(db).begin(user)
-                await db.execute(
-                    select(User.id).where(User.id == user_id).with_for_update(key_share=True)
-                )
-                await db.execute(select(Outfit.id).where(Outfit.id == outfit_id).with_for_update())
+                await lock_user_and_outfit(db, user_id, outfit_id)
                 outfit = await db.scalar(
                     select(Outfit)
                     .where(Outfit.id == outfit_id, *_abandoned(cutoff))
@@ -174,7 +174,8 @@ async def delete_abandoned_tries(open_session: Callable[[], AsyncSession]) -> in
                 await SuggestionService(db).delete_outfit(outfit)
                 await db.commit()
                 deleted += 1
-            except IntegrityError:
+            except Exception:
+                # One bad record must not keep the rest for another night.
                 await db.rollback()
-                logger.warning("Abandoned try %s is in use and stays", outfit_id, exc_info=True)
+                logger.exception("Abandoned try %s was not deleted", outfit_id)
     return deleted

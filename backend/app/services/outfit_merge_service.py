@@ -38,7 +38,7 @@ from app.services.outfit_migration.notes import joined_lines
 from app.services.outfit_migration.wears import chosen_links, joined_text, newest_valid_rating
 from app.services.outfit_rating_service import never_after_combining
 from app.services.outfit_repoint import delete_merged_outfits, repoint_outfits
-from app.services.outfit_tries import TRY_KEY, is_only_try
+from app.services.outfit_tries import TRY_KEY, tries_among
 from app.services.suggestion_service import SuggestionService, referenced_paths
 from app.utils.timezone import get_user_today, resolve_timezone
 
@@ -117,6 +117,7 @@ async def merge_outfits(
         for group in groups
     }
     await _combine_try_marks(session, groups, outfits, values)
+    await _drop_try_pictures(session, groups, root)
     payloads = await _payloads(session, merges, outfits)
     for old, new in merges.items():
         # The survivor may have taken the merged row's image, and then already holds it.
@@ -436,7 +437,7 @@ async def _combine_fields(session, group, outfits, zone, root: Path, losses) -> 
 async def _combine_try_marks(session, groups, outfits, values) -> None:
     """Tries merged together stay a try; one record in real use ends it."""
     ids = [one for group in groups for one in (group.survivor_id, *group.merged_ids)]
-    tries = set(await session.scalars(select(Outfit.id).where(Outfit.id.in_(ids), is_only_try())))
+    tries = await tries_among(session, ids)
     for group in groups:
         members = (group.survivor_id, *group.merged_ids)
         payload = outfits[group.survivor_id].source_payload
@@ -446,6 +447,24 @@ async def _combine_try_marks(session, groups, outfits, values) -> None:
         elif not payload or TRY_KEY not in payload:
             continue
         values[group.survivor_id]["source_payload"] = rest or None
+
+
+async def _drop_try_pictures(session, groups, root: Path) -> None:
+    """The newest picture wins a merge, and a try's must not replace a real outfit's."""
+    ids = [one for group in groups for one in (group.survivor_id, *group.merged_ids)]
+    tries = await tries_among(session, ids)
+    for group in groups:
+        members = {group.survivor_id, *group.merged_ids}
+        pictures = list(
+            await session.scalars(select(OutfitPreview).where(OutfitPreview.outfit_id.in_(members)))
+        )
+        if any(
+            one.outfit_id not in tries and preview_has_files(one.paths, root) for one in pictures
+        ):
+            for picture in pictures:
+                if picture.outfit_id in tries and picture.claim_id is None:
+                    await session.delete(picture)
+    await session.flush()
 
 
 async def _payloads(session, merges, outfits) -> dict[UUID, dict]:

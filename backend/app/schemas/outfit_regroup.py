@@ -91,7 +91,7 @@ class RegroupReport(BaseModel):
     def of(cls, plan: RegroupPlan, settings: dict[str, bool]) -> "RegroupReport":
         results = []
         for result in plan.results:
-            if not (result.moves or len(result.made_of) > 1):
+            if not (result.moves or len(result.kept) > 1):
                 continue
             moved = []
             for index in result.moves:
@@ -108,7 +108,7 @@ class RegroupReport(BaseModel):
                     never_at=result.never_at,
                     made_of=[
                         RegroupOutfit(id=one, name=plan.names[one], item_ids=plan.pieces[one])
-                        for one in result.made_of
+                        for one in result.kept
                     ],
                     wears_moved_in=moved,
                 )

@@ -1,6 +1,8 @@
 """An outfit that was only tried on: the mark it carries and the one test for it."""
 
+from collections.abc import Iterable
 from datetime import UTC, datetime
+from uuid import UUID
 
 from sqlalchemy import ColumnElement, String, and_, cast, exists, func, null, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,6 +13,7 @@ from app.models.outfit import Outfit, UserFeedback
 from app.models.outfit_record import OutfitSuggestion
 from app.models.preview import OutfitPreview, PreviewFeedback
 from app.models.trip import Trip
+from app.models.user import User
 from app.services.outfit_references import OUTFIT_REFERENCES
 
 TRY_KEY = "try"
@@ -66,6 +69,23 @@ async def only_try(db: AsyncSession, outfit_id) -> bool:
     return (
         await db.scalar(select(Outfit.id).where(Outfit.id == outfit_id, is_only_try()))
     ) is not None
+
+
+async def tries_among(db: AsyncSession, outfit_ids: Iterable[UUID]) -> set[UUID]:
+    return set(
+        await db.scalars(select(Outfit.id).where(Outfit.id.in_(list(outfit_ids)), is_only_try()))
+    )
+
+
+def real_first(outfit_ids: Iterable[UUID], tries: set[UUID]) -> list[UUID]:
+    """The order of a merge's members: a try never survives a real outfit."""
+    return sorted(outfit_ids, key=lambda outfit_id: outfit_id in tries)
+
+
+async def lock_user_and_outfit(db: AsyncSession, user_id: UUID, outfit_id: UUID) -> None:
+    """The user row first, as photo writes and drawings take them, or the two can deadlock."""
+    await db.execute(select(User.id).where(User.id == user_id).with_for_update(key_share=True))
+    await db.execute(select(Outfit.id).where(Outfit.id == outfit_id).with_for_update())
 
 
 async def clear_try_mark(db: AsyncSession, outfit: Outfit) -> bool:
