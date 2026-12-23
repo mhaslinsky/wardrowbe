@@ -21,6 +21,7 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace, push: (path: string) => { route.id = path.split('/').pop()! } }),
   useParams: () => ({ id: route.id }),
 }))
+vi.mock('@/lib/hooks/use-outfit-preview', () => ({ useOutfitPreview: () => ({ preview: null, draw: vi.fn() }) }))
 vi.mock('@/components/outfit-photo', () => ({ OutfitPhoto: () => null }))
 vi.mock('@/components/outfit-preview', () => ({ OutfitPreview: ({ children }: { children: React.ReactNode }) => children }))
 vi.mock('@/components/shared/lineage-card', () => ({ LineageCard: () => null }))
@@ -40,6 +41,11 @@ const emptyRecord = {
   wears: [] as unknown[], ride_along_item_ids: [] as string[], photos: [], suggested_dates: [] as unknown[], similar: [] as unknown[],
 }
 let record = emptyRecord
+
+function choose(name: string) {
+  fireEvent.keyDown(screen.getByRole('button', { name: 'More actions' }), { key: 'Enter' })
+  fireEvent.click(screen.getByRole('menuitem', { name }))
+}
 
 function renderPage(client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   const messages = Object.fromEntries(
@@ -85,7 +91,7 @@ it('lists both wears and the photo of a twice-worn outfit', async () => {
   expect(screen.getByRole('img', { name: 'Photo from Oct 4, 2026' })).toHaveAttribute('src', '/photos/wear.jpg')
 })
 
-it('saves a star from Rate on the page and shows the new rating', async () => {
+it('saves a tapped star on the page and shows the new rating', async () => {
   const request = vi.fn(async () => {
     record = { ...emptyRecord, rating: 4 }
     return { ok: true }
@@ -93,10 +99,8 @@ it('saves a star from Rate on the page and shows the new rating', async () => {
   vi.stubGlobal('fetch', request)
   renderPage()
   await screen.findByText('Not worn yet')
-  fireEvent.click(screen.getByRole('button', { name: 'Rate' }))
   fireEvent.click(screen.getByRole('button', { name: 'Rate 4 stars' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-  expect(await screen.findByRole('button', { name: 'Change rating' })).toBeInTheDocument()
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Rate 4 stars' })).toHaveAttribute('aria-pressed', 'true'))
   expect(request).toHaveBeenCalledWith(
     expect.stringContaining('/outfits/o1/rating'),
     expect.objectContaining({ method: 'PUT', body: JSON.stringify({ rating: 4 }) }),
@@ -141,7 +145,7 @@ it('shows the outfit notes and starts Add note empty', async () => {
   record = { ...emptyRecord, notes: 'First line\nSecond line' }
   renderPage()
   expect(await screen.findByText(/First line/)).toHaveTextContent('First line Second line')
-  fireEvent.click(screen.getByRole('button', { name: 'Add note' }))
+  choose('Add note')
   expect(screen.getByRole('textbox')).toHaveValue('')
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Third line' } })
   fireEvent.click(screen.getByRole('button', { name: 'Submit' }))
@@ -164,7 +168,7 @@ it('lists the new wear after Wear on', async () => {
   })
   renderPage()
   await screen.findByText('Not worn yet')
-  fireEvent.click(screen.getByRole('button', { name: 'Wear on…' }))
+  choose('Wear on…')
   fireEvent.click(screen.getByRole('button', { name: 'Log wear' }))
   expect(await screen.findByText('Shirt new')).toBeInTheDocument()
 })
@@ -193,7 +197,7 @@ it('lists the new wear on the copy that Wear on opens', async () => {
   })
   const view = renderPage()
   await screen.findByText('Not worn yet')
-  fireEvent.click(screen.getByRole('button', { name: 'Wear on…' }))
+  choose('Wear on…')
   fireEvent.click(screen.getByRole('button', { name: 'Log wear' }))
   await waitFor(() => expect(route.id).toBe('o9'))
   view.followRoute()
@@ -218,7 +222,7 @@ it('shows a selfie look photo once', async () => {
   expect(screen.queryByRole('img', { name: 'Photo from Oct 1, 2026' })).not.toBeInTheDocument()
 })
 
-it('keeps the selfie under its wear when the AI preview is the top picture', async () => {
+it('keeps the photo under its day when the list card uses the drawn picture', async () => {
   const url = '/photos/selfie.jpg'
   get.mockImplementation(async (path: string) => {
     if (path === '/outfits/o1') {
@@ -228,7 +232,9 @@ it('keeps the selfie under its wear when the AI preview is the top picture', asy
   })
   record = { ...emptyRecord, wears: [wear('w1', '2026-10-01', [{ id: 'p1', urls: { image_url: url } }])] }
   renderPage()
-  expect(await screen.findByRole('img', { name: 'Photo from Oct 1, 2026' })).toHaveAttribute('src', url)
+  await screen.findByText('Shirt w1')
+  expect(screen.getByRole('img', { name: 'Photo of me wearing it' })).toHaveAttribute('src', url)
+  expect(screen.getByRole('img', { name: 'Photo from Oct 1, 2026' })).toHaveAttribute('src', url)
 })
 
 it('removes a photo listed under a wear', async () => {
@@ -269,7 +275,8 @@ it('uses the returned outfit ID for actions reached from a merged ID', async () 
   post.mockResolvedValue(outfit)
 
   const view = renderPage()
-  fireEvent.click(await screen.findByRole('button', { name: 'Wear on…' }))
+  await screen.findByRole('button', { name: 'More actions' })
+    choose('Wear on…')
   fireEvent.click(await screen.findByRole('button', { name: 'Log wear' }))
 
   await waitFor(() => expect(post).toHaveBeenCalled())

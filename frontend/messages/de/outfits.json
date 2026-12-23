@@ -60,7 +60,6 @@
     "deleteError": "Löschen fehlgeschlagen",
     "deleted": "Outfit gelöscht",
     "items": "Stücke ({count})",
-    "lookbookTemplate": "Lookbook-Vorlage",
     "notWornYet": "Noch nicht getragen",
     "saveToLookbook": "Im Lookbook speichern",
     "stylingTip": "Tipp:",
@@ -73,7 +72,12 @@
     "wearToday": "Heute tragen",
     "wearTodayError": "Konnte nicht als heute getragen markiert werden",
     "wornCount": "{count, plural, one {# Mal getragen} other {# Mal getragen}}",
-    "addNote": "Notiz hinzufügen"
+    "addNote": "Notiz hinzufügen",
+    "history": "Verlauf",
+    "more": "Weitere Aktionen",
+    "alsoWorn": "Auch getragen: {dates}",
+    "yourRating": "Deine Bewertung",
+    "band": "Armband"
   },
   "details": {
     "addedItems": "{count, plural, one {# Stück} other {# Stücke}} von der KI hinzugefügt",

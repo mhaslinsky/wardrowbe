@@ -49,7 +49,7 @@ describe.each([
   ['/dashboard/considering/import', 'closet', 'wishlist'],
   ['/dashboard/outfits/new', 'build', 'build'],
   ['/dashboard/outfits', 'build', 'build'],
-  ['/dashboard/outfits/abc', 'build', 'build'],
+  ['/dashboard/outfits/abc', 'history', 'history'],
   ['/dashboard/history', 'history', 'history'],
   ['/dashboard/inspiration', 'more', 'inspiration'],
   ['/dashboard/more', 'more', 'more'],
