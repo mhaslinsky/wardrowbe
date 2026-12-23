@@ -231,7 +231,7 @@ async def test_edits_preserve_formats_and_update_content(
         suffix = ".png" if operation == "remove-background" else ".jpg"
         assert item.image_path.endswith(suffix)
         assert all(paths_of(item)[field] != path for field, path in paths.items())
-        assert not any(service.get_image_path(path).exists() for path in paths.values())
+        assert all(service.get_image_path(path).exists() for path in paths.values())
     assert service.get_image_path(item.medium_path).read_bytes() != before
     with Image.open(service.get_image_path(item.medium_path)) as preview:
         if operation in ("remove_worker", "restore-original"):

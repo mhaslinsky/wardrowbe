@@ -7,16 +7,11 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.item import ClothingItem, ItemStatus
-from app.services.photo_redraw_service import (
-    delete_unowned,
-    edit_photo,
-    lock_photo,
-    retain_backup,
-)
+from app.services.photo_redraw_service import edit_photo, lock_photo, retain_backup
 
 logger = logging.getLogger(__name__)
 
-ImageWork = Callable[[ClothingItem, dict[str, str]], Awaitable[dict[str, str] | None]]
+ImageWork = Callable[[ClothingItem, dict[str, str]], Awaitable[None]]
 
 
 def _owned_by_job(item_id: UUID, job_id: str):
@@ -70,9 +65,9 @@ async def run_image_job(
 ) -> dict:
     """Run one image job against the item its job id still owns.
 
-    `work` edits the locked item's photo and may return the files it replaced. The
-    status changes only while the item still carries this job's id, and an archived
-    item stays archived.
+    `work` edits the locked item's photo and records the files it wrote. The status
+    changes only while the item still carries this job's id, and an archived item
+    stays archived.
     """
     job_id = ctx["job_id"]
     item_uuid = UUID(item_id)
@@ -93,7 +88,7 @@ async def run_image_job(
                 logger.info(f"Skipping {label} for item {item_id}: its job was cancelled")
                 return {"status": "cancelled", "item_id": item_id}
             async with edit_photo(db, item, fresh_copy=fresh_copy) as created:
-                replaced = await work(item, created)
+                await work(item, created)
                 retain_backup(item)
                 # The photo on disk has changed either way; the status is ours to set
                 # only while the item still carries this job's id.
@@ -108,7 +103,6 @@ async def run_image_job(
             logger.error(f"{label} failed for item {item_id}: {error}")
             await _fail(db, item_uuid, job_id)
             return {"status": "error", "error": str(error)}
-        await delete_unowned(db, item_uuid, replaced or {})
         return {"status": "success", "item_id": item_id}
     finally:
         await db.close()

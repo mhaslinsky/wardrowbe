@@ -3,13 +3,14 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from PIL import Image
+from sqlalchemy import select
 
-from app.models.item import ClothingItem
+from app.models.item import ClothingItem, ItemImage
 from app.services import photo_redraw_service as photos
 from app.workers.background_removal import remove_item_background_job
 from tests.image_job_helpers import remove_background_on_worker
 from tests.test_compressed_cutouts import paths_of, persisted_cutout, snapshot
-from tests.test_image_undo_replace import GREEN, _close, _make_item
+from tests.test_image_undo_replace import GREEN, RED, _close, _jpeg_bytes, _make_item
 
 SHAPE = (150, 150, 450, 450)
 
@@ -39,9 +40,9 @@ def assert_see_through(service, item):
             assert stored.convert("RGBA").getpixel((2, 2))[3] < 255, path
 
 
-def assert_no_orphans(service, item, user):
+def assert_owned_files_exist(service, item, user):
     owned = {Path(path).as_posix() for path in photos.retained_paths(item).values()}
-    assert {Path(path).as_posix() for path in snapshot(service, user)} == owned
+    assert owned <= {Path(path).as_posix() for path in snapshot(service, user)}
 
 
 async def current(db_session, item_id):
@@ -70,7 +71,7 @@ async def test_removal_again_and_restore(db_session, test_user, client, auth_hea
         item = await remove(client, auth_headers, db_session, item_id)
         assert_see_through(service, item)
         assert service.get_image_path(item.original_image_path).read_bytes() == first_photo
-        assert_no_orphans(service, item, test_user)
+        assert_owned_files_exist(service, item, test_user)
 
     await post(client, auth_headers, item_id, "restore-original")
     item = await current(db_session, item_id)
@@ -78,14 +79,14 @@ async def test_removal_again_and_restore(db_session, test_user, client, auth_hea
     with Image.open(service.get_image_path(item.image_path)) as restored:
         assert _close(restored.getpixel((2, 2)), GREEN)
     assert item.original_image_path is None
-    assert_no_orphans(service, item, test_user)
+    assert_owned_files_exist(service, item, test_user)
 
 
 async def test_rotate_keeps_the_piece_see_through(db_session, test_user, client, auth_headers):
     item = await _make_item(db_session, test_user)
     item_id = item.id
     service = photos.ImageService()
-    first_photo = service.get_image_path(item.image_path).read_bytes()
+    service._save_all_sizes(Image.new("RGB", (600, 400), GREEN), item.image_path)
     await remove(client, auth_headers, db_session, item_id)
 
     await post(client, auth_headers, item_id, "rotate")
@@ -93,7 +94,7 @@ async def test_rotate_keeps_the_piece_see_through(db_session, test_user, client,
 
     assert_see_through(service, item)
     with Image.open(service.get_image_path(item.original_image_path)) as turned:
-        assert turned.size == Image.open(photos.BytesIO(first_photo)).size[::-1]
+        assert turned.size == (400, 600)
 
 
 async def test_bulk_removal_is_see_through(db_session, test_user, client, auth_headers):
@@ -121,7 +122,7 @@ async def test_bulk_removal_is_see_through(db_session, test_user, client, auth_h
     service = photos.ImageService()
     item = await current(db_session, item_id)
     assert_see_through(service, item)
-    assert_no_orphans(service, item, test_user)
+    assert_owned_files_exist(service, item, test_user)
 
 
 async def test_colour_on_a_see_through_piece_is_stored_as_jpg(
@@ -135,13 +136,13 @@ async def test_colour_on_a_see_through_piece_is_stored_as_jpg(
     assert all(path.endswith(".jpg") for path in paths_of(item).values())
     with Image.open(service.get_image_path(item.image_path)) as solid:
         assert _close(solid.getpixel((2, 2)), (0, 0, 0))
-    assert_no_orphans(service, item, test_user)
+    assert_owned_files_exist(service, item, test_user)
 
     # The original was see-through, so putting it back must not flatten it.
     await post(client, auth_headers, item_id, "restore-original")
     item = await current(db_session, item_id)
     assert_see_through(service, item)
-    assert_no_orphans(service, item, test_user)
+    assert_owned_files_exist(service, item, test_user)
 
 
 async def test_redrawn_piece_keeps_the_first_photo(db_session, test_user, client, auth_headers):
@@ -152,7 +153,7 @@ async def test_redrawn_piece_keeps_the_first_photo(db_session, test_user, client
     for _attempt in range(2):
         item = await remove(client, auth_headers, db_session, item_id)
         assert service.get_image_path(item.original_image_path).read_bytes() == first_photo
-        assert_no_orphans(service, item, test_user)
+        assert_owned_files_exist(service, item, test_user)
 
 
 async def test_failed_commit_leaves_only_the_old_files(db_session, test_user, client, auth_headers):
@@ -176,3 +177,76 @@ async def test_failed_commit_leaves_only_the_old_files(db_session, test_user, cl
     item = await current(db_session, item_id)
     assert paths_of(item) == paths
     assert snapshot(service, test_user) == before
+
+
+async def add_photo_and_make_primary(client, headers, item_id, color):
+    added = await client.post(
+        f"/api/v1/items/{item_id}/images",
+        headers=headers,
+        files={"image": ("b.jpg", _jpeg_bytes(color), "image/jpeg")},
+    )
+    assert added.status_code == 201, added.text
+    await post(client, headers, item_id, f"images/{added.json()['id']}/set-primary")
+
+
+async def test_new_primary_photo_has_its_own_first_photo(
+    db_session, test_user, client, auth_headers
+):
+    item = await _make_item(db_session, test_user)
+    item_id = item.id
+    service = photos.ImageService()
+    await remove(client, auth_headers, db_session, item_id)
+
+    await add_photo_and_make_primary(client, auth_headers, item_id, RED)
+    item = await current(db_session, item_id)
+    assert item.original_image_path is None
+    second_path = item.image_path
+    second_photo = service.get_image_path(second_path).read_bytes()
+
+    item = await remove(client, auth_headers, db_session, item_id)
+
+    assert_see_through(service, item)
+    with Image.open(service.get_image_path(item.image_path)) as cut:
+        assert _close(cut.convert("RGB").getpixel((300, 300)), RED)
+    assert service.get_image_path(second_path).read_bytes() == second_photo
+    assert service.get_image_path(item.original_image_path).read_bytes() == second_photo
+
+    await post(client, auth_headers, item_id, "restore-original")
+    item = await current(db_session, item_id)
+    with Image.open(service.get_image_path(item.image_path)) as restored:
+        assert _close(restored.getpixel((300, 300)), RED)
+
+
+async def test_removal_keeps_a_thumbnail_that_is_stored_elsewhere(
+    db_session, test_user, client, auth_headers
+):
+    item = await _make_item(db_session, test_user)
+    # An Inspiration look keeps this path in its payload.
+    held = item.thumbnail_path
+    service = photos.ImageService()
+
+    item = await remove(client, auth_headers, db_session, item.id)
+
+    assert item.thumbnail_path != held
+    assert service.get_image_path(held).exists()
+
+
+async def test_old_primary_photo_coming_back_is_cut_from_its_first_photo(
+    db_session, test_user, client, auth_headers
+):
+    item = await _make_item(db_session, test_user)
+    item_id = item.id
+    service = photos.ImageService()
+    first_photo = service.get_image_path(item.image_path).read_bytes()
+    await remove(client, auth_headers, db_session, item_id)
+    await add_photo_and_make_primary(client, auth_headers, item_id, RED)
+    gallery_id = await db_session.scalar(select(ItemImage.id).where(ItemImage.item_id == item_id))
+
+    await post(client, auth_headers, item_id, f"images/{gallery_id}/set-primary")
+    item = await current(db_session, item_id)
+    # The cut-out is back, and there is nothing to undo until it is removed again.
+    assert_see_through(service, item)
+    assert item.original_image_path is None
+
+    item = await remove(client, auth_headers, db_session, item_id)
+    assert service.get_image_path(item.original_image_path).read_bytes() == first_photo

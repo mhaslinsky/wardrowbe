@@ -15,7 +15,7 @@ async def remove_item_background_job(
         hex_color = bg_color_hex.lstrip("#")
         bg_color = tuple(int(hex_color[i : i + 2], 16) for i in (0, 2, 4))
 
-    async def remove(item: ClothingItem, created: dict[str, str]) -> dict[str, str]:
+    async def remove(item: ClothingItem, created: dict[str, str]) -> None:
         out = await asyncio.to_thread(
             ImageService().remove_background,
             item.image_path,
@@ -23,9 +23,8 @@ async def remove_item_background_job(
             {field: getattr(item, field) for field in PHOTO_FIELDS},
             item.original_image_path,
         )
-        replaced = swap_photo(item, out, created)
+        swap_photo(item, out, created)
         item.original_image_path = out["original_backup_path"]
-        return replaced
 
     return await run_image_job(
         get_db_session(ctx), ctx, item_id, final_status, "Background removal", remove

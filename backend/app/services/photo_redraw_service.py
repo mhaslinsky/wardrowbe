@@ -125,43 +125,23 @@ def set_active_photo(item, new_paths, selected) -> None:
             setattr(item, field, new_paths[field])
 
 
-def swap_photo(item, stored: dict[str, str], created: dict[str, str]) -> dict[str, str]:
-    """Point the item at an edit's output and return the files it stopped using.
+def swap_photo(item, stored: dict[str, str], created: dict[str, str]) -> None:
+    """Point the item at an edit's output. Replaced files stay on disk: gallery entries,
+    looks and other rows may still show them.
 
     `created` is edit_photo's record of what to remove if the edit is not committed.
     """
-    previous = {field: getattr(item, field) for field in PHOTO_FIELDS}
+    backups = {item.original_image_path}
     if item.image_path:
-        previous["backup"] = f"{item.image_path.rsplit('.', 1)[0]}_orig.jpg"
-    previous["recorded_backup"] = item.original_image_path
+        backups.add(f"{item.image_path.rsplit('.', 1)[0]}_orig.jpg")
     new_paths = {field: stored[field] for field in PHOTO_FIELDS if stored.get(field)}
     for field, path in new_paths.items():
-        if path != previous[field]:
+        if path != getattr(item, field):
             created[f"new_{field}"] = path
     backup = stored.get("original_backup_path")
-    if backup and backup not in previous.values():
+    if backup and backup not in backups:
         created["new_backup"] = backup
     set_active_photo(item, new_paths, "custom")
-    kept = {*new_paths.values(), backup}
-    if not created.keys() & {f"new_{field}" for field in PHOTO_FIELDS}:
-        return {}
-    return {name: path for name, path in previous.items() if path and path not in kept}
-
-
-async def delete_unowned(db, item_id, paths: dict[str, str]) -> None:
-    """Remove replaced files that the committed item no longer lists."""
-    if not paths:
-        return
-    try:
-        current = await lock_photo(db, item_id, missing_ok=True)
-        owned = set(retained_paths(current).values()) if current is not None else set()
-        ImageService().delete_images(
-            {name: path for name, path in paths.items() if path not in owned}
-        )
-        await db.commit()
-    except Exception:
-        await db.rollback()
-        logger.exception("Could not remove replaced photo files for item %s", item_id)
 
 
 def live_paths(item) -> dict[str, str]:

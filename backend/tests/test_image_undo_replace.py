@@ -126,10 +126,10 @@ class TestRemoveBackgroundBackup:
         with patch("app.services.background_removal.get_provider", return_value=_mock_provider()):
             result = svc.remove_background(item_with_image.image_path)
 
-        restored = svc.restore_original(item_with_image.image_path, result["original_backup_path"])
+        restored = svc.restore_original(result["image_path"], result["original_backup_path"])
 
-        assert restored["image_path"] == item_with_image.image_path
-        assert _close(_pixel(svc.get_image_path(item_with_image.image_path)), GREEN)
+        assert restored["image_path"].endswith(".jpg")
+        assert _close(_pixel(svc.get_image_path(restored["image_path"])), GREEN)
         assert _close(_pixel(svc.get_image_path(restored["medium_path"])), GREEN)
         assert _close(_pixel(svc.get_image_path(restored["thumbnail_path"])), GREEN)
         assert svc.get_image_path(result["original_backup_path"]).exists()
@@ -240,6 +240,13 @@ class TestReplaceImageEndpoint:
         old_hash = item_with_image.image_hash
         backup_path = await _remove_background(client, auth_headers, db_session, item_with_image.id)
 
+        await db_session.refresh(item_with_image)
+        cut_out_paths = [
+            item_with_image.image_path,
+            item_with_image.medium_path,
+            item_with_image.thumbnail_path,
+        ]
+
         response = await client.put(
             f"/api/v1/items/{item_with_image.id}/image",
             files={"image": ("new.jpg", _jpeg_bytes(color=RED), "image/jpeg")},
@@ -252,8 +259,11 @@ class TestReplaceImageEndpoint:
         assert data["original_image_path"] is None
         assert data["image_hash"] != old_hash if "image_hash" in data else True
         assert _close(_pixel(svc.get_image_path(data["image_path"])), RED)
-        for path in old_paths.values():
+        for path in cut_out_paths:
             assert not svc.get_image_path(path).exists()
+        # The removal kept the files it replaced.
+        for path in old_paths.values():
+            assert svc.get_image_path(path).exists()
         assert not svc.get_image_path(backup_path).exists()
 
     @pytest.mark.asyncio

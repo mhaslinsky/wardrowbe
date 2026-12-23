@@ -168,8 +168,8 @@ class TestRedoFromOriginal:
         svc = ImageService()
         provider = _mock_provider()
         with patch("app.services.background_removal.get_provider", return_value=provider):
-            svc.remove_background(item_with_image.image_path)
-            svc.remove_background(item_with_image.image_path)
+            first = svc.remove_background(item_with_image.image_path)
+            svc.remove_background(first["image_path"], backup_path=first["original_backup_path"])
 
         # A repeat run must use the green original rather than the blue cutout.
         second_source = provider.remove.call_args_list[1].args[0]
@@ -206,8 +206,8 @@ class TestRedoFromOriginal:
         ):
             svc.remove_background(item_with_image.image_path)
 
-        backup = item_with_image.image_path.rsplit(".", 1)[0] + "_orig.jpg"
-        assert not svc.get_image_path(backup).exists()
+        directory = svc.get_image_path(item_with_image.image_path).parent
+        assert not list(directory.glob("*_orig.jpg")) and not list(directory.glob("*.png"))
 
     @pytest.mark.asyncio
     async def test_filtered_empty_mask_preserves_all_stored_images(
@@ -228,8 +228,8 @@ class TestRedoFromOriginal:
         assert {
             name: service.get_image_path(path).read_bytes() for name, path in paths.items()
         } == before
-        backup = service.get_image_path(item_with_image.image_path.rsplit(".", 1)[0] + "_orig.jpg")
-        assert not backup.exists()
+        directory = service.get_image_path(item_with_image.image_path).parent
+        assert not list(directory.glob("*_orig.jpg")) and not list(directory.glob("*.png"))
 
     @pytest.mark.asyncio
     async def test_partial_backup_write_cannot_be_restored(self, item_with_image: ClothingItem):

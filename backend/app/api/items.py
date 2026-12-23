@@ -2197,7 +2197,7 @@ async def restore_item_original(
                 item.original_image_path,
                 {field: getattr(item, field) for field in photos.PHOTO_FIELDS},
             )
-            replaced = photos.swap_photo(item, restored, created)
+            photos.swap_photo(item, restored, created)
             item.original_image_path = None
     except ValueError as e:
         raise HTTPException(
@@ -2218,8 +2218,6 @@ async def restore_item_original(
         except OSError:
             logger.exception("Could not remove restored backup for item %s", item_id)
 
-    await photos.delete_unowned(db, item_id, replaced)
-    item = await photos.lock_photo(db, item_id)
     await db.refresh(item, attribute_names=["original_image_path", "updated_at"])
     return ItemResponse.model_validate(item)
 
@@ -2465,8 +2463,8 @@ async def set_primary_image(
             detail="Image not found",
         )
 
-    if item.photo_redraw:
-        item = await photos.lock_photo(db, item)
+    # Locked so that a running removal commits its backup before it is cleared here.
+    item = await photos.lock_photo(db, item)
 
     # Swap paths: current primary -> additional, additional -> primary
     old_primary = {
@@ -2484,6 +2482,8 @@ async def set_primary_image(
         },
         "custom",
     )
+    # The backup is of the photo that just left, so undo must not put it over this one.
+    item.original_image_path = None
 
     item_image.image_path = old_primary["image_path"]
     item_image.thumbnail_path = old_primary["thumbnail_path"]
