@@ -22,7 +22,13 @@ from app.models.outfit import Outfit
 from app.models.outfit_record import OutfitWear
 from app.models.preference import UserPreference
 from app.schemas.item import USER_TAG_KEYS, ItemCreate, ItemFilter, ItemUpdate
-from app.utils.item_search import GROUPS, search_clause, season_clause, types_in_group
+from app.utils.item_search import (
+    GROUPS,
+    search_clause,
+    search_parts,
+    season_clause,
+    types_in_group,
+)
 from app.utils.tag_validation import normalize_tag_edits
 from app.utils.washing import (
     clear_unneeded_wash_state,
@@ -210,6 +216,11 @@ class ItemService:
         }
         sort_col = sort_columns.get(filters.sort_by or "", ClothingItem.created_at)
         order = []
+        parts = search_parts(filters.search) if filters.search else None
+        if parts is not None:
+            on_piece, _ = parts
+            # case, not the bare condition: empty columns make it NULL, which is not a match.
+            order.append(case((on_piece, 0), else_=1))
         # Belts and watch bands are worn most, so wear alone would put them first.
         if filters.sort_by == "group_wear":
             sort_col = ClothingItem.wear_count
