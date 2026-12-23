@@ -111,7 +111,7 @@ For the skill and JSON formats, clear **Include my style preferences and sizes**
 
 - **Wear this** logs the outfit for today. **Not today** passes on it and shows the next suggestion. **Undo** reverses either one.
 - **Swap one** or **Swap a piece** replaces a garment and logs the outfit with it. **Rate** rates the outfit.
-- **Never**, at the bottom, asks once and cannot be undone. See what it does under **Suggest an outfit**.
+- **Never**, at the bottom on a phone and beside **Swap a piece** and **Rate** on a computer, asks once and cannot be undone. See what it does under **Suggest an outfit**.
 - An outfit without a picture shows its pieces and **See it on me**. A picture is drawn only when you choose it, because each drawing uses your AI service. **See clothes on yourself** explains the reference photos it needs.
 - With no open suggestion, choose **Get options**.
 - Once you have logged an outfit, **Today** shows what you are wearing, with **Undo**.

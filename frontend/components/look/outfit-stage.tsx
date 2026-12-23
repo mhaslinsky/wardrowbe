@@ -26,7 +26,8 @@ function Picture({ outfit, front, onImage }: { outfit: Outfit; front: boolean; o
   const title = useOutfitTitle()(outfit);
   const typeLabel = useTypeLabel();
   const { preview: saved, pending, error, missingPhoto, draw } = useOutfitPreview(outfit.id);
-  const source = saved ? saved.medium_url || saved.image_url : null;
+  // The card's chosen picture, such as the person's own photo, comes before a drawn one.
+  const source = outfit.card_image_url || (saved ? saved.medium_url || saved.image_url : null);
   const [loaded, setLoaded] = useState<HTMLImageElement | null>(null);
   useEffect(() => { onImage?.(source && loaded ? loaded : null); }, [source, loaded, onImage]);
 
@@ -104,11 +105,11 @@ export function OutfitStage({ current, next, weather, onSwap, disabled, classNam
       className={`group/stage relative overflow-hidden bg-plate ${className ?? ''}`}
     >
       {next && (
-        <div key={next.outfit.id} data-stage="next" aria-hidden="true" className="invisible absolute inset-0">
+        <div key={`next:${next.outfit.id}`} data-stage="next" aria-hidden="true" className="invisible absolute inset-0">
           <Picture outfit={next.outfit} front={false} />
         </div>
       )}
-      <div key={outfit.id} data-stage="current" className="absolute inset-0">
+      <div key={`current:${outfit.id}`} data-stage="current" className="absolute inset-0">
         <Picture outfit={outfit} front onImage={setImage} />
         {weather}
         <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-3">

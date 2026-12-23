@@ -1,13 +1,15 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Today } from '@/components/look/today'
+import { ApiError } from '@/lib/api'
 import { sessionMock } from './setup'
 
 const state = vi.hoisted(() => ({
   suggestions: [] as unknown[],
   wears: [] as unknown[],
   preview: null as null | Record<string, string>,
+  fail: [] as string[],
   get: vi.fn(),
   post: vi.fn(),
 }))
@@ -19,6 +21,7 @@ vi.mock('@/lib/api', async (original) => {
     api: {
       get: async (path: string, options?: unknown) => {
         state.get(path, options)
+        if (state.fail.includes(path)) throw new actual.ApiError('Down', 500, {})
         if (path === '/users/me') return { timezone: 'America/New_York' }
         if (path === '/users/me/preferences') return { temperature_unit: 'fahrenheit', default_occasion: 'casual' }
         if (path === '/weather/current') return { temperature: 2, temp_max: 17, condition: 'sunny' }
@@ -47,7 +50,7 @@ const wearOf = (date: string, name = 'Worn look') => ({ wear_id: `wear-${date}`,
 
 function show() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-  return render(<QueryClientProvider client={client}><Today /></QueryClientProvider>)
+  return { client, ...render(<QueryClientProvider client={client}><Today /></QueryClientProvider>) }
 }
 const posted = () => state.post.mock.calls.map(([path]) => path)
 const heading = (name: string) => screen.findByRole('heading', { name })
@@ -60,6 +63,7 @@ beforeEach(() => {
   state.suggestions = [suggestion('a', 'First'), suggestion('b', 'Second'), suggestion('c', 'Third')]
   state.wears = []
   state.preview = null
+  state.fail = []
   state.get.mockReset()
   state.post.mockReset().mockResolvedValue({ outfit_id: 'a' })
 })
@@ -188,5 +192,125 @@ describe('week strip', () => {
     expect(within(day('2026-12-24')).queryByRole('link')).not.toBeInTheDocument()
     expect(container.querySelectorAll('[data-date]')).toHaveLength(9)
     expect(state.get).toHaveBeenCalledWith('/wears', expect.objectContaining({ params: expect.objectContaining({ date_from: '2026-12-16', date_to: '2026-12-22' }) }))
+  })
+})
+
+describe('an action applies to what the person saw', () => {
+  const refetch = (client: QueryClient) => client.invalidateQueries()
+  const ready = () => waitFor(() => expect(screen.getByRole('button', { name: 'wear' })).toBeEnabled())
+
+  it('sends Never for the outfit the question was about, and names it', async () => {
+    const { client } = show()
+    await heading('First')
+    fireEvent.click(screen.getByRole('button', { name: 'never' }))
+    state.suggestions = state.suggestions.slice(1)
+    await refetch(client)
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Second', hidden: true })).toBeInTheDocument())
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByText('First')).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'never' }))
+    await waitFor(() => expect(posted()).toEqual(['/suggestions/s-a/never']))
+  })
+  it('keeps the actions off until the answered outfit has gone, and keeps its Undo', async () => {
+    state.post.mockResolvedValue({})
+    const { client } = show()
+    await heading('First')
+    fireEvent.click(screen.getByRole('button', { name: 'notToday' }))
+    fireEvent.click(screen.getByRole('button', { name: 'notToday' }))
+    expect(await screen.findByRole('button', { name: 'undo' })).toBeInTheDocument()
+    await waitFor(() => expect(state.get.mock.calls.filter(([path]) => path === '/suggestions')).toHaveLength(2))
+    await new Promise((done) => queueMicrotask(() => done(null)))
+    for (const name of ['notToday', 'wear', 'never', 'swap']) expect(screen.getByRole('button', { name })).toBeDisabled()
+    expect(posted()).toEqual(['/suggestions/s-a/not-today'])
+    state.suggestions = state.suggestions.slice(1)
+    await refetch(client)
+    await heading('Second')
+    await ready()
+    expect(screen.getByRole('button', { name: 'undo' })).toBeInTheDocument()
+  })
+  it('keeps an earlier Undo when a later Not today is refused', async () => {
+    const all = state.suggestions
+    state.post.mockImplementationOnce(async () => { state.suggestions = all.slice(1); return {} })
+    show()
+    await heading('First')
+    fireEvent.click(screen.getByRole('button', { name: 'notToday' }))
+    await heading('Second')
+    await ready()
+    state.post.mockRejectedValueOnce(new ApiError('closed', 409, {}))
+    fireEvent.click(screen.getByRole('button', { name: 'notToday' }))
+    expect(await screen.findByText('failed')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'undo' })).toBeInTheDocument()
+  })
+  it('drops an Undo that is refused and says so', async () => {
+    const all = state.suggestions
+    state.post.mockImplementationOnce(async () => { state.suggestions = all.slice(1); return {} })
+    show()
+    await heading('First')
+    fireEvent.click(screen.getByRole('button', { name: 'notToday' }))
+    await heading('Second')
+    state.post.mockRejectedValueOnce(new ApiError('closed', 409, {}))
+    fireEvent.click(await screen.findByRole('button', { name: 'undo' }))
+    expect(await screen.findByText('undoGone')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'undo' })).not.toBeInTheDocument()
+  })
+  it('dates a wear when it is tapped, after midnight too', async () => {
+    show()
+    await heading('First')
+    vi.setSystemTime(new Date('2026-12-23T06:00:00Z'))
+    fireEvent.click(screen.getByRole('button', { name: 'wear' }))
+    await waitFor(() => expect(state.post).toHaveBeenCalledWith('/outfits/a/wore', { date: '2026-12-23', item_ids: ['a-shirt'] }))
+  })
+  it('moves to the new day when the page is looked at again', async () => {
+    show()
+    await heading('First')
+    vi.setSystemTime(new Date('2026-12-23T06:00:00Z'))
+    fireEvent(document, new Event('visibilitychange'))
+    await waitFor(() => expect(state.get).toHaveBeenCalledWith('/suggestions', expect.objectContaining({ params: expect.objectContaining({ date: '2026-12-23' }) })))
+  })
+})
+
+describe('pictures and failures', () => {
+  it('shows the person’s own photo of what is worn, with nothing to pay for', async () => {
+    const entry = wearOf('2026-12-22')
+    state.wears = [{ ...entry, outfit: { ...entry.outfit, card_image_url: '/photo.webp', card_image_choice: 'automatic' } }]
+    show()
+    const stage = await screen.findByRole('region', { name: 'outfit' })
+    expect(stage.querySelector('[data-stage="current"] img')).toHaveAttribute('src', '/photo.webp')
+    expect(within(stage).queryByRole('button', { name: 'see' })).not.toBeInTheDocument()
+  })
+  it('keeps what is on screen when a later read fails', async () => {
+    const { client } = show()
+    await heading('First')
+    state.fail = ['/suggestions', '/wears']
+    await act(async () => {
+      await client.invalidateQueries()
+      // react-query tells its observers on the next timer turn.
+      await new Promise((done) => setTimeout(done, 0))
+    })
+    expect(client.getQueryCache().findAll().filter((query) => query.state.status === 'error')).toHaveLength(2)
+    expect(screen.getByRole('heading', { name: 'First' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+  it.each([['/suggestions'], ['/wears']])('offers Try again when %s never arrived', async (path) => {
+    state.fail = [path]
+    show()
+    const again = await screen.findByRole('button', { name: 'tryAgain' })
+    state.fail = []
+    fireEvent.click(again)
+    expect(await heading('First')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+  })
+  it('stops loading when the profile cannot be read', async () => {
+    state.fail = ['/users/me']
+    show()
+    expect(await heading('First')).toBeInTheDocument()
+  })
+  it('gives two looks of one outfit their own keys', async () => {
+    const errors = vi.spyOn(console, 'error')
+    state.suggestions = [suggestion('a', 'First'), { ...suggestion('a', 'First'), id: 's-again' }]
+    show()
+    await heading('First')
+    expect(errors.mock.calls.flat().join(' ')).not.toContain('same key')
+    errors.mockRestore()
   })
 })

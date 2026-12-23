@@ -7,16 +7,22 @@ export const PHOTO_TEXT = {
 };
 
 export type Corner = keyof typeof PHOTO_TEXT;
-/** Which ink to use: dark ink on a light picture, light ink on a dark one. */
-export type Ink = 'dark' | 'light';
+/** `busy`: neither ink reads bare everywhere in the corner, so the words keep their glow. */
+export type Ink = 'dark' | 'light' | 'busy';
 
 // Relative luminance of the two inks: photo-ink and photo-paper (WCAG 2).
 const DARK_INK = 0.011;
 const LIGHT_INK = 1;
 
-export function inkFor(luminance: number): Ink {
+/** Takes the luminance of every sample under the words. */
+export function inkFor(samples: number[]): Ink {
   const contrast = (first: number, second: number) => (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
-  return contrast(luminance, DARK_INK) >= contrast(luminance, LIGHT_INK) ? 'dark' : 'light';
+  const mean = samples.reduce((total, sample) => total + sample, 0) / samples.length;
+  const ink = contrast(mean, DARK_INK) >= contrast(mean, LIGHT_INK) ? 'dark' : 'light';
+  // The twentieth of the samples that suit the ink least may be anything.
+  const sorted = [...samples].sort((first, second) => (ink === 'dark' ? first - second : second - first));
+  const worst = sorted[Math.floor(sorted.length / 20)];
+  return contrast(worst, ink === 'dark' ? DARK_INK : LIGHT_INK) >= 4.5 ? ink : 'busy';
 }
 
 // Where the words of each corner sit, in screen pixels.
@@ -35,20 +41,20 @@ export function measureInks(image: HTMLImageElement): Record<Corner, Ink> | unde
     const context = canvas.getContext('2d', { willReadFrequently: true });
     if (!context) return;
     const measure = (corner: Corner): Ink => {
-      const x = corner.endsWith('l') ? 0 : clientWidth - WIDTH;
-      const y = corner.startsWith('t') ? 0 : clientHeight - HEIGHT[corner];
+      const cornerLeft = corner.endsWith('l') ? 0 : clientWidth - WIDTH;
+      const cornerTop = corner.startsWith('t') ? 0 : clientHeight - HEIGHT[corner];
       context.clearRect(0, 0, 16, 16);
-      context.drawImage(image, (x - left) / scale, y / scale, WIDTH / scale, HEIGHT[corner] / scale, 0, 0, 16, 16);
+      context.drawImage(image, (cornerLeft - left) / scale, cornerTop / scale, WIDTH / scale, HEIGHT[corner] / scale, 0, 0, 16, 16);
       const { data } = context.getImageData(0, 0, 16, 16);
-      let total = 0;
+      const samples: number[] = [];
       for (let offset = 0; offset < data.length; offset += 4) {
         const [red, green, blue] = [0, 1, 2].map((channel) => {
           const value = data[offset + channel] / 255;
           return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
         });
-        total += 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+        samples.push(0.2126 * red + 0.7152 * green + 0.0722 * blue);
       }
-      return inkFor(total / (data.length / 4));
+      return inkFor(samples);
     };
     return { tl: measure('tl'), tr: measure('tr'), bl: measure('bl'), br: measure('br') };
   } catch {

@@ -7,8 +7,11 @@ const canvas = (getImageData: () => unknown) =>
 
 describe('ink on a picture', () => {
   it('is dark on a light picture and light on a dark one', () => {
-    expect(inkFor(0.6)).toBe('dark')
-    expect(inkFor(0.01)).toBe('light')
+    expect(inkFor([0.6, 0.7])).toBe('dark')
+    expect(inkFor([0.01, 0.02])).toBe('light')
+  })
+  it('is neither where the corner is mixed', () => {
+    expect(inkFor([...Array(8).fill(0.8), ...Array(2).fill(0.02)])).toBe('busy')
   })
   it('is measured for each corner', () => {
     const levels = [220, 10, 220, 10]

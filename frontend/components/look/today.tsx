@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { SwapPicker } from '@/components/day-outfits';
@@ -14,7 +14,7 @@ import { OutfitCardRating } from '@/components/outfits/outfit-card-rating';
 import { UndoWearActions } from '@/components/undo-wear-actions';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { invalidateOutfitViews } from '@/lib/hooks/cache-invalidation';
 import { queryKeys } from '@/lib/hooks/query-keys';
 import { loggedOutfitName, useDaySuggestions, useDismissDaySuggestion, useGenerateDayOptions, useLogDayWear } from '@/lib/hooks/use-day-outfits';
@@ -28,6 +28,8 @@ import { useWearsBetween } from '@/lib/hooks/use-wears';
 import { useWeather } from '@/lib/hooks/use-weather';
 import { displayValue, type TempUnit } from '@/lib/temperature';
 import { cn } from '@/lib/utils';
+
+type Look = NonNullable<ReturnType<typeof useDaySuggestions>['data']>[number];
 
 const LINK = 'flex min-h-11 items-center font-title text-action uppercase underline underline-offset-4';
 
@@ -101,76 +103,124 @@ function Pieces({ outfit }: { outfit: Outfit }) {
   );
 }
 
+/** Draws the page again when it is looked at again, so that it moves to a new day. */
+function useLookedAtAgain() {
+  const [, setLooks] = useState(0);
+  useEffect(() => {
+    const look = () => { if (document.visibilityState === 'visible') setLooks((looks) => looks + 1); };
+    document.addEventListener('visibilitychange', look);
+    window.addEventListener('focus', look);
+    return () => {
+      document.removeEventListener('visibilitychange', look);
+      window.removeEventListener('focus', look);
+    };
+  }, []);
+}
+
 export function Today() {
+  useLookedAtAgain();
   const t = useTranslations('dashboard.today');
   const day = useTranslations('outfits.day');
   const common = useTranslations('common');
   const titleOf = useOutfitTitle();
-  const { data: profile } = useUserProfile();
-  const today = useUserToday()();
+  const profile = useUserProfile();
+  const getToday = useUserToday();
+  const today = getToday();
   const { data: preferences } = usePreferences();
-  const wears = useWearsBetween(shiftDay(today, -6), today, !!profile);
-  const suggestions = useDaySuggestions(today, !!profile);
+  // Without a profile the day is read in UTC, as everywhere else.
+  const known = !!profile.data || profile.isError;
+  const wears = useWearsBetween(shiftDay(today, -6), today, known);
+  const suggestions = useDaySuggestions(today, known);
   const wear = useLogDayWear();
   const dismiss = useDismissDaySuggestion();
   const undoNotToday = useUndoNotToday();
   const generate = useGenerateDayOptions();
   const [notice, setNotice] = useState('');
   const [setAside, setSetAside] = useState<string | null>(null);
-  const [swapping, setSwapping] = useState(false);
-  const [confirmingNever, setConfirmingNever] = useState(false);
+  // The questions keep the outfit they were opened for, whatever the list does meanwhile.
+  const [swapFor, setSwapFor] = useState<Look | null>(null);
+  const [neverFor, setNeverFor] = useState<Look | null>(null);
+  // Answered, and still on screen until the list has been read again.
+  const [answered, setAnswered] = useState<string | null>(null);
+  const sending = useRef(false);
 
   const worn = (wears.data ?? []).filter((entry) => entry.local_date === today);
   const open = worn.length ? [] : suggestions.data ?? [];
   const [current, next] = open;
   const outfit: (Outfit & { rating?: number | null }) | undefined = worn[0]?.outfit ?? current?.outfit;
-  const loading = !profile || wears.isLoading || suggestions.isLoading;
-  const failed = wears.isError || suggestions.isError;
-  const busy = wear.isPending || dismiss.isPending || undoNotToday.isPending || generate.isPending;
+  const loading = !known || wears.isLoading || suggestions.isLoading;
+  // A later read that fails leaves what is already there.
+  const noWears = wears.isError && !wears.data;
+  const noSuggestions = suggestions.isError && !suggestions.data;
+  const waiting = !!current && current.suggestionId === answered;
+  const busy = waiting || wear.isPending || dismiss.isPending || undoNotToday.isPending || generate.isPending;
+
+  const stillOpen = open.some((look) => look.suggestionId === answered);
+  useEffect(() => {
+    if (answered && !stillOpen) setAnswered(null);
+  }, [answered, stillOpen]);
 
   const topLine = !!(notice || setAside || worn.length);
 
-  const clear = () => {
+  // One request at a time: a second tap lands before the buttons have turned off.
+  const once = async (send: () => Promise<void>) => {
+    if (sending.current) return;
+    sending.current = true;
     setNotice('');
-    setSetAside(null);
+    try {
+      await send();
+    } finally {
+      sending.current = false;
+    }
   };
 
-  const logWear = async (itemIds?: string[]) => {
-    if (!current || busy) return;
-    clear();
+  const logWear = (look: Look, itemIds?: string[]) => once(async () => {
+    const date = getToday();
     try {
-      await wear.mutateAsync({ outfitId: current.outfit.id, date: today, suggestionId: current.suggestionId, itemIds });
-      setSwapping(false);
+      // A suggestion is logged on its own day, so after midnight its pieces are logged as they are.
+      await wear.mutateAsync(date === today
+        ? { outfitId: look.outfit.id, date, suggestionId: look.suggestionId, itemIds }
+        : { outfitId: look.outfit.id, date, itemIds: itemIds ?? look.outfit.items.map((item) => item.id) });
+      setAnswered(look.suggestionId);
+      setSetAside(null);
+      setSwapFor(null);
       setNotice(day('logged'));
     } catch (error) {
-      setSwapping(false);
+      setSwapFor(null);
       const name = await loggedOutfitName(error).catch(() => null);
       setNotice(name ? day('alreadyLogged', { name }) : day('failed'));
     }
-  };
+  });
 
-  const setOutfitAside = async (action: 'not-today' | 'never') => {
-    if (!current || busy) return;
-    const { suggestionId } = current;
-    clear();
-    setConfirmingNever(false);
+  const setOutfitAside = (look: Look, action: 'not-today' | 'never') => once(async () => {
+    setNeverFor(null);
     try {
-      await dismiss.mutateAsync({ suggestionId, action });
-      if (action === 'not-today') setSetAside(suggestionId);
+      await dismiss.mutateAsync({ suggestionId: look.suggestionId, action });
+      setAnswered(look.suggestionId);
+      if (action === 'not-today') setSetAside(look.suggestionId);
     } catch {
       setNotice(day('failed'));
     }
-  };
+  });
 
-  const bringBack = async (suggestionId: string) => {
-    clear();
+  const bringBack = (suggestionId: string) => once(async () => {
     try {
       await undoNotToday.mutateAsync(suggestionId);
-    } catch {
-      setSetAside(suggestionId);
-      setNotice(day('failed'));
+      setAnswered(null);
+      setSetAside(null);
+    } catch (error) {
+      const refused = error instanceof ApiError && error.status === 409;
+      if (refused) setSetAside(null);
+      setNotice(refused ? t('undoGone') : day('failed'));
     }
-  };
+  });
+
+  const retry = (read: () => unknown) => (
+    <div role="alert" className="flex items-center gap-3 px-4">
+      <p>{day('failed')}</p>
+      <Button variant="outline" className="min-h-11" onClick={() => read()}>{common('tryAgain')}</Button>
+    </div>
+  );
 
   return (
     <div className="-mx-4 -mt-[calc(1.5rem+env(safe-area-inset-top))] pt-[env(safe-area-inset-top)] sm:-mx-6 lg:-mt-6 xl:-mx-10">
@@ -180,7 +230,7 @@ export function Today() {
         <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 px-4">
           <p role="status" className="text-text">{notice || (setAside ? t('setAside') : '')}</p>
           {setAside && (
-            <Button variant="outline" className="min-h-11" disabled={busy} onClick={() => bringBack(setAside)}>{day('undo')}</Button>
+            <Button variant="outline" className="min-h-11" disabled={wear.isPending || dismiss.isPending || undoNotToday.isPending} onClick={() => bringBack(setAside)}>{day('undo')}</Button>
           )}
           {worn.map((entry) => (
             <div key={entry.wear_id} className="ml-auto flex items-center gap-3 [&_button]:min-h-11">
@@ -191,10 +241,12 @@ export function Today() {
         </div>
       )}
 
+      {!loading && noWears && retry(wears.refetch)}
+
       {loading ? (
         <p role="status" className="p-4">{common('loading')}</p>
-      ) : failed ? (
-        <p role="alert" className="p-4">{day('failed')}</p>
+      ) : noSuggestions && !outfit ? (
+        retry(suggestions.refetch)
       ) : (
         <div className="lg:flex lg:items-start lg:gap-6">
           {outfit ? (
@@ -207,14 +259,14 @@ export function Today() {
               current={{ outfit, label: worn.length ? t('wearing') : t('position', { count: open.length }) }}
               next={next && { outfit: next.outfit, label: '' }}
               weather={<Degrees />}
-              onSwap={worn.length ? undefined : () => setSwapping(true)}
+              onSwap={current ? () => setSwapFor(current) : undefined}
               disabled={busy}
             />
           ) : (
             <section className="relative flex min-h-[26rem] flex-col items-center justify-center gap-4 bg-plate px-4 text-center text-photo-ink lg:h-[calc(100dvh-14rem)] lg:w-[calc(max(26rem,100dvh-14rem)*var(--picture,0.667))] lg:max-w-[60%] lg:shrink-0">
               <Degrees />
               <h1 className="text-title uppercase">{t('nothing')}</h1>
-              <Button className="min-h-11" disabled={busy} onClick={() => generate.mutate({ date: today, occasion: preferences?.default_occasion || 'casual' })}>
+              <Button className="min-h-11" disabled={busy} onClick={() => generate.mutate({ date: getToday(), occasion: preferences?.default_occasion || 'casual' })}>
                 {day('generate')}
               </Button>
               {generate.isPending && <p role="status">{common('loading')}</p>}
@@ -226,15 +278,15 @@ export function Today() {
             {current && (
               <ActionBar
                 className="col-span-2 lg:static lg:border-b"
-                first={{ label: day('notToday'), onClick: () => setOutfitAside('not-today'), disabled: busy }}
-                second={{ label: t('wear'), onClick: () => logWear(), disabled: busy, main: true }}
+                first={{ label: day('notToday'), onClick: () => setOutfitAside(current, 'not-today'), disabled: busy }}
+                second={{ label: t('wear'), onClick: () => logWear(current), disabled: busy, main: true }}
               />
             )}
             {outfit && (
               <>
                 <div className="col-span-2 flex flex-wrap items-center gap-3 lg:col-span-1">
                   {current && (
-                    <Button variant="outline" className="min-h-11" disabled={busy} onClick={() => setSwapping(true)}>{day('swap')}</Button>
+                    <Button variant="outline" className="min-h-11" disabled={busy} onClick={() => setSwapFor(current)}>{day('swap')}</Button>
                   )}
                   <div className="[&_button]:min-h-11">
                     <OutfitCardRating key={outfit.id} outfitId={outfit.id} rating={outfit.rating !== undefined ? outfit.rating : outfit.feedback?.rating ?? null} />
@@ -247,28 +299,29 @@ export function Today() {
             {current && (
               /* Last on a phone; on a computer it shares the row of Swap and Rate. */
               <div className="col-span-2 lg:col-span-1 lg:col-start-2 lg:row-start-2 lg:justify-self-end">
-                <Button variant="ghost" className="min-h-11 text-muted-foreground" disabled={busy} onClick={() => setConfirmingNever(true)}>{day('never')}</Button>
+                <Button variant="ghost" className="min-h-11 text-muted-foreground" disabled={busy} onClick={() => setNeverFor(current)}>{day('never')}</Button>
               </div>
             )}
           </div>
         </div>
       )}
 
-      <Dialog open={swapping && !!current} onOpenChange={setSwapping}>
+      <Dialog open={!!swapFor} onOpenChange={(open) => { if (!open) setSwapFor(null); }}>
         <DialogContent aria-describedby={undefined}>
           <DialogHeader><DialogTitle>{day('swap')}</DialogTitle></DialogHeader>
-          {swapping && current && <SwapPicker key={current.outfit.id} outfit={current.outfit} onConfirm={(ids) => logWear(ids)} />}
+          {swapFor && <SwapPicker key={swapFor.outfit.id} outfit={swapFor.outfit} onConfirm={(ids) => logWear(swapFor, ids)} />}
         </DialogContent>
       </Dialog>
-      <Dialog open={confirmingNever && !!current} onOpenChange={setConfirmingNever}>
+      <Dialog open={!!neverFor} onOpenChange={(open) => { if (!open) setNeverFor(null); }}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t('neverTitle')}</DialogTitle>
             <DialogDescription>{t('neverText')}</DialogDescription>
           </DialogHeader>
+          {neverFor && <p className="font-semibold">{titleOf(neverFor.outfit)}</p>}
           <div className="flex justify-end gap-2">
-            <Button variant="outline" className="min-h-11" onClick={() => setConfirmingNever(false)}>{common('cancel')}</Button>
-            <Button variant="destructive" className="min-h-11" disabled={busy} onClick={() => setOutfitAside('never')}>{day('never')}</Button>
+            <Button variant="outline" className="min-h-11" onClick={() => setNeverFor(null)}>{common('cancel')}</Button>
+            <Button variant="destructive" className="min-h-11" disabled={dismiss.isPending} onClick={() => neverFor && setOutfitAside(neverFor, 'never')}>{day('never')}</Button>
           </div>
         </DialogContent>
       </Dialog>
