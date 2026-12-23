@@ -84,17 +84,14 @@ export function RatingForm({ outfitId, rating, wear, onBusyChange, onDone }: {
     }
   }
 
-  const clear = () => run(async () => {
-    if (!(await setRating(null))) return false;
-    setStars(null);
-    return words === savedNote;
-  });
+  const clear = () => run(() => setRating(null));
 
   return <fieldset disabled={rate.isPending || comment.isPending} className="space-y-3">
     <StarRatingInput value={stars ?? 0} onChange={setStars} />
     <Textarea aria-label={feedback('commentsOptional')} placeholder={feedback('commentsPlaceholder')} maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} />
     <div className="flex justify-end gap-2">
-      {rating !== null && <Button type="button" variant="ghost" onClick={clear}>{t('clearRating')}</Button>}
+      {/* Clearing can take the card off the list, and an unsaved comment with it. */}
+      {rating !== null && <Button type="button" variant="ghost" disabled={words !== savedNote} onClick={clear}>{t('clearRating')}</Button>}
       <Button type="button" disabled={stars === rating && words === savedNote} onClick={save}>{common('save')}</Button>
     </div>
   </fieldset>;

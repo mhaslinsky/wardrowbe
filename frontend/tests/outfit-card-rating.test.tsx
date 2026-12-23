@@ -145,18 +145,14 @@ describe('card Rate control', () => {
     expect(sent('/rating')).toEqual([{ rating: 4 }])
   })
 
-  it('clears the rating and keeps an unsaved comment', async () => {
+  it('does not clear the rating while a comment is unsaved', async () => {
     record = unwornRecord(3)
     mount()
     fireEvent.click(await screen.findByRole('button', { name: 'Change rating' }))
     const dialog = within(screen.getByRole('dialog'))
+    expect(dialog.getByRole('button', { name: 'Clear rating' })).toBeEnabled()
     fireEvent.change(dialog.getByRole('textbox'), { target: { value: 'Not sure' } })
-    fireEvent.click(dialog.getByRole('button', { name: 'Clear rating' }))
-    await waitFor(() => expect(sent('/rating')).toEqual([{ rating: null }]))
-    expect(dialog.getByRole('textbox')).toHaveValue('Not sure')
-    fireEvent.click(await dialog.findByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(sent('/feedback')).toEqual([{ comment: 'Not sure' }]))
-    expect(sent('/rating')).toEqual([{ rating: null }])
+    expect(dialog.getByRole('button', { name: 'Clear rating' })).toBeDisabled()
   })
 
   it('changes a rating from the card', async () => {

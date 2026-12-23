@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import HistoryPage from '@/app/dashboard/history/page';
@@ -33,6 +33,11 @@ beforeEach(() => {
     if (url === '/api/v1/outfits/outfit-one/rating' && options.method === 'PUT') {
       outfits[0].rating = JSON.parse(String(options.body)).rating;
       return Response.json({ id: 'outfit-one', rating: outfits[0].rating });
+    }
+    if (url === '/api/v1/outfits/outfit-one/feedback' && options.method === 'POST') {
+      const body = JSON.parse(String(options.body));
+      outfits[0].wears.find((one) => one.id === body.wear_id)!.note = body.comment;
+      return Response.json({ outfit_id: 'outfit-one' });
     }
     const undo = /^\/api\/v1\/wears\/([^/]+)\/undo$/.exec(url);
     if (undo && options.method === 'POST') {
@@ -131,10 +136,26 @@ it('changes the note of the day it was opened from', async () => {
   const dialog = within(screen.getByRole('dialog'));
   expect(dialog.getByRole('textbox')).toHaveValue('Too warm');
   fireEvent.change(dialog.getByRole('textbox'), { target: { value: 'Just right' } });
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  const answer = requests.getMockImplementation() as (url: string, options: RequestInit) => Promise<Response>;
+  let refreshing = false;
+  requests.mockImplementation(async (url: string, options: RequestInit) => {
+    if (url.startsWith(endpoint + '?')) { refreshing = true; await held; }
+    return answer(url, options);
+  });
   fireEvent.click(dialog.getByRole('button', { name: 'save' }));
   await waitFor(() => expect(requests).toHaveBeenCalledWith('/api/v1/outfits/outfit-one/feedback', expect.objectContaining({
     method: 'POST', body: JSON.stringify({ wear_id: outfits[0].wears[0].id, comment: 'Just right' }),
   })));
+  await waitFor(() => expect(refreshing).toBe(true));
+  await act(async () => {});
+  expect(screen.getByRole('dialog')).toBeInTheDocument();
+  release();
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  const again = (await screen.findAllByRole('listitem')).find((one) => one.textContent?.includes('Just right'))!;
+  fireEvent.click(within(again).getByRole('button', { name: 'rate' }));
+  expect(within(screen.getByRole('dialog')).getByRole('textbox')).toHaveValue('Just right');
 });
 
 it('shows the photo for the wear it belongs to', async () => {
