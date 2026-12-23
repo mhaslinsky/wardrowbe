@@ -51,12 +51,20 @@ export function useHistory() {
   });
 }
 
+export const ratingKey = (outfitId: string) => ['rate-outfit', outfitId];
+
 export function useRateHistoryOutfit(outfitId: string) {
   const client = useQueryClient();
 
   return useMutation({
+    mutationKey: ratingKey(outfitId),
+    // Saves for one outfit run in the order chosen, from whichever page they were made.
+    scope: { id: `rate-${outfitId}` },
     meta: { toastsOwnErrors: true },
     mutationFn: async (rating: number | null) => {
+      // A queued choice that a different one has replaced is not worth sending.
+      const newest = client.getMutationCache().findAll({ mutationKey: ratingKey(outfitId) }).at(-1);
+      if (newest && newest.state.variables !== rating) return;
       const token = getAccessToken();
       const response = await fetch(`${API_BASE_PATH}/outfits/${outfitId}/rating`, {
         method: 'PUT',

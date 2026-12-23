@@ -60,7 +60,6 @@
     "deleteError": "삭제 실패",
     "deleted": "코디가 삭제되었어요",
     "items": "아이템 ({count})",
-    "lookbookTemplate": "룩북 템플릿",
     "notWornYet": "아직 입지 않음",
     "saveToLookbook": "룩북에 저장",
     "stylingTip": "팁:",
@@ -73,7 +72,12 @@
     "wearToday": "오늘 입기",
     "wearTodayError": "오늘 입기 기록 실패",
     "wornCount": "{count, plural, other {#회 착용}}",
-    "addNote": "메모 추가"
+    "addNote": "메모 추가",
+    "history": "기록",
+    "more": "추가 작업",
+    "alsoWorn": "다른 착용일: {dates}",
+    "yourRating": "내 평점",
+    "band": "밴드"
   },
   "details": {
     "addedItems": "AI가 {count, plural, other {아이템 #개}}를 추가했어요",

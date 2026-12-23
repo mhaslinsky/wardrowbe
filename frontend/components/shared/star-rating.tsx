@@ -29,7 +29,8 @@ export function StarRatingInput({ value, onChange, starClassName = 'h-6 w-6' }: 
           aria-label={t('rateStars', { count: star })}
           aria-pressed={star === value}
           onMouseEnter={() => setHovered(star)}
-          onClick={() => onChange(star)}
+          // The row then shows its value again, even if the pointer has not moved.
+          onClick={() => { setHovered(0); onChange(star); }}
           className="rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 hover:scale-110 transition-transform"
         >
           <Star
