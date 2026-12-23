@@ -572,7 +572,8 @@
       "skipUnchecked": "Liste à éviter non vérifiée",
       "thisPiece": "Cette pièce",
       "saveFailedLeft": "Votre modification de {name} n’a pas été enregistrée."
-    }
+    },
+    "draftNotSaved": "Votre note n’a pas été enregistrée : rien n’a été marqué comme acheté."
   },
   "import": {
     "title": "Confirmer le produit",

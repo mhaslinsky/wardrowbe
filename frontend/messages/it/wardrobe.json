@@ -572,7 +572,8 @@
       "skipUnchecked": "Lista da evitare non controllata",
       "thisPiece": "Questo capo",
       "saveFailedLeft": "La modifica a {name} non è stata salvata."
-    }
+    },
+    "draftNotSaved": "La nota non è stata salvata, quindi nulla è stato segnato come comprato."
   },
   "import": {
     "title": "Conferma prodotto",

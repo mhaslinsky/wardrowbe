@@ -572,7 +572,8 @@
       "skipUnchecked": "未檢查避開清單",
       "thisPiece": "這件單品",
       "saveFailedLeft": "對{name}的修改未儲存。"
-    }
+    },
+    "draftNotSaved": "備註未儲存，因此未標記為已購買。"
   },
   "import": {
     "title": "確認商品",

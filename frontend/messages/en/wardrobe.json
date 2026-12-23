@@ -572,7 +572,8 @@
       "skipUnchecked": "Skip list not checked",
       "thisPiece": "This piece",
       "saveFailedLeft": "Your change to {name} was not saved."
-    }
+    },
+    "draftNotSaved": "Your note was not saved, so nothing was bought."
   },
   "import": {
     "title": "Confirm product",

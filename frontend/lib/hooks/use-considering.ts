@@ -7,6 +7,7 @@ import { queryKeys } from './query-keys';
 import type { Item } from '@/lib/types';
 import { invalidateItemCaches, invalidateOutfitCaches } from './cache-invalidation';
 import { applySessionToken, useSetTokenIfAvailable } from './use-session-token';
+import { draftFields, readPieceDraft, settleDraft } from './use-piece-draft';
 
 export interface ConsideringEntry {
   state: 'considering' | 'passed' | 'bought';
@@ -37,6 +38,21 @@ type Change = { id: string } & (
   { action: 'edit'; fields: EditFields } | { action: 'passed'; reason: string } | { action: 'bought' | 'restore' }
 );
 
+export class DraftNotSaved extends Error {}
+
+// A bought piece cannot be edited, so words still unsaved go first or nothing is bought.
+async function saveDraft(itemId: string) {
+  for (let draft = readPieceDraft(itemId); draft; draft = readPieceDraft(itemId)) {
+    const fields = draftFields(draft);
+    try {
+      if (Object.keys(fields).length) await api.patch(`/considering/${itemId}`, fields);
+    } catch {
+      throw new DraftNotSaved();
+    }
+    settleDraft(itemId, draft);
+  }
+}
+
 export function useConsideringEntry(itemId: string) {
   const { data: session, status } = useSession();
   useSetTokenIfAvailable();
@@ -66,8 +82,9 @@ export function useConsideringChange() {
   const client = useQueryClient();
   return useMutation({
     meta: { toastsOwnErrors: true },
-    mutationFn: (request: Change) => {
+    mutationFn: async (request: Change) => {
       applySessionToken(session);
+      if (request.action === 'bought') await saveDraft(request.id);
       if (request.action === 'edit') return api.patch<ConsideringEntry>(`/considering/${request.id}`, request.fields);
       return api.post<ConsideringEntry>(`/considering/${request.id}/${request.action}`,
         request.action === 'passed' ? { reason: request.reason } : undefined);

@@ -572,7 +572,8 @@
       "skipUnchecked": "Ausschlussliste nicht geprüft",
       "thisPiece": "Dieses Teil",
       "saveFailedLeft": "Deine Änderung an {name} wurde nicht gespeichert."
-    }
+    },
+    "draftNotSaved": "Deine Notiz wurde nicht gespeichert, daher wurde nichts als gekauft markiert."
   },
   "import": {
     "title": "Produkt bestätigen",

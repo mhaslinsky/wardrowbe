@@ -3,8 +3,8 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 
 export interface DraftFields { notes: string; link: string }
-/** What was typed, and the saved words it was typed over. */
-export interface PieceDraft extends DraftFields { base: DraftFields }
+/** What was typed, and the saved words it was typed over. The id tells one opening of the form from the next. */
+export interface PieceDraft extends DraftFields { id: string; base: DraftFields }
 
 // Used only where session storage refuses the draft.
 const unstored = new Map<string, string>();
@@ -43,6 +43,22 @@ export function writePieceDraft(itemId: string, draft: PieceDraft | null) {
     if (draft) unstored.set(key, JSON.stringify(draft));
   }
   listeners.forEach((listener) => listener());
+}
+
+/** Only what the person changed, so an untouched field cannot undo another edit. */
+export function draftFields({ notes, link, base }: PieceDraft) {
+  return {
+    ...(notes !== base.notes && { notes: notes.trim() || null }),
+    ...(link.trim() !== base.link && { source_url: link.trim() || null }),
+  };
+}
+
+/** After `sent` was saved: a draft opened since then is left alone. */
+export function settleDraft(itemId: string, sent: PieceDraft) {
+  const now = readPieceDraft(itemId);
+  if (!now || now.id !== sent.id) return;
+  const unchanged = now.notes === sent.notes && now.link === sent.link;
+  writePieceDraft(itemId, unchanged ? null : { ...now, base: { notes: sent.notes, link: sent.link } });
 }
 
 function subscribe(listener: () => void) {

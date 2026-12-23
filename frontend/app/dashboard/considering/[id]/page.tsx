@@ -17,7 +17,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { ApiError } from '@/lib/api';
 import { garmentImageUrl } from '@/lib/garment-image';
-import { combinedCount, useConsidering, useConsideringChange, useConsideringEntry, type ConsideringEntry } from '@/lib/hooks/use-considering';
+import { combinedCount, DraftNotSaved, useConsidering, useConsideringChange, useConsideringEntry, type ConsideringEntry } from '@/lib/hooks/use-considering';
 import { buyCheckKey } from '@/lib/hooks/use-considering-buy-check';
 import { useConsideringEvidence } from '@/lib/hooks/use-considering-evidence';
 import { useTypeLabel } from '@/lib/hooks/use-translated-constants';
@@ -93,7 +93,7 @@ function Piece({ entry }: { entry: ConsideringEntry }) {
   const combined = combinedCount(change.data?.combined);
   const refused = change.error instanceof ApiError && change.error.status === 409 ? change.error : null;
   const busyElsewhere = (refused?.data as { detail?: { error_code?: string } } | undefined)?.detail?.error_code === 'REGROUP_BUSY';
-  const error = reasonMissing ? 'reasonRequired' : refused ? (busyElsewhere ? 'busy' : 'conflict') : change.error ? 'failed' : null;
+  const error = reasonMissing ? 'reasonRequired' : refused ? (busyElsewhere ? 'busy' : 'conflict') : change.error instanceof DraftNotSaved ? 'draftNotSaved' : change.error ? 'failed' : null;
 
   function closePass() {
     setPassing(false); setReasonMissing(false);

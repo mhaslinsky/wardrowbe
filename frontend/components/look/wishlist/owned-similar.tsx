@@ -1,30 +1,39 @@
 'use client';
 
+import { useEffect } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { garmentImageUrl } from '@/lib/garment-image';
 import { similarPieceId, type ConsideringEvidence } from '@/lib/hooks/use-considering-evidence';
 import { useItem, useItemWearHistory } from '@/lib/hooks/use-items';
 import { useOutfitTitle } from '@/lib/hooks/use-outfit-title';
-import { useWearsBetween } from '@/lib/hooks/use-wears';
+import { useWearsBefore } from '@/lib/hooks/use-wears';
 import { formatDate } from '@/lib/utils';
 
 const PICTURES = 3;
 const WEARS_SEARCHED = 20;
+// Later than any wear, so the list starts at the newest.
+const ANY_DAY = '9999-12-31';
 
-// History says which days the piece was worn; only the wear list has each day's own photo.
+// History says which wears the piece was in; only the wear list has each one's own photo.
 function useDaysWorn(itemId: string) {
   const history = useItemWearHistory(itemId, WEARS_SEARCHED).data ?? [];
-  const worn = history.filter((entry) => entry.wear_id);
-  const dates = worn.map((entry) => entry.worn_at).sort();
-  const wears = useWearsBetween(dates[0] ?? '', dates[dates.length - 1] ?? '', dates.length > 0).data ?? [];
-  const ids = new Set(worn.map((entry) => entry.wear_id));
-  return wears
+  const ids = new Set(history.flatMap((entry) => entry.wear_id ?? []));
+  const list = useWearsBefore(ANY_DAY);
+  const own = (list.data?.pages.flatMap((page) => page.wears) ?? []).filter((wear) => ids.has(wear.wear_id));
+  const days = own
     .flatMap((wear) => {
       const photo = wear.outfit.selfie_photo;
-      return ids.has(wear.wear_id) && photo ? [{ wear, picture: photo.medium_url || photo.image_url }] : [];
+      return photo ? [{ wear, picture: photo.medium_url || photo.image_url }] : [];
     })
     .slice(0, PICTURES);
+  const more = days.length < PICTURES && own.length < ids.size
+    && list.hasNextPage && !list.isFetchingNextPage && !list.isError;
+  const { fetchNextPage } = list;
+  useEffect(() => {
+    if (more) void fetchNextPage();
+  }, [more, fetchNextPage]);
+  return days;
 }
 
 export function OwnedSimilar({ evidence }: { evidence: ConsideringEvidence | undefined }) {

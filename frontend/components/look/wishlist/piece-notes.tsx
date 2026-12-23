@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ApiError } from '@/lib/api';
 import { useConsideringChange, type ConsideringEntry } from '@/lib/hooks/use-considering';
-import { readPieceDraft, usePieceDraft, writePieceDraft } from '@/lib/hooks/use-piece-draft';
+import { draftFields, settleDraft, usePieceDraft } from '@/lib/hooks/use-piece-draft';
 import { cn } from '@/lib/utils';
 
 const LONG_NOTE = 220;
@@ -41,22 +41,13 @@ export function PieceNotes({ entry }: { entry: ConsideringEntry }) {
           const id = entry.item.id;
           const sent = draft;
           const link = sent.link.trim();
-          // Only what the person changed is sent, so an untouched field cannot undo another edit.
-          const fields = {
-            ...(sent.notes !== sent.base.notes && { notes: sent.notes.trim() || null }),
-            ...(link !== sent.base.link && { source_url: link || null }),
-          };
+          const fields = draftFields(sent);
           const invalid = 'source_url' in fields && link !== '' && !/^https?:\/\/[^\s/]/i.test(link);
           setBadLink(invalid);
           if (invalid) return;
           if (!Object.keys(fields).length) { setDraft(null); return; }
           // The promise settles even after the page is left, unlike per-call callbacks.
-          change.mutateAsync({ id, action: 'edit', fields }).then(() => {
-            const now = readPieceDraft(id);
-            if (!now) return;
-            const unchanged = now.notes === sent.notes && now.link === sent.link;
-            writePieceDraft(id, unchanged ? null : { ...now, base: { notes: sent.notes, link: sent.link } });
-          }, () => {
+          change.mutateAsync({ id, action: 'edit', fields }).then(() => settleDraft(id, sent), () => {
             if (!here.current) toast.error(t('saveFailedLeft', { name: entry.item.name || shared('unnamed') }));
           });
         }}>
@@ -89,7 +80,7 @@ export function PieceNotes({ entry }: { entry: ConsideringEntry }) {
               onClick={() => {
                 change.reset();
                 const saved = { notes: entry.item.notes ?? '', link: entry.source_url ?? '' };
-                setDraft({ ...saved, base: saved });
+                setDraft({ ...saved, id: `${Date.now()}-${Math.random()}`, base: saved });
               }}>
               {t('editNote')}
             </button>

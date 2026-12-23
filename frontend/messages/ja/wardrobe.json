@@ -572,7 +572,8 @@
       "skipUnchecked": "避けるリストは未確認です",
       "thisPiece": "このアイテム",
       "saveFailedLeft": "{name}の変更は保存されませんでした。"
-    }
+    },
+    "draftNotSaved": "メモを保存できなかったため、購入済みにしていません。"
   },
   "import": {
     "title": "商品を確認",

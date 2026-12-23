@@ -295,3 +295,17 @@ it.each([['JPY', '29.50', '¥29.5'], ['JPY', '2950', '¥2,950'], ['USD', '29.50'
     openPage(); await screen.findByText('Linen shirt');
     expect(screen.getByText((words) => words.replace(/\s/g, ' ') === shown)).toBeInTheDocument();
   });
+
+it('buys nothing from the list while an unsaved note cannot be saved', async () => {
+  sessionStorage.setItem('wishlist-draft:shirt1', JSON.stringify({ id: 'd', notes: 'Unsaved', link: '', base: { notes: '', link: '' } }));
+  vi.mocked(fetch).mockImplementation(async (url, options) => {
+    if (options?.method === 'PATCH') return new Response(JSON.stringify({ detail: 'Broken' }), { status: 500 });
+    if (String(url).includes('/items')) return new Response(JSON.stringify({ items: [], total: 7 }));
+    return new Response(JSON.stringify(saved));
+  });
+  openPage(); await openPiece();
+  fireEvent.click(button('bought'));
+  expect(await screen.findByText(label('draftNotSaved'))).toBeInTheDocument();
+  expect(writes().filter(([, options]) => options?.method === 'POST')).toHaveLength(0);
+  sessionStorage.clear();
+});

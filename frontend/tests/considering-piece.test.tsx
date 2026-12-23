@@ -29,6 +29,7 @@ const evidence = {
 let entry: typeof full | null;
 let failSave: boolean;
 let holdSave: Promise<void> | null;
+let wearPages: unknown[][] | null;
 let client: ReturnType<typeof createQueryClient>;
 beforeEach(() => {
   translationMock.includeNamespace = true;
@@ -37,6 +38,7 @@ beforeEach(() => {
   entry = structuredClone(full);
   failSave = false;
   holdSave = null;
+  wearPages = null;
   sessionStorage.clear();
   evidence.sources = {};
   evidence.feel.fiber_notes = [];
@@ -76,6 +78,10 @@ beforeEach(() => {
       { id: 'h1', wear_id: 'w1', worn_at: '2026-12-17', outfit: { id: 'look1' } },
       { id: 'h3', wear_id: 'w3', worn_at: '2026-12-10', outfit: { id: 'look3' } },
     ]);
+    if (address === '/wears' && wearPages) {
+      const page = Number(new URL(String(url), 'http://test').searchParams.get('page'));
+      return reply({ wears: wearPages[page - 1], total: wearPages.length, page, has_more: page < wearPages.length });
+    }
     if (address === '/wears') return reply({ total: 3, page: 1, has_more: false, wears: [
       { wear_id: 'other', local_date: '2026-12-19', outfit: { id: 'look2', selfie_photo: { image_url: '/other.jpg' }, card_image_url: '/other.jpg', items: [] } },
       { wear_id: 'w1', local_date: '2026-12-17', outfit: { id: 'look1', selfie_photo: { image_url: '/look.jpg' }, card_image_url: '/look.jpg', items: [] } },
@@ -314,4 +320,53 @@ it('keeps the buy check answer when a note is saved', async () => {
   save();
   await waitFor(() => expect(screen.queryByLabelText(label('page.note'))).not.toBeInTheDocument());
   expect(screen.getByText(label('buyCheck.insufficient'))).toBeInTheDocument();
+});
+
+const worn = (id: string, day: string) => ({ wear_id: id, local_date: day, outfit: { id: `of-${id}`, selfie_photo: { image_url: `/${id}.jpg` }, items: [] } });
+const wearRequests = () => vi.mocked(fetch).mock.calls.map(([url]) => String(url)).filter((url) => url.includes('/wears'));
+
+it('finds photos by wear, whatever its date, and stops once the own wears are through', async () => {
+  wearPages = [[worn('other', '2026-12-20')], [worn('w1', '2026-12-18'), worn('w3', '2026-11-01')], [worn('older', '2026-10-01')]];
+  open();
+  expect(await screen.findAllByRole('img', { name: 'Look' })).toHaveLength(2);
+  await waitFor(() => expect(client.isFetching()).toBe(0));
+  expect(wearRequests()).toHaveLength(2);
+  expect(wearRequests().join()).not.toContain('date_from');
+});
+
+it('does not let a finished save touch a draft opened after it was sent', async () => {
+  let finish!: () => void;
+  holdSave = new Promise((resolve) => { finish = resolve; });
+  open();
+  await edit('New words');
+  save();
+  fireEvent.click(screen.getByRole('button', { name: 'common.cancel' }));
+  fireEvent.click(button('page.editNote'));
+  finish();
+  await screen.findByRole('link', { name: label('page.openShop') });
+  await waitFor(() => expect(entry!.item.notes).toBe('New words'));
+  await waitFor(() => expect(client.isMutating()).toBe(0));
+  save();
+  await waitFor(() => expect(screen.queryByLabelText(label('page.note'))).not.toBeInTheDocument());
+  expect(patches()).toEqual([{ notes: 'New words' }]);
+});
+
+it('saves unsaved words before marking a piece bought', async () => {
+  open();
+  await edit('Got it in navy');
+  fireEvent.click(button('bought'));
+  expect(await screen.findByText(label('page.boughtState'))).toBeInTheDocument();
+  expect(patches()).toEqual([{ notes: 'Got it in navy' }]);
+  expect(entry!.item.notes).toBe('Got it in navy');
+  expect(sessionStorage.length).toBe(0);
+});
+
+it('buys nothing when the unsaved words cannot be saved', async () => {
+  failSave = true;
+  open();
+  await edit('Got it in navy');
+  fireEvent.click(button('bought'));
+  expect(await screen.findByText(label('draftNotSaved'))).toBeInTheDocument();
+  expect(posts()).toHaveLength(0);
+  expect(screen.getByLabelText(label('page.note'))).toHaveValue('Got it in navy');
 });

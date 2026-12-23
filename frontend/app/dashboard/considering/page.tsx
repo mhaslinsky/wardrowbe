@@ -5,7 +5,7 @@ import Link from 'next/link';
 import * as Dialog from '@radix-ui/react-dialog';
 import { useTranslations } from 'next-intl';
 import { ApiError } from '@/lib/api';
-import { combinedCount, useConsidering, type ConsideringEntry } from '@/lib/hooks/use-considering';
+import { combinedCount, DraftNotSaved, useConsidering, type ConsideringEntry } from '@/lib/hooks/use-considering';
 import { WishlistHeader } from '@/components/look/wishlist/wishlist-header';
 import { WishTile } from '@/components/look/wishlist/wish-tile';
 import { Button } from '@/components/ui/button';
@@ -36,7 +36,7 @@ export default function ConsideringPage() {
   const busy = change.isPending;
   const refused = change.error instanceof ApiError && change.error.status === 409 ? change.error : null;
   const busyElsewhere = (refused?.data as { detail?: { error_code?: string } } | undefined)?.detail?.error_code === 'REGROUP_BUSY';
-  const error = validation || (refused ? (busyElsewhere ? 'busy' : 'conflict') : change.error ? 'failed' : null);
+  const error = validation || (refused ? (busyElsewhere ? 'busy' : 'conflict') : change.error instanceof DraftNotSaved ? 'draftNotSaved' : change.error ? 'failed' : null);
   function resetErrors() { change.reset(); setValidation(null); }
   function openDialog(entry: ConsideringEntry, kind: 'edit' | 'passed', opener: HTMLButtonElement) {
     dialogOpener.current = opener;
