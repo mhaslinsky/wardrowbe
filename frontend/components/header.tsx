@@ -1,8 +1,9 @@
 'use client';
 
 import { resetPostHog } from '@/lib/posthog';
-import { Menu, Moon, Sun, LogOut } from 'lucide-react';
+import { Menu, Monitor, Moon, Sun, LogOut } from 'lucide-react';
 import { useTheme } from 'next-themes';
+import { useEffect, useState } from 'react';
 import { signOut } from 'next-auth/react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -10,6 +11,12 @@ import { useAuth } from '@/lib/hooks/use-auth';
 import { useAuthConfig } from '@/lib/hooks/use-auth-config';
 import { useTranslations } from 'next-intl';
 import { LocaleSwitcher } from '@/components/locale-switcher';
+
+const MODES = [
+  { mode: 'light', Icon: Sun },
+  { mode: 'dark', Icon: Moon },
+  { mode: 'system', Icon: Monitor },
+] as const;
 
 interface HeaderProps {
   onMenuClick?: () => void;
@@ -20,10 +27,15 @@ export function Header({ onMenuClick }: HeaderProps) {
   const { theme, setTheme } = useTheme();
   const authConfig = useAuthConfig();
   const t = useTranslations('nav');
+  const look = useTranslations('settings.look');
 
-  const toggleTheme = () => {
-    setTheme(theme === 'dark' ? 'light' : 'dark');
-  };
+  // The stored mode is unknown on the server, so the first client render has to match "system".
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  const found = MODES.findIndex((entry) => mounted && entry.mode === theme);
+  const current = found === -1 ? MODES.length - 1 : found;
+  const { mode, Icon: ModeIcon } = MODES[current];
+  const modeLabel = t('theme', { mode: look(`modes.${mode}`) });
 
   const handleLogout = () => {
     resetPostHog();
@@ -68,11 +80,11 @@ export function Header({ onMenuClick }: HeaderProps) {
           <Button
             variant="ghost"
             size="icon"
-            onClick={toggleTheme}
-            aria-label={t('toggleTheme')}
+            onClick={() => setTheme(MODES[(current + 1) % MODES.length].mode)}
+            aria-label={modeLabel}
+            title={modeLabel}
           >
-            <Sun className="h-5 w-5 rotate-0 scale-100 transition-all dark:-rotate-90 dark:scale-0" />
-            <Moon className="absolute h-5 w-5 rotate-90 scale-0 transition-all dark:rotate-0 dark:scale-100" />
+            <ModeIcon className="h-5 w-5" aria-hidden="true" />
           </Button>
 
           <LocaleSwitcher />

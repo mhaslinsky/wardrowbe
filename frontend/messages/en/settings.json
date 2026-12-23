@@ -287,5 +287,26 @@
     "sameDay": "Wears combined into one",
     "willBeNever": "Will be marked Never",
     "markedNever": "Marked Never"
+  },
+  "look": {
+    "title": "Look",
+    "description": "Saved on this device.",
+    "mode": "Mode",
+    "accent": "Accent color",
+    "modes": {
+      "light": "Light",
+      "dark": "Dark",
+      "system": "System"
+    },
+    "colors": {
+      "orange": "Orange",
+      "gold": "Gold",
+      "green": "Green",
+      "teal": "Teal",
+      "blue": "Blue",
+      "violet": "Violet",
+      "pink": "Pink",
+      "mono": "Mono"
+    }
   }
 }

@@ -21,9 +21,9 @@
   "signOut": "Se déconnecter",
   "suggest": "Suggérer",
   "suggestOutfit": "Suggérer une tenue",
-  "toggleTheme": "Changer de thème",
   "userFallback": "Utilisateur",
   "wardrobe": "Garde-robe",
   "considering": "Liste d’envies",
-  "fitProfile": "Profil de coupe"
+  "fitProfile": "Profil de coupe",
+  "theme": "Thème : {mode}"
 }

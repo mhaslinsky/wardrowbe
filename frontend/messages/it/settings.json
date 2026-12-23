@@ -287,5 +287,26 @@
     "sameDay": "Utilizzi riuniti in uno",
     "willBeNever": "Sarà segnato come «Mai»",
     "markedNever": "Segnato come «Mai»"
+  },
+  "look": {
+    "title": "Aspetto",
+    "description": "Salvato su questo dispositivo.",
+    "mode": "Modalità",
+    "accent": "Colore in evidenza",
+    "modes": {
+      "light": "Chiaro",
+      "dark": "Scuro",
+      "system": "Sistema"
+    },
+    "colors": {
+      "orange": "Arancione",
+      "gold": "Oro",
+      "green": "Verde",
+      "teal": "Ottanio",
+      "blue": "Blu",
+      "violet": "Viola",
+      "pink": "Rosa",
+      "mono": "Monocromatico"
+    }
   }
 }

@@ -1,15 +1,13 @@
 import type { Metadata, Viewport } from 'next';
-import { Inter } from 'next/font/google';
 import { NextIntlClientProvider } from 'next-intl';
 import { getLocale, getMessages } from 'next-intl/server';
 import './globals.css';
 import { Providers } from './providers';
 import { isPostHogReplayAllowed } from '@/lib/posthog-replay.server';
+import { LOOK_BACKGROUNDS, accentCss, accentScript } from '@/lib/look';
 import { LOCALE_METADATA, type SupportedLocale } from '@/lib/i18n/locales';
 
 export const dynamic = 'force-dynamic';
-
-const inter = Inter({ subsets: ['latin', 'latin-ext'], variable: '--font-inter', display: 'swap' });
 
 export const metadata: Metadata = {
   title: 'Wardrowbe',
@@ -29,7 +27,10 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#1a1a1a',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: LOOK_BACKGROUNDS.light },
+    { media: '(prefers-color-scheme: dark)', color: LOOK_BACKGROUNDS.dark },
+  ],
   width: 'device-width',
   initialScale: 1,
   maximumScale: 1,
@@ -48,9 +49,11 @@ export default async function RootLayout({
   return (
     <html lang={locale} dir={LOCALE_METADATA[locale as SupportedLocale]?.dir ?? 'ltr'} suppressHydrationWarning>
       <head>
+        <style dangerouslySetInnerHTML={{ __html: accentCss() }} />
+        <script dangerouslySetInnerHTML={{ __html: accentScript() }} />
         <link rel="manifest" href="/manifest.json" crossOrigin="use-credentials" />
       </head>
-      <body className={`${inter.variable} font-sans`}>
+      <body className="font-sans">
         <NextIntlClientProvider messages={messages} locale={locale}>
           <Providers replayAllowed={replayAllowed} posthog={{
             key: process.env.POSTHOG_KEY,

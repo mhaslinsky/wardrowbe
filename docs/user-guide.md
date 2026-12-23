@@ -13,6 +13,15 @@ This guide uses the English interface names. Open your Wardrowbe address in your
 
 Sources: [sign-in page](../frontend/app/login/page.tsx), [onboarding page](../frontend/app/onboarding/page.tsx).
 
+## Choose how the app looks
+
+Open **Settings** and find **Look**.
+
+1. Under **Mode**, choose **Light**, **Dark** or **System**. **System** follows your device.
+2. Under **Accent color**, choose **Orange**, **Gold**, **Green**, **Teal**, **Blue**, **Violet**, **Pink** or **Mono**.
+
+The change applies at once and is saved on this device only. The theme button at the top of the page steps through **Light**, **Dark** and **System**.
+
 ## Add and organize your clothes
 
 ### Upload photos

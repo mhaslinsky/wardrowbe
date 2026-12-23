@@ -287,5 +287,26 @@
     "sameDay": "하나로 합친 착용 기록",
     "willBeNever": "'다시 추천 안 함'으로 표시돼요",
     "markedNever": "'다시 추천 안 함'으로 표시했어요"
+  },
+  "look": {
+    "title": "화면 스타일",
+    "description": "이 기기에 저장됩니다.",
+    "mode": "모드",
+    "accent": "강조 색상",
+    "modes": {
+      "light": "라이트",
+      "dark": "다크",
+      "system": "시스템"
+    },
+    "colors": {
+      "orange": "주황",
+      "gold": "골드",
+      "green": "초록",
+      "teal": "청록",
+      "blue": "파랑",
+      "violet": "보라",
+      "pink": "분홍",
+      "mono": "모노"
+    }
   }
 }

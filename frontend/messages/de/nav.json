@@ -21,9 +21,9 @@
   "signOut": "Abmelden",
   "suggest": "Vorschlagen",
   "suggestOutfit": "Outfit vorschlagen",
-  "toggleTheme": "Design wechseln",
   "userFallback": "Benutzer",
   "wardrobe": "Kleiderschrank",
   "considering": "Wunschliste",
-  "fitProfile": "Passformprofil"
+  "fitProfile": "Passformprofil",
+  "theme": "Design: {mode}"
 }
