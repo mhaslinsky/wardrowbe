@@ -23,7 +23,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { ActionBar, type BarAction } from '@/components/look/action-bar';
 import { ScreenTitle } from '@/components/look/screen-title';
-import { boardReducer, blockedByPin, EMPTY_BOARD, pinnedTwin, rowPiece, extrasOf, visibleRows, type Board } from '@/components/look/build/board';
+import { boardReducer, blockedByPin, EMPTY_BOARD, pinnedTwin, rowPiece, extrasOf, owedBottom, visibleRows, type Board } from '@/components/look/build/board';
 import { ADD_BELOW, coversBottom, toPiece, type BuildPiece, type Row } from '@/components/look/build/pieces';
 import { SaveSheet } from '@/components/look/build/save-sheet';
 import { SwipeRow } from '@/components/look/build/swipe-row';
@@ -170,9 +170,10 @@ function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
     if (isEditMode || !board.touched || !owner) return;
     const ids = items.map((item) => item.id);
     // A bottom still owed to the outfit is kept, so that a reload brings it back.
-    if (board.owed && board.stash) ids.push(board.stash.id);
+    const owed = owedBottom(board);
+    if (owed) ids.push(owed.id);
     saveDraft(owner, { items: ids, name, occasion, held: board.held, pins: board.pins });
-  }, [isEditMode, owner, board.touched, board.owed, board.stash, items, name, occasion, board.held, board.pins]);
+  }, [isEditMode, owner, board, items, name, occasion]);
 
   // Asked for piece by piece: a list page that lacks one may only be behind.
   const owned = useQueries({

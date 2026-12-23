@@ -114,6 +114,13 @@ function withBottomBack(board: Board, items: BuildPiece[], held: Held, wait = fa
   return { ...withItems(board, [...items, stash], { ...held, bottom: stash.id }), stash: null };
 }
 
+/** The pushed-out bottom that was kept away and may still come back. */
+export function owedBottom(board: Board): BuildPiece | null {
+  const { owed, stash, held, studio } = board;
+  const taken = !!held.bottom || studio.items.some((item) => item.id === stash?.id || coversBottom(item));
+  return owed && !taken ? stash : null;
+}
+
 /** A pinned bottom cannot be pushed out by a one-piece. */
 export function blockedByPin(board: Board, piece: BuildPiece): boolean {
   return board.pins.includes('bottom') && coversBottom(piece);
@@ -201,11 +208,10 @@ export function boardReducer(board: Board, action: BoardAction): Board {
     }
     case 'RETURN': {
       if (!board.owed) return board;
-      const { stash, held } = board;
-      const items = board.studio.items;
+      const bottom = owedBottom(board);
       const settled = { ...board, owed: false };
-      if (!stash || held.bottom || items.some((item) => item.id === stash.id || coversBottom(item))) return settled;
-      return { ...withItems(settled, [...items, stash], { ...held, bottom: stash.id }), stash: null };
+      if (!bottom) return settled;
+      return { ...withItems(settled, [...board.studio.items, bottom], { ...board.held, bottom: bottom.id }), stash: null };
     }
     case 'ADD': {
       if (board.studio.items.some((item) => item.id === action.piece.id) || pinnedTwin(board, action.piece)) return board;

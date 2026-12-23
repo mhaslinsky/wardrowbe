@@ -26,6 +26,8 @@ const state = vi.hoisted(() => ({
   reads: {} as Record<string, ('gone' | 'broken')[]>,
   /** The pieces of the one try record, and whether its picture is older than they are. */
   record: null as { items: string[]; stale: boolean } | null,
+  /** What Let AI finish this answers. */
+  suggested: [] as { id: string; type: string; name: string }[],
   wardrobe: {} as Record<string, { id: string; type: string; name: string; needs_wash?: boolean; is_archived?: boolean }[]>,
   single: {} as Record<string, { id: string; type: string; name: string }>,
 }));
@@ -48,9 +50,13 @@ vi.mock('@/lib/api', async (importOriginal) => ({
         const items = body!.items.map((id) => Object.values(state.wardrobe).flat().find((item) => item.id === id));
         return { outfit: { id: 'tried', items }, only_try: true, saved: false, small_pieces_differ: false };
       }
+      if (url.includes('/preview')) {
+        if (state.record) state.record.stale = false;
+        return { image_url: '/redrawn.jpg', medium_url: '/redrawn.jpg', created_at: '2', stale: false, comment: '' };
+      }
       await state.wait.assist;
       state.answered.push('assist');
-      return { items: [{ id: 'ai-belt', type: 'belt', name: 'Suggested belt' }] };
+      return { items: state.suggested };
     },
     get: async (url: string, options?: { params: Record<string, string> }) => {
       if (url.startsWith('/outfits/')) return { image_url: '/tried.jpg', medium_url: '/tried.jpg', created_at: '1', stale: !!state.record?.stale, stale_reasons: ['clothes'], comment: '' };
@@ -120,6 +126,7 @@ beforeEach(() => {
   state.tried = 0;
   state.reads = {};
   state.record = null;
+  state.suggested = [{ id: 'ai-belt', type: 'belt', name: 'Suggested belt' }];
   state.wardrobe = {
     layers: [{ id: 'jacket', type: 'jacket', name: 'Jacket' }],
     tops: [
@@ -683,6 +690,28 @@ it('brings back after a reload the bottom still owed to the outfit', async () =>
   view.unmount();
   open();
   await waitFor(() => expect(shown('bottom')).toBe('Jeans'));
+});
+
+it('keeps one bottom in the draft when the AI adds one while another is still owed', async () => {
+  state.single.chinos = { id: 'chinos', type: 'chinos', name: 'Chinos' };
+  state.suggested = [state.single.chinos];
+  const client = new QueryClient();
+  const view = render(<QueryClientProvider client={client}><StudioEditorPage /></QueryClientProvider>);
+  await ready();
+  swipeTo('top', 'Dress');
+  fireEvent.click(screen.getByRole('button', { name: 'save' }));
+  const sheet = await screen.findByRole('dialog');
+  state.single.dress = { id: 'dress', type: 'dress', name: 'Dress', is_archived: true } as never;
+  await act(() => client.invalidateQueries({ queryKey: queryKeys.item('dress') }));
+  await within(sheet).findByText('gone');
+  fireEvent.click(within(sheet).getByRole('button', { name: 'casual' }));
+  fireEvent.click(within(sheet).getByRole('button', { name: 'letAiFinish' }));
+  await waitFor(() => expect(stored().items).toContain('chinos'));
+  expect(stored().items).not.toContain('jeans');
+  view.unmount();
+  open();
+  await waitFor(() => expect(shown('bottom')).toBe('Chinos'));
+  expect(screen.queryByText('Jeans', { selector: 'button span' })).toBeNull();
 });
 
 it('asks again about a piece that reads as gone after a check that failed', async () => {

@@ -17,6 +17,8 @@ const server = vi.hoisted(() => ({
   differ: false,
   /** The record takes other pieces right after the try answers. */
   drift: false,
+  /** The try route answers only once this settles, and then refuses. */
+  refusal: undefined as Promise<void> | undefined,
   hold: undefined as Promise<void> | undefined,
 }));
 
@@ -68,6 +70,10 @@ vi.mock('@/lib/api', async (importOriginal) => {
       post: async (url: string, body?: any) => {
         server.calls.push(`POST ${url}`);
         if (url === '/outfits/try') {
+          if (server.refusal) {
+            await server.refusal;
+            throw fail(500, 'BROKEN');
+          }
           let record = server.records.find((entry) => same(core(entry.items), core(body.items)));
           // A try takes the new small pieces, and its picture is then older than they are.
           if (record && !record.saved && !server.differ && !same(record.items, body.items)) {
@@ -110,7 +116,7 @@ beforeEach(() => {
     set(value: number) { scrolled.set(this, value); },
   });
   window.localStorage.clear();
-  Object.assign(server, { records: [], calls: [], drawn: 0, failDraw: false, noPhoto: false, differ: false, drift: false, hold: undefined });
+  Object.assign(server, { records: [], calls: [], drawn: 0, failDraw: false, noPhoto: false, differ: false, drift: false, refusal: undefined, hold: undefined });
 });
 afterEach(() => {
   cleanup();
@@ -211,6 +217,7 @@ it('shows a picture that exists without drawing, and redraws an old one only on 
   expect(draws()).toEqual([]);
   tap('redraw');
   await pictured('/try-1-1.jpg');
+  expect(screen.queryByText('personChanged')).toBeNull();
   expect(draws()).toEqual(['POST /outfits/try-1/preview?regenerate=true']);
 });
 
@@ -293,13 +300,30 @@ it('shows the earlier picture as old, with Redraw, for other socks, and draws no
 
 it('drops a finished drawing once its pieces are off the screen', async () => {
   const client = new QueryClient();
-  const held = () => client.getQueryCache().findAll({ queryKey: ['outfit-preview'] }).length;
+  const reads = () => server.calls.filter((call) => call.startsWith('GET ')).length;
+  const refetch = () => act(() => client.refetchQueries({ queryKey: ['outfit-preview'], type: 'active' }));
   await open(client);
   tap('seeOnMe');
   await pictured('/try-1-1.jpg');
   tap('changePieces');
   await waitFor(() => expect(shown('top')).toBe('Tee'));
-  expect(held()).toBe(1);
+  let before = reads();
+  await refetch();
+  expect(reads()).toBe(before + 1);
   swipeTo('top', 'Polo');
-  await waitFor(() => expect(held()).toBe(0));
+  before = reads();
+  await refetch();
+  expect(reads()).toBe(before);
+});
+
+it('drops a refusal that arrives after the pieces changed', async () => {
+  let release = () => {};
+  server.refusal = new Promise<void>((resolve) => { release = resolve; });
+  await open();
+  tap('seeOnMe');
+  swipeTo('top', 'Polo');
+  await act(async () => release());
+  swipeTo('top', 'Tee');
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(button('seeOnMe')).toBeEnabled();
 });

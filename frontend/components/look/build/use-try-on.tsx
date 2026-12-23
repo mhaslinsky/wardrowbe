@@ -86,7 +86,7 @@ export function useTryOn(itemIds: string[], occasion: string | null) {
       ));
       return kept.length === Object.keys(previous).length ? previous : Object.fromEntries(kept);
     });
-  }, [key, drawings]);
+  }, [key, drawings, asks]);
 
   const see = () => {
     if (!key || pending || asking.current.has(key)) return;
