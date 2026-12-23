@@ -193,7 +193,12 @@
   },
   "newOutfit": "新建穿搭",
   "search": "搜索穿搭...",
+  "subtitle": "您的造型、穿着记录和 AI 建议",
   "title": "穿搭",
+  "totalCount": "共{count}组",
+  "viewCalendar": "日历",
+  "viewList": "列表",
+  "viewToggle": "切换视图",
   "day": {
     "choiceWithPieces": "{name}：{pieces}",
     "choiceNumbered": "{label}（{number}）",
@@ -334,7 +339,10 @@
     "tray": "你的搭配",
     "showMore": "显示更多",
     "gone": "已不在衣橱中：{names}",
-    "unchecked": "无法核对：{names}"
+    "unchecked": "无法核对：{names}",
+    "changePieces": "更换单品",
+    "otherSmallPieces": "图中的小配件有所不同",
+    "piecesChanged": "单品已变化。请点按重试。"
   },
   "list": {
     "menu": "穿搭更多操作",

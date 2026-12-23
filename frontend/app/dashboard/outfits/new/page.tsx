@@ -21,13 +21,15 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { ActionBar } from '@/components/look/action-bar';
+import { ActionBar, type BarAction } from '@/components/look/action-bar';
 import { ScreenTitle } from '@/components/look/screen-title';
-import { boardReducer, blockedByPin, EMPTY_BOARD, pinnedTwin, rowPiece, extrasOf, visibleRows, type Board } from '@/components/look/build/board';
+import { boardReducer, blockedByPin, EMPTY_BOARD, pinnedTwin, rowPiece, extrasOf, owedBottom, visibleRows, type Board } from '@/components/look/build/board';
 import { ADD_BELOW, coversBottom, toPiece, type BuildPiece, type Row } from '@/components/look/build/pieces';
 import { SaveSheet } from '@/components/look/build/save-sheet';
 import { SwipeRow } from '@/components/look/build/swipe-row';
+import { TryLines, TryPicture } from '@/components/look/build/try-view';
 import { TypeView, type Kind } from '@/components/look/build/type-view';
+import { useTryOn } from '@/components/look/build/use-try-on';
 import { useCover, usePhoneWidth } from '@/components/look/use-cover';
 import { useVisualViewport } from '@/components/look/build/use-visual-viewport';
 import { CloneToLookbookDialog } from '@/components/shared/clone-to-lookbook-dialog';
@@ -65,8 +67,10 @@ export default function StudioEditorPage() {
 
 function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
   const t = useTranslations('outfits.new');
+  const to = useTranslations('outfits');
   const tb = useTranslations('outfits.build');
   const tc = useTranslations('common');
+  const tp = useTranslations('outfits.preview');
   const typeLabel = useTypeLabel();
   const router = useRouter();
   const isEditMode = !!editId;
@@ -83,7 +87,10 @@ function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
   const [refused, setRefused] = useState<string | null>(null);
   const viewport = useVisualViewport();
   const screen = useRef<HTMLDivElement>(null);
-  const covering = usePhoneWidth() && !!typing;
+  const tryOn = useTryOn(items.map((item) => item.id), occasion);
+  // The picture stands in for the rows or the typing box until it is closed.
+  const typingShown = tryOn.shown ? null : typing;
+  const covering = usePhoneWidth() && !!typingShown;
   // A phone turned sideways with its keyboard up.
   const short = covering && !!viewport && viewport.height < 300;
   const [day, setDay] = useState('');
@@ -126,9 +133,11 @@ function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
   useEffect(() => {
     if (isEditMode || status === 'loading' || restored.current) return;
     restored.current = !!owner;
+    // Built while the account was still unknown: that stays, and is saved over the stored draft.
+    if (board.touched) return;
     const stored = owner ? loadDraft(owner) : null;
     setDraft(stored && (stored.items.length > 0 || stored.pins?.length) ? stored : null);
-  }, [isEditMode, owner, status]);
+  }, [isEditMode, owner, status, board.touched]);
 
   // One request per piece, so that a drafted piece is found however far down the wardrobe it is.
   const drafted = useQueries({
@@ -159,8 +168,12 @@ function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
 
   useEffect(() => {
     if (isEditMode || !board.touched || !owner) return;
-    saveDraft(owner, { items: items.map((item) => item.id), name, occasion, held: board.held, pins: board.pins });
-  }, [isEditMode, owner, board.touched, items, name, occasion, board.held, board.pins]);
+    const ids = items.map((item) => item.id);
+    // A bottom still owed to the outfit is kept, so that a reload brings it back.
+    const owed = owedBottom(board);
+    if (owed) ids.push(owed.id);
+    saveDraft(owner, { items: ids, name, occasion, held: board.held, pins: board.pins });
+  }, [isEditMode, owner, board, items, name, occasion]);
 
   // Asked for piece by piece: a list page that lacks one may only be behind.
   const owned = useQueries({
@@ -169,11 +182,11 @@ function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
       enabled: status !== 'loading',
     })),
   });
-  const [gone, setGone] = useState<{ id: string; label: string }[]>([]);
+  // The pieces taken out of the outfit for having left the closet, by id.
+  const [gone, setGone] = useState<Record<string, string>>({});
   const queryClient = useQueryClient();
-  // Pieces being asked about again, and those that could not be; only the ones still worn count.
-  const [checking, setChecking] = useState<string[]>([]);
-  const [unchecked, setUnchecked] = useState<{ id: string; label: string }[]>([]);
+  const sheetOpen = useRef(saveOpen);
+  sheetOpen.current = saveOpen;
   const asked = useRef(new Set<string>());
   const shownItems = useRef<readonly BuildPiece[]>(items);
   shownItems.current = items;
@@ -182,10 +195,9 @@ function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
   const isLost = useCallback((id: string) => queryClient.fetchQuery({ ...itemQuery(id), staleTime: 0 })
     // Undefined when the server could not say.
     .then((item) => !!item.is_archived, (error) => isGone(error) || undefined), [queryClient]);
-  const forget = useCallback((piece: BuildPiece) => setGone((previous) => [
-    ...previous.filter((entry) => entry.id !== piece.id),
-    { id: piece.id, label: piece.name || typeLabel(piece.type) },
-  ]), [typeLabel]);
+  const forget = useCallback((piece: BuildPiece) => setGone((previous) => (
+    { ...previous, [piece.id]: piece.name || typeLabel(piece.type) }
+  )), [typeLabel]);
 
   useEffect(() => {
     // A piece that leaves and comes back is asked about afresh.
@@ -194,32 +206,45 @@ function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
     }
     items.forEach((piece, position) => {
       const query = owned[position];
-      if (!query.data?.is_archived && !(query.isError && isGone(query.error))) return;
+      // A read that failed for another reason says nothing, whatever an earlier one said.
+      if (!(query.isError ? isGone(query.error) : query.data?.is_archived)) return;
       // Once for each answer, so that a failing second request does not repeat itself.
-      const answer = `${piece.id}:${query.dataUpdatedAt}`;
+      const answer = `${piece.id}:${query.dataUpdatedAt}:${query.errorUpdatedAt}`;
       if (asked.current.has(answer)) return;
       asked.current.add(answer);
-      setChecking((ids) => [...ids, piece.id]);
-      setUnchecked((entries) => entries.filter((entry) => entry.id !== piece.id));
       void isLost(piece.id).then((lost) => {
-        setChecking((ids) => ids.filter((id) => id !== piece.id));
-        if (lost === false || !shownItems.current.some((shown) => shown.id === piece.id)) return;
-        if (lost === undefined) {
-          setUnchecked((entries) => [...entries, { id: piece.id, label: piece.name || typeLabel(piece.type) }]);
-          return;
-        }
-        dispatch({ type: 'REMOVE', id: piece.id });
+        if (!lost || !shownItems.current.some((shown) => shown.id === piece.id)) return;
+        dispatch({ type: 'REMOVE', id: piece.id, wait: sheetOpen.current });
         forget(piece);
       });
     });
-  }, [items, owned, isLost, forget, typeLabel]);
-  const inOutfit = (id: string) => items.some((piece) => piece.id === id);
-  const unsure = unchecked.filter((entry) => inOutfit(entry.id));
+  }, [items, owned, isLost, forget]);
+  // Nothing takes the place of a lost piece behind the save sheet.
+  useEffect(() => {
+    if (!saveOpen) dispatch({ type: 'RETURN' });
+  }, [saveOpen]);
+
+  const known = new Map<string, { label: string; state: 'checking' | 'unchecked' | 'gone' }>(
+    Object.entries(gone).map(([id, label]) => [id, { label, state: 'gone' }])
+  );
+  items.forEach((piece, position) => {
+    const query = owned[position];
+    const failed = !!query?.isError && !isGone(query.error);
+    const lost = !!query?.data?.is_archived || (!!query?.isError && isGone(query.error));
+    const label = piece.name || typeLabel(piece.type);
+    if (failed) known.set(piece.id, { label, state: 'unchecked' });
+    else if (lost) known.set(piece.id, { label, state: 'checking' });
+    else known.delete(piece.id);
+  });
+  const namesOf = (state: 'unchecked' | 'gone') => Array.from(known.values())
+    .filter((entry) => entry.state === state)
+    .map((entry) => entry.label)
+    .join(', ');
 
   const bottomHidden = !visibleRows(board).includes('bottom');
   const bottomPinned = board.pins.includes('bottom');
   const exclude = useCallback(
-    (piece: BuildPiece) => gone.some((entry) => entry.id === piece.id) || (bottomPinned && coversBottom(piece)),
+    (piece: BuildPiece) => piece.id in gone || (bottomPinned && coversBottom(piece)),
     [bottomPinned, gone]
   );
   const fill = useCallback((row: Row, piece: BuildPiece) => dispatch({ type: 'FILL', row, piece }), []);
@@ -231,12 +256,12 @@ function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
   const idsOf = (pieces: readonly BuildPiece[]) => pieces.map((piece) => piece.id).sort().join();
   const handleAdd = (item: Item) => {
     const piece = toPiece(item);
-    const known = queryClient.getQueryData<Item>(queryKeys.item(item.id));
-    if (item.is_archived || known?.is_archived || gone.some((entry) => entry.id === item.id)) {
+    const cached = queryClient.getQueryData<Item>(queryKeys.item(item.id));
+    if (item.is_archived || cached?.is_archived || item.id in gone) {
       forget(piece);
       // A piece restored since can be added with the next tap.
       void isLost(item.id).then((lost) => {
-        if (lost === false) setGone((previous) => previous.filter((entry) => entry.id !== item.id));
+        if (lost === false) setGone(({ [item.id]: _, ...rest }) => rest);
       });
       return false;
     }
@@ -287,11 +312,12 @@ function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
     if (owner) clearDraft(owner);
     dispatch({ type: 'RESET' });
     setRound((previous) => previous + 1);
-    setGone([]);
+    setGone({});
     setReplaced(null);
     setDay('');
     setWorn(false);
     setSaveOpen(false);
+    tryOn.reset();
   };
 
   const handleSave = async () => {
@@ -333,8 +359,8 @@ function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
     }
   };
 
-  const lostLine = gone.length > 0 ? tb('gone', { names: gone.map((entry) => entry.label).join(', ') }) : null;
-  const uncheckedLine = unsure.length > 0 ? tb('unchecked', { names: unsure.map((entry) => entry.label).join(', ') }) : null;
+  const lostLine = namesOf('gone') ? tb('gone', { names: namesOf('gone') }) : null;
+  const uncheckedLine = namesOf('unchecked') ? tb('unchecked', { names: namesOf('unchecked') }) : null;
   const pending = isEditMode ? patchMutation.isPending : createMutation.isPending;
   const editPhase = isEditMode
     ? computeEditLoadPhase({
@@ -401,7 +427,17 @@ function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
     );
   }
 
-  const savedHref = isEditMode && editOutfit && !board.touched ? `/dashboard/outfits/${editOutfit.id}` : undefined;
+  // The try route takes only owned pieces, so a saved outfit with a wished-for one keeps its own page.
+  const pageHref = isEditMode && editOutfit?.unowned_item_ids?.length && !board.touched
+    ? `/dashboard/outfits/${editOutfit.id}` : undefined;
+  const wished = !pageHref && items.some((item) => editOutfit?.unowned_item_ids?.includes(item.id));
+  // One answer for swiping and typing alike: the outfit's own page, or a try, which may be off.
+  const see: BarAction = pageHref ? { label: tb('seeOnMe'), href: pageHref } : {
+    label: tryOn.pending ? tp('drawing') : tryOn.failed ? tc('tryAgain') : tb('seeOnMe'),
+    onClick: tryOn.see,
+    disabled: items.length === 0 || tryOn.pending || wished,
+  };
+  const textButton = 'flex min-h-11 shrink-0 items-center self-end px-4 font-title text-action uppercase disabled:text-muted-foreground';
   const saveButton = (
     <button type="button" className="min-h-11 min-w-11 uppercase disabled:text-muted-foreground" disabled={items.length === 0} onClick={() => setSaveOpen(true)}>
       {tb('save')}
@@ -412,10 +448,10 @@ function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
     <div
       ref={screen}
       // On a phone typing covers the whole uncovered screen, so the box sits on the keyboard.
-      style={typing && viewport ? ({ '--typing-height': `${viewport.height}px`, '--typing-top': `${viewport.top}px` } as React.CSSProperties) : undefined}
+      style={typingShown && viewport ? ({ '--typing-height': `${viewport.height}px`, '--typing-top': `${viewport.top}px` } as React.CSSProperties) : undefined}
       className={cn(
         'flex flex-col lg:static lg:z-auto lg:-mx-6 lg:-mb-6 lg:-mt-6 lg:h-[calc(100dvh-4rem-var(--dock))] xl:-mx-10',
-        typing
+        typingShown
           ? 'fixed inset-x-0 top-[var(--typing-top,0px)] z-50 h-[var(--typing-height,100dvh)] bg-background pt-[env(safe-area-inset-top)] lg:pt-0'
           : '-mx-4 -mb-6 -mt-6 h-[calc(100dvh-var(--dock)-env(safe-area-inset-top))] min-h-[34rem] sm:-mx-6'
       )}
@@ -430,10 +466,26 @@ function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
         />
       )}
 
-      {typing ? (
+      {tryOn.shown ? (
+        <>
+          {lostLine && <p role="status" className="shrink-0 px-4 text-center text-label">{lostLine}</p>}
+          <TryPicture tryOn={tryOn} />
+          <ActionBar
+            first={{ label: tb('changePieces'), onClick: tryOn.close }}
+            second={tryOn.preview?.stale ? { label: tryOn.pending ? tp('drawing') : tp('redraw'), onClick: tryOn.redraw, disabled: tryOn.pending, main: true } : undefined}
+          />
+        </>
+      ) : typing ? (
         <>
           {lostLine && <p role="status" className="shrink-0 px-4 text-center text-label">{lostLine}</p>}
           {uncheckedLine && <p role="status" className="shrink-0 px-4 text-center text-label">{uncheckedLine}</p>}
+          <TryLines tryOn={tryOn} />
+          {wished && <p role="status" className="shrink-0 px-4 text-center text-label">{to('cards.unbought')}</p>}
+          {!short && (see.href ? (
+            <Link href={see.href} className={textButton}>{see.label}</Link>
+          ) : (
+            <button type="button" className={textButton} disabled={see.disabled} onClick={see.onClick}>{see.label}</button>
+          ))}
           <TypeView
             items={items}
             pinnedRows={board.pins}
@@ -475,6 +527,9 @@ function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
       {lostLine && <p role="status" className="shrink-0 bg-plate px-4 text-center text-label text-photo-ink">{lostLine}</p>}
       {uncheckedLine && <p role="status" className="shrink-0 bg-plate px-4 text-center text-label text-photo-ink">{uncheckedLine}</p>}
 
+      <TryLines tryOn={tryOn} className="bg-plate text-photo-ink" />
+      {wished && <p role="status" className="shrink-0 bg-plate px-4 text-center text-label text-photo-ink">{to('cards.unbought')}</p>}
+
       <div className="flex min-h-12 shrink-0 flex-wrap items-center justify-center gap-1 bg-plate px-2 text-label uppercase text-photo-ink">
         {extras.map((item) => {
           const label = item.name || typeLabel(item.type);
@@ -496,10 +551,12 @@ function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
 
       <ActionBar
         first={{ label: tb('typeAPiece'), onClick: () => openTyping(null) }}
-        second={savedHref ? { label: tb('seeOnMe'), href: savedHref, main: true } : undefined}
+        second={{ ...see, main: true }}
       />
       </>
       )}
+
+      {tryOn.watchers}
 
       <SaveSheet
         open={saveOpen}
@@ -514,7 +571,7 @@ function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
         pending={pending}
         lost={lostLine}
         unchecked={uncheckedLine}
-        checking={checking.some(inOutfit)}
+        checking={Array.from(known.values()).some((entry) => entry.state === 'checking')}
         onNameChange={(value) => dispatch({ type: 'NAME', name: value })}
         onOccasionChange={(value) => dispatch({ type: 'OCCASION', occasion: value })}
         onAiMerge={handleMerge}

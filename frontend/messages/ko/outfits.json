@@ -193,7 +193,12 @@
   },
   "newOutfit": "새 코디",
   "search": "코디 검색...",
+  "subtitle": "내 룩, 착용한 코디, AI 추천",
   "title": "코디",
+  "totalCount": "총 {count}개",
+  "viewCalendar": "캘린더",
+  "viewList": "목록",
+  "viewToggle": "보기 전환",
   "day": {
     "choiceWithPieces": "{name}: {pieces}",
     "choiceNumbered": "{label} ({number})",
@@ -334,7 +339,10 @@
     "tray": "내 코디",
     "showMore": "더 보기",
     "gone": "옷장에 더 이상 없음: {names}",
-    "unchecked": "확인할 수 없음: {names}"
+    "unchecked": "확인할 수 없음: {names}",
+    "changePieces": "아이템 바꾸기",
+    "otherSmallPieces": "다른 소품과 함께 표시됨",
+    "piecesChanged": "아이템이 바뀌었습니다. 탭하여 다시 시도하세요."
   },
   "list": {
     "menu": "코디 추가 작업",

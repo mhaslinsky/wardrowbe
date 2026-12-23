@@ -193,7 +193,12 @@
   },
   "newOutfit": "Neues Outfit",
   "search": "Outfits durchsuchen...",
+  "subtitle": "Deine Looks, getragenen Outfits und KI-Vorschläge",
   "title": "Outfits",
+  "totalCount": "{count} insgesamt",
+  "viewCalendar": "Kalender",
+  "viewList": "Liste",
+  "viewToggle": "Ansicht wechseln",
   "day": {
     "choiceWithPieces": "{name}: {pieces}",
     "choiceNumbered": "{label} ({number})",
@@ -334,7 +339,10 @@
     "tray": "Dein Outfit",
     "showMore": "Mehr anzeigen",
     "gone": "Nicht mehr im Kleiderschrank: {names}",
-    "unchecked": "{names} konnte nicht geprüft werden"
+    "unchecked": "{names} konnte nicht geprüft werden",
+    "changePieces": "Teile ändern",
+    "otherSmallPieces": "Mit anderen Kleinteilen abgebildet",
+    "piecesChanged": "Die Teile haben sich geändert. Tippe, um es erneut zu versuchen."
   },
   "list": {
     "menu": "Weitere Outfit-Aktionen",

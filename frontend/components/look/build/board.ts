@@ -13,6 +13,8 @@ export interface Board {
   unfilled: Row[];
   /** The bottom a one-piece pushed out, to come back when it leaves. */
   stash: BuildPiece | null;
+  /** Whether the stashed bottom is still to come back. */
+  owed?: boolean;
   /** Set by the person's own changes; only those are worth keeping as a draft. */
   touched: boolean;
 }
@@ -32,7 +34,9 @@ export type BoardAction =
   | { type: 'FILL'; row: Row; piece: BuildPiece }
   | { type: 'PIN'; row: Row }
   | { type: 'PICK'; piece: BuildPiece }
-  | { type: 'REMOVE'; id: string }
+  /** `wait` keeps a pushed-out bottom away until RETURN. */
+  | { type: 'REMOVE'; id: string; wait?: boolean }
+  | { type: 'RETURN' }
   /** A typed match: unlike PICK it never takes a piece off, and it replaces its own kind. */
   | { type: 'ADD'; piece: BuildPiece }
   | { type: 'UNDO'; before: Board }
@@ -78,7 +82,7 @@ function withItems(board: Board, items: BuildPiece[], held: Held): Board {
   return { ...board, held, studio: studioReducer(board.studio, { type: 'REPLACE_CANVAS', items }) };
 }
 
-function place(board: Board, row: Row, piece: BuildPiece | null): Board {
+function place(board: Board, row: Row, piece: BuildPiece | null, wait = false): Board {
   const wasCovered = isBottomCovered(board);
   const held = { ...board.held };
   let items: BuildPiece[] = board.studio.items.filter(
@@ -96,17 +100,25 @@ function place(board: Board, row: Row, piece: BuildPiece | null): Board {
     delete held.bottom;
     return { ...withItems(board, items, held), stash };
   }
-  return withBottomBack(board, items, held);
+  return withBottomBack(board, items, held, wait);
 }
 
 /** Puts the pushed-out bottom back once the last one-piece has left. */
-function withBottomBack(board: Board, items: BuildPiece[], held: Held): Board {
+function withBottomBack(board: Board, items: BuildPiece[], held: Held, wait = false): Board {
   const { stash } = board;
   const uncovered = isBottomCovered(board) && !items.some(coversBottom);
   if (!uncovered || !stash || held.bottom || items.some((item) => item.id === stash.id)) {
     return withItems(board, items, held);
   }
+  if (wait) return { ...withItems(board, items, held), owed: true };
   return { ...withItems(board, [...items, stash], { ...held, bottom: stash.id }), stash: null };
+}
+
+/** The pushed-out bottom that was kept away and may still come back. */
+export function owedBottom(board: Board): BuildPiece | null {
+  const { owed, stash, held, studio } = board;
+  const taken = !!held.bottom || studio.items.some((item) => item.id === stash?.id || coversBottom(item));
+  return owed && !taken ? stash : null;
 }
 
 /** A pinned bottom cannot be pushed out by a one-piece. */
@@ -189,10 +201,17 @@ export function boardReducer(board: Board, action: BoardAction): Board {
         if (board.pins.includes(row)) {
           return boardReducer({ ...board, pins: board.pins.filter((pinned) => pinned !== row) }, action);
         }
-        return { ...place(board, row, null), unfilled: board.unfilled.filter((other) => other !== row), touched: true };
+        return { ...place(board, row, null, action.wait), unfilled: board.unfilled.filter((other) => other !== row), touched: true };
       }
       const items = board.studio.items.filter((item) => item.id !== action.id);
-      return { ...withBottomBack(board, items, board.held), touched: true };
+      return { ...withBottomBack(board, items, board.held, action.wait), touched: true };
+    }
+    case 'RETURN': {
+      if (!board.owed) return board;
+      const bottom = owedBottom(board);
+      const settled = { ...board, owed: false };
+      if (!bottom) return settled;
+      return { ...withItems(settled, [...board.studio.items, bottom], { ...board.held, bottom: bottom.id }), stash: null };
     }
     case 'ADD': {
       if (board.studio.items.some((item) => item.id === action.piece.id) || pinnedTwin(board, action.piece)) return board;

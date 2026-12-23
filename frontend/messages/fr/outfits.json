@@ -193,7 +193,12 @@
   },
   "newOutfit": "Nouvelle tenue",
   "search": "Rechercher dans les tenues...",
+  "subtitle": "Vos looks, tenues portées et suggestions IA",
   "title": "Tenues",
+  "totalCount": "{count} au total",
+  "viewCalendar": "Calendrier",
+  "viewList": "Liste",
+  "viewToggle": "Changer de vue",
   "day": {
     "choiceWithPieces": "{name} : {pieces}",
     "choiceNumbered": "{label} ({number})",
@@ -334,7 +339,10 @@
     "tray": "Votre tenue",
     "showMore": "Afficher plus",
     "gone": "Plus dans votre garde-robe : {names}",
-    "unchecked": "Impossible de vérifier : {names}"
+    "unchecked": "Impossible de vérifier : {names}",
+    "changePieces": "Changer les pièces",
+    "otherSmallPieces": "Montré avec d’autres petits accessoires",
+    "piecesChanged": "Les pièces ont changé. Touchez pour réessayer."
   },
   "list": {
     "menu": "Autres actions des tenues",
