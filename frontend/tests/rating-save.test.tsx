@@ -56,6 +56,20 @@ function stars(outfitId: string, rereads = false) {
   client.mount();
   let reads = 0;
   const failed = vi.fn();
+  // The choices the saver has taken, which happens some time after they are made.
+  const taken: (number | null)[] = [];
+  const cache = client.getMutationCache();
+  const build = cache.build.bind(cache);
+  cache.build = ((...args: Parameters<typeof build>) => {
+    const mutation = build(...args);
+    const send = mutation.options.mutationFn!;
+    mutation.options.mutationFn = (variables: never) => {
+      const saving = send(variables);
+      taken.push(variables);
+      return saving;
+    };
+    return mutation;
+  }) as typeof cache.build;
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
   const view = renderHook(() => {
     // The first read answers; the one after a save does not, unless the test needs it to.
@@ -63,10 +77,10 @@ function stars(outfitId: string, rereads = false) {
     return useLatestRating(outfitId, saved.data ?? null, failed);
   }, { wrapper });
   const rate = (rating: number) => act(() => { void view.result.current.save(rating); });
-  return { view, rate, failed };
+  const reached = (...ratings: number[]) => waitFor(() => expect(taken).toEqual(ratings));
+  return { view, rate, failed, reached, client };
 }
 const values = () => sent.map((request) => request.rating);
-const tick = () => act(async () => { await new Promise((done) => setTimeout(done, 0)); });
 const leave = () => act(() => { window.dispatchEvent(new Event('pagehide')); });
 
 it('shows the older rating when a newer save fails after it', async () => {
@@ -107,62 +121,77 @@ it('sends a rating chosen during the reread at once, so leaving keeps it', async
 });
 
 it('sends nothing again when the page comes back after being left', async () => {
-  const { rate } = stars('back', true);
+  const { rate, reached, client } = stars('back', true);
   rate(2);
   await waitFor(() => expect(sent).toHaveLength(1));
   rate(4);
-  // The mutation reaches the saver a tick after the choice.
-  await tick();
+  await reached(2, 4);
   act(() => { window.dispatchEvent(new Event('pagehide')); });
   expect(values()).toEqual([2, 4]);
   act(() => { window.dispatchEvent(new Event('pagehide')); });
   act(() => { window.dispatchEvent(new Event('pageshow')); });
   await act(async () => { sent[0].answer(); });
   await act(async () => { sent[1].answer(); });
-  await act(async () => { await new Promise((done) => setTimeout(done, 0)); });
+  await waitFor(() => expect(client.isMutating()).toBe(0));
   expect(values()).toEqual([2, 4]);
 });
 
 it('sends the saved rating again on leaving when another one is on its way', async () => {
-  const { rate } = stars('again', true);
+  const { rate, reached } = stars('again', true);
   rate(2);
   await waitFor(() => expect(sent).toHaveLength(1));
   rate(4);
-  await tick();
+  await reached(2, 4);
   await act(async () => { sent[0].answer(); });
   await waitFor(() => expect(values()).toEqual([2, 4]));
   rate(2);
-  await tick();
+  await reached(2, 4, 2);
   leave();
   expect(values()).toEqual([2, 4, 2]);
   expect(sent[2].keepalive).toBe(true);
 });
 
 it('sends the last choice last after a page that was left comes back', async () => {
-  const { rate } = stars('returned', true);
+  const { rate, reached } = stars('returned', true);
   rate(2);
   await waitFor(() => expect(sent).toHaveLength(1));
   rate(4);
-  await tick();
+  await reached(2, 4);
   leave();
   expect(values()).toEqual([2, 4]);
   rate(2);
-  await tick();
+  await reached(2, 4, 2);
   await act(async () => { sent[0].answer(); });
   await act(async () => { sent[1].answer(); });
   await waitFor(() => expect(values()).toEqual([2, 4, 2]));
 });
 
 it('sends a rating again when its answer was lost', async () => {
-  const { rate } = stars('lost', true);
+  const { rate, reached } = stars('lost', true);
   rate(2);
   await waitFor(() => expect(sent).toHaveLength(1));
   rate(4);
-  await tick();
+  await reached(2, 4);
   leave();
   await act(async () => { sent[1].answer(false); });
   rate(4);
-  await tick();
+  await reached(2, 4, 4);
   await act(async () => { sent[0].answer(); });
   await waitFor(() => expect(values()).toEqual([2, 4, 4]));
+});
+
+it('holds a new value until the request sent on leaving has ended too', async () => {
+  const { rate, reached, client } = stars('both', true);
+  rate(2);
+  await waitFor(() => expect(sent).toHaveLength(1));
+  rate(4);
+  await reached(2, 4);
+  leave();
+  rate(2);
+  await reached(2, 4, 2);
+  await act(async () => { sent[0].answer(); });
+  await waitFor(() => expect(client.isMutating()).toBe(2));
+  expect(values()).toEqual([2, 4]);
+  await act(async () => { sent[1].answer(false); });
+  await waitFor(() => expect(values()).toEqual([2, 4, 2]));
 });

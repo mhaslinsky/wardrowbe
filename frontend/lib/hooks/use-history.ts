@@ -74,6 +74,7 @@ function createSaver(outfitId: string) {
   // The last request sent, until it fails. Only its value can end up on the server.
   let last: { rating: number | null; request: Promise<void> } | undefined;
   let running = false;
+  const unended = new Set<Promise<void>>();
   // Each learns whether the server took a choice; false when the failed one had been replaced.
   const waiting: { resolve: (saved: boolean) => void; reject: (error: unknown) => void }[] = [];
 
@@ -81,6 +82,9 @@ function createSaver(outfitId: string) {
     if (last?.rating === wanted) return last.request;
     const sent = { rating: wanted, request: putRating(outfitId, wanted) };
     last = sent;
+    unended.add(sent.request);
+    const ended = () => { unended.delete(sent.request); };
+    sent.request.then(ended, ended);
     sent.request.catch(() => { if (last === sent) last = undefined; });
     return sent.request;
   };
@@ -91,6 +95,8 @@ function createSaver(outfitId: string) {
     running = true;
     window.addEventListener('pagehide', leaving);
     while (waiting.length) {
+      // A request still out could end after a newer one and leave its value on the server.
+      while (unended.size && last?.rating !== wanted) await Promise.allSettled(Array.from(unended));
       const rating = wanted;
       const asked = waiting.splice(0);
       try {
