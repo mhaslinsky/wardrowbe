@@ -40,7 +40,7 @@ export function LocaleSwitcher() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label={t('changeLanguage')} disabled={isPending}>
+        <Button variant="ghost" size="icon" aria-label={t('changeLanguage')} className="h-11 w-11" disabled={isPending}>
           <Globe className="h-5 w-5" />
         </Button>
       </DropdownMenuTrigger>

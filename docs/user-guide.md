@@ -6,12 +6,18 @@ This guide uses the English interface names. Open your Wardrowbe address in your
 
 ## Sign in and get started
 
-1. Your Wardrowbe address and the installed app open straight to **Dashboard**, or to the sign-in screen when you are signed out. Follow the sign-in screen. Depending on the server, this opens a sign-in provider or continues through a sign-in proxy. Follow that provider's instructions; an email code is not required on every installation. A development installation instead asks for an email and display name.
+1. Your Wardrowbe address and the installed app open straight to **Today**, or to the sign-in screen when you are signed out. Follow the sign-in screen. Depending on the server, this opens a sign-in provider or continues through a sign-in proxy. Follow that provider's instructions; an email code is not required on every installation. A development installation instead asks for an email and display name.
 2. The setup runs in this order: Welcome, Family, Location, Style, First Item. Use **Skip for now** for optional steps you want to return to later.
 3. Set your location for weather-aware suggestions. Choose favorite colors, colors to avoid, and how strongly you prefer different styles. Family setup is optional.
-4. Add a first item, then choose **Go to Dashboard**. You can change your preferences in **Settings**.
+4. Add a first item, then choose **Go to Dashboard** to reach **Today**. You can change your preferences in **Settings**.
 
 Sources: [sign-in page](../frontend/app/login/page.tsx), [onboarding page](../frontend/app/onboarding/page.tsx).
+
+## Find your way around
+
+On a phone, the bar at the bottom has **Today**, **Closet**, **Build**, **History** and **More**. On a computer, the bar at the top has **Today**, **Closet**, **Wishlist**, **Build**, **History**, **Inspiration**, **More** and **Search**. The current place is marked. **Search** opens **Closet** with the cursor in the search box.
+
+**More** lists every other page: **Suggest Outfit**, **Outfits**, **Trips**, **Family**, **Family Feed**, **Fit profile**, **AI Learning**, **Analytics**, **Outfit selfie**, **Notifications** and **Settings**. On a phone it also lists **Wishlist** and **Inspiration**. At the bottom of **More**, use **Language** to change the language and **Sign out** to leave.
 
 ## Choose how the app looks
 
@@ -20,13 +26,13 @@ Open **Settings** and find **Look**.
 1. Under **Mode**, choose **Light**, **Dark** or **System**. **System** follows your device.
 2. Under **Accent color**, choose **Orange**, **Gold**, **Green**, **Teal**, **Blue**, **Violet**, **Pink** or **Mono**.
 
-The change applies at once and is saved on this device only. The theme button at the top of the page steps through **Light**, **Dark** and **System**.
+The change applies at once and is saved on this device only.
 
 ## Add and organize your clothes
 
 ### Upload photos
 
-1. Open **Wardrobe**, then **Add Item**.
+1. Open **Closet**, then **Add Item**.
 2. Use **Single Item** for one piece or **Bulk Upload** for several photos. Photograph one garment at a time, with its shape and color visible. Uploads accept JPEG, PNG, WebP, and HEIC/HEIF.
 3. For a single item, you can enter its name, brand, notes, type, and primary color. Leave the type empty to let AI detect it.
 4. Keep the browser tab open until uploads finish. Uploading and AI analysis are separate steps: after upload, items can still be queued or analyzing.
@@ -88,7 +94,7 @@ Sources: [split dialog](../frontend/components/split-photo-dialog.tsx), [split e
 
 ### Export your wardrobe
 
-1. Open **Wardrobe** and choose **Export**. If you selected items, choose **Export** in the selection toolbar.
+1. Open **Closet** and choose **Export**. If you selected items, choose **Export** in the selection toolbar.
 2. If you selected items, choose the selection or **Everything shown**. With no selection, the export uses the current filtered view.
 3. Pick **AI assistant skill (SKILL.md)**, **Markdown catalog**, **Plain text**, or **JSON data**.
 4. Choose **Download** to save the file or **Copy** to copy its contents.
@@ -130,7 +136,7 @@ Pairings is not available for now.
 
 ### Recreate an inspiration photo
 
-1. Set your location in **Settings** first. Open **Inspiration** and choose a **Photo or screenshot** of a look you like: JPEG, PNG, or WebP up to 10 MB.
+1. Set your location in **Settings** first. Open **Inspiration** (on a phone, under **More**) and choose a **Photo or screenshot** of a look you like: JPEG, PNG, or WebP up to 10 MB.
 2. Select **Recreate and save**. This requires working vision AI and current weather at your location. Wardrowbe matches the look against your clothes and saves the result.
 3. Inspect the matched pieces and match percentages. **No match** means a part of the inspiration had no match; an **Added base layer** is shown separately.
 4. Use **Open outfit** to inspect the saved outfit. Inspiration looks that match the same pieces can open the same outfit. Confirm **Delete** to remove the inspiration look and its image. The saved outfit stays in your wardrobe.
@@ -143,7 +149,7 @@ Sources: [suggest page](../frontend/app/dashboard/suggest/page.tsx), [inspiratio
 
 ### Build an outfit or use your lookbook
 
-1. In **Outfits**, choose **New Outfit**.
+1. In **Outfits** (under **More**), choose **New Outfit**.
 2. Select pieces from **Your Wardrobe**. Use the clothing slots and search to find them (hoodies are under **Layers**, not **Jackets**); review the selected pieces on **Canvas**.
 3. Under **Details**, choose an occasion and give the look a name. With an occasion and at least one piece other than underwear selected, **Let AI finish this** can suggest additions.
 4. Choose **Save to Lookbook** to keep a reusable look, or **Wear Today** to save and log it as worn.
@@ -365,7 +371,7 @@ In **Settings**, choices and color picks save immediately, sliders save when rel
 - **Standing rules**: add one instruction per line, up to 20 rules of 300 characters each.
 - **Body Measurements**: choose metric or imperial units, enter the measurements you know and usual clothing sizes. Unit changes wait for pending saves.
 
-Open **Fit profile** from the left menu or the link in **Settings**. Use **Add brand size** under **Brand sizes** to record a brand, optional line, actual size, and note. Use **Add skip entry** under **Skip list** for brands or lines that do not work for you, with a reason. Add neck, sleeve, and thigh measurements in centimeters if useful. Describe a well-fitting piece under **Reference garment**, then save.
+Open **Fit profile** from **More** or the link in **Settings**. Use **Add brand size** under **Brand sizes** to record a brand, optional line, actual size, and note. Use **Add skip entry** under **Skip list** for brands or lines that do not work for you, with a reason. Add neck, sleeve, and thigh measurements in centimeters if useful. Describe a well-fitting piece under **Reference garment**, then save.
 
 Also correct individual clothing details and notes in Wardrobe. Personal measurements, brand sizes, and garment notes serve different purposes; a usual shirt size does not describe every brand's fit.
 

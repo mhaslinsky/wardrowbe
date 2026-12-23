@@ -32,6 +32,9 @@
     --palette-amber: 40.3 100% 23.9%;
     --palette-blue: 214.5 81.6% 38.4%;
     --palette-red: 3.2 71.3% 41%;
+    /* Text on a photo and the white behind shop photos: the same in both modes. */
+    --palette-photo-ink: 222.9 32.3% 12.7%;
+    --palette-photo-paper: 0 0% 100%;
   }
 
   .dark {
@@ -83,6 +86,8 @@
     --destructive: var(--palette-red);
     --destructive-foreground: var(--palette-paper);
     --plate: var(--palette-plate);
+    --photo-ink: var(--palette-photo-ink);
+    --photo-paper: var(--palette-photo-paper);
     --border: var(--palette-line);
     --input: var(--palette-line);
     --ring: var(--palette-ink);
@@ -90,6 +95,19 @@
 
   :root {
     --radius: 0.5rem;
+    /* How much of the bottom of the screen the places take, and with them an action bar. */
+    --places: calc(3.25rem + env(safe-area-inset-bottom));
+    --dock: var(--places);
+  }
+
+  body:has([data-action-bar]) {
+    --dock: calc(var(--places) + 3.5rem);
+  }
+
+  @media (min-width: 1024px) {
+    :root {
+      --places: 0px;
+    }
   }
 }
 

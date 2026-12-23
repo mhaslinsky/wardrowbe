@@ -35,6 +35,8 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   userScalable: false,
+  // Without it the safe-area insets the bottom bar reads are all zero.
+  viewportFit: 'cover',
 };
 
 export default async function RootLayout({

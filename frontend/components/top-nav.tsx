@@ -1,0 +1,46 @@
+'use client';
+
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { useTranslations } from 'next-intl';
+import { currentPlace, topPlaces } from '@/lib/places';
+import { cn } from '@/lib/utils';
+
+export function TopNav() {
+  const current = currentPlace(usePathname(), 'top');
+  const t = useTranslations('nav');
+
+  return (
+    <header className="sticky top-0 z-40 hidden h-16 items-center gap-8 bg-background px-6 lg:flex xl:px-10">
+      <Link
+        href="/dashboard"
+        className="flex min-h-11 items-center font-title text-text font-semibold uppercase tracking-[0.2em] xl:mr-6"
+      >
+        {t('brandName')}
+      </Link>
+      <nav aria-label={t('main')} className="min-w-0">
+        <ul className="flex gap-5 xl:gap-8">
+          {topPlaces().map((place) => (
+            <li key={place.id}>
+              <Link
+                href={place.href}
+                aria-current={place.id === current ? 'page' : undefined}
+                className={cn(
+                  'flex min-h-11 items-center font-title text-label uppercase',
+                  place.id === current ? 'font-bold text-highlight' : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                <span className={cn('border-b-2 pb-[3px] pt-1', place.id === current ? 'border-current' : 'border-transparent')}>
+                  {t(place.label)}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      <Link href="/dashboard/wardrobe?find=1" className="ml-auto flex min-h-11 items-center font-title text-label uppercase">
+        {t('search')}
+      </Link>
+    </header>
+  );
+}
