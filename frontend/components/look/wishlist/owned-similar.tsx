@@ -58,7 +58,12 @@ function SimilarPiece({ id }: { id: string }) {
     <section aria-label={t('similar')} className="space-y-3 px-4 lg:px-0">
       <Link href={`/dashboard/wardrobe?item=${encodeURIComponent(id)}`} className="flex min-h-14 items-center justify-between gap-4">
         <h2 className="text-label font-semibold uppercase">{t('yours', { name, count: item.wear_count })}</h2>
-        {image && <img src={image} alt="" className={`${CLOTHES} h-11 w-40 shrink-0 bg-plate object-contain`} />}
+        {image && (
+          // The plate is the wrapper's, so that dark mode lifts only the piece.
+          <span className="block h-11 w-40 shrink-0 bg-plate">
+            <img src={image} alt="" className={`${CLOTHES} h-full w-full object-contain`} />
+          </span>
+        )}
       </Link>
       {days.length > 0 && (
         <ul className="grid grid-cols-3 gap-2">
