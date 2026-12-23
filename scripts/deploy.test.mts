@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -15,7 +15,7 @@ const template = readFileSync(new URL("../nginx/templates/default.conf.template"
 type World = {
   free?: number; lockHeld?: boolean; heads?: string; wrongLabel?: boolean; noTag?: boolean;
   filesChanged?: boolean; baseImage?: boolean; healthFails?: number; liveChanges?: boolean; images?: string;
-  migrationFails?: boolean; after?: string; previousHead?: string; uploads?: number; devUploads?: number; lockStuck?: boolean;
+  migrationFails?: boolean; after?: string; previousHead?: string; uploads?: number; devUploads?: number; lockStuck?: boolean; recorded?: string;
 };
 
 function fake(world: World = {}) {
@@ -42,6 +42,7 @@ function fake(world: World = {}) {
     scripts.push(script);
     if (/docker build .* -t /.test(script)) built.add(/-t (\S+)/.exec(script)![1]);
     if (script.includes("docker load")) built.add(`wardrowbe-home:frontend-${commit.slice(0, 12)}`);
+    if (script.startsWith("set -eu\ncat /opt/wardrowbe-deploy/pre-migration-dump")) return ok(world.recorded ?? "");
     if (script.includes("du -sk")) {
       return ok(String((script.includes("wardrobe_dev_uploads") ? world.devUploads ?? 0 : world.uploads ?? 1) * 1024 ** 2));
     }
@@ -362,4 +363,68 @@ test("--full-build builds although an image for the commit exists", () => {
   deploy(["dev", "--full-build"], { log: () => {}, runner: (program, args, options) =>
     options?.input?.includes("index .Config.Labels") ? { status: 0, stdout: commit } : host.runner(program, args, options) });
   assert.match(host.all(), /docker build -t wardrowbe-home:backend-a{12} -t wardrowbe-home:backend-full/);
+});
+
+test("the dump named for a restore is the one from before the migration", () => {
+  const first = "/opt/wardrowbe/backups/pre-v2026.12.22-first.dump";
+  const retry = start(live, { healthFails: 1, previousHead: "rev0", recorded: first });
+  assert.throws(retry.go, error => /Dump: \S+first\.dump\./.test(String(error)) && !String(error).includes("pre-v2026.12.23"));
+
+  const host = start([...live, "--allow-migration"], { heads: "rev2" });
+  host.go();
+  const all = host.all();
+  assert.ok(all.indexOf("> /opt/wardrowbe-deploy/pre-migration-dump") < all.indexOf("alembic upgrade head"));
+  assert.match(all, /rm -f \/opt\/wardrowbe-deploy\/pre-migration-dump/);
+
+  const directory = mkdtempSync(join(tmpdir(), "wardrowbe-dump-")).replaceAll("\\", "/");
+  const local = (script: string) => script.replaceAll("/opt/wardrowbe-deploy", directory).replaceAll("/opt/wardrowbe/backups", directory);
+  try {
+    // A second attempt at the migration keeps the first record.
+    const record = local(found(host.scripts, "> /opt/wardrowbe-deploy/pre-migration-dump"))
+      .split("\n").find(line => line.includes("> " + directory + "/pre-migration-dump"))!;
+    shell("", record);
+    shell("", record.replace(/pre-v2026\.12\.23-\w+/, "later"));
+    assert.match(readFileSync(directory + "/pre-migration-dump", "utf8"), /pre-v2026\.12\.23-/);
+    // A dump that failed never gets the name of a dump.
+    const failed = shell("docker() { return 1; }", local(found(host.scripts, "pg_restore -l")));
+    assert.notEqual(failed.status, 0);
+    assert.deepEqual(readdirSync(directory).filter(name => name.endsWith(".dump")), []);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("a crash-looping worker does not count as healthy", () => {
+  const host = start(live);
+  host.go();
+  const directory = mkdtempSync(join(tmpdir(), "wardrowbe-health-")).replaceAll("\\", "/");
+  const check = (restarts: string) => shell(`sleep() { :; }
+curl() { echo 200; }
+docker() { case "$*" in
+  *State.Health*) echo healthy;;
+  *StartedAt*) echo >> ${directory}/samples; ${restarts};;
+  "image inspect"*backend-*) echo img-back;;  "image inspect"*frontend-*) echo img-front;;
+  *frontend) echo "img-front running";;  *) echo "img-back running";;  esac; }`, found(host.scripts, "answers()")).status;
+  try {
+    assert.equal(check("echo same 0"), 0);
+    assert.equal(readFileSync(directory + "/samples", "utf8").length, 2);
+    assert.notEqual(check(`wc -l < ${directory}/samples`), 0);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("a dry run with --allow-migration shows the stop and the upgrade", () => {
+  const host = start([...live, "--allow-migration", "--dry-run"]);
+  host.go();
+  assert.match(host.output.join("\n"), /stop backend worker image-worker[\s\S]*alembic upgrade head/);
+});
+
+test("an unreadable version without a migration does not advise a restore", () => {
+  const host = start(live, { healthFails: 1, after: "unreadable" });
+  assert.throws(host.go, error => {
+    assert.match(String(error), /version could not be read\. Nothing was migrated\..*backend-previous.*frontend-previous/);
+    assert.doesNotMatch(String(error), /restor/i);
+    return true;
+  });
 });

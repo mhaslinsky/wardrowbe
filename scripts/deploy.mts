@@ -180,17 +180,21 @@ else echo 0; fi`, { dry: "0", step: "dev uploads size" }));
     return { backend, frontend };
   }
 
-  // Waits for the backend's health check, the sign-in page and every app container on these images.
+  // Healthy means two samples in a row in which nothing restarted, so a crash loop cannot slip through.
   const answers = (prefix: string, images: { backend: string; frontend: string }, port: number, hostHeader = "") => {
     const runs = appServices.map(service => {
       const image = service === "frontend" ? images.frontend : images.backend;
       return `  [ "$(docker inspect -f '{{.Image}} {{.State.Status}}' ${prefix}${service})" = "$(docker image inspect -f '{{.Id}}' ${image}) running" ] &&`;
     }).join("\n");
-    return `answers() { for attempt in $(seq 1 60); do
-  [ "$(docker inspect -f '{{.State.Health.Status}}' ${prefix}backend)" = healthy ] &&
+    return `answers() { seen=; for attempt in $(seq 1 60); do
+  if [ "$(docker inspect -f '{{.State.Health.Status}}' ${prefix}backend)" = healthy ] &&
 ${runs}
-  [ "$(curl -s -o /dev/null -w '%{http_code}' -m 4 ${hostHeader ? `-H 'Host: ${hostHeader}' ` : ""}http://127.0.0.1:${port}/login)" = 200 ] && return 0
-  sleep 2; done; return 1; }
+  [ "$(curl -s -o /dev/null -w '%{http_code}' -m 4 ${hostHeader ? `-H 'Host: ${hostHeader}' ` : ""}http://127.0.0.1:${port}/login)" = 200 ]; then
+    now=$(docker inspect -f '{{.State.StartedAt}} {{.RestartCount}}' ${appServices.map(service => prefix + service).join(" ")})
+    [ "$now" = "$seen" ] && return 0
+    seen=$now
+  else seen=; fi
+  sleep 5; done; return 1; }
 answers`;
   };
 
@@ -259,10 +263,14 @@ ${devCompose} up -d --no-build --no-deps --force-recreate nginx`, { step: "dev s
       `docker run --rm --network none --entrypoint alembic ${image} heads < /dev/null`, { dry }).split(" ")[0];
     const current = version();
     const target = head(images.backend, "head (head)");
-    const migrate = current !== target;
+    // A dry run has no real heads to compare, so the flag alone shows the migration's steps.
+    const migrate = current !== target || (options.dryRun && allowMigration);
     if (migrate && !allowMigration) {
       throw new Error(`${tag} holds a migration (${current} to ${target}). Run again with --allow-migration.`);
     }
+    // Names the dump from before a migration until a release ends well, so a retry cannot lose it.
+    const record = `${state}/pre-migration-dump`;
+    let dumped = "";
     const previous = { backend: "wardrowbe-home:backend-previous", frontend: "wardrowbe-home:frontend-previous" };
     // A retry finds the new images running; tagging those would lose the release before.
     remote(`backend=$(docker inspect -f '{{.Image}}' wardrobe_backend)
@@ -270,6 +278,8 @@ frontend=$(docker inspect -f '{{.Image}}' wardrobe_frontend)
 new_backend=$(docker image inspect -f '{{.Id}}' ${images.backend})
 new_frontend=$(docker image inspect -f '{{.Id}}' ${images.frontend})
 if [ "$backend" != "$new_backend" ] && [ "$frontend" != "$new_frontend" ]; then
+  # A recorded dump belongs to the way back it was taken beside.
+  [ "$(docker image inspect -f '{{.Id}}' ${previous.backend} 2>/dev/null || true)" = "$backend" ] || rm -f ${record}
   docker tag "$backend" ${previous.backend}
   docker tag "$frontend" ${previous.frontend}
 fi
@@ -286,18 +296,33 @@ ${compose} up -d --no-deps --no-build --pull never backend worker image-worker f
 docker restart wardrobe_nginx`;
 
     // The old code may only start on the schema it was built for.
-    function goBack(reason: string) {
-      const byHand = `Dump: ${dump}. Previous images: ${previous.backend} and ${previous.frontend}. The old version was NOT started; going back means restoring the dump by hand.`;
-      let fits: boolean;
+    function goBack(reason: string): never {
+      let recorded: string;
       try {
-        fits = version() === head(previous.backend, "head (head)");
+        recorded = remote(`cat ${record} 2>/dev/null || true`);
       } catch {
+        recorded = `the path in ${record}`;
+      }
+      const images = `${previous.backend} and ${previous.frontend}`;
+      const byHand = `Dump: ${recorded || dumped || "none was completed"}. Previous images: ${images}. The old version was NOT started; going back means restoring the dump by hand.`;
+      let database: string | undefined;
+      let fits = false;
+      try {
+        database = version();
+        fits = database === head(previous.backend, "head (head)");
+      } catch {
+        // Unconfirmed is treated as not fitting.
+      }
+      if (database === undefined) {
+        if (!migrate && !recorded) {
+          throw new Error(`${reason} The database version could not be read. Nothing was migrated. Start ${images} by hand.`);
+        }
         throw new Error(`${reason} The database version could not be read. ${byHand}`);
       }
-      if (!fits) throw new Error(`${reason} The database is ahead of the old version. ${byHand}`);
+      if (!fits) throw new Error(`${reason} The database does not match the old version. ${byHand}`);
       log(`NOT released: ${reason} Going back.`);
-      remote(`${tagAs(previous)}\n${up}\n${answers("wardrobe_", previous, 8080, liveHost)}`,
-        { step: `going back (the site may be down; the dump is ${dump})` });
+      remote(`${tagAs(previous)}\n${up}\n${answers("wardrobe_", previous, 8080, liveHost)}\nrm -f ${record}`,
+        { step: `going back (the site may be down; the dump is ${recorded || dumped || "not completed"})` });
       throw new Error(`${reason} The old version answers again.`);
     }
 
@@ -307,12 +332,15 @@ docker restart wardrobe_nginx`;
         remote(`cd ${liveDirectory} && ${compose} stop backend worker image-worker`, { step: "stopping the writers" });
       }
       remote(`umask 077
-docker exec wardrobe_postgres sh -c 'pg_dump -Fc -U $POSTGRES_USER -d $POSTGRES_DB' < /dev/null > ${dump}
-docker exec -i wardrobe_postgres pg_restore -l < ${dump} | grep -q 'TABLE DATA'`, { step: "database dump" });
+docker exec wardrobe_postgres sh -c 'pg_dump -Fc -U $POSTGRES_USER -d $POSTGRES_DB' < /dev/null > ${dump}.part
+docker exec -i wardrobe_postgres pg_restore -l < ${dump}.part | grep -q 'TABLE DATA'
+mv ${dump}.part ${dump}`, { step: "database dump" });
+      dumped = dump;
       log(`dumped to ${dump}`);
       counts();
       if (migrate) {
-        remote(`${tagAs(images)}
+        remote(`[ -s ${record} ] || echo ${dump} > ${record}
+${tagAs(images)}
 cd ${liveDirectory} && ${compose} run --rm --no-deps backend alembic upgrade head < /dev/null`, { step: "migration" });
       }
       remote(`${tagAs(images)}\n${up}`, { step: "switch" });
@@ -320,6 +348,7 @@ cd ${liveDirectory} && ${compose} run --rm --no-deps backend alembic upgrade hea
     } catch (error) {
       goBack(error instanceof Error ? error.message : String(error));
     }
+    remote(`rm -f ${record}`);
     counts();
     log("site answers");
   }
