@@ -290,6 +290,7 @@ describe('the wardrobe page', () => {
   async function showView(archived: boolean, container: HTMLElement) {
     if (!archived) return
     await openFilters(container)
+    fireEvent.click(screen.getByRole('button', { name: 'More' }))
     fireEvent.click(screen.getByRole('button', { name: 'Archived' }))
     await screen.findByText('Shirt i4')
   }
@@ -421,6 +422,7 @@ describe('the wardrobe page', () => {
     expect(screen.queryByText('Shirt i4')).not.toBeInTheDocument()
 
     await openFilters(container)
+    fireEvent.click(screen.getByRole('button', { name: 'More' }))
     fireEvent.click(screen.getByRole('button', { name: 'Archived' }))
 
     await screen.findByText('Shirt i4')
@@ -623,6 +625,7 @@ describe('what the archive screens say and offer', () => {
     expect(screen.getByRole('button', { name: 'Export' })).toBeInTheDocument()
     stopSelecting()
     fireEvent.click(screen.getByRole('button', { name: 'Filter' }))
+    fireEvent.click(screen.getByRole('button', { name: 'More' }))
     const toggle = screen.getByRole('button', { name: 'Archived' })
     expect(toggle).toHaveAttribute('aria-pressed', 'false')
 

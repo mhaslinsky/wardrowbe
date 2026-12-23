@@ -456,7 +456,6 @@ describe('deleting an item while outfits are being written', () => {
       new ApiError('Try again in a moment', 409, { detail: { error_code: 'REGROUP_BUSY' } }),
     )
     renderDialog()
-    startEditing()
     fireEvent.click(screen.getByRole('button', { name: labels.actions.deleteItem }))
     fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
 

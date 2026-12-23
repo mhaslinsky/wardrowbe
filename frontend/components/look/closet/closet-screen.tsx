@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { AddItemDialog } from '@/components/add-item-dialog';
@@ -38,6 +38,7 @@ import { QueueLine } from './queue-line';
 import { useClosetPlace } from './use-closet-place';
 import { useClosetSelection } from './use-closet-selection';
 import { useClosetView } from './use-closet-view';
+import { useWide } from './use-wide';
 
 // Divides by two, three and five, so that a full page ends on a full row.
 const CLOSET_PAGE_SIZE = 30;
@@ -66,13 +67,15 @@ export function ClosetScreen() {
   const t = useTranslations('wardrobe');
   const tc = useTranslations('common');
   const searchParams = useSearchParams();
-  const router = useRouter();
   const view = useClosetView();
-  const [loadedPages, setLoadedPages] = useState(0);
-  const place = useClosetPlace(view.key, loadedPages, searchParams.toString());
+  const wide = useWide();
+  const [loaded, setLoaded] = useState({ view: view.key, pages: 0 });
+  const stopSelecting = useRef(() => {});
+  const place = useClosetPlace(view.key, loaded, searchParams.toString(), () => stopSelecting.current());
   const list = useItemPages(view.filters, place.pages, CLOSET_PAGE_SIZE, { together: true });
-  useEffect(() => setLoadedPages(list.loadedPages), [list.loadedPages]);
+  useEffect(() => setLoaded({ view: view.key, pages: list.loadedPages }), [view.key, list.loadedPages]);
   const selection = useClosetSelection(view, list.items, list.total);
+  stopSelecting.current = selection.stop;
   const [addOpen, setAddOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [queueOpen, setQueueOpen] = useState(false);
@@ -138,7 +141,6 @@ export function ClosetScreen() {
         </p>
       )}
 
-      <ClosetControls view={view} hidden={selection.selecting} onSearch={selection.stop} />
       {selection.selecting && (
         // Keeps the last captions clear of the toolbar.
         <>
@@ -167,6 +169,15 @@ export function ClosetScreen() {
         </>
       )}
 
+      <div className="flex flex-col lg:flex-row lg:items-start lg:gap-6">
+      <ClosetControls
+        view={view}
+        wide={wide}
+        total={list.isError && list.items.length === 0 ? null : list.isLoading ? undefined : total}
+        hidden={selection.selecting}
+        onSearch={selection.stop}
+      />
+      <div className="min-w-0 flex-1">
       <ClosetGrid
         view={view}
         list={list}
@@ -189,6 +200,8 @@ export function ClosetScreen() {
           isRestoring: restoreItem.isPending,
         }}
       />
+      </div>
+      </div>
 
       <AlertDialog open={selection.recount !== null} onOpenChange={(open) => !open && selection.dropRecount()}>
         <AlertDialogContent>
@@ -240,11 +253,7 @@ export function ClosetScreen() {
         onOpenChange={(open) => {
           if (open) return;
           setDetailId(null);
-          if (!searchParams.has('item')) return;
-          const params = new URLSearchParams(searchParams.toString());
-          params.delete('item');
-          const next = params.toString();
-          router.replace(next ? `/dashboard/wardrobe?${next}` : '/dashboard/wardrobe', { scroll: false });
+          view.forgetItem();
         }}
       />
     </div>
