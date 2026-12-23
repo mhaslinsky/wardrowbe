@@ -4,7 +4,7 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from app.database import get_db
 from app.main import app
@@ -12,7 +12,10 @@ from app.models.learning import ItemPairScore, UserLearningProfile
 from app.models.outfit_record import OutfitSuggestion
 from app.models.user import User
 from app.services.recommendation_service import REJECTED_MARK, RecommendationService
+from app.services.suggestion_service import SuggestionService
+from app.services.wear_service import WearService
 from app.utils.timezone import get_user_today
+from tests.test_day_options import TEST_HANG_CEILING_SECONDS
 from tests.test_suggestion_dismiss import SOCKED, SUGGESTIONS, closet, reload, suggest
 
 
@@ -220,7 +223,7 @@ async def test_undo_forgets_and_a_second_dismissal_counts_once(
     assert await learned(db_session, test_user) == once
 
 
-async def test_two_undos_at_once_leave_one_result(
+async def test_two_undos_at_once_leave_one_result_by_either_lock(
     client, db_session, session_maker, test_user, auth_headers
 ):
     items = await closet(db_session, test_user)
@@ -239,3 +242,79 @@ async def test_two_undos_at_once_leave_one_result(
 
     assert sorted(response.status_code for response in responses) == [200, 409]
     assert (await state(db_session, suggestion))[:3] == ("suggested", None, None)
+
+
+@pytest.mark.parametrize(
+    ("worn_names", "status"),
+    [([*SOCKED, "grey_socks"], 409), (["shirt", "jeans", "boots"], 200)],
+    ids=["same outfit", "another outfit"],
+)
+async def test_undo_after_a_wear_that_day(
+    client, db_session, test_user, auth_headers, worn_names, status
+):
+    items = await closet(db_session, test_user)
+    dismissed = await suggest(db_session, test_user, items, [*SOCKED, "white_socks"])
+    await dismiss(client, auth_headers, dismissed)
+    other = await suggest(db_session, test_user, items, worn_names)
+    assert (other.outfit_id == dismissed.outfit_id) == (status == 409)
+    worn = await client.post(f"{SUGGESTIONS}/{other.id}/wear", headers=auth_headers)
+    assert worn.status_code == 200, worn.text
+
+    response = await client.post(undo_url(dismissed), headers=auth_headers)
+
+    assert response.status_code == status, response.text
+
+
+async def until_waiting_or_done(session_maker, request):
+    """Return once the request waits on a database lock, or finished without waiting."""
+    query = text(
+        "SELECT count(*) FROM pg_locks JOIN pg_database ON pg_database.oid = pg_locks.database "
+        "WHERE NOT granted AND datname = current_database()"
+    )
+    async with session_maker() as observer, asyncio.timeout(TEST_HANG_CEILING_SECONDS):
+        while not request.done() and not await observer.scalar(query):
+            await asyncio.sleep(0.01)
+
+
+@pytest.mark.parametrize("first", ["wear", "undo"])
+async def test_the_entry_lock_orders_an_undo_and_a_wear_of_the_same_outfit(
+    client, db_session, session_maker, test_user, auth_headers, first
+):
+    items = await closet(db_session, test_user)
+    dismissed = await suggest(db_session, test_user, items, [*SOCKED, "white_socks"])
+    await dismiss(client, auth_headers, dismissed)
+    sibling = await suggest(db_session, test_user, items, [*SOCKED, "grey_socks"])
+
+    async def own_session():
+        async with session_maker() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = own_session
+
+    async with session_maker() as held:
+        await WearService(held).begin(test_user)
+        if first == "wear":
+            source = await WearService(held)._load(test_user.id, sibling.outfit_id)
+            await WearService(held).log_worn(
+                test_user,
+                source,
+                sibling.suggested_for,
+                [items[name].id for name in [*SOCKED, "grey_socks"]],
+                caller="suggestion",
+                source_suggestion_id=sibling.id,
+            )
+            await held.flush()
+            url = undo_url(dismissed)
+        else:
+            await SuggestionService(held).undo_dismiss(test_user, dismissed.id)
+            await held.flush()
+            url = f"{SUGGESTIONS}/{sibling.id}/wear"
+        request = asyncio.create_task(client.post(url, headers=auth_headers))
+        await until_waiting_or_done(session_maker, request)
+        await held.commit()
+    response = await request
+
+    assert response.status_code == (409 if first == "wear" else 200), response.text
+    expected = "not_today" if first == "wear" else "skipped"
+    assert (await reload(db_session, OutfitSuggestion, dismissed.id)).status == expected
+    assert (await reload(db_session, OutfitSuggestion, sibling.id)).status == "worn"

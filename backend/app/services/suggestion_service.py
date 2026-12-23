@@ -373,8 +373,20 @@ class SuggestionService:
         )
         # Deleting a pairing keeps an answered card as manual, and it must not come back open.
         deleted_pairing = suggestion.origin == "manual" and suggestion.occasion == PAIRING_OCCASION
+        worn_that_day = await self.db.scalar(
+            select(
+                select(OutfitWear.id)
+                .where(
+                    OutfitWear.user_id == user.id,
+                    OutfitWear.outfit_id == suggestion.outfit_id,
+                    OutfitWear.local_date == suggestion.suggested_for,
+                )
+                .exists()
+            )
+        )
         if (
             suggestion.status != "not_today"
+            or worn_that_day
             or suggestion.suggested_for < get_user_today(user)
             or never_at is not None
             or deleted_pairing
