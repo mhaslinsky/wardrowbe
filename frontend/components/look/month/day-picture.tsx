@@ -12,7 +12,7 @@ export function DayPicture({ outfit, piecesOnly, className }: { outfit: Outfit; 
   if (photo) {
     return (
       <span className={cn('relative block overflow-hidden', className)}>
-        <Image unoptimized src={photo} alt="" fill className="object-cover object-top" />
+        <Image unoptimized src={photo} alt="" fill className="object-cover object-top md:object-contain" />
       </span>
     );
   }
