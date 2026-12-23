@@ -52,12 +52,13 @@ export function SwipeRow({ row, current, pinned, unfilled, exclude, onFill, onSw
   // Where the chosen piece was, so that a half-done refresh does not move it.
   const place = useRef(0);
 
-  const slides = useMemo<(BuildPiece | null)[]>(() => {
+  const { all, slides } = useMemo(() => {
     let pieces = items.map(toPiece);
     const lead = freshLead ? toPiece(freshLead) : current?.id === leadId ? current : null;
     if (lead) pieces = [lead, ...pieces.filter((piece) => piece.id !== lead.id)];
     if (current && !pieces.some((piece) => piece.id === current.id)) pieces.splice(place.current, 0, current);
-    return [null, ...pieces.filter((piece) => piece.id === current?.id || !exclude?.(piece))];
+    const slides: (BuildPiece | null)[] = [null, ...pieces.filter((piece) => piece.id === current?.id || !exclude?.(piece))];
+    return { all: pieces, slides };
   }, [items, freshLead, leadId, current, exclude]);
   const index = slides.findIndex((piece) => (piece?.id ?? null) === (current?.id ?? null));
 
@@ -78,9 +79,10 @@ export function SwipeRow({ row, current, pinned, unfilled, exclude, onFill, onSw
   useLayoutEffect(() => {
     const list = track.current;
     const step = list?.firstElementChild?.clientWidth;
-    if (index > 0) place.current = index - 1;
+    // Counted before anything is excluded, which is the list the piece is put back into.
+    if (current) place.current = all.findIndex((piece) => piece.id === current.id);
     if (list && step && index >= 0 && shownIndex() !== index) list.scrollLeft = index * step;
-  }, [index, slides.length, shownIndex]);
+  }, [index, all, current, slides.length, shownIndex]);
 
   const first = slides[1];
   useEffect(() => {
@@ -117,7 +119,7 @@ export function SwipeRow({ row, current, pinned, unfilled, exclude, onFill, onSw
   const hidden = 'sr-only focus:not-sr-only focus:absolute lg:not-sr-only lg:absolute lg:flex';
 
   return (
-    <section aria-label={label} data-row={row} className={cn('relative min-h-0', className)}>
+    <section aria-label={label} aria-busy={isFetching} data-row={row} className={cn('relative min-h-0', className)}>
       <ul
         ref={track}
         tabIndex={pinned ? -1 : 0}

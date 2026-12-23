@@ -42,8 +42,9 @@ vi.mock('@/lib/api', async (importOriginal) => ({
         const id = url.split('/').pop()!;
         await state.wait[id];
         state.answered.push(id);
-        if (!state.single[id]) throw new ApiError('gone', 404, {});
-        return state.single[id];
+        const found = state.single[id] ?? Object.values(state.wardrobe).flat().find((item) => item.id === id);
+        if (!found) throw new ApiError('gone', 404, {});
+        return found;
       }
       state.asked.push(`${options!.params.group}:${options!.params.page}`);
       await new Promise((resolve) => setTimeout(resolve));
@@ -324,6 +325,7 @@ it('does not bring a draft into an outfit opened while the draft loads', async (
   const client = new QueryClient();
   const tree = () => <QueryClientProvider client={client}><StudioEditorPage /></QueryClientProvider>;
   const view = render(tree());
+  state.single.kept = { id: 'kept', type: 'shirt', name: 'Kept shirt' };
   state.edit = 'saved';
   state.outfit = { id: 'saved', name: 'Saved', occasion: 'casual', items: [{ id: 'kept', type: 'shirt', name: 'Kept shirt' }] };
   view.rerender(tree());
@@ -411,8 +413,10 @@ it('stops asking for pages that add nothing until the person moves', async () =>
   open();
   await waitFor(() => expect(lane('top').textContent).toContain('Tee'));
   const tops = () => state.asked.filter((request) => request.startsWith('tops:')).length;
-  await waitFor(() => expect(state.answered).toContain('tops:2'));
-  await act(async () => {});
+  await waitFor(() => {
+    expect(state.answered).toContain('tops:2');
+    expect(lane('top')).toHaveAttribute('aria-busy', 'false');
+  });
   expect(tops()).toBe(2);
   swipeTo('top', 'Tee');
   await waitFor(() => expect(tops()).toBe(3));
@@ -500,11 +504,62 @@ it('leaves the chosen piece where it was while a refresh has not found it again'
   render(<QueryClientProvider client={client}><StudioEditorPage /></QueryClientProvider>);
   await ready();
   swipeTo('top', 'Polo');
-  state.wardrobe.tops = state.wardrobe.tops.filter((item) => item.id !== 'Polo');
+  refreshWithoutPolo();
   await act(() => client.invalidateQueries({ queryKey: queryKeys.items.all }));
-  await act(async () => {});
-  const order = Array.from(lane('top').querySelectorAll('li'), (slide) => slide.textContent);
-  expect(order).toEqual(['empty.top', 'Tee', 'Polo', 'Henley']);
+  await waitFor(() => expect(lane('top').textContent).toContain('Vest'));
+  expect(order()).toEqual(['empty.top', 'Tee', 'Polo', 'Henley', 'Vest']);
+});
+
+/** The list has moved on but the chosen piece still exists, as halfway through a refresh. */
+function refreshWithoutPolo() {
+  state.single.Polo = { id: 'Polo', type: 't-shirt', name: 'Polo' };
+  state.wardrobe.tops = [
+    ...state.wardrobe.tops.filter((item) => item.id !== 'Polo'),
+    { id: 'Vest', type: 't-shirt', name: 'Vest' },
+  ];
+}
+const order = () => Array.from(lane('top').querySelectorAll('li'), (slide) => slide.textContent);
+
+it('puts the kept piece back where it was when a pinned bottom hides one-pieces', async () => {
+  state.wardrobe.tops = [
+    { id: 'Dress', type: 'dress', name: 'Dress' },
+    ...['Tee', 'Polo', 'Henley'].map((name) => ({ id: name, type: 't-shirt', name })),
+  ];
+  state.single = { jeans: { id: 'jeans', type: 'jeans', name: 'Jeans' } };
+  draftOf(['jeans'], { held: { bottom: 'jeans' }, pins: ['bottom'] });
+  const client = new QueryClient();
+  render(<QueryClientProvider client={client}><StudioEditorPage /></QueryClientProvider>);
+  await waitFor(() => expect(lane('top').textContent).toContain('Henley'));
+  swipeTo('top', 'Polo');
+  refreshWithoutPolo();
+  await act(() => client.invalidateQueries({ queryKey: queryKeys.items.all }));
+  await waitFor(() => expect(lane('top').textContent).toContain('Vest'));
+  expect(order()).toEqual(['empty.top', 'Tee', 'Polo', 'Henley', 'Vest']);
+});
+
+it.each([
+  ['archived', () => { state.single.polo = { id: 'polo', type: 'polo', name: 'Polo', is_archived: true } as never; }],
+  ['deleted', () => {}],
+])('takes a chosen piece that was %s out of its row and says so', async (_, go) => {
+  const client = new QueryClient();
+  render(<QueryClientProvider client={client}><StudioEditorPage /></QueryClientProvider>);
+  await ready();
+  swipeTo('top', 'Polo');
+  state.wardrobe.tops = state.wardrobe.tops.filter((item) => item.id !== 'polo');
+  go();
+  await act(() => client.invalidateQueries());
+  await waitFor(() => expect(shown('top')).toBe('empty.top'));
+  expect(screen.getByText('gone')).toBeInTheDocument();
+  expect(order()).not.toContain('Polo');
+  expect((await save()).items).not.toContain('polo');
+});
+
+it('keeps the same outfit when a merge adds nothing, so a later answer still lands', () => {
+  const board = run({ type: 'PICK', piece: tee }, { type: 'PICK', piece: jeans });
+  const from = board.studio.items;
+  const first = boardReducer(board, { type: 'MERGE', items: [...from], from });
+  const second = boardReducer(first, { type: 'MERGE', items: [...from, coat], from });
+  expect(savedIds(second)).toEqual(['coat', 'jeans', 'tee']);
 });
 
 describe('row of a type', () => {

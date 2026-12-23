@@ -138,9 +138,36 @@ function StudioEditor({ editId }: { editId?: string }) {
     saveDraft({ items: items.map((item) => item.id), name, occasion, held: board.held, pins: board.pins });
   }, [isEditMode, board.touched, items, name, occasion, board.held, board.pins]);
 
+  // Asked for piece by piece: a list page that lacks one may only be behind.
+  const owned = useQueries({
+    queries: items.map((item) => ({
+      queryKey: queryKeys.item(item.id),
+      queryFn: () => api.get<Item>(`/items/${item.id}`),
+      enabled: status !== 'loading',
+      retry: false,
+      meta: { toastsOwnErrors: true },
+    })),
+  });
+  const [gone, setGone] = useState<{ id: string; label: string }[]>([]);
+  useEffect(() => {
+    const lost = items.filter((_, position) => {
+      const query = owned[position];
+      return query.data?.is_archived || (query.isError && isGone(query.error));
+    });
+    if (lost.length === 0) return;
+    for (const piece of lost) dispatch({ type: 'REMOVE', id: piece.id });
+    setGone((previous) => [
+      ...previous.filter((entry) => !lost.some((piece) => piece.id === entry.id)),
+      ...lost.map((piece) => ({ id: piece.id, label: piece.name || typeLabel(piece.type) })),
+    ]);
+  }, [items, owned, typeLabel]);
+
   const bottomHidden = !visibleRows(board).includes('bottom');
   const bottomPinned = board.pins.includes('bottom');
-  const exclude = useCallback((piece: BuildPiece) => bottomPinned && coversBottom(piece), [bottomPinned]);
+  const exclude = useCallback(
+    (piece: BuildPiece) => gone.some((entry) => entry.id === piece.id) || (bottomPinned && coversBottom(piece)),
+    [bottomPinned, gone]
+  );
   const fill = useCallback((row: Row, piece: BuildPiece) => dispatch({ type: 'FILL', row, piece }), []);
   const swipe = useCallback((row: Row, piece: BuildPiece | null) => dispatch({ type: 'SWIPE', row, piece }), []);
   const pin = useCallback((row: Row) => dispatch({ type: 'PIN', row }), []);
@@ -171,6 +198,7 @@ function StudioEditor({ editId }: { editId?: string }) {
     clearDraft();
     dispatch({ type: 'RESET' });
     setRound((previous) => previous + 1);
+    setGone([]);
     setDay('');
     setWorn(false);
     setSaveOpen(false);
@@ -320,6 +348,12 @@ function StudioEditor({ editId }: { editId?: string }) {
           />
         ))}
       </div>
+
+      {gone.length > 0 && (
+        <p role="status" className="shrink-0 bg-plate px-4 text-center text-label text-photo-ink">
+          {tb('gone', { names: gone.map((entry) => entry.label).join(', ') })}
+        </p>
+      )}
 
       <div className="flex min-h-12 shrink-0 flex-wrap items-center justify-center gap-1 bg-plate px-2 text-label uppercase text-photo-ink">
         {extras.map((item) => {

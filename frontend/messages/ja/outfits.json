@@ -173,7 +173,8 @@
     "tabs": {
       "canvas": "キャンバス",
       "details": "詳細",
-      "emptyWardrobe": "ワードローブにアイテムがありません。先にアイテムを追加してください。",
+      "gone": "クローゼットにありません: {names}",
+    "emptyWardrobe": "ワードローブにアイテムがありません。先にアイテムを追加してください。",
       "yourWardrobe": "あなたのワードローブ"
     },
     "validation": {

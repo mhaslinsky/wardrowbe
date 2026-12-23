@@ -175,6 +175,11 @@ export function boardReducer(board: Board, action: BoardAction): Board {
     }
     case 'MERGE':
       if (action.from && action.from !== board.studio.items) return board;
+      // A new list would turn away a second answer asked for this same outfit.
+      if (action.items.length === board.studio.items.length
+        && action.items.every((item) => board.studio.items.some((kept) => kept.id === item.id))) {
+        return { ...board, unfilled: [] };
+      }
       return { ...withItems(board, action.items, adopt(action.items, board.held, board.pins)), unfilled: [], touched: true };
     case 'NAME':
       return { ...board, studio: studioReducer(board.studio, { type: 'SET_NAME', name: action.name }), touched: true };

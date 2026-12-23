@@ -173,7 +173,8 @@
     "tabs": {
       "canvas": "畫布",
       "details": "詳情",
-      "emptyWardrobe": "你的衣櫥中還沒有單品，請先新增單品。",
+      "gone": "已不在衣櫥中：{names}",
+    "emptyWardrobe": "你的衣櫥中還沒有單品，請先新增單品。",
       "yourWardrobe": "你的衣櫥"
     },
     "validation": {

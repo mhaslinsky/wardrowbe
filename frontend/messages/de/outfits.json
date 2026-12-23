@@ -173,7 +173,8 @@
     "tabs": {
       "canvas": "Canvas",
       "details": "Details",
-      "emptyWardrobe": "Noch keine Stücke in deinem Kleiderschrank. Füge zuerst Stücke hinzu.",
+      "gone": "Nicht mehr im Kleiderschrank: {names}",
+    "emptyWardrobe": "Noch keine Stücke in deinem Kleiderschrank. Füge zuerst Stücke hinzu.",
       "yourWardrobe": "Dein Kleiderschrank"
     },
     "validation": {

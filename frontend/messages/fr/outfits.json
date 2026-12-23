@@ -173,7 +173,8 @@
     "tabs": {
       "canvas": "Canevas",
       "details": "Détails",
-      "emptyWardrobe": "Aucun article dans votre garde-robe. Ajoutez d'abord des articles.",
+      "gone": "Plus dans votre garde-robe : {names}",
+    "emptyWardrobe": "Aucun article dans votre garde-robe. Ajoutez d'abord des articles.",
       "yourWardrobe": "Votre garde-robe"
     },
     "validation": {

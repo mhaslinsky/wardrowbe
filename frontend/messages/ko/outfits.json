@@ -173,7 +173,8 @@
     "tabs": {
       "canvas": "캔버스",
       "details": "세부 정보",
-      "emptyWardrobe": "옷장에 아직 아이템이 없어요. 먼저 아이템을 추가하세요.",
+      "gone": "옷장에 더 이상 없음: {names}",
+    "emptyWardrobe": "옷장에 아직 아이템이 없어요. 먼저 아이템을 추가하세요.",
       "yourWardrobe": "내 옷장"
     },
     "validation": {

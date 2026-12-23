@@ -173,7 +173,8 @@
     "tabs": {
       "canvas": "Canvas",
       "details": "Dettagli",
-      "emptyWardrobe": "Nessun capo nel tuo guardaroba. Aggiungi prima dei capi.",
+      "gone": "Non più nel tuo armadio: {names}",
+    "emptyWardrobe": "Nessun capo nel tuo guardaroba. Aggiungi prima dei capi.",
       "yourWardrobe": "Il tuo guardaroba"
     },
     "validation": {
