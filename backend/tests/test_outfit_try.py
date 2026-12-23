@@ -1418,6 +1418,30 @@ def lock_outfit(outfit_id):
     return select(Outfit.id).where(Outfit.id == outfit_id).with_for_update()
 
 
+async def backend_pid(session):
+    return await session.scalar(text("SELECT pg_backend_pid()"))
+
+
+async def pid_waiting_on(session_maker, task, holder, waiter=None):
+    """The session, or the given one, once it waits on the holder; fails if the task ends first."""
+    async with session_maker() as watcher:
+        while not task.done():
+            found = await watcher.scalar(
+                text(
+                    "SELECT pid FROM pg_stat_activity "
+                    "WHERE datname = current_database() "
+                    "AND CAST(:holder AS int) = ANY(pg_blocking_pids(pid)) "
+                    "AND pid = COALESCE(CAST(:waiter AS int), pid)"
+                ),
+                {"holder": holder, "waiter": waiter},
+            )
+            await watcher.rollback()
+            if found is not None:
+                return found
+            await asyncio.sleep(0)
+    pytest.fail("finished without waiting")
+
+
 async def item_and_files(db_session, item_id):
     item = await db_session.get(ClothingItem, UUID(item_id), populate_existing=True)
     return item is not None and ImageService().get_image_path(item.image_path).is_file()
@@ -1432,15 +1456,18 @@ async def test_a_deletion_that_would_deadlock_gives_up_and_the_other_write_goes_
     async with session_maker() as writer, session_maker() as third:
         await writer.execute(lock_outfit(late))
         await third.execute(lock_outfit(middle))
+        writer_pid, third_pid = await backend_pid(writer), await backend_pid(third)
         deletion = asyncio.create_task(
             client.delete(f"/api/v1/items/{pieces['top']}", headers=auth_headers)
         )
         # The deletion holds the early row and waits for the middle one.
-        await lock_waiter(session_maker, deletion)
+        deletion_pid = await pid_waiting_on(session_maker, deletion, third_pid)
         # The writer waits first, so Postgres checks it first once the cycle closes.
         write = asyncio.create_task(writer.execute(lock_outfit(early)))
-        await lock_waiter(session_maker, write, waiters=2)
+        await pid_waiting_on(session_maker, write, deletion_pid, writer_pid)
         await third.commit()
+        # The other half of the cycle: without it nothing here could deadlock.
+        await pid_waiting_on(session_maker, deletion, writer_pid, deletion_pid)
         await write
         await writer.commit()
         response = await deletion
