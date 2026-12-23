@@ -74,8 +74,6 @@ export function PieceTile({ item, across, selecting, selected, errorDismissed, a
               {name}
             </button>
           }
-          // Three across is too narrow for the brand and the count on one line.
-          className={cn(across === 3 && 'max-lg:[&>div]:flex-wrap max-lg:[&>div]:gap-x-1')}
         />
         <PieceStates item={item} errorDismissed={errorDismissed} actions={actions} />
         {actions.onRestore && (

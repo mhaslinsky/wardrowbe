@@ -107,7 +107,7 @@ export function BulkActionToolbar({
   const totalPages = pagination ? Math.ceil(totalItems / pagination.pageSize) : 0;
 
   return (
-    <div className="fixed bottom-[calc(var(--dock)+1rem)] lg:bottom-6 left-1/2 -translate-x-1/2 z-50 flex w-max max-w-[calc(100vw-1rem)] flex-wrap items-center justify-center gap-1 sm:gap-3 bg-background border rounded-lg shadow-lg px-2 sm:px-4 py-2 sm:py-3">
+    <div className="fixed bottom-[calc(var(--dock)+1rem)] lg:bottom-6 left-1/2 -translate-x-1/2 z-50 flex w-max max-w-[calc(100vw-1rem)] flex-wrap items-center justify-center gap-0.5 sm:gap-3 bg-background border rounded-lg shadow-lg px-2 sm:px-4 py-2 sm:py-3">
       {/* Select All Checkbox */}
       <div
         role="button"
@@ -182,7 +182,8 @@ export function BulkActionToolbar({
 
       {hasSelection && (
         <>
-          <div className="h-4 w-px bg-border shrink-0" />
+          {/* On a phone the actions take a row of their own. */}
+          <div className="h-0 basis-full sm:h-4 sm:w-px sm:shrink-0 sm:basis-auto sm:bg-border" />
           {onReanalyze && (
             <Button
               variant="outline"
