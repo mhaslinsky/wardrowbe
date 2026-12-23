@@ -46,7 +46,7 @@ export function PieceTile({ item, across, selecting, selected, errorDismissed, a
       brand={item.brand}
       extra={t('worn', { count: item.wear_count })}
       name={name}
-      onOpen={pressPhoto}
+      onOpen={open}
       photo={
         // For touch and mouse; keyboards use the name and the checkbox.
         <PiecePlate

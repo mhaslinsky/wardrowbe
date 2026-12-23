@@ -546,7 +546,7 @@ describe('selecting several', () => {
     expect(button('Filter')).toBeInTheDocument()
   })
 
-  it('opens a piece from the keyboard by its name, and ticks it while selecting', async () => {
+  it('opens a piece from the keyboard by its name, also while selecting', async () => {
     // jsdom does not turn Enter into the click a browser gives a focused button.
     const pressEnter = (name: string) => {
       const control = screen.getByRole('button', { name })
@@ -565,10 +565,7 @@ describe('selecting several', () => {
 
     await menu('Select')
     pressEnter('Shirt i1')
-    expect(screen.getByRole('checkbox', { name: 'Shirt i1' })).toBeChecked()
-    pressEnter('Shirt i1')
-    expect(screen.getByRole('checkbox', { name: 'Shirt i1' })).not.toBeChecked()
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Shirt i1')
   })
 
   it('selects all matching with the group in the filters', async () => {
