@@ -96,7 +96,7 @@
     "letAiFinish": "KI vervollständigen lassen",
     "name": "Name",
     "namePlaceholder": "Brunch am Freitag",
-    "nameRequired": "(für das Lookbook erforderlich)",
+    "nameRequired": "(erforderlich)",
     "required": "erforderlich",
     "occasion": "Anlass",
     "pickOccasion": "Wähle vor dem Speichern einen Anlass.",
@@ -170,7 +170,7 @@
       "notFound": "Outfit nicht gefunden",
       "notFoundDesc": "Dieses Outfit existiert nicht mehr. Möglicherweise wurde es in einem anderen Tab oder auf einem anderen Gerät gelöscht."
     },
-    "nameRequired": "Gib deinem Lookbook-Eintrag vor dem Speichern einen Namen",
+    "nameRequired": "Gib dem Outfit einen Namen",
     "outfitUpdated": "Outfit aktualisiert",
     "saveChanges": "Änderungen speichern",
     "saveError": "Outfit konnte nicht gespeichert werden",

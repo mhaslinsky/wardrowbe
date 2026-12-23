@@ -96,7 +96,7 @@
     "letAiFinish": "讓 AI 完成搭配",
     "name": "名稱",
     "namePlaceholder": "週五早午餐",
-    "nameRequired": "（造型冊必填）",
+    "nameRequired": "（必填）",
     "required": "必填",
     "occasion": "場合",
     "pickOccasion": "儲存前請先選擇場合。",
@@ -170,7 +170,7 @@
       "notFound": "找不到穿搭",
       "notFoundDesc": "這套穿搭已不存在，可能已在其他分頁或裝置上被刪除。"
     },
-    "nameRequired": "儲存前請為造型冊項目命名",
+    "nameRequired": "請為穿搭命名",
     "outfitUpdated": "穿搭已更新",
     "saveChanges": "儲存變更",
     "saveError": "儲存穿搭失敗",

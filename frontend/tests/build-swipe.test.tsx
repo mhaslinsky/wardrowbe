@@ -206,6 +206,16 @@ it('keeps the outfit after the page is left', async () => {
   await waitFor(() => expect(shown('top')).toContain('Polo'));
 });
 
+it('says the name is required only while it is', async () => {
+  open();
+  await ready();
+  fireEvent.click(screen.getByRole('button', { name: 'save' }));
+  const sheet = await screen.findByRole('dialog');
+  expect(within(sheet).getByText('nameRequired', { selector: 'span' })).toBeInTheDocument();
+  fireEvent.click(within(sheet).getByRole('checkbox'));
+  expect(within(sheet).queryByText('nameRequired', { selector: 'span' })).toBeNull();
+});
+
 describe('row of a type', () => {
   it('agrees with the groups the items route filters by', () => {
     const vocabulary = JSON.parse(readFileSync('../backend/app/data/garment_vocabulary.json', 'utf8'));

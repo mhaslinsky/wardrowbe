@@ -54,6 +54,7 @@ export function SaveSheet(props: SaveSheetProps) {
           name={name}
           occasion={occasion}
           hideOccasion={editing}
+          nameRequired={!editing && !worn}
           onNameChange={props.onNameChange}
           onOccasionChange={props.onOccasionChange}
           onAiMerge={props.onAiMerge}

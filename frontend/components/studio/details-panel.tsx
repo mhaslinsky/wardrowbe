@@ -24,6 +24,7 @@ interface DetailsPanelProps {
   occasion: string | null;
   /** An edit cannot change the occasion, so it is not asked there. */
   hideOccasion?: boolean;
+  nameRequired?: boolean;
   onNameChange: (name: string) => void;
   onOccasionChange: (occasion: string) => void;
   onAiMerge: (merged: StudioItem[]) => void;
@@ -45,6 +46,7 @@ export function DetailsPanel({
   name,
   occasion,
   hideOccasion,
+  nameRequired,
   onNameChange,
   onOccasionChange,
   onAiMerge,
@@ -97,9 +99,11 @@ export function DetailsPanel({
       <div className="space-y-2">
         <Label htmlFor="studio-name" className="flex items-center gap-1">
           {t('name')}
-          <span className="text-xs text-muted-foreground font-normal ml-1">
-            {t('nameRequired')}
-          </span>
+          {nameRequired && (
+            <span className="text-xs text-muted-foreground font-normal ml-1">
+              {t('nameRequired')}
+            </span>
+          )}
         </Label>
         <Input
           id="studio-name"

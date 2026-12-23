@@ -96,7 +96,7 @@
     "letAiFinish": "AIに仕上げてもらう",
     "name": "名前",
     "namePlaceholder": "金曜のブランチ",
-    "nameRequired": "（ルックブックには必須）",
+    "nameRequired": "（必須）",
     "required": "必須",
     "occasion": "シーン",
     "pickOccasion": "保存する前にシーンを選んでください。",
@@ -170,7 +170,7 @@
       "notFound": "コーデが見つかりません",
       "notFoundDesc": "このコーデはすでに存在しません。別のタブやデバイスから削除された可能性があります。"
     },
-    "nameRequired": "保存する前にルックブックの名前を入力してください",
+    "nameRequired": "コーデに名前を付けてください",
     "outfitUpdated": "コーデを更新しました",
     "saveChanges": "変更を保存",
     "saveError": "コーデの保存に失敗しました",
