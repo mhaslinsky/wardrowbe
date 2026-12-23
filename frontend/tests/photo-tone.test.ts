@@ -1,27 +1,31 @@
-import { describe, expect, it, vi } from 'vitest'
-import { inkFor, measureInks } from '@/components/look/photo-tone'
+import { describe, expect, it } from 'vitest'
+import { judge, type Word } from '@/components/look/photo-tone'
 
-const image = { naturalWidth: 400, naturalHeight: 700, clientWidth: 400, clientHeight: 700 } as HTMLImageElement
-const canvas = (getImageData: () => unknown) =>
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ clearRect: vi.fn(), drawImage: vi.fn(), getImageData } as never)
+type Rgb = [number, number, number]
+const LIGHT: Rgb = [230, 230, 230]
+const DARK: Rgb = [8, 9, 12]
+const SHADE: Rgb = [22, 28, 43]
+// Eight parts of the first color to two of the second: more than a twentieth is the second.
+const word = (corner: Word['corner'], first: Rgb, second = first, large = false): Word => ({
+  corner,
+  large,
+  pixels: [...Array(8).fill(first), ...Array(2).fill(second)].map((rgb) => ({ rgb, depth: 0.5 })),
+})
 
-describe('ink on a picture', () => {
-  it('is dark on a light picture and light on a dark one', () => {
-    expect(inkFor([0.6, 0.7])).toBe('dark')
-    expect(inkFor([0.01, 0.02])).toBe('light')
+describe('words on a picture', () => {
+  it('take dark ink on a light corner and light ink on a dark one, with no shade', () => {
+    expect(judge([word('tl', LIGHT), word('br', DARK)], SHADE)).toEqual({ tl: 'dark', br: 'light', top: 0, bottom: 0 })
   })
-  it('is neither where the corner is mixed', () => {
-    expect(inkFor([...Array(8).fill(0.8), ...Array(2).fill(0.02)])).toBe('busy')
+  it('shade a whole edge when one of its corners is mixed, and leave the other edge', () => {
+    const result = judge([word('tl', LIGHT, DARK), word('tr', LIGHT), word('bl', LIGHT)], SHADE)
+    expect(result).toMatchObject({ tl: 'light', tr: 'light', bl: 'dark', bottom: 0 })
+    expect(result.top).toBeGreaterThan(0)
   })
-  it('is measured for each corner', () => {
-    const levels = [220, 10, 220, 10]
-    const spy = canvas(() => ({ data: new Uint8ClampedArray(16 * 16 * 4).fill(levels.shift() as number) }))
-    expect(measureInks(image)).toEqual({ tl: 'dark', tr: 'light', bl: 'dark', br: 'light' })
-    spy.mockRestore()
-  })
-  it('is unknown when the picture cannot be read', () => {
-    const spy = canvas(() => { throw new Error('tainted') })
-    expect(measureInks(image)).toBeUndefined()
-    spy.mockRestore()
+  it('shade no more than the words need, less for large ones', () => {
+    const small = judge([word('bl', LIGHT, DARK)], SHADE).bottom
+    const large = judge([word('bl', LIGHT, DARK, true)], SHADE).bottom
+    expect(large).toBeGreaterThan(0)
+    expect(large).toBeLessThan(small)
+    expect(small).toBeLessThan(1)
   })
 })

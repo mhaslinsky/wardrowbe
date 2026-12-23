@@ -2,8 +2,8 @@
 
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { useCallback, useEffect, useState } from 'react';
-import { measureInks, PHOTO_TEXT, type Corner, type Ink } from '@/components/look/photo-tone';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { measureWords, PHOTO_TEXT, SHADE_AT_WORDS_END, SHADE_WORDS_END, type Edge, type Measured } from '@/components/look/photo-tone';
 import { useOutfitPreview } from '@/lib/hooks/use-outfit-preview';
 import { useOutfitTitle } from '@/lib/hooks/use-outfit-title';
 import { useTypeLabel } from '@/lib/hooks/use-translated-constants';
@@ -17,7 +17,20 @@ export interface StageLook {
 
 const TEXT_BUTTON = 'flex min-h-11 items-center text-label uppercase underline underline-offset-4';
 // The pieces on their plate are light in both modes.
-const PLATE: Record<Corner, Ink> = { tl: 'dark', tr: 'dark', bl: 'dark', br: 'dark' };
+const PLATE: Measured = { tl: 'dark', tr: 'dark', bl: 'dark', br: 'dark', top: 0, bottom: 0, topHeight: 0, bottomHeight: 0 };
+
+/** A soft dark edge under the words, for a picture that neither ink reads on. */
+function Shade({ edge, strength, height }: { edge: Edge; strength: number; height: number }) {
+  const stop = (part: number, at: number) => `hsl(var(--photo-ink) / ${strength * part}) ${at * 100}%`;
+  return (
+    <div
+      data-shade={edge}
+      aria-hidden="true"
+      className={`pointer-events-none absolute inset-x-0 ${edge === 'top' ? 'top-0' : 'bottom-0'}`}
+      style={{ height, background: `linear-gradient(to ${edge === 'top' ? 'bottom' : 'top'}, ${stop(1, 0)}, ${stop(SHADE_AT_WORDS_END, SHADE_WORDS_END)}, ${stop(0, 1)})` }}
+    />
+  );
+}
 
 // Only a tap draws: each drawing costs money.
 function Picture({ outfit, front, onImage }: { outfit: Outfit; front: boolean; onImage?: (image: HTMLImageElement | null) => void }) {
@@ -80,27 +93,43 @@ export function OutfitStage({ current, next, weather, onSwap, disabled, classNam
   const titleOf = useOutfitTitle();
   const { outfit, label } = current;
   const [image, setImage] = useState<HTMLImageElement | null>(null);
-  const [inks, setInks] = useState<Record<Corner, Ink> | undefined>(PLATE);
+  const [tone, setTone] = useState<Measured | undefined>(PLATE);
   const [ratio, setRatio] = useState<number>();
+  const stage = useRef<HTMLElement>(null);
+  // Carries the shade's color token to the measurement.
+  const ink = useRef<HTMLSpanElement>(null);
   const measure = useCallback(() => {
-    setInks(image ? measureInks(image) : PLATE);
+    const color = ink.current && getComputedStyle(ink.current).color.match(/\d+/g)?.slice(0, 3).map(Number);
+    const measured = !image ? PLATE : stage.current && color?.length === 3
+      ? measureWords(stage.current, image, color as [number, number, number])
+      : undefined;
+    setTone((previous) => (JSON.stringify(previous) === JSON.stringify(measured) ? previous : measured));
     setRatio(image?.naturalHeight ? image.naturalWidth / image.naturalHeight : undefined);
   }, [image]);
   useEffect(() => {
     measure();
-    if (!image) return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(image);
-    return () => observer.disconnect();
-  }, [image, measure]);
+    const section = stage.current;
+    if (!image || !section) return;
+    const resized = new ResizeObserver(measure);
+    resized.observe(image);
+    // The weather's words arrive on their own time, and the fonts move the lines.
+    const changed = new MutationObserver(measure);
+    changed.observe(section, { childList: true, subtree: true, characterData: true });
+    void document.fonts?.ready.then(measure);
+    return () => {
+      resized.disconnect();
+      changed.disconnect();
+    };
+  }, [image, measure, outfit.id]);
 
   return (
     <section
       aria-label={t('outfit')}
-      data-tl={inks?.tl}
-      data-tr={inks?.tr}
-      data-bl={inks?.bl}
-      data-br={inks?.br}
+      ref={stage}
+      data-tl={tone?.tl}
+      data-tr={tone?.tr}
+      data-bl={tone?.bl}
+      data-br={tone?.br}
       style={ratio ? ({ '--picture': ratio } as React.CSSProperties) : undefined}
       className={`group/stage relative overflow-hidden bg-plate ${className ?? ''}`}
     >
@@ -111,15 +140,18 @@ export function OutfitStage({ current, next, weather, onSwap, disabled, classNam
       )}
       <div key={`current:${outfit.id}`} data-stage="current" className="absolute inset-0">
         <Picture outfit={outfit} front onImage={setImage} />
+        <span ref={ink} className="hidden text-photo-ink" />
+        {tone && tone.top > 0 && <Shade edge="top" strength={tone.top} height={tone.topHeight} />}
+        {tone && tone.bottom > 0 && <Shade edge="bottom" strength={tone.bottom} height={tone.bottomHeight} />}
         {weather}
         <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-3">
-          <div className={`pointer-events-auto w-[7.5rem] shrink-0 ${PHOTO_TEXT.bl}`}>
+          <div data-words="bl" className={`pointer-events-auto w-[7.5rem] shrink-0 ${PHOTO_TEXT.bl}`}>
             <p className="text-label uppercase">{label}</p>
             <h1 className="line-clamp-3 break-words text-[17px] uppercase leading-[22px]">
               <Link href={`/dashboard/outfits/${outfit.id}`} className="inline-block min-h-11">{titleOf(outfit)}</Link>
             </h1>
           </div>
-          <div className={`pointer-events-auto flex shrink-0 flex-col items-end text-label uppercase ${PHOTO_TEXT.br}`}>
+          <div data-words="br" className={`pointer-events-auto flex shrink-0 flex-col items-end text-label uppercase ${PHOTO_TEXT.br}`}>
             <a href="#pieces" className="flex min-h-11 min-w-11 items-end justify-end">{t('pieceCount', { count: outfit.items.length })}</a>
             {onSwap && (
               <button type="button" className="flex min-h-11 items-start text-label uppercase underline underline-offset-4" disabled={disabled} onClick={onSwap}>

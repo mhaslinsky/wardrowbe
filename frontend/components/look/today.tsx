@@ -57,19 +57,19 @@ function Degrees() {
     <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-3 p-3">
       {weather ? (
         <>
-          <p className={PHOTO_TEXT.tl}>
+          <p data-words="tl" className={`relative ${PHOTO_TEXT.tl}`}>
             <span className="block font-title text-display">{degrees(weather.temperature)}</span>
             <span className="block text-label uppercase">{t('now')}<br />{conditionLabel(weather.condition)}</span>
           </p>
           {weather.temp_max != null && (
-            <p className={`ml-auto text-right ${PHOTO_TEXT.tr}`}>
+            <p data-words="tr" className={`relative ml-auto text-right ${PHOTO_TEXT.tr}`}>
               <span className="block font-title text-display">{degrees(weather.temp_max)}</span>
               <span className="block text-label uppercase">{t('high')}</span>
             </p>
           )}
         </>
       ) : isError ? (
-        <Link href="/dashboard/settings" className={`pointer-events-auto ${LINK} ${PHOTO_TEXT.tl}`}>{t('setLocation')}</Link>
+        <Link data-words="tl" href="/dashboard/settings" className={`pointer-events-auto ${LINK} ${PHOTO_TEXT.tl}`}>{t('setLocation')}</Link>
       ) : null}
     </div>
   );

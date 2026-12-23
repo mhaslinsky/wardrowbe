@@ -7,56 +7,127 @@ export const PHOTO_TEXT = {
 };
 
 export type Corner = keyof typeof PHOTO_TEXT;
-/** `busy`: neither ink reads bare everywhere in the corner, so the words keep their glow. */
-export type Ink = 'dark' | 'light' | 'busy';
+/** Which ink to use: dark ink on a light picture, light ink on a dark one. */
+export type Ink = 'dark' | 'light';
+export type Edge = 'top' | 'bottom';
+type Rgb = [number, number, number];
 
-// Relative luminance of the two inks: photo-ink and photo-paper (WCAG 2).
-const DARK_INK = 0.011;
-const LIGHT_INK = 1;
-
-/** Takes the luminance of every sample under the words. */
-export function inkFor(samples: number[]): Ink {
-  const contrast = (first: number, second: number) => (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
-  const mean = samples.reduce((total, sample) => total + sample, 0) / samples.length;
-  const ink = contrast(mean, DARK_INK) >= contrast(mean, LIGHT_INK) ? 'dark' : 'light';
-  // The twentieth of the samples that suit the ink least may be anything.
-  const sorted = [...samples].sort((first, second) => (ink === 'dark' ? first - second : second - first));
-  const worst = sorted[Math.floor(sorted.length / 20)];
-  return contrast(worst, ink === 'dark' ? DARK_INK : LIGHT_INK) >= 4.5 ? ink : 'busy';
+/** One line of words, with the picture under it. `depth` runs from the edge (0) to the end of its shade (1). */
+export interface Word {
+  corner: Corner;
+  large: boolean;
+  pixels: { rgb: Rgb; depth: number }[];
 }
 
-// Where the words of each corner sit, in screen pixels.
-const WIDTH = 132;
-const HEIGHT: Record<Corner, number> = { tl: 92, tr: 76, bl: 104, br: 60 };
+/** The inks, and how strong the shade of each edge is (0 for none). */
+export type Tone = Partial<Record<Corner, Ink>> & Record<Edge, number>;
 
-/** Undefined when the picture cannot be read. It is shown `object-cover object-top`. */
-export function measureInks(image: HTMLImageElement): Record<Corner, Ink> | undefined {
+// The shade keeps most of its strength to where the words end, then fades to nothing.
+export const SHADE_WORDS_END = 0.75;
+export const SHADE_AT_WORDS_END = 0.85;
+
+function shadeAt(depth: number) {
+  if (depth <= SHADE_WORDS_END) return 1 - (1 - SHADE_AT_WORDS_END) * (depth / SHADE_WORDS_END);
+  return Math.max(0, SHADE_AT_WORDS_END * ((1 - depth) / (1 - SHADE_WORDS_END)));
+}
+
+// Relative luminance and contrast as WCAG 2 has them.
+function luminance(rgb: Rgb) {
+  const [red, green, blue] = rgb.map((channel) => {
+    const value = channel / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}
+
+const contrast = (first: number, second: number) => (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+
+/** Whether all but the worst twentieth of a word's pixels stand out enough from the ink. */
+function reads(word: Word, ink: number, under: number[]) {
+  const worstFirst = under.map((value) => contrast(value, ink)).sort((first, second) => first - second);
+  return worstFirst[Math.floor(worstFirst.length / 20)] >= (word.large ? 3 : 4.5);
+}
+
+/** `shade` is the color of the dark ink, which is also the shade's; the light ink is white. */
+export function judge(words: Word[], shade: Rgb): Tone {
+  const tone: Tone = { top: 0, bottom: 0 };
+  const darkInk = luminance(shade);
+  for (const edge of ['top', 'bottom'] as const) {
+    const corners = (edge === 'top' ? ['tl', 'tr'] : ['bl', 'br']) as Corner[];
+    let mixed = false;
+    for (const corner of corners) {
+      const inCorner = words.filter((word) => word.corner === corner);
+      if (!inCorner.length) continue;
+      const under = inCorner.flatMap((word) => word.pixels.map(({ rgb }) => luminance(rgb)));
+      const mean = under.reduce((total, value) => total + value, 0) / under.length;
+      const ink: Ink = contrast(mean, darkInk) >= contrast(mean, 1) ? 'dark' : 'light';
+      tone[corner] = ink;
+      mixed ||= inCorner.some((word) => !reads(word, ink === 'dark' ? darkInk : 1, word.pixels.map(({ rgb }) => luminance(rgb))));
+    }
+    if (!mixed) continue;
+    const onEdge = words.filter((word) => corners.includes(word.corner));
+    for (const corner of corners) tone[corner] = 'light';
+    const enough = (strength: number) => onEdge.every((word) => reads(word, 1, word.pixels.map(({ rgb, depth }) => {
+      const cover = strength * shadeAt(depth);
+      return luminance(rgb.map((channel, index) => channel * (1 - cover) + shade[index] * cover) as Rgb);
+    })));
+    let step = 1;
+    while (step < 20 && !enough(step / 20)) step += 1;
+    tone[edge] = step / 20;
+  }
+  return tone;
+}
+
+export interface Measured extends Tone {
+  /** How far each shade reaches from its edge, in pixels. */
+  topHeight: number;
+  bottomHeight: number;
+}
+
+/**
+ * The words are the text inside the stage's `data-words` corners; the picture is shown
+ * `object-cover object-top`. Undefined when the picture cannot be read.
+ */
+export function measureWords(stage: HTMLElement, image: HTMLImageElement, shade: Rgb): Measured | undefined {
   const { naturalWidth, naturalHeight, clientWidth, clientHeight } = image;
   if (!naturalWidth || !naturalHeight || !clientWidth || !clientHeight) return;
   const scale = Math.max(clientWidth / naturalWidth, clientHeight / naturalHeight);
-  const left = (clientWidth - naturalWidth * scale) / 2;
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 16;
+  const offset = (clientWidth - naturalWidth * scale) / 2;
   try {
-    const context = canvas.getContext('2d', { willReadFrequently: true });
+    const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
     if (!context) return;
-    const measure = (corner: Corner): Ink => {
-      const cornerLeft = corner.endsWith('l') ? 0 : clientWidth - WIDTH;
-      const cornerTop = corner.startsWith('t') ? 0 : clientHeight - HEIGHT[corner];
-      context.clearRect(0, 0, 16, 16);
-      context.drawImage(image, (cornerLeft - left) / scale, cornerTop / scale, WIDTH / scale, HEIGHT[corner] / scale, 0, 0, 16, 16);
-      const { data } = context.getImageData(0, 0, 16, 16);
-      const samples: number[] = [];
-      for (let offset = 0; offset < data.length; offset += 4) {
-        const [red, green, blue] = [0, 1, 2].map((channel) => {
-          const value = data[offset + channel] / 255;
-          return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-        });
-        samples.push(0.2126 * red + 0.7152 * green + 0.0722 * blue);
+    const frame = stage.getBoundingClientRect();
+    const lines: { corner: Corner; large: boolean; box: DOMRect }[] = [];
+    for (const holder of Array.from(stage.querySelectorAll<HTMLElement>('[data-words]'))) {
+      const walker = document.createTreeWalker(holder, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!node.textContent?.trim() || !node.parentElement) continue;
+        const large = parseFloat(getComputedStyle(node.parentElement).fontSize) >= 24;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        for (const box of Array.from(range.getClientRects())) lines.push({ corner: holder.dataset.words as Corner, large, box });
       }
-      return inkFor(samples);
-    };
-    return { tl: measure('tl'), tr: measure('tr'), bl: measure('bl'), br: measure('br') };
+    }
+    const fromEdge = (corner: Corner, y: number) => (corner.startsWith('t') ? y - frame.top : frame.bottom - y);
+    const reach = (letter: string) => Math.max(0, ...lines.filter(({ corner }) => corner.startsWith(letter))
+      .map(({ corner, box }) => fromEdge(corner, corner.startsWith('t') ? box.bottom : box.top)));
+    const topHeight = Math.round(reach('t') / SHADE_WORDS_END);
+    const bottomHeight = Math.round(reach('b') / SHADE_WORDS_END);
+    const words = lines.map(({ corner, large, box }): Word => {
+      const width = Math.max(1, Math.round(box.width));
+      const height = Math.max(1, Math.round(box.height));
+      context.canvas.width = width;
+      context.canvas.height = height;
+      context.drawImage(image, (box.left - frame.left - offset) / scale, (box.top - frame.top) / scale, width / scale, height / scale, 0, 0, width, height);
+      const { data } = context.getImageData(0, 0, width, height);
+      const edgeHeight = corner.startsWith('t') ? topHeight : bottomHeight;
+      const pixels = Array.from({ length: data.length / 4 }, (_, index) => ({
+        rgb: [data[index * 4], data[index * 4 + 1], data[index * 4 + 2]] as Rgb,
+        depth: fromEdge(corner, box.top + Math.floor(index / width) + 0.5) / edgeHeight,
+      }));
+      return { corner, large, pixels };
+    });
+    return { ...judge(words, shade), topHeight, bottomHeight };
   } catch {
     return;
   }
