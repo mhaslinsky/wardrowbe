@@ -60,7 +60,6 @@
     "deleteError": "삭제 실패",
     "deleted": "코디가 삭제되었어요",
     "items": "아이템 ({count})",
-    "lookbookTemplate": "룩북 템플릿",
     "notWornYet": "아직 입지 않음",
     "saveToLookbook": "룩북에 저장",
     "stylingTip": "팁:",
@@ -73,7 +72,12 @@
     "wearToday": "오늘 입기",
     "wearTodayError": "오늘 입기 기록 실패",
     "wornCount": "{count, plural, other {#회 착용}}",
-    "addNote": "메모 추가"
+    "addNote": "메모 추가",
+    "history": "기록",
+    "more": "추가 작업",
+    "alsoWorn": "다른 착용일: {dates}",
+    "yourRating": "내 평점",
+    "band": "밴드"
   },
   "details": {
     "addedItems": "AI가 {count, plural, other {아이템 #개}}를 추가했어요",
@@ -84,7 +88,7 @@
     "letAiFinish": "AI에게 맡기기",
     "name": "이름",
     "namePlaceholder": "금요일 브런치",
-    "nameRequired": "(룩북에 필요해요)",
+    "nameRequired": "(필수)",
     "required": "필수",
     "occasion": "상황",
     "pickOccasion": "저장하기 전에 상황을 선택하세요.",
@@ -158,7 +162,7 @@
       "notFound": "코디를 찾을 수 없어요",
       "notFoundDesc": "이 코디는 더 이상 존재하지 않아요. 다른 탭이나 기기에서 삭제되었을 수 있어요."
     },
-    "nameRequired": "저장하기 전에 룩북 항목의 이름을 입력하세요",
+    "nameRequired": "코디 이름을 입력하세요",
     "outfitUpdated": "코디가 수정되었어요",
     "saveChanges": "변경사항 저장",
     "saveError": "코디 저장 실패",
@@ -277,5 +281,47 @@
       "swapped": "교체함",
       "expired": "만료됨"
     }
+  },
+  "build": {
+    "title": "만들기",
+    "editTitle": "수정",
+    "outfits": "코디",
+    "save": "저장",
+    "saveTitle": "코디 저장",
+    "typeAPiece": "옷 입력",
+    "seeOnMe": "내게 입혀 보기",
+    "pickTitle": "옷 추가",
+    "done": "완료",
+    "day": "날짜에 계획",
+    "wore": "이걸 입었어요",
+    "futureWear": "오늘이나 지난 날짜를 선택하세요",
+    "rows": {
+      "layer": "겉옷",
+      "top": "상의",
+      "bottom": "하의",
+      "shoes": "신발"
+    },
+    "empty": {
+      "layer": "겉옷 없음",
+      "top": "상의 없음",
+      "bottom": "하의 없음",
+      "shoes": "신발 없음"
+    },
+    "add": {
+      "belt": "+ 벨트",
+      "socks": "+ 양말",
+      "watch": "+ 시계줄"
+    },
+    "swipeToChange": "{row}, 밀어서 바꾸기",
+    "previous": "{row}: 이전",
+    "next": "{row}: 다음",
+    "pin": "{name} 고정",
+    "unpin": "{name} 고정 해제",
+    "remove": "{name} 빼기",
+    "needsWash": "세탁 필요",
+    "rowError": "불러오지 못했습니다. 다시 시도",
+    "draftError": "임시 저장을 불러오지 못했습니다",
+    "bottomPinned": "먼저 하의 고정을 해제하세요",
+    "emptyWardrobe": "옷장이 비어 있습니다"
   }
 }

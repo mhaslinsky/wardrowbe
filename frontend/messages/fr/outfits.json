@@ -60,7 +60,6 @@
     "deleteError": "Échec de la suppression",
     "deleted": "Tenue supprimée",
     "items": "Articles ({count})",
-    "lookbookTemplate": "Modèle de lookbook",
     "notWornYet": "Pas encore portée",
     "saveToLookbook": "Sauvegarder dans le lookbook",
     "stylingTip": "Conseil :",
@@ -73,7 +72,12 @@
     "wearToday": "Porter aujourd'hui",
     "wearTodayError": "Échec du marquage comme portée aujourd’hui",
     "wornCount": "Portée {count, plural, one {# fois} other {# fois}}",
-    "addNote": "Ajouter une note"
+    "addNote": "Ajouter une note",
+    "history": "Historique",
+    "more": "Autres actions",
+    "alsoWorn": "Aussi porté : {dates}",
+    "yourRating": "Votre note",
+    "band": "Bracelet"
   },
   "details": {
     "addedItems": "{count, plural, one {# article ajouté} other {# articles ajoutés}} par l’IA",
@@ -84,7 +88,7 @@
     "letAiFinish": "Laisser l'IA terminer",
     "name": "Nom",
     "namePlaceholder": "Brunch du vendredi",
-    "nameRequired": "(requis pour le lookbook)",
+    "nameRequired": "(obligatoire)",
     "required": "obligatoire",
     "occasion": "Occasion",
     "pickOccasion": "Choisissez une occasion avant de sauvegarder.",
@@ -158,7 +162,7 @@
       "notFound": "Tenue introuvable",
       "notFoundDesc": "Cette tenue n'existe plus. Elle a peut-être été supprimée depuis un autre onglet ou appareil."
     },
-    "nameRequired": "Donnez un nom à votre entrée de lookbook avant de sauvegarder",
+    "nameRequired": "Donnez un nom à la tenue",
     "outfitUpdated": "Tenue mise à jour",
     "saveChanges": "Enregistrer les modifications",
     "saveError": "Échec de la sauvegarde de la tenue",
@@ -277,5 +281,47 @@
       "swapped": "Remplacée",
       "expired": "Expirée"
     }
+  },
+  "build": {
+    "title": "Composer",
+    "editTitle": "Modifier",
+    "outfits": "Tenues",
+    "save": "Enregistrer",
+    "saveTitle": "Enregistrer la tenue",
+    "typeAPiece": "Saisir une pièce",
+    "seeOnMe": "Voir sur moi",
+    "pickTitle": "Ajouter une pièce",
+    "done": "Terminé",
+    "day": "Prévoir pour un jour",
+    "wore": "Je l’ai portée",
+    "futureWear": "Choisissez aujourd’hui ou avant",
+    "rows": {
+      "layer": "Couche",
+      "top": "Haut",
+      "bottom": "Bas",
+      "shoes": "Chaussures"
+    },
+    "empty": {
+      "layer": "Sans couche",
+      "top": "Sans haut",
+      "bottom": "Sans bas",
+      "shoes": "Sans chaussures"
+    },
+    "add": {
+      "belt": "+ Ceinture",
+      "socks": "+ Chaussettes",
+      "watch": "+ Bracelet de montre"
+    },
+    "swipeToChange": "{row}, balayez pour changer",
+    "previous": "{row} : précédent",
+    "next": "{row} : suivant",
+    "pin": "Épingler {name}",
+    "unpin": "Détacher {name}",
+    "remove": "Retirer {name}",
+    "needsWash": "À laver",
+    "rowError": "Échec du chargement. Réessayer",
+    "draftError": "Impossible de charger le brouillon",
+    "bottomPinned": "Détachez d’abord le bas",
+    "emptyWardrobe": "Votre garde-robe est vide"
   }
 }

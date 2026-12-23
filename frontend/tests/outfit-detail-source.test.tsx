@@ -5,6 +5,8 @@ import { NextIntlClientProvider } from 'next-intl'
 import { describe, expect, it, vi } from 'vitest'
 import OutfitDetailPage from '@/app/dashboard/outfits/[id]/page'
 
+vi.mock('@/lib/hooks/use-latest-rating', () => ({ useLatestRating: (_id: string, saved: number | null) => ({ rating: saved, save: vi.fn() }) }))
+vi.mock('@/lib/hooks/use-outfit-preview', () => ({ useOutfitPreview: () => ({ preview: null, draw: vi.fn() }) }))
 vi.mock('@/lib/hooks/use-outfit-record', () => ({ useOutfitRecord: () => ({ data: null }) }))
 vi.mock('@/components/outfit-photo', () => ({ OutfitPhoto: () => null }))
 
@@ -47,6 +49,13 @@ vi.mock('@/components/shared/clone-to-lookbook-dialog', () => ({
   CloneToLookbookDialog: () => null,
 }))
 
+const openMenu = () => fireEvent.keyDown(screen.getByRole('button', { name: /More actions|actions/ }), { key: 'Enter' })
+
+function choose(name: string) {
+  fireEvent.keyDown(screen.getByRole('button', { name: 'More actions' }), { key: 'Enter' })
+  fireEvent.click(screen.getByRole('menuitem', { name }))
+}
+
 function messages(locale: string, namespace: string) {
   return JSON.parse(
     readFileSync(resolve(__dirname, '..', 'messages', locale, `${namespace}.json`), 'utf8'),
@@ -67,7 +76,7 @@ describe('outfit detail source label', () => {
       </NextIntlClientProvider>,
     )
     for (const item of outfit.items) {
-      expect(screen.getByText(item.name, { selector: 'a p' }).closest('a')).toHaveAttribute(
+      expect(screen.getByRole('link', { name: new RegExp(item.name) })).toHaveAttribute(
         'href', `/dashboard/wardrobe?item=${item.id}`,
       )
     }
@@ -76,7 +85,7 @@ describe('outfit detail source label', () => {
   it.each([
     ['an unsaved preview', null, 0],
     ['a saved look', '2026-10-01T00:00:00Z', 1],
-  ])('labels %s and offers to save it only while unsaved', (_name, savedAt, labels) => {
+  ])('offers to save %s to the lookbook only while unsaved', (_name, savedAt, labels) => {
     Object.assign(outfit, { scheduled_for: null, saved_at: savedAt })
     const en = {
       outfits: messages('en', 'outfits'),
@@ -89,8 +98,8 @@ describe('outfit detail source label', () => {
         <OutfitDetailPage />
       </NextIntlClientProvider>,
     )
-    expect(screen.queryAllByText(en.outfits.detail.lookbookTemplate)).toHaveLength(labels)
-    expect(screen.queryAllByRole('button', { name: en.outfits.detail.saveToLookbook })).toHaveLength(
+    openMenu()
+    expect(screen.queryAllByRole('menuitem', { name: en.outfits.detail.saveToLookbook })).toHaveLength(
       1 - labels,
     )
     Object.assign(outfit, { scheduled_for: '2026-10-05', saved_at: null })
@@ -109,11 +118,12 @@ describe('outfit detail source label', () => {
         <OutfitDetailPage />
       </NextIntlClientProvider>,
     )
-    expect(screen.getByRole('button', { name: en.outfits.detail.saveToLookbook })).toBeDisabled()
+    openMenu()
+    expect(screen.getByRole('menuitem', { name: en.outfits.detail.saveToLookbook })).toHaveAttribute('aria-disabled', 'true')
     Object.assign(outfit, { scheduled_for: '2026-10-05', unowned_item_ids: [] })
   })
 
-  it('shows the translated source on the German locale', () => {
+  it('shows the translated occasion and no source label on the German locale', () => {
     const de = {
       outfits: messages('de', 'outfits'),
       common: messages('de', 'common'),
@@ -125,8 +135,8 @@ describe('outfit detail source label', () => {
         <OutfitDetailPage />
       </NextIntlClientProvider>,
     )
-    expect(screen.getByText(de.constants.outfitSources.onDemand)).toBeInTheDocument()
-    expect(screen.queryByText('on demand')).not.toBeInTheDocument()
+    expect(screen.getByText(de.constants.occasions.casual)).toBeInTheDocument()
+    expect(screen.queryByText(de.constants.outfitSources.onDemand)).not.toBeInTheDocument()
   })
 
   it('shows the translated wore-instead title for an unnamed replacement', () => {
@@ -160,10 +170,10 @@ it('purchase membership disables both wear buttons', () => {
   outfit.scheduled_for = null
   try {
     const view = render(purchasePage())
-    fireEvent.click(screen.getByRole('button', { name: 'Wear on…' }))
+    choose('Wear on…')
     outfit.unowned_item_ids = ['shirt-1']
     view.rerender(purchasePage())
-    expect(screen.getByRole('button', { name: 'Wear on…', hidden: true })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Wear today', hidden: true })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Log wear' })).toBeDisabled()
   } finally {
     outfit.scheduled_for = '2026-10-05'
@@ -176,7 +186,7 @@ it('purchase membership prevents the wear handler from sending a request', () =>
   wearRequest.mockClear()
   try {
     render(purchasePage())
-    fireEvent.click(screen.getByRole('button', { name: 'Wear on…' }))
+    choose('Wear on…')
     const submit = screen.getByRole('button', { name: 'Log wear' })
     expect(submit).toBeEnabled()
     outfit.unowned_item_ids = ['shirt-1']
@@ -192,7 +202,9 @@ it('offers a wear on a saved outfit that carries a date', () => {
   Object.assign(outfit, { saved_at: '2026-10-05T00:00:00Z' })
   try {
     render(purchasePage())
-    expect(screen.getByRole('button', { name: 'Wear on…' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Wear today' })).toBeEnabled()
+    openMenu()
+    expect(screen.getByRole('menuitem', { name: 'Wear on…' })).not.toHaveAttribute('aria-disabled')
   } finally {
     Object.assign(outfit, { saved_at: null })
   }

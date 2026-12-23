@@ -60,7 +60,6 @@
     "deleteError": "删除失败",
     "deleted": "穿搭已删除",
     "items": "单品 ({count})",
-    "lookbookTemplate": "造型册模板",
     "notWornYet": "尚未穿过",
     "saveToLookbook": "保存到造型册",
     "stylingTip": "小贴士：",
@@ -73,7 +72,12 @@
     "wearToday": "今天穿",
     "wearTodayError": "记录今天穿着失败",
     "wornCount": "已穿着 {count, plural, one {# 次} other {# 次}}",
-    "addNote": "添加备注"
+    "addNote": "添加备注",
+    "history": "历史",
+    "more": "更多操作",
+    "alsoWorn": "还穿过：{dates}",
+    "yourRating": "你的评分",
+    "band": "表带"
   },
   "details": {
     "addedItems": "已从 AI 添加 {count, plural, one {# 件单品} other {# 件单品}}",
@@ -84,7 +88,7 @@
     "letAiFinish": "让 AI 完成",
     "name": "名称",
     "namePlaceholder": "周五早午餐",
-    "nameRequired": "（造型册必填）",
+    "nameRequired": "（必填）",
     "required": "必填",
     "occasion": "场合",
     "pickOccasion": "保存前请选择一个场合。",
@@ -158,7 +162,7 @@
       "notFound": "未找到穿搭",
       "notFoundDesc": "这套穿搭已不存在。它可能已在其他标签页或设备上被删除。"
     },
-    "nameRequired": "保存前请为造型册条目命名",
+    "nameRequired": "请给穿搭起个名字",
     "outfitUpdated": "穿搭已更新",
     "saveChanges": "保存更改",
     "saveError": "保存穿搭失败",
@@ -277,5 +281,47 @@
       "swapped": "已替换",
       "expired": "已过期"
     }
+  },
+  "build": {
+    "title": "搭配",
+    "editTitle": "编辑",
+    "outfits": "穿搭",
+    "save": "保存",
+    "saveTitle": "保存穿搭",
+    "typeAPiece": "输入单品",
+    "seeOnMe": "看我上身",
+    "pickTitle": "添加单品",
+    "done": "完成",
+    "day": "计划到某一天",
+    "wore": "我穿过了",
+    "futureWear": "请选择今天或之前的日期",
+    "rows": {
+      "layer": "外层",
+      "top": "上装",
+      "bottom": "下装",
+      "shoes": "鞋"
+    },
+    "empty": {
+      "layer": "无外层",
+      "top": "无上装",
+      "bottom": "无下装",
+      "shoes": "无鞋"
+    },
+    "add": {
+      "belt": "+ 腰带",
+      "socks": "+ 袜子",
+      "watch": "+ 表带"
+    },
+    "swipeToChange": "{row}，滑动更换",
+    "previous": "{row}：上一件",
+    "next": "{row}：下一件",
+    "pin": "固定{name}",
+    "unpin": "取消固定{name}",
+    "remove": "移除{name}",
+    "needsWash": "需要清洗",
+    "rowError": "加载失败。重试",
+    "draftError": "无法加载草稿",
+    "bottomPinned": "请先取消固定下装",
+    "emptyWardrobe": "你的衣橱是空的"
   }
 }
