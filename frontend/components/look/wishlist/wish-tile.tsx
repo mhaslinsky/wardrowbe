@@ -35,7 +35,7 @@ export function WishTile({ entry, children }: { entry: ConsideringEntry; childre
     <li className="flex min-w-0 flex-col pb-4">
       <div className={cn('relative aspect-[103/113] lg:aspect-[18/25]', cutOut || !image ? 'bg-plate' : 'bg-photo-paper')}>
         {image ? (
-          <img src={image} alt={name} className={cn('h-full w-full object-contain', cutOut && 'p-3 mix-blend-multiply')} />
+          <img src={image} alt={name} className={cn('absolute inset-0 h-full w-full object-contain', cutOut && 'p-3 mix-blend-multiply')} />
         ) : (
           item.type && item.type !== 'unknown' && (
             <div className="flex h-full items-center justify-center text-text text-photo-ink">{typeLabel(item.type)}</div>
@@ -68,7 +68,7 @@ export function WishTile({ entry, children }: { entry: ConsideringEntry; childre
               </span>
             )}
             {entry.planned_size && (
-              <span className="text-label text-muted-foreground">{t('size')}: <span>{entry.planned_size}</span></span>
+              <span className="line-clamp-2 text-label text-muted-foreground">{t('size')}: <span>{entry.planned_size}</span></span>
             )}
           </p>
         )}
@@ -82,7 +82,7 @@ export function WishTile({ entry, children }: { entry: ConsideringEntry; childre
         <div
           id={panelId}
           hidden={!open}
-          className="mt-2 space-y-2 px-4 lg:px-0 [&_button]:min-h-11"
+          className="mt-2 space-y-2 px-4 lg:px-0 [&_button]:h-auto [&_button]:min-h-11 [&_button]:max-w-full [&_button]:whitespace-normal"
         >
           {children}
         </div>

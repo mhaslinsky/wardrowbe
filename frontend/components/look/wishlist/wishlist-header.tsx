@@ -30,7 +30,7 @@ export function WishlistHeader({ count, passed, busy, onTogglePassed }: {
     <div>
       {/* The computer's top bar already leads to the closet. */}
       <ScreenTitle
-        className="gap-x-4 lg:items-end lg:[&>a]:hidden lg:[&_h1]:text-display"
+        className="gap-x-4 lg:items-end lg:[&>a]:hidden lg:pb-5 lg:[&_h1]:text-display lg:[&_sup]:-top-6"
         titles={[
           { label: nav('closet'), count: closet.data?.total, href: '/dashboard/wardrobe' },
           { label: t('title'), count },
