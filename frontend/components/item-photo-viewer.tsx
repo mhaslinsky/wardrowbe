@@ -99,7 +99,7 @@ export function ItemPhotoViewer({ images, index, resetKey, alt, children }: Item
                 toolbar={{ buttons: ['close'] }}
                 render={{ slideFooter: ({ slide }) => {
                   const label = images.find((image) => image.url === slide.src)?.label;
-                  return label ? <div data-testid="photo-version-label" className="absolute bottom-4 inset-x-0 text-center text-white pointer-events-none">
+                  return label ? <div data-testid="photo-version-label" className="absolute bottom-[calc(1rem+env(safe-area-inset-bottom))] inset-x-0 text-center text-white pointer-events-none">
                     <span className="rounded bg-black/70 px-3 py-1">{label}</span>
                   </div> : null;
                 }, buttonZoom: ({ zoom: level, disabled }) => (

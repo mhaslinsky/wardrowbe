@@ -104,7 +104,7 @@ export function BulkActionToolbar({
   const totalPages = pagination ? Math.ceil(totalItems / pagination.pageSize) : 0;
 
   return (
-    <div className="fixed bottom-[calc(var(--dock)+1rem)] lg:bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 sm:gap-3 bg-background border rounded-lg shadow-lg px-2 sm:px-4 py-2 sm:py-3 max-w-[calc(100vw-1rem)]">
+    <div className="fixed bottom-[calc(var(--dock)+1rem)] lg:bottom-[calc(var(--dock)+1.5rem)] left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 sm:gap-3 bg-background border rounded-lg shadow-lg px-2 sm:px-4 py-2 sm:py-3 max-w-[calc(100vw-1rem-env(safe-area-inset-left)-env(safe-area-inset-right))]">
       {/* Select All Checkbox */}
       <div
         className="flex items-center gap-1 sm:gap-2 cursor-pointer shrink-0"
