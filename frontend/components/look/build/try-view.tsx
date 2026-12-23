@@ -33,9 +33,11 @@ export function TryPicture({ tryOn }: { tryOn: TryOn }) {
   if (!preview || !answer) return null;
   return (
     <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pb-[calc(3.5rem+0.5rem)]">
-      <OutfitPicture src={preview.medium_url || preview.image_url} href={preview.image_url} alt={t('preview')}>
-        <OutfitPieces items={answer.outfit.items} rideAlongIds={[]} layout="column" />
-      </OutfitPicture>
+      <div className="lg:mx-auto lg:w-fit">
+        <OutfitPicture src={preview.medium_url || preview.image_url} href={preview.image_url} alt={t('preview')}>
+          <OutfitPieces items={answer.outfit.items} rideAlongIds={[]} layout="column" />
+        </OutfitPicture>
+      </div>
       {answer.small_pieces_differ && <p role="status" className="px-4 text-center text-label">{tb('otherSmallPieces')}</p>}
       <div className="px-4 text-center"><StaleLines preview={preview} /></div>
       <TryLines tryOn={tryOn} />
