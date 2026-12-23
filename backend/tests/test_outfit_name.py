@@ -5,6 +5,7 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from sqlalchemy import delete
 
 from app.config import get_settings
 from app.models.item import ClothingItem, ItemStatus
@@ -117,19 +118,29 @@ async def test_other_and_archived_pieces_are_left_out(
     client, auth_headers, db_session, test_user, provider
 ):
     calls, _ = provider
-    other = User(id=uuid4(), external_id="other", email="o@example.com", display_name="o")
+    other = User(
+        id=uuid4(),
+        external_id=str(uuid4()),
+        email=f"{uuid4()}@example.com",
+        display_name="Other",
+    )
     db_session.add(other)
     await db_session.commit()
-    theirs = await piece(db_session, other.id, material="silk")
-    archived = await piece(db_session, test_user.id, material="wool", is_archived=True)
-    mine = await piece(db_session, test_user.id, material="denim")
+    other_id = other.id
+    try:
+        theirs = await piece(db_session, other.id, material="silk")
+        archived = await piece(db_session, test_user.id, material="wool", is_archived=True)
+        mine = await piece(db_session, test_user.id, material="denim")
 
-    assert (await ask(client, auth_headers, theirs, archived))[0] == 404
-    assert not calls
-    await ask(client, auth_headers, theirs, archived, mine)
-    assert json.loads(calls[0]["messages"][1]["content"]) == [
-        {"type": "pants", "material": "denim"}
-    ]
+        assert (await ask(client, auth_headers, theirs, archived))[0] == 404
+        assert not calls
+        await ask(client, auth_headers, theirs, archived, mine)
+        assert json.loads(calls[0]["messages"][1]["content"]) == [
+            {"type": "pants", "material": "denim"}
+        ]
+    finally:
+        await db_session.execute(delete(User).where(User.id == other_id))
+        await db_session.commit()
 
 
 async def test_plain_with_ai_off(
