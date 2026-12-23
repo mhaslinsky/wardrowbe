@@ -1,0 +1,336 @@
+'use client';
+
+import Link from 'next/link';
+import { useEffect, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { SwapPicker } from '@/components/day-outfits';
+import { ActionBar } from '@/components/look/action-bar';
+import { OutfitStage } from '@/components/look/outfit-stage';
+import { PHOTO_TEXT } from '@/components/look/photo-tone';
+import { PieceCaption } from '@/components/look/piece-caption';
+import { shiftDay, WeekStrip } from '@/components/look/week-strip';
+import { OutfitCardRating } from '@/components/outfits/outfit-card-rating';
+import { UndoWearActions } from '@/components/undo-wear-actions';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { api, ApiError } from '@/lib/api';
+import { invalidateOutfitViews } from '@/lib/hooks/cache-invalidation';
+import { queryKeys } from '@/lib/hooks/query-keys';
+import { loggedOutfitName, useDaySuggestions, useDismissDaySuggestion, useGenerateDayOptions, useLogDayWear } from '@/lib/hooks/use-day-outfits';
+import { useOutfitTitle } from '@/lib/hooks/use-outfit-title';
+import type { Outfit } from '@/lib/hooks/use-outfits';
+import { usePreferences } from '@/lib/hooks/use-preferences';
+import { useSetTokenIfAvailable } from '@/lib/hooks/use-session-token';
+import { useTypeLabel, useWeatherConditionLabel } from '@/lib/hooks/use-translated-constants';
+import { useUserProfile, useUserToday } from '@/lib/hooks/use-user';
+import { useWearsBetween } from '@/lib/hooks/use-wears';
+import { useWeather } from '@/lib/hooks/use-weather';
+import { displayValue, type TempUnit } from '@/lib/temperature';
+import { cn } from '@/lib/utils';
+
+// A look keeps the day it was suggested for, however long it stays open.
+type Look = NonNullable<ReturnType<typeof useDaySuggestions>['data']>[number] & { date: string };
+
+const LINK = 'flex min-h-11 items-center font-title text-action uppercase underline underline-offset-4';
+
+function useUndoNotToday() {
+  useSetTokenIfAvailable();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (suggestionId: string) => api.post(`/suggestions/${suggestionId}/not-today/undo`),
+    onSettled: () => {
+      invalidateOutfitViews(queryClient);
+      queryClient.invalidateQueries({ queryKey: queryKeys.learning.all });
+    },
+  });
+}
+
+function Degrees() {
+  const t = useTranslations('dashboard.today');
+  const conditionLabel = useWeatherConditionLabel();
+  const { data: weather, isError } = useWeather();
+  const { data: preferences } = usePreferences();
+  const unit: TempUnit = preferences?.temperature_unit === 'fahrenheit' ? 'fahrenheit' : 'celsius';
+  const degrees = (celsius: number) => `${displayValue(celsius, unit)}°`;
+
+  return (
+    <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-3 p-3">
+      {weather ? (
+        <>
+          <p data-words="tl" className={`relative ${PHOTO_TEXT.tl}`}>
+            <span className="block font-title text-display">{degrees(weather.temperature)}</span>
+            <span className="block text-label uppercase">{t('now')}<br />{conditionLabel(weather.condition)}</span>
+          </p>
+          {weather.temp_max != null && (
+            <p data-words="tr" className={`relative ml-auto text-right ${PHOTO_TEXT.tr}`}>
+              <span className="block font-title text-display">{degrees(weather.temp_max)}</span>
+              <span className="block text-label uppercase">{t('high')}</span>
+            </p>
+          )}
+        </>
+      ) : isError ? (
+        <Link data-words="tl" href="/dashboard/settings" className={`pointer-events-auto ${LINK} ${PHOTO_TEXT.tl}`}>{t('setLocation')}</Link>
+      ) : null}
+    </div>
+  );
+}
+
+function Pieces({ outfit }: { outfit: Outfit }) {
+  const t = useTranslations('dashboard.today');
+  const cards = useTranslations('outfits.cards');
+  const typeLabel = useTypeLabel();
+  return (
+    <section id="pieces" aria-label={t('pieces')}>
+      <ul className="grid grid-cols-3 gap-y-3">
+        {outfit.items.map((item) => {
+          const source = item.thumbnail_url || item.image_url;
+          return (
+            <li key={item.id} className="min-w-0">
+              <Link href={`/dashboard/wardrobe?item=${item.id}`} className="block min-h-11">
+                <span className="block h-32 bg-plate p-2">
+                  {source && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={source} alt="" className="h-full w-full object-contain" />
+                  )}
+                </span>
+                <PieceCaption className="px-2 pt-1" name={item.name || typeLabel(item.type)} brand={item.needs_wash ? cards('wash') : null} />
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/** Draws the page again when it is looked at again, so that it moves to a new day. */
+function useLookedAtAgain() {
+  const [, setLooks] = useState(0);
+  useEffect(() => {
+    const look = () => { if (document.visibilityState === 'visible') setLooks((looks) => looks + 1); };
+    document.addEventListener('visibilitychange', look);
+    window.addEventListener('focus', look);
+    return () => {
+      document.removeEventListener('visibilitychange', look);
+      window.removeEventListener('focus', look);
+    };
+  }, []);
+}
+
+export function Today() {
+  useLookedAtAgain();
+  const t = useTranslations('dashboard.today');
+  const day = useTranslations('outfits.day');
+  const common = useTranslations('common');
+  const titleOf = useOutfitTitle();
+  const profile = useUserProfile();
+  const getToday = useUserToday();
+  const today = getToday();
+  const { data: preferences } = usePreferences();
+  // Without a profile the day is read in UTC, as everywhere else.
+  const known = !!profile.data || profile.isError;
+  const wears = useWearsBetween(shiftDay(today, -6), today, known);
+  const suggestions = useDaySuggestions(today, known);
+  const wear = useLogDayWear();
+  const dismiss = useDismissDaySuggestion();
+  const undoNotToday = useUndoNotToday();
+  const generate = useGenerateDayOptions();
+  const [notice, setNotice] = useState('');
+  const [setAside, setSetAside] = useState<string | null>(null);
+  // The questions keep the outfit they were opened for, whatever the list does meanwhile.
+  const [swapFor, setSwapFor] = useState<Look | null>(null);
+  const [neverFor, setNeverFor] = useState<Look | null>(null);
+  // Answered, and still on screen until the list has been read again.
+  const [answered, setAnswered] = useState<string | null>(null);
+  const sending = useRef(false);
+
+  const worn = (wears.data ?? []).filter((entry) => entry.local_date === today);
+  const open = worn.length ? [] : suggestions.data ?? [];
+  const [first, next] = open;
+  const current: Look | undefined = first && { ...first, date: today };
+  const outfit: (Outfit & { rating?: number | null }) | undefined = worn[0]?.outfit ?? current?.outfit;
+  const loading = !known || wears.isLoading || suggestions.isLoading;
+  // A later read that fails leaves what is already there.
+  const noWears = wears.isError && !wears.data;
+  const noSuggestions = suggestions.isError && !suggestions.data;
+  const waiting = !!current && current.suggestionId === answered;
+  const busy = waiting || wear.isPending || dismiss.isPending || undoNotToday.isPending || generate.isPending;
+
+  const stillOpen = open.some((look) => look.suggestionId === answered);
+  useEffect(() => {
+    if (answered && !stillOpen) setAnswered(null);
+  }, [answered, stillOpen]);
+
+  // The answered outfit stays off until the list is read, so a failed read needs a way to ask again.
+  const unread = waiting && (suggestions.isError || wears.isError);
+  const readAgain = () => Promise.all([suggestions.refetch(), wears.refetch()]);
+
+  const topLine = !!(notice || setAside || worn.length);
+
+  // One request at a time: a second tap lands before the buttons have turned off.
+  const once = async (send: () => Promise<void>) => {
+    if (sending.current) return;
+    sending.current = true;
+    setNotice('');
+    try {
+      await send();
+    } finally {
+      sending.current = false;
+    }
+  };
+
+  const logWear = (look: Look, itemIds?: string[]) => once(async () => {
+    const date = getToday();
+    try {
+      // A suggestion is logged on its own day, so after midnight its pieces are logged as they are.
+      await wear.mutateAsync(date === look.date
+        ? { outfitId: look.outfit.id, date, suggestionId: look.suggestionId, itemIds }
+        : { outfitId: look.outfit.id, date, itemIds: itemIds ?? look.outfit.items.map((item) => item.id) });
+      setAnswered(look.suggestionId);
+      setSetAside(null);
+      setSwapFor(null);
+      setNotice(day('logged'));
+    } catch (error) {
+      setSwapFor(null);
+      const name = await loggedOutfitName(error).catch(() => null);
+      setNotice(name ? day('alreadyLogged', { name }) : day('failed'));
+    }
+  });
+
+  const setOutfitAside = (look: Look, action: 'not-today' | 'never') => once(async () => {
+    setNeverFor(null);
+    try {
+      await dismiss.mutateAsync({ suggestionId: look.suggestionId, action });
+      setAnswered(look.suggestionId);
+      if (action === 'not-today') setSetAside(look.suggestionId);
+    } catch {
+      setNotice(day('failed'));
+    }
+  });
+
+  const bringBack = (suggestionId: string) => once(async () => {
+    try {
+      await undoNotToday.mutateAsync(suggestionId);
+      setAnswered(null);
+      setSetAside(null);
+    } catch (error) {
+      const refused = error instanceof ApiError && error.status === 409;
+      if (refused) setSetAside(null);
+      setNotice(refused ? t('undoGone') : day('failed'));
+    }
+  });
+
+  const retry = (read: () => unknown) => (
+    <div role="alert" className="flex items-center gap-3 px-4">
+      <p>{day('failed')}</p>
+      <Button variant="outline" className="min-h-11" onClick={() => read()}>{common('tryAgain')}</Button>
+    </div>
+  );
+
+  return (
+    <div className="-mx-4 -mt-[calc(1.5rem+env(safe-area-inset-top))] pt-[env(safe-area-inset-top)] sm:-mx-6 lg:-mt-6 xl:-mx-10">
+      <WeekStrip today={today} wears={wears.data ?? []} />
+
+      {topLine && (
+        <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 px-4">
+          <p role="status" className="text-text">{notice || (setAside ? t('setAside') : '')}</p>
+          {setAside && (
+            <Button variant="outline" className="min-h-11" disabled={wear.isPending || dismiss.isPending || undoNotToday.isPending} onClick={() => bringBack(setAside)}>{day('undo')}</Button>
+          )}
+          {worn.map((entry) => (
+            <div key={entry.wear_id} className="ml-auto flex items-center gap-3 [&_button]:min-h-11">
+              {worn.length > 1 && <span className="text-text">{titleOf(entry.outfit)}</span>}
+              <UndoWearActions outfit={entry.outfit} wearId={entry.wear_id} date={today} choices={[]} canReplace={false} disabled={busy} onNotice={(message) => { setSetAside(null); setNotice(message); }} />
+            </div>
+          ))}
+        </div>
+      )}
+
+      {!loading && unread ? retry(readAgain) : !loading && noWears && retry(wears.refetch)}
+
+      {loading ? (
+        <p role="status" className="p-4">{common('loading')}</p>
+      ) : noSuggestions && !outfit ? (
+        retry(suggestions.refetch)
+      ) : (
+        <div className="lg:flex lg:items-start lg:gap-6">
+          {outfit ? (
+            <OutfitStage
+              className={cn(
+                'min-h-[26rem] lg:h-[calc(100dvh-14rem)] lg:w-[calc(max(26rem,100dvh-14rem)*var(--picture,0.667))] lg:max-w-[60%] lg:shrink-0',
+                // The line above takes its height from the picture, so the name stays above the action bar.
+                topLine ? 'h-[calc(100dvh-var(--dock)-9.75rem)]' : 'h-[calc(100dvh-var(--dock)-7rem)]',
+              )}
+              current={{ outfit, label: worn.length ? t('wearing') : t('position', { count: open.length }) }}
+              next={next && { outfit: next.outfit, label: '' }}
+              weather={<Degrees />}
+              onSwap={current ? () => setSwapFor(current) : undefined}
+              disabled={busy}
+            />
+          ) : (
+            <section className="relative flex min-h-[26rem] flex-col items-center justify-center gap-4 bg-plate px-4 text-center text-photo-ink lg:h-[calc(100dvh-14rem)] lg:w-[calc(max(26rem,100dvh-14rem)*var(--picture,0.667))] lg:max-w-[60%] lg:shrink-0">
+              <Degrees />
+              <h1 className="text-title uppercase">{t('nothing')}</h1>
+              <Button className="min-h-11" disabled={busy} onClick={() => generate.mutate({ date: getToday(), occasion: preferences?.default_occasion || 'casual' })}>
+                {day('generate')}
+              </Button>
+              {generate.isPending && <p role="status">{common('loading')}</p>}
+              {generate.isError && <p role="alert">{day('generateFailed')}</p>}
+            </section>
+          )}
+
+          <div className="grid min-w-0 flex-1 grid-cols-[1fr_auto] content-start gap-x-3 gap-y-4 px-4 pt-4">
+            {current && (
+              <ActionBar
+                className="col-span-2 lg:static lg:border-b"
+                first={{ label: day('notToday'), onClick: () => setOutfitAside(current, 'not-today'), disabled: busy }}
+                second={{ label: t('wear'), onClick: () => logWear(current), disabled: busy, main: true }}
+              />
+            )}
+            {outfit && (
+              <>
+                <div className="col-span-2 flex flex-wrap items-center gap-3 lg:col-span-1">
+                  {current && (
+                    <Button variant="outline" className="min-h-11" disabled={busy} onClick={() => setSwapFor(current)}>{day('swap')}</Button>
+                  )}
+                  <div className="[&_button]:min-h-11">
+                    <OutfitCardRating key={outfit.id} outfitId={outfit.id} rating={outfit.rating !== undefined ? outfit.rating : outfit.feedback?.rating ?? null} />
+                  </div>
+                </div>
+                <div className="col-span-2"><Pieces outfit={outfit} /></div>
+              </>
+            )}
+            <Link href="/dashboard/suggest" className={`col-span-2 justify-self-start ${LINK}`}>{t('anotherIdea')}</Link>
+            {current && (
+              /* Last on a phone; on a computer it shares the row of Swap and Rate. */
+              <div className="col-span-2 lg:col-span-1 lg:col-start-2 lg:row-start-2 lg:justify-self-end">
+                <Button variant="ghost" className="min-h-11 text-muted-foreground" disabled={busy} onClick={() => setNeverFor(current)}>{day('never')}</Button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      <Dialog open={!!swapFor} onOpenChange={(open) => { if (!open) setSwapFor(null); }}>
+        <DialogContent aria-describedby={undefined}>
+          <DialogHeader><DialogTitle>{day('swap')}</DialogTitle></DialogHeader>
+          {swapFor && <SwapPicker key={swapFor.outfit.id} outfit={swapFor.outfit} onConfirm={(ids) => logWear(swapFor, ids)} />}
+        </DialogContent>
+      </Dialog>
+      <Dialog open={!!neverFor} onOpenChange={(open) => { if (!open) setNeverFor(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t('neverTitle')}</DialogTitle>
+            <DialogDescription>{t('neverText')}</DialogDescription>
+          </DialogHeader>
+          {neverFor && <p className="font-semibold">{titleOf(neverFor.outfit)}</p>}
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" className="min-h-11" onClick={() => setNeverFor(null)}>{common('cancel')}</Button>
+            <Button variant="destructive" className="min-h-11" disabled={dismiss.isPending} onClick={() => neverFor && setOutfitAside(neverFor, 'never')}>{day('never')}</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
