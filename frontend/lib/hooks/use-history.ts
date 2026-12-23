@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type Mutation, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSession } from 'next-auth/react';
 import { API_BASE_PATH, ApiError, api, getAccessToken } from '@/lib/api';
 import { invalidateEveryItemWearCache, invalidateOutfitCaches } from './cache-invalidation';
@@ -53,6 +53,24 @@ export function useHistory() {
 
 export const ratingKey = (outfitId: string) => ['rate-outfit', outfitId];
 
+// Queued choices a running save has already delivered.
+const delivered = new WeakSet<Mutation<unknown, Error, unknown, unknown>>();
+
+async function putRating(outfitId: string, rating: number | null) {
+  const token = getAccessToken();
+  const response = await fetch(`${API_BASE_PATH}/outfits/${outfitId}/rating`, {
+    method: 'PUT',
+    body: JSON.stringify({ rating }),
+    credentials: 'include',
+    keepalive: true,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
+  if (!response.ok) throw new Error('Rating request failed');
+}
+
 export function useRateHistoryOutfit(outfitId: string) {
   const client = useQueryClient();
 
@@ -62,20 +80,27 @@ export function useRateHistoryOutfit(outfitId: string) {
     scope: { id: `rate-${outfitId}` },
     meta: { toastsOwnErrors: true },
     mutationFn: async (rating: number | null) => {
-      // A queued choice that a different one has replaced is not worth sending.
-      const newest = client.getMutationCache().findAll({ mutationKey: ratingKey(outfitId) }).at(-1);
-      if (newest && newest.state.variables !== rating) return;
-      const token = getAccessToken();
-      const response = await fetch(`${API_BASE_PATH}/outfits/${outfitId}/rating`, {
-        method: 'PUT',
-        body: JSON.stringify({ rating }),
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-      });
-      if (!response.ok) throw new Error('Rating request failed');
+      const newest = () => client.getMutationCache().findAll({ mutationKey: ratingKey(outfitId) }).at(-1);
+      const first = newest();
+      // A queued choice that a different one has replaced, or that was already sent, is not sent.
+      if (first && (first.state.variables !== rating || delivered.has(first))) return;
+
+      let sent = rating;
+      // A queued save does not start in a hidden tab, so the running one sends what came after it.
+      const sendNewest = () => {
+        const next = newest();
+        if (!next || next.state.variables === sent) return;
+        sent = next.state.variables as number | null;
+        return putRating(outfitId, sent).then(() => { delivered.add(next); });
+      };
+      const leaving = () => { sendNewest()?.catch(() => {}); };
+      window.addEventListener('pagehide', leaving);
+      try {
+        await putRating(outfitId, rating);
+        for (let next = sendNewest(); next; next = sendNewest()) await next;
+      } finally {
+        window.removeEventListener('pagehide', leaving);
+      }
     },
     onSuccess: async () => {
       await Promise.all([
