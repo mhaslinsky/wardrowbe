@@ -16,7 +16,7 @@ The dev site is served at `https://wardrobe-dev.haslinsky.net` behind Cloudflare
 
 ### Keeping it up to date
 
-`node scripts/follow-dev.mts` brings dev to the tip of `deploy/home` and does nothing when it is already there. It checks out the new commit where it runs, so give it a checkout of its own. A scheduled task on the build machine, `wardrowbe-dev-follow`, runs it every 10 minutes. After three failures in a row it posts one Operator Ask and leaves that commit alone; the next commit is tried again. Its log and state are in `~/.local/state/wardrowbe-dev-follow`. Delete `state.json` there to try the same commit again.
+`node scripts/follow-dev.mts` brings dev to the tip of `deploy/home` and does nothing when it is already there. It checks out the new commit where it runs, so give it a checkout of its own. A scheduled task on the build machine, `wardrowbe-dev-follow`, runs it every 10 minutes. After three failures in a row it posts one Operator Ask and leaves that commit alone; the next commit is tried again. An update that reached dev but ended with an error is reported too. Its log and state are in `~/.local/state/wardrowbe-dev-follow`. Delete `state.json` there to try the same commit again.
 
 ## Main site
 

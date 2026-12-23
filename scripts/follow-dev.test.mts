@@ -6,7 +6,7 @@ const tip = "a".repeat(40);
 const next = "b".repeat(40);
 
 function fake() {
-  const host = { tip, dev: next, reachable: true, deployStatus: 0, alertWorks: true };
+  const host = { tip, dev: next, reachable: true, deployStatus: 0, reachesDev: false, alertWorks: true };
   const seen = { deploys: 0, alerts: [] as string[], calls: [] as string[], log: [] as string[] };
   let state: ReturnType<Parts["read"]>;
   const check = () => follow({
@@ -17,15 +17,15 @@ function fake() {
     },
     deploy: () => {
       seen.deploys += 1;
-      if (host.deployStatus === 0) host.dev = host.tip;
+      if (host.deployStatus === 0 || host.reachesDev) host.dev = host.tip;
       return host.deployStatus;
     },
     alert: commit => {
       if (!host.alertWorks) throw new Error("no alert");
       seen.alerts.push(commit);
     },
-    read: () => state,
-    write: value => { state = value; },
+    read: () => structuredClone(state),
+    write: value => { state = structuredClone(value); },
     log: line => seen.log.push(line),
   });
   return { host, seen, check };
@@ -61,6 +61,9 @@ test("a host that cannot be read is a failure, alerted once, and never a deploy"
   host.reachable = true;
   assert.equal(check(), 0);
   assert.equal(seen.deploys, 1);
+  host.reachable = false;
+  for (let attempt = 0; attempt < 3; attempt += 1) check();
+  assert.equal(seen.alerts.length, 2);
 });
 
 test("an unreachable host does not use up the tries of a commit", () => {
@@ -74,6 +77,27 @@ test("an unreachable host does not use up the tries of a commit", () => {
   assert.equal(check(), 0);
   assert.equal(seen.deploys, 2);
   assert.deepEqual(seen.alerts, []);
+});
+
+test("an outage gives a commit that was given up on no new tries and no second alert", () => {
+  const { host, seen, check } = fake();
+  host.deployStatus = 1;
+  for (let attempt = 0; attempt < 3; attempt += 1) check();
+  host.reachable = false;
+  check();
+  host.reachable = true;
+  check();
+  check();
+  assert.equal(seen.deploys, 3);
+  assert.deepEqual(seen.alerts, [tip]);
+});
+
+test("an update that reached dev but ended with an error is alerted once", () => {
+  const { host, seen, check } = fake();
+  Object.assign(host, { deployStatus: 1, reachesDev: true });
+  assert.deepEqual([check(), check(), check()], [1, 0, 0]);
+  assert.equal(seen.deploys, 1);
+  assert.deepEqual(seen.alerts, [tip]);
 });
 
 test("a missing branch is a failure, and an alert that was not sent is sent at the next check", () => {
