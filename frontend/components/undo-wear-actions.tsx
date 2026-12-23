@@ -74,12 +74,35 @@ function ReplacementPicker({ wornOutfitId, choices, pending, failed, disabled, o
   </div>;
 }
 
+interface WashedProps {
+  items: WashedItem[]; disabled: boolean; pending: boolean; onConfirm: (ids: string[]) => void; onClose: () => void;
+}
+
+/** Which of the pieces washed since the wear should lose that wash too. Each opening starts afresh. */
+export function WashedQuestion(props: WashedProps) {
+  return props.items.length ? <WashedDialog {...props} /> : null;
+}
+
+function WashedDialog({ items, disabled, pending, onConfirm, onClose }: WashedProps) {
+  const t = useTranslations('outfits.day');
+  const common = useTranslations('common');
+  const wardrobe = useTranslations('wardrobe.ai.queue');
+  const [unchecked, setUnchecked] = useState<string[]>([]);
+  const checked = items.map((item) => item.id).filter((id) => !unchecked.includes(id));
+  return <Dialog open onOpenChange={(open) => { if (!open && !pending) onClose(); }}><DialogContent>
+    <DialogHeader><DialogTitle>{t('washedSince')}</DialogTitle></DialogHeader>
+    {items.map((item) => <label key={item.id} className="flex items-center gap-2">
+      <input type="checkbox" disabled={pending} checked={checked.includes(item.id)} onChange={(event) => setUnchecked((ids) => event.target.checked ? ids.filter((id) => id !== item.id) : [...ids, item.id])} />
+      {item.name || wardrobe('unnamedItem')}
+    </label>)}
+    <Button disabled={disabled} onClick={() => onConfirm(checked)}>{common('confirm')}</Button>
+  </DialogContent></Dialog>;
+}
+
 export function UndoWearActions({ outfit, wearId, date, choices, choicesPending, choicesFailed, onReplaceOpen, canReplace = true, disabled, onNotice }: {
   outfit: Outfit; wearId: string; date: string; choices: Choice[]; choicesPending?: boolean; choicesFailed?: boolean; onReplaceOpen?: (open: boolean) => void; canReplace?: boolean; disabled?: boolean; onNotice: (message: string) => void;
 }) {
   const t = useTranslations('outfits.day');
-  const common = useTranslations('common');
-  const wardrobe = useTranslations('wardrobe.ai.queue');
   const undo = useUndoDayWear();
   const wear = useLogDayWear();
   const busy = useRef(false);
@@ -87,7 +110,6 @@ export function UndoWearActions({ outfit, wearId, date, choices, choicesPending,
   const [replaceOpen, setReplaceOpen] = useState(false);
   const [replacement, setReplacement] = useState<Choice>();
   const [items, setItems] = useState<WashedItem[]>([]);
-  const [checked, setChecked] = useState<string[]>([]);
   const unavailable = disabled || pending;
   useEffect(() => { onReplaceOpen?.(replaceOpen); }, [replaceOpen, onReplaceOpen]);
 
@@ -103,7 +125,6 @@ export function UndoWearActions({ outfit, wearId, date, choices, choicesPending,
       const result = await undo.mutateAsync({ outfitId: outfit.id, wearId, washedItemIds });
       if ('washedItems' in result) {
         setItems(result.washedItems);
-        setChecked(result.washedItems.map((item) => item.id));
         setReplaceOpen(false);
         return;
       }
@@ -136,13 +157,6 @@ export function UndoWearActions({ outfit, wearId, date, choices, choicesPending,
       <DialogHeader><DialogTitle>{t('replace')}</DialogTitle></DialogHeader>
       {replaceOpen && <ReplacementPicker wornOutfitId={outfit.id} choices={choices} pending={choicesPending} failed={choicesFailed} disabled={!!unavailable} onChoose={(choice) => run(choice)} />}
     </DialogContent></Dialog>
-    <Dialog open={items.length > 0} onOpenChange={(open) => { if (!open && !pending) { setItems([]); setReplacement(undefined); } }}><DialogContent>
-      <DialogHeader><DialogTitle>{t('washedSince')}</DialogTitle></DialogHeader>
-      {items.map((item) => <label key={item.id} className="flex items-center gap-2">
-        <input type="checkbox" disabled={pending} checked={checked.includes(item.id)} onChange={(event) => setChecked((ids) => event.target.checked ? [...ids, item.id] : ids.filter((id) => id !== item.id))} />
-        {item.name || wardrobe('unnamedItem')}
-      </label>)}
-      <Button disabled={unavailable} onClick={() => run(replacement, checked)}>{common('confirm')}</Button>
-    </DialogContent></Dialog>
+    <WashedQuestion items={items} disabled={!!unavailable} pending={pending} onConfirm={(ids) => run(replacement, ids)} onClose={() => { setItems([]); setReplacement(undefined); }} />
   </>;
 }
