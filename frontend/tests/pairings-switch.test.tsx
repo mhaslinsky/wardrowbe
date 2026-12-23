@@ -5,8 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import OutfitsPage from '@/app/dashboard/outfits/page'
 import PairingsPage from '@/app/dashboard/pairings/page'
 import { ItemDetailDialog } from '@/components/item-detail-dialog'
-import { MobileSidebar } from '@/components/mobile-sidebar'
-import { Sidebar } from '@/components/sidebar'
+import MorePage from '@/app/dashboard/more/page'
+import { PhoneNav } from '@/components/phone-nav'
+import { TopNav } from '@/components/top-nav'
 import { api } from '@/lib/api'
 import type { Item } from '@/lib/types'
 
@@ -69,13 +70,10 @@ describe.each([false, true])('with the Pairings switch %s', (enabled) => {
     state.enabled = enabled
   })
 
-  it('lists Pairings in the sidebar', () => {
-    render(<Sidebar />)
-    expect(screen.queryAllByRole('link', { name: 'pairings' })).toHaveLength(shown)
-  })
-
-  it('lists Pairings in the phone menu', () => {
-    render(<MobileSidebar open onClose={() => {}} />)
+  it('lists Pairings on More, and in neither bar', () => {
+    render(<><PhoneNav /><TopNav /></>)
+    expect(screen.queryAllByRole('link', { name: 'pairings' })).toHaveLength(0)
+    render(<MorePage />, { wrapper })
     expect(screen.queryAllByRole('link', { name: 'pairings' })).toHaveLength(shown)
   })
 

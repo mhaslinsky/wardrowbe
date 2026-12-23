@@ -438,6 +438,16 @@ export default function WardrobePage() {
     }
   }, [search, typeFilter, sortIndex, needsWash, favoriteFilter, archived, page, pageSize, searchParams, router]);
 
+  // Search in the top bar arrives as ?find=1: put the cursor in the box, once per press.
+  useEffect(() => {
+    if (!searchParams.has('find')) return;
+    document.getElementById('closet-search')?.focus();
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete('find');
+    const next = params.toString();
+    router.replace(next ? `/dashboard/wardrobe?${next}` : '/dashboard/wardrobe', { scroll: false });
+  }, [searchParams, router]);
+
   const sortOption = SORT_OPTIONS[sortIndex];
 
   const filters = {
@@ -883,6 +893,7 @@ export default function WardrobePage() {
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
+              id="closet-search"
               placeholder={t('search')}
               value={search}
               onChange={(e) => {

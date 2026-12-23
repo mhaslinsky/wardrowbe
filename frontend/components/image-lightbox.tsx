@@ -37,7 +37,7 @@ export function ImageLightbox() {
       }}
       plugins={[Zoom, Captions, Counter]}
       zoom={{ maxZoomPixelRatio: 4, doubleTapDelay: 250, doubleClickDelay: 250 }}
-      counter={{ container: { style: { top: 16 } } }}
+      counter={{ container: { style: { top: 'calc(16px + env(safe-area-inset-top))', left: 'env(safe-area-inset-left)' } } }}
       styles={{
         root: { pointerEvents: "auto" },
         container: { backgroundColor: "rgba(0, 0, 0, 0.95)" },

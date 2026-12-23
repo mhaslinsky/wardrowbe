@@ -1,0 +1,56 @@
+import { PAIRINGS_ENABLED } from '@/lib/feature-switches';
+
+export interface Place {
+  id: string;
+  href: string;
+  /** Key in the `nav` messages. */
+  messageKey: string;
+  /** `main` is in the phone bar and the top bar, `top` only in the top bar. */
+  group: 'main' | 'top' | 'more';
+  /** Addresses, and everything under them, that mark this place as the current one. */
+  claims?: string[];
+  feature?: 'pairings';
+}
+
+const PLACES: Place[] = [
+  { id: 'today', href: '/dashboard', messageKey: 'today', group: 'main', claims: ['/dashboard/suggest'] },
+  { id: 'closet', href: '/dashboard/wardrobe', messageKey: 'closet', group: 'main', claims: ['/dashboard/wardrobe', '/dashboard/considering'] },
+  { id: 'wishlist', href: '/dashboard/considering', messageKey: 'considering', group: 'top', claims: ['/dashboard/considering'] },
+  { id: 'build', href: '/dashboard/outfits/new', messageKey: 'build', group: 'main', claims: ['/dashboard/outfits'] },
+  { id: 'history', href: '/dashboard/history', messageKey: 'history', group: 'main', claims: ['/dashboard/history'] },
+  { id: 'inspiration', href: '/dashboard/inspiration', messageKey: 'inspiration', group: 'top', claims: ['/dashboard/inspiration'] },
+  { id: 'more', href: '/dashboard/more', messageKey: 'more', group: 'main' },
+  { id: 'suggest', href: '/dashboard/suggest', messageKey: 'suggestOutfit', group: 'more' },
+  { id: 'outfits', href: '/dashboard/outfits', messageKey: 'outfits', group: 'more' },
+  { id: 'pairings', href: '/dashboard/pairings', messageKey: 'pairings', group: 'more', feature: 'pairings' },
+  { id: 'trips', href: '/dashboard/trips', messageKey: 'trips', group: 'more' },
+  { id: 'family', href: '/dashboard/family', messageKey: 'family', group: 'more' },
+  { id: 'familyFeed', href: '/dashboard/family/feed', messageKey: 'familyFeed', group: 'more' },
+  { id: 'fitProfile', href: '/dashboard/fit-profile', messageKey: 'fitProfile', group: 'more' },
+  { id: 'aiLearning', href: '/dashboard/learning', messageKey: 'aiLearning', group: 'more' },
+  { id: 'analytics', href: '/dashboard/analytics', messageKey: 'analytics', group: 'more' },
+  { id: 'selfie', href: '/dashboard/selfie', messageKey: 'selfie', group: 'more' },
+  { id: 'notifications', href: '/dashboard/notifications', messageKey: 'notifications', group: 'more' },
+  { id: 'settings', href: '/dashboard/settings', messageKey: 'settings', group: 'more' },
+];
+
+// Read on each call so that the feature switches are never captured at import.
+export function places(): Place[] {
+  return PLACES.filter((place) => place.feature !== 'pairings' || PAIRINGS_ENABLED);
+}
+
+export const phonePlaces = () => places().filter((place) => place.group === 'main');
+export const topPlaces = () => places().filter((place) => place.group !== 'more');
+export const morePlaces = () => places().filter((place) => place.group !== 'main');
+
+/** The id of the place a bar marks for an address. What no place claims belongs to More. */
+export function currentPlace(pathname: string, bar: 'phone' | 'top'): string {
+  if (pathname === '/dashboard') return 'today';
+  const shown = bar === 'phone' ? phonePlaces() : topPlaces();
+  // Wishlist has its own place on top; on the phone its address belongs to Closet.
+  const narrowFirst = [...shown].sort((first, second) => Number(second.group === 'top') - Number(first.group === 'top'));
+  const found = narrowFirst.find((place) =>
+    place.claims?.some((claim) => pathname === claim || pathname.startsWith(`${claim}/`)),
+  );
+  return found?.id ?? 'more';
+}

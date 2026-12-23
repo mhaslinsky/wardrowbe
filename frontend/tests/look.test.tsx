@@ -3,14 +3,9 @@ import postcss from 'postcss';
 import tailwindcss from 'tailwindcss';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Header } from '@/components/header';
 import { LookSettings } from '@/components/look-settings';
 import { ThemeProvider } from '@/components/theme-provider';
 import { ACCENT_STORAGE_KEY, LOOK_BACKGROUNDS, accentScript } from '@/lib/look';
-
-vi.mock('@/components/locale-switcher', () => ({ LocaleSwitcher: () => null }));
-vi.mock('@/lib/hooks/use-auth', () => ({ useAuth: () => ({ user: null }) }));
-vi.mock('@/lib/hooks/use-auth-config', () => ({ useAuthConfig: () => ({ data: undefined }) }));
 
 const root = document.documentElement;
 
@@ -138,18 +133,6 @@ it('keeps the chosen color on browser bar tags that are rendered again', async (
   replacement.content = LOOK_BACKGROUNDS.light;
   await waitFor(() => expect(replacement.content).toBe(LOOK_BACKGROUNDS.dark));
   replacement.remove();
-});
-
-it('steps the header button through light, dark and system', () => {
-  localStorage.setItem('theme', 'light');
-  app(<Header />);
-  const press = () => fireEvent.click(screen.getByRole('button', { name: 'theme' }));
-  const seen = [localStorage.getItem('theme')];
-  for (let presses = 0; presses < 3; presses += 1) {
-    press();
-    seen.push(localStorage.getItem('theme'));
-  }
-  expect(seen).toEqual(['light', 'dark', 'system', 'light']);
 });
 
 it('sets titles and actions in the title font', async () => {

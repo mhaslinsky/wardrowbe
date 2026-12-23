@@ -50,6 +50,14 @@ module.exports = {
         sans: ["'Instrument Sans'", ...fallbackFonts],
         title: ['Archivo', ...fallbackFonts],
       },
+      // The design's type scale. lib/utils.ts lists the names so that cn() keeps them beside a color.
+      fontSize: {
+        label: ['11px', { lineHeight: '15px', letterSpacing: '0.08em', fontWeight: '500' }],
+        action: ['13px', { lineHeight: '18px', letterSpacing: '0.08em', fontWeight: '500' }],
+        text: ['15px', { lineHeight: '1.5', letterSpacing: '0', fontWeight: '400' }],
+        title: ['20px', { lineHeight: '25px', letterSpacing: '0.05em', fontWeight: '400' }],
+        display: ['44px', { lineHeight: '1', letterSpacing: '0.02em', fontWeight: '300' }],
+      },
       colors: {
         border: 'hsl(var(--border))',
         input: 'hsl(var(--input))',
@@ -98,6 +106,8 @@ module.exports = {
           foreground: 'hsl(var(--danger-foreground))',
         },
         plate: 'hsl(var(--plate))',
+        'photo-ink': 'hsl(var(--photo-ink))',
+        'photo-paper': 'hsl(var(--photo-paper))',
         popover: {
           DEFAULT: 'hsl(var(--popover))',
           foreground: 'hsl(var(--popover-foreground))',

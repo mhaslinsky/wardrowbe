@@ -304,7 +304,7 @@ export default function StudioEditorPage() {
   const cancelHref = isEditMode && editId ? `/dashboard/outfits/${editId}` : '/dashboard/outfits';
 
   return (
-    <div className="flex flex-col h-[calc(100dvh-12rem)] lg:h-[calc(100dvh-7rem)]">
+    <div className="flex flex-col h-[calc(100dvh-var(--dock)-3rem-env(safe-area-inset-top))] lg:h-[calc(100dvh-7rem)]">
       <div className="sticky top-0 z-10 bg-background border-b px-4 py-3 flex items-center justify-between">
         <Button variant="ghost" size="sm" asChild>
           <Link href={cancelHref}>
