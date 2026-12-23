@@ -290,8 +290,6 @@
     "saveTitle": "儲存穿搭",
     "typeAPiece": "輸入單品",
     "seeOnMe": "看我上身",
-    "pickTitle": "新增單品",
-    "done": "完成",
     "day": "安排到某一天",
     "wore": "我穿過了",
     "futureWear": "請選擇今天或之前的日期",
@@ -322,6 +320,22 @@
     "rowError": "載入失敗。重試",
     "draftError": "無法載入草稿",
     "bottomPinned": "請先取消固定下身",
-    "emptyWardrobe": "你的衣櫥是空的"
+    "swipeInstead": "改用滑動",
+    "clear": "清除",
+    "matches": "{count} 個相符",
+    "toChoose": "{kind}：{count} 件可選",
+    "allToChoose": "{count} 件可選",
+    "noMatch": "沒有符合「{query}」的單品。",
+    "nothingHere": "這裡還沒有內容",
+    "addPiece": "新增{name}",
+    "inOutfit": "已在搭配中",
+    "extras": "配件",
+    "replaced": "已替換{names}",
+    "undo": "復原",
+    "pinnedFirst": "請先取消釘選{name}",
+    "tray": "你的搭配",
+    "showMore": "顯示更多",
+    "gone": "已不在衣櫥中：{names}",
+    "unchecked": "無法核對：{names}"
   }
 }
