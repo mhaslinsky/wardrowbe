@@ -1,3 +1,4 @@
+import { rideAlongRoles } from '@/components/washing-settings';
 import { garmentImageUrl } from '@/lib/garment-image';
 import { ITEM_ROLE } from '@/lib/generated/garment-vocabulary';
 import type { Outfit } from '@/lib/hooks/use-outfits';
@@ -23,14 +24,12 @@ export function picturePieces(outfit: Outfit) {
   return picked.length ? picked : drawn.slice(0, 3);
 }
 
-const UNCOUNTED_ROLES = new Set(['socks', 'underwear', 'accessory']);
-
 /** The clothes and shoes worn twice or more over these wears, most worn first. */
 export function mostWorn(wears: WearEntry[]) {
   const counts = new Map<string, { item: OutfitItem; count: number }>();
   for (const wear of wears) {
     for (const item of wear.outfit.items) {
-      if (UNCOUNTED_ROLES.has(roleOf(item))) continue;
+      if (rideAlongRoles.has(roleOf(item))) continue;
       const entry = counts.get(item.id) ?? { item, count: 0 };
       entry.count += 1;
       counts.set(item.id, entry);

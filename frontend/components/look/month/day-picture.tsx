@@ -7,8 +7,8 @@ import { outfitPhoto, picturePieces } from './month-data';
 const ROWS = ['grid-rows-1', 'grid-rows-1', 'grid-rows-[46fr_54fr]', 'grid-rows-[46fr_54fr_24fr]'];
 
 /** Decorative: the control around it names the day or the outfit. */
-export function DayPicture({ outfit, className }: { outfit: Outfit; className?: string }) {
-  const photo = outfitPhoto(outfit);
+export function DayPicture({ outfit, piecesOnly, className }: { outfit: Outfit; piecesOnly?: boolean; className?: string }) {
+  const photo = piecesOnly ? null : outfitPhoto(outfit);
   if (photo) {
     return (
       <span className={cn('relative block overflow-hidden', className)}>

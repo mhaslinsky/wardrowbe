@@ -45,6 +45,7 @@ const suggested = (id: string, date: string, items: string[] = []) => ({
 });
 
 let wears: ReturnType<typeof worn>[];
+let wearsFail: boolean;
 let suggestions: ReturnType<typeof suggested>[] | Error;
 let cards: unknown[] | Error;
 
@@ -53,12 +54,14 @@ beforeEach(() => {
   address.pushed = [];
   address.replaced = [];
   wears = [];
+  wearsFail = false;
   suggestions = [];
   cards = [];
   vi.mocked(api.get).mockImplementation(async (path, options) => {
     const from = options?.params?.date_from as string;
     const to = options?.params?.date_to as string;
     if (path === '/wears') {
+      if (wearsFail) throw new Error('down');
       const found = wears.filter((wear) => wear.local_date >= from && wear.local_date <= to);
       return { wears: found, total: found.length, page: 1, has_more: false };
     }
@@ -74,7 +77,10 @@ beforeEach(() => {
 afterEach(() => {
   vi.mocked(api.get).mockReset();
   vi.useRealTimers();
+  process.env.TZ = originalTz;
 });
+
+const originalTz = process.env.TZ;
 
 function mount(page = <HistoryPage />) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
@@ -94,7 +100,7 @@ it('shows an empty month with every day and no worn pieces', async () => {
 });
 
 it('counts clothes and shoes worn twice, without socks, underwear or accessories', async () => {
-  const items = [piece('jeans', 'jeans'), piece('socks', 'socks'), piece('briefs', 'underwear'), piece('watch', 'watch'), piece('tee'), piece('belt-loop'), piece('coat', 'coat'), piece('boots', 'boots')];
+  const items = [piece('jeans', 'jeans'), piece('socks', 'socks'), piece('briefs', 'underwear'), piece('watch', 'watch'), piece('tee'), piece('belt-loop'), piece('coat', 'coat'), piece('boots', 'boots'), piece('tie', 'tie')];
   wears = [
     worn('one', '2026-10-14', outfit('a', 'First', [...items, piece('once')])),
     worn('two', '2026-10-15', outfit('b', 'Second', items)),
@@ -158,6 +164,7 @@ it('moves between months by button and asks only for the month shown', async () 
 });
 
 it('keeps a late evening wear on its own day and month', async () => {
+  process.env.TZ = 'UTC';
   vi.useFakeTimers({ toFake: ['Date'] });
   // Already 1 November in UTC, still 31 October for the person.
   vi.setSystemTime(new Date('2026-11-01T06:30:00Z'));
@@ -202,4 +209,63 @@ it('leads the old calendar address to History', async () => {
   mount(<OutfitsPage />);
   await waitFor(() => expect(address.replaced).toEqual(['/dashboard/history?month=2026-09']));
   expect(api.get).not.toHaveBeenCalled();
+});
+
+it('titles an outfit without a name the way the outfit cards do', async () => {
+  wears = [worn('one', '2026-10-15', outfit('a', '', [], { reasoning: 'Warm layers for rain' }))];
+  mount();
+  await waitFor(() => expect(dayButton(15)).toHaveTextContent('15'));
+  fireEvent.click(dayButton(15));
+  expect(await screen.findByRole('link', { name: /Warm layers for rain/ })).toBeInTheDocument();
+});
+
+it.each(['automatic', 'preview'])('shows a planned day as its pieces, not the outfit’s stored %s picture', async (choice) => {
+  suggestions = [suggested('one', '2026-10-15')];
+  const look = outfit('p', 'Planned look', [piece('red')], {
+    card_image_choice: choice, card_image_url: '/stored.jpg', selfie_photo: { medium_url: '/own.jpg' },
+  });
+  cards = [{ ...suggested('one', '2026-10-15'), outfit_rating: null, outfit: look }];
+  mount();
+  await screen.findByText('month.empty');
+  fireEvent.click(dayButton(15));
+  const link = await screen.findByRole('link', { name: /Planned look/ });
+  expect(Array.from(link.querySelectorAll('img'), (image) => image.getAttribute('src'))).toEqual(['/photos/red.jpg']);
+});
+
+it('shows an error when the wears cannot be loaded', async () => {
+  wearsFail = true;
+  mount();
+  expect(await screen.findByRole('alert')).toHaveTextContent('wornError');
+  expect(screen.queryByText('month.empty')).not.toBeInTheDocument();
+});
+
+it('keeps the day’s wears when only its cards fail', async () => {
+  wears = [worn('one', '2026-10-15', outfit('a', 'Worn look'))];
+  cards = new Error('down');
+  mount();
+  await waitFor(() => expect(dayButton(15).querySelector('img')).not.toBeNull());
+  fireEvent.click(dayButton(15));
+  expect(await screen.findByRole('link', { name: /Worn look/ })).toBeInTheDocument();
+  expect(screen.getByRole('alert')).toHaveTextContent('suggestedError');
+});
+
+it('lists a wear and then a suggestion still planned for the same day', async () => {
+  wears = [worn('one', '2026-10-15', outfit('a', 'Worn look'))];
+  cards = [{ ...suggested('one', '2026-10-15'), outfit_rating: null, outfit: outfit('p', 'Planned look') }];
+  mount();
+  await waitFor(() => expect(dayButton(15).querySelector('img')).not.toBeNull());
+  fireEvent.click(dayButton(15));
+  await screen.findByRole('link', { name: /Planned look/ });
+  expect(within(space()).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
+    '/dashboard/outfits/a', '/dashboard/outfits/p',
+  ]);
+});
+
+it('lists the same outfit twice when it was worn twice that day', async () => {
+  const look = outfit('a', 'Twice look');
+  wears = [worn('one', '2026-10-15', look), worn('two', '2026-10-15', look)];
+  mount();
+  await waitFor(() => expect(dayButton(15)).toHaveTextContent('152'));
+  fireEvent.click(dayButton(15));
+  expect(await screen.findAllByRole('link', { name: /Twice look/ })).toHaveLength(2);
 });

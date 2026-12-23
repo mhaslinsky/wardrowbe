@@ -1,9 +1,9 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useLocale, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import { List as ListIcon, CalendarDays, Plus, Search, CheckSquare } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -101,7 +101,6 @@ async function matchingOutfitIds(
 function OutfitsPageContent() {
   const t = useTranslations('outfits');
   const tc = useTranslations('common');
-  const locale = useLocale();
   const router = useRouter();
   const searchParams = useSearchParams();
   const requestedFilter = searchParams.get('filter') as FilterChip;

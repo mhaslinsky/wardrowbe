@@ -7,6 +7,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { StarRatingDisplay } from '@/components/shared/star-rating';
 import { garmentImageUrl } from '@/lib/garment-image';
 import type { Outfit } from '@/lib/hooks/use-outfits';
+import { useOutfitTitle } from '@/lib/hooks/use-outfit-title';
 import { useTypeLabel } from '@/lib/hooks/use-translated-constants';
 import type { OutfitItem } from '@/lib/types';
 import { formatDate, parseDateString } from '@/lib/utils';
@@ -21,20 +22,20 @@ export interface DayEntry {
 }
 
 export function DayOutfit({ day, entry }: { day: string; entry: DayEntry }) {
-  const t = useTranslations('history.card');
+  const title = useOutfitTitle();
   const month = useTranslations('history.month');
   const locale = useLocale();
   const date = formatDate(parseDateString(day), locale, { weekday: 'long', month: 'short', day: 'numeric' });
   return (
     <li>
       <Link href={`/dashboard/outfits/${entry.outfit.id}`} className="grid h-[148px] grid-cols-[116px_minmax(0,1fr)_20px] items-center gap-4 pr-4">
-        <DayPicture outfit={entry.outfit} className="h-[142px] w-[116px]" />
+        <DayPicture outfit={entry.outfit} piecesOnly={!!entry.planned} className="h-[142px] w-[116px]" />
         <span className="min-w-0">
           <span className="block text-xs text-muted-foreground">
             {entry.planned ? `${date} · ${entry.planned}` : date}
           </span>
           <span className="mb-2 mt-1 line-clamp-2 break-words text-xl font-semibold leading-6">
-            {entry.outfit.name || t('outfitFallback')}
+            {title(entry.outfit)}
           </span>
           {entry.rating === null ? (
             <span className="block text-sm text-muted-foreground">{month('notRated')}</span>
