@@ -58,12 +58,11 @@ export function follow({ runner, deploy, alert, read, write, log }: Parts): numb
     state.look = clean();
     write(state);
   }
+  // Dev has the commit, but its run ended with an error, such as a changed live container.
+  // Told before a newer commit takes over the record.
+  if (state.deploy.failures && current === state.deploy.commit) alertOnce("deploy");
   if (state.deploy.commit !== tip) state.deploy = { ...clean(), commit: tip };
-  if (current === tip) {
-    // Dev has the commit, but its run ended with an error, such as a changed live container.
-    if (state.deploy.failures) alertOnce("deploy");
-    return 0;
-  }
+  if (current === tip) return 0;
   if (state.deploy.failures < triesBeforeAlert) {
     try {
       log(`updating dev from ${current || "nothing"} to ${tip}`);

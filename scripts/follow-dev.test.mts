@@ -100,6 +100,16 @@ test("an update that reached dev but ended with an error is alerted once", () =>
   assert.deepEqual(seen.alerts, [tip]);
 });
 
+test("an update that ended with an error is alerted although a newer commit is already there", () => {
+  const { host, seen, check } = fake();
+  Object.assign(host, { dev: "c".repeat(40), deployStatus: 1, reachesDev: true });
+  check();
+  Object.assign(host, { tip: next, deployStatus: 0 });
+  assert.equal(check(), 0);
+  assert.equal(host.dev, next);
+  assert.deepEqual(seen.alerts, [tip]);
+});
+
 test("a missing branch is a failure, and an alert that was not sent is sent at the next check", () => {
   const { host, seen, check } = fake();
   Object.assign(host, { tip: "", alertWorks: false });
