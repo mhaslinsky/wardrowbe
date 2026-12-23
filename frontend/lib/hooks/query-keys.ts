@@ -22,6 +22,8 @@ export const queryKeys = {
   considering: {
     all: ['considering'] as const,
     list: (email: string | null | undefined, state: 'considering' | 'passed') => ['considering', email, state] as const,
+    entry: (email: string | null | undefined, id: string) => ['considering', email, 'entry', id] as const,
+    evidence: (email: string | null | undefined, id: string) => ['considering', email, 'evidence', id] as const,
   },
   trips: {
     all: ['trips'] as const,

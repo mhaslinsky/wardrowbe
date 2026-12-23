@@ -160,6 +160,23 @@ describe('drainBulkAction with an id list and filters', () => {
   })
 })
 
+describe('drainBulkAction with a confirmed number', () => {
+  it('asks each later batch for what is left of it', async () => {
+    const drain = await freshDrain()
+    const answer = (deleted: number, failed: number, next: string | null) => ({
+      deleted, failed, errors: [], has_more: next !== null, next_cursor: next,
+    })
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(answer(2, 0, 'a')))
+      .mockResolvedValueOnce(jsonResponse(answer(1, 1, 'b')))
+      .mockResolvedValueOnce(jsonResponse(answer(1, 0, null)))
+
+    await drain<BulkDeleteResponse>('/items/bulk/delete', { select_all: true, expected_count: 5 }, ['deleted', 'failed'])
+
+    expect(fetchMock.mock.calls.map((call) => bodyOf(call).expected_count)).toEqual([5, 3, 1])
+  })
+})
+
 describe('drainBulkAction with select_all', () => {
   it('follows the cursor until the server stops reporting more', async () => {
     const drain = await freshDrain()

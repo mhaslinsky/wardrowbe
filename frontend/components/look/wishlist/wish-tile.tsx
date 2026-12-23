@@ -1,6 +1,7 @@
 'use client';
 
 import { useId, useState } from 'react';
+import Link from 'next/link';
 import { MoreHorizontal } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { PieceCaption } from '@/components/look/piece-caption';
@@ -11,8 +12,12 @@ import type { Item } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
 // A removed background is stored flattened onto white, so only the record says it was cut out.
-function isCutOut(item: Item) {
+export function isCutOut(item: Item) {
   return !!item.original_image_path || item.photo_redraw?.selected === 'redrawn';
+}
+
+export function formatPrice(price: string, currency: string, locale: string) {
+  return new Intl.NumberFormat(locale, { style: 'currency', currency, maximumFractionDigits: 2 }).format(Number(price));
 }
 
 export function WishTile({ entry, children }: { entry: ConsideringEntry; children: React.ReactNode }) {
@@ -26,6 +31,7 @@ export function WishTile({ entry, children }: { entry: ConsideringEntry; childre
   const { item } = entry;
   const name = item.name || t('unnamed');
   const image = garmentImageUrl(item, 'card');
+  const href = `/dashboard/considering/${item.id}`;
   const cutOut = isCutOut(item);
   const note = entry.state === 'passed'
     ? entry.passed_reason
@@ -41,12 +47,14 @@ export function WishTile({ entry, children }: { entry: ConsideringEntry; childre
             <div className="flex h-full items-center justify-center text-text text-photo-ink">{typeLabel(item.type)}</div>
           )
         )}
+        {/* For pointers only: the name below is the keyboard way to the same page. */}
+        <Link href={href} tabIndex={-1} aria-hidden className="absolute inset-0" />
       </div>
       <div className="flex items-start gap-1 pl-4 pt-2 lg:pl-0 lg:pt-3">
         <PieceCaption
           className="flex-1 lg:[&_p]:text-[18px] lg:[&_p]:leading-[23px]"
           brand={item.brand}
-          name={<span role="heading" aria-level={2}>{name}</span>}
+          name={<span role="heading" aria-level={2}><Link href={href} className="flex min-h-11 items-center lg:min-h-0">{name}</Link></span>}
         />
         <button
           type="button"
@@ -64,7 +72,7 @@ export function WishTile({ entry, children }: { entry: ConsideringEntry; childre
           <p className="flex flex-wrap items-baseline gap-x-3">
             {entry.price !== null && (
               <span className="text-text lg:text-[20px]">
-                {new Intl.NumberFormat(locale, { style: 'currency', currency: entry.currency, maximumFractionDigits: 2 }).format(Number(entry.price))}
+                {formatPrice(entry.price, entry.currency, locale)}
               </span>
             )}
             {entry.planned_size && (

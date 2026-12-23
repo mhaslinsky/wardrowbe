@@ -1,5 +1,4 @@
 {
-  "filtersButton": "Filtri",
   "archive": {
     "skipped": "{count, plural, one {# capo non è più in questa vista} other {# capi non sono più in questa vista}}",
     "restoreNamed": "Ripristina {name}",
@@ -241,7 +240,6 @@
     "withColors": "{primary} (con {others})"
   },
   "favorites": "Preferiti",
-  "itemCount": "{count, plural, one {# capo nel tuo guardaroba} other {# capi nel tuo guardaroba}}",
   "itemDetail": {
     "actions": {
       "backgroundRemoveError": "Rimozione sfondo fallita",
@@ -375,7 +373,6 @@
     "openInWardrobe": "Apri nel guardaroba"
   },
   "needsWash": "Da lavare",
-  "pageSize": "{count} per pagina",
   "search": "Cerca capi...",
   "sort": {
     "leastRecentlyWorn": "Meno recenti indossati",
@@ -524,8 +521,8 @@
       "nearDuplicate": "Possiedi già qualcosa di molto simile.",
       "notConfigured": "La verifica non è configurata.",
       "unavailable": "Riprova più tardi.",
-      "pluses": "Punti a favore",
-      "minuses": "Punti a sfavore",
+      "pluses": "A favore",
+      "minuses": "Contro",
       "unknowns": "Dati mancanti",
       "fit_and_cut": "Vestibilità e taglio",
       "feel_and_quality": "Tatto e qualità",
@@ -546,7 +543,34 @@
       "wrongSizeReason": "Taglia errata",
       "duplicateReason": "Duplicato esatto",
       "checkItem": "Verifica: {item}"
-    }
+    },
+    "page": {
+      "notFound": "Non è nella tua lista dei desideri.",
+      "note": "La tua nota",
+      "editNote": "Modifica nota e link",
+      "link": "Link del negozio",
+      "badLink": "Usa un link http o https.",
+      "openShop": "Apri {host}",
+      "boughtState": "Comprato",
+      "passedState": "Scartato",
+      "similar": "Capo simile che possiedi",
+      "yours": "Il tuo {name}, indossato {count, plural, one {# volta} other {# volte}}",
+      "evidence": "Indizi di vestibilità",
+      "evidenceFailed": "Impossibile caricare gli indizi di vestibilità.",
+      "profileSize": "Secondo il tuo profilo: {size}",
+      "sizeConflict": "Il tuo profilo indica più taglie.",
+      "sizeUnknown": "Nessuna taglia per questo nel profilo.",
+      "onSkipList": "È nella lista da evitare.",
+      "noSkipMatch": "Non è nella lista da evitare.",
+      "duplicates": "Possiedi già",
+      "sameFabric": "Stesso tessuto",
+      "fullNote": "Nota completa",
+      "shortNote": "Nota breve",
+      "skipUnchecked": "Lista da evitare non controllata",
+      "thisPiece": "Questo capo",
+      "saveFailedLeft": "La modifica a {name} non è stata salvata."
+    },
+    "draftNotSaved": "La nota non è stata salvata, quindi nulla è stato segnato come comprato."
   },
   "import": {
     "title": "Conferma prodotto",
@@ -599,5 +623,30 @@
     "linkFailed": "Pagina non leggibile. Prova un’immagine.",
     "imageFailed": "Scegli un JPEG, PNG o WebP valido sotto 20 MB.",
     "recoveryFailed": "Impossibile ripristinare la bozza. Controlla la lista dei desideri."
-  }
+  },
+  "closet": {
+    "title": "Armadio",
+    "view": "Vista {count}",
+    "menu": "Altre azioni dell'armadio",
+    "select": "Seleziona",
+    "done": "Fine selezione",
+    "groups": "Gruppi di capi",
+    "group": {
+      "all": "Tutto",
+      "layers": "Strati",
+      "tops": "Sopra",
+      "bottoms": "Sotto",
+      "shoes": "Scarpe",
+      "extras": "Extra"
+    },
+    "closeSearch": "Chiudi ricerca",
+    "filterCount": "Filtra {count}",
+    "type": "Tipo",
+    "emptyGroup": "Niente in questo gruppo.",
+    "showAll": "Mostra tutto",
+    "countChanged": "Il numero è cambiato.",
+    "nothingDeleted": "Non è stato eliminato nulla."
+  },
+  "worn": "Indossato {count} volte",
+  "favorite": "Preferito"
 }

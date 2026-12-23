@@ -1,5 +1,4 @@
 {
-  "filtersButton": "筛选",
   "archive": {
     "skipped": "{count, plural, one {# 件已不在此视图中} other {# 件已不在此视图中}}",
     "restoreNamed": "恢复{name}",
@@ -241,7 +240,6 @@
     "withColors": "{primary}（含{others}）"
   },
   "favorites": "收藏",
-  "itemCount": "{count, plural, one {衣柜中有 # 件单品} other {衣柜中有 # 件单品}}",
   "itemDetail": {
     "actions": {
       "backgroundRemoveError": "去除背景失败",
@@ -375,7 +373,6 @@
     "openInWardrobe": "在衣橱中打开"
   },
   "needsWash": "需要清洗",
-  "pageSize": "每页 {count} 件",
   "search": "搜索单品...",
   "sort": {
     "leastRecentlyWorn": "最久未穿",
@@ -524,8 +521,8 @@
       "nearDuplicate": "你已经拥有非常相似的单品。",
       "notConfigured": "尚未设置检查功能。",
       "unavailable": "请稍后重试。",
-      "pluses": "优点",
-      "minuses": "缺点",
+      "pluses": "支持",
+      "minuses": "反对",
       "unknowns": "未知",
       "fit_and_cut": "合身与剪裁",
       "feel_and_quality": "手感与品质",
@@ -546,7 +543,34 @@
       "wrongSizeReason": "尺码不符",
       "duplicateReason": "完全重复",
       "checkItem": "检查：{item}"
-    }
+    },
+    "page": {
+      "notFound": "不在你的心愿单中。",
+      "note": "你的备注",
+      "editNote": "编辑备注和链接",
+      "link": "商店链接",
+      "badLink": "请使用 http 或 https 链接。",
+      "openShop": "打开 {host}",
+      "boughtState": "已购买",
+      "passedState": "已放弃",
+      "similar": "你已有的相似单品",
+      "yours": "你的{name}，穿过 {count, plural, other {# 次}}",
+      "evidence": "版型依据",
+      "evidenceFailed": "无法加载版型依据。",
+      "profileSize": "版型档案中的尺码：{size}",
+      "sizeConflict": "版型档案给出了多个尺码。",
+      "sizeUnknown": "版型档案中没有适用尺码。",
+      "onSkipList": "在你的避开清单上。",
+      "noSkipMatch": "不在避开清单上。",
+      "duplicates": "你已经拥有",
+      "sameFabric": "相同面料",
+      "fullNote": "完整备注",
+      "shortNote": "收起备注",
+      "skipUnchecked": "未检查避开清单",
+      "thisPiece": "这件单品",
+      "saveFailedLeft": "对{name}的修改未保存。"
+    },
+    "draftNotSaved": "备注未保存，因此未标记为已购买。"
   },
   "import": {
     "title": "确认商品",
@@ -599,5 +623,30 @@
     "linkFailed": "无法读取此页面，请尝试图片。",
     "imageFailed": "请选择小于20 MB的有效JPEG、PNG或WebP。",
     "recoveryFailed": "无法恢复草稿，请检查心愿单。"
-  }
+  },
+  "closet": {
+    "title": "衣橱",
+    "view": "视图 {count}",
+    "menu": "衣橱更多操作",
+    "select": "选择",
+    "done": "结束选择",
+    "groups": "衣物分组",
+    "group": {
+      "all": "全部",
+      "layers": "外层",
+      "tops": "上装",
+      "bottoms": "下装",
+      "shoes": "鞋",
+      "extras": "配件"
+    },
+    "closeSearch": "关闭搜索",
+    "filterCount": "筛选 {count}",
+    "type": "类型",
+    "emptyGroup": "此分组中没有衣物。",
+    "showAll": "显示全部",
+    "countChanged": "数量已改变。",
+    "nothingDeleted": "未删除任何内容。"
+  },
+  "worn": "穿过 {count} 次",
+  "favorite": "收藏"
 }

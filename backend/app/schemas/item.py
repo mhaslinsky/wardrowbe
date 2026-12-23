@@ -376,7 +376,8 @@ class BulkBatchResponse(BaseModel):
 
 
 class BulkDeleteRequest(BulkSelectionRequest):
-    pass
+    # For select_all: how many the person confirmed, counted from after_id on.
+    expected_count: int | None = Field(None, ge=0)
 
 
 class ArchiveOnlyItem(BaseModel):

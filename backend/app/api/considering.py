@@ -76,6 +76,12 @@ async def list_considering(
     return [await service.response(current_user.id, purchase) for purchase in purchases]
 
 
+@router.get("/{item_id}", response_model=ConsideringResponse)
+async def get_considering(item_id: UUID, db: DbSession, current_user: ShelfUser):
+    service = ConsideringService(db)
+    return await service.response(current_user.id, await service.get(current_user.id, item_id))
+
+
 @router.post("", response_model=ConsideringResponse, status_code=201)
 async def create_considering(data: ConsideringCreate, db: DbSession, current_user: ShelfUser):
     await rate_limit_by_user(str(current_user.id), "considering", max_requests=5, window_seconds=60)
@@ -139,9 +145,11 @@ async def edit_considering(
     if purchase.state == "bought":
         raise HTTPException(409, "Item already bought")
     fields = data.model_dump(exclude_unset=True, mode="json")
+    item = await db.get(ClothingItem, item_id)
     if "name" in fields:
-        item = await db.get(ClothingItem, item_id)
         item.name = fields.pop("name")
+    if "notes" in fields:
+        item.notes = fields.pop("notes") or None
     for field, value in fields.items():
         setattr(purchase, field, value)
     await db.flush()

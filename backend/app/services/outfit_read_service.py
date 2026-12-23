@@ -31,6 +31,7 @@ from app.services.outfit_identity import (
 from app.services.outfit_photo_service import photo_fields
 from app.services.outfit_rating_service import OutfitRatingService
 from app.services.outfit_text import outfit_text
+from app.services.outfit_tries import is_only_try
 from app.services.pairing_visibility import holds_shelf_piece
 from app.services.preview_service import urls
 from app.services.suggestion_service import SuggestionService
@@ -198,7 +199,7 @@ class OutfitReadService:
         worn = Outfit.wears.any()
         rated = Outfit.rating.is_not(None)
         saved = Outfit.saved_at.is_not(None)
-        records = self._records(user_id)
+        records = self._records(user_id).where(~is_only_try())
         if filters.view == "collection":
             records = records.where(worn | rated | saved)
         elif filters.view == "to-rate":
@@ -326,6 +327,7 @@ class OutfitReadService:
                     Outfit.user_id == user_id,
                     has_outfit_identity(),
                     owned_outfit(),
+                    ~is_only_try(),
                     or_(*near),
                 )
                 .order_by(Outfit.created_at.desc(), Outfit.id)

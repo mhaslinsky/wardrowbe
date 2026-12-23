@@ -1,5 +1,4 @@
 {
-  "filtersButton": "フィルター",
   "archive": {
     "skipped": "{count, plural, one {#件はこの表示にありません} other {#件はこの表示にありません}}",
     "restoreNamed": "{name}を復元",
@@ -241,7 +240,6 @@
     "withColors": "{primary}（{others}を含む）"
   },
   "favorites": "お気に入り",
-  "itemCount": "{count, plural, one {ワードローブに# 件のアイテム} other {ワードローブに# 件のアイテム}}",
   "itemDetail": {
     "actions": {
       "backgroundRemoveError": "背景の削除に失敗しました",
@@ -375,7 +373,6 @@
     "openInWardrobe": "ワードローブで開く"
   },
   "needsWash": "洗濯が必要",
-  "pageSize": "{count} 件/ページ",
   "search": "アイテムを検索...",
   "sort": {
     "leastRecentlyWorn": "最も久しく着ていない",
@@ -546,7 +543,34 @@
       "wrongSizeReason": "サイズが不適合",
       "duplicateReason": "完全な重複",
       "checkItem": "チェック：{item}"
-    }
+    },
+    "page": {
+      "notFound": "ウィッシュリストにありません。",
+      "note": "メモ",
+      "editNote": "メモとリンクを編集",
+      "link": "ショップのリンク",
+      "badLink": "http または https のリンクを入力してください。",
+      "openShop": "{host}を開く",
+      "boughtState": "購入済み",
+      "passedState": "見送り",
+      "similar": "持っている似たアイテム",
+      "yours": "手持ちの{name}（着用{count, plural, other {#回}}）",
+      "evidence": "サイズ感の手がかり",
+      "evidenceFailed": "サイズ感の手がかりを読み込めませんでした。",
+      "profileSize": "フィットプロフィールのサイズ: {size}",
+      "sizeConflict": "フィットプロフィールに複数のサイズがあります。",
+      "sizeUnknown": "フィットプロフィールに該当サイズがありません。",
+      "onSkipList": "避けるリストに入っています。",
+      "noSkipMatch": "避けるリストに該当なし。",
+      "duplicates": "すでに持っています",
+      "sameFabric": "同じ素材",
+      "fullNote": "メモ全文",
+      "shortNote": "短く表示",
+      "skipUnchecked": "避けるリストは未確認です",
+      "thisPiece": "このアイテム",
+      "saveFailedLeft": "{name}の変更は保存されませんでした。"
+    },
+    "draftNotSaved": "メモを保存できなかったため、購入済みにしていません。"
   },
   "import": {
     "title": "商品を確認",
@@ -599,5 +623,30 @@
     "linkFailed": "ページを読み取れません。画像をお試しください。",
     "imageFailed": "20 MB未満の有効なJPEG、PNG、WebPを選択してください。",
     "recoveryFailed": "下書きを復元できません。ほしい物リストを確認してください。"
-  }
+  },
+  "closet": {
+    "title": "クローゼット",
+    "view": "表示 {count}",
+    "menu": "クローゼットのその他の操作",
+    "select": "選択",
+    "done": "選択を終了",
+    "groups": "服のグループ",
+    "group": {
+      "all": "すべて",
+      "layers": "羽織り",
+      "tops": "トップス",
+      "bottoms": "ボトムス",
+      "shoes": "靴",
+      "extras": "小物"
+    },
+    "closeSearch": "検索を閉じる",
+    "filterCount": "絞り込み {count}",
+    "type": "種類",
+    "emptyGroup": "このグループには何もありません。",
+    "showAll": "すべて表示",
+    "countChanged": "件数が変わりました。",
+    "nothingDeleted": "何も削除されませんでした。"
+  },
+  "worn": "着用 {count}",
+  "favorite": "お気に入り"
 }
