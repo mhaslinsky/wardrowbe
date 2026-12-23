@@ -18,6 +18,11 @@ type Callbacks<Fields> = { persist: (patch: Partial<Fields>) => Promise<Partial<
 type Job = { work: () => void; resolve: () => void; reject: (error: unknown) => void };
 const resources = new Map<string, unknown>();
 
+/** A store left with a save that never ends would save nothing for its account again. */
+export function forgetAutosaves() {
+  resources.clear();
+}
+
 function createResource<Fields extends object>(initial: Partial<Fields>, fallback: { current: Callbacks<Fields> }) {
   let server = structuredClone(initial);
   let drafts: Partial<Fields> = {};
