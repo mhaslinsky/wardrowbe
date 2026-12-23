@@ -95,6 +95,12 @@ it('steps the header button through light, dark and system', () => {
   expect(seen).toEqual(['light', 'dark', 'system', 'light']);
 });
 
+it('sets titles and actions in the title font', async () => {
+  const config = { ...require('../tailwind.config.js'), content: [{ raw: 'h1 button' }] };
+  const output = await postcss([tailwindcss(config)]).process(readFileSync('app/globals.css', 'utf8'), { from: undefined });
+  expect(output.css).toMatch(/h1, h2, h3, button:not\(\[role\]\) \{\s*font-family: Archivo,/);
+});
+
 it('puts the new color classes in Tailwind output', async () => {
   const names = ['success', 'warning', 'information', 'danger', 'highlight'];
   const classes = [...names.map((name) => `bg-${name}`), 'text-highlight-foreground', 'bg-highlight-soft', 'bg-plate', 'bg-primary/50', 'font-title'];

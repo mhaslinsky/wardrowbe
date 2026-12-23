@@ -102,6 +102,10 @@
     overflow-x: hidden;
     max-width: 100vw;
   }
+  /* Titles and actions. A role marks a control that shows a chosen name, such as a select. */
+  h1, h2, h3, button:not([role]) {
+    @apply font-title;
+  }
 }
 
 /* Prevent iOS Safari zoom on input focus (requires 16px minimum) */
