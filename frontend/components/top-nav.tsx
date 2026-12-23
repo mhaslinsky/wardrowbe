@@ -14,7 +14,9 @@ export function TopNav() {
 
   // Already on the closet, following the link would add a Back step to the same screen.
   const search = (event: React.MouseEvent) => {
-    if (pathname !== '/dashboard/wardrobe') return;
+    // A modified click opens a tab or window, which is the browser's to do.
+    const modified = event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey;
+    if (modified || pathname !== '/dashboard/wardrobe') return;
     event.preventDefault();
     document.getElementById('closet-search')?.focus();
   };

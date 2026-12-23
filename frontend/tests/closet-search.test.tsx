@@ -40,6 +40,24 @@ it('focuses the box without a new history entry when Search is pressed on the cl
   expect(document.activeElement).toBe(document.getElementById('closet-search'));
 });
 
+it.each([
+  ['Ctrl', { ctrlKey: true }],
+  ['Cmd', { metaKey: true }],
+  ['Shift', { shiftKey: true }],
+  ['the middle button', { button: 1 }],
+])('leaves a click with %s to the browser, on the closet too', (_name, click) => {
+  render(<><input id="closet-search" /><TopNav /></>);
+  const followed = vi.fn((event: Event) => {
+    const prevented = event.defaultPrevented;
+    event.preventDefault();
+    return prevented;
+  });
+  window.addEventListener('click', followed, { once: true });
+  fireEvent.click(screen.getByRole('link', { name: 'search' }), click);
+  expect(followed).toHaveReturnedWith(false);
+  expect(document.activeElement).not.toBe(document.getElementById('closet-search'));
+});
+
 it('leaves the link to navigate from another page', () => {
   state.pathname = '/dashboard/history';
   render(<TopNav />);
