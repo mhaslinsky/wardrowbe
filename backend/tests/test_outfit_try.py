@@ -956,9 +956,13 @@ async def drawing_of(session_maker, user_id, outfit_id, gate):
         await entered.wait()
         try:
             yield task
-        finally:
-            release.set()
+        except BaseException:
+            # A failed request can still hold the lock the drawing would wait for.
+            task.cancel()
             await asyncio.wait([task])
+            raise
+        release.set()
+        await asyncio.wait([task])
 
 
 async def regroup_by_setting(client, headers):
