@@ -1,5 +1,6 @@
 'use client';
 
+import { useRef } from 'react';
 import Link from 'next/link';
 import { MoreHorizontal } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -24,6 +25,7 @@ export function WishlistHeader({ count, passed, busy, onTogglePassed }: {
 }) {
   const t = useTranslations('wardrobe.considering');
   const nav = useTranslations('nav');
+  const menu = useRef<HTMLButtonElement>(null);
   const closet = useItems({ is_archived: false }, 1, 1);
 
   return (
@@ -46,7 +48,7 @@ export function WishlistHeader({ count, passed, busy, onTogglePassed }: {
             </div>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <button type="button" aria-label={t('menu')} className="-mr-3 flex h-11 w-11 items-center justify-center lg:hidden">
+                <button ref={menu} type="button" aria-label={t('menu')} className="-mr-3 flex h-11 w-11 items-center justify-center lg:hidden">
                   <MoreHorizontal aria-hidden className="h-5 w-5" />
                 </button>
               </DropdownMenuTrigger>
@@ -61,7 +63,7 @@ export function WishlistHeader({ count, passed, busy, onTogglePassed }: {
         }
       />
       {passed && (
-        <button type="button" aria-pressed disabled={busy} onClick={onTogglePassed}
+        <button type="button" aria-pressed disabled={busy} onClick={() => { menu.current?.focus(); onTogglePassed(); }}
           className={cn(WORD, 'text-label font-bold text-highlight lg:hidden')}>
           {t('passed')}
         </button>

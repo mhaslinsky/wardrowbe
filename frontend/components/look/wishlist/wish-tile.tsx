@@ -64,7 +64,7 @@ export function WishTile({ entry, children }: { entry: ConsideringEntry; childre
           <p className="flex flex-wrap items-baseline gap-x-3">
             {entry.price !== null && (
               <span className="text-text lg:text-[20px]">
-                {new Intl.NumberFormat(locale, { style: 'currency', currency: entry.currency }).format(Number(entry.price))}
+                {new Intl.NumberFormat(locale, { style: 'currency', currency: entry.currency, maximumFractionDigits: 2 }).format(Number(entry.price))}
               </span>
             )}
             {entry.planned_size && (

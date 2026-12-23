@@ -282,3 +282,15 @@ it('adds a piece and reaches Passed from the title line and its menu', async () 
   fireEvent.click(screen.getByRole('menuitem', { name: label('passed') }));
   expect(await screen.findByText(label('emptyPassed'))).toBeInTheDocument();
 });
+it('keeps keyboard focus on the title menu after the phone Passed button goes away', async () => {
+  openPage(); await screen.findByText('Linen shirt'); toggle();
+  const [, phoneButton] = screen.getAllByRole('button', { name: label('passed') });
+  phoneButton.focus(); fireEvent.click(phoneButton);
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: label('menu') }));
+});
+it.each([['JPY', '29.50', '¥29.5'], ['JPY', '2950', '¥2,950'], ['USD', '29.50', '$29.50'], ['KWD', '29.50', 'KWD 29.50']])(
+  'shows the stored %s price %s', async (currency, price, shown) => {
+    Object.assign(saved[0], { currency, price });
+    openPage(); await screen.findByText('Linen shirt');
+    expect(screen.getByText((words) => words.replace(/\s/g, ' ') === shown)).toBeInTheDocument();
+  });
