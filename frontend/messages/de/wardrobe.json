@@ -1,5 +1,4 @@
 {
-  "filtersButton": "Filter",
   "archive": {
     "skipped": "{count, plural, one {# Teil ist nicht mehr in dieser Ansicht} other {# Teile sind nicht mehr in dieser Ansicht}}",
     "restoreNamed": "{name} wiederherstellen",
@@ -241,7 +240,6 @@
     "withColors": "{primary} (mit {others})"
   },
   "favorites": "Favoriten",
-  "itemCount": "{count, plural, one {# Stück in deinem Kleiderschrank} other {# Stücke in deinem Kleiderschrank}}",
   "itemDetail": {
     "actions": {
       "backgroundRemoveError": "Hintergrund konnte nicht entfernt werden",
@@ -375,7 +373,6 @@
     "openInWardrobe": "Im Kleiderschrank öffnen"
   },
   "needsWash": "Muss gewaschen werden",
-  "pageSize": "{count} pro Seite",
   "search": "Stücke suchen...",
   "sort": {
     "leastRecentlyWorn": "Am längsten nicht getragen",
@@ -596,5 +593,32 @@
     "linkFailed": "Seite nicht lesbar. Versuche ein Bild.",
     "imageFailed": "Gültiges JPEG, PNG oder WebP unter 20 MB wählen.",
     "recoveryFailed": "Entwurf nicht wiederhergestellt. Prüfe deine Wunschliste."
-  }
+  },
+  "closet": {
+    "title": "Schrank",
+    "view": "Ansicht {count}",
+    "menu": "Weitere Schrankaktionen",
+    "select": "Auswählen",
+    "done": "Auswahl beenden",
+    "groups": "Kleidungsgruppen",
+    "group": {
+      "all": "Alle",
+      "layers": "Lagen",
+      "tops": "Oberteile",
+      "bottoms": "Unterteile",
+      "shoes": "Schuhe",
+      "extras": "Extras"
+    },
+    "search": "Suchen",
+    "closeSearch": "Suche schließen",
+    "filter": "Filter",
+    "filterCount": "Filter {count}",
+    "sort": "Sortierung",
+    "type": "Art",
+    "more": "Mehr anzeigen",
+    "emptyGroup": "Nichts in dieser Gruppe.",
+    "showAll": "Alle anzeigen"
+  },
+  "worn": "{count}× getragen",
+  "favorite": "Favorit"
 }

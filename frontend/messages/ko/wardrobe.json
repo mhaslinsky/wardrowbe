@@ -1,5 +1,4 @@
 {
-  "filtersButton": "필터",
   "archive": {
     "skipped": "{count, plural, one {#개는 이 보기에 더 이상 없어요} other {#개는 이 보기에 더 이상 없어요}}",
     "restoreNamed": "{name} 복원",
@@ -241,7 +240,6 @@
     "withColors": "{primary} ({others} 포함)"
   },
   "favorites": "즐겨찾기",
-  "itemCount": "{count, plural, other {옷장에 아이템 #개}}",
   "itemDetail": {
     "actions": {
       "backgroundRemoveError": "배경 제거 실패",
@@ -375,7 +373,6 @@
     "openInWardrobe": "옷장에서 열기"
   },
   "needsWash": "세탁 필요",
-  "pageSize": "페이지당 {count}개",
   "search": "아이템 검색...",
   "sort": {
     "leastRecentlyWorn": "오래 안 입은 순",
@@ -596,5 +593,32 @@
     "linkFailed": "페이지를 읽을 수 없습니다. 이미지를 사용하세요.",
     "imageFailed": "20 MB 미만의 올바른 JPEG, PNG, WebP를 선택하세요.",
     "recoveryFailed": "초안을 복원할 수 없습니다. 위시리스트를 확인하세요."
-  }
+  },
+  "closet": {
+    "title": "옷장",
+    "view": "보기 {count}",
+    "menu": "옷장 추가 작업",
+    "select": "선택",
+    "done": "선택 마치기",
+    "groups": "옷 그룹",
+    "group": {
+      "all": "전체",
+      "layers": "겉옷",
+      "tops": "상의",
+      "bottoms": "하의",
+      "shoes": "신발",
+      "extras": "소품"
+    },
+    "search": "검색",
+    "closeSearch": "검색 닫기",
+    "filter": "필터",
+    "filterCount": "필터 {count}",
+    "sort": "정렬",
+    "type": "종류",
+    "more": "더 보기",
+    "emptyGroup": "이 그룹에는 아무것도 없습니다.",
+    "showAll": "전체 보기"
+  },
+  "worn": "착용 {count}",
+  "favorite": "즐겨찾기"
 }

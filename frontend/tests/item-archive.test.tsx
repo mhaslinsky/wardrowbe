@@ -92,6 +92,16 @@ function wrap(children: ReactNode, client = new QueryClient({
   )
 }
 
+/** The checkboxes on the pieces, without the toolbar's own. */
+const boxes = () => within(screen.getByRole('list')).getAllByRole('checkbox', { hidden: true })
+
+async function startSelecting() {
+  fireEvent.keyDown(screen.getByRole('button', { name: 'More closet actions' }), { key: 'Enter' })
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Select' }))
+}
+
+const stopSelecting = () => fireEvent.click(screen.getByRole('button', { name: 'Done selecting' }))
+
 const posted = () => vi.mocked(api.post).mock.calls.map(([path]) => path)
 
 beforeEach(() => {
@@ -178,11 +188,12 @@ describe('a refused delete in the item dialog', () => {
 
 describe('the wardrobe page', () => {
   async function openFilters(container: HTMLElement) {
-    fireEvent.click(within(container).getByRole('button', { name: 'Filters' }))
+    fireEvent.click(within(container).getByRole('button', { name: 'Filter' }))
   }
 
   async function bulkDelete() {
-    for (const box of screen.getAllByRole('checkbox')) fireEvent.click(box)
+    await startSelecting()
+    for (const box of boxes()) fireEvent.click(box)
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
     const confirm = await screen.findByRole('alertdialog')
     fireEvent.click(within(confirm).getByRole('button', { name: 'Delete' }))
@@ -198,11 +209,11 @@ describe('the wardrobe page', () => {
     // Only the rollback can bring the item back once the list cannot be loaded again.
     vi.mocked(api.get).mockImplementation((() => new Promise(() => {})) as typeof api.get)
     fireEvent.click(within(confirm).getByRole('button', { name: 'Delete' }))
-    await waitFor(() => expect(screen.getAllByRole('checkbox', { hidden: true })).toHaveLength(2))
+    await waitFor(() => expect(screen.queryByText('Shirt i1', { selector: 'li button' })).not.toBeInTheDocument())
 
     refuse(refusal('worn'))
 
-    await waitFor(() => expect(screen.getAllByRole('checkbox', { hidden: true })).toHaveLength(3))
+    await waitFor(() => expect(screen.getByText('Shirt i1', { selector: 'li button' })).toBeInTheDocument())
   })
 
   // The shape api/items.py sends: `failed` counts the archive-only items too.
@@ -296,7 +307,8 @@ describe('the wardrobe page', () => {
       await screen.findByText('Shirt i1')
       await showView(archived, container)
 
-      for (const box of screen.getAllByRole('checkbox')) fireEvent.click(box)
+      await startSelecting()
+      for (const box of boxes()) fireEvent.click(box)
       fireEvent.click(screen.getByRole('button', { name: 'Select all 30 matching' }))
       fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
       const confirm = await screen.findByRole('alertdialog')
@@ -313,9 +325,11 @@ describe('the wardrobe page', () => {
   it('clears the selection when the Archived filter is switched', async () => {
     const { container } = render(wrap(<WardrobePage />))
     await screen.findByText('Shirt i1')
-    for (const box of screen.getAllByRole('checkbox')) fireEvent.click(box)
+    await startSelecting()
+    for (const box of boxes()) fireEvent.click(box)
     expect(screen.getByRole('button', { name: 'Delete' })).toBeInTheDocument()
 
+    stopSelecting()
     await showView(true, container)
 
     expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
@@ -341,8 +355,10 @@ describe('the wardrobe page', () => {
 
 describe('what has left the view', () => {
   const card = (name: string) => screen.getByText(name).closest('.group') as HTMLElement
-  const select = (...names: string[]) =>
+  async function select(...names: string[]) {
+    if (!screen.queryByRole('button', { name: 'Done selecting' })) await startSelecting()
     names.forEach((name) => fireEvent.click(within(card(name)).getByRole('checkbox')))
+  }
 
   async function deleteSelected() {
     vi.mocked(api.post).mockClear()
@@ -372,7 +388,7 @@ describe('what has left the view', () => {
     stored = [item('i4', { is_archived: true }), item('i5', { is_archived: true })]
     render(wrap(<WardrobePage />))
     await screen.findByText('Shirt i4')
-    select('Shirt i4', 'Shirt i5')
+    await select('Shirt i4', 'Shirt i5')
 
     fireEvent.click(screen.getByRole('button', { name: 'Restore Shirt i4' }))
     await waitFor(() => expect(screen.queryByText('Shirt i4')).not.toBeInTheDocument())
@@ -383,7 +399,7 @@ describe('what has left the view', () => {
   it('leaves an item archived from its dialog out of the next delete', async () => {
     render(wrap(<WardrobePage />))
     await screen.findByText('Shirt i1')
-    select('Shirt i1', 'Shirt i2')
+    await select('Shirt i1', 'Shirt i2')
 
     await archiveFromDialog('Shirt i1')
 
@@ -396,7 +412,7 @@ describe('what has left the view', () => {
     }) as typeof api.delete)
     render(wrap(<WardrobePage />))
     await screen.findByText('Shirt i1')
-    select('Shirt i1', 'Shirt i2')
+    await select('Shirt i1', 'Shirt i2')
 
     await deleteFromDialog('Shirt i1')
     await waitFor(() => expect(screen.queryByText('Shirt i1')).not.toBeInTheDocument())
@@ -415,9 +431,9 @@ describe('what has left the view', () => {
     }) as typeof api.get)
     render(wrap(<WardrobePage />))
     await screen.findByText('Shirt i1')
-    select('Shirt i1', 'Shirt i2', 'Shirt i3')
+    await select('Shirt i1', 'Shirt i2', 'Shirt i3')
     fireEvent.click(screen.getByRole('button', { name: 'Select all 30 matching' }))
-    select('Shirt i1')
+    await select('Shirt i1')
 
     await archiveFromDialog('Shirt i1')
 
@@ -436,7 +452,7 @@ describe('what has left the view', () => {
     }) as typeof api.post)
     render(wrap(<WardrobePage />))
     await screen.findByText('Shirt i1')
-    select('Shirt i1', 'Shirt i2')
+    await select('Shirt i1', 'Shirt i2')
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
     const confirm = await screen.findByRole('alertdialog')
     fireEvent.click(within(confirm).getByRole('button', { name: 'Delete' }))
@@ -446,30 +462,6 @@ describe('what has left the view', () => {
 
     expect(await deleteSelected()).toMatchObject({ item_ids: ['i2'] })
   })
-
-  it.each(['archive', 'delete', 'restore'])(
-    'goes to the last page that exists after a %s empties one',
-    async (action) => {
-      const archived = action === 'restore'
-      address.query = `page=2&pageSize=10${archived ? '&archived=true' : ''}`
-      stored = Array.from({ length: 11 }, (_, index) =>
-        item(`p${index}`, { is_archived: archived })
-      )
-      vi.mocked(api.delete).mockImplementation((async () => {
-        stored = stored.filter((one) => one.id !== 'p10')
-      }) as typeof api.delete)
-      render(wrap(<WardrobePage />))
-      await screen.findByText('Shirt p10')
-
-      if (action === 'archive') await archiveFromDialog('Shirt p10')
-      if (action === 'delete') await deleteFromDialog('Shirt p10')
-      if (action === 'restore') {
-        fireEvent.click(screen.getByRole('button', { name: 'Restore Shirt p10' }))
-      }
-
-      expect(await screen.findByText('Shirt p0')).toBeInTheDocument()
-    }
-  )
 })
 
 describe('what the archive screens say and offer', () => {
@@ -546,10 +538,11 @@ describe('what the archive screens say and offer', () => {
   it('offers no Export in the Archived view', async () => {
     render(wrap(<WardrobePage />))
     await screen.findByText('Shirt i1')
-    fireEvent.click(screen.getAllByRole('checkbox')[0])
-    // Two in the header (phone and desktop) and one in the selection toolbar.
-    expect(screen.getAllByRole('button', { name: 'Export' })).toHaveLength(3)
-    fireEvent.click(screen.getByRole('button', { name: 'Filters' }))
+    await startSelecting()
+    fireEvent.click(boxes()[0])
+    expect(screen.getByRole('button', { name: 'Export' })).toBeInTheDocument()
+    stopSelecting()
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }))
     const toggle = screen.getByRole('button', { name: 'Archived' })
     expect(toggle).toHaveAttribute('aria-pressed', 'false')
 
@@ -557,7 +550,8 @@ describe('what the archive screens say and offer', () => {
     await screen.findByText('Shirt i4')
 
     expect(toggle).toHaveAttribute('aria-pressed', 'true')
-    fireEvent.click(screen.getByRole('checkbox'))
+    await startSelecting()
+    fireEvent.click(boxes()[0])
     expect(screen.getByRole('button', { name: 'Delete' })).toBeInTheDocument()
     expect(screen.queryAllByRole('button', { name: 'Export' })).toHaveLength(0)
   })
@@ -566,7 +560,7 @@ describe('what the archive screens say and offer', () => {
     address.query = 'archived=true&needsWash=true'
     stored = []
     render(wrap(<WardrobePage />))
-    fireEvent.click(screen.getByRole('button', { name: 'Filters' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Filter 2' }))
     const none = await screen.findByText('No items found matching your filters.')
 
     fireEvent.click(within(none.parentElement!).getByRole('button'))
@@ -580,7 +574,8 @@ describe('what the archive screens say and offer', () => {
       failed_ids: [], archive_only: [{ id: 'i4', reasons: ['worn'] }] })
     render(wrap(<WardrobePage />))
     await screen.findByText('Shirt i4')
-    fireEvent.click(screen.getByRole('checkbox'))
+    await startSelecting()
+    fireEvent.click(boxes()[0])
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
     const confirm = await screen.findByRole('alertdialog')
     fireEvent.click(within(confirm).getByRole('button', { name: 'Delete' }))
@@ -609,7 +604,9 @@ describe('a delete leaves alone what has left the view', () => {
       address.query = archived ? 'archived=true' : ''
       vi.mocked(api.post).mockResolvedValue(none)
       render(wrap(<WardrobePage />))
-      fireEvent.click((await screen.findAllByRole('checkbox'))[0])
+      await screen.findByText(archived ? 'Shirt i4' : 'Shirt i1')
+      await startSelecting()
+      fireEvent.click(boxes()[0])
 
       await confirmDelete()
 
@@ -630,7 +627,8 @@ describe('a delete leaves alone what has left the view', () => {
     fireEvent.click(restore)
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Item restored'))
 
-    fireEvent.click(screen.getByRole('checkbox'))
+    await startSelecting()
+    fireEvent.click(boxes()[0])
     await confirmDelete()
 
     await waitFor(() => expect(sent()).toBeDefined())
@@ -640,7 +638,9 @@ describe('a delete leaves alone what has left the view', () => {
   it('says how many were left alone', async () => {
     vi.mocked(api.post).mockResolvedValue({ ...none, skipped_ids: ['i1', 'i2'] })
     render(wrap(<WardrobePage />))
-    fireEvent.click((await screen.findAllByRole('checkbox'))[0])
+    await screen.findByText('Shirt i1')
+    await startSelecting()
+    fireEvent.click(boxes()[0])
 
     await confirmDelete()
 
@@ -658,7 +658,9 @@ describe('a delete leaves alone what has left the view', () => {
       skipped_ids: ['i1'],
     })
     render(wrap(<WardrobePage />))
-    fireEvent.click((await screen.findAllByRole('checkbox'))[0])
+    await screen.findByText('Shirt i1')
+    await startSelecting()
+    fireEvent.click(boxes()[0])
 
     await confirmDelete()
 
@@ -673,14 +675,18 @@ describe('a delete leaves alone what has left the view', () => {
       return Promise.reject(new ApiError('boom', 500, {}))
     }) as typeof api.post)
     const { container } = render(wrap(<WardrobePage />))
-    fireEvent.click((await screen.findAllByRole('checkbox'))[0])
+    await screen.findByText('Shirt i1')
+    await startSelecting()
+    fireEvent.click(boxes()[0])
     await confirmDelete()
     await waitFor(() => expect(sent()).toBeDefined())
 
+    stopSelecting()
     await openFilters(container)
     fireEvent.click(screen.getByRole('button', { name: 'Archived' }))
     await screen.findByText('Shirt i4')
-    fireEvent.click(screen.getByRole('checkbox'))
+    await startSelecting()
+    fireEvent.click(boxes()[0])
     answer({ ...none, failed: 1, archive_only: [{ id: 'i1', reasons: ['worn'] }] })
 
     const result = await screen.findByRole('alertdialog', { name: "Some items weren't deleted" })
@@ -695,6 +701,6 @@ describe('a delete leaves alone what has left the view', () => {
   })
 
   async function openFilters(container: HTMLElement) {
-    fireEvent.click(within(container).getByRole('button', { name: 'Filters' }))
+    fireEvent.click(within(container).getByRole('button', { name: 'Filter' }))
   }
 })

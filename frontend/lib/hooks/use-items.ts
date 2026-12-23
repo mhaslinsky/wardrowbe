@@ -35,7 +35,9 @@ import { fetchBulkUploadLimit } from '@/lib/hooks/use-features';
 // chunk over that limit fails as a whole with a 400.
 const BULK_UPLOAD_CHUNK_SIZE = 20;
 
-function itemListQuery(filters: ItemFilter, page: number, pageSize: number) {
+export type ItemListFilter = ItemFilter & { group?: string };
+
+function itemListQuery(filters: ItemListFilter, page: number, pageSize: number) {
   return {
     queryKey: queryKeys.items.list(filters, page, pageSize),
     queryFn: async () => {
@@ -44,6 +46,7 @@ function itemListQuery(filters: ItemFilter, page: number, pageSize: number) {
         page_size: String(pageSize),
       };
       if (filters.type) params.type = filters.type;
+      if (filters.group) params.group = filters.group;
       if (filters.colors?.length) params.colors = filters.colors.join(',');
       if (filters.search) params.search = filters.search;
       if (filters.favorite !== undefined) params.favorite = String(filters.favorite);
@@ -64,7 +67,7 @@ function itemListQuery(filters: ItemFilter, page: number, pageSize: number) {
   };
 }
 
-export function useItems(filters: ItemFilter = {}, page = 1, pageSize = DEFAULT_PAGE_SIZE) {
+export function useItems(filters: ItemListFilter = {}, page = 1, pageSize = DEFAULT_PAGE_SIZE) {
   const { status } = useSession();
   useSetTokenIfAvailable();
 
@@ -76,7 +79,7 @@ export function useItems(filters: ItemFilter = {}, page = 1, pageSize = DEFAULT_
 
 // Each page stays its own queryKeys.items.list entry, so the optimistic list updaters keep
 // working and a cached page shows at once instead of being copied into component state.
-export function useItemPages(filters: ItemFilter, pageCount: number, pageSize = DEFAULT_PAGE_SIZE) {
+export function useItemPages(filters: ItemListFilter, pageCount: number, pageSize = DEFAULT_PAGE_SIZE) {
   const { status } = useSession();
   useSetTokenIfAvailable();
 
@@ -771,6 +774,7 @@ export interface BulkOperationParams {
   // Filters to apply when using select_all (to match the current view)
   filters?: {
     type?: string;
+    group?: string;
     search?: string;
     needs_wash?: boolean;
     favorite?: boolean;

@@ -1,5 +1,4 @@
 {
-  "filtersButton": "Filters",
   "archive": {
     "skipped": "{count, plural, one {# item is no longer in this view} other {# items are no longer in this view}}",
     "restoreNamed": "Restore {name}",
@@ -241,7 +240,6 @@
     "withColors": "{primary} (with {others})"
   },
   "favorites": "Favorites",
-  "itemCount": "{count, plural, one {# item in your wardrobe} other {# items in your wardrobe}}",
   "itemDetail": {
     "actions": {
       "backgroundRemoveError": "Failed to remove background",
@@ -375,7 +373,6 @@
     "openInWardrobe": "Open in Wardrobe"
   },
   "needsWash": "Needs wash",
-  "pageSize": "{count} per page",
   "search": "Search items...",
   "sort": {
     "leastRecentlyWorn": "Least recently worn",
@@ -596,5 +593,32 @@
     "linkFailed": "Could not read this page. Try an image.",
     "imageFailed": "Choose a valid JPEG, PNG or WebP under 20 MB.",
     "recoveryFailed": "Could not restore the draft. Check your wishlist."
-  }
+  },
+  "closet": {
+    "title": "Closet",
+    "view": "View {count}",
+    "menu": "More closet actions",
+    "select": "Select",
+    "done": "Done selecting",
+    "groups": "Clothing groups",
+    "group": {
+      "all": "All",
+      "layers": "Layers",
+      "tops": "Tops",
+      "bottoms": "Bottoms",
+      "shoes": "Shoes",
+      "extras": "Extras"
+    },
+    "search": "Search",
+    "closeSearch": "Close search",
+    "filter": "Filter",
+    "filterCount": "Filter {count}",
+    "sort": "Sort",
+    "type": "Type",
+    "more": "Show more",
+    "emptyGroup": "Nothing in this group.",
+    "showAll": "Show all"
+  },
+  "worn": "Worn {count}",
+  "favorite": "Favorite"
 }

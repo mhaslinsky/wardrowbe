@@ -1,5 +1,4 @@
 {
-  "filtersButton": "筛选",
   "archive": {
     "skipped": "{count, plural, one {# 件已不在此视图中} other {# 件已不在此视图中}}",
     "restoreNamed": "恢复{name}",
@@ -241,7 +240,6 @@
     "withColors": "{primary}（含{others}）"
   },
   "favorites": "收藏",
-  "itemCount": "{count, plural, one {衣柜中有 # 件单品} other {衣柜中有 # 件单品}}",
   "itemDetail": {
     "actions": {
       "backgroundRemoveError": "去除背景失败",
@@ -375,7 +373,6 @@
     "openInWardrobe": "在衣橱中打开"
   },
   "needsWash": "需要清洗",
-  "pageSize": "每页 {count} 件",
   "search": "搜索单品...",
   "sort": {
     "leastRecentlyWorn": "最久未穿",
@@ -596,5 +593,32 @@
     "linkFailed": "无法读取此页面，请尝试图片。",
     "imageFailed": "请选择小于20 MB的有效JPEG、PNG或WebP。",
     "recoveryFailed": "无法恢复草稿，请检查心愿单。"
-  }
+  },
+  "closet": {
+    "title": "衣橱",
+    "view": "视图 {count}",
+    "menu": "衣橱更多操作",
+    "select": "选择",
+    "done": "结束选择",
+    "groups": "衣物分组",
+    "group": {
+      "all": "全部",
+      "layers": "外层",
+      "tops": "上装",
+      "bottoms": "下装",
+      "shoes": "鞋",
+      "extras": "配件"
+    },
+    "search": "搜索",
+    "closeSearch": "关闭搜索",
+    "filter": "筛选",
+    "filterCount": "筛选 {count}",
+    "sort": "排序",
+    "type": "类型",
+    "more": "显示更多",
+    "emptyGroup": "此分组中没有衣物。",
+    "showAll": "显示全部"
+  },
+  "worn": "穿过 {count} 次",
+  "favorite": "收藏"
 }

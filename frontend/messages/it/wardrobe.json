@@ -1,5 +1,4 @@
 {
-  "filtersButton": "Filtri",
   "archive": {
     "skipped": "{count, plural, one {# capo non è più in questa vista} other {# capi non sono più in questa vista}}",
     "restoreNamed": "Ripristina {name}",
@@ -241,7 +240,6 @@
     "withColors": "{primary} (con {others})"
   },
   "favorites": "Preferiti",
-  "itemCount": "{count, plural, one {# capo nel tuo guardaroba} other {# capi nel tuo guardaroba}}",
   "itemDetail": {
     "actions": {
       "backgroundRemoveError": "Rimozione sfondo fallita",
@@ -375,7 +373,6 @@
     "openInWardrobe": "Apri nel guardaroba"
   },
   "needsWash": "Da lavare",
-  "pageSize": "{count} per pagina",
   "search": "Cerca capi...",
   "sort": {
     "leastRecentlyWorn": "Meno recenti indossati",
@@ -596,5 +593,32 @@
     "linkFailed": "Pagina non leggibile. Prova un’immagine.",
     "imageFailed": "Scegli un JPEG, PNG o WebP valido sotto 20 MB.",
     "recoveryFailed": "Impossibile ripristinare la bozza. Controlla la lista dei desideri."
-  }
+  },
+  "closet": {
+    "title": "Armadio",
+    "view": "Vista {count}",
+    "menu": "Altre azioni dell'armadio",
+    "select": "Seleziona",
+    "done": "Fine selezione",
+    "groups": "Gruppi di capi",
+    "group": {
+      "all": "Tutto",
+      "layers": "Strati",
+      "tops": "Sopra",
+      "bottoms": "Sotto",
+      "shoes": "Scarpe",
+      "extras": "Extra"
+    },
+    "search": "Cerca",
+    "closeSearch": "Chiudi ricerca",
+    "filter": "Filtra",
+    "filterCount": "Filtra {count}",
+    "sort": "Ordina",
+    "type": "Tipo",
+    "more": "Mostra altro",
+    "emptyGroup": "Niente in questo gruppo.",
+    "showAll": "Mostra tutto"
+  },
+  "worn": "Indossato {count} volte",
+  "favorite": "Preferito"
 }
