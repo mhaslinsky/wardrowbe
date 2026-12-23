@@ -764,3 +764,59 @@ async def test_wash_reminder_excludes_shelf_rows(db_session, test_user):
         result = await _check_wash_reminders_inner({})
     assert result == {"notified": 0}
     assert str(test_user.id) not in [call.args[0] for call in deliver.await_args_list]
+
+
+async def test_one_entry_answers_what_the_list_answers(client, auth_headers):
+    saved = await create(client, auth_headers)
+    url = f"{PATH}/{saved['item']['id']}"
+    listed = (await client.get(PATH, headers=auth_headers)).json()
+    assert (await client.get(url, headers=auth_headers)).json() == listed[0]
+    assert (await client.get(url)).status_code == 401
+
+
+@pytest.mark.parametrize("state", ["passed", "bought"])
+async def test_one_entry_is_readable_in_every_state(
+    client, auth_headers, db_session, test_user, state
+):
+    item, _ = await purchase(db_session, test_user, state)
+    response = await client.get(f"{PATH}/{item.id}", headers=auth_headers)
+    assert response.status_code == 200
+    assert response.json()["state"] == state
+
+
+async def test_one_entry_of_another_person_is_not_found(client, auth_headers, db_session):
+    from app.models.user import User
+    from tests.identity_helpers import add_users_with_identities
+
+    other = User(id=uuid4(), email=f"{uuid4()}@example.com", display_name="Other")
+    other.external_id = str(other.id)
+    await add_users_with_identities(db_session, other)
+    item, _ = await purchase(db_session, other)
+    theirs = await client.get(f"{PATH}/{item.id}", headers=auth_headers)
+    missing = await client.get(f"{PATH}/{uuid4()}", headers=auth_headers)
+    assert theirs.status_code == missing.status_code == 404
+    assert theirs.json() == missing.json()
+
+
+async def test_notes_are_saved_and_cleared(client, auth_headers, db_session, test_user):
+    item, _ = await purchase(db_session, test_user)
+    url = f"{PATH}/{item.id}"
+    saved = await client.patch(url, headers=auth_headers, json={"notes": " Fits jeans. "})
+    assert saved.status_code == 200
+    assert saved.json()["item"]["notes"] == "Fits jeans."
+    assert saved.json()["item"]["name"] == "Original"
+    cleared = await client.patch(url, headers=auth_headers, json={"notes": ""})
+    assert cleared.json()["item"]["notes"] is None
+
+
+@pytest.mark.parametrize("link", ["ftp://shop.example/a", "javascript:alert(1)", "shop.example"])
+async def test_a_link_that_is_not_http_is_refused(
+    client, auth_headers, db_session, test_user, link
+):
+    item, row = await purchase(db_session, test_user)
+    response = await client.patch(
+        f"{PATH}/{item.id}", headers=auth_headers, json={"source_url": link}
+    )
+    assert response.status_code == 422
+    await db_session.refresh(row)
+    assert row.source_url is None
