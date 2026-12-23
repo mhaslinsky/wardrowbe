@@ -137,6 +137,7 @@ For the skill and JSON formats, clear **Include my style preferences and sizes**
 - **Undo** appears after either answer and steps back one answer at a time, for as long as the page stays open. Undo of **Not today** works on the same day only. While another outfit is logged as worn, it comes back once you undo that one. If the page cannot be refreshed after an answer, choose **Try again**.
 - **Swap one** or **Swap a piece** replaces a garment and logs the outfit with it. **Rate** rates the outfit.
 - **Never**, at the bottom on a phone and beside **Swap a piece** and **Rate** on a computer, asks once and cannot be undone. See what it does under **Suggest an outfit**.
+- The large picture is your own photo of the outfit where there is one, even a photo from another day, unless you chose the AI picture under **Show on card**. The strip on top never shows a photo from another day.
 - An outfit without a picture shows its pieces and **See it on me**. A picture is drawn only when you choose it, because each drawing uses your AI service. **See clothes on yourself** explains the reference photos it needs.
 - With no open suggestion, choose **Get options**.
 - Once you have logged an outfit, **Today** shows what you are wearing, with **Undo**.

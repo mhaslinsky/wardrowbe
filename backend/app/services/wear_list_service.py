@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import date
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -14,6 +14,7 @@ from app.models.item import ClothingItem, ItemHistory
 from app.models.outfit import FamilyOutfitRating, Outfit, OutfitItem
 from app.models.outfit_record import OutfitPhoto, OutfitWear
 from app.models.preview import OutfitPreview
+from app.utils.timezone import resolve_timezone
 
 
 @dataclass
@@ -29,6 +30,7 @@ class WearEntry:
     pieces: list[WornPiece]
     occasion: str
     photo_paths: dict | None
+    other_day_paths: dict | None
     preview_paths: dict | None
 
 
@@ -69,6 +71,7 @@ class WearListService:
         date_from: date | None,
         date_to: date | None,
         before: date | None,
+        timezone: str | None,
         page: int,
         page_size: int,
     ) -> tuple[list[WearEntry], int]:
@@ -91,9 +94,11 @@ class WearListService:
                 .limit(page_size)
             )
         )
-        return await self._load(wears), total or 0
+        return await self._load(user_id, timezone, wears), total or 0
 
-    async def _load(self, wears: list[OutfitWear]) -> list[WearEntry]:
+    async def _load(
+        self, user_id: UUID, timezone: str | None, wears: list[OutfitWear]
+    ) -> list[WearEntry]:
         if not wears:
             return []
         outfit_ids = {wear.outfit_id for wear in wears}
@@ -119,13 +124,30 @@ class WearListService:
             .order_by(ItemHistory.created_at.desc(), ItemHistory.id.desc())
         ):
             worn[wear_id][item.id] = item
-        photos: dict[UUID, dict] = {}
-        for wear_id, paths in await self.db.execute(
-            select(OutfitPhoto.wear_id, OutfitPhoto.paths)
-            .where(OutfitPhoto.wear_id.in_(wear_ids))
+        wear_photos: dict[UUID, dict] = {}
+        # A photo of no day stands for the day it was added, so that the one an undone
+        # wear leaves behind does not show as another day's.
+        zone = resolve_timezone(timezone)
+        dayless_photos: dict[tuple[UUID, date], dict] = {}
+        newest_photos: dict[UUID, dict] = {}
+        for outfit_id, wear_id, paths, created_at in await self.db.execute(
+            select(
+                OutfitPhoto.outfit_id,
+                OutfitPhoto.wear_id,
+                OutfitPhoto.paths,
+                OutfitPhoto.created_at,
+            )
+            .where(
+                OutfitPhoto.user_id == user_id,
+                or_(OutfitPhoto.wear_id.in_(wear_ids), OutfitPhoto.outfit_id.in_(outfit_ids)),
+            )
             .order_by(OutfitPhoto.created_at.desc(), OutfitPhoto.id.desc())
         ):
-            photos.setdefault(wear_id, paths)
+            newest_photos.setdefault(outfit_id, paths)
+            if wear_id is None:
+                dayless_photos.setdefault((outfit_id, created_at.astimezone(zone).date()), paths)
+            else:
+                wear_photos.setdefault(wear_id, paths)
         previews = dict(
             (
                 await self.db.execute(
@@ -160,7 +182,10 @@ class WearListService:
                         for item in ordered
                     ],
                     occasion=occasions.get(wear.id) or outfit.occasion,
-                    photo_paths=photos.get(wear.id),
+                    photo_paths=wear_photos.get(wear.id)
+                    or dayless_photos.get((outfit.id, wear.local_date)),
+                    other_day_paths=(outfit.selfie_paths if outfit.user_id == user_id else None)
+                    or newest_photos.get(outfit.id),
                     preview_paths=previews.get(outfit.id),
                 )
             )
