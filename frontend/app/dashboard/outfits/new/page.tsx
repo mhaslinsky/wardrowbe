@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -113,6 +113,8 @@ function StudioEditor({ editId }: { editId?: string }) {
       queryFn: () => api.get<Item>(`/items/${id}`),
       enabled: status !== 'loading',
       retry: false,
+      // A piece that is gone is dropped without a word; other failures get the screen below.
+      meta: { toastsOwnErrors: true },
     })),
   });
   const draftFailed = !!draft && drafted.some((query) => query.isError && !isGone(query.error));
@@ -153,6 +155,16 @@ function StudioEditor({ editId }: { editId?: string }) {
       return;
     }
     dispatch({ type: 'PICK', piece });
+  };
+
+  // A late answer is checked against the outfit on screen now, which starting over also replaces.
+  const shownItems = useRef<readonly BuildPiece[]>(items);
+  shownItems.current = items;
+  useEffect(() => () => { shownItems.current = []; }, []);
+  const handleMerge = (merged: BuildPiece[], from: readonly BuildPiece[]) => {
+    if (shownItems.current !== from) return false;
+    dispatch({ type: 'MERGE', items: merged, from });
+    return true;
   };
 
   const handleStartOver = () => {
@@ -365,7 +377,7 @@ function StudioEditor({ editId }: { editId?: string }) {
         pending={pending}
         onNameChange={(value) => dispatch({ type: 'NAME', name: value })}
         onOccasionChange={(value) => dispatch({ type: 'OCCASION', occasion: value })}
-        onAiMerge={(merged) => dispatch({ type: 'MERGE', items: merged })}
+        onAiMerge={handleMerge}
         onDayChange={setDay}
         onWornChange={setWorn}
         onSave={handleSave}

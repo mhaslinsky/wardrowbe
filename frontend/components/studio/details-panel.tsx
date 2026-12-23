@@ -27,7 +27,8 @@ interface DetailsPanelProps {
   nameRequired?: boolean;
   onNameChange: (name: string) => void;
   onOccasionChange: (occasion: string) => void;
-  onAiMerge: (merged: StudioItem[]) => void;
+  /** False when the outfit changed while the answer was on its way. */
+  onAiMerge: (merged: StudioItem[], from: StudioItem[]) => boolean | void;
 }
 
 function toStudioItem(item: OutfitItem): StudioItem {
@@ -72,7 +73,7 @@ export function DetailsPanel({
       const aiStudioItems = result.items.map(toStudioItem);
       const { merged, skipped } = mergeAiAssist(items, aiStudioItems);
 
-      onAiMerge(merged);
+      if (onAiMerge(merged, items) === false) return;
 
       if (skipped.length > 0) {
         for (const { item, reason } of skipped) {

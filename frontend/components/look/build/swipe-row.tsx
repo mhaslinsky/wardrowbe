@@ -4,9 +4,13 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import Image from 'next/image';
 import { ChevronLeft, ChevronRight, Pin } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { useQuery } from '@tanstack/react-query';
 
+import { api } from '@/lib/api';
 import { garmentImageUrl } from '@/lib/garment-image';
+import { queryKeys } from '@/lib/hooks/query-keys';
 import { useTypeLabel } from '@/lib/hooks/use-translated-constants';
+import type { Item } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { ROW_GROUP, toPiece, type BuildPiece, type Row } from './pieces';
 import { useRowPieces } from './use-row-pieces';
@@ -35,13 +39,26 @@ export function SwipeRow({ row, current, pinned, unfilled, exclude, onFill, onSw
   const askedAt = useRef<number | null>(null);
   const track = useRef<HTMLUListElement>(null);
   // A drafted or picked piece may sit pages ahead, so it leads the row instead of being paged to.
-  const [lead, setLead] = useState<BuildPiece | null>(null);
+  const [leadId, setLeadId] = useState<string | null>(null);
+  const loadedLead = items.find((item) => item.id === leadId);
+  const { data: fetchedLead } = useQuery({
+    queryKey: queryKeys.item(leadId ?? ''),
+    queryFn: () => api.get<Item>(`/items/${leadId}`),
+    enabled: !!leadId && !loadedLead,
+    retry: false,
+    meta: { toastsOwnErrors: true },
+  });
+  const freshLead = loadedLead ?? fetchedLead;
+  // Where the chosen piece was, so that a half-done refresh does not move it.
+  const place = useRef(0);
 
   const slides = useMemo<(BuildPiece | null)[]>(() => {
-    const loaded = items.filter((item) => item.id !== lead?.id).map(toPiece);
-    const pieces = lead ? [lead, ...loaded] : loaded;
+    let pieces = items.map(toPiece);
+    const lead = freshLead ? toPiece(freshLead) : current?.id === leadId ? current : null;
+    if (lead) pieces = [lead, ...pieces.filter((piece) => piece.id !== lead.id)];
+    if (current && !pieces.some((piece) => piece.id === current.id)) pieces.splice(place.current, 0, current);
     return [null, ...pieces.filter((piece) => piece.id === current?.id || !exclude?.(piece))];
-  }, [items, lead, current?.id, exclude]);
+  }, [items, freshLead, leadId, current, exclude]);
   const index = slides.findIndex((piece) => (piece?.id ?? null) === (current?.id ?? null));
 
   const shownIndex = useCallback(() => {
@@ -50,15 +67,20 @@ export function SwipeRow({ row, current, pinned, unfilled, exclude, onFill, onSw
     return list && step ? Math.round(list.scrollLeft / step) : 0;
   }, []);
 
+  // Only a piece that arrives from outside the row (a draft or a picked one) may lead it.
+  const seen = useRef<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (current?.id === seen.current) return;
+    seen.current = current?.id;
+    if (current && !items.some((item) => item.id === current.id)) setLeadId(current.id);
+  }, [current, items]);
+
   useLayoutEffect(() => {
     const list = track.current;
     const step = list?.firstElementChild?.clientWidth;
-    if (current && index < 0) {
-      setLead(current);
-      return;
-    }
+    if (index > 0) place.current = index - 1;
     if (list && step && index >= 0 && shownIndex() !== index) list.scrollLeft = index * step;
-  }, [current, index, slides.length, shownIndex]);
+  }, [index, slides.length, shownIndex]);
 
   const first = slides[1];
   useEffect(() => {

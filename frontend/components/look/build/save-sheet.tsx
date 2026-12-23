@@ -24,7 +24,7 @@ interface SaveSheetProps {
   pending: boolean;
   onNameChange: (name: string) => void;
   onOccasionChange: (occasion: string) => void;
-  onAiMerge: (items: BuildPiece[]) => void;
+  onAiMerge: (items: BuildPiece[], from: readonly BuildPiece[]) => boolean;
   onDayChange: (day: string) => void;
   onWornChange: (worn: boolean) => void;
   onSave: () => void;
@@ -76,7 +76,7 @@ export function SaveSheet(props: SaveSheetProps) {
         </Button>
         {missing && <p role="status" className="text-center text-label text-muted-foreground">{missing}</p>}
         {!editing && (
-          <Button variant="ghost" className="min-h-11 w-full" onClick={props.onStartOver}>
+          <Button variant="ghost" className="min-h-11 w-full" disabled={pending} onClick={props.onStartOver}>
             {tn('draft.startFresh')}
           </Button>
         )}

@@ -7,10 +7,14 @@ import StudioEditorPage from '@/app/dashboard/outfits/new/page';
 import { boardReducer, EMPTY_BOARD, extrasOf, visibleRows, type Board, type BoardAction } from '@/components/look/build/board';
 import { ROWS, rowOfType, type BuildPiece, type Row } from '@/components/look/build/pieces';
 import { ApiError } from '@/lib/api';
+import { createQueryClient } from '@/lib/query-client';
 import { queryKeys } from '@/lib/hooks/query-keys';
 
 const state = vi.hoisted(() => ({
   create: vi.fn(),
+  toast: vi.fn(),
+  saving: false,
+  answered: [] as string[],
   edit: null as string | null,
   outfit: undefined as unknown,
   asked: [] as string[],
@@ -19,6 +23,7 @@ const state = vi.hoisted(() => ({
   single: {} as Record<string, { id: string; type: string; name: string }>,
 }));
 
+vi.mock('sonner', () => ({ toast: { error: state.toast, success: vi.fn(), info: vi.fn() } }));
 vi.mock('next/image', () => ({ default: ({ fill, ...props }: any) => <img {...props} /> }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
@@ -27,10 +32,16 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/lib/api', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/lib/api')>(),
   api: {
+    post: async () => {
+      await state.wait.assist;
+      state.answered.push('assist');
+      return { items: [{ id: 'ai-belt', type: 'belt', name: 'Suggested belt' }] };
+    },
     get: async (url: string, options?: { params: Record<string, string> }) => {
       if (url !== '/items') {
         const id = url.split('/').pop()!;
         await state.wait[id];
+        state.answered.push(id);
         if (!state.single[id]) throw new ApiError('gone', 404, {});
         return state.single[id];
       }
@@ -38,6 +49,7 @@ vi.mock('@/lib/api', async (importOriginal) => ({
       await new Promise((resolve) => setTimeout(resolve));
       await state.wait[options!.params.group];
       const items = state.wardrobe[options!.params.group] ?? [];
+      state.answered.push(`${options!.params.group}:${options!.params.page}`);
       const page = Number(options!.params.page), size = Number(options!.params.page_size);
       return { items: items.slice((page - 1) * size, page * size), page, has_more: page * size < items.length, total: items.length, page_size: size };
     },
@@ -47,7 +59,7 @@ vi.mock('@/lib/hooks/use-outfits', () => ({
   useOutfit: () => ({ data: state.edit ? state.outfit : undefined, isLoading: false, isError: false, error: null, refetch: vi.fn() }),
 }));
 vi.mock('@/lib/hooks/use-studio', () => ({
-  useCreateStudioOutfit: () => ({ mutateAsync: state.create, isPending: false }),
+  useCreateStudioOutfit: () => ({ mutateAsync: state.create, isPending: state.saving }),
   usePatchOutfit: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 vi.mock('@/lib/hooks/use-user', () => ({ useUserToday: () => () => '2026-12-23' }));
@@ -79,6 +91,9 @@ beforeEach(() => {
   state.edit = null;
   state.outfit = undefined;
   state.asked = [];
+  state.answered = [];
+  state.saving = false;
+  state.toast.mockReset();
   state.wait = {};
   state.wardrobe = {
     layers: [{ id: 'jacket', type: 'jacket', name: 'Jacket' }],
@@ -314,6 +329,8 @@ it('does not bring a draft into an outfit opened while the draft loads', async (
   view.rerender(tree());
   await waitFor(() => expect(shown('top')).toBe('Kept shirt'));
   await release();
+  await waitFor(() => expect(client.getQueryData(queryKeys.item('old'))).toBeDefined());
+  await act(async () => {});
   expect(shown('top')).toBe('Kept shirt');
 });
 
@@ -394,8 +411,7 @@ it('stops asking for pages that add nothing until the person moves', async () =>
   open();
   await waitFor(() => expect(lane('top').textContent).toContain('Tee'));
   const tops = () => state.asked.filter((request) => request.startsWith('tops:')).length;
-  await waitFor(() => expect(tops()).toBe(2));
-  await waitFor(() => expect(lane('shoes').textContent).toContain('Boots'));
+  await waitFor(() => expect(state.answered).toContain('tops:2'));
   await act(async () => {});
   expect(tops()).toBe(2);
   swipeTo('top', 'Tee');
@@ -409,6 +425,86 @@ it('announces a piece the person moves to, and nothing before that', async () =>
   expect(said()).toBe('');
   fireEvent.click(within(lane('top')).getByRole('button', { name: 'next' }));
   expect(said()).toBe('Polo');
+});
+
+async function askAi() {
+  fireEvent.click(screen.getByRole('button', { name: 'save' }));
+  const sheet = await screen.findByRole('dialog');
+  fireEvent.click(within(sheet).getByRole('button', { name: 'casual' }));
+  fireEvent.click(within(sheet).getByRole('button', { name: 'letAiFinish' }));
+  return sheet;
+}
+async function arrived(what: string) {
+  await waitFor(() => expect(state.answered).toContain(what));
+  await act(async () => {});
+}
+
+it('adds what the AI answers to the outfit it was asked for', async () => {
+  open();
+  await ready();
+  await askAi();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'remove', hidden: true })).toBeInTheDocument());
+});
+
+it.each(['draft.startFresh', 'Close'])('drops an AI answer that arrives after %s', async (leave) => {
+  const release = gate('assist');
+  open();
+  await ready();
+  const sheet = await askAi();
+  fireEvent.click(within(sheet).getByRole('button', { name: leave }));
+  if (leave === 'Close') swipeTo('top', 'Polo');
+  await release();
+  await arrived('assist');
+  expect(screen.queryByText('Suggested belt')).toBeNull();
+  if (leave === 'Close') expect(shown('top')).toContain('Polo');
+});
+
+it('cannot start over while a save is on its way', async () => {
+  state.saving = true;
+  open();
+  await ready();
+  fireEvent.click(screen.getByRole('button', { name: 'save' }));
+  expect(within(await screen.findByRole('dialog')).getByRole('button', { name: 'draft.startFresh' })).toBeDisabled();
+});
+
+it('says nothing about a deleted drafted piece, under the app query settings', async () => {
+  state.single = { old: { id: 'old', type: 'shirt', name: 'Old shirt' } };
+  draftOf(['old', 'deleted']);
+  render(<QueryClientProvider client={createQueryClient()}><StudioEditorPage /></QueryClientProvider>);
+  await waitFor(() => expect(shown('top')).toBe('Old shirt'));
+  await act(async () => {});
+  expect(state.toast).not.toHaveBeenCalled();
+});
+
+it('brings the bottom back when a one-piece is removed from below the rows', () => {
+  const dressed = run({ type: 'PICK', piece: jeans }, { type: 'PICK', piece: tee }, { type: 'PIN', row: 'top' }, { type: 'PICK', piece: dress });
+  const board = boardReducer(dressed, { type: 'REMOVE', id: 'dress' });
+  expect(board.held.bottom).toBe('jeans');
+  expect(savedIds(board)).toEqual(['jeans', 'tee']);
+});
+
+it('shows a restored piece as it is now, not as it was loaded', async () => {
+  state.single = { old: { id: 'old', type: 'shirt', name: 'Old shirt' } };
+  draftOf(['old']);
+  const client = new QueryClient();
+  render(<QueryClientProvider client={client}><StudioEditorPage /></QueryClientProvider>);
+  await waitFor(() => expect(shown('top')).toBe('Old shirt'));
+  state.single.old = { id: 'old', type: 'shirt', name: 'Renamed shirt' };
+  await act(() => client.invalidateQueries({ queryKey: queryKeys.item('old') }));
+  await waitFor(() => expect(shown('top')).toBe('Renamed shirt'));
+});
+
+it('leaves the chosen piece where it was while a refresh has not found it again', async () => {
+  state.wardrobe.tops = ['Tee', 'Polo', 'Henley'].map((name) => ({ id: name, type: 't-shirt', name }));
+  const client = new QueryClient();
+  render(<QueryClientProvider client={client}><StudioEditorPage /></QueryClientProvider>);
+  await ready();
+  swipeTo('top', 'Polo');
+  state.wardrobe.tops = state.wardrobe.tops.filter((item) => item.id !== 'Polo');
+  await act(() => client.invalidateQueries({ queryKey: queryKeys.items.all }));
+  await act(async () => {});
+  const order = Array.from(lane('top').querySelectorAll('li'), (slide) => slide.textContent);
+  expect(order).toEqual(['empty.top', 'Tee', 'Polo', 'Henley']);
 });
 
 describe('row of a type', () => {

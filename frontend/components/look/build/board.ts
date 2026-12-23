@@ -33,7 +33,8 @@ export type BoardAction =
   | { type: 'PIN'; row: Row }
   | { type: 'PICK'; piece: BuildPiece }
   | { type: 'REMOVE'; id: string }
-  | { type: 'MERGE'; items: BuildPiece[] }
+  /** `from` is the outfit the merge was asked for. */
+  | { type: 'MERGE'; items: BuildPiece[]; from?: readonly BuildPiece[] }
   | { type: 'NAME'; name: string }
   | { type: 'OCCASION'; occasion: string }
   | { type: 'RESET' };
@@ -84,18 +85,23 @@ function place(board: Board, row: Row, piece: BuildPiece | null): Board {
     items = [...items, piece];
     held[row] = piece.id;
   }
-  let { stash } = board;
-  const covered = items.some(coversBottom);
-  if (covered && !wasCovered) {
-    stash = items.find((item) => item.id === held.bottom) ?? null;
+  if (!wasCovered && items.some(coversBottom)) {
+    const stash = items.find((item) => item.id === held.bottom) ?? null;
     items = items.filter((item) => item.id !== held.bottom);
     delete held.bottom;
-  } else if (!covered && wasCovered && stash && !held.bottom && !items.some((item) => item.id === stash?.id)) {
-    items = [...items, stash];
-    held.bottom = stash.id;
-    stash = null;
+    return { ...withItems(board, items, held), stash };
   }
-  return { ...withItems(board, items, held), stash };
+  return withBottomBack(board, items, held);
+}
+
+/** Puts the pushed-out bottom back once the last one-piece has left. */
+function withBottomBack(board: Board, items: BuildPiece[], held: Held): Board {
+  const { stash } = board;
+  const uncovered = isBottomCovered(board) && !items.some(coversBottom);
+  if (!uncovered || !stash || held.bottom || items.some((item) => item.id === stash.id)) {
+    return withItems(board, items, held);
+  }
+  return { ...withItems(board, [...items, stash], { ...held, bottom: stash.id }), stash: null };
 }
 
 /** A pinned bottom cannot be pushed out by a one-piece. */
@@ -165,9 +171,10 @@ export function boardReducer(board: Board, action: BoardAction): Board {
         return { ...place(board, row, null), unfilled: board.unfilled.filter((other) => other !== row), touched: true };
       }
       const items = board.studio.items.filter((item) => item.id !== action.id);
-      return { ...withItems(board, items, board.held), touched: true };
+      return { ...withBottomBack(board, items, board.held), touched: true };
     }
     case 'MERGE':
+      if (action.from && action.from !== board.studio.items) return board;
       return { ...withItems(board, action.items, adopt(action.items, board.held, board.pins)), unfilled: [], touched: true };
     case 'NAME':
       return { ...board, studio: studioReducer(board.studio, { type: 'SET_NAME', name: action.name }), touched: true };
