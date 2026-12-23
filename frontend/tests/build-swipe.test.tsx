@@ -21,6 +21,7 @@ const state = vi.hoisted(() => ({
   asked: [] as string[],
   wait: {} as Record<string, Promise<void>>,
   broken: [] as string[],
+  tried: 0,
   wardrobe: {} as Record<string, { id: string; type: string; name: string; needs_wash?: boolean; is_archived?: boolean }[]>,
   single: {} as Record<string, { id: string; type: string; name: string }>,
 }));
@@ -34,12 +35,17 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/lib/api', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/lib/api')>(),
   api: {
-    post: async () => {
+    post: async (url: string) => {
+      if (url === '/outfits/try') {
+        state.tried += 1;
+        return { outfit: { id: 'tried', items: [] }, only_try: true, saved: false, small_pieces_differ: false };
+      }
       await state.wait.assist;
       state.answered.push('assist');
       return { items: [{ id: 'ai-belt', type: 'belt', name: 'Suggested belt' }] };
     },
     get: async (url: string, options?: { params: Record<string, string> }) => {
+      if (url.startsWith('/outfits/')) return { image_url: '/tried.jpg', medium_url: '/tried.jpg', created_at: '1', stale: false, comment: '' };
       if (url !== '/items') {
         const id = url.split('/').pop()!;
         await state.wait[id];
@@ -101,6 +107,7 @@ beforeEach(() => {
   state.toast.mockReset();
   state.wait = {};
   state.broken = [];
+  state.tried = 0;
   state.wardrobe = {
     layers: [{ id: 'jacket', type: 'jacket', name: 'Jacket' }],
     tops: [
@@ -588,6 +595,37 @@ it('says a piece could not be checked, from the first read until a good one', as
   expect(shown('top')).toBe('Tee');
 });
 
+it('starts afresh when a second account arrives after a lost session', async () => {
+  const client = new QueryClient();
+  const page = () => <QueryClientProvider client={client}><StudioEditorPage /></QueryClientProvider>;
+  const view = render(page());
+  await ready();
+  swipeTo('top', 'Polo');
+  Object.assign(sessionMock, { status: 'unauthenticated', data: null });
+  view.rerender(page());
+  Object.assign(sessionMock, { status: 'authenticated', data: { user: { id: 'other' }, expires: '' } });
+  view.rerender(page());
+  await ready();
+  expect(shown('top')).not.toContain('Polo');
+});
+
+it('keeps what was built before the account was known, over the stored draft', async () => {
+  window.localStorage.setItem('studio_draft_v2:me', JSON.stringify({ items: ['boots'], name: '', occasion: null, timestamp: Date.now() }));
+  state.single = { boots: { id: 'boots', type: 'boots', name: 'Boots' } };
+  const session = sessionMock.data;
+  Object.assign(sessionMock, { status: 'unauthenticated', data: null });
+  const client = new QueryClient();
+  const page = () => <QueryClientProvider client={client}><StudioEditorPage /></QueryClientProvider>;
+  const view = render(page());
+  await ready();
+  swipeTo('top', 'Polo');
+  Object.assign(sessionMock, { status: 'authenticated', data: session });
+  view.rerender(page());
+  await act(async () => {});
+  expect(shown('top')).toContain('Polo');
+  expect(JSON.parse(window.localStorage.getItem('studio_draft_v2:me')!).items).toContain('polo');
+});
+
 it('keeps the same outfit when a merge adds nothing, so a later answer still lands', () => {
   const board = run({ type: 'PICK', piece: tee }, { type: 'PICK', piece: jeans });
   const from = board.studio.items;
@@ -633,7 +671,7 @@ it('starts afresh when another account signs in while Build is open', async () =
   sessionMock.data = { user: { id: 'other' }, expires: '' } as typeof sessionMock.data;
   view.rerender(page());
   await waitFor(() => expect(shown('shoes')).toBe('Boots'));
-  expect(shown('top')).not.toBe('Polo');
+  expect(shown('top')).not.toContain('Polo');
   expect(JSON.parse(window.localStorage.getItem('studio_draft_v2:other')!).items).not.toContain('polo');
   expect(JSON.parse(window.localStorage.getItem('studio_draft_v2:other')!).items).toContain('boots');
 });

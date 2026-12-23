@@ -130,9 +130,11 @@ function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
   useEffect(() => {
     if (isEditMode || status === 'loading' || restored.current) return;
     restored.current = !!owner;
+    // Built while the account was still unknown: that stays, and is saved over the stored draft.
+    if (board.touched) return;
     const stored = owner ? loadDraft(owner) : null;
     setDraft(stored && (stored.items.length > 0 || stored.pins?.length) ? stored : null);
-  }, [isEditMode, owner, status]);
+  }, [isEditMode, owner, status, board.touched]);
 
   // One request per piece, so that a drafted piece is found however far down the wardrobe it is.
   const drafted = useQueries({
