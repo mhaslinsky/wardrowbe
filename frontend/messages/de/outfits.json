@@ -104,16 +104,17 @@
     "toRate": "Keine Vorschläge zu bewerten.",
     "ai": "Noch keine KI-Vorschläge.",
     "all": "Noch keine Outfits. Erstelle deinen ersten Look!",
-    "myLooks": "Noch keine Lookbook-Vorlagen.",
+    "myLooks": "Noch keine gespeicherten Outfits.",
     "pairings": "Noch keine Kombinationen.",
     "replacements": "Noch keine Ersatz-Outfits.",
-    "worn": "Noch keine getragenen Outfits."
+    "worn": "Noch keine getragenen Outfits.",
+    "ready": "Nichts ist tragebereit."
   },
   "filters": {
     "toRate": "Zu bewerten",
     "ai": "KI",
     "all": "Alle",
-    "lookbook": "Lookbook",
+    "lookbook": "Gespeichert",
     "pairings": "Kombinationen",
     "replacements": "Ersatz",
     "worn": "Getragen",
@@ -189,13 +190,8 @@
     }
   },
   "newOutfit": "Neues Outfit",
-  "search": "Lookbook durchsuchen...",
-  "subtitle": "Deine Looks, getragenen Outfits und KI-Vorschläge",
+  "search": "Outfits durchsuchen...",
   "title": "Outfits",
-  "totalCount": "{count} insgesamt",
-  "viewCalendar": "Kalender",
-  "viewList": "Liste",
-  "viewToggle": "Ansicht wechseln",
   "day": {
     "choiceWithPieces": "{name}: {pieces}",
     "choiceNumbered": "{label} ({number})",
@@ -337,5 +333,16 @@
     "showMore": "Mehr anzeigen",
     "gone": "Nicht mehr im Kleiderschrank: {names}",
     "unchecked": "{names} konnte nicht geprüft werden"
+  },
+  "list": {
+    "menu": "Weitere Outfit-Aktionen",
+    "groups": "Outfit-Gruppen",
+    "only": "Nur",
+    "closeSearch": "Suche schließen",
+    "filterCount": "Filter {count}",
+    "matches": "{count, plural, one {# Outfit} other {# Outfits}}",
+    "show": "{count} anzeigen",
+    "fromAi": "Von der KI",
+    "noMatch": "Keine passenden Outfits."
   }
 }

@@ -104,16 +104,17 @@
     "toRate": "評価する提案はありません。",
     "ai": "AIの提案はまだありません。",
     "all": "コーデはまだありません。最初の一着を作りましょう！",
-    "myLooks": "ルックブックのテンプレートはまだありません。",
+    "myLooks": "保存したコーデはまだありません。",
     "pairings": "ペアリングはまだありません。",
     "replacements": "差し替えコーデはまだありません。",
-    "worn": "着用したコーデはまだありません。"
+    "worn": "着用したコーデはまだありません。",
+    "ready": "着用可能なコーデはありません。"
   },
   "filters": {
     "toRate": "未評価",
     "ai": "AI",
     "all": "すべて",
-    "lookbook": "ルックブック",
+    "lookbook": "保存済み",
     "pairings": "ペアリング",
     "replacements": "差し替え",
     "worn": "着用済み",
@@ -189,13 +190,8 @@
     }
   },
   "newOutfit": "新しいコーデ",
-  "search": "ルックブックを検索...",
-  "subtitle": "あなたのコーデ、着用履歴、AIの提案",
+  "search": "コーデを検索...",
   "title": "コーデ",
-  "totalCount": "合計 {count}",
-  "viewCalendar": "カレンダー",
-  "viewList": "リスト",
-  "viewToggle": "表示切替",
   "day": {
     "choiceWithPieces": "{name}：{pieces}",
     "choiceNumbered": "{label}（{number}）",
@@ -337,5 +333,16 @@
     "showMore": "もっと見る",
     "gone": "クローゼットにありません: {names}",
     "unchecked": "確認できませんでした: {names}"
+  },
+  "list": {
+    "menu": "コーデのその他の操作",
+    "groups": "コーデの分類",
+    "only": "絞り込み対象",
+    "closeSearch": "検索を閉じる",
+    "filterCount": "絞り込み {count}",
+    "matches": "{count}件",
+    "show": "{count}件を表示",
+    "fromAi": "AIの提案",
+    "noMatch": "一致するコーデはありません。"
   }
 }

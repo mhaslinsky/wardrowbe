@@ -104,16 +104,17 @@
     "toRate": "No suggestions to rate.",
     "ai": "No AI suggestions yet.",
     "all": "No outfits yet. Create your first look!",
-    "myLooks": "No lookbook templates yet.",
+    "myLooks": "No saved outfits yet.",
     "pairings": "No pairings yet.",
     "replacements": "No replacement outfits yet.",
-    "worn": "No worn outfits yet."
+    "worn": "No worn outfits yet.",
+    "ready": "Nothing is ready to wear."
   },
   "filters": {
     "toRate": "To rate",
     "ai": "AI",
     "all": "All",
-    "lookbook": "Lookbook",
+    "lookbook": "Saved",
     "pairings": "Pairings",
     "replacements": "Replacements",
     "worn": "Worn",
@@ -189,13 +190,8 @@
     }
   },
   "newOutfit": "New Outfit",
-  "search": "Search lookbook...",
-  "subtitle": "Your looks, worn outfits, and AI suggestions",
+  "search": "Search outfits...",
   "title": "Outfits",
-  "totalCount": "{count} total",
-  "viewCalendar": "Calendar",
-  "viewList": "List",
-  "viewToggle": "View toggle",
   "day": {
     "choiceWithPieces": "{name}: {pieces}",
     "choiceNumbered": "{label} ({number})",
@@ -337,5 +333,16 @@
     "showMore": "Show more",
     "gone": "No longer in your closet: {names}",
     "unchecked": "Could not check {names}"
+  },
+  "list": {
+    "menu": "More outfit actions",
+    "groups": "Outfit groups",
+    "only": "Only",
+    "closeSearch": "Close search",
+    "filterCount": "Filter {count}",
+    "matches": "{count, plural, one {# outfit} other {# outfits}}",
+    "show": "Show {count}",
+    "fromAi": "From the AI",
+    "noMatch": "No outfits match."
   }
 }

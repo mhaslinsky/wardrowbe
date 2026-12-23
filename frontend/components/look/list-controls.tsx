@@ -105,7 +105,7 @@ export function ListControls({ view, words, searchId, asked, wide, total, hidden
     params.delete('find');
     const next = params.toString();
     router.replace(next ? `${asked.path}?${next}` : asked.path, { scroll: false });
-  }, [searchParams, router]);
+  }, [searchParams, router]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (hidden) return null;
 

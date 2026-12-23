@@ -1,0 +1,167 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import OutfitsPage from '@/app/dashboard/outfits/page'
+import { api } from '@/lib/api'
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn(), back: vi.fn() }),
+  usePathname: () => '/dashboard/outfits',
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}))
+vi.mock('@/lib/api', () => ({ api: { get: vi.fn(), post: vi.fn() }, setAccessToken: vi.fn() }))
+
+const piece = { id: 'tee', type: 't-shirt', name: 'Tee', needs_wash: false, image_url: '/tee.jpg' }
+const record = (id: string, extra: object = {}) => ({
+  id, name: id, occasion: 'casual', card_image_url: null, pieces: [piece], rating: null, wears: [], ...extra,
+})
+
+let records = [record('Blue day')]
+let count: number | null = null
+
+function wrapper({ children }: { children: ReactNode }) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
+  client.setQueryData(['user-profile'], { timezone: 'UTC' })
+  return <QueryClientProvider client={client}>{children}</QueryClientProvider>
+}
+
+const at = (query: string) => window.history.replaceState({}, '', `/dashboard/outfits${query && `?${query}`}`)
+const asked = () =>
+  vi.mocked(api.get).mock.calls.map(([, options]) => (options as { params: Record<string, string> }).params)
+const lastAsked = () => asked().at(-1)
+const row = (name: string) => within(screen.getByRole('group', { name: 'list.groups' })).getByRole('button', { name })
+const openFilter = () => {
+  fireEvent.click(screen.getByRole('button', { name: /^(filter|list\.filterCount)$/ }))
+  return screen.getByRole('region', { name: 'filter' })
+}
+const base = { page: '1', page_size: '30' }
+
+beforeEach(() => {
+  at('')
+  records = [record('Blue day')]
+  count = null
+  window.scrollTo = vi.fn()
+  window.sessionStorage.clear()
+  window.localStorage.clear()
+  vi.mocked(api.get).mockReset()
+  vi.mocked(api.get).mockImplementation(async () => ({
+    outfits: records, total: count ?? records.length, page: 1, page_size: 30, has_more: false,
+  }))
+})
+
+describe('the Outfits page', () => {
+  it.each([
+    ['filters.readyToWear', { view: 'collection', ready_to_wear: 'true' }, 'filter=ready'],
+    ['filters.toRate', { view: 'to-rate' }, 'filter=to-rate'],
+    ['filters.lookbook', { view: 'all', is_lookbook: 'true' }, 'filter=my-looks'],
+    ['filters.worn', { view: 'all', worn: 'true' }, 'filter=worn'],
+  ])('asks for %s alone', async (word, params, query) => {
+    render(<OutfitsPage />, { wrapper })
+    await screen.findByText('Blue day')
+    fireEvent.click(row(word))
+    await waitFor(() => expect(lastAsked()).toEqual({ ...base, ...params }))
+    expect(window.location.search).toBe(`?${query}`)
+    expect(row(word)).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(row('filters.all'))
+    expect(window.location.search).toBe('')
+  })
+
+  it.each([
+    ['filters.replacements', { view: 'all', is_replacement: 'true' }],
+    ['list.fromAi', { view: 'all', source: 'scheduled,on_demand' }],
+    ['filters.readyToWear', { view: 'collection', ready_to_wear: 'true' }],
+  ])('narrows by %s alone under Filter', async (name, params) => {
+    render(<OutfitsPage />, { wrapper })
+    await screen.findByText('Blue day')
+    fireEvent.click(within(openFilter()).getByRole('button', { name }))
+    await waitFor(() => expect(lastAsked()).toEqual({ ...base, ...params }))
+  })
+
+  it.each([
+    ['filter=ai', { view: 'all', source: 'scheduled,on_demand' }],
+    ['filter=replacements', { view: 'all', is_replacement: 'true' }],
+  ])('keeps the old link %s working', async (query, params) => {
+    at(query)
+    render(<OutfitsPage />, { wrapper })
+    await waitFor(() => expect(asked()).toContainEqual({ ...base, ...params }))
+  })
+
+  it('keeps ready to wear together with another word', async () => {
+    at('filter=worn')
+    render(<OutfitsPage />, { wrapper })
+    await screen.findByText('Blue day')
+    fireEvent.click(within(openFilter()).getByRole('button', { name: 'filters.readyToWear' }))
+    await waitFor(() => expect(lastAsked()).toEqual({ ...base, view: 'all', worn: 'true', ready_to_wear: 'true' }))
+  })
+
+  it('keeps the filters and the place on the way back from an outfit', async () => {
+    at('filter=worn&ai=true')
+    const first = render(<OutfitsPage />, { wrapper })
+    await screen.findByText('Blue day')
+    Object.defineProperty(window, 'scrollY', { value: 700, configurable: true })
+    fireEvent.scroll(window)
+    const entry = window.history.state
+    const address = window.location.search
+    first.unmount()
+    Object.defineProperty(window, 'scrollY', { value: 0, configurable: true })
+    window.history.replaceState(entry, '', `/dashboard/outfits${address}`)
+
+    render(<OutfitsPage />, { wrapper })
+    await waitFor(() => expect(window.scrollTo).toHaveBeenCalledWith(0, 700))
+    expect(row('filters.worn')).toHaveAttribute('aria-pressed', 'true')
+    expect(asked()).toContainEqual({ ...base, view: 'all', worn: 'true', source: 'scheduled,on_demand' })
+  })
+
+  it('shows the pieces of an outfit that has no picture, and links the name to its page', async () => {
+    records = [record('Blue day', { rating: 4, wears: [{}, {}] })]
+    const { container } = render(<OutfitsPage />, { wrapper })
+    expect(await screen.findByRole('link', { name: 'Blue day' })).toHaveAttribute('href', '/dashboard/outfits/Blue day')
+    expect(container.querySelector('li img')?.getAttribute('src')).toContain('tee.jpg')
+    expect(screen.getByRole('img', { name: 'ratedStars' })).toBeInTheDocument()
+    expect(screen.getByText('wearCount')).toBeInTheDocument()
+  })
+
+  it('shows the outfit picture in place of the pieces', async () => {
+    records = [record('Blue day', { card_image_url: '/own.jpg' })]
+    const { container } = render(<OutfitsPage />, { wrapper })
+    await screen.findByText('Blue day')
+    const images = Array.from(container.querySelectorAll('li img'), (image) => image.getAttribute('src'))
+    expect(images).toEqual(['/own.jpg'])
+  })
+
+  it.each([
+    ['', 'empty.all'],
+    ['filter=ready', 'empty.ready'],
+    ['filter=to-rate', 'empty.toRate'],
+    ['filter=my-looks', 'empty.myLooks'],
+    ['filter=worn', 'empty.worn'],
+    ['replacements=true', 'empty.replacements'],
+    ['filter=worn&ai=true', 'list.noMatch'],
+    ['search=none', 'list.noMatch'],
+  ])('says why the list at "%s" is empty', async (query, message) => {
+    records = []
+    at(query)
+    render(<OutfitsPage />, { wrapper })
+    expect(await screen.findByText(message)).toBeInTheDocument()
+    expect(screen.queryAllByRole('listitem')).toHaveLength(0)
+  })
+
+  it('counts what the list holds', async () => {
+    records = [record('One'), record('Two')]
+    render(<OutfitsPage />, { wrapper })
+    await screen.findByText('Two')
+    expect(screen.getAllByRole('listitem')).toHaveLength(2)
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('build.outfits2')
+    expect(within(openFilter()).getByRole('button', { name: 'list.show' })).toBeInTheDocument()
+  })
+
+  it('searches under any word, by name or occasion', async () => {
+    render(<OutfitsPage />, { wrapper })
+    fireEvent.click(screen.getByRole('button', { name: 'search' }))
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Lounge' } })
+    await waitFor(() =>
+      expect(lastAsked()).toEqual({ ...base, view: 'collection', search: 'Lounge', occasions: 'lounge' }),
+    )
+  })
+})

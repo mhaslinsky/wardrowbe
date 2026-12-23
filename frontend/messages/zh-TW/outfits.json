@@ -104,16 +104,17 @@
     "toRate": "沒有待評分的推薦。",
     "ai": "還沒有 AI 建議。",
     "all": "還沒有穿搭。快來建立你的第一套造型！",
-    "myLooks": "還沒有造型冊範本。",
+    "myLooks": "還沒有儲存的穿搭。",
     "pairings": "還沒有搭配。",
     "replacements": "還沒有替換穿搭。",
-    "worn": "還沒有穿著記錄。"
+    "worn": "還沒有穿著記錄。",
+    "ready": "沒有可直接穿的穿搭。"
   },
   "filters": {
     "toRate": "待評分",
     "ai": "AI",
     "all": "全部",
-    "lookbook": "造型冊",
+    "lookbook": "已儲存",
     "pairings": "搭配",
     "replacements": "替換",
     "worn": "已穿過",
@@ -189,13 +190,8 @@
     }
   },
   "newOutfit": "新增穿搭",
-  "search": "搜尋造型冊...",
-  "subtitle": "你的造型、穿著紀錄與 AI 建議",
+  "search": "搜尋穿搭...",
   "title": "穿搭",
-  "totalCount": "共 {count} 個",
-  "viewCalendar": "日曆",
-  "viewList": "列表",
-  "viewToggle": "切換檢視",
   "day": {
     "choiceWithPieces": "{name}：{pieces}",
     "choiceNumbered": "{label}（{number}）",
@@ -337,5 +333,16 @@
     "showMore": "顯示更多",
     "gone": "已不在衣櫥中：{names}",
     "unchecked": "無法核對：{names}"
+  },
+  "list": {
+    "menu": "穿搭更多操作",
+    "groups": "穿搭分組",
+    "only": "僅顯示",
+    "closeSearch": "關閉搜尋",
+    "filterCount": "篩選 {count}",
+    "matches": "{count} 套",
+    "show": "顯示 {count} 套",
+    "fromAi": "來自 AI",
+    "noMatch": "沒有符合的穿搭。"
   }
 }
