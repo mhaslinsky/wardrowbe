@@ -60,7 +60,6 @@
     "deleteError": "Eliminazione fallita",
     "deleted": "Outfit eliminato",
     "items": "Capi ({count})",
-    "lookbookTemplate": "Modello lookbook",
     "notWornYet": "Non ancora indossato",
     "saveToLookbook": "Salva nel lookbook",
     "stylingTip": "Suggerimento:",
@@ -73,7 +72,12 @@
     "wearToday": "Indossa oggi",
     "wearTodayError": "Impossibile segnare come indossato oggi",
     "wornCount": "Indossato {count, plural, one {# volta} other {# volte}}",
-    "addNote": "Aggiungi nota"
+    "addNote": "Aggiungi nota",
+    "history": "Cronologia",
+    "more": "Altre azioni",
+    "alsoWorn": "Indossato anche: {dates}",
+    "yourRating": "La tua valutazione",
+    "band": "Cinturino"
   },
   "details": {
     "addedItems": "{count, plural, one {# capo aggiunto dall’IA} other {# capi aggiunti dall’IA}}",

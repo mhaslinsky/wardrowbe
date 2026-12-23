@@ -46,6 +46,8 @@ export const morePlaces = () => places().filter((place) => place.group !== 'main
 /** The id of the place a bar marks for an address. What no place claims belongs to More. */
 export function currentPlace(pathname: string, bar: 'phone' | 'top'): string {
   if (pathname === '/dashboard') return 'today';
+  // One outfit's page is reached from History and leads back there; the list and the builder stay with Build.
+  if (/^\/dashboard\/outfits\/(?!new$)[^/]+$/.test(pathname)) return 'history';
   const shown = bar === 'phone' ? phonePlaces() : topPlaces();
   // Wishlist has its own place on top; on the phone its address belongs to Closet.
   const narrowFirst = [...shown].sort((first, second) => Number(second.group === 'top') - Number(first.group === 'top'));

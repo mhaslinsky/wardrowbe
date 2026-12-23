@@ -60,7 +60,6 @@
     "deleteError": "削除に失敗しました",
     "deleted": "コーデを削除しました",
     "items": "アイテム（{count}）",
-    "lookbookTemplate": "ルックブック",
     "notWornYet": "まだ着ていません",
     "saveToLookbook": "ルックブックに保存",
     "stylingTip": "ヒント：",
@@ -73,7 +72,12 @@
     "wearToday": "今日着る",
     "wearTodayError": "着用の記録に失敗しました",
     "wornCount": "{count, plural, one {# 回着用} other {# 回着用}}",
-    "addNote": "メモを追加"
+    "addNote": "メモを追加",
+    "history": "履歴",
+    "more": "その他の操作",
+    "alsoWorn": "ほかの着用日: {dates}",
+    "yourRating": "あなたの評価",
+    "band": "バンド"
   },
   "details": {
     "addedItems": "AIが{count, plural, one {# 件のアイテム} other {# 件のアイテム}}を追加しました",
