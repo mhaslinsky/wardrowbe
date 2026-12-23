@@ -946,7 +946,7 @@ def preview_files(user_id):
 
 
 @contextlib.asynccontextmanager
-async def drawing_of(session_maker, user_id, outfit_id, gate):
+async def drawing_of(session_maker, request_session, user_id, outfit_id, gate):
     """Hold a drawing open for the body, then finish it; yields its task."""
     entered, release = gate
     async with session_maker() as session:
@@ -957,7 +957,8 @@ async def drawing_of(session_maker, user_id, outfit_id, gate):
         try:
             yield task
         except BaseException:
-            # A failed request can still hold the lock the drawing would wait for.
+            # A failed request still holds the locks the drawing's cleanup takes.
+            await request_session.rollback()
             task.cancel()
             await asyncio.wait([task])
             raise
@@ -1065,7 +1066,9 @@ async def test_a_try_on_the_target_key_changes_nothing_for_the_real_outfit(
             await session.commit()
 
     if drawing == "running":
-        async with drawing_of(session_maker, test_user.id, tried, provider_gate) as task:
+        async with drawing_of(
+            session_maker, db_session, test_user.id, tried, provider_gate
+        ) as task:
             response = await apply()
         assert (task.exception().status_code, task.exception().detail) == (409, "Preview changed")
     else:
@@ -1197,7 +1200,9 @@ async def test_a_drawing_that_ends_after_its_record_is_gone_leaves_no_file(
         outfit_id = (await save(client, auth_headers, look(pieces)))["id"]
     files = preview_files(test_user.id)
 
-    async with drawing_of(session_maker, test_user.id, outfit_id, provider_gate) as task:
+    async with drawing_of(
+        session_maker, db_session, test_user.id, outfit_id, provider_gate
+    ) as task:
         if removed == "try":
             async with session_maker() as session:
                 await delete_try(session, UUID(outfit_id))
