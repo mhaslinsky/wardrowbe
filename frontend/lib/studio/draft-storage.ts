@@ -13,26 +13,28 @@ export interface StudioDraft {
 }
 
 export function saveDraft(
+  owner: string,
   draft: Omit<StudioDraft, 'timestamp'>
 ): void {
   if (typeof window === 'undefined') return;
   try {
     const payload: StudioDraft = { ...draft, timestamp: Date.now() };
-    window.localStorage.setItem(DRAFT_KEY, JSON.stringify(payload));
+    window.localStorage.setItem(draftKey(owner), JSON.stringify(payload));
   } catch {
     // localStorage full or disabled
   }
 }
 
-export function loadDraft(): StudioDraft | null {
+export function loadDraft(owner: string): StudioDraft | null {
   if (typeof window === 'undefined') return null;
   try {
-    const raw = window.localStorage.getItem(DRAFT_KEY);
+    window.localStorage.removeItem(UNOWNED_KEY);
+    const raw = window.localStorage.getItem(draftKey(owner));
     if (!raw) return null;
     const draft = JSON.parse(raw) as StudioDraft;
     if (!draft || typeof draft.timestamp !== 'number') return null;
     if (Date.now() - draft.timestamp > DRAFT_TTL_MS) {
-      window.localStorage.removeItem(DRAFT_KEY);
+      window.localStorage.removeItem(draftKey(owner));
       return null;
     }
     return draft;
@@ -41,10 +43,10 @@ export function loadDraft(): StudioDraft | null {
   }
 }
 
-export function clearDraft(): void {
+export function clearDraft(owner: string): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.removeItem(DRAFT_KEY);
+    window.localStorage.removeItem(draftKey(owner));
   } catch {
     // noop
   }

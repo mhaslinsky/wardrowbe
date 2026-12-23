@@ -94,7 +94,8 @@ function StudioEditor({ editId }: { editId?: string }) {
   const createMutation = useCreateStudioOutfit();
   const patchMutation = usePatchOutfit();
   const getUserToday = useUserToday();
-  const { status } = useSession();
+  const { data: session, status } = useSession();
+  const owner = session?.user?.id;
   useSetTokenIfAvailable();
 
   const {
@@ -118,10 +119,10 @@ function StudioEditor({ editId }: { editId?: string }) {
   }, [editOutfit, editLoaded, isEditMode]);
 
   useEffect(() => {
-    if (isEditMode) return;
-    const stored = loadDraft();
+    if (isEditMode || status === 'loading') return;
+    const stored = owner ? loadDraft(owner) : null;
     setDraft(stored && (stored.items.length > 0 || stored.pins?.length) ? stored : null);
-  }, [isEditMode]);
+  }, [isEditMode, owner, status]);
 
   // One request per piece, so that a drafted piece is found however far down the wardrobe it is.
   const drafted = useQueries({
@@ -143,7 +144,7 @@ function StudioEditor({ editId }: { editId?: string }) {
       .map((query) => query.data)
       .filter((item): item is Item => !!item)
       .map(toPiece);
-    // With nothing readable the draft stays stored, as it may be another account's.
+    // With nothing readable the draft stays stored.
     if (found.length > 0 || draft.items.length === 0) {
       dispatch({ type: 'LOAD', items: found, name: draft.name, occasion: draft.occasion, held: draft.held, pins: draft.pins });
     }
@@ -151,9 +152,9 @@ function StudioEditor({ editId }: { editId?: string }) {
   }, [draft, draftReady, drafted]);
 
   useEffect(() => {
-    if (isEditMode || !board.touched) return;
-    saveDraft({ items: items.map((item) => item.id), name, occasion, held: board.held, pins: board.pins });
-  }, [isEditMode, board.touched, items, name, occasion, board.held, board.pins]);
+    if (isEditMode || !board.touched || !owner) return;
+    saveDraft(owner, { items: items.map((item) => item.id), name, occasion, held: board.held, pins: board.pins });
+  }, [isEditMode, owner, board.touched, items, name, occasion, board.held, board.pins]);
 
   // Asked for piece by piece: a list page that lacks one may only be behind.
   const owned = useQueries({
@@ -277,7 +278,7 @@ function StudioEditor({ editId }: { editId?: string }) {
   };
 
   const handleStartOver = () => {
-    clearDraft();
+    if (owner) clearDraft(owner);
     dispatch({ type: 'RESET' });
     setRound((previous) => previous + 1);
     setGone([]);
@@ -318,7 +319,7 @@ function StudioEditor({ editId }: { editId?: string }) {
         scheduled_for: day || (worn ? getUserToday() : null),
         mark_worn: worn,
       });
-      clearDraft();
+      if (owner) clearDraft(owner);
       toast.success(worn ? t('savedAndMarkedWorn') : t('savedToLookbook'));
       router.push(worn ? '/dashboard/outfits?filter=worn' : '/dashboard/outfits?filter=my-looks');
     } catch (error) {
@@ -381,7 +382,7 @@ function StudioEditor({ editId }: { editId?: string }) {
       <div className="flex flex-col items-center justify-center gap-3 h-[60vh] text-center">
         <p role="alert">{tb('draftError')}</p>
         <Button onClick={() => drafted.forEach((query) => query.isError && void query.refetch())}>{tc('tryAgain')}</Button>
-        <Button variant="ghost" onClick={() => { clearDraft(); setDraft(null); }}>{t('draft.startFresh')}</Button>
+        <Button variant="ghost" onClick={() => { if (owner) clearDraft(owner); setDraft(null); }}>{t('draft.startFresh')}</Button>
       </div>
     );
   }

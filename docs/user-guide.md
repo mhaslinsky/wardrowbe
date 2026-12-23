@@ -182,7 +182,7 @@ Sources: [suggest page](../frontend/app/dashboard/suggest/page.tsx), [inspiratio
 5. Choose **Type a piece** to build by typing instead. The outfit is on top, and the next missing kind is marked; tap another empty kind, or **Extras**, to choose from it. Type words such as "blue t-shirt", then tap a match or press Enter to take the first one. A piece of a kind you already have, such as a second t-shirt, replaces it: choose **Undo** to put the old one back. A pinned piece is not replaced. Tap a piece on top to take it out. **Swipe instead** goes back to the rows with the same outfit and pins.
 6. Choose **Save**, then give the outfit a name and an occasion. You can also **Plan for a day**, or select **I wore this** to log it as worn (the name is then optional). With an occasion and at least one piece other than underwear, **Let AI finish this** can suggest additions.
 
-An outfit you have not saved is kept in this browser for a day, so you can leave the page and come back to it. **Start fresh**, under **Save**, clears it. **See it on me** appears once the outfit is saved: open it with **Edit** on the saved outfit, and the button takes you to its page.
+An outfit you have not saved is kept in this browser for a day, so you can leave the page and come back to it. It is kept for your account only: someone who signs in after you does not see it. **Start fresh**, under **Save**, clears it. **See it on me** appears once the outfit is saved: open it with **Edit** on the saved outfit, and the button takes you to its page.
 
 If the counting pieces match an outfit you already have, saving reuses that outfit instead of adding another. The new name replaces the old one, and new notes are added below the existing notes.
 
