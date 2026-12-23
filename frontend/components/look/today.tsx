@@ -206,10 +206,13 @@ export function Today() {
   const readAgain = () => Promise.all([suggestions.refetch({ cancelRefetch: false }), wears.refetch({ cancelRefetch: false })]);
   // A read that began before the answer is dropped, so that only a later one can count.
   const answerAccepted = async () => {
-    await Promise.all(LISTS.map((queryKey) => queryClient.cancelQueries({ queryKey })));
+    const cancelled = Promise.all(LISTS.map((queryKey) => queryClient.cancelQueries({ queryKey })));
     const lists = LISTS.flatMap((queryKey) => queryClient.getQueryCache().findAll({ queryKey }));
     setAnsweredAt(new Map(lists.map((list) => [list.queryHash, list.state.dataUpdateCount])));
-    void readAgain();
+    // Counted before waiting, so that no draw takes the lists from before the answer for read.
+    await cancelled;
+    // Every list on a screen, not only Today's, or one cancelled here would stay blank.
+    LISTS.forEach((queryKey) => void queryClient.invalidateQueries({ queryKey }));
   };
 
   const topLine = !!(notice || wornAbove.length);
@@ -311,19 +314,25 @@ export function Today() {
     }
   };
 
-  // The one place that decides where the focus goes after an answer, once the lists are read
-  // and no question is open. It takes the focus only from someone the answer left without one.
+  // The one place that decides where the focus goes after an answer, once the lists are read and no
+  // question is open: it is placed then or not at all, and never on a picture that is out of sight.
   const reading = suggestions.isFetching || wears.isFetching;
   useEffect(() => {
-    if (!focusDue.current || busy || reading || sending.current || document.querySelector('[role="dialog"][data-state="open"]')) return;
+    if (!focusDue.current || busy || reading || (answeredAt && !readSince) || sending.current || document.querySelector('[role="dialog"][data-state="open"]')) return;
     const focused = document.activeElement;
     const lost = !focused || focused === document.body || !focused.isConnected
       || (focused as HTMLButtonElement).disabled || !!focused.closest('[role="dialog"]');
-    const place = root.current?.querySelector<HTMLElement>('[data-picture]') ?? root.current?.querySelector<HTMLElement>('[data-action-bar] button:enabled');
-    if (lost && !place) return;
     focusDue.current = false;
-    if (lost) place?.focus({ preventScroll: true });
-  }, [busy, reading, settled, washed]);
+    if (!lost) return;
+    const find = (selector: string) => root.current?.querySelector<HTMLElement>(selector);
+    const picture = find('[data-picture]');
+    const box = picture?.getBoundingClientRect();
+    // Arrows on a focused picture answer, so it must be one the person can see.
+    const place = box
+      ? (box.bottom >= 0 && box.top < window.innerHeight ? picture : null)
+      : find('[data-action-bar] button:enabled') ?? find('[data-generate]:enabled');
+    place?.focus({ preventScroll: true });
+  }, [busy, reading, settled, washed, answeredAt, readSince]);
 
   // The queued flick answers only the outfit it was made on. Every draw looks at it.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -370,7 +379,7 @@ export function Today() {
           {wornAbove.map((entry) => (
             <div key={entry.wear_id} className="ml-auto flex items-center gap-3 [&_button]:min-h-11">
               {worn.length > 1 && <span className="text-text">{titleOf(entry.outfit)}</span>}
-              <UndoWearActions outfit={entry.outfit} wearId={entry.wear_id} date={today} choices={[]} canReplace={false} disabled={busy} onNotice={(message) => { focusDue.current = true; setNotice(message); }} />
+              <UndoWearActions outfit={entry.outfit} wearId={entry.wear_id} date={today} choices={[]} canReplace={false} disabled={busy} onNotice={(message) => { if (message && message !== day('failed')) focusDue.current = true; setNotice(message); }} />
             </div>
           ))}
         </div>
@@ -408,7 +417,7 @@ export function Today() {
             <section className="relative flex min-h-[26rem] flex-col items-center justify-center gap-4 bg-plate px-4 text-center text-photo-ink lg:h-[calc(100dvh-14rem)] lg:w-[calc(max(26rem,100dvh-14rem)*var(--picture,0.667))] lg:max-w-[60%] lg:shrink-0">
               <Degrees />
               <h1 className="text-title uppercase">{t('nothing')}</h1>
-              <Button className="min-h-11" disabled={busy} onClick={() => generate.mutate({ date: getToday(), occasion: preferences?.default_occasion || 'casual' })}>
+              <Button data-generate className="min-h-11" disabled={busy} onClick={() => generate.mutate({ date: getToday(), occasion: preferences?.default_occasion || 'casual' })}>
                 {day('generate')}
               </Button>
               {generate.isPending && <p role="status">{common('loading')}</p>}

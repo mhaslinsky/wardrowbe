@@ -330,7 +330,7 @@
     "usage": {
       "empty": "Not in any outfit or pairing yet.",
       "loadFailed": "Couldn't load everywhere this item is used.",
-      "lookbook": "Lookbook",
+      "lookbook": "Saved",
       "outfits": "Outfits ({count})",
       "pairings": "Pairings ({count})",
       "title": "Used in"

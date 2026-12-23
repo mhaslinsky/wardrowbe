@@ -29,7 +29,7 @@
     "record": "記録 {count}",
     "ai": "AI",
     "external": "外部",
-    "lookbookTemplate": "ルックブック",
+    "lookbookTemplate": "保存したコーデ",
     "outfitFallback": "{occasion}コーデ",
     "pairing": "ペアリング",
     "replacement": "差し替え",
@@ -49,9 +49,9 @@
     "errorEmpty": "名前を入力してください",
     "name": "名前",
     "namePlaceholder": "金曜のブランチ",
-    "saveError": "ルックブックへの保存に失敗しました",
-    "saved": "ルックブックに保存しました",
-    "title": "ルックブックに保存"
+    "saveError": "コーデへの保存に失敗しました",
+    "saved": "コーデに保存しました",
+    "title": "コーデに保存"
   },
   "detail": {
     "addedToToday": "今日のコーデに追加しました",
@@ -61,7 +61,7 @@
     "deleted": "コーデを削除しました",
     "items": "アイテム（{count}）",
     "notWornYet": "まだ着ていません",
-    "saveToLookbook": "ルックブックに保存",
+    "saveToLookbook": "コーデに保存",
     "stylingTip": "ヒント：",
     "wearOn": "着用日を選ぶ",
     "wearDate": "着用日",
@@ -104,7 +104,7 @@
     "toRate": "評価する提案はありません。",
     "ai": "AIの提案はまだありません。",
     "all": "コーデはまだありません。最初の一着を作りましょう！",
-    "myLooks": "ルックブックのテンプレートはまだありません。",
+    "myLooks": "保存したコーデはまだありません。",
     "pairings": "ペアリングはまだありません。",
     "replacements": "差し替えコーデはまだありません。",
     "worn": "着用したコーデはまだありません。"
@@ -113,7 +113,7 @@
     "toRate": "未評価",
     "ai": "AI",
     "all": "すべて",
-    "lookbook": "ルックブック",
+    "lookbook": "保存済み",
     "pairings": "ペアリング",
     "replacements": "差し替え",
     "worn": "着用済み",
@@ -139,7 +139,7 @@
     }
   },
   "lineage": {
-    "fromLookbook": "ルックブックの「{name}」から作成",
+    "fromLookbook": "保存したコーデ「{name}」から作成",
     "replaces": "{occasion}の提案の差し替え",
     "replacesWithDate": "{date}の{occasion}の提案の差し替え"
   },
@@ -166,9 +166,9 @@
     "outfitUpdated": "コーデを更新しました",
     "saveChanges": "変更を保存",
     "saveError": "コーデの保存に失敗しました",
-    "saveToLookbook": "ルックブックに保存",
+    "saveToLookbook": "コーデに保存",
     "savedAndMarkedWorn": "保存して着用済みにしました",
-    "savedToLookbook": "ルックブックに保存しました",
+    "savedToLookbook": "コーデに保存しました",
     "studio": "スタジオ",
     "tabs": {
       "canvas": "キャンバス",
@@ -189,7 +189,7 @@
     }
   },
   "newOutfit": "新しいコーデ",
-  "search": "ルックブックを検索...",
+  "search": "コーデを検索...",
   "subtitle": "あなたのコーデ、着用履歴、AIの提案",
   "title": "コーデ",
   "totalCount": "合計 {count}",

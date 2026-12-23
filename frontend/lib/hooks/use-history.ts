@@ -53,31 +53,82 @@ export function useHistory() {
 
 export const ratingKey = (outfitId: string) => ['rate-outfit', outfitId];
 
+async function putRating(outfitId: string, rating: number | null) {
+  const token = getAccessToken();
+  const response = await fetch(`${API_BASE_PATH}/outfits/${outfitId}/rating`, {
+    method: 'PUT',
+    body: JSON.stringify({ rating }),
+    credentials: 'include',
+    keepalive: true,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
+  if (!response.ok) throw new Error('Rating request failed');
+}
+
+/** Saves one outfit's rating, one request at a time, whether or not a page is still asking. */
+function createSaver(outfitId: string) {
+  let wanted: number | null = null;
+  // The last request sent, until it fails. Only its value can end up on the server.
+  let last: { rating: number | null; request: Promise<void> } | undefined;
+  let running = false;
+  // Each learns whether the server took a choice; false when the failed one had been replaced.
+  const waiting: { resolve: (saved: boolean) => void; reject: (error: unknown) => void }[] = [];
+
+  const send = () => {
+    if (last?.rating === wanted) return last.request;
+    const sent = { rating: wanted, request: putRating(outfitId, wanted) };
+    last = sent;
+    sent.request.catch(() => { if (last === sent) last = undefined; });
+    return sent.request;
+  };
+  // A page being left runs nothing later, so what is still wanted goes now.
+  const leaving = () => { void send(); };
+
+  const run = async () => {
+    running = true;
+    window.addEventListener('pagehide', leaving);
+    while (waiting.length) {
+      const rating = wanted;
+      const asked = waiting.splice(0);
+      try {
+        await send();
+        asked.forEach((ask) => ask.resolve(true));
+      } catch (error) {
+        // A newer choice, or a request sent since, is still to be settled.
+        if (wanted === rating && !last) [...asked.splice(0), ...waiting.splice(0)].forEach((ask) => ask.reject(error));
+        asked.forEach((ask) => ask.resolve(false));
+      }
+    }
+    window.removeEventListener('pagehide', leaving);
+    savers.delete(outfitId);
+  };
+
+  return (rating: number | null) => new Promise<boolean>((resolve, reject) => {
+    wanted = rating;
+    waiting.push({ resolve, reject });
+    if (!running) void run();
+  });
+}
+
+const savers = new Map<string, ReturnType<typeof createSaver>>();
+
 export function useRateHistoryOutfit(outfitId: string) {
   const client = useQueryClient();
 
   return useMutation({
     mutationKey: ratingKey(outfitId),
-    // Saves for one outfit run in the order chosen, from whichever page they were made.
-    scope: { id: `rate-${outfitId}` },
     meta: { toastsOwnErrors: true },
-    mutationFn: async (rating: number | null) => {
-      // A queued choice that a different one has replaced is not worth sending.
-      const newest = client.getMutationCache().findAll({ mutationKey: ratingKey(outfitId) }).at(-1);
-      if (newest && newest.state.variables !== rating) return;
-      const token = getAccessToken();
-      const response = await fetch(`${API_BASE_PATH}/outfits/${outfitId}/rating`, {
-        method: 'PUT',
-        body: JSON.stringify({ rating }),
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-      });
-      if (!response.ok) throw new Error('Rating request failed');
+    mutationFn: (rating: number | null) => {
+      const save = savers.get(outfitId) ?? createSaver(outfitId);
+      savers.set(outfitId, save);
+      return save(rating);
     },
-    onSuccess: async () => {
+    onSuccess: async (saved) => {
+      // A replaced choice settles at once, so that the stars never show it.
+      if (!saved) return;
       await Promise.all([
         invalidateOutfitCaches(client),
         client.invalidateQueries({ queryKey: queryKeys.everyOutfit }),

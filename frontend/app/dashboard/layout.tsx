@@ -55,7 +55,7 @@ export default function DashboardLayout({
     <LightboxProvider>
       <div className="min-h-screen bg-background">
         <TopNav />
-        <main className="overflow-x-hidden px-4 pb-[calc(var(--dock)+1.5rem)] pt-[calc(1.5rem+env(safe-area-inset-top))] sm:px-6 lg:px-6 lg:pt-6 xl:px-10">
+        <main className="overflow-x-clip px-4 pb-[calc(var(--dock)+1.5rem)] pt-[calc(1.5rem+env(safe-area-inset-top))] sm:px-6 lg:px-6 lg:pt-6 xl:px-10">
           {children}
         </main>
         <PhoneNav />

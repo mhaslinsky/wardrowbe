@@ -29,7 +29,7 @@
     "record": "Eintrag {count}",
     "ai": "KI",
     "external": "Extern",
-    "lookbookTemplate": "Lookbook-Vorlage",
+    "lookbookTemplate": "Gespeichertes Outfit",
     "outfitFallback": "{occasion}-Outfit",
     "pairing": "Kombination",
     "replacement": "Ersatz",
@@ -49,9 +49,9 @@
     "errorEmpty": "Bitte gib einen Namen ein",
     "name": "Name",
     "namePlaceholder": "Brunch am Freitag",
-    "saveError": "Speichern im Lookbook fehlgeschlagen",
-    "saved": "Im Lookbook gespeichert",
-    "title": "Im Lookbook speichern"
+    "saveError": "Speichern in Outfits fehlgeschlagen",
+    "saved": "In Outfits gespeichert",
+    "title": "In Outfits speichern"
   },
   "detail": {
     "addedToToday": "Zu heute hinzugefügt",
@@ -61,7 +61,7 @@
     "deleted": "Outfit gelöscht",
     "items": "Stücke ({count})",
     "notWornYet": "Noch nicht getragen",
-    "saveToLookbook": "Im Lookbook speichern",
+    "saveToLookbook": "In Outfits speichern",
     "stylingTip": "Tipp:",
     "wearOn": "Tragen am…",
     "wearDate": "Tragedatum",
@@ -104,7 +104,7 @@
     "toRate": "Keine Vorschläge zu bewerten.",
     "ai": "Noch keine KI-Vorschläge.",
     "all": "Noch keine Outfits. Erstelle deinen ersten Look!",
-    "myLooks": "Noch keine Lookbook-Vorlagen.",
+    "myLooks": "Noch keine gespeicherten Outfits.",
     "pairings": "Noch keine Kombinationen.",
     "replacements": "Noch keine Ersatz-Outfits.",
     "worn": "Noch keine getragenen Outfits."
@@ -113,7 +113,7 @@
     "toRate": "Zu bewerten",
     "ai": "KI",
     "all": "Alle",
-    "lookbook": "Lookbook",
+    "lookbook": "Gespeichert",
     "pairings": "Kombinationen",
     "replacements": "Ersatz",
     "worn": "Getragen",
@@ -139,7 +139,7 @@
     }
   },
   "lineage": {
-    "fromLookbook": "Aus deinem Lookbook-Eintrag „{name}“",
+    "fromLookbook": "Aus deinem gespeicherten Outfit „{name}“",
     "replaces": "Ersetzt Vorschlag für {occasion}",
     "replacesWithDate": "Ersetzt Vorschlag für {occasion} vom {date}"
   },
@@ -166,9 +166,9 @@
     "outfitUpdated": "Outfit aktualisiert",
     "saveChanges": "Änderungen speichern",
     "saveError": "Outfit konnte nicht gespeichert werden",
-    "saveToLookbook": "Im Lookbook speichern",
+    "saveToLookbook": "In Outfits speichern",
     "savedAndMarkedWorn": "Gespeichert und als getragen markiert",
-    "savedToLookbook": "Im Lookbook gespeichert",
+    "savedToLookbook": "In Outfits gespeichert",
     "studio": "Studio",
     "tabs": {
       "canvas": "Canvas",
@@ -189,7 +189,7 @@
     }
   },
   "newOutfit": "Neues Outfit",
-  "search": "Lookbook durchsuchen...",
+  "search": "Outfits durchsuchen...",
   "subtitle": "Deine Looks, getragenen Outfits und KI-Vorschläge",
   "title": "Outfits",
   "totalCount": "{count} insgesamt",

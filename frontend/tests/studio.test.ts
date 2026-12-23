@@ -222,8 +222,8 @@ describe('draft-storage', () => {
   });
 
   it('saves and loads a draft', () => {
-    saveDraft({ items: ['a', 'b'], name: 'My draft', occasion: 'casual' });
-    const loaded = loadDraft();
+    saveDraft('me', { items: ['a', 'b'], name: 'My draft', occasion: 'casual' });
+    const loaded = loadDraft('me');
     expect(loaded).not.toBeNull();
     expect(loaded!.items).toEqual(['a', 'b']);
     expect(loaded!.name).toBe('My draft');
@@ -231,21 +231,32 @@ describe('draft-storage', () => {
   });
 
   it('returns null when no draft saved', () => {
-    expect(loadDraft()).toBeNull();
+    expect(loadDraft('me')).toBeNull();
+  });
+
+  it('keeps each account its own draft', () => {
+    saveDraft('me', { items: ['a'], name: '', occasion: null });
+    expect(loadDraft('other')).toBeNull();
+  });
+
+  it('drops a draft that names no account', () => {
+    store['studio_draft_v1'] = JSON.stringify({ items: ['a'], name: '', occasion: null, timestamp: Date.now() });
+    expect(loadDraft('me')).toBeNull();
+    expect(store['studio_draft_v1']).toBeUndefined();
   });
 
   it('clears draft', () => {
-    saveDraft({ items: ['a'], name: '', occasion: null });
-    clearDraft();
-    expect(loadDraft()).toBeNull();
+    saveDraft('me', { items: ['a'], name: '', occasion: null });
+    clearDraft('me');
+    expect(loadDraft('me')).toBeNull();
   });
 
   it('expired drafts return null', () => {
-    saveDraft({ items: ['a'], name: '', occasion: null });
-    const raw = JSON.parse(store['studio_draft_v1']);
+    saveDraft('me', { items: ['a'], name: '', occasion: null });
+    const raw = JSON.parse(store['studio_draft_v2:me']);
     raw.timestamp = Date.now() - 25 * 60 * 60 * 1000;
-    store['studio_draft_v1'] = JSON.stringify(raw);
-    expect(loadDraft()).toBeNull();
+    store['studio_draft_v2:me'] = JSON.stringify(raw);
+    expect(loadDraft('me')).toBeNull();
   });
 });
 

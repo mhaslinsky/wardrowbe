@@ -77,7 +77,9 @@ beforeEach(() => {
 afterEach(() => {
   vi.mocked(api.get).mockReset();
   vi.useRealTimers();
-  process.env.TZ = originalTz;
+  // Assigning undefined would store the word, which is not a zone.
+  if (originalTz === undefined) delete process.env.TZ;
+  else process.env.TZ = originalTz;
 });
 
 const originalTz = process.env.TZ;
@@ -214,7 +216,7 @@ it('leads the old calendar address to History', async () => {
 it('titles an outfit without a name the way the outfit cards do', async () => {
   wears = [worn('one', '2026-10-15', outfit('a', '', [], { reasoning: 'Warm layers for rain' }))];
   mount();
-  await waitFor(() => expect(dayButton(15)).toHaveTextContent('15'));
+  await waitFor(() => expect(dayButton(15)).toHaveAccessibleName(/outfitCount/));
   fireEvent.click(dayButton(15));
   expect(await screen.findByRole('link', { name: /Warm layers for rain/ })).toBeInTheDocument();
 });
@@ -268,4 +270,22 @@ it('lists the same outfit twice when it was worn twice that day', async () => {
   await waitFor(() => expect(dayButton(15)).toHaveTextContent('152'));
   fireEvent.click(dayButton(15));
   expect(await screen.findAllByRole('link', { name: /Twice look/ })).toHaveLength(2);
+});
+
+it('shows every main piece of a planned day, and leaves the small ones out', async () => {
+  const items = [piece('coat', 'coat'), piece('tee'), piece('jeans', 'jeans'), piece('boots', 'boots'), piece('knit', 'sweater'), piece('socks', 'socks')];
+  cards = [{ ...suggested('one', '2026-10-15'), outfit_rating: null, outfit: outfit('p', 'Planned look', items) }];
+  suggestions = [suggested('one', '2026-10-15')];
+  mount();
+  await screen.findByText('month.empty');
+  fireEvent.click(dayButton(15));
+  const link = await screen.findByRole('link', { name: /Planned look/ });
+  expect(Array.from(link.querySelectorAll('img'), (image) => image.getAttribute('src')).sort())
+    .toEqual(['/photos/boots.jpg', '/photos/coat.jpg', '/photos/jeans.jpg', '/photos/knit.jpg', '/photos/tee.jpg']);
+});
+
+it('gives a day photo the class that fits it whole on wide screens', async () => {
+  wears = [worn('one', '2026-10-15', outfit('a', 'Photo look', [], { selfie_photo: { medium_url: '/own.jpg' } }))];
+  mount();
+  await waitFor(() => expect(dayButton(15).querySelector('img')).toHaveClass('md:object-contain'));
 });

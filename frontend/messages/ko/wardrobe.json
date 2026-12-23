@@ -330,7 +330,7 @@
     "usage": {
       "empty": "아직 어떤 코디나 조합에도 없습니다.",
       "loadFailed": "이 아이템이 사용된 곳을 모두 불러오지 못했습니다.",
-      "lookbook": "룩북",
+      "lookbook": "저장됨",
       "outfits": "코디 ({count})",
       "pairings": "조합 ({count})",
       "title": "사용된 곳"

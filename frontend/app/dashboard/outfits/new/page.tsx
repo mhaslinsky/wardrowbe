@@ -57,11 +57,15 @@ const itemQuery = (id: string) => ({
 
 export default function StudioEditorPage() {
   const editId = useSearchParams().get('edit') || undefined;
-  // Keyed so that nothing started for one outfit, such as a draft restore, lands on another.
-  return <StudioEditor key={editId ?? 'new'} editId={editId} />;
+  const id = useSession().data?.user?.id;
+  // A session that is gone for a moment keeps the last account, and with it the edits.
+  const [account, setAccount] = useState({ id, changes: 0 });
+  if (id && id !== account.id) setAccount({ id, changes: account.changes + (account.id ? 1 : 0) });
+  // Keyed so that nothing started for one outfit or account, such as a draft, lands on another.
+  return <StudioEditor key={`${account.changes}:${editId ?? 'new'}`} editId={editId} owner={id ?? account.id} />;
 }
 
-function StudioEditor({ editId }: { editId?: string }) {
+function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
   const t = useTranslations('outfits.new');
   const tb = useTranslations('outfits.build');
   const tc = useTranslations('common');
@@ -121,11 +125,14 @@ function StudioEditor({ editId }: { editId?: string }) {
     setEditLoaded(true);
   }, [editOutfit, editLoaded, isEditMode]);
 
+  // Once: reading storage again would cover the screen while the person is building.
+  const restored = useRef(false);
   useEffect(() => {
-    if (isEditMode) return;
-    const stored = loadDraft();
+    if (isEditMode || status === 'loading' || restored.current) return;
+    restored.current = !!owner;
+    const stored = owner ? loadDraft(owner) : null;
     setDraft(stored && (stored.items.length > 0 || stored.pins?.length) ? stored : null);
-  }, [isEditMode]);
+  }, [isEditMode, owner, status]);
 
   // One request per piece, so that a drafted piece is found however far down the wardrobe it is.
   const drafted = useQueries({
@@ -147,7 +154,7 @@ function StudioEditor({ editId }: { editId?: string }) {
       .map((query) => query.data)
       .filter((item): item is Item => !!item)
       .map(toPiece);
-    // With nothing readable the draft stays stored, as it may be another account's.
+    // With nothing readable the draft stays stored.
     if (found.length > 0 || draft.items.length === 0) {
       dispatch({ type: 'LOAD', items: found, name: draft.name, occasion: draft.occasion, held: draft.held, pins: draft.pins });
     }
@@ -155,9 +162,9 @@ function StudioEditor({ editId }: { editId?: string }) {
   }, [draft, draftReady, drafted]);
 
   useEffect(() => {
-    if (isEditMode || !board.touched) return;
-    saveDraft({ items: items.map((item) => item.id), name, occasion, held: board.held, pins: board.pins });
-  }, [isEditMode, board.touched, items, name, occasion, board.held, board.pins]);
+    if (isEditMode || !board.touched || !owner) return;
+    saveDraft(owner, { items: items.map((item) => item.id), name, occasion, held: board.held, pins: board.pins });
+  }, [isEditMode, owner, board.touched, items, name, occasion, board.held, board.pins]);
 
   // Asked for piece by piece: a list page that lacks one may only be behind.
   const owned = useQueries({
@@ -292,7 +299,7 @@ function StudioEditor({ editId }: { editId?: string }) {
   };
 
   const handleStartOver = () => {
-    clearDraft();
+    if (owner) clearDraft(owner);
     dispatch({ type: 'RESET' });
     setRound((previous) => previous + 1);
     setGone({});
@@ -334,7 +341,7 @@ function StudioEditor({ editId }: { editId?: string }) {
         scheduled_for: day || (worn ? getUserToday() : null),
         mark_worn: worn,
       });
-      clearDraft();
+      if (owner) clearDraft(owner);
       toast.success(worn ? t('savedAndMarkedWorn') : t('savedToLookbook'));
       router.push(worn ? '/dashboard/outfits?filter=worn' : '/dashboard/outfits?filter=my-looks');
     } catch (error) {
@@ -397,7 +404,7 @@ function StudioEditor({ editId }: { editId?: string }) {
       <div className="flex flex-col items-center justify-center gap-3 h-[60vh] text-center">
         <p role="alert">{tb('draftError')}</p>
         <Button onClick={() => drafted.forEach((query) => query.isError && void query.refetch())}>{tc('tryAgain')}</Button>
-        <Button variant="ghost" onClick={() => { clearDraft(); setDraft(null); }}>{t('draft.startFresh')}</Button>
+        <Button variant="ghost" onClick={() => { if (owner) clearDraft(owner); setDraft(null); }}>{t('draft.startFresh')}</Button>
       </div>
     );
   }

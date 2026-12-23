@@ -29,7 +29,7 @@
     "record": "Record {count}",
     "ai": "AI",
     "external": "External",
-    "lookbookTemplate": "Lookbook template",
+    "lookbookTemplate": "Saved outfit",
     "outfitFallback": "{occasion} outfit",
     "pairing": "Pairing",
     "replacement": "Replacement",
@@ -49,9 +49,9 @@
     "errorEmpty": "Please enter a name",
     "name": "Name",
     "namePlaceholder": "Friday brunch",
-    "saveError": "Failed to save to lookbook",
-    "saved": "Saved to lookbook",
-    "title": "Save to lookbook"
+    "saveError": "Failed to save to Outfits",
+    "saved": "Saved to Outfits",
+    "title": "Save to Outfits"
   },
   "detail": {
     "addedToToday": "Added to today",
@@ -61,7 +61,7 @@
     "deleted": "Outfit deleted",
     "items": "Items ({count})",
     "notWornYet": "Not worn yet",
-    "saveToLookbook": "Save to lookbook",
+    "saveToLookbook": "Save to Outfits",
     "stylingTip": "Tip:",
     "wearOn": "Wear on…",
     "wearDate": "Wear date",
@@ -104,7 +104,7 @@
     "toRate": "No suggestions to rate.",
     "ai": "No AI suggestions yet.",
     "all": "No outfits yet. Create your first look!",
-    "myLooks": "No lookbook templates yet.",
+    "myLooks": "No saved outfits yet.",
     "pairings": "No pairings yet.",
     "replacements": "No replacement outfits yet.",
     "worn": "No worn outfits yet."
@@ -113,7 +113,7 @@
     "toRate": "To rate",
     "ai": "AI",
     "all": "All",
-    "lookbook": "Lookbook",
+    "lookbook": "Saved",
     "pairings": "Pairings",
     "replacements": "Replacements",
     "worn": "Worn",
@@ -139,7 +139,7 @@
     }
   },
   "lineage": {
-    "fromLookbook": "From your {name} lookbook entry",
+    "fromLookbook": "From your saved outfit {name}",
     "replaces": "Replaces {occasion} suggestion",
     "replacesWithDate": "Replaces {occasion} suggestion from {date}"
   },
@@ -166,9 +166,9 @@
     "outfitUpdated": "Outfit updated",
     "saveChanges": "Save Changes",
     "saveError": "Failed to save outfit",
-    "saveToLookbook": "Save to Lookbook",
+    "saveToLookbook": "Save to Outfits",
     "savedAndMarkedWorn": "Saved and marked worn",
-    "savedToLookbook": "Saved to lookbook",
+    "savedToLookbook": "Saved to Outfits",
     "studio": "Studio",
     "tabs": {
       "canvas": "Canvas",
@@ -189,7 +189,7 @@
     }
   },
   "newOutfit": "New Outfit",
-  "search": "Search lookbook...",
+  "search": "Search outfits...",
   "subtitle": "Your looks, worn outfits, and AI suggestions",
   "title": "Outfits",
   "totalCount": "{count} total",
