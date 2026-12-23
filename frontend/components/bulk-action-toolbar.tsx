@@ -112,6 +112,7 @@ export function BulkActionToolbar({
       <div
         role="button"
         tabIndex={0}
+        aria-disabled={isDeleting}
         aria-pressed={isAllSelected ? true : isPartiallySelected ? 'mixed' : false}
         aria-label={t('selectAll')}
         className="flex min-h-11 min-w-11 items-center justify-center gap-1 sm:min-h-0 sm:min-w-0 sm:gap-2 cursor-pointer shrink-0"
@@ -163,6 +164,7 @@ export function BulkActionToolbar({
           size="sm"
           className="h-11 px-1 text-xs shrink-0 sm:h-8 sm:px-0"
           onClick={onSelectAllMatching}
+          disabled={isDeleting}
         >
           {t('bulkActions.selectAllMatching', { count: totalItems })}
         </Button>
@@ -173,6 +175,7 @@ export function BulkActionToolbar({
           variant="ghost"
           size="icon"
           onClick={onDone ?? onClear}
+          disabled={isDeleting}
           className="text-muted-foreground h-11 w-11 sm:h-8 sm:w-8 shrink-0"
           aria-label={onDone ? tWardrobe('closet.done') : t('bulkActions.clearSelection')}
         >

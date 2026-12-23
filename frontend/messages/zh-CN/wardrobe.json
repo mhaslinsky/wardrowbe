@@ -617,7 +617,8 @@
     "type": "类型",
     "emptyGroup": "此分组中没有衣物。",
     "showAll": "显示全部",
-    "countChanged": "数量已改变。"
+    "countChanged": "数量已改变。",
+    "nothingDeleted": "未删除任何内容。"
   },
   "worn": "穿过 {count} 次",
   "favorite": "收藏"

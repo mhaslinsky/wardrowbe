@@ -31,8 +31,8 @@ export function useClosetSelection(view: ClosetView, items: Item[], total: numbe
   const t = useTranslations('wardrobe');
   const [selecting, setSelecting] = useState(false);
   const [selection, setSelection] = useState<BulkSelection>(NOTHING);
-  // Set when the server found another number than the one confirmed.
-  const [recount, setRecount] = useState<number | null>(null);
+  // Set when the server found another number than the one confirmed: the same delete, asked again.
+  const [recount, setRecount] = useState<{ request: BulkOperationParams; startedIn: string; count: number } | null>(null);
   const [deleteResult, setDeleteResult] = useState<BulkDeleteResult | null>(null);
   const bulkDelete = useBulkDeleteItems();
   const archiveItems = useArchiveItems();
@@ -65,7 +65,9 @@ export function useClosetSelection(view: ClosetView, items: Item[], total: numbe
   const isSelected = (id: string) =>
     selection.mode === 'all' ? !selection.excludedIds.has(id) : selection.selectedIds.has(id);
 
+  // What is picked stays as it is while a delete runs.
   const select = (id: string, checked: boolean) => {
+    if (bulkDelete.isPending) return;
     setSelection((prev) => {
       if (prev.mode === 'all') {
         const next = new Set(prev.excludedIds);
@@ -81,6 +83,7 @@ export function useClosetSelection(view: ClosetView, items: Item[], total: numbe
   };
 
   const selectLoaded = () => {
+    if (bulkDelete.isPending) return;
     setSelection((prev) => {
       const full =
         (prev.mode === 'all' && prev.excludedIds.size === 0) ||
@@ -107,12 +110,16 @@ export function useClosetSelection(view: ClosetView, items: Item[], total: numbe
     }
   };
 
-  const removeConfirmed = async (confirmed: number) => {
+  // Fixed at the moment of confirming, so nothing pressed later changes what is deleted.
+  const confirmed = (): BulkOperationParams => {
     // The server leaves alone whatever has left this view since it was picked.
     const request: BulkOperationParams = { ...params(), filters: view.selectionFilters };
     // Pieces picked by hand are named; "all matching" is only a number until the server looks.
-    if (selection.mode === 'all') request.expected_count = confirmed;
-    const startedIn = shownView.current;
+    if (selection.mode === 'all') request.expected_count = Math.max(0, total - selection.excludedIds.size);
+    return request;
+  };
+
+  const send = async (request: BulkOperationParams, startedIn: string) => {
     try {
       const result = await bulkDelete.mutateAsync(request);
       const skipped = result.skipped_ids?.length ?? 0;
@@ -123,7 +130,7 @@ export function useClosetSelection(view: ClosetView, items: Item[], total: numbe
           deleted: result.deleted,
           failed,
           archiveIds: archiveOnly.map((entry) => entry.id),
-          alreadyArchived: view.archived,
+          alreadyArchived: request.filters?.is_archived === true,
           skipped,
           view: startedIn,
         });
@@ -139,8 +146,11 @@ export function useClosetSelection(view: ClosetView, items: Item[], total: numbe
     } catch (error) {
       const now = changedCount(error);
       if (now === null) toast.error(t('bulkActions.deleteError'));
-      else if (now === 0) clear();
-      else if (shownView.current === startedIn) setRecount(now);
+      else if (now > 0 && shownView.current === startedIn) setRecount({ request, startedIn, count: now });
+      else {
+        toast.info(t('closet.nothingDeleted'));
+        if (now === 0) clear();
+      }
     }
   };
 
@@ -208,6 +218,7 @@ export function useClosetSelection(view: ClosetView, items: Item[], total: numbe
     selecting: selecting || selection.mode !== 'none',
     start: () => setSelecting(true),
     stop: () => {
+      if (bulkDelete.isPending) return;
       setSelecting(false);
       clear();
     },
@@ -215,16 +226,18 @@ export function useClosetSelection(view: ClosetView, items: Item[], total: numbe
     isSelected,
     select,
     selectLoaded,
-    selectMatching: () => setSelection({ mode: 'all', selectedIds: new Set(), excludedIds: new Set() }),
+    selectMatching: () => {
+      if (!bulkDelete.isPending) setSelection({ mode: 'all', selectedIds: new Set(), excludedIds: new Set() });
+    },
     clear,
     drop,
     params,
     redraw,
-    remove: () => removeConfirmed(Math.max(0, total - selection.excludedIds.size)),
-    recount,
+    remove: () => send(confirmed(), shownView.current),
+    recount: recount?.count ?? null,
     dropRecount: () => setRecount(null),
     removeRecounted: () => {
-      if (recount !== null) void removeConfirmed(recount);
+      if (recount) void send({ ...recount.request, expected_count: recount.count }, recount.startedIn);
       setRecount(null);
     },
     archiveAll,

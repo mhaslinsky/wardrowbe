@@ -362,6 +362,59 @@ describe('the wardrobe page', () => {
     expect(vi.mocked(api.post).mock.calls[1][1]).toMatchObject({ select_all: true, expected_count: 31 })
   })
 
+  const changed = (count: number) => new ApiError('changed', 409, { detail: { error_code: 'SELECTION_CHANGED', count } })
+
+  /** All 30 matching but the first, with the delete confirmed and not yet answered. */
+  async function deleteAllButOne() {
+    vi.mocked(api.get).mockImplementation(((path: string, options?: { params?: Record<string, string> }) =>
+      path === '/items'
+        ? Promise.resolve({ ...list(options?.params), total: 30, has_more: true })
+        : emptyApiGet(path)) as typeof api.get)
+    let refuse: (error: Error) => void = () => {}
+    vi.mocked(api.post).mockReturnValueOnce(new Promise((_, reject) => (refuse = reject)))
+    vi.mocked(api.post).mockResolvedValue({ deleted: 31, failed: 0, errors: [], deleted_ids: [], failed_ids: [], archive_only: [] })
+    render(wrap(<WardrobePage />, createQueryClient()))
+    await screen.findByText('Shirt i1')
+    await startSelecting()
+    for (const box of boxes()) fireEvent.click(box)
+    fireEvent.click(screen.getByRole('button', { name: 'Select all 30 matching' }))
+    fireEvent.click(boxes()[0])
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(api.post).toHaveBeenCalled())
+    return (error: Error) => refuse(error)
+  }
+
+  it('asks again about the delete that was confirmed, whatever is pressed while it runs', async () => {
+    const refuse = await deleteAllButOne()
+    const selectAll = screen.getByRole('button', { name: 'Select all' })
+    await waitFor(() => expect(selectAll).toHaveAttribute('aria-disabled', 'true'))
+    expect(screen.getByRole('button', { name: 'Done selecting' })).toBeDisabled()
+    fireEvent.click(selectAll)
+
+    refuse(changed(31))
+    const again = await screen.findByRole('alertdialog', { name: 'Delete 31 items?' })
+    fireEvent.click(within(again).getByRole('button', { name: 'Delete' }))
+
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2))
+    const [first, second] = vi.mocked(api.post).mock.calls.map((call) => call[1] as object)
+    expect(first).toMatchObject({ select_all: true, excluded_ids: ['i1'], expected_count: 29 })
+    expect(second).toEqual({ ...first, expected_count: 31 })
+  })
+
+  it.each([
+    ['nothing matches any more', 0, false],
+    ['the view has changed', 31, true],
+  ])('says nothing was deleted when %s', async (_, count, leave) => {
+    const refuse = await deleteAllButOne()
+    if (leave) fireEvent.click(screen.getByRole('button', { name: 'Tops' }))
+
+    refuse(changed(count))
+
+    await waitFor(() => expect(toast.info).toHaveBeenCalledWith('Nothing was deleted.'))
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+  })
+
   it('lists archived items under Archived and restores one', async () => {
     const { container } = render(wrap(<WardrobePage />))
     await screen.findByText('Shirt i1')
@@ -695,25 +748,20 @@ describe('a delete leaves alone what has left the view', () => {
     expect(within(result).getByText('1 item is no longer in this view')).toBeInTheDocument()
   })
 
-  it('keeps a new selection when a summary arrives after the view changed', async () => {
+  it('selects nothing again from a summary of a view that was left', async () => {
     let answer: (body: unknown) => void = () => {}
     vi.mocked(api.post).mockImplementation(((path: string) => {
       if (path === '/items/bulk/delete') return new Promise<unknown>((resolve) => (answer = resolve))
       return Promise.reject(new ApiError('boom', 500, {}))
     }) as typeof api.post)
-    const { container } = render(wrap(<WardrobePage />))
+    render(wrap(<WardrobePage />))
     await screen.findByText('Shirt i1')
     await startSelecting()
     fireEvent.click(boxes()[0])
     await confirmDelete()
     await waitFor(() => expect(sent()).toBeDefined())
 
-    stopSelecting()
-    await openFilters(container)
-    fireEvent.click(screen.getByRole('button', { name: 'Archived' }))
-    await screen.findByText('Shirt i4')
-    await startSelecting()
-    fireEvent.click(boxes()[0])
+    fireEvent.click(screen.getByRole('button', { name: 'Tops' }))
     answer({ ...none, failed: 1, archive_only: [{ id: 'i1', reasons: ['worn'] }] })
 
     const result = await screen.findByRole('alertdialog', { name: "Some items weren't deleted" })
@@ -722,9 +770,10 @@ describe('a delete leaves alone what has left the view', () => {
 
     vi.mocked(api.post).mockClear()
     vi.mocked(api.post).mockResolvedValue(none)
+    fireEvent.click(boxes()[1])
     await confirmDelete()
     await waitFor(() => expect(sent()).toBeDefined())
-    expect(sent()).toMatchObject({ item_ids: ['i4'] })
+    expect(sent()).toMatchObject({ item_ids: ['i2'] })
   })
 
   async function openFilters(container: HTMLElement) {

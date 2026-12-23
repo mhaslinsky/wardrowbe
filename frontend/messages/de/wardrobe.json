@@ -617,7 +617,8 @@
     "type": "Art",
     "emptyGroup": "Nichts in dieser Gruppe.",
     "showAll": "Alle anzeigen",
-    "countChanged": "Die Anzahl hat sich geändert."
+    "countChanged": "Die Anzahl hat sich geändert.",
+    "nothingDeleted": "Es wurde nichts gelöscht."
   },
   "worn": "{count}× getragen",
   "favorite": "Favorit"

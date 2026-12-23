@@ -617,7 +617,8 @@
     "type": "種類",
     "emptyGroup": "このグループには何もありません。",
     "showAll": "すべて表示",
-    "countChanged": "件数が変わりました。"
+    "countChanged": "件数が変わりました。",
+    "nothingDeleted": "何も削除されませんでした。"
   },
   "worn": "着用 {count}",
   "favorite": "お気に入り"

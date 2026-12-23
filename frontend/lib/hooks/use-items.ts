@@ -129,7 +129,7 @@ export function useItemPages(
     if (!processing) return;
     const timer = setInterval(
       () => queryClient.invalidateQueries({ queryKey: queryKeys.items.all }),
-      processingPollInterval(false),
+      processingPollInterval(true),
     );
     return () => clearInterval(timer);
   }, [processing, queryClient]);

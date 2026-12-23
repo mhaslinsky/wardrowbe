@@ -32,13 +32,13 @@ The change applies at once and is saved on this device only.
 
 ### Browse the closet
 
-**Closet** shows your pieces two across with brand, name and how often each was worn, most worn first. **View 2** at the top switches to three across and back, and the device remembers it; on a computer there are always five across. On a narrow phone, **View** is in the **⋯** menu. More pieces load as you scroll, and **Load More** loads them by hand. Opening a piece keeps your place, and so does **Back** from another page. Opening **Closet** from the bar, or changing the order, a filter or the search, starts at the top.
+**Closet** shows your pieces two across with brand, name and how often each was worn, most worn first. **View 2** at the top switches to three across and back, and the device remembers it; on a computer there are always five across. On a narrow phone, **View** is in the **⋯** menu. More pieces load as you scroll, and **Load More** loads them by hand. Opening a piece keeps your place, and so does **Back** from another page. Opening **Closet** from the bar, also while you are on it, or changing the order, a filter or the search, starts at the top. While **Filter** is open, a line shows the search words with **Clear**.
 
 **Wishlist** shares the title line, each title with its count. Below it, **All**, **Layers**, **Tops**, **Bottoms**, **Shoes** and **Extras** narrow the list to one group. **Search** and **Filter** sit at the bottom. **Filter** holds the sort order, clothing type, **Needs wash**, **Favorites** and **Archived**; a changed sort order is remembered on the device.
 
 A line under a piece says when it needs washing, is a favorite or archived, how many copies are clean, or that it is queued or being analyzed (with **Cancel**) or failed (with **Retry** and **Dismiss**; a failed rotation shows only **Dismiss**).
 
-To act on several pieces, open the **⋯** menu and choose **Select**. Tap photos or their checkboxes, then use the toolbar to select all, re-analyze, rotate, redraw, remove backgrounds, export or delete. A piece's name still opens it. After **select all matching**, if the number of matching pieces changes before **Delete** reaches the server, nothing more is deleted and you are asked again with the new number. The **×** in the toolbar ends selecting.
+To act on several pieces, open the **⋯** menu and choose **Select**. Tap photos or their checkboxes, then use the toolbar to select all, re-analyze, rotate, redraw, remove backgrounds, export or delete. A piece's name still opens it. After **select all matching**, if the number of matching pieces changes before **Delete** reaches the server, nothing more is deleted and you are asked again with the new number. If nothing matches any more, or the view changed meanwhile, a line says nothing was deleted. The selection cannot be changed while a delete runs. The **×** in the toolbar ends selecting.
 
 ### Upload photos
 

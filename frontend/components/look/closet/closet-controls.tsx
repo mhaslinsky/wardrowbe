@@ -86,7 +86,7 @@ export function ClosetControls({ view, hidden, onSearch }: {
       {shown && (
         <>
           {/* Room to scroll the last pieces above the panel. */}
-          <div aria-hidden className={cn('order-last shrink-0', shown === 'filter' ? 'h-48' : 'h-16')} />
+          <div aria-hidden className={cn('order-last shrink-0', shown === 'filter' ? 'h-60' : 'h-16')} />
           <div
             ref={panel}
             tabIndex={-1}
@@ -125,6 +125,21 @@ export function ClosetControls({ view, hidden, onSearch }: {
               </div>
             ) : (
               <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-2">
+                {view.search && (
+                  <div className="flex w-full items-center justify-between gap-2">
+                    <p className="min-w-0 truncate text-text">{`${tc('search')}: ${view.search}`}</p>
+                    <Button
+                      variant="ghost"
+                      className="h-11 shrink-0"
+                      onClick={() => {
+                        view.setSearch('');
+                        panel.current?.focus();
+                      }}
+                    >
+                      {tc('clear')}
+                    </Button>
+                  </div>
+                )}
                 <Select value={String(view.sortIndex)} onValueChange={(value) => view.chooseSort(Number(value))}>
                   <SelectTrigger aria-label={tc('sort')} className="h-11 w-44">
                     <SelectValue />

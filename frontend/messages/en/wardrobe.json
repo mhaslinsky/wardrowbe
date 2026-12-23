@@ -617,7 +617,8 @@
     "type": "Type",
     "emptyGroup": "Nothing in this group.",
     "showAll": "Show all",
-    "countChanged": "The number changed."
+    "countChanged": "The number changed.",
+    "nothingDeleted": "Nothing was deleted."
   },
   "worn": "Worn {count}",
   "favorite": "Favorite"

@@ -617,7 +617,8 @@
     "type": "Tipo",
     "emptyGroup": "Niente in questo gruppo.",
     "showAll": "Mostra tutto",
-    "countChanged": "Il numero è cambiato."
+    "countChanged": "Il numero è cambiato.",
+    "nothingDeleted": "Non è stato eliminato nulla."
   },
   "worn": "Indossato {count} volte",
   "favorite": "Preferito"

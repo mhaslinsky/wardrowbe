@@ -6,7 +6,6 @@ import { NextIntlClientProvider } from 'next-intl'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import WardrobePage from '@/app/dashboard/wardrobe/page'
 import { api } from '@/lib/api'
-import { processingPollInterval } from '@/lib/hooks/query-timing'
 import type { Item } from '@/lib/types'
 import { emptyApiGet } from './api-mocks'
 
@@ -251,6 +250,44 @@ describe('the closet list', () => {
     expect(before(button('Done selecting'))).toBeTruthy()
   })
 
+  it('names the words in the Filter panel and clears them there', async () => {
+    open()
+    await screen.findByText('Shirt i1')
+    fireEvent.click(button('Search'))
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'tee' } })
+    fireEvent.click(button('Filter'))
+    const panel = screen.getByRole('region', { name: 'Filter' })
+    expect(within(panel).getByText('Search: tee')).toBeInTheDocument()
+
+    listed = []
+    fireEvent.click(within(panel).getByRole('button', { name: 'Clear' }))
+
+    expect(within(panel).queryByText('Search: tee')).not.toBeInTheDocument()
+    await waitFor(() => expect(asked()).toBeDefined())
+    expect(asked().search).toBeUndefined()
+  })
+
+  it('takes the Closet link to the top as its own entry, and Back to the earlier place', async () => {
+    stored = Array.from({ length: 31 }, (_, index) => item(`p${index}`))
+    newEntry()
+    open()
+    render(<a href="/dashboard/wardrobe">bar link</a>)
+    await screen.findByText('Shirt p0')
+    fireEvent.click(button('Load More'))
+    await screen.findByText('Shirt p30')
+    scrollTo(1200)
+
+    const followed = fireEvent.click(screen.getByRole('link', { name: 'bar link' }))
+
+    expect(followed).toBe(false)
+    expect(window.scrollTo).toHaveBeenLastCalledWith(0, 0)
+    await waitFor(() => expect(screen.queryByText('Shirt p30')).not.toBeInTheDocument())
+    scrollTo(0)
+    await act(back)
+    await screen.findByText('Shirt p30')
+    await waitFor(() => expect(window.scrollTo).toHaveBeenLastCalledWith(0, 1200))
+  })
+
   it('keeps a linked default order over the remembered one', async () => {
     window.localStorage.setItem('closet-sort', '6')
     address.query = 'sort=4'
@@ -274,7 +311,7 @@ describe('the closet list', () => {
       await screen.findByText('Shirt p30')
       listed = []
 
-      await act(() => vi.advanceTimersByTimeAsync(processingPollInterval(false)))
+      await act(() => vi.advanceTimersByTimeAsync(5_000))
 
       expect(listed.map((params) => params.page).sort()).toEqual(pages)
     } finally {

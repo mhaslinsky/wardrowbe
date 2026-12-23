@@ -617,7 +617,8 @@
     "type": "類型",
     "emptyGroup": "此分組中沒有衣物。",
     "showAll": "顯示全部",
-    "countChanged": "數量已改變。"
+    "countChanged": "數量已改變。",
+    "nothingDeleted": "未刪除任何內容。"
   },
   "worn": "穿過 {count} 次",
   "favorite": "收藏"
