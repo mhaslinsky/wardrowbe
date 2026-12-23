@@ -626,6 +626,37 @@ it('keeps what was built before the account was known, over the stored draft', a
   expect(JSON.parse(window.localStorage.getItem('studio_draft_v2:me')!).items).toContain('polo');
 });
 
+it('takes the try of one account away when another signs in', async () => {
+  const client = new QueryClient();
+  const page = () => <QueryClientProvider client={client}><StudioEditorPage /></QueryClientProvider>;
+  const view = render(page());
+  await ready();
+  fireEvent.click(screen.getByRole('button', { name: 'seeOnMe' }));
+  await screen.findByRole('img', { name: 'preview' });
+  sessionMock.data = { user: { id: 'other' }, expires: '' } as typeof sessionMock.data;
+  view.rerender(page());
+  await ready();
+  expect(screen.queryByRole('img', { name: 'preview' })).toBeNull();
+});
+
+it('turns See it on me off while a wished-for piece is in the edited outfit', async () => {
+  state.edit = 'wished';
+  state.outfit = { id: 'wished', name: 'Wished', occasion: 'casual', unowned_item_ids: ['jeans'], items: [
+    { id: 'tee', type: 't-shirt', name: 'Tee' }, { id: 'jeans', type: 'jeans', name: 'Jeans' },
+  ] };
+  open();
+  await waitFor(() => expect(shown('top')).toBe('Tee'));
+  swipeTo('top', 'Polo');
+  const see = screen.getByRole('button', { name: 'seeOnMe' });
+  expect(see).toBeDisabled();
+  expect(screen.getByText('cards.unbought')).toBeInTheDocument();
+  fireEvent.click(see);
+  fireEvent.click(screen.getByRole('button', { name: 'typeAPiece' }));
+  expect(screen.getByRole('button', { name: 'seeOnMe' })).toBeDisabled();
+  expect(screen.getByText('cards.unbought')).toBeInTheDocument();
+  expect(state.tried).toBe(0);
+});
+
 it('keeps the same outfit when a merge adds nothing, so a later answer still lands', () => {
   const board = run({ type: 'PICK', piece: tee }, { type: 'PICK', piece: jeans });
   const from = board.studio.items;

@@ -67,6 +67,7 @@ export default function StudioEditorPage() {
 
 function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
   const t = useTranslations('outfits.new');
+  const to = useTranslations('outfits');
   const tb = useTranslations('outfits.build');
   const tc = useTranslations('common');
   const tp = useTranslations('outfits.preview');
@@ -423,7 +424,8 @@ function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
   const pageHref = isEditMode && editOutfit?.unowned_item_ids?.length && !board.touched
     ? `/dashboard/outfits/${editOutfit.id}` : undefined;
   const seeLabel = tryOn.pending ? tp('drawing') : tryOn.failed ? tc('tryAgain') : tb('seeOnMe');
-  const seeOff = items.length === 0 || tryOn.pending;
+  const wished = !pageHref && items.some((item) => editOutfit?.unowned_item_ids?.includes(item.id));
+  const seeOff = items.length === 0 || tryOn.pending || wished;
   // The picture stands in for the rows or the typing box until it is closed.
   const typingShown = tryOn.shown ? null : typing;
   const saveButton = (
@@ -468,6 +470,7 @@ function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
           {lostLine && <p role="status" className="shrink-0 px-4 text-center text-label">{lostLine}</p>}
           {uncheckedLine && <p role="status" className="shrink-0 px-4 text-center text-label">{uncheckedLine}</p>}
           <TryLines tryOn={tryOn} />
+          {wished && <p role="status" className="shrink-0 px-4 text-center text-label">{to('cards.unbought')}</p>}
           {!short && (
             <button type="button" className="min-h-11 shrink-0 self-end px-4 font-title text-action uppercase disabled:text-muted-foreground" disabled={seeOff} onClick={tryOn.see}>
               {seeLabel}
@@ -515,6 +518,7 @@ function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
       {uncheckedLine && <p role="status" className="shrink-0 bg-plate px-4 text-center text-label text-photo-ink">{uncheckedLine}</p>}
 
       <TryLines tryOn={tryOn} className="bg-plate text-photo-ink" />
+      {wished && <p role="status" className="shrink-0 bg-plate px-4 text-center text-label text-photo-ink">{to('cards.unbought')}</p>}
 
       <div className="flex min-h-12 shrink-0 flex-wrap items-center justify-center gap-1 bg-plate px-2 text-label uppercase text-photo-ink">
         {extras.map((item) => {
