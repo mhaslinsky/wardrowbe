@@ -30,6 +30,8 @@ Open **Settings** and find **Look**.
 
 The change applies at once and is saved on this device only.
 
+Clothes stand on a light gray in **Light** mode and on navy in **Dark** mode.
+
 ## Add and organize your clothes
 
 ### Browse the closet

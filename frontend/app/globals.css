@@ -141,7 +141,7 @@
 @layer components {
   .dark .clothes-picture {
     mix-blend-mode: normal;
-    filter: brightness(1.22) contrast(0.94) drop-shadow(0 0 0.6px hsl(var(--photo-paper) / 0.6));
+    filter: brightness(1.22) contrast(0.94) drop-shadow(0 0 0.6px hsl(var(--photo-paper) / 0.4));
   }
 }
 
