@@ -269,7 +269,7 @@ function InsightCard({
     positive: 'border-success/30 bg-success/10',
     negative: 'border-danger/30 bg-danger/10',
     suggestion: 'border-information/30 bg-information/10',
-    pattern: 'border-highlight/30 bg-highlight/10',
+    pattern: 'border-border bg-muted',
   };
 
   const Icon = categoryIcons[insight.category] || Lightbulb;
