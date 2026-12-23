@@ -27,6 +27,7 @@ from app.services.preview_service import PreviewService
 from app.services.suggestion_service import SuggestionService
 from app.services.wear_service import WearService
 from app.utils.timezone import get_user_today
+from tests.test_day_options import TEST_HANG_CEILING_SECONDS
 from tests.test_image_undo_replace import _jpeg_bytes, _make_item
 from tests.test_outfit_preview import provider, provider_gate, upload  # noqa: F401
 
@@ -722,8 +723,8 @@ async def test_any_write_by_the_person_ends_a_try(client, auth_headers, db_sessi
     assert await payload(db_session, outfit_id) is None
 
 
-async def lock_waiter(session_maker, task):
-    """Return once the task's session waits on a lock."""
+async def lock_waiter(session_maker, task, waiters=1):
+    """Return once that many sessions wait on a lock, the task's still among them."""
     async with session_maker() as watcher:
         while not task.done():
             waiting = await watcher.scalar(
@@ -733,7 +734,7 @@ async def lock_waiter(session_maker, task):
                 )
             )
             await watcher.rollback()
-            if waiting:
+            if waiting >= waiters:
                 return
             await asyncio.sleep(0)
     pytest.fail("finished without waiting")
@@ -1417,22 +1418,57 @@ def lock_outfit(outfit_id):
     return select(Outfit.id).where(Outfit.id == outfit_id).with_for_update()
 
 
+async def backend_pid(session):
+    return await session.scalar(text("SELECT pg_backend_pid()"))
+
+
+async def pid_waiting_on(session_maker, task, holder, waiter=None):
+    """The session, or the given one, once it waits on the holder; fails if the task ends first."""
+    async with session_maker() as watcher:
+        while not task.done():
+            found = await watcher.scalar(
+                text(
+                    "SELECT pid FROM pg_stat_activity "
+                    "WHERE datname = current_database() "
+                    "AND CAST(:holder AS int) = ANY(pg_blocking_pids(pid)) "
+                    "AND pid = COALESCE(CAST(:waiter AS int), pid)"
+                ),
+                {"holder": holder, "waiter": waiter},
+            )
+            await watcher.rollback()
+            if found is not None:
+                return found
+            await asyncio.sleep(0)
+    pytest.fail("finished without waiting")
+
+
 async def item_and_files(db_session, item_id):
     item = await db_session.get(ClothingItem, UUID(item_id), populate_existing=True)
     return item is not None and ImageService().get_image_path(item.image_path).is_file()
 
 
 async def test_a_deletion_that_would_deadlock_gives_up_and_the_other_write_goes_on(
-    client, auth_headers, db_session, session_maker, pieces
+    client, auth_headers, db_session, session_maker, test_user, pieces
 ):
-    early, late = await saved_pair(client, auth_headers, pieces)
-    async with session_maker() as writer:
+    pieces = await add_jacket(db_session, test_user, pieces)
+    third_id = (await save(client, auth_headers, look(pieces, "jacket")))["id"]
+    early, middle, late = sorted((*await saved_pair(client, auth_headers, pieces), UUID(third_id)))
+    async with session_maker() as writer, session_maker() as third:
         await writer.execute(lock_outfit(late))
+        await third.execute(lock_outfit(middle))
+        writer_pid, third_pid = await backend_pid(writer), await backend_pid(third)
         deletion = asyncio.create_task(
             client.delete(f"/api/v1/items/{pieces['top']}", headers=auth_headers)
         )
-        await lock_waiter(session_maker, deletion)
-        await writer.execute(lock_outfit(early))
+        # The deletion holds the early row and waits for the middle one.
+        deletion_pid = await pid_waiting_on(session_maker, deletion, third_pid)
+        # The writer waits first, so Postgres checks it first once the cycle closes.
+        write = asyncio.create_task(writer.execute(lock_outfit(early)))
+        await pid_waiting_on(session_maker, write, deletion_pid, writer_pid)
+        await third.commit()
+        # The other half of the cycle: without it nothing here could deadlock.
+        await pid_waiting_on(session_maker, deletion, writer_pid, deletion_pid)
+        await write
         await writer.commit()
         response = await deletion
 
@@ -1442,7 +1478,7 @@ async def test_a_deletion_that_would_deadlock_gives_up_and_the_other_write_goes_
 
 
 async def test_a_bulk_deletion_counts_a_busy_piece_as_failed_and_goes_on(
-    client, auth_headers, db_session, session_maker, pieces, monkeypatch
+    client, auth_headers, db_session, session_maker, pieces, monkeypatch, caplog
 ):
     held_outfit, _other = await saved_pair(client, auth_headers, pieces)
     delete_item = items_api.delete_item_and_settle
@@ -1463,9 +1499,10 @@ async def test_a_bulk_deletion_counts_a_busy_piece_as_failed_and_goes_on(
             headers=auth_headers,
         )
         # A ceiling only: a deletion that never gives up would wait here for good.
-        response = await asyncio.wait_for(request, timeout=30)
+        response = await asyncio.wait_for(request, timeout=TEST_HANG_CEILING_SECONDS)
 
     assert response.status_code == 200, response.text
     assert (response.json()["deleted"], response.json()["failed"]) == (1, 1)
     assert await item_and_files(db_session, pieces["socks"])
     assert not await item_and_files(db_session, pieces["other_socks"])
+    assert f"Failed to delete item {pieces['socks']}: busy" in caplog.messages

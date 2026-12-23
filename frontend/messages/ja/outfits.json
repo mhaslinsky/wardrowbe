@@ -193,7 +193,12 @@
   },
   "newOutfit": "新しいコーデ",
   "search": "コーデを検索...",
+  "subtitle": "あなたのコーデ、着用履歴、AIの提案",
   "title": "コーデ",
+  "totalCount": "合計 {count}",
+  "viewCalendar": "カレンダー",
+  "viewList": "リスト",
+  "viewToggle": "表示切替",
   "day": {
     "choiceWithPieces": "{name}：{pieces}",
     "choiceNumbered": "{label}（{number}）",
@@ -334,7 +339,10 @@
     "tray": "あなたのコーデ",
     "showMore": "もっと見る",
     "gone": "クローゼットにありません: {names}",
-    "unchecked": "確認できませんでした: {names}"
+    "unchecked": "確認できませんでした: {names}",
+    "changePieces": "アイテムを変更",
+    "otherSmallPieces": "別の小物で表示しています",
+    "piecesChanged": "アイテムが変わりました。タップしてもう一度お試しください。"
   },
   "list": {
     "menu": "コーデのその他の操作",

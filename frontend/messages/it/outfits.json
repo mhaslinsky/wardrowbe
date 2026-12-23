@@ -193,7 +193,12 @@
   },
   "newOutfit": "Nuovo outfit",
   "search": "Cerca negli outfit...",
+  "subtitle": "I tuoi look, outfit indossati e suggerimenti IA",
   "title": "Outfit",
+  "totalCount": "{count} totali",
+  "viewCalendar": "Calendario",
+  "viewList": "Elenco",
+  "viewToggle": "Cambia vista",
   "day": {
     "choiceWithPieces": "{name}: {pieces}",
     "choiceNumbered": "{label} ({number})",
@@ -334,7 +339,10 @@
     "tray": "Il tuo outfit",
     "showMore": "Mostra altro",
     "gone": "Non più nel tuo armadio: {names}",
-    "unchecked": "Impossibile controllare: {names}"
+    "unchecked": "Impossibile controllare: {names}",
+    "changePieces": "Cambia i capi",
+    "otherSmallPieces": "Mostrato con altri piccoli accessori",
+    "piecesChanged": "I capi sono cambiati. Tocca per riprovare."
   },
   "list": {
     "menu": "Altre azioni degli outfit",

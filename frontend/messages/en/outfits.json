@@ -193,7 +193,12 @@
   },
   "newOutfit": "New Outfit",
   "search": "Search outfits...",
+  "subtitle": "Your looks, worn outfits, and AI suggestions",
   "title": "Outfits",
+  "totalCount": "{count} total",
+  "viewCalendar": "Calendar",
+  "viewList": "List",
+  "viewToggle": "View toggle",
   "day": {
     "choiceWithPieces": "{name}: {pieces}",
     "choiceNumbered": "{label} ({number})",
@@ -334,7 +339,10 @@
     "tray": "Your outfit",
     "showMore": "Show more",
     "gone": "No longer in your closet: {names}",
-    "unchecked": "Could not check {names}"
+    "unchecked": "Could not check {names}",
+    "changePieces": "Change pieces",
+    "otherSmallPieces": "Shown with other small pieces",
+    "piecesChanged": "The pieces changed. Tap to try again."
   },
   "list": {
     "menu": "More outfit actions",

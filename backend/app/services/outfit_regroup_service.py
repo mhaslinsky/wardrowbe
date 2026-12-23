@@ -66,11 +66,12 @@ class Regrouped:
 
 
 @asynccontextmanager
-async def busy_if_locked(db: AsyncSession, timeout: str = LOCK_TIMEOUT) -> AsyncIterator[None]:
+async def busy_if_locked(db: AsyncSession, timeout: str | None = None) -> AsyncIterator[None]:
     """Give every lock wait in the block the timeout, and report giving up as busy."""
     try:
         await db.execute(
-            text("SELECT set_config('lock_timeout', :timeout, true)"), {"timeout": timeout}
+            text("SELECT set_config('lock_timeout', :timeout, true)"),
+            {"timeout": timeout or LOCK_TIMEOUT},
         )
         yield
     except DBAPIError as error:
