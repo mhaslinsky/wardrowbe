@@ -11,7 +11,8 @@ import { useTypeLabel } from '@/lib/hooks/use-translated-constants';
 import type { Item } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
-// A removed background is stored flattened onto white, so only the record says it was cut out.
+// A background removed onto a color, or before cut-outs were stored see-through, is a flat
+// picture: only the record says it was cut out.
 export function isCutOut(item: Item) {
   return !!item.original_image_path || item.photo_redraw?.selected === 'redrawn';
 }
