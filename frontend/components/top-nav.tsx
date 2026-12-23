@@ -7,11 +7,22 @@ import { currentPlace, topPlaces } from '@/lib/places';
 import { cn } from '@/lib/utils';
 
 export function TopNav() {
-  const current = currentPlace(usePathname(), 'top');
+  const pathname = usePathname();
+  const current = currentPlace(pathname, 'top');
   const t = useTranslations('nav');
+  const common = useTranslations('common');
+
+  // Already on the closet, following the link would add a Back step to the same screen.
+  const search = (event: React.MouseEvent) => {
+    // A modified click opens a tab or window, which is the browser's to do.
+    const modified = event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey;
+    if (modified || pathname !== '/dashboard/wardrobe') return;
+    event.preventDefault();
+    document.getElementById('closet-search')?.focus();
+  };
 
   return (
-    <header className="sticky top-0 z-40 hidden h-16 items-center gap-8 bg-background px-6 lg:flex xl:px-10">
+    <header className="sticky top-0 z-40 hidden h-[calc(4rem+env(safe-area-inset-top))] pt-[env(safe-area-inset-top)] items-center gap-8 bg-background px-6 lg:flex xl:px-10">
       <Link
         href="/dashboard"
         className="flex min-h-11 items-center font-title text-text font-semibold uppercase tracking-[0.2em] xl:mr-6"
@@ -38,8 +49,8 @@ export function TopNav() {
           ))}
         </ul>
       </nav>
-      <Link href="/dashboard/wardrobe?find=1" className="ml-auto flex min-h-11 items-center font-title text-label uppercase">
-        {t('search')}
+      <Link href="/dashboard/wardrobe?find=1" onClick={search} className="ml-auto flex min-h-11 items-center font-title text-label uppercase">
+        {common('search')}
       </Link>
     </header>
   );

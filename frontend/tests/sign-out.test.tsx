@@ -85,3 +85,19 @@ describe('sign out from More', () => {
     expect(assign).not.toHaveBeenCalled()
   })
 })
+
+it('waits for a config that arrives after the press before choosing how to sign out', async () => {
+  vi.mocked(signOut).mockClear()
+  let answer: (response: Response) => void = () => {}
+  global.fetch = vi.fn(() => new Promise<Response>((resolve) => { answer = resolve })) as unknown as typeof fetch
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(<QueryClientProvider client={client}><MorePage /></QueryClientProvider>)
+  await waitFor(() => expect(fetch).toHaveBeenCalled())
+
+  fireEvent.click(screen.getByRole('button', { name: 'signOut' }))
+  expect(signOut).not.toHaveBeenCalled()
+  answer(new Response(JSON.stringify({ forward_auth: false }), { status: 200 }))
+
+  await waitFor(() => expect(signOut).toHaveBeenCalledWith({ callbackUrl: '/login' }))
+  expect(fetch).toHaveBeenCalledTimes(1)
+})
