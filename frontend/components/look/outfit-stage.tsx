@@ -4,12 +4,16 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { measureWords, PHOTO_TEXT, SHADE_AT_WORDS_END, SHADE_WORDS_END, type Edge, type Measured, type Measurement } from '@/components/look/photo-tone';
+import { useFlick, type Side } from '@/components/look/use-flick';
 import { useOutfitPreview } from '@/lib/hooks/use-outfit-preview';
 import { useOutfitTitle } from '@/lib/hooks/use-outfit-title';
 import { useTypeLabel } from '@/lib/hooks/use-translated-constants';
 import type { Outfit } from '@/lib/hooks/use-outfits';
+import { cn } from '@/lib/utils';
 
 export interface StageLook {
+  /** The suggestion an answer is for; absent once the outfit is worn. */
+  id?: string;
   outfit: Outfit;
   /** Which one this is, shown above the name. */
   label: string;
@@ -59,7 +63,7 @@ function Picture({ outfit, front, onImage }: { outfit: Outfit; front: boolean; o
             <li key={item.id} className="grid min-h-0 min-w-0 grid-rows-1 place-items-center">
               {piece ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={piece} alt={item.name || typeLabel(item.type)} className="h-full w-full object-contain" />
+                <img src={piece} draggable={false} alt={item.name || typeLabel(item.type)} className="h-full w-full object-contain" />
               ) : (
                 <span className="text-center text-label">{item.name || typeLabel(item.type)}</span>
               )}
@@ -81,7 +85,44 @@ function Picture({ outfit, front, onImage }: { outfit: Outfit; front: boolean; o
   );
 }
 
-export function OutfitStage({ current, next, weather, onSwap, disabled, className }: {
+// Only a picture that was let go moves by itself, and not for those who asked for less motion.
+const SETTLES = 'motion-safe:transition-[transform,opacity] motion-safe:duration-200 motion-safe:ease-out';
+const AWAY: Record<Side, string> = { no: 'translateX(-140%) rotate(-16deg)', yes: 'translateY(-40%) scale(0.1)' };
+
+function cardProps(away: Side | undefined, moved: number | null) {
+  return {
+    className: cn(
+      'absolute inset-0 origin-[50%_90%]',
+      moved === null ? SETTLES : 'shadow-2xl',
+      away && 'pointer-events-none motion-reduce:opacity-0',
+      away === 'yes' && 'opacity-0',
+    ),
+    style: { transform: away ? AWAY[away] : moved === null ? undefined : `translateX(${moved}px) rotate(${moved / 25}deg)` },
+  };
+}
+
+/** The word of where the picture is heading. */
+function Heading({ lean }: { lean: Side | null }) {
+  const day = useTranslations('outfits.day');
+  const t = useTranslations('dashboard.today');
+  const word = 'absolute top-[45%] max-w-[60%] font-title text-display uppercase text-foreground';
+  return (
+    <div aria-hidden="true" className={cn('pointer-events-none absolute inset-0', !lean && 'hidden')}>
+      <div className="absolute inset-0 bg-background/60" />
+      <span data-word="no" className={cn(word, 'right-4 text-right', lean !== 'no' && 'hidden')}>{day('notToday')}</span>
+      <span data-word="yes" className={cn(word, 'left-4', lean !== 'yes' && 'hidden')}>{t('wear')}</span>
+    </div>
+  );
+}
+
+export function OutfitStage({ current, next, weather, onSwap, disabled, className, onFlick, onLean, away, queued }: {
+  /** A flick, or an arrow key while the picture has focus. */
+  onFlick?: (side: Side, id: string) => void;
+  onLean?: (side: Side | null) => void;
+  /** The side the current picture has left by, while its answer is saved. */
+  away?: Side;
+  /** The same for the next one, flicked before that save ended. */
+  queued?: Side;
   current: StageLook;
   next?: StageLook;
   weather?: React.ReactNode;
@@ -92,6 +133,10 @@ export function OutfitStage({ current, next, weather, onSwap, disabled, classNam
   const t = useTranslations('dashboard.today');
   const titleOf = useOutfitTitle();
   const { outfit, label } = current;
+  // Once the current picture has left, the next one is in front and can be flicked.
+  const nextInFront = away === 'no' && !!next && !queued;
+  const front = away ? next : current;
+  const { moved, lean, handlers } = useFlick({ target: front?.id, enabled: !!onFlick && (away ? nextInFront : !disabled), onFlick, onLean });
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const [tone, setTone] = useState<Measured | undefined>(PLATE);
   const [ratio, setRatio] = useState<number>();
@@ -125,6 +170,20 @@ export function OutfitStage({ current, next, weather, onSwap, disabled, classNam
 
   return (
     <section
+      {...handlers}
+      onDragStart={(event) => event.preventDefault()}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget || !onFlick || disabled || !current.id) return;
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+        // With a modifier the arrow is the browser's, such as Back.
+        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        event.preventDefault();
+        if (!event.repeat) onFlick(event.key === 'ArrowLeft' ? 'no' : 'yes', current.id);
+      }}
+      data-picture
+      // Stays focusable once worn, so that the answer does not throw the focus away.
+      tabIndex={onFlick ? 0 : -1}
+      aria-keyshortcuts={onFlick ? 'ArrowLeft ArrowRight' : undefined}
       aria-label={t('outfit')}
       ref={stage}
       data-tl={tone?.tl}
@@ -132,14 +191,15 @@ export function OutfitStage({ current, next, weather, onSwap, disabled, classNam
       data-bl={tone?.bl}
       data-br={tone?.br}
       style={ratio ? ({ '--picture': ratio } as React.CSSProperties) : undefined}
-      className={`group/stage relative overflow-hidden bg-plate ${className ?? ''}`}
+      className={cn('group/stage relative overflow-hidden bg-plate', onFlick && 'touch-pan-y touch-pinch-zoom select-none', className)}
     >
       {next && (
-        <div key={`next:${next.outfit.id}`} data-stage="next" aria-hidden="true" className="invisible absolute inset-0">
+        <div key={`next:${next.outfit.id}`} data-stage="next" aria-hidden="true" {...cardProps(queued, away ? moved : null)} {...(moved === null && !away && { className: 'invisible absolute inset-0' })}>
           <Picture outfit={next.outfit} front={false} />
+          <Heading lean={away ? lean : null} />
         </div>
       )}
-      <div key={`current:${outfit.id}`} data-stage="current" className="absolute inset-0">
+      <div key={`current:${outfit.id}`} data-stage="current" {...cardProps(away, away ? null : moved)}>
         <Picture outfit={outfit} front onImage={setImage} />
         <span ref={ink} className="hidden text-photo-ink" />
         {tone && tone.top > 0 && <Shade edge="top" strength={tone.top} height={tone.topHeight} />}
@@ -161,6 +221,7 @@ export function OutfitStage({ current, next, weather, onSwap, disabled, classNam
             )}
           </div>
         </div>
+        <Heading lean={away ? null : lean} />
       </div>
     </section>
   );
