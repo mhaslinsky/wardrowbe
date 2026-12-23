@@ -104,7 +104,7 @@ class TestRemoveBackgroundBackup:
         backup_full = svc.get_image_path(backup_path)
         assert backup_full.exists()
         assert backup_full.read_bytes() == original_bytes
-        assert _close(_pixel(svc.get_image_path(item_with_image.image_path)), BLUE)
+        assert _close(_pixel(svc.get_image_path(result["image_path"])), BLUE)
 
     @pytest.mark.asyncio
     async def test_double_removal_keeps_first_backup(self, item_with_image: ClothingItem):
@@ -113,10 +113,11 @@ class TestRemoveBackgroundBackup:
 
         with patch("app.services.background_removal.get_provider", return_value=_mock_provider()):
             first = svc.remove_background(item_with_image.image_path)
-            second = svc.remove_background(item_with_image.image_path)
+            second = svc.remove_background(
+                first["image_path"], backup_path=first["original_backup_path"]
+            )
 
-        assert first["original_backup_path"] == second["original_backup_path"]
-        backup_full = svc.get_image_path(first["original_backup_path"])
+        backup_full = svc.get_image_path(second["original_backup_path"])
         assert backup_full.read_bytes() == original_bytes
 
     @pytest.mark.asyncio

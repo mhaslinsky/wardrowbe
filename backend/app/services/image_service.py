@@ -37,6 +37,9 @@ VARIANTS = (
 )
 ORIGINAL = VARIANTS[0]
 
+# The app draws a picture stored under one of these as see-through.
+SEE_THROUGH_SUFFIXES = (".png", ".webp")
+
 # A split crop gets this much room around its box (of its longer side) so a box that clips a
 # sleeve or a shoe still includes it.
 SPLIT_CROP_PADDING = 0.02
@@ -323,11 +326,43 @@ class ImageService:
                 temporary.unlink(missing_ok=True)
         return paths
 
+    def _store_new(self, image: Image.Image, directory: str, extension: str) -> dict[str, str]:
+        relative = f"{directory}/{self._generate_filename(extension)}"
+        try:
+            return self._save_all_sizes(image, relative)
+        except BaseException:
+            base = relative.rsplit(".", 1)[0]
+            preview = ".webp" if extension == ".png" else extension
+            self.delete_images(
+                {
+                    variant.path_field: f"{base}{variant.suffix}{extension if variant is ORIGINAL else preview}"
+                    for variant in VARIANTS
+                }
+            )
+            raise
+
+    def _save_as(
+        self,
+        image: Image.Image,
+        image_path: str,
+        variant_paths: dict[str, str | None] | None,
+        *,
+        see_through: bool,
+    ) -> dict[str, str]:
+        """Overwrite in place only when the name still says what the picture is: the app
+        reads .png and .webp as see-through."""
+        suffix = Path(image_path).suffix.lower()
+        if suffix == ".png" if see_through else suffix not in SEE_THROUGH_SUFFIXES:
+            return self._save_all_sizes(image, image_path, variant_paths)
+        extension = ".png" if see_through else ".jpg"
+        return self._store_new(image, Path(image_path).parent.as_posix(), extension)
+
     def remove_background(
         self,
         image_path: str,
-        bg_color: tuple[int, int, int] = (255, 255, 255),
+        bg_color: tuple[int, int, int] | None = None,
         variant_paths: dict[str, str | None] | None = None,
+        backup_path: str | None = None,
     ) -> dict[str, str]:
         base_path = image_path.rsplit(".", 1)[0]
         original_full = self.storage_path / image_path
@@ -335,11 +370,15 @@ class ImageService:
         if not original_full.exists():
             raise ValueError(f"Image not found: {image_path}")
 
-        backup_path = f"{base_path}_orig.jpg"
-        backup_full = self.storage_path / backup_path
         # A second removal starts again from the true original, so redoing a bad
-        # cut-out does not cut a cut-out.
-        source_full = backup_full if backup_full.exists() else original_full
+        # cut-out does not cut a cut-out. The recorded backup comes first: a working
+        # copy of the photo has none under its own name.
+        derived = f"{base_path}_orig.jpg"
+        source_full = original_full
+        for candidate in (backup_path, derived):
+            if candidate and (self.storage_path / candidate).exists():
+                source_full = self.storage_path / candidate
+                break
 
         image = Image.open(source_full).convert("RGB")
         provider = background_removal.get_provider()
@@ -353,18 +392,33 @@ class ImageService:
             result = image.convert("RGBA")
             result.putalpha(alpha)
 
-        # First removal wins: a second removal must not overwrite the true
-        # original with an already-processed image
-        if not backup_full.exists():
-            _replace_atomically(backup_full, lambda tmp: shutil.copy2(original_full, tmp))
+        paths = None
+        if bg_color is None:
+            paths = self.store_cutout(result, Path(image_path).parent.as_posix())
+        else:
+            # Composite onto solid color background
+            background = Image.new("RGBA", result.size, (*bg_color, 255))
+            background.paste(result, mask=result.split()[3])
+            final = background.convert("RGB")
+            if Path(image_path).suffix.lower() in SEE_THROUGH_SUFFIXES:
+                paths = self._store_new(final, Path(image_path).parent.as_posix(), ".jpg")
 
-        # Composite onto solid color background
-        background = Image.new("RGBA", result.size, (*bg_color, 255))
-        background.paste(result, mask=result.split()[3])
-        final = background.convert("RGB")
+        # The backup sits beside the photo it belongs to. An existing one is never
+        # overwritten: a second removal must keep the true original.
+        stored_as = paths["image_path"] if paths else image_path
+        backup = f"{stored_as.rsplit('.', 1)[0]}_orig.jpg"
+        backup_full = self.storage_path / backup
+        try:
+            if not backup_full.exists():
+                _replace_atomically(backup_full, lambda tmp: shutil.copy2(source_full, tmp))
+            if paths is None:
+                paths = self._save_all_sizes(final, image_path, variant_paths)
+        except BaseException:
+            if stored_as != image_path:
+                self.delete_images({**paths, "backup": backup})
+            raise
 
-        paths = self._save_all_sizes(final, image_path, variant_paths)
-        paths["original_backup_path"] = backup_path
+        paths["original_backup_path"] = backup
         return paths
 
     def restore_original(
@@ -375,10 +429,10 @@ class ImageService:
             raise ValueError(f"Backup not found: {backup_path}")
 
         image = Image.open(backup_full)
-        if image.format != "PNG":
+        see_through = image.format == "PNG"
+        if not see_through:
             image = image.convert("RGB")
-        paths = self._save_all_sizes(image, image_path, variant_paths)
-        return paths
+        return self._save_as(image, image_path, variant_paths, see_through=see_through)
 
     def rotate_image(
         self,
@@ -456,15 +510,4 @@ class ImageService:
 
     def store_cutout(self, image: Image.Image, user_id: uuid.UUID) -> dict[str, str]:
         """Store a PNG original and WebP previews, removing partial writes on failure."""
-        relative = str(Path(str(user_id)) / self._generate_filename(".png"))
-        try:
-            return self._save_all_sizes(image, relative)
-        except BaseException:
-            base = relative.rsplit(".", 1)[0]
-            self.delete_images(
-                {
-                    variant.path_field: f"{base}{variant.suffix}{'.png' if variant is ORIGINAL else '.webp'}"
-                    for variant in VARIANTS
-                }
-            )
-            raise
+        return self._store_new(image, str(user_id), ".png")

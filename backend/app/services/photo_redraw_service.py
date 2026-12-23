@@ -125,6 +125,45 @@ def set_active_photo(item, new_paths, selected) -> None:
             setattr(item, field, new_paths[field])
 
 
+def swap_photo(item, stored: dict[str, str], created: dict[str, str]) -> dict[str, str]:
+    """Point the item at an edit's output and return the files it stopped using.
+
+    `created` is edit_photo's record of what to remove if the edit is not committed.
+    """
+    previous = {field: getattr(item, field) for field in PHOTO_FIELDS}
+    if item.image_path:
+        previous["backup"] = f"{item.image_path.rsplit('.', 1)[0]}_orig.jpg"
+    previous["recorded_backup"] = item.original_image_path
+    new_paths = {field: stored[field] for field in PHOTO_FIELDS if stored.get(field)}
+    for field, path in new_paths.items():
+        if path != previous[field]:
+            created[f"new_{field}"] = path
+    backup = stored.get("original_backup_path")
+    if backup and backup not in previous.values():
+        created["new_backup"] = backup
+    set_active_photo(item, new_paths, "custom")
+    kept = {*new_paths.values(), backup}
+    if not created.keys() & {f"new_{field}" for field in PHOTO_FIELDS}:
+        return {}
+    return {name: path for name, path in previous.items() if path and path not in kept}
+
+
+async def delete_unowned(db, item_id, paths: dict[str, str]) -> None:
+    """Remove replaced files that the committed item no longer lists."""
+    if not paths:
+        return
+    try:
+        current = await lock_photo(db, item_id, missing_ok=True)
+        owned = set(retained_paths(current).values()) if current is not None else set()
+        ImageService().delete_images(
+            {name: path for name, path in paths.items() if path not in owned}
+        )
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        logger.exception("Could not remove replaced photo files for item %s", item_id)
+
+
 def live_paths(item) -> dict[str, str]:
     """Return disposable working copies only while they are still active."""
     paths = (item.photo_redraw or {}).get("live", {})
@@ -201,7 +240,7 @@ async def edit_photo(db, item, *, fresh_copy=False):
                 }
         else:
             created = prepare_photo_edit(item)
-        yield
+        yield created
         await db.commit()
     except BaseException:
         await db.rollback()
@@ -209,10 +248,9 @@ async def edit_photo(db, item, *, fresh_copy=False):
             # A failed commit acknowledgement can still leave committed owners.
             current = await lock_photo(db, item_id, missing_ok=True)
             owned = set(retained_paths(current).values()) if current is not None else set()
-            candidates = {
-                **created,
-                "backup": f"{created['image_path'].rsplit('.', 1)[0]}_orig.jpg",
-            }
+            candidates = dict(created)
+            if "image_path" in created:
+                candidates["backup"] = f"{created['image_path'].rsplit('.', 1)[0]}_orig.jpg"
             ImageService().delete_images(
                 {field: path for field, path in candidates.items() if path not in owned}
             )

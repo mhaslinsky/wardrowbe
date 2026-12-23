@@ -434,10 +434,10 @@ class BulkRotateResponse(BulkBatchResponse):
 
 
 class BulkRemoveBackgroundRequest(BulkSelectionRequest):
-    bg_color: str = Field(
-        default="#FFFFFF",
+    bg_color: str | None = Field(
+        default=None,
         pattern=r"^#[0-9A-Fa-f]{6}$",
-        description="Hex color for the replacement background",
+        description="Hex color for a solid background; without one the background is see-through",
     )
 
 
@@ -481,10 +481,10 @@ class ReorderImagesRequest(BaseModel):
 
 
 class RemoveBackgroundRequest(BaseModel):
-    bg_color: str = Field(
-        default="#FFFFFF",
+    bg_color: str | None = Field(
+        default=None,
         pattern=r"^#[0-9A-Fa-f]{6}$",
-        description="Hex color for the replacement background",
+        description="Hex color for a solid background; without one the background is see-through",
     )
 
 

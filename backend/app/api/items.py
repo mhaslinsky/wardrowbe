@@ -2188,15 +2188,16 @@ async def restore_item_original(
     _refuse_during_image_job(item)
     try:
         image_service = ImageService()
-        async with photos.edit_photo(db, item):
+        async with photos.edit_photo(db, item) as created:
             backup_path = item.original_image_path
             photos.retain_backup(item)
-            await asyncio.to_thread(
+            restored = await asyncio.to_thread(
                 image_service.restore_original,
                 item.image_path,
                 item.original_image_path,
                 {field: getattr(item, field) for field in photos.PHOTO_FIELDS},
             )
+            replaced = photos.swap_photo(item, restored, created)
             item.original_image_path = None
     except ValueError as e:
         raise HTTPException(
@@ -2217,6 +2218,8 @@ async def restore_item_original(
         except OSError:
             logger.exception("Could not remove restored backup for item %s", item_id)
 
+    await photos.delete_unowned(db, item_id, replaced)
+    item = await photos.lock_photo(db, item_id)
     await db.refresh(item, attribute_names=["original_image_path", "updated_at"])
     return ItemResponse.model_validate(item)
 

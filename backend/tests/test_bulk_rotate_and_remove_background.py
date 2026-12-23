@@ -322,7 +322,7 @@ class TestBulkRemoveBackground:
         mock_redis.enqueue_job.assert_called_once_with(
             "remove_item_background_job",
             str(item_id),
-            "#FFFFFF",
+            None,
             _job_id=ANY,
             _queue_name="arq:images",
             final_status="ready",
@@ -442,7 +442,7 @@ class TestBulkRemoveBackground:
         mock_redis.enqueue_job.assert_called_once_with(
             "remove_item_background_job",
             str(fresh.id),
-            "#FFFFFF",
+            None,
             _job_id=ANY,
             _queue_name="arq:images",
             final_status="ready",
