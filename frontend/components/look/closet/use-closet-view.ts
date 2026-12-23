@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useState } from 'react';
 import type { ItemListFilter } from '@/lib/hooks/use-items';
+import { useAddressQuery } from './use-address-query';
 
 export const SORT_OPTIONS = [
   { value: 'created_at', order: 'desc', message: 'newestFirst' },
@@ -44,40 +44,34 @@ function remember(key: string, value: number) {
   }
 }
 
-/** What the closet shows. The address carries it, so a refresh or a shared link keeps it. */
-export function useClosetView() {
-  const searchParams = useSearchParams();
-  const router = useRouter();
-  const [search, setSearch] = useState(() => searchParams.get('search') ?? '');
-  const [group, setGroup] = useState(() => {
-    const raw = searchParams.get('group');
-    return GROUPS.find((name) => name === raw) ?? 'all';
-  });
-  const [type, setType] = useState(() => searchParams.get('type') ?? 'all');
-  const [sortIndex, setSortIndex] = useState(
-    () => sortIndexFrom(searchParams.get('sort')) ?? sortIndexFrom(remembered(SORT_KEY)) ?? MOST_WORN,
-  );
-  const [needsWash, setNeedsWash] = useState(() => searchParams.get('needsWash') === 'true');
-  const [favorite, setFavorite] = useState(() => searchParams.get('favorite') === 'true');
-  const [archived, setArchived] = useState(() => searchParams.get('archived') === 'true');
-  const [across, setAcross] = useState<2 | 3>(() => (remembered(ACROSS_KEY) === '3' ? 3 : 2));
+// Every history entry names its order, or a later choice would change what Back returns to.
+function withOrder(query: string): string {
+  const params = new URLSearchParams(query);
+  if (sortIndexFrom(params.get('sort')) === null) {
+    params.set('sort', String(sortIndexFrom(remembered(SORT_KEY)) ?? MOST_WORN));
+  }
+  return params.toString();
+}
 
-  useEffect(() => {
-    const params = new URLSearchParams(searchParams.toString());
-    const set = (key: string, value: string | false) => (value ? params.set(key, value) : params.delete(key));
-    set('search', search);
-    set('group', group !== 'all' && group);
-    set('type', type !== 'all' && type);
-    // A linked default stays in the address, or the remembered order would replace it on return.
-    set('sort', (sortIndex !== MOST_WORN || searchParams.has('sort')) && String(sortIndex));
-    set('needsWash', needsWash && 'true');
-    set('favorite', favorite && 'true');
-    set('archived', archived && 'true');
-    const next = params.toString();
-    if (next !== searchParams.toString()) {
-      router.replace(next ? `/dashboard/wardrobe?${next}` : '/dashboard/wardrobe', { scroll: false });
-    }
-  }, [search, group, type, sortIndex, needsWash, favorite, archived, searchParams, router]);
+/** What the closet shows. The address carries it, so Back, a refresh or a shared link keeps it. */
+export function useClosetView() {
+  const [query, change] = useAddressQuery(withOrder);
+  const params = new URLSearchParams(query);
+  const search = params.get('search') ?? '';
+  const group = GROUPS.find((name) => name === params.get('group')) ?? 'all';
+  const type = params.get('type') ?? 'all';
+  const sortIndex = sortIndexFrom(params.get('sort')) ?? MOST_WORN;
+  const needsWash = params.get('needsWash') === 'true';
+  const favorite = params.get('favorite') === 'true';
+  const archived = params.get('archived') === 'true';
+  const [across, setAcross] = useState<2 | 3>(() => (remembered(ACROSS_KEY) === '3' ? 3 : 2));
+  const set = (values: Record<string, string | false>) =>
+    change((next) => {
+      for (const [key, value] of Object.entries(values)) {
+        if (value) next.set(key, value);
+        else next.delete(key);
+      }
+    });
 
   const sort = SORT_OPTIONS[sortIndex];
   // The server takes the same selection filters for bulk actions as for the list.
@@ -93,28 +87,22 @@ export function useClosetView() {
 
   return {
     search,
-    setSearch,
+    setSearch: (next: string) => set({ search: next }),
     group,
-    chooseGroup: (next: string) => {
-      setGroup(next as typeof group);
-      setType('all');
-    },
+    chooseGroup: (next: string) => set({ group: next !== 'all' && next, type: false }),
     type,
-    chooseType: (next: string) => {
-      setType(next);
-      setGroup('all');
-    },
+    chooseType: (next: string) => set({ type: next !== 'all' && next, group: false }),
     sortIndex,
     chooseSort: (next: number) => {
-      setSortIndex(next);
       remember(SORT_KEY, next);
+      set({ sort: String(next) });
     },
     needsWash,
-    setNeedsWash,
+    setNeedsWash: (next: boolean) => set({ needsWash: next && 'true' }),
     favorite,
-    setFavorite,
+    setFavorite: (next: boolean) => set({ favorite: next && 'true' }),
     archived,
-    setArchived,
+    setArchived: (next: boolean) => set({ archived: next && 'true' }),
     across,
     toggleAcross: () => {
       const next = across === 2 ? 3 : 2;
@@ -125,14 +113,7 @@ export function useClosetView() {
     selectionFilters,
     filterCount: [needsWash, favorite, type !== 'all', archived].filter(Boolean).length,
     narrowed: Boolean(search) || group !== 'all' || type !== 'all' || needsWash || favorite,
-    clear: () => {
-      setSearch('');
-      setGroup('all');
-      setType('all');
-      setNeedsWash(false);
-      setFavorite(false);
-      setArchived(false);
-    },
+    clear: () => set({ search: false, group: false, type: false, needsWash: false, favorite: false, archived: false }),
     key: JSON.stringify([search, group, type, needsWash, favorite, archived, sortIndex]),
   };
 }

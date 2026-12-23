@@ -193,7 +193,7 @@ export function BulkActionToolbar({
               size="icon"
               className="h-11 w-11 sm:h-8 sm:w-8 shrink-0"
               onClick={onReanalyze}
-              disabled={isReanalyzing}
+              disabled={isReanalyzing || isDeleting}
               aria-label={t('bulkActions.reanalyze')}
             >
               {isReanalyzing ? (
@@ -210,7 +210,7 @@ export function BulkActionToolbar({
                 size="icon"
                 className="h-11 w-11 sm:h-8 sm:w-8 shrink-0"
                 onClick={() => onRotate('ccw')}
-                disabled={isRotating}
+                disabled={isRotating || isDeleting}
                 aria-label={t('bulkActions.rotateCcw')}
               >
                 {isRotating ? (
@@ -224,7 +224,7 @@ export function BulkActionToolbar({
                 size="icon"
                 className="h-11 w-11 sm:h-8 sm:w-8 shrink-0"
                 onClick={() => onRotate('cw')}
-                disabled={isRotating}
+                disabled={isRotating || isDeleting}
                 aria-label={t('bulkActions.rotateCw')}
               >
                 {isRotating ? (
@@ -250,7 +250,7 @@ export function BulkActionToolbar({
                   variant="outline"
                   size="icon"
                   className="h-11 w-11 sm:h-8 sm:w-8 shrink-0"
-                  disabled={isRemovingBackground}
+                  disabled={isRemovingBackground || isDeleting}
                   aria-label={t('bulkActions.removeBackground')}
                 >
                   {isRemovingBackground ? (

@@ -8,6 +8,7 @@ import type { BulkSelection } from '@/components/bulk-action-toolbar';
 import { ApiError } from '@/lib/api';
 import {
   BulkOperationParams,
+  deletedBefore,
   useArchiveItems,
   useBulkDeleteItems,
   useBulkReanalyzeItems,
@@ -43,7 +44,13 @@ export function useClosetSelection(view: ClosetView, items: Item[], total: numbe
 
   const clear = () => setSelection(NOTHING());
 
-  useEffect(() => { clear(); }, [view.key]);
+  // A selection belongs to the view it was made in; while a delete runs it stays as it is.
+  const belongsTo = useRef(view.key);
+  useEffect(() => {
+    if (bulkDelete.isPending || belongsTo.current === view.key) return;
+    belongsTo.current = view.key;
+    clear();
+  }, [view.key, bulkDelete.isPending]);
 
   const shownView = useRef(view.key);
   shownView.current = view.key;
@@ -145,10 +152,14 @@ export function useClosetSelection(view: ClosetView, items: Item[], total: numbe
       if (shownView.current === startedIn) clear();
     } catch (error) {
       const now = changedCount(error);
-      if (now === null) toast.error(t('bulkActions.deleteError'));
-      else if (now > 0 && shownView.current === startedIn) setRecount({ request, startedIn, count: now });
+      // Earlier batches of a large delete stay deleted when a later one is refused.
+      const done = deletedBefore(error);
+      if (done > 0) toast.info(t('closet.deletedSome', { count: done }));
+      if (now === null) {
+        if (done === 0) toast.error(t('bulkActions.deleteError'));
+      } else if (now > 0 && shownView.current === startedIn) setRecount({ request, startedIn, count: now });
       else {
-        toast.info(t('closet.nothingDeleted'));
+        if (done === 0) toast.info(t('closet.nothingDeleted'));
         if (now === 0) clear();
       }
     }

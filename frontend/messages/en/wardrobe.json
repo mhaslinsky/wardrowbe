@@ -618,7 +618,8 @@
     "emptyGroup": "Nothing in this group.",
     "showAll": "Show all",
     "countChanged": "The number changed.",
-    "nothingDeleted": "Nothing was deleted."
+    "nothingDeleted": "Nothing was deleted.",
+    "deletedSome": "{count, plural, one {# item} other {# items}} deleted. The rest were not."
   },
   "worn": "Worn {count}",
   "favorite": "Favorite"

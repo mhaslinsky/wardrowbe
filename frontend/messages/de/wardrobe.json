@@ -618,7 +618,8 @@
     "emptyGroup": "Nichts in dieser Gruppe.",
     "showAll": "Alle anzeigen",
     "countChanged": "Die Anzahl hat sich geändert.",
-    "nothingDeleted": "Es wurde nichts gelöscht."
+    "nothingDeleted": "Es wurde nichts gelöscht.",
+    "deletedSome": "{count, plural, one {# Teil} other {# Teile}} gelöscht. Der Rest nicht."
   },
   "worn": "{count}× getragen",
   "favorite": "Favorit"

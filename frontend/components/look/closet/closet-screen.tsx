@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
@@ -68,11 +68,13 @@ export function ClosetScreen() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const view = useClosetView();
-  const [loadedPages, setLoadedPages] = useState(0);
-  const place = useClosetPlace(view.key, loadedPages, searchParams.toString());
+  const [loaded, setLoaded] = useState({ view: view.key, pages: 0 });
+  const stopSelecting = useRef(() => {});
+  const place = useClosetPlace(view.key, loaded, searchParams.toString(), () => stopSelecting.current());
   const list = useItemPages(view.filters, place.pages, CLOSET_PAGE_SIZE, { together: true });
-  useEffect(() => setLoadedPages(list.loadedPages), [list.loadedPages]);
+  useEffect(() => setLoaded({ view: view.key, pages: list.loadedPages }), [view.key, list.loadedPages]);
   const selection = useClosetSelection(view, list.items, list.total);
+  stopSelecting.current = selection.stop;
   const [addOpen, setAddOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [queueOpen, setQueueOpen] = useState(false);

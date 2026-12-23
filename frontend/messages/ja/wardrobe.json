@@ -618,7 +618,8 @@
     "emptyGroup": "このグループには何もありません。",
     "showAll": "すべて表示",
     "countChanged": "件数が変わりました。",
-    "nothingDeleted": "何も削除されませんでした。"
+    "nothingDeleted": "何も削除されませんでした。",
+    "deletedSome": "{count}点を削除しました。残りは削除されていません。"
   },
   "worn": "着用 {count}",
   "favorite": "お気に入り"

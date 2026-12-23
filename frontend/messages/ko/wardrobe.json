@@ -618,7 +618,8 @@
     "emptyGroup": "이 그룹에는 아무것도 없습니다.",
     "showAll": "전체 보기",
     "countChanged": "개수가 바뀌었습니다.",
-    "nothingDeleted": "삭제된 항목이 없습니다."
+    "nothingDeleted": "삭제된 항목이 없습니다.",
+    "deletedSome": "{count}개를 삭제했습니다. 나머지는 삭제되지 않았습니다."
   },
   "worn": "착용 {count}",
   "favorite": "즐겨찾기"

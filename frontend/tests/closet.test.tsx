@@ -3,24 +3,51 @@ import { resolve } from 'node:path'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
+import { toast } from 'sonner'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import WardrobePage from '@/app/dashboard/wardrobe/page'
-import { api } from '@/lib/api'
+import { api, ApiError } from '@/lib/api'
 import type { Item } from '@/lib/types'
 import { emptyApiGet } from './api-mocks'
 
-const address = vi.hoisted(() => ({ query: '' }))
-const replace = vi.hoisted(() => vi.fn())
-vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: vi.fn(), replace, prefetch: vi.fn(), back: vi.fn() }),
-  usePathname: () => '/dashboard/wardrobe',
-  useSearchParams: () => new URLSearchParams(address.query),
-}))
+// The address is the window's own, so that Back and replace move what the screen reads.
+const router = vi.hoisted(() => {
+  const listeners = new Set<() => void>()
+  const changed = () => listeners.forEach((listener) => listener())
+  return {
+    subscribe: (listener: () => void) => {
+      listeners.add(listener)
+      window.addEventListener('popstate', listener)
+      return () => {
+        listeners.delete(listener)
+        window.removeEventListener('popstate', listener)
+      }
+    },
+    replace: vi.fn((url: string) => {
+      window.history.replaceState(null, '', url)
+      changed()
+    }),
+  }
+})
+const replace = router.replace
+vi.mock('next/navigation', async () => {
+  const { useMemo, useSyncExternalStore } = await import('react')
+  return {
+    useRouter: () => ({ push: vi.fn(), replace: router.replace, prefetch: vi.fn(), back: vi.fn() }),
+    usePathname: () => '/dashboard/wardrobe',
+    useSearchParams: () => {
+      const query = useSyncExternalStore(router.subscribe, () => window.location.search)
+      return useMemo(() => new URLSearchParams(query), [query])
+    },
+  }
+})
+const at = (query: string) => window.history.replaceState(null, '', `/dashboard/wardrobe?${query}`)
 vi.mock('@/lib/hooks/use-features', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/hooks/use-features')>()),
   useFeatures: () => ({ data: { photo_redraw: true } }),
 }))
 vi.unmock('next-intl')
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), info: vi.fn(), error: vi.fn() } }))
 vi.mock('@/lib/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/api')>()),
   api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
@@ -47,7 +74,6 @@ let stored: Item[] = []
 let listed: Record<string, string>[] = []
 
 beforeEach(() => {
-  address.query = ''
   replace.mockClear()
   window.history.replaceState(null, '', '/dashboard/wardrobe')
   window.localStorage.clear()
@@ -137,7 +163,7 @@ describe('the closet list', () => {
   })
 
   it('opens the search box for the top bar link', async () => {
-    address.query = 'find=1'
+    at('find=1')
     open()
 
     await waitFor(() => expect(screen.getByRole('searchbox')).toHaveFocus())
@@ -150,7 +176,7 @@ describe('the closet list', () => {
     ['a broken remembered order', '99', '', { sort_by: 'wear_count', sort_order: 'desc' }],
   ])('orders by %s', async (_, saved, query, expected) => {
     if (saved) window.localStorage.setItem('closet-sort', saved)
-    address.query = query
+    if (query) at(query)
     open()
     await screen.findByText('Shirt i1')
 
@@ -288,9 +314,43 @@ describe('the closet list', () => {
     await waitFor(() => expect(window.scrollTo).toHaveBeenLastCalledWith(0, 1200))
   })
 
+  it('keeps each history entry its own filters and place through the Closet link', async () => {
+    stored = Array.from({ length: 31 }, (_, index) => item(`p${index}`))
+    newEntry()
+    open()
+    render(<a href="/dashboard/wardrobe">bar link</a>)
+    await screen.findByText('Shirt p0')
+    fireEvent.click(button('Load More'))
+    await screen.findByText('Shirt p30')
+    scrollTo(1200)
+    fireEvent.click(screen.getByRole('link', { name: 'bar link' }))
+    scrollTo(0)
+    fireEvent.click(button('Tops'))
+    await waitFor(() => expect(asked().group).toBe('tops'))
+
+    await act(back)
+
+    await waitFor(() => expect(button('All')).toHaveAttribute('aria-pressed', 'true'))
+    expect(window.location.search).not.toContain('group')
+    await screen.findByText('Shirt p30')
+    await waitFor(() => expect(window.scrollTo).toHaveBeenLastCalledWith(0, 1200))
+  })
+
+  it('ends a selection when the Closet link is pressed', async () => {
+    open()
+    render(<a href="/dashboard/wardrobe">bar link</a>)
+    await screen.findByText('Shirt i1')
+    await menu('Select')
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Shirt i1' }))
+
+    fireEvent.click(screen.getByRole('link', { name: 'bar link' }))
+
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+  })
+
   it('keeps a linked default order over the remembered one', async () => {
     window.localStorage.setItem('closet-sort', '6')
-    address.query = 'sort=4'
+    at('sort=4')
     open()
     await screen.findByText('Shirt i1')
 
@@ -303,12 +363,16 @@ describe('the closet list', () => {
     ['nothing is being analyzed', 'ready', []],
   ])('asks again for every open page together when %s', async (_, status, pages) => {
     stored = Array.from({ length: 31 }, (_, index) => item(`p${index}`, index === 0 ? { status } as Partial<Item> : {}))
-    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.useFakeTimers()
+    // Testing Library's own waiting does not step Vitest's clock.
+    const settle = () => act(() => vi.advanceTimersByTimeAsync(10))
     try {
       open()
-      await screen.findByText('Shirt p0')
+      await settle()
+      expect(screen.getByText('Shirt p0')).toBeInTheDocument()
       fireEvent.click(button('Load More'))
-      await screen.findByText('Shirt p30')
+      await settle()
+      expect(screen.getByText('Shirt p30')).toBeInTheDocument()
       listed = []
 
       await act(() => vi.advanceTimersByTimeAsync(5_000))
@@ -381,7 +445,7 @@ describe('the closet list', () => {
 
   it('says a group is empty and leads back to all', async () => {
     stored = []
-    address.query = 'group=shoes'
+    at('group=shoes')
     open()
     await screen.findByText('Nothing in this group.')
 
@@ -391,7 +455,7 @@ describe('the closet list', () => {
   })
 
   it('opens the piece a link names', async () => {
-    address.query = 'item=i2'
+    at('item=i2')
     open()
 
     expect(await screen.findByRole('dialog')).toHaveTextContent('Shirt i2')
@@ -432,7 +496,7 @@ describe('selecting several', () => {
 
   it('selects all matching with the group in the filters', async () => {
     stored = Array.from({ length: 31 }, (_, index) => item(`p${index}`))
-    address.query = 'group=tops'
+    at('group=tops')
     vi.mocked(api.post).mockResolvedValue({ queued: 31, skipped: 0, cooldown: 0, failed: 0, errors: [] })
     open()
     await screen.findByText('Shirt p0')
@@ -444,6 +508,58 @@ describe('selecting several', () => {
 
     await waitFor(() => expect(api.post).toHaveBeenCalled())
     expect(vi.mocked(api.post).mock.calls[0][1]).toMatchObject({ select_all: true, filters: { group: 'tops' } })
+  })
+})
+
+describe('a delete that is running or half done', () => {
+  const batch = { deleted: 200, failed: 0, errors: [], has_more: true, next_cursor: 'c' }
+
+  it.each([
+    ['another refusal', new ApiError('gone', 500, undefined)],
+    ['nothing left to delete', new ApiError('changed', 409, { detail: { error_code: 'SELECTION_CHANGED', count: 0 } })],
+  ])('says how many were deleted before %s', async (_, refusal) => {
+    stored = Array.from({ length: 31 }, (_, index) => item(`p${index}`))
+    vi.mocked(api.post).mockReset()
+    vi.mocked(api.post).mockResolvedValueOnce(batch).mockRejectedValueOnce(refusal)
+    open()
+    await screen.findByText('Shirt p0')
+    await menu('Select')
+    fireEvent.click(button('Select all'))
+    fireEvent.click(button('Select all 31 matching'))
+    fireEvent.click(button('Delete'))
+
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+
+    await waitFor(() => expect(toast.info).toHaveBeenCalledWith('200 items deleted. The rest were not.'))
+    expect(toast.info).not.toHaveBeenCalledWith('Nothing was deleted.')
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('keeps the selection through a group tab, select all and Re-analyze', async () => {
+    stored = [item('i1'), item('i2'), item('i3')]
+    let finish: (value: unknown) => void = () => {}
+    vi.mocked(api.post).mockReset()
+    vi.mocked(api.post).mockReturnValue(new Promise((resolve) => { finish = resolve }))
+    open()
+    await screen.findByText('Shirt i1')
+    await menu('Select')
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Shirt i1' }))
+    fireEvent.click(button('Delete'))
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(screen.queryByText('Shirt i1')).not.toBeInTheDocument())
+
+    expect(button('Re-analyze')).toBeDisabled()
+    expect(button('Rotate left')).toBeDisabled()
+    expect(button('Remove background')).toBeDisabled()
+    fireEvent.click(button('Select all'))
+    expect(screen.getByText('1 selected')).toBeInTheDocument()
+    fireEvent.click(button('Tops'))
+    await waitFor(() => expect(asked().group).toBe('tops'))
+    expect(screen.getByText('1 selected')).toBeInTheDocument()
+
+    // The selection belonged to the view left behind, so it goes once the delete is over.
+    await act(async () => finish({ deleted: 1, failed: 0, errors: [] }))
+    await waitFor(() => expect(screen.queryByText('1 selected')).not.toBeInTheDocument())
   })
 })
 
@@ -477,7 +593,7 @@ describe('the state of a piece', () => {
   })
 
   it('marks an archived piece and restores from its caption', async () => {
-    address.query = 'archived=true'
+    at('archived=true')
     stored = [item('i1', { is_archived: true })]
     open()
     const tile = (await screen.findByText('Shirt i1')).closest('li') as HTMLElement
