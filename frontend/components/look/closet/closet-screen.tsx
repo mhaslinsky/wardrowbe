@@ -35,13 +35,14 @@ import { ClosetControls } from './closet-controls';
 import { ClosetGrid } from './closet-grid';
 import { ClosetHeader } from './closet-header';
 import { QueueLine } from './queue-line';
-import { useClosetPlace } from './use-closet-place';
+import { useListPlace } from '@/components/look/use-list-place';
 import { useClosetSelection } from './use-closet-selection';
 import { useClosetView } from './use-closet-view';
-import { useWide } from './use-wide';
+import { useWide } from '@/components/look/use-wide';
 
 // Divides by two, three and five, so that a full page ends on a full row.
 const CLOSET_PAGE_SIZE = 30;
+const PLACES = { path: '/dashboard/wardrobe', key: 'closet-places' };
 const DISMISSED_KEY = 'wardrobe-dismissed-errors';
 
 function useDismissedErrors() {
@@ -71,7 +72,7 @@ export function ClosetScreen() {
   const wide = useWide();
   const [loaded, setLoaded] = useState({ view: view.key, pages: 0 });
   const stopSelecting = useRef(() => {});
-  const place = useClosetPlace(view.key, loaded, searchParams.toString(), () => stopSelecting.current());
+  const place = useListPlace(PLACES, view.key, loaded, searchParams.toString(), () => stopSelecting.current());
   const list = useItemPages(view.filters, place.pages, CLOSET_PAGE_SIZE, { together: true });
   useEffect(() => setLoaded({ view: view.key, pages: list.loadedPages }), [view.key, list.loadedPages]);
   const selection = useClosetSelection(view, list.items, list.total);
