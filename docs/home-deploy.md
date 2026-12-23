@@ -14,6 +14,10 @@ The dev site has its own containers, network, database, Redis, uploads and secre
 
 The dev site is served at `https://wardrobe-dev.haslinsky.net` behind Cloudflare Access; set `WARDROWBE_DEV_URL` for another address. Its proxy accepts only the tunnel host and the host itself. The maps from an Access email to an account are copied on the host from live's `/opt/wardrowbe/local-patches/nginx-default.conf.template`; they hold addresses and stay out of this repository.
 
+### Keeping it up to date
+
+`node scripts/follow-dev.mts` brings dev to the tip of `deploy/home` and does nothing when it is already there. It checks out the new commit where it runs, so give it a checkout of its own. A scheduled task on the build machine, `wardrowbe-dev-follow`, runs it every 10 minutes. After three failures in a row it posts one Operator Ask and leaves that commit alone; the next commit is tried again. Its log and state are in `~/.local/state/wardrowbe-dev-follow`. Delete `state.json` there to try the same commit again.
+
 ## Main site
 
 A release is a `vYYYY.MM.DD[.n]` tag on a commit of `deploy/home`.
