@@ -20,7 +20,9 @@ from fastapi import (
     UploadFile,
     status,
 )
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from pydantic import ValidationError
 from sqlalchemy import case, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -192,6 +194,8 @@ async def list_items(
     type: str | None = None,
     subtype: str | None = None,
     colors: str | None = None,
+    seasons: str | None = None,
+    group: str | None = None,
     status: str | None = None,
     tagging_status: str | None = None,
     favorite: bool | None = None,
@@ -203,19 +207,24 @@ async def list_items(
 ) -> ItemListResponse:
     color_list = colors.split(",") if colors else None
 
-    filters = ItemFilter(
-        type=type,
-        subtype=subtype,
-        colors=color_list,
-        status=status,
-        tagging_status=tagging_status,
-        favorite=favorite,
-        needs_wash=needs_wash,
-        is_archived=is_archived,
-        search=search,
-        sort_by=sort_by,
-        sort_order=sort_order,
-    )
+    try:
+        filters = ItemFilter(
+            type=type,
+            subtype=subtype,
+            colors=color_list,
+            seasons=seasons.split(",") if seasons else None,
+            group=group or None,
+            status=status,
+            tagging_status=tagging_status,
+            favorite=favorite,
+            needs_wash=needs_wash,
+            is_archived=is_archived,
+            search=search,
+            sort_by=sort_by,
+            sort_order=sort_order,
+        )
+    except ValidationError as error:
+        raise RequestValidationError(error.errors(include_context=False)) from None
 
     item_service = ItemService(db)
     items, total = await item_service.get_list(

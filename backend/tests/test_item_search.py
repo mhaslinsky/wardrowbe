@@ -1,0 +1,199 @@
+from collections import Counter
+from uuid import uuid4
+
+import pytest
+import pytest_asyncio
+
+from app.models.item import ClothingItem, ItemStatus
+from app.models.user import User
+from app.schemas.item import BulkFilters, ItemFilter
+from app.services.item_service import ItemService
+from app.utils.garment_vocabulary import TYPES
+from app.utils.item_search import GROUPS, group_of_type, types_in_group
+
+# name: (type, brand, colors, seasons, extra columns)
+CLOSET = {
+    "Graphic tee": ("t-shirt", "Uniqlo", ["blue"], ["summer"], {}),
+    "Pocket T-Shirt": ("t-shirt", "Gap", ["navy"], ["all-season"], {}),
+    "Plain crew": ("t-shirt", "Gap", ["white"], ["winter"], {}),
+    "Knit shirt": ("shirt", "Gap", ["blue"], ["fall"], {}),
+    "Olive cords": ("pants", "J.Crew", ["olive"], ["fall", "winter"], {}),
+    "Stretch chinos": ("chinos", "J Crew", ["tan"], ["spring"], {}),
+    "Selvedge": ("jeans", "jcrew", ["navy"], [], {}),
+    "Killshot 2": ("sneakers", "Nike", ["white", "green"], ["spring", "summer"], {}),
+    "Fisherman": ("sweater", None, ["cream"], ["winter"], {}),
+    "Field": ("jacket", None, ["olive"], ["fall"], {"subtype": "bomber"}),
+    "Old favorite": ("belt", None, ["brown"], ["all-season"], {"notes": "100% leather"}),
+    "100 Club": ("socks", None, ["gray"], ["all-season"], {}),
+}
+
+
+async def _add(db_session, user, name, kind, brand, colors, seasons, extra):
+    db_session.add(
+        ClothingItem(
+            user_id=user.id,
+            name=name,
+            type=kind,
+            brand=brand,
+            colors=colors,
+            primary_color=colors[0],
+            season=seasons,
+            image_path=f"{uuid4()}.jpg",
+            status=ItemStatus.ready,
+            **extra,
+        )
+    )
+
+
+@pytest_asyncio.fixture
+async def closet(db_session, test_user):
+    for name, row in CLOSET.items():
+        await _add(db_session, test_user, name, *row)
+    stranger = User(
+        id=uuid4(),
+        external_id=f"stranger-{uuid4()}",
+        email=f"{uuid4()}@example.com",
+        display_name="Stranger",
+    )
+    db_session.add(stranger)
+    await db_session.flush()
+    for name, row in CLOSET.items():
+        await _add(db_session, stranger, name, *row)
+    await db_session.commit()
+    return test_user
+
+
+async def _names(db_session, user, **filters) -> list[str]:
+    items, total = await ItemService(db_session).get_list(
+        user.id, ItemFilter(**filters), page_size=100
+    )
+    assert total == len(items)
+    assert all(item.user_id == user.id for item in items)
+    return sorted(item.name for item in items)
+
+
+@pytest.mark.parametrize(
+    ("search", "expected"),
+    [
+        ("blue t-shirt", ["Graphic tee", "Pocket T-Shirt"]),
+        ("t shirt blue", ["Graphic tee", "Pocket T-Shirt"]),
+        ("Blue TEE", ["Graphic tee", "Pocket T-Shirt"]),
+        ("blue tshirts", ["Graphic tee", "Pocket T-Shirt"]),
+        ("j crew cords", ["Olive cords"]),
+        ("jcrew", ["Olive cords", "Selvedge", "Stretch chinos"]),
+        ("j.crew", ["Olive cords", "Selvedge", "Stretch chinos"]),
+        ("  J   Crew  ", ["Olive cords", "Selvedge", "Stretch chinos"]),
+        ("killshot", ["Killshot 2"]),
+        ("pants", ["Olive cords", "Selvedge", "Stretch chinos"]),
+        ("green", ["Field", "Killshot 2", "Olive cords"]),
+        ("grey", ["100 Club"]),
+        ("bomber olive", ["Field"]),
+        ("100%", ["Old favorite"]),
+        ("100% leather", ["Old favorite"]),
+        ("_", []),
+        ("cords velvet", []),
+    ],
+)
+async def test_search(db_session, closet, search, expected):
+    assert await _names(db_session, closet, search=search) == expected
+
+
+@pytest.mark.parametrize("search", ["", "   "])
+async def test_blank_search_is_no_filter(db_session, closet, search):
+    assert await _names(db_session, closet, search=search) == sorted(CLOSET)
+
+
+async def test_one_word_still_matches_inside_longer_words(db_session, closet):
+    assert "Fisherman" in await _names(db_session, closet, search="sherm")
+    assert await _names(db_session, closet, search="crew") == [
+        "Olive cords",
+        "Plain crew",
+        "Selvedge",
+        "Stretch chinos",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("filters", "expected"),
+    [
+        ({"seasons": ["spring"]}, ["100 Club", "Killshot 2", "Old favorite",
+                                   "Pocket T-Shirt", "Selvedge", "Stretch chinos"]),
+        ({"seasons": ["spring", "fall"], "colors": ["olive"]}, ["Field", "Olive cords"]),
+        ({"group": "layers"}, ["Field", "Fisherman"]),
+        ({"group": "tops"}, ["Graphic tee", "Knit shirt", "Plain crew", "Pocket T-Shirt"]),
+        ({"group": "bottoms"}, ["Olive cords", "Selvedge", "Stretch chinos"]),
+        ({"group": "shoes"}, ["Killshot 2"]),
+        ({"group": "extras"}, ["100 Club", "Old favorite"]),
+        ({"group": "bottoms", "colors": ["navy", "tan"]}, ["Selvedge", "Stretch chinos"]),
+        ({"group": "tops", "seasons": ["winter"], "colors": ["navy", "white"]},
+         ["Plain crew", "Pocket T-Shirt"]),
+    ],
+)  # fmt: skip
+async def test_season_and_group(db_session, closet, filters, expected):
+    assert await _names(db_session, closet, **filters) == expected
+
+
+def test_every_type_belongs_to_exactly_one_group():
+    grouped = Counter(kind for group in GROUPS for kind in types_in_group(group))
+    assert grouped == Counter(TYPES)
+    assert {group_of_type(kind) for kind in TYPES} == set(GROUPS)
+    layers = {"jacket", "coat", "overshirt", "hoodie", "cardigan", "sweater"}
+    assert layers <= set(types_in_group("layers"))
+
+
+async def test_list_endpoint_takes_the_new_filters(client, auth_headers, closet):
+    response = await client.get(
+        "/api/v1/items",
+        headers=auth_headers,
+        params={"group": "bottoms", "seasons": "winter,spring", "colors": "olive,tan"},
+    )
+    assert response.status_code == 200, response.text
+    assert sorted(item["name"] for item in response.json()["items"]) == [
+        "Olive cords",
+        "Stretch chinos",
+    ]
+
+
+@pytest.mark.parametrize("params", [{"group": "hats"}, {"seasons": "fall,autumn"}])
+async def test_unknown_season_or_group_is_refused(client, auth_headers, params):
+    listed = await client.get("/api/v1/items", headers=auth_headers, params=params)
+    assert listed.status_code == 422, listed.text
+
+    bulk_filters = {
+        key: value.split(",") if key == "seasons" else value for key, value in params.items()
+    }
+    bulk = await client.post(
+        "/api/v1/items/bulk/delete",
+        headers=auth_headers,
+        json={"select_all": True, "filters": bulk_filters},
+    )
+    assert bulk.status_code == 422, bulk.text
+
+
+@pytest.mark.parametrize(
+    "filters",
+    [
+        {"search": "blue t-shirt"},
+        {"group": "bottoms", "seasons": ["winter"]},
+    ],
+)
+async def test_bulk_selection_equals_the_list(db_session, closet, filters):
+    service = ItemService(db_session)
+    listed, _ = await service.get_list(closet.id, ItemFilter(**filters), page_size=100)
+    selected = await service.get_ids_by_filter(
+        closet.id, filters=ItemFilter(**BulkFilters(**filters).model_dump(exclude_none=True))
+    )
+    assert listed
+    assert set(selected) == {item.id for item in listed}
+
+
+async def test_wear_count_sort_is_stable_across_filtered_pages(db_session, closet):
+    service = ItemService(db_session)
+    filters = ItemFilter(group="tops", sort_by="wear_count")
+    paged = []
+    for page in (1, 2, 3, 4):
+        items, total = await service.get_list(closet.id, filters, page=page, page_size=1)
+        assert total == 4
+        paged += [item.id for item in items]
+    assert paged == sorted(paged)
+    assert len(set(paged)) == 4
