@@ -612,15 +612,12 @@
       "shoes": "鞋",
       "extras": "配件"
     },
-    "search": "搜尋",
     "closeSearch": "關閉搜尋",
-    "filter": "篩選",
     "filterCount": "篩選 {count}",
-    "sort": "排序",
     "type": "類型",
-    "more": "顯示更多",
     "emptyGroup": "此分組中沒有衣物。",
-    "showAll": "顯示全部"
+    "showAll": "顯示全部",
+    "countChanged": "數量已改變。"
   },
   "worn": "穿過 {count} 次",
   "favorite": "收藏"

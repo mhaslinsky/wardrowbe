@@ -1,17 +1,19 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import WardrobePage from '@/app/dashboard/wardrobe/page'
 import { api } from '@/lib/api'
+import { processingPollInterval } from '@/lib/hooks/query-timing'
 import type { Item } from '@/lib/types'
 import { emptyApiGet } from './api-mocks'
 
 const address = vi.hoisted(() => ({ query: '' }))
+const replace = vi.hoisted(() => vi.fn())
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn(), back: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), replace, prefetch: vi.fn(), back: vi.fn() }),
   usePathname: () => '/dashboard/wardrobe',
   useSearchParams: () => new URLSearchParams(address.query),
 }))
@@ -47,6 +49,8 @@ let listed: Record<string, string>[] = []
 
 beforeEach(() => {
   address.query = ''
+  replace.mockClear()
+  window.history.replaceState(null, '', '/dashboard/wardrobe')
   window.localStorage.clear()
   window.sessionStorage.clear()
   window.scrollTo = vi.fn()
@@ -72,15 +76,16 @@ beforeEach(() => {
   }) as typeof api.get)
 })
 
-function open() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
+function open(staleTime = 0) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime } } })
+  const view = render(
     <QueryClientProvider client={client}>
       <NextIntlClientProvider locale="en" messages={messages} onError={() => {}}>
         <WardrobePage />
       </NextIntlClientProvider>
     </QueryClientProvider>,
   )
+  return { ...view, client }
 }
 
 const button = (name: string | RegExp) => screen.getByRole('button', { name })
@@ -125,8 +130,11 @@ describe('the closet list', () => {
     fireEvent.change(box, { target: { value: 'blue tee' } })
     await waitFor(() => expect(asked().search).toBe('blue tee'))
 
+    listed = []
     fireEvent.click(button('Close search'))
     expect(screen.queryByRole('searchbox')).not.toBeInTheDocument()
+    await waitFor(() => expect(asked()).toBeDefined())
+    expect(asked().search).toBeUndefined()
   })
 
   it('opens the search box for the top bar link', async () => {
@@ -164,46 +172,156 @@ describe('the closet list', () => {
     expect(screen.getByRole('list')).toHaveClass('grid-cols-3')
   })
 
-  it.each([
-    ['Back returns to the place', true],
-    ['a link starts at the top', false],
-  ])('loads the next page; then %s', async (_, back) => {
+  const scrollTo = (top: number) => {
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: top })
+    fireEvent.scroll(window)
+  }
+  const newEntry = () => window.history.pushState(null, '', '/dashboard/wardrobe')
+  async function back() {
+    const arrived = new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }))
+    window.history.back()
+    await arrived
+  }
+
+  it('returns each history entry to its own place, and starts a link at the top', async () => {
     stored = Array.from({ length: 31 }, (_, index) => item(`p${index}`))
+    newEntry()
     const first = open()
     await screen.findByText('Shirt p0')
-    expect(screen.queryByText('Shirt p30')).not.toBeInTheDocument()
-
-    fireEvent.click(button('Show more'))
+    fireEvent.click(button('Load More'))
     await screen.findByText('Shirt p30')
-    Object.defineProperty(window, 'scrollY', { configurable: true, value: 1200 })
-    fireEvent.scroll(window)
+    scrollTo(1200)
     first.unmount()
-    Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 })
 
-    listed = []
-    if (back) {
-      window.history.pushState(null, '', '/dashboard/wardrobe')
-      window.dispatchEvent(new PopStateEvent('popstate'))
-    }
-    open()
+    newEntry()
+    const second = open()
     await screen.findByText('Shirt p0')
+    expect(screen.queryByText('Shirt p30')).not.toBeInTheDocument()
+    expect(window.scrollTo).not.toHaveBeenCalled()
+    scrollTo(300)
+    second.unmount()
 
-    if (back) {
-      await screen.findByText('Shirt p30')
-      await waitFor(() => expect(window.scrollTo).toHaveBeenCalledWith(0, 1200))
-    } else {
-      expect(screen.queryByText('Shirt p30')).not.toBeInTheDocument()
-      expect(window.scrollTo).not.toHaveBeenCalled()
-    }
+    const third = open()
+    await waitFor(() => expect(window.scrollTo).toHaveBeenCalledWith(0, 300))
+    third.unmount()
+
+    await back()
+    open()
+    await screen.findByText('Shirt p30')
+    await waitFor(() => expect(window.scrollTo).toHaveBeenCalledWith(0, 1200))
   })
 
-  it('starts at the top with one page when the view differs', async () => {
-    window.sessionStorage.setItem('closet-place', JSON.stringify({ view: 'another', pages: 3, top: 900 }))
+  it('starts a changed view at the top', async () => {
+    open()
+    await screen.findByText('Shirt i1')
+    expect(window.scrollTo).not.toHaveBeenCalled()
+
+    fireEvent.click(button('Tops'))
+
+    await waitFor(() => expect(window.scrollTo).toHaveBeenCalledWith(0, 0))
+  })
+
+  it('keeps the search box in view while its words narrow the closet', async () => {
+    open()
+    await screen.findByText('Shirt i1')
+    fireEvent.click(button('Search'))
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'tee' } })
+
+    fireEvent.click(button('Filter'))
+    fireEvent.click(button('Filter'))
+
+    expect(screen.getByRole('searchbox')).toHaveValue('tee')
+  })
+
+  it('puts the controls before the pieces, and moves focus with the Filter panel', async () => {
+    open()
+    const tile = await screen.findByText('Shirt i1')
+    const before = (one: Element) => one.compareDocumentPosition(tile) & Node.DOCUMENT_POSITION_FOLLOWING
+    expect(before(button('Search'))).toBeTruthy()
+
+    fireEvent.click(button('Filter'))
+    const panel = screen.getByRole('region', { name: 'Filter' })
+    expect(panel).toHaveFocus()
+    expect(before(panel)).toBeTruthy()
+
+    fireEvent.keyDown(panel, { key: 'Escape' })
+    expect(button('Filter')).toHaveFocus()
+
+    await menu('Select')
+    expect(before(button('Done selecting'))).toBeTruthy()
+  })
+
+  it('keeps a linked default order over the remembered one', async () => {
+    window.localStorage.setItem('closet-sort', '6')
+    address.query = 'sort=4'
     open()
     await screen.findByText('Shirt i1')
 
-    expect(listed.map((params) => params.page)).toEqual(['1'])
-    expect(window.scrollTo).not.toHaveBeenCalled()
+    expect(asked()).toMatchObject({ sort_by: 'wear_count' })
+    expect(replace).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['a piece is being analyzed', 'processing', ['1', '2']],
+    ['nothing is being analyzed', 'ready', []],
+  ])('asks again for every open page together when %s', async (_, status, pages) => {
+    stored = Array.from({ length: 31 }, (_, index) => item(`p${index}`, index === 0 ? { status } as Partial<Item> : {}))
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      open()
+      await screen.findByText('Shirt p0')
+      fireEvent.click(button('Load More'))
+      await screen.findByText('Shirt p30')
+      listed = []
+
+      await act(() => vi.advanceTimersByTimeAsync(processingPollInterval(false)))
+
+      expect(listed.map((params) => params.page).sort()).toEqual(pages)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('loads the open pages again when page one brings a new total', async () => {
+    stored = Array.from({ length: 31 }, (_, index) => item(`p${index}`))
+    const { client } = open()
+    await screen.findByText('Shirt p0')
+    fireEvent.click(button('Load More'))
+    await screen.findByText('Shirt p30')
+    stored = [item('new'), ...stored]
+    listed = []
+
+    await act(() => client.refetchQueries({
+      predicate: (query) => query.queryKey[0] === 'items' && query.queryKey[2] === 1 && query.queryKey[3] === 30,
+    }))
+
+    // The piece pushed off page one is only on a page two that was asked for again.
+    await waitFor(() => expect(listed.some((params) => params.page === '2')).toBe(true))
+    expect(await screen.findByText('Shirt p29')).toBeInTheDocument()
+  })
+
+  it('keeps loading when the next page was already in memory', async () => {
+    const watching: IntersectionObserverCallback[] = []
+    vi.mocked(global.IntersectionObserver).mockImplementation(function (callback: IntersectionObserverCallback) {
+      const disconnect = () => watching.splice(watching.indexOf(callback) >>> 0, 1)
+      return { observe: () => watching.push(callback), unobserve: vi.fn(), disconnect } as unknown as IntersectionObserver
+    })
+    stored = Array.from({ length: 61 }, (_, index) => item(`p${index}`))
+    const { client } = open(Infinity)
+    await screen.findByText('Shirt p0')
+    client.setQueryData(
+      ['items', { is_archived: false, sort_by: 'wear_count', sort_order: 'desc' }, 2, 30],
+      { items: stored.slice(30, 60), total: 61, page: 2, page_size: 30, has_more: true },
+    )
+    const reach = () => act(async () => {
+      watching[watching.length - 1]?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver)
+    })
+
+    await reach()
+    await screen.findByText('Shirt p59')
+    await reach()
+
+    expect(await screen.findByText('Shirt p60')).toBeInTheDocument()
   })
 
   it('opens the box for the top bar on the closet, ending a selection', async () => {

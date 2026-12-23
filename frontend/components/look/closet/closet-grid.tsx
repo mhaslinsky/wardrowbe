@@ -15,7 +15,7 @@ const columns = (across: 2 | 3) => cn('grid lg:grid-cols-5', across === 3 ? 'gri
 
 export function ClosetGrid({ view, list, onMore, onAdd, selecting, isSelected, isErrorDismissed, actions }: {
   view: ClosetView;
-  list: { items: Item[]; isLoading: boolean; isFetching: boolean; isError: boolean; hasMore: boolean; refetch?: () => void };
+  list: { items: Item[]; isLoading: boolean; isFetching: boolean; isError: boolean; hasMore: boolean; loadedPages: number; refetch?: () => void };
   onMore: () => void;
   onAdd: () => void;
   selecting: boolean;
@@ -42,7 +42,8 @@ export function ClosetGrid({ view, list, onMore, onAdd, selecting, isSelected, i
     );
     observer.observe(end.current);
     return () => observer.disconnect();
-  }, [canLoad]);
+    // A page already in memory arrives without a fetch, so the count restarts the watch too.
+  }, [canLoad, list.loadedPages]);
 
   const problem = list.isError && (
     <div className="py-8 text-center">
@@ -106,7 +107,7 @@ export function ClosetGrid({ view, list, onMore, onAdd, selecting, isSelected, i
       {list.hasMore && !list.isError && (
         <div ref={end} className="flex justify-center py-4">
           <Button variant="ghost" className="h-11" disabled={list.isFetching} onClick={onMore}>
-            {list.isFetching ? tc('loading') : t('closet.more')}
+            {list.isFetching ? tc('loading') : tc('loadMore')}
           </Button>
         </div>
       )}

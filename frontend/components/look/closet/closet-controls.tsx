@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useClothingTypes } from '@/lib/hooks/use-translated-constants';
+import { cn } from '@/lib/utils';
 import { ClosetView, SORT_OPTIONS } from './use-closet-view';
 
 /** Search and Filter at the thumb, and what each of them opens. */
@@ -19,12 +20,25 @@ export function ClosetControls({ view, hidden, onSearch }: {
   onSearch: () => void;
 }) {
   const t = useTranslations('wardrobe');
+  const tc = useTranslations('common');
   const searchParams = useSearchParams();
   const router = useRouter();
   const clothingTypes = useClothingTypes();
   const [open, setOpen] = useState<'search' | 'filter' | null>(() => (view.search ? 'search' : null));
   const input = useRef<HTMLInputElement>(null);
   const focusWanted = useRef(false);
+  const panel = useRef<HTMLDivElement>(null);
+  // Words that narrow the closet stay in sight.
+  const shown = open ?? (view.search ? 'search' : null);
+
+  const closeFilter = () => {
+    setOpen(null);
+    document.querySelector<HTMLElement>('[data-action-bar] > :last-child')?.focus();
+  };
+
+  useEffect(() => {
+    if (shown === 'filter') panel.current?.focus();
+  }, [shown]);
 
   const openSearch = () => {
     if (hidden) onSearch();
@@ -61,12 +75,30 @@ export function ClosetControls({ view, hidden, onSearch }: {
 
   return (
     <>
-      {open && (
+      <ActionBar
+        first={{ label: tc('search'), onClick: openSearch }}
+        second={{
+          label: view.filterCount > 0 ? t('closet.filterCount', { count: view.filterCount }) : tc('filter'),
+          onClick: () => (shown === 'filter' ? closeFilter() : setOpen('filter')),
+          main: true,
+        }}
+      />
+      {shown && (
         <>
           {/* Room to scroll the last pieces above the panel. */}
-          <div aria-hidden className={open === 'filter' ? 'h-48' : 'h-16'} />
-          <div className="fixed inset-x-0 bottom-[var(--dock)] z-40 border-t bg-background px-4 py-2">
-            {open === 'search' ? (
+          <div aria-hidden className={cn('order-last shrink-0', shown === 'filter' ? 'h-48' : 'h-16')} />
+          <div
+            ref={panel}
+            tabIndex={-1}
+            role={shown === 'filter' ? 'region' : undefined}
+            aria-label={shown === 'filter' ? tc('filter') : undefined}
+            onKeyDown={(event) => {
+              // An open list inside the panel takes its own Escape.
+              if (shown === 'filter' && event.key === 'Escape' && !event.defaultPrevented) closeFilter();
+            }}
+            className="fixed inset-x-0 bottom-[var(--dock)] z-40 border-t bg-background px-4 py-2"
+          >
+            {shown === 'search' ? (
               <div className="mx-auto flex max-w-3xl items-center gap-2">
                 <Input
                   ref={input}
@@ -76,6 +108,7 @@ export function ClosetControls({ view, hidden, onSearch }: {
                   placeholder={t('search')}
                   value={view.search}
                   onChange={(event) => view.setSearch(event.target.value)}
+                  onFocus={() => setOpen('search')}
                   className="h-11"
                 />
                 <button
@@ -93,7 +126,7 @@ export function ClosetControls({ view, hidden, onSearch }: {
             ) : (
               <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-2">
                 <Select value={String(view.sortIndex)} onValueChange={(value) => view.chooseSort(Number(value))}>
-                  <SelectTrigger aria-label={t('closet.sort')} className="h-11 w-44">
+                  <SelectTrigger aria-label={tc('sort')} className="h-11 w-44">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -151,14 +184,6 @@ export function ClosetControls({ view, hidden, onSearch }: {
           </div>
         </>
       )}
-      <ActionBar
-        first={{ label: t('closet.search'), onClick: openSearch }}
-        second={{
-          label: view.filterCount > 0 ? t('closet.filterCount', { count: view.filterCount }) : t('closet.filter'),
-          onClick: () => setOpen(open === 'filter' ? null : 'filter'),
-          main: true,
-        }}
-      />
     </>
   );
 }

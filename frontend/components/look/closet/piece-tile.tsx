@@ -40,7 +40,7 @@ export function PieceTile({ item, across, selecting, selected, errorDismissed, a
   const pressPhoto = () => (selecting ? actions.onSelect(item.id, !selected) : open());
 
   return (
-    <li className={cn('group relative flex min-w-0 flex-col pb-4', selected && 'bg-highlight-soft')}>
+    <li className={cn('relative flex min-w-0 flex-col pb-4', selected && 'bg-highlight-soft')}>
       {/* For touch and mouse; keyboards use the name and the checkbox. */}
       <div
         className={cn('relative cursor-pointer bg-plate lg:aspect-square', across === 3 ? 'aspect-[137/128]' : 'aspect-[103/113]')}

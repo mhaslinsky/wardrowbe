@@ -612,15 +612,12 @@
       "shoes": "Shoes",
       "extras": "Extras"
     },
-    "search": "Search",
     "closeSearch": "Close search",
-    "filter": "Filter",
     "filterCount": "Filter {count}",
-    "sort": "Sort",
     "type": "Type",
-    "more": "Show more",
     "emptyGroup": "Nothing in this group.",
-    "showAll": "Show all"
+    "showAll": "Show all",
+    "countChanged": "The number changed."
   },
   "worn": "Worn {count}",
   "favorite": "Favorite"

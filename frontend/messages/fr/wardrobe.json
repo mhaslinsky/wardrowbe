@@ -612,15 +612,12 @@
       "shoes": "Chaussures",
       "extras": "Extras"
     },
-    "search": "Rechercher",
     "closeSearch": "Fermer la recherche",
-    "filter": "Filtrer",
     "filterCount": "Filtrer {count}",
-    "sort": "Tri",
     "type": "Type",
-    "more": "Afficher plus",
     "emptyGroup": "Rien dans ce groupe.",
-    "showAll": "Tout afficher"
+    "showAll": "Tout afficher",
+    "countChanged": "Le nombre a changé."
   },
   "worn": "Porté {count} fois",
   "favorite": "Favori"

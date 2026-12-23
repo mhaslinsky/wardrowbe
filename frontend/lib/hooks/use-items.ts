@@ -79,20 +79,30 @@ export function useItems(filters: ItemListFilter = {}, page = 1, pageSize = DEFA
 
 // Each page stays its own queryKeys.items.list entry, so the optimistic list updaters keep
 // working and a cached page shows at once instead of being copied into component state.
-export function useItemPages(filters: ItemListFilter, pageCount: number, pageSize = DEFAULT_PAGE_SIZE) {
+export function useItemPages(
+  filters: ItemListFilter,
+  pageCount: number,
+  pageSize = DEFAULT_PAGE_SIZE,
+  // The pages are refreshed together, and only while a piece in them is being analyzed.
+  { together = false }: { together?: boolean } = {},
+) {
+  const queryClient = useQueryClient();
   const { status } = useSession();
   useSetTokenIfAvailable();
 
-  return useQueries({
+  const list = useQueries({
     queries: Array.from({ length: pageCount }, (_, index) => ({
       ...itemListQuery(filters, index + 1, pageSize),
       enabled: status !== 'loading',
+      ...(together && { refetchInterval: false as const }),
     })),
     combine: (results) => {
       const seen = new Set<string>();
       const items: Item[] = [];
+      let repeated = false;
       for (const result of results) {
         for (const item of result.data?.items ?? []) {
+          repeated ||= seen.has(item.id);
           if (seen.has(item.id)) continue;
           seen.add(item.id);
           items.push(item);
@@ -101,6 +111,8 @@ export function useItemPages(filters: ItemListFilter, pageCount: number, pageSiz
       const loaded = results.filter((result) => result.data);
       return {
         items,
+        repeated,
+        firstTotal: results[0]?.data?.total,
         total: results[0]?.data?.total ?? 0,
         hasMore: loaded[loaded.length - 1]?.data?.has_more ?? false,
         loadedPages: loaded.length,
@@ -111,6 +123,32 @@ export function useItemPages(filters: ItemListFilter, pageCount: number, pageSiz
       };
     },
   });
+
+  const processing = together && list.items.some((item) => item.status === 'processing');
+  useEffect(() => {
+    if (!processing) return;
+    const timer = setInterval(
+      () => queryClient.invalidateQueries({ queryKey: queryKeys.items.all }),
+      processingPollInterval(false),
+    );
+    return () => clearInterval(timer);
+  }, [processing, queryClient]);
+
+  // A piece added or removed shifts every later page, so a page kept from before misses or repeats one.
+  const view = JSON.stringify([filters, pageSize]);
+  const last = useRef({ view, total: list.firstTotal, repeated: list.repeated });
+  useEffect(() => {
+    const before = last.current;
+    last.current = { view, total: list.firstTotal, repeated: list.repeated };
+    if (!together || before.view !== view || before.total === undefined || pageCount < 2) return;
+    // An optimistic edit changes the total before the server has; its own refresh follows.
+    if (queryClient.isMutating()) return;
+    if (before.total !== list.firstTotal || (list.repeated && !before.repeated)) {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.items.all });
+    }
+  }, [together, view, list.firstTotal, list.repeated, pageCount, queryClient]);
+
+  return list;
 }
 
 export function usePhotoJobRefresh(items: Item[] | undefined) {
@@ -771,6 +809,8 @@ export interface BulkOperationParams {
   item_ids?: string[];
   select_all?: boolean;
   excluded_ids?: string[];
+  // Delete only: with select_all, refuse if another number matches.
+  expected_count?: number;
   // Filters to apply when using select_all (to match the current view)
   filters?: {
     type?: string;
@@ -855,8 +895,18 @@ async function drainCursor<T extends BulkBatchResponse>(
   let batch = await api.post<T>(path, params);
   let merged = batch;
 
+  let left = params.expected_count;
+
   for (let i = 0; batch.has_more && batch.next_cursor && i < MAX_BULK_BATCHES; i++) {
-    batch = await api.post<T>(path, { ...params, after_id: batch.next_cursor });
+    if (left !== undefined) {
+      const done = batch as unknown as BulkDeleteResponse;
+      left -= done.deleted + done.failed;
+    }
+    batch = await api.post<T>(path, {
+      ...params,
+      after_id: batch.next_cursor,
+      ...(left !== undefined && { expected_count: left }),
+    });
     merged = mergeBulkBatches(merged, batch, sumKeys);
   }
 
@@ -879,6 +929,7 @@ export function useBulkDeleteItems() {
   const { data: session } = useSession();
 
   return useMutation({
+    meta: { toastsOwnErrors: true },
     mutationFn: async (params: BulkOperationParams) => {
       applySessionToken(session);
       return drainBulkAction<BulkDeleteResponse>('/items/bulk/delete', params, [

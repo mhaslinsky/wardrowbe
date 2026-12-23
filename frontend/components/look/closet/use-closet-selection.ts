@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import type { BulkDeleteResult } from '@/components/bulk-delete-result-dialog';
 import type { BulkSelection } from '@/components/bulk-action-toolbar';
+import { ApiError } from '@/lib/api';
 import {
   BulkOperationParams,
   useArchiveItems,
@@ -17,13 +18,21 @@ import {
 import type { Item } from '@/lib/types';
 import type { ClosetView } from './use-closet-view';
 
+function changedCount(error: unknown): number | null {
+  if (!(error instanceof ApiError) || error.status !== 409) return null;
+  const detail = (error.data as { detail?: { error_code?: string; count?: number } } | undefined)?.detail;
+  return detail?.error_code === 'SELECTION_CHANGED' ? detail.count ?? null : null;
+}
+
 const NOTHING = (): BulkSelection => ({ mode: 'none', selectedIds: new Set(), excludedIds: new Set() });
 
 /** Picking several pieces, and everything that can be done to them at once. */
-export function useClosetSelection(view: ClosetView, items: Item[]) {
+export function useClosetSelection(view: ClosetView, items: Item[], total: number) {
   const t = useTranslations('wardrobe');
   const [selecting, setSelecting] = useState(false);
   const [selection, setSelection] = useState<BulkSelection>(NOTHING);
+  // Set when the server found another number than the one confirmed.
+  const [recount, setRecount] = useState<number | null>(null);
   const [deleteResult, setDeleteResult] = useState<BulkDeleteResult | null>(null);
   const bulkDelete = useBulkDeleteItems();
   const archiveItems = useArchiveItems();
@@ -98,9 +107,11 @@ export function useClosetSelection(view: ClosetView, items: Item[]) {
     }
   };
 
-  const remove = async () => {
+  const removeConfirmed = async (confirmed: number) => {
     // The server leaves alone whatever has left this view since it was picked.
-    const request = { ...params(), filters: view.selectionFilters };
+    const request: BulkOperationParams = { ...params(), filters: view.selectionFilters };
+    // Pieces picked by hand are named; "all matching" is only a number until the server looks.
+    if (selection.mode === 'all') request.expected_count = confirmed;
     const startedIn = shownView.current;
     try {
       const result = await bulkDelete.mutateAsync(request);
@@ -125,8 +136,11 @@ export function useClosetSelection(view: ClosetView, items: Item[]) {
       }
       // A selection made in another view since is not this delete's to clear.
       if (shownView.current === startedIn) clear();
-    } catch {
-      toast.error(t('bulkActions.deleteError'));
+    } catch (error) {
+      const now = changedCount(error);
+      if (now === null) toast.error(t('bulkActions.deleteError'));
+      else if (now === 0) clear();
+      else if (shownView.current === startedIn) setRecount(now);
     }
   };
 
@@ -206,7 +220,13 @@ export function useClosetSelection(view: ClosetView, items: Item[]) {
     drop,
     params,
     redraw,
-    remove,
+    remove: () => removeConfirmed(Math.max(0, total - selection.excludedIds.size)),
+    recount,
+    dropRecount: () => setRecount(null),
+    removeRecounted: () => {
+      if (recount !== null) void removeConfirmed(recount);
+      setRecount(null);
+    },
     archiveAll,
     reanalyze,
     rotate,

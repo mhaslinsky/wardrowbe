@@ -68,7 +68,8 @@ export function useClosetView() {
     set('search', search);
     set('group', group !== 'all' && group);
     set('type', type !== 'all' && type);
-    set('sort', sortIndex !== MOST_WORN && String(sortIndex));
+    // A linked default stays in the address, or the remembered order would replace it on return.
+    set('sort', (sortIndex !== MOST_WORN || searchParams.has('sort')) && String(sortIndex));
     set('needsWash', needsWash && 'true');
     set('favorite', favorite && 'true');
     set('archived', archived && 'true');

@@ -612,15 +612,12 @@
       "shoes": "신발",
       "extras": "소품"
     },
-    "search": "검색",
     "closeSearch": "검색 닫기",
-    "filter": "필터",
     "filterCount": "필터 {count}",
-    "sort": "정렬",
     "type": "종류",
-    "more": "더 보기",
     "emptyGroup": "이 그룹에는 아무것도 없습니다.",
-    "showAll": "전체 보기"
+    "showAll": "전체 보기",
+    "countChanged": "개수가 바뀌었습니다."
   },
   "worn": "착용 {count}",
   "favorite": "즐겨찾기"

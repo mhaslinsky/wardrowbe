@@ -612,15 +612,12 @@
       "shoes": "Scarpe",
       "extras": "Extra"
     },
-    "search": "Cerca",
     "closeSearch": "Chiudi ricerca",
-    "filter": "Filtra",
     "filterCount": "Filtra {count}",
-    "sort": "Ordina",
     "type": "Tipo",
-    "more": "Mostra altro",
     "emptyGroup": "Niente in questo gruppo.",
-    "showAll": "Mostra tutto"
+    "showAll": "Mostra tutto",
+    "countChanged": "Il numero è cambiato."
   },
   "worn": "Indossato {count} volte",
   "favorite": "Preferito"

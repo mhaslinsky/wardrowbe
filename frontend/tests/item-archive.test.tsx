@@ -322,17 +322,44 @@ describe('the wardrobe page', () => {
     }
   )
 
-  it('clears the selection when the Archived filter is switched', async () => {
-    const { container } = render(wrap(<WardrobePage />))
+  it('clears the selection when the group is switched', async () => {
+    render(wrap(<WardrobePage />))
     await screen.findByText('Shirt i1')
     await startSelecting()
     for (const box of boxes()) fireEvent.click(box)
     expect(screen.getByRole('button', { name: 'Delete' })).toBeInTheDocument()
 
-    stopSelecting()
-    await showView(true, container)
+    fireEvent.click(screen.getByRole('button', { name: 'Tops' }))
 
     expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
+  })
+
+  it('asks again with the new number when more pieces match than were confirmed', async () => {
+    vi.mocked(api.get).mockImplementation(((path: string, options?: { params?: Record<string, string> }) =>
+      path === '/items'
+        ? Promise.resolve({ ...list(options?.params), total: 30, has_more: true })
+        : emptyApiGet(path)) as typeof api.get)
+    vi.mocked(api.post).mockRejectedValueOnce(
+      new ApiError('changed', 409, { detail: { error_code: 'SELECTION_CHANGED', count: 31 } })
+    )
+    vi.mocked(api.post).mockResolvedValue({ deleted: 31, failed: 0, errors: [], deleted_ids: [], failed_ids: [], archive_only: [] })
+    render(wrap(<WardrobePage />, createQueryClient()))
+    await screen.findByText('Shirt i1')
+    await startSelecting()
+    for (const box of boxes()) fireEvent.click(box)
+    fireEvent.click(screen.getByRole('button', { name: 'Select all 30 matching' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+
+    const again = await screen.findByRole('alertdialog', { name: 'Delete 31 items?' })
+    expect(within(again).getByText(/The number changed/)).toBeInTheDocument()
+    expect(vi.mocked(api.post).mock.calls[0][1]).toMatchObject({ expected_count: 30 })
+    expect(toast.error).not.toHaveBeenCalled()
+
+    fireEvent.click(within(again).getByRole('button', { name: 'Delete' }))
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('31 items deleted'))
+    expect(vi.mocked(api.post).mock.calls[1][1]).toMatchObject({ select_all: true, expected_count: 31 })
   })
 
   it('lists archived items under Archived and restores one', async () => {
@@ -354,7 +381,7 @@ describe('the wardrobe page', () => {
 })
 
 describe('what has left the view', () => {
-  const card = (name: string) => screen.getByText(name).closest('.group') as HTMLElement
+  const card = (name: string) => screen.getByText(name).closest('li') as HTMLElement
   async function select(...names: string[]) {
     if (!screen.queryByRole('button', { name: 'Done selecting' })) await startSelecting()
     names.forEach((name) => fireEvent.click(within(card(name)).getByRole('checkbox')))

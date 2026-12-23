@@ -9,6 +9,16 @@ import { AnalysisQueuePanel } from '@/components/analysis-queue-panel';
 import { BulkActionToolbar } from '@/components/bulk-action-toolbar';
 import { BulkDeleteResultDialog } from '@/components/bulk-delete-result-dialog';
 import { ExportDialog } from '@/components/export-dialog';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { ItemDetailDialog } from '@/components/item-detail-dialog';
 import { useFeatures } from '@/lib/hooks/use-features';
 import {
@@ -54,14 +64,15 @@ function useDismissedErrors() {
 
 export function ClosetScreen() {
   const t = useTranslations('wardrobe');
+  const tc = useTranslations('common');
   const searchParams = useSearchParams();
   const router = useRouter();
   const view = useClosetView();
   const [loadedPages, setLoadedPages] = useState(0);
-  const place = useClosetPlace(view.key, loadedPages);
-  const list = useItemPages(view.filters, place.pages, CLOSET_PAGE_SIZE);
+  const place = useClosetPlace(view.key, loadedPages, searchParams.toString());
+  const list = useItemPages(view.filters, place.pages, CLOSET_PAGE_SIZE, { together: true });
   useEffect(() => setLoadedPages(list.loadedPages), [list.loadedPages]);
-  const selection = useClosetSelection(view, list.items);
+  const selection = useClosetSelection(view, list.items, list.total);
   const [addOpen, setAddOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [queueOpen, setQueueOpen] = useState(false);
@@ -111,7 +122,7 @@ export function ClosetScreen() {
   const photoActions = !view.archived;
 
   return (
-    <div>
+    <div className="flex flex-col">
       <ClosetHeader
         view={view}
         onAdd={() => setAddOpen(true)}
@@ -120,34 +131,18 @@ export function ClosetScreen() {
       />
       <QueueLine progress={progress} items={list.items} dismissed={dismissed} onOpenQueue={() => setQueueOpen(true)} />
 
-      <ClosetGrid
-        view={view}
-        list={list}
-        onMore={place.loadMore}
-        onAdd={() => setAddOpen(true)}
-        selecting={selection.selecting}
-        isSelected={selection.isSelected}
-        isErrorDismissed={(item) => dismissed.has(`${item.id}:${item.updated_at}`)}
-        actions={{
-          onOpen: setDetailId,
-          onSelect: selection.select,
-          onRetry: retry,
-          onRetryBackgroundRemoval: (id) => removeBackground.mutate({ id }),
-          onCancelAnalysis: (id) => cancelAnalysis.mutate(id),
-          onDismissError: (id) => {
-            const item = list.items.find((one) => one.id === id);
-            if (item) setDismissed((prev) => new Set(prev).add(`${item.id}:${item.updated_at}`));
-          },
-          onRestore: view.archived ? restore : undefined,
-          isRestoring: restoreItem.isPending,
-        }}
-      />
+      {selection.selecting && (view.search || view.filterCount > 0) && (
+        <p className="text-label font-normal tracking-normal text-muted-foreground">
+          {view.search && `${tc('search')}: ${view.search} `}
+          {view.filterCount > 0 && t('closet.filterCount', { count: view.filterCount })}
+        </p>
+      )}
 
       <ClosetControls view={view} hidden={selection.selecting} onSearch={selection.stop} />
       {selection.selecting && (
         // Keeps the last captions clear of the toolbar.
         <>
-          <div aria-hidden className="h-24" />
+          <div aria-hidden className="order-last h-24 shrink-0" />
           <BulkActionToolbar
             selection={picked}
             totalItems={total}
@@ -172,6 +167,48 @@ export function ClosetScreen() {
         </>
       )}
 
+      <ClosetGrid
+        view={view}
+        list={list}
+        onMore={place.loadMore}
+        onAdd={() => setAddOpen(true)}
+        selecting={selection.selecting}
+        isSelected={selection.isSelected}
+        isErrorDismissed={(item) => dismissed.has(`${item.id}:${item.updated_at}`)}
+        actions={{
+          onOpen: setDetailId,
+          onSelect: selection.select,
+          onRetry: retry,
+          onRetryBackgroundRemoval: (id) => removeBackground.mutate({ id }),
+          onCancelAnalysis: (id) => cancelAnalysis.mutate(id),
+          onDismissError: (id) => {
+            const item = list.items.find((one) => one.id === id);
+            if (item) setDismissed((prev) => new Set(prev).add(`${item.id}:${item.updated_at}`));
+          },
+          onRestore: view.archived ? restore : undefined,
+          isRestoring: restoreItem.isPending,
+        }}
+      />
+
+      <AlertDialog open={selection.recount !== null} onOpenChange={(open) => !open && selection.dropRecount()}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('bulkDelete.confirmTitle', { count: selection.recount ?? 0 })}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('closet.countChanged')} {t('bulkDelete.confirmDescription')}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{tc('cancel')}</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={selection.removeRecounted}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {tc('delete')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <BulkDeleteResultDialog
         result={selection.deleteResult}
         onClose={selection.closeDeleteResult}
