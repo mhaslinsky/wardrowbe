@@ -244,10 +244,12 @@ async function overlap(outfitId: string) {
 }
 
 it('sends the wanted rating alone when the last of two overlapping requests fails', async () => {
-  const { failed, client } = await overlap('overlap-last-fails');
-  await act(async () => { sent[0].answer(); });
+  const { rate, reached, failed, client } = await overlap('overlap-last-fails');
+  rate(2);
+  await reached(2, 4, 2);
   await act(async () => { sent[1].answer(false); });
-  await waitFor(() => expect(values()).toEqual([2, 4, 4]));
+  await act(async () => { sent[0].answer(false); });
+  await waitFor(() => expect(values()).toEqual([2, 4, 2]));
   await act(async () => { sent[2].answer(); });
   await waitFor(() => expect(client.isMutating()).toBe(0));
   expect(failed).not.toHaveBeenCalled();
