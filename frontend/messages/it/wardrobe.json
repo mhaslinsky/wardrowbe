@@ -620,6 +620,7 @@
     "countChanged": "Il numero è cambiato.",
     "nothingDeleted": "Non è stato eliminato nulla.",
     "deletedSome": "{count, plural, one {# capo eliminato} other {# capi eliminati}}. Gli altri no.",
+    "deleteUnknown": "{count, plural, =0 {Connessione persa. Non si sa cosa è stato eliminato.} one {# capo eliminato. Connessione persa, il resto è incerto.} other {# capi eliminati. Connessione persa, il resto è incerto.}}",
     "newest": "Recenti",
     "mood": "Atmosfera",
     "color": "Colore",

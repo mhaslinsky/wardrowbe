@@ -1,41 +1,45 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
+
+const onCloset = () => window.location.pathname === '/dashboard/wardrobe';
+const written = () => new URLSearchParams(window.location.search).toString();
+const url = (query: string) => (query ? `/dashboard/wardrobe?${query}` : '/dashboard/wardrobe');
 
 /**
- * The page's query as the screen should read it. A change shows at once, though the router takes a
- * while to write it; an address this did not write (Back, a link) replaces what is held.
+ * The page's query. A change is written to the address at once, never through the router: a write
+ * still on its way after Back would land on the earlier history entry.
  */
 export function useAddressQuery(complete: (query: string) => string) {
-  const searchParams = useSearchParams();
-  const router = useRouter();
-  const address = searchParams.toString();
-  const [held, setHeld] = useState(() => {
-    const query = complete(address);
-    return { seen: address, query, written: [query] };
-  });
-  if (held.seen !== address) {
-    const own = held.written.indexOf(address);
-    if (own >= 0) setHeld({ seen: address, query: held.query, written: held.written.slice(own + 1) });
-    else {
-      const query = complete(address);
-      setHeld({ seen: address, query, written: [query] });
-    }
-  }
+  const address = useSearchParams().toString();
+  const [query, setQuery] = useState(() => complete(address));
 
+  // The router reports late, so its report only says when to read the window's address again.
   useEffect(() => {
-    if (held.query === address) return;
-    router.replace(held.query ? `/dashboard/wardrobe?${held.query}` : '/dashboard/wardrobe', { scroll: false });
-  }, [held.query, address, router]);
+    const read = () => {
+      if (!onCloset()) return;
+      const now = written();
+      const full = complete(now);
+      // The router's own state is carried over: on the first mount it is not listening yet.
+      if (full !== now) window.history.replaceState({ ...window.history.state }, '', url(full));
+      setQuery(full);
+    };
+    read();
+    window.addEventListener('popstate', read);
+    return () => window.removeEventListener('popstate', read);
+  }, [address, complete]);
 
-  const change = (edit: (params: URLSearchParams) => void) =>
-    setHeld((before) => {
-      const params = new URLSearchParams(before.query);
-      edit(params);
-      const query = params.toString();
-      return query === before.query ? before : { ...before, query, written: [...before.written, query] };
-    });
+  const change = (edit: (params: URLSearchParams) => void) => {
+    const before = onCloset() ? complete(written()) : query;
+    const params = new URLSearchParams(before);
+    edit(params);
+    const next = params.toString();
+    if (next === before) return;
+    // Without the router's state in it, so that its hooks hear of the new address.
+    if (onCloset()) window.history.replaceState({ closetEntry: window.history.state?.closetEntry }, '', url(next));
+    setQuery(next);
+  };
 
-  return [held.query, change] as const;
+  return [query, change] as const;
 }

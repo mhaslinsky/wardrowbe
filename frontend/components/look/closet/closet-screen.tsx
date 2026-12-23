@@ -174,7 +174,7 @@ export function ClosetScreen() {
       <ClosetControls
         view={view}
         wide={wide}
-        total={list.isLoading || list.isError ? undefined : total}
+        total={list.isError && list.items.length === 0 ? null : list.isLoading ? undefined : total}
         hidden={selection.selecting}
         onSearch={selection.stop}
       />
@@ -255,7 +255,7 @@ export function ClosetScreen() {
           if (open) return;
           setDetailId(null);
           if (!searchParams.has('item')) return;
-          const params = new URLSearchParams(searchParams.toString());
+          const params = new URLSearchParams(window.location.search);
           params.delete('item');
           const next = params.toString();
           router.replace(next ? `/dashboard/wardrobe?${next}` : '/dashboard/wardrobe', { scroll: false });

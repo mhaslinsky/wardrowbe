@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useClothingColors, useClothingTypes } from '@/lib/hooks/use-translated-constants';
 import { cn } from '@/lib/utils';
-import { CHART_COLORS, isLight, MOODS } from './color-moods';
+import { CHART_COLORS, MOODS, tileInk } from './color-moods';
 import { ClosetView, MAIN_SORTS, SEASONS, SORT_OPTIONS } from './use-closet-view';
 
 const HEADING = 'px-4 pb-1 pt-3 text-label uppercase text-muted-foreground';
@@ -95,6 +95,7 @@ export function FilterControls({ view }: { view: ClosetView }) {
       <div role="group" aria-labelledby={`${ids}-color`} className="grid grid-cols-6 border-y">
         {CHART_COLORS.map((color) => {
           const on = view.colors.includes(color.value);
+          const { dark, plate } = tileInk(color.hex);
           return (
             <button
               key={color.value}
@@ -103,11 +104,11 @@ export function FilterControls({ view }: { view: ClosetView }) {
               onClick={() => view.toggleColor(color.value)}
               className={cn(
                 'relative flex h-[50px] min-w-0 items-end break-words px-0.5 pb-[5px] text-left text-[10px] font-medium uppercase tracking-tighter leading-[11px] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-4',
-                isLight(color.hex) ? 'text-photo-ink' : 'text-photo-paper',
+                dark ? 'text-photo-ink' : 'text-photo-paper',
               )}
               style={{ backgroundColor: color.hex }}
             >
-              {nameOf(color.value)}
+              {plate ? <span className="max-w-full bg-photo-paper px-0.5 text-photo-ink">{nameOf(color.value)}</span> : nameOf(color.value)}
               {on && <Check aria-hidden strokeWidth={3} className="absolute right-1.5 top-1.5 h-4 w-4" />}
             </button>
           );

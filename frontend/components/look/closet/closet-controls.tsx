@@ -7,9 +7,12 @@ import { useTranslations } from 'next-intl';
 import { ActionBar } from '@/components/look/action-bar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { useInert } from '@/components/look/use-inert';
 import { cn } from '@/lib/utils';
 import { FilterControls } from './filter-controls';
 import { ClosetView } from './use-closet-view';
+
+const UNDER_THE_SHEET = 'nav, [data-action-bar]';
 
 /**
  * On a phone, Search and Filter at the thumb and what each of them opens; on a computer, the same
@@ -19,7 +22,7 @@ export function ClosetControls({ view, wide, total, hidden, onSearch }: {
   view: ClosetView;
   wide: boolean;
   /** How many pieces the list's own query matches; unknown while it loads. */
-  total: number | undefined;
+  total: number | null | undefined;
   /** While selecting, the toolbar takes this place; a search from the top bar still has to work. */
   hidden: boolean;
   onSearch: () => void;
@@ -49,6 +52,18 @@ export function ClosetControls({ view, wide, total, hidden, onSearch }: {
     }
   }, [shown]);
 
+  const covering = shown === 'filter' && !hidden && !wide;
+  useInert(covering, UNDER_THE_SHEET);
+  // A piece reached by keyboard scrolls to above the sheet, not behind it.
+  useEffect(() => {
+    if (!covering) return;
+    const root = document.documentElement;
+    root.style.scrollPaddingBottom = '62dvh';
+    return () => {
+      root.style.scrollPaddingBottom = '';
+    };
+  }, [covering]);
+
   const openSearch = () => {
     if (hidden) onSearch();
     focusWanted.current = true;
@@ -74,7 +89,7 @@ export function ClosetControls({ view, wide, total, hidden, onSearch }: {
   useEffect(() => {
     if (!searchParams.has('find')) return;
     openSearch();
-    const params = new URLSearchParams(searchParams.toString());
+    const params = new URLSearchParams(window.location.search);
     params.delete('find');
     const next = params.toString();
     router.replace(next ? `/dashboard/wardrobe?${next}` : '/dashboard/wardrobe', { scroll: false });
@@ -119,9 +134,19 @@ export function ClosetControls({ view, wide, total, hidden, onSearch }: {
         <FilterControls view={view} />
         <div className="flex min-h-14 items-center justify-between gap-2 border-t px-4">
           <p role="status" className="text-label uppercase">
-            {total === undefined ? tc('loading') : t('closet.matches', { count: total })}
+            {total === undefined ? tc('loading') : total !== null && t('closet.matches', { count: total })}
           </p>
-          <Button variant="ghost" className="h-11" disabled={!clearable} onClick={view.clear}>{tc('clear')}</Button>
+          <Button
+            variant="ghost"
+            className="h-11"
+            disabled={!clearable}
+            onClick={() => {
+              view.clear();
+              input.current?.focus();
+            }}
+          >
+            {tc('clear')}
+          </Button>
         </div>
       </aside>
     );
@@ -183,13 +208,17 @@ export function ClosetControls({ view, wide, total, hidden, onSearch }: {
             <button
               type="button"
               disabled={!clearable}
-              onClick={view.clear}
+              onClick={() => {
+                view.clear();
+                // Clear turns disabled and would drop the focus out of the sheet.
+                panel.current?.focus();
+              }}
               className="flex-1 font-title text-action uppercase disabled:text-muted-foreground"
             >
               {tc('clear')}
             </button>
             <button type="button" onClick={closeFilter} className="flex-1 bg-primary font-title text-action uppercase text-primary-foreground">
-              {total === undefined ? tc('loading') : t('closet.show', { count: total })}
+              {total === undefined ? tc('loading') : total === null ? tc('close') : t('closet.show', { count: total })}
             </button>
           </div>
         </div>

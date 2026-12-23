@@ -159,7 +159,13 @@ class ItemService:
         if filters.favorite is not None:
             query = query.where(ClothingItem.favorite == filters.favorite)
         if filters.colors:
-            query = query.where(ClothingItem.colors.overlap(filters.colors))
+            # The same reading as word search: a main color counts though the list lacks it.
+            query = query.where(
+                or_(
+                    ClothingItem.primary_color.in_(filters.colors),
+                    ClothingItem.colors.overlap(filters.colors),
+                )
+            )
 
         query = query.where(ClothingItem.is_archived == filters.is_archived)
 

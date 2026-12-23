@@ -620,6 +620,7 @@
     "countChanged": "數量已改變。",
     "nothingDeleted": "未刪除任何內容。",
     "deletedSome": "已刪除 {count} 件。其餘未刪除。",
+    "deleteUnknown": "{count, plural, =0 {連線已中斷。無法得知刪除了什麼。} other {已刪除 # 件。連線已中斷，其餘情況未知。}}",
     "newest": "最新",
     "mood": "氛圍",
     "color": "顏色",

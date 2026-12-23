@@ -24,8 +24,22 @@ const place = (color: Color) => {
 /** Every vocabulary color, in the chart's order; one the order does not name goes last. */
 export const CHART_COLORS = [...CLOTHING_COLORS].sort((one, two) => place(one.value) - place(two.value));
 
-/** Whether the words on a chip of this color should be dark. */
-export function isLight(hex: string): boolean {
-  const [red, green, blue] = [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16));
-  return red * 299 + green * 587 + blue * 114 > 128_000;
+function luminance(channels: number[]): number {
+  const [red, green, blue] = channels.map((channel) => {
+    const part = channel / 255;
+    return part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}
+
+// --palette-photo-ink and --palette-photo-paper in globals.css, the same in both schemes.
+const INK = luminance([22, 27, 43]);
+const PAPER = luminance([255, 255, 255]);
+
+/** The ink that reads best on a tile, and whether even it needs a plate to reach 4.5 to 1. */
+export function tileInk(hex: string): { dark: boolean; plate: boolean } {
+  const tile = luminance([1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16)));
+  const ink = (tile + 0.05) / (INK + 0.05);
+  const paper = (PAPER + 0.05) / (tile + 0.05);
+  return { dark: ink > paper, plate: Math.max(ink, paper) < 4.5 };
 }

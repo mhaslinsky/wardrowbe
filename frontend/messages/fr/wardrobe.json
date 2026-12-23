@@ -620,6 +620,7 @@
     "countChanged": "Le nombre a changé.",
     "nothingDeleted": "Rien n'a été supprimé.",
     "deletedSome": "{count, plural, one {# article supprimé} other {# articles supprimés}}. Pas le reste.",
+    "deleteUnknown": "{count, plural, =0 {Connexion perdue. On ignore ce qui a été supprimé.} one {# article supprimé. Connexion perdue, le reste est inconnu.} other {# articles supprimés. Connexion perdue, le reste est inconnu.}}",
     "newest": "Récents",
     "mood": "Ambiance",
     "color": "Couleur",

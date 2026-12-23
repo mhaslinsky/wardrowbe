@@ -401,6 +401,43 @@ class TestItemService:
         assert first_ids == second_ids == sorted(first_ids)
 
     @pytest.mark.asyncio
+    async def test_color_filter_finds_a_main_color_the_color_list_lacks(
+        self, db_session: AsyncSession, test_user
+    ):
+        pieces = {
+            "listed": ("black", ["black", "navy"]),
+            "empty list": ("navy", []),
+            "no list": ("navy", None),
+            "other list": ("navy", ["white"]),
+            "not navy": ("red", ["white"]),
+        }
+        db_session.add_all(
+            ClothingItem(
+                user_id=test_user.id,
+                type="shirt",
+                name=name,
+                primary_color=primary,
+                colors=colors,
+                image_path=f"test/{uuid4()}.jpg",
+                status=ItemStatus.ready,
+            )
+            for name, (primary, colors) in pieces.items()
+        )
+        await db_session.commit()
+
+        service = ItemService(db_session)
+        filters = ItemFilter(colors=["navy"])
+        items, total = await service.get_list(test_user.id, filters)
+        matching = await service.get_ids_by_filter(test_user.id, filters=filters)
+
+        expected = {"listed", "empty list", "no list", "other list"}
+        assert {item.name for item in items} == expected
+        assert total == 4
+        assert set(matching) == {item.id for item in items}
+        outside = await service.ids_outside_filter(test_user.id, matching, filters)
+        assert outside == set()
+
+    @pytest.mark.asyncio
     async def test_group_wear_orders_by_group_then_wears_across_pages(
         self, db_session: AsyncSession, test_user
     ):

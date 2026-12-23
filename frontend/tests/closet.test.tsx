@@ -6,7 +6,8 @@ import { NextIntlClientProvider } from 'next-intl'
 import { toast } from 'sonner'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import WardrobePage from '@/app/dashboard/wardrobe/page'
-import { api, ApiError } from '@/lib/api'
+import { api, ApiError, NetworkError } from '@/lib/api'
+import { CHART_COLORS } from '@/components/look/closet/color-moods'
 import { CLOTHING_COLORS } from '@/lib/generated/garment-vocabulary'
 import type { Item } from '@/lib/types'
 import { emptyApiGet } from './api-mocks'
@@ -14,19 +15,34 @@ import { emptyApiGet } from './api-mocks'
 // The address is the window's own, so that Back and replace move what the screen reads.
 const router = vi.hoisted(() => {
   const listeners = new Set<() => void>()
-  const changed = () => listeners.forEach((listener) => listener())
+  const state = { hold: false, reported: '', waiting: [] as (() => void)[] }
+  const report = () => {
+    const query = window.location.search
+    const deliver = () => {
+      state.reported = query
+      listeners.forEach((listener) => listener())
+    }
+    if (state.hold) state.waiting.push(deliver)
+    else deliver()
+  }
+  // As Next does: the address changes at once, and its hooks hear of it afterwards.
+  const write = window.history.replaceState.bind(window.history)
+  window.history.replaceState = (data: any, unused: string, url?: string | URL | null) => {
+    write(data, unused, url)
+    if (url && !data?.__NA) report()
+  }
+  window.addEventListener('popstate', report)
   return {
+    state,
+    reset: () => Object.assign(state, { hold: false, reported: window.location.search, waiting: [] }),
     subscribe: (listener: () => void) => {
       listeners.add(listener)
-      window.addEventListener('popstate', listener)
-      return () => {
-        listeners.delete(listener)
-        window.removeEventListener('popstate', listener)
-      }
+      return () => listeners.delete(listener)
     },
     replace: vi.fn((url: string) => {
-      window.history.replaceState(null, '', url)
-      changed()
+      const go = () => window.history.replaceState(null, '', url)
+      if (state.hold) state.waiting.push(go)
+      else go()
     }),
   }
 })
@@ -37,12 +53,15 @@ vi.mock('next/navigation', async () => {
     useRouter: () => ({ push: vi.fn(), replace: router.replace, prefetch: vi.fn(), back: vi.fn() }),
     usePathname: () => '/dashboard/wardrobe',
     useSearchParams: () => {
-      const query = useSyncExternalStore(router.subscribe, () => window.location.search)
+      const query = useSyncExternalStore(router.subscribe, () => router.state.reported)
       return useMemo(() => new URLSearchParams(query), [query])
     },
   }
 })
-const at = (query: string) => window.history.replaceState(null, '', `/dashboard/wardrobe?${query}`)
+const at = (query: string) => {
+  window.history.replaceState(null, '', `/dashboard/wardrobe?${query}`)
+  router.reset()
+}
 vi.mock('@/lib/hooks/use-features', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/hooks/use-features')>()),
   useFeatures: () => ({ data: { photo_redraw: true } }),
@@ -77,6 +96,7 @@ let listed: Record<string, string>[] = []
 beforeEach(() => {
   replace.mockClear()
   window.history.replaceState(null, '', '/dashboard/wardrobe')
+  router.reset()
   window.localStorage.clear()
   window.sessionStorage.clear()
   window.scrollTo = vi.fn()
@@ -536,6 +556,29 @@ describe('a delete that is running or half done', () => {
     expect(toast.error).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['after a first batch', [batch], '200 items deleted. The connection was lost, so the rest is not known.'],
+    ['before any answer', [], 'The connection was lost. It is not known what was deleted.'],
+  ])('says what is known when the connection is lost %s', async (_, answers, line) => {
+    stored = Array.from({ length: 31 }, (_, index) => item(`p${index}`))
+    vi.mocked(api.post).mockReset()
+    for (const answer of answers) vi.mocked(api.post).mockResolvedValueOnce(answer)
+    vi.mocked(api.post).mockRejectedValueOnce(new NetworkError())
+    open()
+    await screen.findByText('Shirt p0')
+    await menu('Select')
+    fireEvent.click(button('Select all'))
+    fireEvent.click(button('Select all 31 matching'))
+    fireEvent.click(button('Delete'))
+    listed = []
+
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+
+    await waitFor(() => expect(toast.info).toHaveBeenLastCalledWith(line))
+    expect(toast.error).not.toHaveBeenCalled()
+    await waitFor(() => expect(listed.length).toBeGreaterThan(0))
+  })
+
   it('keeps the selection through a group tab, select all and Re-analyze', async () => {
     stored = [item('i1'), item('i2'), item('i3')]
     let finish: (value: unknown) => void = () => {}
@@ -552,6 +595,10 @@ describe('a delete that is running or half done', () => {
     expect(button('Re-analyze')).toBeDisabled()
     expect(button('Rotate left')).toBeDisabled()
     expect(button('Remove background')).toBeDisabled()
+    expect(button('Redraw photo')).toBeDisabled()
+    expect(button('Export')).toBeDisabled()
+    expect(button('Delete')).toBeDisabled()
+    expect(button('Done selecting')).toBeDisabled()
     fireEvent.click(button('Select all'))
     expect(screen.getByText('1 selected')).toBeInTheDocument()
     fireEvent.click(button('Tops'))
@@ -625,6 +672,166 @@ describe('filtering the closet', () => {
     fireEvent.click(button('Earth'))
     expect(button('Olive')).toHaveAttribute('aria-pressed', 'false')
     expect(window.location.search).not.toContain('colors')
+  })
+
+  describe('while the router is late', () => {
+    async function release() {
+      await act(async () => {
+        while (router.state.waiting.length) router.state.waiting.shift()!()
+      })
+    }
+    async function move(way: 'back' | 'forward') {
+      await act(async () => {
+        const arrived = new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }))
+        window.history[way]()
+        await arrived
+      })
+    }
+    const address = () => new URLSearchParams(window.location.search)
+    const off = (name: string) => expect(button(name)).toHaveAttribute('aria-pressed', 'false')
+    const hold = async () => {
+      await openFilters()
+      router.state.hold = true
+    }
+
+    it('keeps both of two quick changes', async () => {
+      await hold()
+      fireEvent.click(button('Navy'))
+      fireEvent.click(button('Fall'))
+      pressed('Navy')
+      pressed('Fall')
+
+      await release()
+
+      pressed('Navy')
+      pressed('Fall')
+      expect(address().get('colors')).toBe('navy')
+      expect(address().get('season')).toBe('fall')
+    })
+
+    it('ends where a change and its reverse leave it', async () => {
+      await hold()
+      fireEvent.click(button('Navy'))
+      fireEvent.click(button('Navy'))
+      await release()
+
+      off('Navy')
+      expect(address().has('colors')).toBe(false)
+    })
+
+    it('leaves the earlier entry its own filters when Back comes first', async () => {
+      window.history.pushState(null, '', '/dashboard/wardrobe')
+      open()
+      render(<a href="/dashboard/wardrobe">bar link</a>)
+      await screen.findByText('Shirt i1')
+      fireEvent.click(screen.getByRole('link', { name: 'bar link' }))
+      fireEvent.click(button('Filter'))
+      router.state.hold = true
+      fireEvent.click(button('Navy'))
+
+      await move('back')
+      await release()
+
+      expect(address().has('colors')).toBe(false)
+      off('Navy')
+      await move('forward')
+      await release()
+      expect(address().get('colors')).toBe('navy')
+      pressed('Navy')
+    })
+
+    it('follows the same address written twice', async () => {
+      await hold()
+      fireEvent.click(button('Navy'))
+      fireEvent.click(button('Navy'))
+      fireEvent.click(button('Navy'))
+      while (router.state.waiting.length) {
+        await act(async () => router.state.waiting.shift()!())
+        pressed('Navy')
+      }
+      expect(address().get('colors')).toBe('navy')
+    })
+  })
+
+  it('names every color at 4.5 to 1 or better on its tile', async () => {
+    const styles = readFileSync(resolve(__dirname, '..', 'app', 'globals.css'), 'utf8')
+    const token = (name: string) => {
+      const [, hue, saturation, lightness] = styles.match(new RegExp(`--palette-${name}: ([\\d.]+) ([\\d.]+)% ([\\d.]+)%`))!.map(Number)
+      const light = lightness / 100
+      const chroma = (saturation / 100) * Math.min(light, 1 - light)
+      return [0, 8, 4].map((offset) => {
+        const step = (offset + hue / 30) % 12
+        return 255 * (light - chroma * Math.max(-1, Math.min(step - 3, 9 - step, 1)))
+      })
+    }
+    const luminance = (channels: number[]) => {
+      const [red, green, blue] = channels.map((channel) => {
+        const part = channel / 255
+        return part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4
+      })
+      return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+    }
+    const contrast = (one: number[], two: number[]) => {
+      const [high, low] = [luminance(one), luminance(two)].sort((first, second) => second - first)
+      return (high + 0.05) / (low + 0.05)
+    }
+    const tokens = { 'photo-ink': token('photo-ink'), 'photo-paper': token('photo-paper') }
+    await openFilters()
+
+    const tiles = within(screen.getByRole('group', { name: 'Color' })).getAllByRole('button')
+
+    const short = tiles.flatMap((tile, index) => {
+      const hex = CHART_COLORS[index].hex
+      const words = within(tile).getByText(tile.textContent!)
+      const classes = `${words.className} ${words === tile ? '' : tile.className}`
+      const ink = words.className.includes('text-photo-ink') || (!words.className.includes('text-photo-paper') && classes.includes('text-photo-ink'))
+      const behind = words.className.includes('bg-photo-paper')
+        ? tokens['photo-paper']
+        : [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16))
+      const ratio = contrast(tokens[ink ? 'photo-ink' : 'photo-paper'], behind)
+      return ratio < 4.5 ? [`${tile.textContent} ${ratio.toFixed(2)}`] : []
+    })
+    expect(tiles).toHaveLength(CLOTHING_COLORS.length)
+    expect(short).toEqual([])
+  })
+
+  it('keeps focus in the sheet after Clear, so Escape still closes it', async () => {
+    await openFilters()
+    fireEvent.click(button('Navy'))
+    button('Clear').focus()
+
+    fireEvent.click(button('Clear'))
+
+    const panel = screen.getByRole('region', { name: 'Filter' })
+    // A browser drops focus from a button that turns disabled; the sheet must already hold it.
+    expect(panel).toHaveFocus()
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    expect(screen.queryByRole('region', { name: 'Filter' })).not.toBeInTheDocument()
+  })
+
+  it('puts the bars under the sheet out of reach while it is open', async () => {
+    render(<nav aria-label="places" />)
+    await openFilters()
+    const covered = [screen.getByRole('navigation', { name: 'places' }), document.querySelector('[data-action-bar]')!]
+
+    for (const element of covered) expect(element).toHaveAttribute('inert')
+
+    fireEvent.click(button(/^Show/))
+    for (const element of covered) expect(element).not.toHaveAttribute('inert')
+  })
+
+  it('does not say it is loading when the list cannot be read', async () => {
+    vi.mocked(api.get).mockImplementation(((path: string) =>
+      path === '/items' ? Promise.reject(new ApiError('down', 500, undefined)) : emptyApiGet(path)) as typeof api.get)
+    open()
+    await screen.findByText('Failed to load items. Please try again.')
+
+    fireEvent.click(button('Filter'))
+
+    const panel = screen.getByRole('region', { name: 'Filter' })
+    expect(within(panel).queryByText('Loading...')).not.toBeInTheDocument()
+    fireEvent.click(within(panel).getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('region', { name: 'Filter' })).not.toBeInTheDocument()
   })
 
   it('offers every vocabulary color by name', async () => {

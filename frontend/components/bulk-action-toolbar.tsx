@@ -236,7 +236,7 @@ export function BulkActionToolbar({
             </>
           )}
           {onRedraw && <>
-            <Button variant="outline" size="icon" className="h-11 w-11 sm:h-8 sm:w-8 shrink-0" disabled={isRedrawing}
+            <Button variant="outline" size="icon" className="h-11 w-11 sm:h-8 sm:w-8 shrink-0" disabled={isRedrawing || isDeleting}
               aria-label={tr('redraw')} onClick={() => setRedrawConfirm(true)}>
               {isRedrawing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
             </Button>
@@ -286,6 +286,7 @@ export function BulkActionToolbar({
               size="icon"
               className="h-11 w-11 sm:h-8 sm:w-8 shrink-0"
               onClick={onExport}
+              disabled={isDeleting}
               aria-label={tWardrobe('actions.export')}
             >
               <Download className="h-4 w-4" />
