@@ -15,6 +15,7 @@ from pydantic import BaseModel
 from app.config import get_settings
 from app.services.ai_telemetry_service import CallContext, record_ai_call
 from app.services.garment_detector import DETECTION_EXAMPLE, DetectedGarment, parse_detection
+from app.services.image_service import _flatten_to_rgb
 from app.utils.garment_vocabulary import (
     COLORS,
     FITS,
@@ -328,16 +329,19 @@ class AIService:
         Returns base64-encoded JPEG string.
         """
         with Image.open(image_path) as img:
-            # Convert to RGB if necessary
-            if img.mode != "RGB":
-                img = img.convert("RGB")
+            if img.mode not in ("RGB", "RGBA"):
+                img = img.convert("RGBA" if img.has_transparency_data else "RGB")
 
-            # Auto-orient based on EXIF
-            img = ImageOps.exif_transpose(img)
-
-            # Resize to max 512x512 for faster AI processing
+            # Resize to max 512x512 for faster AI processing, first so that the steps
+            # below copy a small picture
             max_size = 512
             img.thumbnail((max_size, max_size), Image.Resampling.LANCZOS)
+
+            # Auto-orient based on EXIF, before flattening drops the EXIF data
+            img = ImageOps.exif_transpose(img)
+
+            # Dropping the transparency would bring back the background that was cut away
+            img = _flatten_to_rgb(img)
 
             # Convert to JPEG bytes
             buffer = io.BytesIO()

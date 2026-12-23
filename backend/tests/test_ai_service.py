@@ -1,7 +1,10 @@
+import base64
+from io import BytesIO
 from unittest.mock import AsyncMock, patch
 
 import httpx
 import pytest
+from PIL import Image
 
 from app.services.ai_service import (
     DESCRIPTION_LANGUAGES,
@@ -27,6 +30,38 @@ async def _complete(service: AIService, path: str) -> str:
     if error is not None:
         raise error
     return content
+
+
+class TestPreprocessImage:
+    def _sent(self, path) -> Image.Image:
+        return Image.open(BytesIO(base64.b64decode(AIService()._preprocess_image(path))))
+
+    @pytest.mark.parametrize("size", [100, 1000])
+    def test_a_cut_away_background_is_sent_white(self, tmp_path, size):
+        cutout = Image.new("RGBA", (size, size), (220, 0, 0, 0))
+        edge = size * 3 // 10
+        cutout.paste((0, 0, 220, 255), (edge, edge, size - edge, size - edge))
+        cutout.save(tmp_path / "piece.png")
+
+        sent = self._sent(tmp_path / "piece.png")
+
+        middle = sent.width // 2
+        assert min(sent.getpixel((5, 5))) > 245
+        assert sent.getpixel((middle, middle))[2] > 200
+        assert sent.getpixel((middle, middle))[0] < 20
+
+    @pytest.mark.parametrize(("mode", "name"), [("RGB", "photo.jpg"), ("RGBA", "photo.png")])
+    def test_a_turned_photo_is_sent_upright(self, tmp_path, mode, name):
+        exif = Image.Exif()
+        exif[0x0112] = 6
+        photo = Image.new(mode, (100, 50), "blue")
+        photo.paste("red", (0, 0, 50, 50))
+        photo.save(tmp_path / name, exif=exif)
+
+        sent = self._sent(tmp_path / name)
+
+        assert sent.size == (50, 100)
+        assert sent.getpixel((25, 20))[0] > 200 and sent.getpixel((25, 80))[2] > 200
 
 
 class TestLocalizedDescription:
