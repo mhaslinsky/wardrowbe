@@ -192,7 +192,7 @@ export default function OutfitDetailPage() {
         <div className="min-w-0 space-y-4 [&_section_button]:min-h-11">
           {/* One set of actions: a bar at the thumb on a phone, the head of this column on a computer. */}
           <ActionBar
-            className="lg:static lg:h-11 lg:px-0 lg:[&>*]:border"
+            className="lg:static lg:h-11 lg:px-0 lg:pb-0 lg:[&>*]:border"
             first={canWear ? { label: t('detail.wearToday'), onClick: () => void logWear(today), disabled: unbought || wearTodayMutation.isPending, main: true } : undefined}
             second={picture ? { label: tc('edit'), href: edit } : seeItOnMe}
           />
