@@ -1,0 +1,35 @@
+# Deploying the home install
+
+The home install runs on the host reached by `ssh wardrobe-ct`. It has a main site (port 8080) and a dev site (port 8090). The deploy script runs from a checkout on a machine with Node 24, git, ssh and Docker inside WSL.
+
+## Dev site
+
+```bash
+node scripts/deploy.mts dev                  # the tip of deploy/home
+node scripts/deploy.mts dev --if-changed     # does nothing when dev already runs it
+node scripts/deploy.mts dev --refresh-data   # also copies live's database and uploads in
+```
+
+The dev site has its own containers, network, database, Redis, uploads and secrets. It has no AI, mail, notification, Home Assistant or PostHog keys. A refresh removes notification channels, pending notifications, access tokens, family invites and saved AI endpoints from the copy. The deploy fails if a live container's ID or start time changes while it runs.
+
+The dev site is served at `https://wardrobe-dev.haslinsky.net` behind Cloudflare Access; set `WARDROWBE_DEV_URL` for another address. Its proxy accepts only the tunnel host and the host itself. The maps from an Access email to an account are copied on the host from live's `/opt/wardrowbe/local-patches/nginx-default.conf.template`; they hold addresses and stay out of this repository.
+
+## Main site
+
+A release is a `vYYYY.MM.DD[.n]` tag on a commit of `deploy/home`, pushed to origin.
+
+```bash
+node scripts/deploy.mts live --tag v2026.12.23   # puts the tag on the main site
+```
+
+`live` dumps the database into `/opt/wardrowbe/backups`, switches the images and checks that the site answers and every app container runs the new images. When that fails, it puts the previous images back and exits with an error.
+
+A release that holds a migration stops unless `--allow-migration` is given. With it, `live` stops the backend and both workers, dumps, migrates and then switches. If the run fails once the database has moved to the new version, or its version cannot be read, the old images are not started. Going back then means restoring the dump by hand and starting `wardrowbe-home:backend-previous` and `frontend-previous`; the error names the dump from before the migration, which `/opt/wardrowbe-deploy/pre-migration-dump` holds until a release ends well.
+
+## Options and failures
+
+- `--dry-run` prints every command for the host and changes nothing there.
+- Deploys replace only the code layer of `wardrowbe-home:backend-full`. `--full-build` builds that image again, and is needed whenever `backend/Dockerfile`, the requirements files, the entrypoint or `.dockerignore` change.
+- A new host has no `backend-full` image. Either run the first deploy with `--full-build`, or label a backend image that is already there, naming the commit it was built from: `echo 'FROM <image>' | docker build --label wardrowbe.commit=<sha> -t wardrowbe-home:backend-full -`.
+- The script refuses to start when the host is low on disk. It removes only older images that it built, never the live ones or the ones before them.
+- One deploy runs at a time. If a run was killed and left its lock behind, remove it with `ssh wardrobe-ct rmdir /opt/wardrowbe-deploy/lock`.

@@ -1,0 +1,87 @@
+# The dev site on the home host. Every name is its own, and the database and Redis hosts
+# (dev-postgres, dev-redis) do not exist on live's network.
+name: wardrobe_dev
+
+x-app: &app
+  restart: unless-stopped
+  env_file: [settings.env, secrets.env]
+  networks: [dev]
+
+services:
+  dev-postgres:
+    image: postgres:15-alpine
+    container_name: wardrobe_dev_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: wardrobe_dev
+      POSTGRES_DB: wardrobe_dev
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    volumes: [postgres_data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "wardrobe_dev"]
+      interval: 3s
+      retries: 30
+    networks: [dev]
+
+  dev-redis:
+    image: redis:7-alpine
+    container_name: wardrobe_dev_redis
+    restart: unless-stopped
+    volumes: [redis_data:/data]
+    networks: [dev]
+
+  backend:
+    <<: *app
+    image: ${BACKEND_IMAGE:?}
+    container_name: wardrobe_dev_backend
+    volumes: [uploads_data:/data/uploads]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"]
+      interval: 5s
+      retries: 12
+
+  worker:
+    <<: *app
+    image: ${BACKEND_IMAGE:?}
+    container_name: wardrobe_dev_worker
+    command: arq app.workers.worker.WorkerSettings
+    volumes: [uploads_data:/data/uploads]
+
+  image-worker:
+    <<: *app
+    image: ${BACKEND_IMAGE:?}
+    container_name: wardrobe_dev_image_worker
+    command: arq app.workers.image_worker.ImageWorkerSettings
+    volumes:
+      - uploads_data:/data/uploads
+      - rembg_models:/opt/rembg/models
+
+  frontend:
+    <<: *app
+    image: ${FRONTEND_IMAGE:?}
+    container_name: wardrobe_dev_frontend
+
+  nginx:
+    image: nginx:alpine
+    container_name: wardrobe_dev_nginx
+    restart: unless-stopped
+    ports: ["0.0.0.0:8090:80"]
+    environment:
+      FORWARD_AUTH_SECRET: ${FORWARD_AUTH_SECRET:?}
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./default.conf.template:/etc/nginx/dev.template:ro
+      - ./maps.conf:/etc/nginx/conf.d/00-maps.conf:ro
+    command: >
+      /bin/sh -c "envsubst '$${FORWARD_AUTH_SECRET}' < /etc/nginx/dev.template > /etc/nginx/conf.d/default.conf && exec nginx -g 'daemon off;'"
+    depends_on: [frontend, backend]
+    networks: [dev]
+
+volumes:
+  postgres_data: { name: wardrobe_dev_postgres_data }
+  redis_data: { name: wardrobe_dev_redis_data }
+  uploads_data: { name: wardrobe_dev_uploads_data }
+  rembg_models: { name: wardrobe_dev_rembg_models }
+
+networks:
+  dev: { name: wardrobe_dev_net }
