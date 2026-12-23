@@ -25,6 +25,8 @@ export const createSecrets = `umask 077
 if [ ! -s ${devDirectory}/secrets.env ]; then
   random() { head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \\n'; }
   password=$(random)
+  : > ${devDirectory}/secrets.env.new
+  chmod 600 ${devDirectory}/secrets.env.new
   {
     echo "SECRET_KEY=$(random)"
     echo "NEXTAUTH_SECRET=$(random)"
@@ -33,7 +35,9 @@ if [ ! -s ${devDirectory}/secrets.env ]; then
     echo "DATABASE_URL=postgresql+asyncpg://wardrobe_dev:$password@dev-postgres:5432/wardrobe_dev"
   } > ${devDirectory}/secrets.env.new
   mv ${devDirectory}/secrets.env.new ${devDirectory}/secrets.env
-fi`;
+fi
+# The host's default ACL beats umask, so the mode is set by name.
+chmod 600 ${devDirectory}/secrets.env`;
 
 // Only the tunnel host may send the Access header. 172.16.0.0/12 is Docker, which is where a
 // request from the host itself comes from.
@@ -44,6 +48,9 @@ const allowed = ["10.0.0.206", "172.16.0.0/12", "127.0.0.1"];
 export function copySignInMaps(source: string, target: string): string {
   const blocks = "/^map /{count++; open=1} open{print} open && /^}/{open=0} END{exit (count != 3 || open)}";
   return `umask 077
+[ ! -e ${target} ] || chmod 600 ${target}
+: > ${target}.new
+chmod 600 ${target}.new
 awk '${blocks}' ${source} > ${target}.new
 # set -e ignores a command that starts with !, so this has to exit by hand.
 if grep -qiE 'proxy_set_header|secret' ${target}.new; then exit 1; fi
