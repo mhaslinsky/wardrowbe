@@ -1,16 +1,20 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
+import { toast } from 'sonner'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import OutfitsPage from '@/app/dashboard/outfits/page'
-import { api } from '@/lib/api'
+import { api, ApiError } from '@/lib/api'
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn(), back: vi.fn() }),
   usePathname: () => '/dashboard/outfits',
   useSearchParams: () => new URLSearchParams(window.location.search),
 }))
-vi.mock('@/lib/api', () => ({ api: { get: vi.fn(), post: vi.fn() }, setAccessToken: vi.fn() }))
+vi.mock('@/lib/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/api')>()),
+  api: { get: vi.fn(), post: vi.fn() },
+}))
 
 const piece = { id: 'tee', type: 't-shirt', name: 'Tee', needs_wash: false, image_url: '/tee.jpg' }
 const record = (id: string, extra: object = {}) => ({
@@ -128,6 +132,16 @@ describe('the Outfits page', () => {
     await screen.findByText('Blue day')
     const images = Array.from(container.querySelectorAll('li img'), (image) => image.getAttribute('src'))
     expect(images).toEqual(['/own.jpg'])
+    expect(container.querySelector('li img')).toHaveClass('object-contain')
+    expect(container.querySelector('li img')).not.toHaveClass('object-cover')
+  })
+
+  it('stops a long name after two lines, inside a link big enough for a finger', async () => {
+    render(<OutfitsPage />, { wrapper })
+    const link = await screen.findByRole('link', { name: 'Blue day' })
+    expect(link).toHaveClass('min-h-11')
+    expect(link).not.toHaveClass('line-clamp-2')
+    expect(within(link).getByText('Blue day')).toHaveClass('line-clamp-2')
   })
 
   it.each([
@@ -163,5 +177,44 @@ describe('the Outfits page', () => {
     await waitFor(() =>
       expect(lastAsked()).toEqual({ ...base, view: 'collection', search: 'Lounge', occasions: 'lounge' }),
     )
+  })
+})
+
+describe('a delete that does not go through', () => {
+  const many = Array.from({ length: 101 }, (_, index) => record(`o${index}`))
+  const done = { deleted: 100, failed: 0, errors: [] }
+
+  it.each([
+    ['the proxy fails on the first batch', [], 502, 'info', 'bulkActions.deleteUnknown'],
+    ['the proxy fails after a first batch', [done], 502, 'info', 'bulkActions.deleteUnknown'],
+    ['the server refuses the first batch', [], 409, 'error', 'bulkActions.deleteError'],
+    ['the server refuses after a first batch', [done], 409, 'info', 'bulkActions.deletedSome'],
+  ] as const)('says what is known when %s', async (_, answers, status, kind, line) => {
+    at('filter=worn')
+    vi.mocked(api.get).mockImplementation(async (_path, options) => {
+      const size = Number((options as { params: Record<string, string> }).params.page_size)
+      const page = Number((options as { params: Record<string, string> }).params.page)
+      return { outfits: many.slice((page - 1) * size, page * size), total: many.length, page, page_size: size, has_more: false }
+    })
+    vi.mocked(api.post).mockReset()
+    for (const answer of answers) vi.mocked(api.post).mockResolvedValueOnce(answer)
+    vi.mocked(api.post).mockRejectedValueOnce(new ApiError('no', status, undefined))
+    const said = { info: vi.spyOn(toast, 'info'), error: vi.spyOn(toast, 'error') }
+    said.info.mockClear()
+    said.error.mockClear()
+
+    render(<OutfitsPage />, { wrapper })
+    await screen.findByText('o0')
+    fireEvent.keyDown(screen.getByRole('button', { name: 'list.menu' }), { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'bulkActions.select' }))
+    fireEvent.click(screen.getByText('selectAll'))
+    fireEvent.click(screen.getByText('bulkActions.selectAllMatching', { selector: 'button' }))
+    fireEvent.click(screen.getByLabelText('delete', { selector: 'button' }))
+    const before = vi.mocked(api.get).mock.calls.length
+    fireEvent.click(screen.getByText('delete', { selector: 'button' }))
+
+    await waitFor(() => expect(said[kind]).toHaveBeenCalledWith(line))
+    expect(said[kind === 'info' ? 'error' : 'info']).not.toHaveBeenCalled()
+    await waitFor(() => expect(vi.mocked(api.get).mock.calls.length).toBeGreaterThan(before))
   })
 })

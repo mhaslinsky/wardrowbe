@@ -4,7 +4,9 @@
     "deletePartialFailed": "{count, plural, one {Échec de la suppression de # tenue} other {Échec de la suppression de # tenues}}",
     "deleteRefused": "Impossible de supprimer les tenues portées",
     "deleteSuccess": "{count, plural, one {# tenue supprimée} other {# tenues supprimées}}",
-    "select": "Sélectionner"
+    "select": "Sélectionner",
+    "deletedSome": "{count, plural, one {# tenue supprimée} other {# tenues supprimées}}. Pas le reste.",
+    "deleteUnknown": "{count, plural, =0 {On ignore ce qui a été supprimé.} one {# tenue supprimée. On ignore si le reste l’a été.} other {# tenues supprimées. On ignore si le reste l’a été.}}"
   },
   "bulkDelete": {
     "confirmDescription": "Cela supprimera définitivement les tenues sélectionnées. Cette action est irréversible.",

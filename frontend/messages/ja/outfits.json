@@ -4,7 +4,9 @@
     "deletePartialFailed": "{count, plural, one {# 件のコーデ} other {# 件のコーデ}}の削除に失敗しました",
     "deleteRefused": "着用済みのコーデは削除できません",
     "deleteSuccess": "{count, plural, one {# 件のコーデ} other {# 件のコーデ}}を削除しました",
-    "select": "選択"
+    "select": "選択",
+    "deletedSome": "{count}件を削除しました。残りは削除されていません。",
+    "deleteUnknown": "{count, plural, =0 {何が削除されたかは不明です。} other {#件を削除しました。残りが削除されたかは不明です。}}"
   },
   "bulkDelete": {
     "confirmDescription": "選択したコーデを完全に削除します。この操作は取り消せません。",

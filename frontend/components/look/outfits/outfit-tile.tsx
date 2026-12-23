@@ -29,6 +29,7 @@ export function OutfitTile({ outfit, across, selecting, selected, onSelect }: {
   const picture = (
     <DayPicture
       outfit={{ ...outfit, items: outfit.pieces } as unknown as Outfit}
+      fit="contain"
       className="aspect-[3/4] w-full"
     />
   );
@@ -54,7 +55,12 @@ export function OutfitTile({ outfit, across, selecting, selected, onSelect }: {
       )}
       <div className={cn('flex flex-col gap-0.5 pt-2', across === 3 ? 'px-2' : 'px-4')}>
         <p className="break-words text-text font-semibold leading-[19px]">
-          {selecting ? name : <Link href={href} className="line-clamp-2 min-h-11">{name}</Link>}
+          {selecting ? (
+            <span className="line-clamp-2">{name}</span>
+          ) : (
+            // The link is taller than the text, which would show part of a third line if it did the clamping.
+            <Link href={href} className="block min-h-11"><span className="line-clamp-2">{name}</span></Link>
+          )}
         </p>
         <p className="text-label font-normal tracking-normal text-muted-foreground">
           {t('wearCount', { count: outfit.wears.length })}

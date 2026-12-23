@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import type { BulkDeleteResult } from '@/components/bulk-delete-result-dialog';
 import type { BulkSelection } from '@/components/bulk-action-toolbar';
 import { ApiError } from '@/lib/api';
+import { wasRefused } from '@/lib/was-refused';
 import {
   BulkOperationParams,
   deletedBefore,
@@ -153,10 +154,7 @@ export function useClosetSelection(view: ClosetView, items: Item[], total: numbe
     } catch (error) {
       // Earlier batches of a large delete stay deleted when a later one is refused.
       const done = deletedBefore(error);
-      // Only a refusal says the batch on its way did not go through. A lost connection, a proxy's
-      // 5xx or an answer that cannot be read leaves that unknown.
-      const refused = error instanceof ApiError && error.status >= 400 && error.status < 500;
-      if (!refused) {
+      if (!wasRefused(error)) {
         toast.info(t('closet.deleteUnknown', { count: done }));
         return;
       }

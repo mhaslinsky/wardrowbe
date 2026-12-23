@@ -4,7 +4,9 @@
     "deletePartialFailed": "Impossibile eliminare {count, plural, one {# outfit} other {# outfit}}",
     "deleteRefused": "Gli outfit indossati non si possono eliminare",
     "deleteSuccess": "{count, plural, one {# outfit eliminato} other {# outfit eliminati}}",
-    "select": "Seleziona"
+    "select": "Seleziona",
+    "deletedSome": "{count, plural, one {# outfit eliminato} other {# outfit eliminati}}. Gli altri no.",
+    "deleteUnknown": "{count, plural, =0 {Non si sa cosa è stato eliminato.} one {# outfit eliminato. Non si sa se anche il resto.} other {# outfit eliminati. Non si sa se anche il resto.}}"
   },
   "bulkDelete": {
     "confirmDescription": "Questo eliminerà definitivamente gli outfit selezionati. Questa azione non può essere annullata.",

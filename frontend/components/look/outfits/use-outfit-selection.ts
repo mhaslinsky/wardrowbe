@@ -7,6 +7,7 @@ import type { BulkSelection } from '@/components/bulk-action-toolbar';
 import { fetchOutfitRecordPage, useBulkDeleteOutfits, type OutfitRecordFilters } from '@/lib/hooks/use-outfits';
 import { MAX_PAGE_SIZE } from '@/lib/pagination';
 import { chunkArray } from '@/lib/utils';
+import { wasRefused } from '@/lib/was-refused';
 
 const nothing = (): BulkSelection => ({ mode: 'none', selectedIds: new Set(), excludedIds: new Set() });
 
@@ -76,12 +77,16 @@ export function useOutfitSelection({ filters, view, outfits, total }: {
     let deleted = 0;
     let failed = 0;
     let refused = 0;
+    // A failure before the first delete is sent leaves nothing in doubt.
+    let sent = false;
+    let stopped = false;
     try {
       // The bulk route's own filters can match outfits outside the record list.
       const ids = selection.mode === 'all'
         ? await matchingOutfitIds(filters, total, selection.excludedIds)
         : Array.from(selection.selectedIds);
       for (const outfitIds of chunkArray(ids, MAX_PAGE_SIZE)) {
+        sent = true;
         const result = await bulkDelete.mutateAsync({ outfit_ids: outfitIds });
         deleted += result.deleted;
         const chunkRefused = result.refused_ids?.length ?? 0;
@@ -89,13 +94,17 @@ export function useOutfitSelection({ filters, view, outfits, total }: {
         failed += result.failed - chunkRefused;
       }
       clear();
-    } catch {
+    } catch (error) {
+      stopped = true;
       if (deleted > 0) clear();
-      toast.error(t('bulkActions.deleteError'));
+      if (sent && !wasRefused(error)) toast.info(t('bulkActions.deleteUnknown', { count: deleted }));
+      else if (deleted > 0) toast.info(t('bulkActions.deletedSome', { count: deleted }));
+      else toast.error(t('bulkActions.deleteError'));
     } finally {
       setDeleting(false);
     }
-    if (deleted > 0) toast.success(t('bulkActions.deleteSuccess', { count: deleted }));
+    // A stopped delete has said its count already.
+    if (deleted > 0 && !stopped) toast.success(t('bulkActions.deleteSuccess', { count: deleted }));
     if (failed > 0) toast.error(t('bulkActions.deletePartialFailed', { count: failed }));
     if (refused > 0) toast.error(t('bulkActions.deleteRefused'));
   };
