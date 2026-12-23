@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useTheme } from 'next-themes';
 import { useTranslations } from 'next-intl';
 import { Check } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { ACCENTS, DEFAULT_ACCENT, type AccentKey, chooseAccent, storedAccent } from '@/lib/look';
+import { ACCENTS, DEFAULT_ACCENT, chooseAccent, shownAccent, watchAccent } from '@/lib/look';
 import { cn } from '@/lib/utils';
 
 const MODES = ['light', 'dark', 'system'] as const;
@@ -36,11 +36,10 @@ function Choice({ group, value, checked, onChoose, label, swatch }: {
 export function LookSettings() {
   const t = useTranslations('settings.look');
   const { theme, resolvedTheme, setTheme } = useTheme();
-  const [accent, setAccent] = useState<AccentKey>(DEFAULT_ACCENT);
+  const accent = useSyncExternalStore(watchAccent, shownAccent, () => DEFAULT_ACCENT);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    setAccent(storedAccent());
     setMounted(true);
   }, []);
 
@@ -79,10 +78,7 @@ export function LookSettings() {
                 group="look-accent"
                 value={candidate.key}
                 checked={accent === candidate.key}
-                onChoose={() => {
-                  chooseAccent(candidate.key);
-                  setAccent(candidate.key);
-                }}
+                onChoose={() => chooseAccent(candidate.key)}
                 label={t(`colors.${candidate.key}`)}
                 swatch={candidate[shade].accent}
               />

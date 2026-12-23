@@ -54,16 +54,29 @@ export function accentCss(): string {
   ].join('\n');
 }
 
-export function storedAccent(): AccentKey {
+// Null when storage is blocked or holds no accent we know.
+export function storedAccent(): AccentKey | null {
   try {
-    return toAccent(window.localStorage.getItem(ACCENT_STORAGE_KEY));
+    const value = window.localStorage.getItem(ACCENT_STORAGE_KEY);
+    return ACCENTS.find((accent) => accent.key === value)?.key ?? null;
   } catch {
-    return DEFAULT_ACCENT;
+    return null;
   }
 }
 
 export function showAccent(accent: AccentKey): void {
   document.documentElement.setAttribute('data-accent', accent);
+}
+
+// The html attribute is the accent in use, even when storage cannot hold it.
+export function shownAccent(): AccentKey {
+  return toAccent(document.documentElement.getAttribute('data-accent'));
+}
+
+export function watchAccent(changed: () => void): () => void {
+  const observer = new MutationObserver(changed);
+  observer.observe(document.documentElement, { attributeFilter: ['data-accent'] });
+  return () => observer.disconnect();
 }
 
 export function chooseAccent(accent: AccentKey): void {

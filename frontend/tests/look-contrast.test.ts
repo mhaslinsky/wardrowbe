@@ -42,15 +42,18 @@ function resolve(values: Map<string, string>, property: string): string {
   return reference ? resolve(values, reference[1]) : value;
 }
 
-function luminance(hsl: string): number {
+function channels(hsl: string): number[] {
   const [hue, saturation, lightness] = hsl.split(' ').map((part) => parseFloat(part));
   const chroma = (saturation / 100) * Math.min(lightness / 100, 1 - lightness / 100);
-  const channel = (offset: number) => {
+  return [0, 8, 4].map((offset) => {
     const position = (offset + hue / 30) % 12;
-    const value = lightness / 100 - chroma * Math.max(-1, Math.min(position - 3, 9 - position, 1));
-    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * channel(0) + 0.7152 * channel(8) + 0.0722 * channel(4);
+    return lightness / 100 - chroma * Math.max(-1, Math.min(position - 3, 9 - position, 1));
+  });
+}
+
+function luminance(hsl: string): number {
+  const [red, green, blue] = channels(hsl).map((value) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
 }
 
 function contrast(values: Map<string, string>, first: string, second: string): number {
@@ -76,11 +79,9 @@ describe.each(MODES)('%s mode', (mode) => {
   });
 
   it('gives the browser bar the background color', () => {
-    const hex = LOOK_BACKGROUNDS[mode];
-    const [red, green, blue] = [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16) / 255);
-    const linear = (value: number) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
-    const expected = 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue);
-    expect(luminance(resolve(variables(mode, 'orange'), '--background'))).toBeCloseTo(expected, 2);
+    const background = channels(resolve(variables(mode, 'orange'), '--background'));
+    const hex = background.map((value) => Math.round(value * 255).toString(16).padStart(2, '0')).join('');
+    expect(`#${hex}`).toBe(LOOK_BACKGROUNDS[mode]);
   });
 });
 
