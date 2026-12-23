@@ -45,7 +45,8 @@ export function copySignInMaps(source: string, target: string): string {
   const blocks = "/^map /{count++; open=1} open{print} open && /^}/{open=0} END{exit (count != 3 || open)}";
   return `umask 077
 awk '${blocks}' ${source} > ${target}.new
-! grep -qiE 'proxy_set_header|secret' ${target}.new
+# set -e ignores a command that starts with !, so this has to exit by hand.
+if grep -qiE 'proxy_set_header|secret' ${target}.new; then exit 1; fi
 mv ${target}.new ${target}`;
 }
 

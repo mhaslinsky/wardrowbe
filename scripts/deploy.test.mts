@@ -220,6 +220,7 @@ test("only live's three maps are copied, and nothing is printed", () => {
     assert.deepEqual([result.status, result.stdout, result.stderr], [0, "", ""]);
     assert.equal(readFileSync(`${directory}/maps`, "utf8"), maps);
     for (const bad of [block("fa_user") + block("fa_email") + server, maps + block("extra"),
+      block("fa_user") + block("fa_email") + 'map $a $fa_name {\n    proxy_set_header X-Forward-Auth-Secret "hidden";\n}\n',
       block("fa_user") + block("fa_email") + "map $a $fa_name {\n" + server.replace("}\n", "")]) {
       assert.notEqual(copy(bad).status, 0);
       assert.ok(!existsSync(`${directory}/maps`));
