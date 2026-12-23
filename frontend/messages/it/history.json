@@ -42,5 +42,15 @@
     "viewed": "Visualizzati"
   },
   "subtitle": "Visualizza i tuoi suggerimenti di outfit passati",
-  "title": "Cronologia"
+  "title": "Cronologia",
+  "month": {
+    "previous": "Mese precedente",
+    "next": "Mese successivo",
+    "list": "Elenco",
+    "calendar": "Mese",
+    "mostWorn": "Vestiti e scarpe indossati almeno due volte",
+    "nothing": "Niente di registrato.",
+    "empty": "Niente di registrato questo mese.",
+    "notRated": "Non valutato"
+  }
 }

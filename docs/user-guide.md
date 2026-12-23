@@ -174,7 +174,7 @@ If the counting pieces match an outfit you already have, saving reuses that outf
 
 The **Outfits** list shows each worn, rated, or saved outfit once by default. **To rate** shows unanswered suggestions for outfits you haven't worn, rated, or saved.
 
-Open **Lookbook** to search saved outfits by name or occasion. Use **Worn**, **AI**, and **Replacements** for other views. **AI** shows outfits that Wardrowbe has suggested to you. **Replacements** shows outfits where you swapped to another suggestion, wore a different piece instead, or left a piece out. Changing only a piece that rides along, such as socks by default, does not count. **Ready to wear** shows outfits made of owned pieces that don't need washing. Switch to **Calendar** to browse by date. A dot marks a day with a scheduled suggestion, another a day with a suggestion you asked for, and a third a day you wore something. A suggested pairing marks no day until you wear it. Select a day to see what was worn and suggested.
+Open **Lookbook** to search saved outfits by name or occasion. Use **Worn**, **AI**, and **Replacements** for other views. **AI** shows outfits that Wardrowbe has suggested to you. **Replacements** shows outfits where you swapped to another suggestion, wore a different piece instead, or left a piece out. Changing only a piece that rides along, such as socks by default, does not count. **Ready to wear** shows outfits made of owned pieces that don't need washing. **Calendar** opens the month in **History**, where you browse by date.
 
 On a saved outfit, choose **Wear on…**, pick the **Wear date** (today or a past day), then select **Log wear**. For an outfit you have not saved yet, **Save to lookbook** saves that outfit under the name you enter, without making a copy. It is unavailable while the outfit holds a piece you do not own.
 
@@ -206,7 +206,11 @@ An outfit has one rating, shared by all its wears. The outfit page also shows:
 
 A link or bookmark to an outfit that was merged into another opens the remaining outfit.
 
-**History** lists logged wears, newest first. Each wear shows the garments worn and a photo when available. Choose **Rate**, select the stars, write or change that day's comment if you like, then choose **Save**. Choose **Clear rating** to remove it; it is unavailable while the comment has unsaved changes.
+**History** opens on the month. A day you wore something shows its picture: your own photo, else the outfit's AI picture if you chose it for the card, else up to three of its pieces. A day with several outfits shows the first picture and how many there are. A dot marks a day with a scheduled suggestion, another a day with a suggestion you asked for. A suggested pairing marks no day until you wear it.
+
+Tap a day to see its outfits (below the calendar on a phone, beside it on a computer), both worn and suggested, with their stars; tap an outfit to open it, and tap the day again to close it. A planned outfit is shown as its pieces. With no day chosen, the space shows the clothes and shoes you wore twice or more that month (swipe the row if there are more than four); socks, underwear and accessories are not counted. Change months with the buttons at the bottom of a phone screen, or the arrows at the top on a computer.
+
+Choose **List** to see logged wears, newest first, and **Month** to return. Each wear shows the garments worn and a photo when available. Choose **Rate**, select the stars, write or change that day's comment if you like, then choose **Save**. Choose **Clear rating** to remove it; it is unavailable while the comment has unsaved changes.
 
 To remove a wear, choose **Undo** on its row. If **Washed since?** appears, leave washed items checked, then choose **Confirm**.
 
@@ -328,13 +332,15 @@ Sources: [photo and preference settings](../frontend/components/preview-photo-se
 
 ## Try before buying
 
-1. Open **Wishlist**, then **Add to wishlist**.
+**Wishlist** shows each piece's picture, brand, name, price, planned size and the first line of its note: two across on a phone, four on a computer. On a phone, open it from **More**; **Closet** on its title line leads back. The **…** button on a piece opens its actions; press it again to close.
+
+1. Open **Wishlist**, then **Add a piece** (on a phone, in the **…** menu on the title line).
 2. Paste a **Product link** and choose **Read link**, or drop in a product screenshot. Link reading works with public pages, not signed-in store sessions. If a store blocks reading, try an image. The image form accepts JPEG, PNG, or WebP up to 20 MB.
 3. On **Confirm product**, review the name, brand, price, currency, selected size and color, fabric, care, and fit notes. Select the product images you want to keep, then save. Check the extracted details and fill in anything missing.
-4. Once the item is ready, **Preview on me** lets you preview it alone or with selected owned pieces. **What would I wear it with?** asks for outfits using your wardrobe. If an outfit with the same main pieces already exists, you get that one back unchanged, so you may see fewer than three ideas. The item you are considering always counts as a main piece, even socks or a belt. A new preview outfit is not saved to **Lookbook**, even after you buy the item. To keep it then, open it and choose **Save to lookbook**. If you already have an outfit with the same main pieces, that one is saved.
-5. If you purchase it, **Bought it** moves the item into your wardrobe after confirmation. A piece on the wishlist always sets an outfit apart. Once bought, your **Counts toward the outfit** settings apply, so outfits that now have the same pieces become one, with every wear, note and photo, the newest rating and the bought piece. A drawing that does not show the bought piece is removed. The page says how many outfits were combined. If it says it is busy, nothing was bought: try again. **Passed** asks for a reason and moves it to **Passed**. **Move back** restores a passed item to **Wishlist**.
+4. Once the item is ready, open the piece's **…** button. **Preview on me** lets you preview it alone or with selected owned pieces. **What would I wear it with?** asks for outfits using your wardrobe. If an outfit with the same main pieces already exists, you get that one back unchanged, so you may see fewer than three ideas. The item you are considering always counts as a main piece, even socks or a belt. A new preview outfit is not saved to **Lookbook**, even after you buy the item. To keep it then, open it and choose **Save to lookbook**. If you already have an outfit with the same main pieces, that one is saved.
+5. If you purchase it, **Bought it** moves the item into your wardrobe after confirmation. A piece on the wishlist always sets an outfit apart. Once bought, your **Counts toward the outfit** settings apply, so outfits that now have the same pieces become one, with every wear, note and photo, the newest rating and the bought piece. A drawing that does not show the bought piece is removed. The page says how many outfits were combined. If it says it is busy, nothing was bought: try again. **Passed** on the piece asks for a reason and moves it off the wishlist. To see passed pieces, choose **Passed** on the title line (on a phone, in its **…** menu); to return, choose **Passed** again (on a phone, press **Passed** under the title, or choose **Wishlist** in the **…** menu). **Move back**, under a passed piece's **…** button, restores it to **Wishlist**.
 
-Edit wishlist items to correct the name, price, currency, or planned size. **View source** returns to the product page when a source link is available.
+Under a piece's **…** button, **Edit** corrects the name, price, currency, or planned size. **View source** returns to the product page when a source link is available.
 
 The optional Send to Wardrowbe browser extension can capture a product from its store page. Ask the operator for an installation built from this fork and follow the [extension setup instructions](../extension/INSTALL.md); it needs an access token and sign-in in the same browser.
 
@@ -360,7 +366,7 @@ Source: [fit evidence](../backend/app/services/fit_evidence_service.py).
 
 ### Request a buying check through the API
 
-On **Wishlist**, press **Check** under **Should I buy this?** on an item card. The check runs only when you press the button. It shows the model's estimated chance you will like the item, followed by **Pluses**, **Minuses**, **Unknowns**, and **Outfits it completes**. Each reason names its dimension and links to the cited owned item or **Fit profile**, with your quoted note. The item under consideration appears by name without a wardrobe link. **Outfits it completes** shows the number of ideas, then the first three. Each line lists only the owned items, joined with +, and links to each one. **Show all** opens the full list and **Show fewer** closes it. A notice identifies sampled results when the full list is visible.
+On **Wishlist**, open a piece's **…** button and press **Check** under **Should I buy this?**. The check runs only when you press the button. It shows the model's estimated chance you will like the item, followed by **Pluses**, **Minuses**, **Unknowns**, and **Outfits it completes**. Each reason names its dimension and links to the cited owned item or **Fit profile**, with your quoted note. The item under consideration appears by name without a wardrobe link. **Outfits it completes** shows the number of ideas, then the first three. Each line lists only the owned items, joined with +, and links to each one. **Show all** opens the full list and **Show fewer** closes it. A notice identifies sampled results when the full list is visible.
 
 A skip-list match, wrong size, or exact duplicate shows a reason instead of a percentage. A near-duplicate warning appears above the estimate. **Not enough to go on yet.** means there is too little evidence for an estimate. **Check is not set up.** means the service is disabled or lacks its key. If you see **Try again later.**, press **Check** again later. Editing the item or planned size clears the result; press **Check** for a new estimate.
 

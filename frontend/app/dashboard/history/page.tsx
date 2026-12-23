@@ -1,41 +1,18 @@
 'use client';
 
-import { Calendar } from 'lucide-react';
-import { useTranslations } from 'next-intl';
-import { OutfitHistoryCard } from '@/components/outfit-history-card';
-import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
-import { useHistory } from '@/lib/hooks/use-history';
+import { Suspense } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { HistoryList } from '@/components/look/month/history-list';
+import { MonthView } from '@/components/look/month/month-view';
+
+function History() {
+  return useSearchParams().get('view') === 'list' ? <HistoryList /> : <MonthView />;
+}
 
 export default function HistoryPage() {
-  const t = useTranslations('history');
-  const history = useHistory();
-
   return (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-bold tracking-tight">{t('title')}</h1>
-      {history.isPending ? (
-        <Skeleton className="h-40" />
-      ) : history.isError ? (
-        <p role="alert" className="text-center text-destructive">{t('loadError')}</p>
-      ) : history.data.length === 0 ? (
-        <div className="flex flex-col items-center py-16 px-4 text-center">
-          <div className="rounded-full bg-muted p-6 mb-4">
-            <Calendar className="h-12 w-12 text-muted-foreground" />
-          </div>
-          <h2 className="text-lg font-semibold mb-2">{t('empty.title')}</h2>
-          <p className="text-muted-foreground mb-6">{t('empty.description')}</p>
-          <Button variant="outline" asChild>
-            <a href="/dashboard/suggest">{t('empty.getFirstSuggestion')}</a>
-          </Button>
-        </div>
-      ) : (
-        <ol className="space-y-4">
-          {history.data.map(({ outfit, wear }) => (
-            <li key={wear.id}><OutfitHistoryCard outfit={outfit} wear={wear} /></li>
-          ))}
-        </ol>
-      )}
-    </div>
+    <Suspense>
+      <History />
+    </Suspense>
   );
 }

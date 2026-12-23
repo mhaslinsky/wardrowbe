@@ -476,6 +476,9 @@
     "fit": "Adatta allo schermo"
   },
   "considering": {
+    "add": "Aggiungi un capo",
+    "menu": "Azioni della lista dei desideri",
+    "pieceMenu": "Azioni per {name}",
     "preview": "Prova su di me",
     "companions": "Scegli i tuoi capi o visualizza da solo.",
     "emptyPicker": "Nessun capo posseduto disponibile.",

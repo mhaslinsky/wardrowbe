@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import HistoryPage from '@/app/dashboard/history/page';
+import { HistoryList } from '@/components/look/month/history-list';
 import { api } from '@/lib/api';
 import { queryKeys } from '@/lib/hooks/query-keys';
 import type { HistoryOutfit, HistoryWear } from '@/lib/hooks/use-history';
@@ -69,7 +69,7 @@ function mount(showOutfitRating = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <HistoryPage />
+      <HistoryList />
       {showOutfitRating && <OutfitRatingRead />}
     </QueryClientProvider>,
   );

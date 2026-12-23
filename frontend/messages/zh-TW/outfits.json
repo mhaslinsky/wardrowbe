@@ -15,19 +15,7 @@
     "suggestedError": "無法載入推薦",
     "wornError": "無法載入穿過的穿搭",
     "legendOnDemand": "隨選",
-    "legendScheduled": "已排程",
-    "monthlyCount": "本月 {count, plural, one {# 套穿搭} other {# 套穿搭}}",
-    "noOutfitsOnDay": "這天沒有穿搭",
-    "outfitCount": "{count, plural, one {# 套穿搭} other {# 套穿搭}}",
-    "weekDays": {
-      "fri": "五",
-      "mon": "一",
-      "sat": "六",
-      "sun": "日",
-      "thu": "四",
-      "tue": "二",
-      "wed": "三"
-    }
+    "legendScheduled": "已排程"
   },
   "canvas": {
     "empty": "點選下方單品，開始搭配你的穿搭",
@@ -238,7 +226,6 @@
     "comparisonChanged": "請檢查備註或重新比較。",
     "comparing": "正在比較照片…",
     "comparisonFailed": "比較失敗",
-
     "comparePaid": "將你的照片和預覽傳送給 AI。使用一次付費 AI 呼叫。",
     "compare": "與我的照片比較",
     "commentChanged": "請重新整理後評論目前的預覽。",

@@ -11,7 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 
-const rideAlongRoles = new Set(['socks', 'neckwear', 'accessory', 'underwear']);
+export const rideAlongRoles = new Set(['socks', 'neckwear', 'accessory', 'underwear']);
 /** What a switch shows for a type with no stored value. */
 export const countsByDefault = (type: string) => !rideAlongRoles.has(ITEM_ROLE[type]);
 // The server's minimum: no setting stops these counting.
