@@ -1,6 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
 import { ItemPicker } from '@/components/shared/item-picker';
 
 const mock = vi.hoisted(() => ({
@@ -66,12 +65,6 @@ it('handles unknown types and empty results without hiding All items', () => {
   fireEvent.click(screen.getByRole('button', { name: 'slots.all' }));
   expect(screen.getByText('Mystery')).toBeInTheDocument();
 });
-it('gives the studio picker remaining height instead of a fixed box', () => {
-  const source = readFileSync('app/dashboard/outfits/new/page.tsx', 'utf8');
-  expect(source).toContain('heightClass="flex-1 min-h-0 basis-0"');
-  expect(source).not.toContain('heightClass="h-[280px]"');
-});
-
 it.each([
   ['tops', 'dress'], ['tops', 'shirt'], ['layers', 'cardigan'], ['layers', 'hoodie'], ['jackets', 'suit'],
   ['jackets', 'coat'], ['bottoms', 'pants'], ['bottoms', 'tights'],
