@@ -219,24 +219,24 @@ async def test_wear_count_sort_is_stable_across_filtered_pages(db_session, close
     assert len(set(paged)) == 4
 
 
-# name: (colors, wear count, age in days, extra columns)
+# name: (type, colors, wear count, age in days, extra columns)
 NOTED = {
-    "Gray jeans": (["gray"], 40, 1, {"notes": "goes with olive tops"}),
-    "Bare overshirt": ([], 30, 2, {"notes": "nice over olive"}),
-    "Olive chinos": (["tan"], 0, 3, {}),
-    "Cords": (["olive"], 1, 4, {}),
+    "Gray jeans": ("jeans", ["gray"], 40, 1, {"notes": "goes with olive tops"}),
+    "Bare overshirt": ("overshirt", [], 30, 2, {"notes": "nice over olive"}),
+    "Olive chinos": ("chinos", ["tan"], 0, 3, {}),
+    "Cords": ("pants", ["olive"], 1, 4, {}),
 }
 
 
 @pytest_asyncio.fixture
 async def noted(db_session, test_user):
     now = datetime.now(UTC)
-    for name, (colors, wears, age, extra) in NOTED.items():
+    for name, (kind, colors, wears, age, extra) in NOTED.items():
         db_session.add(
             ClothingItem(
                 user_id=test_user.id,
                 name=name,
-                type="pants",
+                type=kind,
                 colors=colors or None,
                 primary_color=colors[0] if colors else None,
                 wear_count=wears,
@@ -271,7 +271,7 @@ CORDS_FIRST = ["Cords", "Olive chinos", "Bare overshirt", "Gray jeans"]
         ({"sort_by": "wear_count"}, ["Cords", "Olive chinos", "Gray jeans", "Bare overshirt"]),
         ({"sort_by": "wear_count", "sort_order": "asc"},
          ["Olive chinos", "Cords", "Bare overshirt", "Gray jeans"]),
-        ({"sort_by": "group_wear"}, ["Cords", "Olive chinos", "Gray jeans", "Bare overshirt"]),
+        ({"sort_by": "group_wear"}, ["Cords", "Olive chinos", "Bare overshirt", "Gray jeans"]),
     ],
 )  # fmt: skip
 async def test_notes_only_matches_come_last(db_session, noted, sort, expected):
