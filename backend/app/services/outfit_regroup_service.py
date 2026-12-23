@@ -90,7 +90,7 @@ async def apply_regroup(
     user_id = user.id
     async with busy_if_locked(db):
         await WearService(db).begin(user)
-        await lock_rows(db, user_id)
+        await _lock_rows(db, user_id)
         zone = resolve_timezone(user.timezone)
         plan = await plan_regroup(db, user_id, counting_rule(settings))
         if plan.token(settings) != token:
@@ -110,7 +110,7 @@ async def regroup_items(
     user_id = user.id
     async with busy_if_locked(db):
         await WearService(db).begin(user)
-        await lock_rows(db, user_id)
+        await _lock_rows(db, user_id)
         zone = resolve_timezone(user.timezone)
         stored = await db.scalar(
             select(UserPreference.outfit_identity_types).where(UserPreference.user_id == user_id)
@@ -150,7 +150,7 @@ def _log_plan(user_id: UUID, plan: RegroupPlan) -> None:
         logger.info("A regroup of user %s dropped values of outfits: %s", user_id, found)
 
 
-async def lock_rows(db: AsyncSession, user_id: UUID) -> None:
+async def _lock_rows(db: AsyncSession, user_id: UUID) -> None:
     """Ratings take no wear lock, so hold the rows they write until the regroup commits."""
     # The user row first, as preview saves and photo writes take it, or the two can deadlock.
     await db.execute(select(User.id).where(User.id == user_id).with_for_update(key_share=True))

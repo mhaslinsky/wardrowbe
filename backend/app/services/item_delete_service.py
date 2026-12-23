@@ -20,7 +20,7 @@ from app.services.item_service import ItemService
 from app.services.learning_service import LearningService
 from app.services.outfit_merge_service import MergeGroup, merge_outfits
 from app.services.outfit_migration.rows import update_outfits
-from app.services.outfit_regroup_service import lock_rows
+from app.services.outfit_regroup_service import _lock_rows
 from app.services.outfit_tries import tries_among
 from app.services.outfit_try_service import delete_try
 from app.services.suggestion_service import OPEN_STATUSES, SuggestionService
@@ -54,7 +54,7 @@ async def delete_item(db: AsyncSession, user: User, item_id: UUID) -> ItemDeleti
         return None
     item = await photos.lock_photo(db, item)
     # A save or a rating takes no wear lock, and decides whether an outfit is still only a try.
-    await lock_rows(db, user.id)
+    await _lock_rows(db, user.id)
     if reasons := await _archive_reasons(db, item_id):
         raise ItemArchiveOnly(reasons)
 

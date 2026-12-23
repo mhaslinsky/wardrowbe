@@ -1157,7 +1157,7 @@ async def test_a_save_that_lands_during_an_item_deletion_keeps_the_saved_try(
     real = (await save(client, auth_headers, look(pieces, "socks")))["id"]
     short = [pieces["top"], pieces["bottom"], pieces["other_socks"]]
     tried = (await try_on(client, auth_headers, short))["outfit"]["id"]
-    lock = item_delete_service.lock_rows
+    lock = item_delete_service._lock_rows
 
     async def save_first(db, user_id):
         async with session_maker() as other:
@@ -1169,7 +1169,7 @@ async def test_a_save_that_lands_during_an_item_deletion_keeps_the_saved_try(
             await other.commit()
         await lock(db, user_id)
 
-    monkeypatch.setattr(item_delete_service, "lock_rows", save_first)
+    monkeypatch.setattr(item_delete_service, "_lock_rows", save_first)
 
     response = await client.delete(f"/api/v1/items/{pieces['shoes']}", headers=auth_headers)
 
