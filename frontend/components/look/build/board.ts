@@ -1,0 +1,159 @@
+import { ITEM_ROLE } from '@/lib/studio/canonical-order';
+import { INITIAL_STUDIO_STATE, studioReducer, type StudioEditorState } from '@/lib/studio/editor-state';
+import { coversBottom, ROWS, rowOfType, type BuildPiece, type Row } from './pieces';
+
+export type Held = Partial<Record<Row, string>>;
+
+export interface Board {
+  studio: StudioEditorState;
+  /** Which piece of the outfit each row shows; the others are listed below the rows. */
+  held: Held;
+  pins: Row[];
+  /** Rows that still take the first piece that loads. */
+  unfilled: Row[];
+  /** The bottom a one-piece pushed out, to come back when it leaves. */
+  stash: BuildPiece | null;
+  /** Set by the person's own changes; only those are worth keeping as a draft. */
+  touched: boolean;
+}
+
+export const EMPTY_BOARD: Board = {
+  studio: INITIAL_STUDIO_STATE,
+  held: {},
+  pins: [],
+  unfilled: [...ROWS],
+  stash: null,
+  touched: false,
+};
+
+export type BoardAction =
+  | { type: 'LOAD'; items: BuildPiece[]; name: string; occasion: string | null; held?: Held; pins?: Row[] }
+  | { type: 'SWIPE'; row: Row; piece: BuildPiece | null }
+  | { type: 'FILL'; row: Row; piece: BuildPiece }
+  | { type: 'PIN'; row: Row }
+  | { type: 'PICK'; piece: BuildPiece }
+  | { type: 'REMOVE'; id: string }
+  | { type: 'MERGE'; items: BuildPiece[] }
+  | { type: 'NAME'; name: string }
+  | { type: 'OCCASION'; occasion: string }
+  | { type: 'RESET' };
+
+export function rowPiece(board: Board, row: Row): BuildPiece | null {
+  return board.studio.items.find((item) => item.id === board.held[row]) ?? null;
+}
+
+export function isBottomCovered(board: Board): boolean {
+  return board.studio.items.some(coversBottom);
+}
+
+/** Gives each row without a piece the first one of its kind that no row shows yet. */
+function adopt(items: BuildPiece[], held: Held): Held {
+  const next: Held = {};
+  for (const row of ROWS) {
+    const kept = items.find((item) => item.id === held[row]);
+    const piece = kept ?? items.find((item) => rowOfType(item.type) === row);
+    if (piece) next[row] = piece.id;
+  }
+  return next;
+}
+
+function withItems(board: Board, items: BuildPiece[], held: Held): Board {
+  return { ...board, held, studio: studioReducer(board.studio, { type: 'REPLACE_CANVAS', items }) };
+}
+
+function place(board: Board, row: Row, piece: BuildPiece | null): Board {
+  const wasCovered = isBottomCovered(board);
+  const held = { ...board.held };
+  let items: BuildPiece[] = board.studio.items.filter(
+    (item) => item.id !== held[row] && item.id !== piece?.id
+  );
+  for (const other of ROWS) if (held[other] === piece?.id) delete held[other];
+  delete held[row];
+  if (piece) {
+    items = [...items, piece];
+    held[row] = piece.id;
+  }
+  let { stash } = board;
+  const covered = items.some(coversBottom);
+  if (covered && !wasCovered) {
+    stash = items.find((item) => item.id === held.bottom) ?? null;
+    items = items.filter((item) => item.id !== held.bottom);
+    delete held.bottom;
+  } else if (!covered && wasCovered && stash && !held.bottom) {
+    items = [...items, stash];
+    held.bottom = stash.id;
+    stash = null;
+  }
+  return { ...withItems(board, items, held), stash };
+}
+
+/** A pinned bottom cannot be pushed out by a one-piece. */
+export function blockedByPin(board: Board, piece: BuildPiece): boolean {
+  return board.pins.includes('bottom') && coversBottom(piece);
+}
+
+export function boardReducer(board: Board, action: BoardAction): Board {
+  switch (action.type) {
+    case 'LOAD': {
+      const studio = studioReducer(board.studio, {
+        type: 'LOAD',
+        state: { items: action.items, name: action.name, occasion: action.occasion },
+      });
+      const held = adopt(action.items, action.held ?? {});
+      return { ...EMPTY_BOARD, studio, held, pins: action.pins ?? [], unfilled: [] };
+    }
+    case 'SWIPE': {
+      if (board.pins.includes(action.row)) return board;
+      if (action.piece && blockedByPin(board, action.piece)) return board;
+      if ((action.piece?.id ?? undefined) === board.held[action.row]) return board;
+      const unfilled = board.unfilled.filter((row) => row !== action.row);
+      return { ...place(board, action.row, action.piece), unfilled, touched: true };
+    }
+    case 'FILL': {
+      const open = board.unfilled.includes(action.row) && !board.held[action.row];
+      if (!open || (action.row === 'bottom' && isBottomCovered(board))) return board;
+      if (blockedByPin(board, action.piece) || board.studio.items.some((item) => item.id === action.piece.id)) return board;
+      return { ...place(board, action.row, action.piece), unfilled: board.unfilled.filter((row) => row !== action.row) };
+    }
+    case 'PIN': {
+      const pins = board.pins.includes(action.row)
+        ? board.pins.filter((row) => row !== action.row)
+        : [...board.pins, action.row];
+      return { ...board, pins, unfilled: board.unfilled.filter((row) => row !== action.row), touched: true };
+    }
+    case 'PICK': {
+      if (board.studio.items.some((item) => item.id === action.piece.id)) {
+        return boardReducer(board, { type: 'REMOVE', id: action.piece.id });
+      }
+      if (blockedByPin(board, action.piece)) return board;
+      const row = rowOfType(action.piece.type);
+      const shown = row ? rowPiece(board, row) : null;
+      // Another piece of the same kind is a swap; a different kind is worn with it.
+      const swaps = row && !board.pins.includes(row)
+        && (!shown || ITEM_ROLE[shown.type] === ITEM_ROLE[action.piece.type]);
+      const next = swaps
+        ? place(board, row, action.piece)
+        : withItems(board, [...board.studio.items, action.piece], board.held);
+      return { ...next, unfilled: next.unfilled.filter((other) => other !== row), touched: true };
+    }
+    case 'REMOVE': {
+      const row = ROWS.find((candidate) => board.held[candidate] === action.id);
+      if (row) {
+        if (board.pins.includes(row)) {
+          return boardReducer({ ...board, pins: board.pins.filter((pinned) => pinned !== row) }, action);
+        }
+        return { ...place(board, row, null), unfilled: board.unfilled.filter((other) => other !== row), touched: true };
+      }
+      const items = board.studio.items.filter((item) => item.id !== action.id);
+      return { ...withItems(board, items, board.held), touched: true };
+    }
+    case 'MERGE':
+      return { ...withItems(board, action.items, adopt(action.items, board.held)), unfilled: [], touched: true };
+    case 'NAME':
+      return { ...board, studio: studioReducer(board.studio, { type: 'SET_NAME', name: action.name }), touched: true };
+    case 'OCCASION':
+      return { ...board, studio: studioReducer(board.studio, { type: 'SET_OCCASION', occasion: action.occasion }), touched: true };
+    case 'RESET':
+      return EMPTY_BOARD;
+  }
+}

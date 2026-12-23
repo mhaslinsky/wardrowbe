@@ -1,0 +1,85 @@
+'use client';
+
+import { Loader2 } from 'lucide-react';
+import { useTranslations } from 'next-intl';
+
+import { DetailsPanel } from '@/components/studio/details-panel';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import type { BuildPiece } from './pieces';
+
+interface SaveSheetProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  editing: boolean;
+  items: BuildPiece[];
+  name: string;
+  occasion: string | null;
+  day: string;
+  worn: boolean;
+  today: string;
+  pending: boolean;
+  onNameChange: (name: string) => void;
+  onOccasionChange: (occasion: string) => void;
+  onAiMerge: (items: BuildPiece[]) => void;
+  onDayChange: (day: string) => void;
+  onWornChange: (worn: boolean) => void;
+  onSave: () => void;
+  onStartOver: () => void;
+}
+
+export function SaveSheet(props: SaveSheetProps) {
+  const t = useTranslations('outfits.build');
+  const tn = useTranslations('outfits.new');
+  const { editing, items, name, occasion, day, worn, today, pending } = props;
+
+  let missing: string | null = null;
+  if (items.length === 0) missing = tn('validation.needItem');
+  else if (!editing && !occasion) missing = tn('validation.needOccasion');
+  else if (!editing && !worn && !name.trim()) missing = tn('nameRequired');
+  else if (!editing && worn && day > today) missing = t('futureWear');
+
+  return (
+    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{editing ? tn('saveChanges') : t('saveTitle')}</DialogTitle>
+          <DialogDescription className="sr-only">{t('saveTitle')}</DialogDescription>
+        </DialogHeader>
+        <DetailsPanel
+          items={items}
+          name={name}
+          occasion={occasion}
+          hideOccasion={editing}
+          onNameChange={props.onNameChange}
+          onOccasionChange={props.onOccasionChange}
+          onAiMerge={props.onAiMerge}
+        />
+        {!editing && (
+          <div className="space-y-3">
+            <div className="space-y-2">
+              <Label htmlFor="build-day">{t('day')}</Label>
+              <Input id="build-day" type="date" value={day} onChange={(event) => props.onDayChange(event.target.value)} />
+            </div>
+            <Label className="flex min-h-11 items-center gap-3">
+              <Checkbox checked={worn} onCheckedChange={(checked) => props.onWornChange(checked === true)} />
+              {t('wore')}
+            </Label>
+          </div>
+        )}
+        <Button className="min-h-11 w-full" disabled={!!missing || pending} onClick={props.onSave}>
+          {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : editing ? tn('saveChanges') : t('save')}
+        </Button>
+        {missing && <p role="status" className="text-center text-label text-muted-foreground">{missing}</p>}
+        {!editing && (
+          <Button variant="ghost" className="min-h-11 w-full" onClick={props.onStartOver}>
+            {tn('draft.startFresh')}
+          </Button>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
