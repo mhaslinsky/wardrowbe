@@ -15,19 +15,7 @@
     "suggestedError": "Vorschläge konnten nicht geladen werden",
     "wornError": "Getragene Outfits konnten nicht geladen werden",
     "legendOnDemand": "Auf Anfrage",
-    "legendScheduled": "Geplant",
-    "monthlyCount": "{count, plural, one {# Outfit} other {# Outfits}} diesen Monat",
-    "noOutfitsOnDay": "Keine Outfits an diesem Tag",
-    "outfitCount": "{count, plural, one {# Outfit} other {# Outfits}}",
-    "weekDays": {
-      "fri": "Fr",
-      "mon": "Mo",
-      "sat": "Sa",
-      "sun": "So",
-      "thu": "Do",
-      "tue": "Di",
-      "wed": "Mi"
-    }
+    "legendScheduled": "Geplant"
   },
   "canvas": {
     "empty": "Tippe unten auf Stücke, um dein Outfit zusammenzustellen",

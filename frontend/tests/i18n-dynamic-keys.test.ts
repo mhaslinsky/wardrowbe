@@ -38,7 +38,6 @@ const en = loadLocale('en');
 // Mirrors of module-private lists. Importing them would pull whole page components into jsdom, so
 // they are duplicated here; if one of these lists changes at its source, this test must change too.
 const NOTIFICATION_DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as const;
-const CALENDAR_WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
 const WARDROBE_SORTS = [
   'newestFirst', 'oldestFirst', 'recentlyWorn', 'leastRecentlyWorn',
   'mostWorn', 'leastWorn', 'nameAZ', 'nameZA',
@@ -64,7 +63,6 @@ const DYNAMIC_KEYS: Array<[string, readonly string[]]> = [
   ['history.status', OUTFIT_STATUSES],
   ['outfits.record.status', SUGGESTION_STATUSES],
   ['notifications.days', NOTIFICATION_DAYS],
-  ['outfits.calendar.weekDays', CALENDAR_WEEKDAYS],
   ['wardrobe.sort', WARDROBE_SORTS],
   ['settings.autosave', AUTOSAVE_STATUSES],
   ['settings.body.fields', BODY_FIELDS],

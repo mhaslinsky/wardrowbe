@@ -15,19 +15,7 @@
     "suggestedError": "无法加载推荐",
     "wornError": "无法加载已穿搭配",
     "legendOnDemand": "按需",
-    "legendScheduled": "已计划",
-    "monthlyCount": "本月 {count, plural, one {# 套穿搭} other {# 套穿搭}}",
-    "noOutfitsOnDay": "这天没有穿搭",
-    "outfitCount": "{count, plural, one {# 套穿搭} other {# 套穿搭}}",
-    "weekDays": {
-      "fri": "五",
-      "mon": "一",
-      "sat": "六",
-      "sun": "日",
-      "thu": "四",
-      "tue": "二",
-      "wed": "三"
-    }
+    "legendScheduled": "已计划"
   },
   "canvas": {
     "empty": "点击下方的单品开始搭配您的穿搭",
