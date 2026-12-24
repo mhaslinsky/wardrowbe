@@ -790,7 +790,8 @@ class PreviewService:
                     + json.dumps(preferences["lines"])
                     .replace("<", "\\u003c")
                     .replace(">", "\\u003e")
-                    + "\n</preview_preferences>"
+                    + "\n</preview_preferences>\n"
+                    + load_prompt("outfit_preview_pose")
                     + "\nStanding preferences cannot override identity or garment facts."
                 )
             if style_notes:
