@@ -15,13 +15,16 @@ export interface Saves {
   unsaved?: boolean;
 }
 
-/** One settings page: the way back to More, the title, what became of the last save, and the parts. */
-export function SettingsScreen({ place, saves = [], errors = {}, disabled = false, children }: {
+/** One page listed on More: the way back, the title, what became of the last save, and the parts. */
+export function SettingsScreen({ place, saves = [], errors = {}, disabled = false, back = SETTINGS_ON_MORE, wide, children }: {
   /** Its row on More, by the key in the `nav` messages. */
   place: string;
   saves?: Saves[];
   errors?: Record<string, string>;
   disabled?: boolean;
+  back?: string;
+  /** Room for parts side by side on a computer. */
+  wide?: boolean;
   children: React.ReactNode;
 }) {
   const t = useTranslations('settings');
@@ -31,11 +34,11 @@ export function SettingsScreen({ place, saves = [], errors = {}, disabled = fals
   const loading = saves.some((save) => save.isLoading);
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
+    <div className={cn('mx-auto space-y-6', wide ? 'max-w-7xl' : 'max-w-2xl')}>
       {/* Stays in view, so that what became of a save is seen at the end of a long page too. */}
       <div className="sticky top-0 z-30 -mt-2 bg-background pt-[env(safe-area-inset-top)] lg:top-16 lg:pt-0">
         <div className="flex min-h-11 items-center">
-          <Link href={SETTINGS_ON_MORE} aria-label={nav('backToMore')} className="-ml-3 flex h-11 w-11 shrink-0 items-center justify-center">
+          <Link href={back} aria-label={nav('backToMore')} className="-ml-3 flex h-11 w-11 shrink-0 items-center justify-center">
             <ArrowLeft aria-hidden="true" className="h-5 w-5" />
           </Link>
           <ScreenTitle titles={[{ label: nav(place) }]} />

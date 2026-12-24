@@ -11,31 +11,26 @@
   "insightStartAdding": "Inizia aggiungendo qualche capo al tuo guardaroba!",
   "insights": {
     "acceptanceTrend": {
-      "description": "Come hai risposto ai suggerimenti nel tempo",
+      "description": "Suggerimenti a settimana e quota indossata",
       "title": "Andamento tasso di accettazione"
     },
     "colorDistribution": {
-      "description": "Colori più comuni nel tuo guardaroba",
       "noData": "Nessun dato sui colori ancora",
       "title": "Distribuzione colori"
     },
     "itemTypes": {
-      "description": "Ripartizione per tipo di abbigliamento",
       "noData": "Nessun capo ancora",
       "title": "Tipi di capi"
     },
     "leastWorn": {
-      "description": "Considera di indossare questi",
       "noData": "Continua a tracciare!",
       "title": "Meno indossati"
     },
     "mostWorn": {
-      "description": "I tuoi preferiti",
       "noData": "Inizia a tracciare i tuoi outfit!",
       "title": "Più indossati"
     },
     "neverWorn": {
-      "description": "È ora di provare questi?",
       "noData": "Tutti i capi sono stati indossati!",
       "title": "Mai indossati"
     },
@@ -63,7 +58,5 @@
       "title": "Totale utilizzi"
     }
   },
-  "subtitle": "Approfondimenti e statistiche del tuo guardaroba",
-  "title": "Analisi",
   "wearCount": "{count}x"
 }
