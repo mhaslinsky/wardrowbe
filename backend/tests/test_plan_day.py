@@ -117,12 +117,11 @@ async def add_row(db, outfit, day, origin="on_demand", **fields) -> OutfitSugges
         outfit_id=outfit.id,
         suggested_for=day,
         origin=origin,
-        occasion=outfit.occasion,
         proposed_items=[
             {"item_id": str(link.item_id), "layer_type": link.layer_type, "position": link.position}
             for link in outfit.items
         ],
-        **fields,
+        **{"occasion": outfit.occasion, **fields},
     )
     db.add(row)
     await db.commit()
@@ -639,6 +638,30 @@ async def test_a_day_writer_waits_for_the_days_other_writers(
     assert response.status_code == (201 if writer == "plan" else 200), response.text
 
 
+def row_lock(row_id):
+    return select(OutfitSuggestion.id).where(OutfitSuggestion.id == UUID(str(row_id)))
+
+
+async def takes_the_older_row_first(session_maker, older_id, newer_id, request):
+    """Run the request against a writer that holds the older row and then wants the newer."""
+    async with asyncio.timeout(TEST_HANG_CEILING_SECONDS):
+        async with session_maker() as holder:
+            pid = await holder.scalar(text("SELECT pg_backend_pid()"))
+            await holder.execute(row_lock(older_id).with_for_update())
+            call = asyncio.create_task(request())
+            blocked = await while_blocked(session_maker, pid, call)
+            try:
+                await holder.execute(row_lock(newer_id).with_for_update(nowait=True))
+                newer_row_free = True
+            except DBAPIError:
+                newer_row_free = False
+            await holder.rollback()
+        response = await call
+
+    assert blocked and newer_row_free
+    assert response.status_code == 200, response.text
+
+
 async def test_not_today_on_a_plan_locks_rows_oldest_first(
     api, session_maker, db_session, test_user, closet
 ):
@@ -650,26 +673,164 @@ async def test_not_today_on_a_plan_locks_rows_oldest_first(
         db_session, outfit, day, origin="manual", created_at=made + timedelta(minutes=1)
     )
 
-    def lock(row):
-        return select(OutfitSuggestion.id).where(OutfitSuggestion.id == row.id)
+    await takes_the_older_row_first(
+        session_maker,
+        older.id,
+        pressed.id,
+        lambda: api.post(f"{SUGGESTIONS}/{pressed.id}/not-today"),
+    )
+
+
+async def test_undoing_a_wear_locks_rows_oldest_first(
+    api, session_maker, db_session, test_user, closet
+):
+    today = get_user_today(test_user)
+    worn = await make_outfit(db_session, test_user, closet, ["sweater", "boots"])
+    other = await make_outfit(db_session, test_user, closet, ["shirt", "sneakers"])
+    # The wear skips the older row, and the plan built afterwards is newer and open.
+    older = await add_row(db_session, other, today)
+    await wear(api, worn, today)
+    newer = await build_plan(api, db_session, test_user, closet, ["shirt", "jeans"], today)
+
+    await takes_the_older_row_first(
+        session_maker,
+        older.id,
+        newer,
+        lambda: api.post(f"/api/v1/outfits/{worn.id}/undo-wear", json={}),
+    )
+
+
+@pytest.mark.parametrize(
+    "writer", ["delete", "bulk_delete", "delete_saved_look", "accept", "reject", "skip"]
+)
+async def test_a_writer_waits_for_the_persons_other_writes(
+    api, session_maker, db_session, test_user, closet, writer
+):
+    saved_look = {"inspiration": {"items": [], "slots": []}}
+    outfit = await make_outfit(
+        db_session,
+        test_user,
+        closet,
+        ["shirt", "jeans"],
+        ai_raw_response=saved_look if writer == "delete_saved_look" else None,
+    )
+    await add_row(db_session, outfit, get_user_today(test_user))
+    requests = {
+        "delete": lambda: api.delete(f"/api/v1/outfits/{outfit.id}"),
+        "bulk_delete": lambda: api.post(
+            "/api/v1/outfits/bulk/delete", json={"outfit_ids": [str(outfit.id)]}
+        ),
+        "delete_saved_look": lambda: api.delete(f"/api/v1/inspiration/{outfit.id}"),
+        "accept": lambda: api.post(f"/api/v1/outfits/{outfit.id}/accept"),
+        "reject": lambda: api.post(f"/api/v1/outfits/{outfit.id}/reject"),
+        "skip": lambda: api.post(f"/api/v1/outfits/{outfit.id}/skip"),
+    }
 
     async with asyncio.timeout(TEST_HANG_CEILING_SECONDS):
         async with session_maker() as holder:
             pid = await holder.scalar(text("SELECT pg_backend_pid()"))
-            await holder.execute(lock(older).with_for_update())
-            call = asyncio.create_task(api.post(f"{SUGGESTIONS}/{pressed.id}/not-today"))
+            await WearService(holder).begin(test_user)
+            call = asyncio.create_task(requests[writer]())
             blocked = await while_blocked(session_maker, pid, call)
-            # A writer going oldest first asks for the newer row next.
-            try:
-                await holder.execute(lock(pressed).with_for_update(nowait=True))
-                newer_row_free = True
-            except DBAPIError:
-                newer_row_free = False
+            await holder.commit()
+        response = await call
+
+    assert blocked
+    assert response.status_code in (200, 204), response.text
+
+
+async def test_reading_a_day_waits_for_no_row(api, session_maker, db_session, test_user, closet):
+    today = get_user_today(test_user)
+    outfit = await make_outfit(db_session, test_user, closet, ["shirt", "jeans"])
+    taken = await add_row(db_session, outfit, today)
+    free = await add_row(db_session, outfit, today)
+
+    async with asyncio.timeout(TEST_HANG_CEILING_SECONDS):
+        async with session_maker() as holder:
+            pid = await holder.scalar(text("SELECT pg_backend_pid()"))
+            await holder.execute(row_lock(taken.id).with_for_update())
+            call = asyncio.create_task(api.get(SUGGESTIONS))
+            blocked = await while_blocked(session_maker, pid, call)
             await holder.rollback()
         response = await call
 
-    assert blocked and newer_row_free
+    assert not blocked
     assert response.status_code == 200, response.text
+    assert await statuses(db_session, test_user.id, taken, free) == ["suggested", "viewed"]
+
+
+async def test_the_nightly_expiry_waits_for_no_row(session_maker, db_session, test_user, closet):
+    yesterday = get_user_today(test_user) - timedelta(days=1)
+    outfit = await make_outfit(db_session, test_user, closet, ["shirt", "jeans"])
+    taken = await add_row(db_session, outfit, yesterday)
+    free = await add_row(db_session, outfit, yesterday)
+
+    async with asyncio.timeout(TEST_HANG_CEILING_SECONDS):
+        async with session_maker() as holder:
+            pid = await holder.scalar(text("SELECT pg_backend_pid()"))
+            await holder.execute(row_lock(taken.id).with_for_update())
+            job = asyncio.create_task(expire_old_suggestions({"db_session_factory": session_maker}))
+            blocked = await while_blocked(session_maker, pid, job)
+            await holder.rollback()
+        await job
+
+    assert not blocked
+    assert await statuses(db_session, test_user.id, taken, free) == ["suggested", "expired"]
+
+
+async def test_builds_wear_takes_the_day_before_the_outfit(
+    api, session_maker, db_session, test_user, closet
+):
+    today = get_user_today(test_user)
+    outfit = await make_outfit(db_session, test_user, closet, ["shirt", "jeans"])
+    body = {
+        "items": [str(closet[name].id) for name in ("shirt", "jeans")],
+        "occasion": "casual",
+        "mark_worn": True,
+    }
+
+    async with asyncio.timeout(TEST_HANG_CEILING_SECONDS):
+        async with session_maker() as holder:
+            pid = await holder.scalar(text("SELECT pg_backend_pid()"))
+            await WearService(holder).lock_day(test_user.id, today)
+            call = asyncio.create_task(api.post("/api/v1/outfits/studio", json=body))
+            blocked = await while_blocked(session_maker, pid, call)
+            # What storing a suggestion of this outfit needs, while holding the day.
+            try:
+                await holder.execute(
+                    select(Outfit.id)
+                    .where(Outfit.id == outfit.id)
+                    .with_for_update(read=True, key_share=True, nowait=True)
+                )
+                outfit_free = True
+            except DBAPIError:
+                outfit_free = False
+            await holder.rollback()
+        response = await call
+
+    assert blocked and outfit_free
+    assert response.status_code == 201, response.text
+
+
+async def test_a_deleted_pairings_leftover_row_is_not_a_plan(api, db_session, test_user, closet):
+    day = get_user_today(test_user) + timedelta(days=1)
+    outfit = await make_outfit(db_session, test_user, closet, ["shirt", "jeans"])
+    other = await make_outfit(db_session, test_user, closet, ["sweater", "jeans"])
+    # Deleting a pairing that a trip or a wear still names leaves this row behind.
+    leftover = await add_row(db_session, outfit, day, origin="manual", occasion="pairing")
+
+    await planned(api, other, day)
+    assert await statuses(db_session, test_user.id, leftover) == ["suggested"]
+
+    body = await planned(api, outfit, day)
+
+    assert body["id"] != str(leftover.id)
+    assert body["occasion"] == "work"
+    assert await statuses(db_session, test_user.id, leftover) == ["suggested"]
+    assert [row["id"] for row in await listed(api, day)] == [body["id"]]
+    assert (await api.post(f"{SUGGESTIONS}/{body['id']}/not-today")).status_code == 200
+    undone = await api.post(f"{SUGGESTIONS}/{body['id']}/not-today/undo")
+    assert undone.status_code == 200, undone.text
 
 
 async def open_plan_ids(db, user_id, day) -> list[str]:

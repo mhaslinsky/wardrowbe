@@ -29,7 +29,6 @@ from app.schemas.suggestion import (
 from app.services.external_outfit_service import ExternalOutfitService, marked_never
 from app.services.learning_service import LearningService
 from app.services.outfit_repoint import redirected_outfit_id
-from app.services.outfit_tries import lock_user_and_outfit
 from app.services.suggested_outfit import suggested_outfits
 from app.services.suggestion_cache import clear_suggestions
 from app.services.suggestion_service import (
@@ -160,9 +159,6 @@ async def plan_outfit(
     await wears.begin(user)
     await wears.lock_day(user.id, request.date)
     outfit_id = await redirected_outfit_id(db, user.id, request.outfit_id) or request.outfit_id
-    await wears._load(user.id, outfit_id)
-    # Deleting an outfit takes no day lock and would let the plan recreate it.
-    await lock_user_and_outfit(db, user.id, outfit_id)
     outfit = await wears._load(user.id, outfit_id)
     worn = await db.scalars(
         select(OutfitWear.outfit_id).where(
@@ -229,7 +225,7 @@ async def undo_not_today(
     await wears.begin(user)
     service = SuggestionService(db)
     card = await service.card(user.id, suggestion_id)
-    if card is not None and card.origin == "manual":
+    if card is not None and card.is_plan:
         await wears.lock_day(user.id, card.suggested_for)
     suggestion = await service.undo_dismiss(user, suggestion_id)
     return await _commit_and_relearn(db, user, suggestion)
