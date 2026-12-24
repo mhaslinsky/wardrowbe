@@ -277,11 +277,10 @@ it('works from the typing screen', async () => {
   expect(screen.getByRole('textbox', { name: 'typeAPiece' })).toBeInTheDocument();
 });
 
-/** Picks socks on the typing screen and goes back to the rows. */
+/** Picks socks, which goes back to the rows by itself. */
 async function wear(socks: string) {
   tap('add.socks');
   fireEvent.click((await screen.findByText(socks)).closest('button')!);
-  tap('swipeInstead');
 }
 
 it('shows the earlier picture as old, with Redraw, for other socks, and draws nothing', async () => {
