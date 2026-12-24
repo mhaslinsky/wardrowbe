@@ -192,8 +192,9 @@ export function Today() {
   const busy = waiting || unread || wear.isPending || dismiss.isPending || undoNotToday.isPending || undoWear.isPending || generate.isPending;
   const away = current && [flying, queued].find((answer) => answer?.id === current.suggestionId)?.side;
 
-  // Undo of this one is in the bar.
-  const wornAbove = worn.filter((entry) => step?.kind !== 'wear' || entry.wear_id !== step.wearId);
+  // Undo of the last answer is in the bar, and of the outfit shown on its picture.
+  const inBar = (entry: (typeof worn)[number]) => step?.kind === 'wear' && entry.wear_id === step.wearId;
+  const wornAbove = worn.slice(1).filter((entry) => !inBar(entry));
   const dropStep = () => setSteps((all) => all.slice(0, -1));
 
   const stillOpen = open.some((look) => look.suggestionId === answered);
@@ -355,6 +356,10 @@ export function Today() {
     </div>
   );
 
+  const undoOf = (entry: (typeof worn)[number], undoClassName?: string) => (
+    <UndoWearActions key={entry.wear_id} outfit={entry.outfit} wearId={entry.wear_id} date={today} choices={[]} canReplace={false} undoClassName={undoClassName} disabled={busy} onNotice={(message) => { if (message && message !== day('failed')) focusDue.current = true; setNotice(message); }} />
+  );
+
   const bar = (current || step) && (
     <ActionBar
       flicked
@@ -379,9 +384,9 @@ export function Today() {
         <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 px-4">
           <p role="status" className="text-text">{notice}</p>
           {wornAbove.map((entry) => (
-            <div key={entry.wear_id} className="ml-auto flex items-center gap-3 [&_button]:min-h-11">
-              {worn.length > 1 && <span className="text-text">{titleOf(entry.outfit)}</span>}
-              <UndoWearActions outfit={entry.outfit} wearId={entry.wear_id} date={today} choices={[]} canReplace={false} disabled={busy} onNotice={(message) => { if (message && message !== day('failed')) focusDue.current = true; setNotice(message); }} />
+            <div key={entry.wear_id} className="flex grow items-center justify-between gap-3 [&_button]:min-h-11">
+              <span className="text-text">{titleOf(entry.outfit)}</span>
+              {undoOf(entry)}
             </div>
           ))}
         </div>
@@ -412,6 +417,7 @@ export function Today() {
               away={away}
               queued={next && queued?.id === next.suggestionId ? queued.side : undefined}
               weather={<Degrees />}
+              undo={worn[0] && !inBar(worn[0]) ? undoOf(worn[0], 'flex min-h-11 items-end text-label uppercase underline underline-offset-4') : undefined}
               onSwap={current ? () => setSwapFor(current) : undefined}
               disabled={busy}
             />

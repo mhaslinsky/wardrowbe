@@ -122,10 +122,32 @@ describe('day states', () => {
     show()
     expect(await heading('Worn look')).toBeInTheDocument()
     expect(screen.getByText('wearing')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'undo' })).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'outfit' })).getByRole('button', { name: 'undo' })).toBeEnabled()
+    expect(screen.getAllByRole('button', { name: 'undo' })).toHaveLength(1)
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
     for (const name of ['wear', 'notToday', 'never', 'swap', 'swapOne']) {
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
     }
+  })
+  it('undoes the outfit on the picture from the picture', async () => {
+    state.wears = [wearOf('2026-12-22')]
+    state.post.mockImplementation(async () => { state.wears = []; return { learning_stale: false } })
+    show()
+    await heading('Worn look')
+    fireEvent.click(within(screen.getByRole('region', { name: 'outfit' })).getByRole('button', { name: 'undo' }))
+    expect(await heading('First')).toBeInTheDocument()
+    expect(posted()).toEqual(['/wears/wear-2026-12-22/undo'])
+  })
+  it('names the other outfits worn today, each with its own Undo', async () => {
+    const other = wearOf('2026-12-22')
+    state.wears = [wearOf('2026-12-22'), { ...other, wear_id: 'wear-other', outfit: { ...other.outfit, id: 'other', name: 'Other look' } }]
+    state.post.mockResolvedValue({ learning_stale: false })
+    show()
+    await heading('Worn look')
+    const row = screen.getByText('Other look').parentElement as HTMLElement
+    fireEvent.click(within(row).getByRole('button', { name: 'undo' }))
+    await waitFor(() => expect(posted()).toEqual(['/wears/wear-other/undo']))
+    expect(within(screen.getByRole('region', { name: 'outfit' })).getByRole('button', { name: 'undo' })).toBeInTheDocument()
   })
   it('shows the pieces without a picture and draws only on a tap', async () => {
     show()

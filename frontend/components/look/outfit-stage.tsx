@@ -116,7 +116,7 @@ function Heading({ lean }: { lean: Side | null }) {
   );
 }
 
-export function OutfitStage({ current, next, weather, onSwap, disabled, className, onFlick, onLean, away, queued }: {
+export function OutfitStage({ current, next, weather, undo, onSwap, disabled, className, onFlick, onLean, away, queued }: {
   /** A flick, or an arrow key while the picture has focus. */
   onFlick?: (side: Side, id: string) => void;
   onLean?: (side: Side | null) => void;
@@ -127,6 +127,8 @@ export function OutfitStage({ current, next, weather, onSwap, disabled, classNam
   current: StageLook;
   next?: StageLook;
   weather?: React.ReactNode;
+  /** Stands above the piece count. */
+  undo?: React.ReactNode;
   onSwap?: () => void;
   disabled?: boolean;
   className?: string;
@@ -216,6 +218,7 @@ export function OutfitStage({ current, next, weather, onSwap, disabled, classNam
             </h1>
           </div>
           <div data-words="br" className={`pointer-events-auto flex shrink-0 flex-col items-end text-label uppercase ${PHOTO_TEXT.br}`}>
+            {undo}
             <a href="#pieces" className="flex min-h-11 min-w-11 items-end justify-end">{t('pieceCount', { count: outfit.items.length })}</a>
             {onSwap && (
               <button type="button" className="flex min-h-11 items-start text-label uppercase underline underline-offset-4" disabled={disabled} onClick={onSwap}>
