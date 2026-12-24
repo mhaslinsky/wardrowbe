@@ -168,7 +168,7 @@ class SuggestionService:
         origin: SuggestionOrigin,
         suggested_for: date,
         weather: dict | None,
-        occasion: str,
+        occasion: str | None,
         reasoning: str | None,
         ai_raw_response: dict | None,
         adopt_outfit: Outfit | None = None,
@@ -256,6 +256,57 @@ class SuggestionService:
                 )
             )
         )
+
+    async def listed_for_day(self, user: User, day: date) -> list[OutfitSuggestion]:
+        """The day's open cards, plans first and newest first; a planned outfit is listed once."""
+        rows = await self.open_for_day(user, day)
+        plans: dict[UUID, OutfitSuggestion] = {}
+        for row in sorted(rows, key=lambda row: (row.created_at, row.id), reverse=True):
+            if row.origin == "manual":
+                plans.setdefault(row.outfit_id, row)
+        return [*plans.values(), *(row for row in rows if row.outfit_id not in plans)]
+
+    async def plan(self, user: User, outfit: Outfit, day: date) -> OutfitSuggestion:
+        """Make the outfit the day's one plan; the caller holds the day's locks and commits."""
+        items: list[ProposedItem] = [
+            {"item_id": str(link.item_id), "layer_type": link.layer_type, "position": link.position}
+            for link in sorted(outfit.items, key=lambda link: link.position)
+        ]
+        plans = list(
+            await self.db.scalars(
+                self._open(user, day)
+                .where(OutfitSuggestion.origin == "manual")
+                .order_by(OutfitSuggestion.created_at, OutfitSuggestion.id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        )
+        pieces = {item["item_id"] for item in items}
+        kept = next(
+            (
+                row
+                for row in reversed(plans)
+                if row.outfit_id == outfit.id and proposed_ids(row) == pieces
+            ),
+            None,
+        )
+        self.mark_skipped([row for row in plans if row is not kept])
+        if kept is not None:
+            return kept
+        suggestion = await self.record(
+            user,
+            items,
+            "manual",
+            day,
+            None,
+            # The pairing marker on a manual row means a deleted pairing, which cannot reopen.
+            None if outfit.occasion == PAIRING_OCCASION else outfit.occasion,
+            None,
+            None,
+            identity_key=outfit.identity_key,
+        )
+        await self.db.refresh(suggestion)
+        return suggestion
 
     async def open_for_home_assistant(
         self, user: User, local_today: date
@@ -371,6 +422,19 @@ class SuggestionService:
             await clear_try_mark(self.db, outfit)
             outfit.never_at = now
             await self.withdraw(user.id, outfit.id, get_user_today(user), suggestion.id)
+        elif suggestion.origin == "manual":
+            # The plan hid the outfit's other rows, which would otherwise come back as new cards.
+            others = await self.db.scalars(
+                self._open(user, suggestion.suggested_for)
+                .where(
+                    OutfitSuggestion.outfit_id == suggestion.outfit_id,
+                    OutfitSuggestion.id != suggestion.id,
+                )
+                .order_by(OutfitSuggestion.created_at, OutfitSuggestion.id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+            self.mark_skipped(list(others))
         return suggestion
 
     async def undo_dismiss(self, user: User, suggestion_id: UUID) -> OutfitSuggestion:
