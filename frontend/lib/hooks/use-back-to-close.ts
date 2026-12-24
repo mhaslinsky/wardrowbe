@@ -18,6 +18,8 @@ let listening = false;
 let watching = false;
 
 const marked = () => Boolean(window.history.state?.[MARK]);
+// A page's own write can copy the state it found, mark included.
+const unmarked = (data: unknown) => (data && typeof data === 'object' ? { ...data, [MARK]: undefined } : data);
 
 // Every write passes through here, so a held entry stays ours through the router's rewrites
 // and is given up only when the address changes.
@@ -29,7 +31,7 @@ function watchWrites() {
   window.history.pushState = (data, unused, url) => {
     if (!holder) return push(data, unused, url);
     // A page arriving under an open view takes the view's entry, leaving none behind it.
-    replace(data, unused, url);
+    replace(unmarked(data), unused, url);
     disown(holder);
   };
   window.history.replaceState = (data, unused, url) => {
@@ -37,7 +39,7 @@ function watchWrites() {
     if (!view) return replace(data, unused, url);
     const moved = url != null && new URL(url, window.location.href).href !== window.location.href;
     const kept = !moved && marked();
-    replace(kept ? { ...data, [MARK]: window.history.state[MARK] } : data, unused, url);
+    replace(kept ? { ...data, [MARK]: window.history.state[MARK] } : unmarked(data), unused, url);
     if (moved) disown(view);
   };
 }

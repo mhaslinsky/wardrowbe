@@ -218,7 +218,7 @@ describe('back closes the viewer', () => {
     await openViewer();
     const went = vi.spyOn(window.history, 'back');
 
-    act(() => window.history.pushState({}, '', '/dashboard/outfits/new'));
+    act(() => window.history.pushState({ ...window.history.state }, '', '/dashboard/outfits/new'));
 
     await closed();
     expect(window.history.length).toBe(length + 1);
@@ -272,7 +272,8 @@ describe('back closes the viewer', () => {
     render(<Viewer><Page /></Viewer>);
     await openViewer();
 
-    act(() => window.history.replaceState({}, '', '/dashboard/wardrobe'));
+    act(() => window.history.replaceState({ ...window.history.state }, '', '/dashboard/wardrobe'));
+    expect(window.history.state?.photoViewer).toBeUndefined();
 
     await closed();
     await waitFor(() => expect(window.history.scrollRestoration).toBe('auto'));
