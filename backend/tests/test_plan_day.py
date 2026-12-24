@@ -812,6 +812,32 @@ async def test_builds_wear_takes_the_day_before_the_outfit(
     assert response.status_code == 201, response.text
 
 
+async def test_a_selfie_confirm_takes_the_day_before_it_stores_the_outfit(
+    api, session_maker, db_session, test_user, closet
+):
+    today = get_user_today(test_user)
+    ids = [closet[name].id for name in ("shirt", "jeans")]
+    key = await SuggestionService(db_session).identity_key_for_items(test_user.id, ids, uuid4())
+    await db_session.commit()
+    body = {"request_id": str(uuid4()), "item_ids": [str(item_id) for item_id in ids]}
+
+    async with asyncio.timeout(TEST_HANG_CEILING_SECONDS):
+        async with session_maker() as holder:
+            pid = await holder.scalar(text("SELECT pg_backend_pid()"))
+            await WearService(holder).lock_day(test_user.id, today)
+            call = asyncio.create_task(api.post("/api/v1/selfie/confirm", json=body))
+            blocked = await while_blocked(session_maker, pid, call)
+            # Generating the day's options stores these pieces while it holds the day. If the
+            # confirm had stored them already, the two would deadlock here.
+            holder.add(Outfit(user_id=test_user.id, occasion="casual", identity_key=key))
+            await holder.flush()
+            await holder.rollback()
+        response = await call
+
+    assert blocked
+    assert response.status_code == 200, response.text
+
+
 async def test_a_deleted_pairings_leftover_row_is_not_a_plan(api, db_session, test_user, closet):
     day = get_user_today(test_user) + timedelta(days=1)
     outfit = await make_outfit(db_session, test_user, closet, ["shirt", "jeans"])

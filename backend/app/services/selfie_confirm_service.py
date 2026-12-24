@@ -71,6 +71,8 @@ class SelfieConfirmService:
         if set(available) != set(item_ids):
             raise ItemOwnershipError("Items are unavailable")
         worn_on = get_user_today(user)
+        # The day before the outfit, the order generating a day's options needs.
+        await WearService(self.db).lock_day(user.id, worn_on)
         source = await StudioService(self.db).create_from_scratch(
             user=user,
             item_ids=item_ids,
