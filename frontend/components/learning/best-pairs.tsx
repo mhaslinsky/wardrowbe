@@ -25,7 +25,6 @@ function PairPiece({ item }: { item: ItemInfo }) {
   );
 }
 
-/** Two pieces side by side on one plate, each leading to its page. */
 export function BestPairs({ pairs }: { pairs: ItemPair[] }) {
   const t = useTranslations('learning');
   return (

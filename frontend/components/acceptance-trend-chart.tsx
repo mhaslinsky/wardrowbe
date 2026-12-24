@@ -7,6 +7,9 @@ import { formatDate } from '@/lib/utils';
 
 const PERIOD_OPTIONS: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' };
 
+// The server's rate leaves out suggestions nobody answered.
+const shareWorn = ({ accepted, total }: AcceptanceRateTrend) => (total > 0 ? accepted / total : 0);
+
 export function AcceptanceTrendChart({ data }: { data: AcceptanceRateTrend[] }) {
   const t = useTranslations('analytics');
   const locale = useLocale();
@@ -18,9 +21,9 @@ export function AcceptanceTrendChart({ data }: { data: AcceptanceRateTrend[] }) 
         <BarRow
           key={week.period_start}
           label={formatDate(week.period_start, locale, PERIOD_OPTIONS)}
-          value={week.total > 0 ? `${week.total} · ${t('percent', { value: week.rate.toFixed(0) })}` : '0'}
+          value={week.total > 0 ? `${week.total} · ${t('percent', { value: (shareWorn(week) * 100).toFixed(0) })}` : '0'}
           share={week.total / maxTotal}
-          filled={week.rate / 100}
+          filled={shareWorn(week)}
         />
       ))}
     </ul>
