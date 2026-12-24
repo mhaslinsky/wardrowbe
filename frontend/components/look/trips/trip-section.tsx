@@ -11,7 +11,7 @@ import { HEADING, WORD_BUTTON } from '@/components/settings/rows';
 import { garmentImageUrl } from '@/lib/garment-image';
 import { usePreferences } from '@/lib/hooks/use-preferences';
 import { useTypeLabel } from '@/lib/hooks/use-translated-constants';
-import { useTripOutfits, type Trip } from '@/lib/hooks/use-trips';
+import { useTripOutfits, useTripPieces, type Trip } from '@/lib/hooks/use-trips';
 import { displayValue, tempSymbol } from '@/lib/temperature';
 import { cn, formatShortDate, parseDateString } from '@/lib/utils';
 
@@ -43,10 +43,13 @@ export function TripSection({ trip, busy, onDelete }: { trip: Trip; busy: boolea
   const locale = useLocale();
   const typeLabel = useTypeLabel();
   const { data: preferences } = usePreferences();
-  const unit = preferences?.temperature_unit === 'fahrenheit' ? 'fahrenheit' : 'celsius';
+  // Unknown until they load: a guess would show the wrong degrees for a moment.
+  const unit = preferences && (preferences.temperature_unit === 'fahrenheit' ? 'fahrenheit' : 'celsius');
   const { ref, near } = useNear();
-  const outfits = useTripOutfits(trip, near);
-  const pieces = new Map(Array.from(outfits.values()).flatMap((outfit) => outfit.items.map((item) => [item.id, item] as const)));
+  const { found: outfits, settled } = useTripOutfits(trip, near);
+  const held = new Map(Array.from(outfits.values()).flatMap((outfit) => outfit.items.map((item) => [item.id, item] as const)));
+  // A trip can pack another sock than a reused outfit holds, and a day's outfit can be deleted.
+  const others = useTripPieces(settled ? trip.packing.flatMap(({ item_id }) => (held.has(item_id) ? [] : [item_id])) : [], near);
   const dates = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', year: 'numeric' })
     .formatRange(parseDateString(trip.start_date), parseDateString(trip.end_date));
 
@@ -66,7 +69,7 @@ export function TripSection({ trip, busy, onDelete }: { trip: Trip; busy: boolea
           const outfit = day.outfit_id ? outfits.get(day.outfit_id) : undefined;
           const href = day.outfit_id ? `/dashboard/outfits/${day.outfit_id}` : undefined;
           const picture = outfit
-            ? <DayPicture outfit={outfit} fit="contain" className={DAY_PICTURE} />
+            ? <DayPicture outfit={outfit} piecesOnly className={DAY_PICTURE} />
             : <span className={cn('flex items-center justify-center bg-plate text-text text-plate-foreground', DAY_PICTURE)}>{!href && t('noOutfit')}</span>;
           return (
             <Tile
@@ -77,7 +80,7 @@ export function TripSection({ trip, busy, onDelete }: { trip: Trip; busy: boolea
               linkClassName={TILE_LINK}
               photo={href ? <Link href={href} tabIndex={-1} aria-hidden>{picture}</Link> : picture}
             >
-              <p className={NOTE}>{t('temperature', { low: displayValue(day.low, unit), high: displayValue(day.high, unit), unit: tempSymbol(unit) })}</p>
+              {unit && <p className={NOTE}>{t('temperature', { low: displayValue(day.low, unit), high: displayValue(day.high, unit), unit: tempSymbol(unit) })}</p>}
               <p className={NOTE}>{t(day.weather_source)}</p>
             </Tile>
           );
@@ -86,7 +89,7 @@ export function TripSection({ trip, busy, onDelete }: { trip: Trip; busy: boolea
       <h3 className={cn(HEADING, 'pb-2 pt-4')}>{t('packing')}</h3>
       <ul className={cn(listColumns(3), LIST_BLEED)}>
         {trip.packing.map((item) => {
-          const piece = pieces.get(item.item_id);
+          const piece = held.get(item.item_id) ?? others.get(item.item_id);
           const image = garmentImageUrl(piece, 'card');
           const href = `/dashboard/wardrobe?item=${item.item_id}`;
           return (

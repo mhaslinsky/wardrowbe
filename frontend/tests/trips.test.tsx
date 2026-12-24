@@ -278,7 +278,7 @@ it('reads each outfit once, when its trip comes near the screen, and shows its p
     if (String(url).endsWith('/outfits/outfit1')) {
       return new Response(JSON.stringify({ id: 'outfit1', items: [{ id: 'shoes', type: 'boots', name: 'Boots', thumbnail_url: '/boots.png' }] }));
     }
-    if (String(url).includes('/outfits/')) return new Response(JSON.stringify({ detail: 'Gone' }), { status: 404 });
+    if (/\/(outfits|items)\//.test(String(url))) return new Response(JSON.stringify({ detail: 'Gone' }), { status: 404 });
     return respond(url, options);
   });
   await openPage();
@@ -290,3 +290,113 @@ it('reads each outfit once, when its trip comes near the screen, and shows its p
   expect(screen.getByRole('link', { name: formatShortDate('2026-11-02', 'en') }).closest('li')!.querySelector('img')).not.toBeNull();
   expect(screen.getByRole('link', { name: formatShortDate('2026-11-03', 'en') })).toHaveAttribute('href', '/dashboard/outfits/outfit3');
 });
+
+/** Answers chosen reads, and leaves the rest to the usual answers. */
+function answer(reply: (url: string) => object | number | undefined | Promise<object>) {
+  const respond = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (url, options) => {
+    const body = await reply(String(url));
+    if (typeof body === 'number') return new Response(JSON.stringify({ detail: 'Gone' }), { status: body });
+    return body ? new Response(JSON.stringify(body)) : respond(url, options);
+  });
+}
+/** Holds the screen's arrival until the returned function is called. */
+function screenArrival() {
+  let arrive!: IntersectionObserverCallback;
+  vi.stubGlobal('IntersectionObserver', vi.fn(function (callback: IntersectionObserverCallback) {
+    return {
+      observe: (target: Element) => { if (target.tagName === 'SECTION') arrive = callback; },
+      unobserve: vi.fn(),
+      disconnect: vi.fn(),
+    };
+  }));
+  return () => act(() => arrive([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver));
+}
+const piece = (id: string) => ({ id, type: id, name: id, thumbnail_url: `/${id}.png` });
+const dayOf = (name: string) => screen.getByRole('link', { name }).closest('li')!;
+/** The picture's own address, out of the optimizer's when the test renderer adds one. */
+function pictureOf(name: string) {
+  const source = dayOf(name).querySelector('img')?.getAttribute('src');
+  return source ? new URL(source, 'http://app').searchParams.get('url') ?? source : null;
+}
+const readsOf = (part: string) => vi.mocked(fetch).mock.calls.map(([url]) => String(url)).filter((url) => url.includes(part)).sort();
+const twoDayTrip: Trip = {
+  ...trip,
+  days: [trip.days[0], trip.days[1]],
+  packing: ['shoes', 'socks', 'coat'].map((id) => ({ item_id: id, name: id, count: 1, days_worn: 1 })),
+};
+const firstDay = formatShortDate('2026-11-01', 'en');
+
+it('pictures a packed piece that no day outfit holds from the piece itself', async () => {
+  const arrive = screenArrival();
+  saved = [twoDayTrip];
+  // The second day's outfit was deleted, and the first holds only the shoes.
+  answer((url) => {
+    if (url.endsWith('/outfits/outfit1')) return { id: 'outfit1', items: [piece('shoes')] };
+    if (url.includes('/outfits/')) return 404;
+    if (url.includes('/items/')) return piece(url.split('/').pop()!);
+    return undefined;
+  });
+  await openPage();
+  arrive();
+  await waitFor(() => expect(['shoes', 'socks', 'coat'].map(pictureOf)).toEqual(['/shoes.png', '/socks.png', '/coat.png']));
+  expect(readsOf('/items/')).toEqual(['/api/v1/items/coat', '/api/v1/items/socks']);
+});
+
+it('leaves a deleted piece without a picture, still named and linked', async () => {
+  const arrive = screenArrival();
+  saved = [twoDayTrip];
+  answer((url) => {
+    if (url.includes('/outfits/')) return { id: url.split('/').pop(), items: [piece('shoes')] };
+    return url.includes('/items/') ? 404 : undefined;
+  });
+  await openPage();
+  arrive();
+  await waitFor(() => expect(client.getQueryState(queryKeys.item('socks'))?.status).toBe('error'));
+  expect(pictureOf('socks')).toBeNull();
+  expect(screen.getByRole('link', { name: 'socks' })).toHaveAttribute('href', '/dashboard/wardrobe?item=socks');
+});
+
+it('drops the pictures of an outfit and a piece that have since been deleted', async () => {
+  const arrive = screenArrival();
+  saved = [twoDayTrip];
+  let deleted = false;
+  answer((url) => {
+    if (url.includes('/outfits/')) return deleted ? 404 : { id: url.split('/').pop(), items: [piece('shoes')] };
+    if (url.includes('/items/')) return deleted ? 404 : piece(url.split('/').pop()!);
+    return undefined;
+  });
+  await openPage();
+  arrive();
+  await waitFor(() => expect(['shoes', 'socks', firstDay].map(pictureOf)).toEqual(['/shoes.png', '/socks.png', '/shoes.png']));
+  deleted = true;
+  await act(async () => {
+    await client.refetchQueries({ queryKey: queryKeys.outfit('outfit1') });
+    await client.refetchQueries({ queryKey: queryKeys.outfit('outfit2') });
+    await client.refetchQueries({ queryKey: queryKeys.item('socks') });
+  });
+  await waitFor(() => expect(['shoes', 'socks', firstDay].map(pictureOf)).toEqual([null, null, null]));
+});
+
+it("shows a day's pieces, not a photo of the outfit from another date", async () => {
+  const arrive = screenArrival();
+  saved = [twoDayTrip];
+  answer((url) => url.includes('/outfits/')
+    ? { id: url.split('/').pop(), items: [piece('shoes')], card_image_url: '/another-day.jpg', selfie_photo: { image_url: '/selfie.jpg' } }
+    : url.includes('/items/') ? piece(url.split('/').pop()!) : undefined);
+  await openPage();
+  arrive();
+  await waitFor(() => expect(pictureOf(firstDay)).toBe('/shoes.png'));
+});
+
+it('shows no temperature until the unit is known', () => withEnglish(async () => {
+  saved = [twoDayTrip];
+  let load!: (preferences: object) => void;
+  const preferences = new Promise<object>((resolve) => { load = resolve; });
+  answer((url) => url.endsWith('/users/me/preferences') ? preferences : undefined);
+  await openPage();
+  expect(screen.getAllByText('Forecast')).not.toHaveLength(0);
+  expect(screen.queryByText(/°/)).not.toBeInTheDocument();
+  await act(async () => { load({ temperature_unit: 'fahrenheit' }); });
+  expect(await screen.findAllByText('50 to 64 °F')).toHaveLength(2);
+}));
