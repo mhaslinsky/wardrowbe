@@ -19,7 +19,7 @@ Sources: [sign-in page](../frontend/app/login/page.tsx), [onboarding page](../fr
 
 On a phone, the bar at the bottom has **Today**, **Closet**, **Build**, **History** and **More**. On a computer, the bar at the top has **Today**, **Closet**, **Wishlist**, **Build**, **History**, **Inspiration**, **More** and **Search**. The current place is marked; the page of one outfit marks **History**. **Search** opens **Closet** with the cursor in the search box.
 
-**More** has two parts. **Places** lists every other page: **Suggest Outfit**, **Outfits**, **Trips**, **AI Learning**, **Analytics** and **Outfit selfie**. It also lists **Wishlist** and **Inspiration**, on a computer too. **Settings** has a page each for **Look**, **Colors**, **Fit**, **Washing**, **Suggestions**, **Preview photo**, **Account** and **Notifications**. This guide writes them as **Settings > Colors** and so on. The arrow beside the title of a settings page or **Outfit selfie** goes back to **More**, except on **Notifications**, which has no arrow; on a phone, **Inspiration** has it too. At the bottom, use **Language** to change the language and **Sign out** to leave.
+**More** has two parts. **Places** lists every other page: **Suggest Outfit**, **Outfits**, **Trips**, **AI Learning**, **Analytics** and **Outfit selfie**. It also lists **Wishlist** and **Inspiration**, on a computer too. **Settings** has a page each for **Look**, **Colors**, **Fit**, **Washing**, **Suggestions**, **Preview photo**, **Account** and **Notifications**. This guide writes them as **Settings > Colors** and so on. The arrow beside the title of a settings page, **Trips**, **AI Learning**, **Analytics** or **Outfit selfie** goes back to **More**; on a phone, **Inspiration** has it too. At the bottom, use **Language** to change the language and **Sign out** to leave.
 
 ## Choose how the app looks
 
@@ -342,7 +342,7 @@ Sources: [trip planning service](../backend/app/services/trip_service.py), [trip
 
 ### Set a schedule
 
-1. Open **Notifications** and choose **Add Schedule**.
+1. Open **Settings > Notifications** and choose **Add Schedule** below **Delivery Schedule**.
 2. Pick **Day**, **Time**, and **Occasion**. Check your **Timezone** in **Settings > Account** first.
 3. **Send notification** defaults to on. If it is on and no enabled channel is available, the worker skips outfit generation entirely. Set up and enable a channel, or switch **Send notification** off to generate outfits without sending notifications.
 4. Enable **Notify day before** to deliver on the previous day at the configured **Time**, using tomorrow's forecast when available. Choose an evening time if you prefer. Review the displayed notification day and time.
@@ -351,7 +351,7 @@ Review generated outfits in the daily view. Schedules can be enabled, disabled, 
 
 ### Add a delivery channel
 
-Under **Notification Channels**, choose **Add Channel** and a channel type:
+Under **Notification Channels** in **Settings > Notifications**, choose **Add Channel** and a channel type:
 
 - **ntfy Push Notifications**: use the server URL and topic agreed with the operator, and subscribe to that topic in your ntfy app. Add an access token if the server requires one; a server-configured token may be used when offered.
 - **Mattermost**: supply an incoming webhook created in Mattermost.

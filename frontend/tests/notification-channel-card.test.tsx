@@ -12,11 +12,11 @@ import { secretSelector } from '@/lib/posthog'
 vi.unmock('next-intl')
 
 function renderCard(locale: string, setting: NotificationSettings) {
-  const notifications = JSON.parse(
-    readFileSync(resolve(__dirname, '..', 'messages', locale, 'notifications.json'), 'utf8'),
-  )
+  const [notifications, common] = ['notifications', 'common'].map((namespace) => JSON.parse(
+    readFileSync(resolve(__dirname, '..', 'messages', locale, `${namespace}.json`), 'utf8'),
+  ))
   return render(
-    <NextIntlClientProvider locale={locale} messages={{ notifications }}>
+    <NextIntlClientProvider locale={locale} messages={{ notifications, common }}>
       <ChannelCard
         setting={setting}
         onTest={() => {}}
@@ -63,7 +63,7 @@ describe('ChannelCard', () => {
 
   it.each([
     ['a valid channel', expoSetting, []],
-    ['a channel this version rejects', rejectedEmailSetting, ['Invalid settings', 'These settings are no longer accepted, so nothing is sent through this channel. Delete it and add it again.']],
+    ['a channel this version rejects', rejectedEmailSetting, ['Invalid settings', 'Nothing is sent here. Delete it and add it again.']],
   ] as const)('flags %s', (_case, setting, shown) => {
     const { container } = renderCard('en', setting)
     for (const text of shown) expect(screen.getByText(text)).toBeInTheDocument()

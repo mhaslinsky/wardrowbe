@@ -8,12 +8,10 @@
     "channelEnabled": "チャンネルを有効にしました",
     "channelType": "チャンネルタイプ",
     "deleteConfirm": {
-      "description": "この通知チャンネルを削除し、このチャンネル経由の通知をすべて停止します。",
+      "description": "このチャンネルの通知は停止します。",
       "title": "通知チャンネルを削除しますか？"
     },
-    "description": "チャンネルを追加して、毎日のコーデのおすすめを受け取りましょう",
     "dialog": {
-      "description": "コーデのおすすめを受け取る新しい方法を設定します。",
       "title": "通知チャンネル"
     },
     "fields": {
@@ -30,10 +28,9 @@
       "topicSubscribe": "ntfyアプリでこのトピックを購読してください"
     },
     "invalidConfig": "無効な設定",
-    "invalidConfigHint": "この設定は現在受け付けられないため、このチャンネルには何も送信されません。削除してからもう一度追加してください。",
+    "invalidConfigHint": "何も送信されません。削除してもう一度追加してください。",
     "mobileAppRegistered": "モバイルアプリから登録済み",
     "noChannels": "通知チャンネルが未設定",
-    "noChannelsDesc": "チャンネルを追加してコーデ提案の受信を開始",
     "placeholders": {
       "accessToken": "tk_...",
       "emailAddress": "you@example.com"
@@ -75,10 +72,7 @@
       "description": "この配信スケジュールを削除します。",
       "title": "スケジュールを削除しますか？"
     },
-    "description": "毎日コーデのおすすめを受け取る時間を設定",
-    "dialogDescription": "コーデのおすすめを受け取るタイミングを設定します。",
     "noSchedules": "スケジュール未設定",
-    "noSchedulesDesc": "スケジュールを追加して毎日コーデ提案を受信",
     "notifyDayBefore": "前日に通知",
     "notifyDayBeforeDesc": "前日の夕方に明日の天気予報の通知を受け取る",
     "notifyDayBeforeInfo": "{outfitDay}のコーデの通知を、{notifyDay}の{time}に受け取ります。",
@@ -94,7 +88,5 @@
     "willNotifyDayBefore": "前日に通知します",
     "willNotifySameDay": "当日に通知します"
   },
-  "subtitle": "コーデのおすすめを受け取る方法とタイミングを設定",
-  "title": "通知",
   "updateFailed": "更新に失敗しました"
 }

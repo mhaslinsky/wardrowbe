@@ -8,12 +8,10 @@
     "channelEnabled": "Canal activé",
     "channelType": "Type de canal",
     "deleteConfirm": {
-      "description": "Cela supprimera ce canal de notification et arrêtera toutes les notifications envoyées via celui-ci.",
+      "description": "Les notifications par ce canal s'arrêtent.",
       "title": "Supprimer le canal de notification ?"
     },
-    "description": "Ajoutez des canaux pour recevoir vos recommandations de tenues quotidiennes",
     "dialog": {
-      "description": "Configurez une nouvelle façon de recevoir des recommandations de tenues.",
       "title": "Canal de notification"
     },
     "fields": {
@@ -30,10 +28,9 @@
       "topicSubscribe": "Abonnez-vous à ce sujet dans votre application ntfy"
     },
     "invalidConfig": "Paramètres invalides",
-    "invalidConfigHint": "Ces paramètres ne sont plus acceptés, donc rien n'est envoyé par ce canal. Supprimez-le puis ajoutez-le à nouveau.",
+    "invalidConfigHint": "Rien n'est envoyé ici. Supprimez ce canal et ajoutez-le à nouveau.",
     "mobileAppRegistered": "Enregistré depuis l’application mobile",
     "noChannels": "Aucun canal de notification configuré",
-    "noChannelsDesc": "Ajoutez un canal pour commencer à recevoir des suggestions de tenues",
     "placeholders": {
       "accessToken": "tk_...",
       "emailAddress": "vous@exemple.com"
@@ -75,10 +72,7 @@
       "description": "Cela supprimera ce programme de livraison.",
       "title": "Supprimer l'horaire ?"
     },
-    "description": "Définissez quand vous souhaitez recevoir des recommandations de tenues chaque jour",
-    "dialogDescription": "Configurez quand vous souhaitez recevoir des recommandations.",
     "noSchedules": "Aucun horaire configuré",
-    "noSchedulesDesc": "Ajoutez un horaire pour recevoir des suggestions de tenues quotidiennes",
     "notifyDayBefore": "Notifier la veille",
     "notifyDayBeforeDesc": "Recevez une notification la veille au soir avec les prévisions du lendemain",
     "notifyDayBeforeInfo": "Vous recevrez la notification {notifyDay} à {time} pour votre tenue de {outfitDay}.",
@@ -94,7 +88,5 @@
     "willNotifyDayBefore": "Notification la veille",
     "willNotifySameDay": "Notification le jour même"
   },
-  "subtitle": "Configurez comment et quand vous recevez des recommandations de tenues",
-  "title": "Notifications",
   "updateFailed": "Échec de la mise à jour"
 }

@@ -1,20 +1,12 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { Bell, Loader2, Mail, MessageSquare, Send, Smartphone, Trash2 } from 'lucide-react';
+import { Loader2, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { SWITCH, WORD_BUTTON } from '@/components/settings/rows';
 import { Switch } from '@/components/ui/switch';
 import type { NotificationChannel, NotificationSettings } from '@/lib/hooks/use-notifications';
-
-const CHANNEL_ICONS: Record<NotificationChannel, ReactNode> = {
-  ntfy: <Bell className="h-5 w-5" />,
-  mattermost: <MessageSquare className="h-5 w-5" />,
-  email: <Mail className="h-5 w-5" />,
-  expo_push: <Smartphone className="h-5 w-5" />,
-};
+import { cn } from '@/lib/utils';
 
 export function ChannelCard({
   setting,
@@ -30,58 +22,39 @@ export function ChannelCard({
   testing: boolean;
 }) {
   const t = useTranslations('notifications');
+  const common = useTranslations('common');
   const details: Record<NotificationChannel, ReactNode> = {
     ntfy: <span data-posthog-secret>{setting.config.topic}</span>,
     mattermost: t('channels.webhookConfigured'),
     email: setting.config.address,
     expo_push: t('channels.mobileAppRegistered'),
   };
+  const name = t(`channels.types.${setting.channel}`);
   return (
-    <Card>
-      <CardContent className="pt-6">
-        <div className="flex items-start justify-between">
-          <div className="flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-primary/10 text-primary">
-              {CHANNEL_ICONS[setting.channel]}
-            </div>
-            <div>
-              <p className="font-medium">{t(`channels.types.${setting.channel}`)}</p>
-              <p className="text-sm text-muted-foreground">{details[setting.channel]}</p>
-              {setting.config_error && (
-                <p className="text-sm text-destructive">{t('channels.invalidConfigHint')}</p>
-              )}
-            </div>
-          </div>
-          <Switch checked={setting.enabled} onCheckedChange={onToggle} />
+    <div role="group" aria-label={name} className="border-b py-1">
+      <div className="flex min-h-14 items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <p className="break-words text-text font-semibold">{name}</p>
+          <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{details[setting.channel]}</p>
         </div>
-        <div className="flex items-center gap-2 mt-4">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onTest}
-            disabled={testing || !setting.enabled}
-          >
-            {testing ? (
-              <Loader2 className="h-4 w-4 animate-spin mr-1" />
-            ) : (
-              <Send className="h-4 w-4 mr-1" />
-            )}
-            {t('channels.test')}
-          </Button>
-          <Badge variant="secondary">{t('channels.priority', { level: setting.priority })}</Badge>
-          {setting.config_error && (
-            <Badge variant="destructive">{t('channels.invalidConfig')}</Badge>
-          )}
-          <Button
-            variant="ghost"
-            size="sm"
-            className="ml-auto text-destructive hover:text-destructive"
-            onClick={onDelete}
-          >
-            <Trash2 className="h-4 w-4" />
-          </Button>
+        <button type="button" aria-label={`${common('delete')}: ${name}`} className="flex h-11 w-11 shrink-0 items-center justify-center text-destructive" onClick={onDelete}>
+          <Trash2 aria-hidden="true" className="h-4 w-4" />
+        </button>
+        <Switch className={SWITCH} aria-label={name} checked={setting.enabled} onCheckedChange={onToggle} />
+      </div>
+      {setting.config_error && (
+        <div className="text-sm text-destructive">
+          <p className="font-semibold">{t('channels.invalidConfig')}</p>
+          <p>{t('channels.invalidConfigHint')}</p>
         </div>
-      </CardContent>
-    </Card>
+      )}
+      <div className="flex min-h-11 items-center justify-between gap-4">
+        <button type="button" className={cn(WORD_BUTTON, 'min-w-11')} onClick={onTest} disabled={testing || !setting.enabled}>
+          {testing && <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />}
+          {t('channels.test')}
+        </button>
+        <span className="text-sm text-muted-foreground">{t('channels.priority', { level: setting.priority })}</span>
+      </div>
+    </div>
   );
 }
