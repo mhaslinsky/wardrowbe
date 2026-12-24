@@ -8,6 +8,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from app.models.preference import UserPreference
 from app.schemas.preference import PreferenceUpdate, StyleProfile, stored_outfit_identity_types
+from app.services.color_preferences import NEAR_FACE_AVOID_KEY, near_face_after
 from app.utils.preference_defaults import (
     DEFAULT_LAYERING_PREFERENCE,
     DEFAULT_OCCASION,
@@ -91,7 +92,12 @@ class PreferenceService:
                     "message": "Preview and apply a change to the counting types",
                 },
             )
+        scope_changes = update_data.pop("color_avoid_scopes", None)
         update_data = self._strip_color_overlaps(update_data, preferences)
+        near_face_avoid = None
+        if scope_changes is not None or "color_avoid" in update_data:
+            avoided = update_data.get("color_avoid", preferences.color_avoid) or []
+            near_face_avoid = near_face_after(preferences, avoided, scope_changes or {})
 
         for field, value in update_data.items():
             if field in (
@@ -105,7 +111,11 @@ class PreferenceService:
             else:
                 setattr(preferences, field, value)
 
-        if style_profile is not None or "color_season" in data.model_fields_set:
+        if (
+            style_profile is not None
+            or near_face_avoid is not None
+            or "color_season" in data.model_fields_set
+        ):
             merged_profile = func.coalesce(
                 func.nullif(UserPreference.style_profile, cast(JSONB.NULL, JSONB)), cast({}, JSONB)
             )
@@ -118,6 +128,12 @@ class PreferenceService:
                     merged_profile = merged_profile.op("||")(
                         cast({"color_season": color_season}, JSONB)
                     )
+            if near_face_avoid:
+                merged_profile = merged_profile.op("||")(
+                    cast({NEAR_FACE_AVOID_KEY: near_face_avoid}, JSONB)
+                )
+            elif near_face_avoid is not None:
+                merged_profile = merged_profile.op("-")(NEAR_FACE_AVOID_KEY)
             await self.db.execute(
                 update(UserPreference)
                 .where(UserPreference.user_id == user_id)

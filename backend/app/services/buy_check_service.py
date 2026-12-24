@@ -37,6 +37,17 @@ QUESTIONS = {
     },
 }
 
+COLOR_INSTRUCTION = (
+    " Weigh color_preferences: a color in avoid_colors_on_this_item counts against the item. "
+    "An avoid color missing from that list does not. Treat the color season as a weaker hint."
+)
+COLOR_QUESTIONS = {
+    name: {**question, "instructions": question["instructions"] + COLOR_INSTRUCTION}
+    if name in {"predicted_rating", "style_and_look"}
+    else question
+    for name, question in QUESTIONS.items()
+}
+
 
 def number(value: Any, minimum: float = 0, maximum: float = 1) -> float:
     if not is_finite_number(value) or not minimum <= value <= maximum:
@@ -137,6 +148,23 @@ async def get_buy_check(db: AsyncSession, user_id: UUID, item_id: UUID) -> dict[
         "near_duplicate": False,
         "outfits": evidence.outfit_ideas_found,
     }
+    colors = state.get("color_preferences")
+    if colors and colors["avoid_colors_on_this_item"]:
+        result["minuses"].append(
+            {
+                "kind": "avoid_color",
+                "citations": [
+                    {
+                        "source_id": f"item:{item_id}:color:{color}",
+                        "item_id": str(item_id),
+                        "field": "color",
+                        "quote": color,
+                    }
+                    for color in colors["avoid_colors_on_this_item"]
+                ],
+            }
+        )
+    questions = COLOR_QUESTIONS if colors else QUESTIONS
     gate = None
     if evidence.skip["matches"]:
         gate = "skip"
@@ -216,7 +244,7 @@ async def get_buy_check(db: AsyncSession, user_id: UUID, item_id: UUID) -> dict[
                     MODEL_URL,
                     context=context,
                     model=model,
-                    body={"model": model, "state": state, "questions": QUESTIONS},
+                    body={"model": model, "state": state, "questions": questions},
                     headers={"Authorization": f"Bearer {settings.wardrowbe_openrouter_api_key}"},
                     response_format="decision",
                     notice_status=result["notice_status"],
@@ -254,7 +282,7 @@ async def get_buy_check(db: AsyncSession, user_id: UUID, item_id: UUID) -> dict[
                     "model_used": payload["model"][:120],
                     "requested_model": model,
                     "pluses": pluses,
-                    "minuses": minuses,
+                    "minuses": result["minuses"] + minuses,
                     "unknowns": unknowns,
                 }
             except (HTTPError, ValueError) as error:

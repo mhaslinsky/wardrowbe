@@ -4,7 +4,7 @@ from pydantic import AfterValidator, BaseModel, Field, model_validator
 
 from app.config import get_settings
 from app.data.color_seasons import ColorSeason
-from app.schemas.color import ColorList
+from app.schemas.color import AvoidScope, AvoidScopes, ColorList
 from app.schemas.outfit import Occasion
 from app.services.outfit_identity import minimum_counting_types
 from app.utils.garment_vocabulary import DEFAULT_WASH_INTERVALS, TYPES
@@ -271,6 +271,7 @@ class PreferenceUpdate(ActiveHours):
 
     color_favorites: ColorList | None = None
     color_avoid: ColorList | None = None
+    color_avoid_scopes: AvoidScopes | None = None
     style_profile: StyleProfile | None = None
     default_occasion: Occasion | None = None
     temperature_unit: str | None = Field(default=None, pattern="^(celsius|fahrenheit)$")
@@ -303,6 +304,7 @@ class PreferenceResponse(PreferenceBase):
         default_factory=lambda: dict(DEFAULT_WASH_INTERVALS)
     )
     preview_preferences: PreviewPreferences
+    color_avoid_scopes: dict[str, AvoidScope]
 
     class Config:
         from_attributes = True

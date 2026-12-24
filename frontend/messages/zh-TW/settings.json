@@ -85,6 +85,10 @@
   },
   "colors": {
     "colorsToAvoid": "避免的顏色",
+    "scope": {
+      "near_face": "靠近臉部",
+      "everywhere": "所有位置"
+    },
     "favoriteColors": "喜愛的顏色"
   },
   "confirmReset": "確定要重設所選顏色、洗滌間隔和模式、推薦、已排除的單品和組合、預覽偏好和 AI 端點嗎？",

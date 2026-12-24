@@ -6,6 +6,7 @@ from uuid import UUID
 from app.data.color_seasons import COLOR_SEASONS, stored_color_season
 from app.models.item import ClothingItem
 from app.models.preference import UserPreference
+from app.services.color_preferences import avoid_colors_on, is_liked, item_colors
 from app.services.weather_service import WeatherData
 from app.utils.clothing import ITEM_ROLE
 from app.utils.garment_vocabulary import (
@@ -345,15 +346,15 @@ def _preference_score(
     score = 1.0
     # Every colour on the item counts, not just the primary: a navy jumper with white
     # stripes should react to "avoid white" and to "love navy" alike.
-    colors = {colour.lower() for colour in [item.primary_color, *(item.colors or [])] if colour}
+    colors = item_colors(item)
 
     if preferences:
         fav_colors = {colour.lower() for colour in (preferences.color_favorites or [])}
-        avoid_colors = {colour.lower() for colour in (preferences.color_avoid or [])}
+        avoided = avoid_colors_on(item, preferences)
 
         if colors & fav_colors:
             score += 0.1
-        if colors & avoid_colors:
+        if "everywhere" in avoided.values() or (avoided and not is_liked(item)):
             score -= 0.3
 
         score += _season_color_delta(item, preferences)

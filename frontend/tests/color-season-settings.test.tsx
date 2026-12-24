@@ -230,3 +230,24 @@ it('sends both palette lists even when the favorite list already matches', async
   fireEvent.click(apply);
   await waitFor(() => expect(state.save).toHaveBeenCalledWith({ color_favorites: best, color_avoid: avoid }));
 });
+
+it('shows where each avoid color counts and changes it with one tap', async () => {
+  state.preferences = { standing_rules: [], color_favorites: ['navy'], color_avoid: ['black', 'red'], color_avoid_scopes: { black: 'everywhere', red: 'near_face' } }
+  render(<ColorsPage />)
+  const list = screen.getByRole('list', { name: 'colors.colorsToAvoid' })
+  expect(within(list).getAllByRole('button').map((button) => button.textContent)).toEqual(['blackeverywhere', 'rednear_face'])
+  fireEvent.click(within(list).getByRole('button', { name: /black/ }))
+  await waitFor(() => expect(state.save).toHaveBeenLastCalledWith({ color_avoid_scopes: { black: 'near_face', red: 'near_face' } }))
+  expect(within(list).getAllByRole('button').map((button) => button.textContent)).toEqual(['blacknear_face', 'rednear_face'])
+  fireEvent.click(within(list).getByRole('button', { name: /red/ }))
+  await waitFor(() => expect(state.save).toHaveBeenLastCalledWith({ color_avoid_scopes: { black: 'near_face', red: 'everywhere' } }))
+})
+
+it('starts a color just added near the face and lists none when nothing is avoided', async () => {
+  state.preferences = { standing_rules: [], color_favorites: [], color_avoid: [], color_avoid_scopes: {} }
+  render(<ColorsPage />)
+  expect(screen.queryByRole('list', { name: 'colors.colorsToAvoid' })).not.toBeInTheDocument()
+  fireEvent.click(within(screen.getByRole('group', { name: 'colors.colorsToAvoid' })).getByTitle('black'))
+  await waitFor(() => expect(state.save).toHaveBeenCalledWith({ color_avoid: ['black'] }))
+  expect(within(screen.getByRole('list', { name: 'colors.colorsToAvoid' })).getByRole('button')).toHaveTextContent('blacknear_face')
+})

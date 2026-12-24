@@ -22,6 +22,7 @@ from app.schemas.preference import (
     stored_outfit_identity_types,
     stored_wash_intervals,
 )
+from app.services.color_preferences import avoid_scopes
 from app.services.fit_profile_service import FitProfileService
 from app.services.learning_service import LearningService
 from app.services.outfit_identity import counting_rule
@@ -72,6 +73,7 @@ def _build_preference_response(preferences, preview_preferences) -> PreferenceRe
         if preferences.color_favorites is not None
         else [],
         color_avoid=preferences.color_avoid if preferences.color_avoid is not None else [],
+        color_avoid_scopes=avoid_scopes(preferences),
         style_profile=preferences.style_profile
         if preferences.style_profile is not None
         else StyleProfile().model_dump(),

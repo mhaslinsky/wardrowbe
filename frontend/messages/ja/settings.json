@@ -85,6 +85,10 @@
   },
   "colors": {
     "colorsToAvoid": "避けたい色",
+    "scope": {
+      "near_face": "顔まわり",
+      "everywhere": "すべて"
+    },
     "favoriteColors": "好きな色"
   },
   "confirmReset": "選んだ色、洗濯間隔とモード、提案、除外したアイテムと組み合わせ、プレビュー設定、AIエンドポイントをリセットしますか？",

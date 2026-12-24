@@ -85,6 +85,10 @@
   },
   "colors": {
     "colorsToAvoid": "Couleurs à éviter",
+    "scope": {
+      "near_face": "Près du visage",
+      "everywhere": "Partout"
+    },
     "favoriteColors": "Couleurs préférées"
   },
   "confirmReset": "Réinitialiser les choix de couleurs, les intervalles et modes de lavage, les suggestions, les articles et combinaisons exclus, les préférences des aperçus et les points de terminaison IA ?",

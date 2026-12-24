@@ -17,6 +17,7 @@ class BuyCheckReason(BaseModel):
         "feel_and_quality",
         "style_and_look",
         "few_outfits",
+        "avoid_color",
         "skip",
         "wrong_size",
         "duplicate",

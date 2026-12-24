@@ -177,6 +177,9 @@ export interface AIEndpoint {
 
 export type LaundryMode = 'count' | 'manual';
 
+/** Where a color to avoid counts. */
+export type AvoidScope = 'near_face' | 'everywhere';
+
 export interface Preferences {
   active_start_hour?: number | null;
   active_end_hour?: number | null;
@@ -194,6 +197,7 @@ export interface Preferences {
   standing_rules: string[];
   color_favorites: string[];
   color_avoid: string[];
+  color_avoid_scopes?: Record<string, AvoidScope>;
   style_profile: StyleProfile;
   default_occasion: string;
   temperature_unit: 'celsius' | 'fahrenheit';

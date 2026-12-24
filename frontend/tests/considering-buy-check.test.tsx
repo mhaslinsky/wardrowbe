@@ -142,6 +142,11 @@ it('sends one paid request for two clicks before a render and aborts it on unmou
   expect(signals.every(signal => signal.aborted)).toBe(true);
   finish?.();
 });
+it('names a color you avoid under Against', async () => {
+  result.minuses = [{ kind: 'avoid_color', citations: [{ source_id: 'item:candidate:color:black', item_id: 'candidate', field: 'color', quote: 'black' }] }];
+  await open(); await check(); await screen.findByText(key('avoid_color'));
+  expect(screen.getByText((_, element) => element?.tagName === 'SPAN' && element.textContent === 'Linen shirt: “black”')).toBeInTheDocument();
+});
 it('renders anchor citations as plain item names and outfit entries as owned-item links', async () => {
   result.minuses = [{ kind: 'few_outfits', citations: [{ source_id: 'closet:outfits', item_id: 'candidate', field: 'closet.outfits_completed.count', value: 1 }] }];
   await open(); await check(); await screen.findByText(key('few_outfits'));

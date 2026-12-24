@@ -85,6 +85,10 @@
   },
   "colors": {
     "colorsToAvoid": "Colori da evitare",
+    "scope": {
+      "near_face": "Vicino al viso",
+      "everywhere": "Ovunque"
+    },
     "favoriteColors": "Colori preferiti"
   },
   "confirmReset": "Ripristinare colori scelti, intervalli e modalità di lavaggio, suggerimenti, capi e combinazioni esclusi, preferenze anteprima ed endpoint IA?",
