@@ -1,0 +1,2 @@
+Follow the standing wishes in <preview_preferences> for how this garment is worn. The first image's pose, stance, expression, gaze and framing already follow them: keep those exactly.
+Where <change_request> and a wish conflict, follow <change_request>.
