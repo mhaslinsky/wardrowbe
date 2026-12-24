@@ -49,8 +49,8 @@ export function LookSection({ look, busy, onDelete }: { look: InspirationLook; b
             const item = look.items.find((candidate) => candidate.id === slot.item_id);
             const description = [colorLabel(slot.color), typeLabel(slot.type), fitLabel(slot.fit), patternLabel(slot.pattern)].join(', ');
             return (
-              <Tile key={index} name={item?.name ?? description} photo={plate(item?.image_url, item ? undefined : typeLabel(slot.type))}>
-                {item && <p className={NOTE}>{description}</p>}
+              <Tile key={index} name={item?.name ?? typeLabel(slot.type)} photo={plate(item?.image_url, item ? undefined : typeLabel(slot.type))}>
+                <p className={NOTE}>{description}</p>
                 <p className={cn(NOTE, slot.no_match && 'font-semibold text-destructive')}>
                   {slot.no_match ? t('noMatch') : t('strength', { value: Math.round(slot.match_strength * 100) })}
                 </p>

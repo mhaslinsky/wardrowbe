@@ -172,8 +172,11 @@ export default function SelfiePage() {
               {selected.map((item) => (
                 <WardrobeTile key={item.id} item={item} across={2} selected={item.id === swapId}>
                   <div className="flex flex-wrap gap-x-4">
-                    <button type="button" className={TILE_BUTTON} disabled={locked} onClick={() => openPicker(item.id)}>{t('swap')}</button>
-                    <button type="button" className={TILE_BUTTON} disabled={locked} onClick={() => changeSelection(selected.filter((chosen) => chosen.id !== item.id))}>{tc('remove')}</button>
+                    <button type="button" className={TILE_BUTTON} disabled={locked} aria-pressed={item.id === swapId} onClick={() => openPicker(item.id)}>{t('swap')}</button>
+                    <button type="button" className={TILE_BUTTON} disabled={locked} onClick={() => {
+                      if (item.id === swapId) closePicker();
+                      changeSelection(selected.filter((chosen) => chosen.id !== item.id));
+                    }}>{tc('remove')}</button>
                   </div>
                 </WardrobeTile>
               ))}
