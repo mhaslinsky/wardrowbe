@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 
 import { ImageLightbox } from '@/components/image-lightbox';
+import { ItemPhotoViewer } from '@/components/item-photo-viewer';
 import { OutfitPicture } from '@/components/look/outfit/picture';
 import { OutfitPhoto } from '@/components/outfit-photo';
 import { OutfitPreview } from '@/components/outfit-preview';
@@ -90,7 +91,15 @@ beforeEach(() => {
   window.history.replaceState(null, '', '/dashboard');
   window.history.pushState(PAGE, '', '/dashboard/outfits/look');
 });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(async () => {
+  vi.restoreAllMocks();
+  const real = window.history.back.bind(window.history);
+  let removed: Promise<void> | undefined;
+  vi.spyOn(window.history, 'back').mockImplementation(() => { removed = popped(); real(); });
+  cleanup();
+  await removed;
+  vi.restoreAllMocks();
+});
 
 describe('back closes the viewer', () => {
   it('adds one entry, and back closes the viewer on the same page', async () => {
@@ -306,5 +315,124 @@ describe('pictures open in the viewer', () => {
     fireEvent.click(button);
     await waitFor(() => expect(document.querySelector('.yarl__slide_current img')).toHaveAttribute('src', full));
     expect(screen.queryByRole('button', { name: 'next' })).toBeNull();
+  });
+});
+
+describe('item photo viewer', () => {
+  const item = (
+    <ItemPhotoViewer images={[{ id: 'primary', url: '/item.jpg' }]} index={0} alt="Shirt">
+      <span>Photo</span>
+    </ItemPhotoViewer>
+  );
+  // As on the item dialog, with the app's own viewer mounted and idle beside it.
+  const dialog = (shown: boolean) => (
+    <Viewer>
+      <Dialog open={shown}>
+        <DialogContent aria-describedby={undefined}>
+          <DialogTitle>item</DialogTitle>
+          {item}
+        </DialogContent>
+      </Dialog>
+    </Viewer>
+  );
+  const photo = () => screen.queryByRole('dialog', { name: 'Shirt' });
+  const gone = () => waitFor(() => expect(photo()).toBeNull());
+  async function openPhoto() {
+    fireEvent.click(screen.getByRole('button', { name: 'open' }));
+    await waitFor(() => expect(container()).toBeTruthy());
+  }
+  const ways = {
+    button: () => fireEvent.click(screen.getByRole('button', { name: 'close' })),
+    escape: closers.escape,
+    backdrop: closers.backdrop,
+  };
+
+  it('adds one entry, and back closes the photo with the item dialog still open', async () => {
+    render(dialog(true));
+    const length = window.history.length;
+    await openPhoto();
+    expect(window.history.length).toBe(length + 1);
+    const went = vi.spyOn(window.history, 'back');
+
+    const back = popped();
+    window.history.go(-1);
+    await back;
+
+    await gone();
+    expect(screen.getByRole('dialog', { name: 'item' })).toBeInTheDocument();
+    expect(window.history.state).toEqual(PAGE);
+    expect(went).not.toHaveBeenCalled();
+  });
+
+  it.each(Object.keys(ways) as (keyof typeof ways)[])('closing by %s removes its entry', async (method) => {
+    render(dialog(true));
+    await openPhoto();
+    const went = vi.spyOn(window.history, 'back');
+    const back = popped();
+    ways[method]();
+    await back;
+    await gone();
+    expect(screen.getByRole('dialog', { name: 'item' })).toBeInTheDocument();
+    expect(window.history.state).toEqual(PAGE);
+    expect(went).toHaveBeenCalledTimes(1);
+  });
+
+  it('removes its entry when the item dialog closes with the photo open', async () => {
+    const view = render(dialog(true));
+    await openPhoto();
+    const went = vi.spyOn(window.history, 'back');
+    const back = popped();
+    view.rerender(dialog(false));
+    await back;
+    expect(photo()).toBeNull();
+    expect(window.history.state).toEqual(PAGE);
+    expect(went).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps one entry when reopened before the close has left the old one', async () => {
+    render(dialog(true));
+    const length = window.history.length;
+    await openPhoto();
+    const real = window.history.back.bind(window.history);
+    const held = vi.spyOn(window.history, 'back').mockImplementation(() => {});
+    ways.button();
+    await waitFor(() => expect(held).toHaveBeenCalledTimes(1));
+    await gone();
+    await openPhoto();
+
+    const back = popped();
+    real();
+    await back;
+
+    await waitFor(() => expect(window.history.state).not.toEqual(PAGE));
+    expect(window.history.length).toBe(length + 1);
+    expect(photo()).not.toBeNull();
+  });
+
+  it('steps back once over its old entry after forward, with two views listening', async () => {
+    render(dialog(true));
+    await openPhoto();
+    const back = popped();
+    window.history.go(-1);
+    await back;
+    await gone();
+    const went = vi.spyOn(window.history, 'back');
+
+    const there = popped(2);
+    window.history.forward();
+    await there;
+
+    expect(went).toHaveBeenCalledTimes(1);
+    expect(window.history.state).toEqual(PAGE);
+  });
+
+  it('steps back once over an entry left by a reload, with two views mounting', async () => {
+    window.history.pushState({ ...PAGE, photoViewer: true }, '');
+    const went = vi.spyOn(window.history, 'back');
+    const back = popped();
+    render(dialog(true));
+    await back;
+    expect(went).toHaveBeenCalledTimes(1);
+    expect(window.history.state).toEqual(PAGE);
   });
 });
