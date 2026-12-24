@@ -20,6 +20,9 @@ const state = vi.hoisted(() => ({
   saving: false,
   answered: [] as string[],
   edit: null as string | null,
+  /** The day in the address, and where the page went. */
+  day: null as string | null,
+  went: vi.fn(),
   outfit: undefined as unknown,
   asked: [] as string[],
   wait: {} as Record<string, Promise<void>>,
@@ -38,8 +41,8 @@ const state = vi.hoisted(() => ({
 vi.mock('sonner', () => ({ toast: { error: state.toast, success: vi.fn(), info: vi.fn() } }));
 vi.mock('next/image', () => ({ default: ({ fill, ...props }: any) => <img {...props} /> }));
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(state.edit ? `edit=${state.edit}` : ''),
+  useRouter: () => ({ push: (to: string) => state.went('push', to), replace: (to: string) => state.went('replace', to) }),
+  useSearchParams: () => new URLSearchParams(state.edit ? `edit=${state.edit}` : state.day ? `day=${state.day}` : ''),
 }));
 vi.mock('@/lib/api', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/lib/api')>(),
@@ -125,6 +128,8 @@ beforeEach(() => {
   state.create.mockReset().mockResolvedValue({ id: 'saved' });
   state.single = {};
   state.edit = null;
+  state.day = null;
+  state.went.mockReset();
   state.outfit = undefined;
   state.asked = [];
   state.answered = [];
@@ -982,4 +987,48 @@ it('keeps the edits of an outfit while the session is gone for a moment', async 
   Object.assign(sessionMock, { status: 'authenticated', data: session });
   view.rerender(page());
   expect(shown('top')).toContain('Polo');
+});
+
+describe('opened to plan a day', () => {
+  const dayBox = async () => within((await openSheet()).sheet).getByLabelText('day') as HTMLInputElement;
+
+  it('is set to that day, keeps the draft, and returns to the day once saved', async () => {
+    state.day = '2026-12-25';
+    window.localStorage.setItem('studio_draft_v2:me', JSON.stringify({ items: ['polo', 'jeans'], name: '', occasion: null, timestamp: Date.now() }));
+    open();
+    await waitFor(() => expect(shown('top')).toContain('Polo'));
+    const box = await dayBox();
+    expect(box.value).toBe('2026-12-25');
+    saveFrom(screen.getByRole('dialog'));
+    const sent = await saved();
+    expect(sent.scheduled_for).toBe('2026-12-25');
+    expect(sent.items).toEqual(expect.arrayContaining(['polo', 'jeans']));
+    await waitFor(() => expect(state.went.mock.calls).toEqual([['replace', '/dashboard/plan?date=2026-12-25']]));
+  });
+  it('returns to the day chosen in its place', async () => {
+    state.day = '2026-12-25';
+    open();
+    await ready();
+    fireEvent.change(await dayBox(), { target: { value: '2026-12-26' } });
+    saveFrom(screen.getByRole('dialog'));
+    expect((await saved()).scheduled_for).toBe('2026-12-26');
+    await waitFor(() => expect(state.went).toHaveBeenCalledWith('replace', '/dashboard/plan?date=2026-12-26'));
+  });
+  it('goes to Outfits as before when the day was cleared', async () => {
+    state.day = '2026-12-25';
+    open();
+    await ready();
+    const box = await dayBox();
+    fireEvent.change(box, { target: { value: '' } });
+    expect(box.value).toBe('');
+    saveFrom(screen.getByRole('dialog'));
+    expect((await saved()).scheduled_for).toBeNull();
+    await waitFor(() => expect(state.went.mock.calls).toEqual([['push', '/dashboard/outfits?filter=my-looks']]));
+  });
+  it.each(['soon', '2026-02-30', '2026-12-23', '2026-12-01', '2027-12-25'])('ignores "%s" as a day', async (day) => {
+    state.day = day;
+    open();
+    await ready();
+    expect((await dayBox()).value).toBe('');
+  });
 });

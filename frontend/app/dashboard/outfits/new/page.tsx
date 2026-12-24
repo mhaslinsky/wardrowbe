@@ -26,6 +26,7 @@ import { ActionBar, type BarAction } from '@/components/look/action-bar';
 import { ScreenTitle } from '@/components/look/screen-title';
 import { boardReducer, blockedByPin, EMPTY_BOARD, pinnedTwin, rowPiece, extrasOf, owedBottom, visibleRows, type Board } from '@/components/look/build/board';
 import { ADD_BELOW, coversBottom, isBelowKind, toPiece, type BuildPiece, type Row } from '@/components/look/build/pieces';
+import { planDay, planPath } from '@/components/look/plan/plan-day';
 import { SaveSheet } from '@/components/look/build/save-sheet';
 import { SwipeRow } from '@/components/look/build/swipe-row';
 import { TryLines, TryPicture } from '@/components/look/build/try-view';
@@ -58,16 +59,17 @@ const itemQuery = (id: string) => ({
 });
 
 export default function StudioEditorPage() {
-  const editId = useSearchParams().get('edit') || undefined;
+  const params = useSearchParams();
+  const editId = params.get('edit') || undefined;
   const id = useSession().data?.user?.id;
   // A session that is gone for a moment keeps the last account, and with it the edits.
   const [account, setAccount] = useState({ id, changes: 0 });
   if (id && id !== account.id) setAccount({ id, changes: account.changes + (account.id ? 1 : 0) });
   // Keyed so that nothing started for one outfit or account, such as a draft, lands on another.
-  return <StudioEditor key={`${account.changes}:${editId ?? 'new'}`} editId={editId} owner={id ?? account.id} />;
+  return <StudioEditor key={`${account.changes}:${editId ?? 'new'}`} editId={editId} planFor={params.get('day')} owner={id ?? account.id} />;
 }
 
-function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
+function StudioEditor({ editId, planFor, owner }: { editId?: string; planFor: string | null; owner?: string }) {
   const t = useTranslations('outfits.new');
   const to = useTranslations('outfits');
   const tb = useTranslations('outfits.build');
@@ -95,7 +97,8 @@ function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
   const covering = usePhoneWidth() && !!typingShown;
   // A phone turned sideways with its keyboard up.
   const short = covering && !!viewport && viewport.height < 300;
-  const [day, setDay] = useState('');
+  // Null until the person chooses one or clears it.
+  const [chosenDay, setDay] = useState<string | null>(null);
   const [worn, setWorn] = useState(false);
   // Starting over remounts the rows, so none of them keeps a piece from the old outfit.
   const [round, setRound] = useState(0);
@@ -107,6 +110,8 @@ function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
   const createMutation = useCreateStudioOutfit();
   const patchMutation = usePatchOutfit();
   const getUserToday = useUserToday();
+  const askedDay = planDay(planFor, getUserToday());
+  const day = chosenDay ?? askedDay ?? '';
   const { status } = useSession();
   useSetTokenIfAvailable();
   const outfitName = useOutfitName({ open: saveOpen && !isEditMode, owner, items, name });
@@ -317,7 +322,7 @@ function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
     setRound((previous) => previous + 1);
     setGone({});
     setReplaced(null);
-    setDay('');
+    setDay(null);
     setWorn(false);
     outfitName.reset();
     setSaveOpen(false);
@@ -358,6 +363,11 @@ function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
       });
       if (owner) clearDraft(owner);
       toast.success(worn ? t('savedAndMarkedWorn') : t('savedToLookbook'));
+      if (askedDay && !worn && planDay(day, getUserToday())) {
+        // In place of this page, which would come back empty.
+        router.replace(planPath(day));
+        return;
+      }
       router.push(worn ? '/dashboard/outfits?filter=worn' : '/dashboard/outfits?filter=my-looks');
     } catch (error) {
       toast.error(getErrorMessage(error, t('saveError')));
