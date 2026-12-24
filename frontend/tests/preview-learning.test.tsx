@@ -68,6 +68,12 @@ it.each([
   expect(screen.getAllByText(/your (last )?note$/)).toHaveLength(1);
 });
 
+it('gives every line of a long list its own row', async () => {
+  stored.lines = Array.from({ length: 9 }, (_, index) => `Wish ${index + 1}`);
+  render(<PreviewPhotoSettings />, { wrapper });
+  expect(await editor()).toHaveAttribute('rows', '9');
+});
+
 it('says nothing about notes when none was used', async () => {
   render(<PreviewPhotoSettings />, { wrapper });
   await editor();
