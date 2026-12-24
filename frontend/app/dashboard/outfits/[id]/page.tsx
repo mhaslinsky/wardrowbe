@@ -40,6 +40,7 @@ import { useOutfitPreview } from '@/lib/hooks/use-outfit-preview';
 import { useUserToday } from '@/lib/hooks/use-user';
 import { useOutfitTitle } from '@/lib/hooks/use-outfit-title';
 import { useOccasionLabel } from '@/lib/hooks/use-translated-constants';
+import { PREVIEW_PHOTO_ADDRESS } from '@/lib/places';
 import { getErrorMessage } from '@/lib/api';
 import { formatDate, formatRelativeDate } from '@/lib/utils';
 
@@ -214,7 +215,7 @@ export default function OutfitDetailPage() {
 
           {unbought && <p role="status" className="rounded-lg border p-3">{t('cards.unbought')}</p>}
           {drawing && <p role="status" className="text-sm text-muted-foreground">{tp('drawing')}</p>}
-          {!preview && missingPhoto && <Link className="block text-sm underline" href="/dashboard/settings#preview-photo">{tp('addPhoto')}</Link>}
+          {!preview && missingPhoto && <Link className="block text-sm underline" href={PREVIEW_PHOTO_ADDRESS}>{tp('addPhoto')}</Link>}
           {!preview && drawFailed && <p role="alert" className="text-sm text-destructive">{tp('failed')}</p>}
 
           <p className="text-sm text-muted-foreground">

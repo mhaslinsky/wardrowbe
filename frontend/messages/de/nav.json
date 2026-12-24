@@ -17,11 +17,19 @@
   "suggestOutfit": "Outfit vorschlagen",
   "userFallback": "Benutzer",
   "considering": "Wunschliste",
-  "fitProfile": "Passformprofil",
   "today": "Heute",
   "closet": "Schrank",
   "build": "Bauen",
   "more": "Mehr",
   "main": "Hauptmenü",
-  "language": "Sprache"
+  "language": "Sprache",
+  "places": "Bereiche",
+  "look": "Aussehen",
+  "colors": "Farben",
+  "fit": "Passform",
+  "washing": "Waschen",
+  "suggestions": "Vorschläge",
+  "previewPhoto": "Vorschaufoto",
+  "account": "Konto",
+  "backToMore": "Zurück zu Mehr"
 }

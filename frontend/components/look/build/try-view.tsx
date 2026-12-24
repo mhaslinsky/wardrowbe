@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl';
 import { OutfitPieces } from '@/components/look/outfit/pieces';
 import { OutfitPicture } from '@/components/look/outfit/picture';
 import { StaleLines } from '@/components/outfit-preview-stale';
+import { PREVIEW_PHOTO_ADDRESS } from '@/lib/places';
 import { cn } from '@/lib/utils';
 import type { useTryOn } from './use-try-on';
 
@@ -18,7 +19,7 @@ export function TryLines({ tryOn, className }: { tryOn: TryOn; className?: strin
   return (
     <>
       {tryOn.pending && <p role="status" className={line}>{t('drawing')}</p>}
-      {tryOn.missingPhoto && <Link className={cn(line, 'flex min-h-11 items-center justify-center underline')} href="/dashboard/settings#preview-photo">{t('addPhoto')}</Link>}
+      {tryOn.missingPhoto && <Link className={cn(line, 'flex min-h-11 items-center justify-center underline')} href={PREVIEW_PHOTO_ADDRESS}>{t('addPhoto')}</Link>}
       {tryOn.failed && <p role="alert" className={cn(line, 'text-destructive')}>{t('failed')}</p>}
       {tryOn.conflict && <p role="alert" className={cn(line, 'text-destructive')}>{t('redrawConflict')}</p>}
       {tryOn.piecesChanged && <p role="alert" className={cn(line, 'text-destructive')}>{tb('piecesChanged')}</p>}

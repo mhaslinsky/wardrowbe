@@ -100,7 +100,7 @@ it('links to Settings when the reference photo is missing', async () => {
     .mockResolvedValueOnce(response({ detail: { code: 'NO_PREVIEW_PHOTO' } }, 409) as Response);
   render(<OutfitPreview outfitId="one" />);
   fireEvent.click(screen.getByText('see'));
-  expect(await screen.findByText('addPhoto')).toHaveAttribute('href', '/dashboard/settings#preview-photo');
+  expect(await screen.findByText('addPhoto')).toHaveAttribute('href', '/dashboard/settings/preview#preview-photo');
 });
 
 it('reports a failed saved-preview read without drawing', async () => {

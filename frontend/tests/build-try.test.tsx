@@ -236,7 +236,7 @@ it('leads to the body photo when there is none', async () => {
   server.noPhoto = true;
   await open();
   tap('seeOnMe');
-  expect(await screen.findByRole('link', { name: 'addPhoto' })).toHaveAttribute('href', '/dashboard/settings#preview-photo');
+  expect(await screen.findByRole('link', { name: 'addPhoto' })).toHaveAttribute('href', '/dashboard/settings/preview#preview-photo');
 });
 
 it('says a drawing failed and tries again', async () => {

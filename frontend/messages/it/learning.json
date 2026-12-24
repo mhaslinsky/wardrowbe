@@ -84,7 +84,7 @@
   "title": "Apprendimento IA",
   "weatherPreferences": {
     "description": "Come ti vesti per diverse condizioni",
-    "layers": "~{count} strati",
+    "layers": "~{count} capi",
     "title": "Preferenze meteo"
   },
   "weatherTypeCold": "Freddo",

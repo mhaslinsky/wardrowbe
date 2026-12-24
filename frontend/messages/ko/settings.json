@@ -87,7 +87,7 @@
     "description": "추천에 반영할 좋아하는 색상과 피하고 싶은 색상을 선택하세요",
     "favoriteColors": "좋아하는 색상"
   },
-  "confirmReset": "모든 설정을 기본값으로 초기화하시겠어요?",
+  "confirmReset": "선택한 색상, 세탁 주기와 모드, 추천, 제외한 아이템과 조합, 미리보기 설정, AI 엔드포인트를 초기화하시겠어요?",
   "location": {
     "approximateDetected": "대략적인 위치를 확인했습니다",
     "approximateDetectedWithReason": "대략적인 위치를 확인했습니다 ({reason})",
@@ -135,12 +135,12 @@
     },
     "yes": "네"
   },
-  "reset": "초기화",
+  "reset": "설정 초기화",
+  "resetScope": "선택한 색상, 세탁 주기와 모드, 추천, 미리보기 설정, AI 엔드포인트가 기본값으로 돌아갑니다. 제외한 아이템과 조합은 지워집니다.",
   "styleProfile": {
     "description": "코디 추천에서 각 스타일을 얼마나 선호하는지 조정하세요",
     "title": "스타일 프로필"
   },
-  "subtitle": "취향과 계정 설정을 관리하세요",
   "temperature": {
     "celsius": "섭씨",
     "coldThreshold": "추위 기준 ({unit})",
@@ -162,7 +162,6 @@
     "title": "온도 및 쾌적함",
     "unit": "온도 단위"
   },
-  "title": "설정",
   "standingRules": {
     "title": "기본 규칙",
     "description": "한 줄에 하나씩, 최대 20개.",

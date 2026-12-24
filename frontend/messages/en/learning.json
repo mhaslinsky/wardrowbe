@@ -84,7 +84,7 @@
   "title": "AI Learning",
   "weatherPreferences": {
     "description": "How you dress for different conditions",
-    "layers": "~{count} layers",
+    "layers": "~{count} pieces",
     "title": "Weather Preferences"
   },
   "weatherTypeCold": "Cold",

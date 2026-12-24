@@ -54,7 +54,7 @@ Twill began as a fork of [Wardrowbe](https://github.com/Anyesh/wardrowbe).
 - **Analytics** - See what you wear, what you don't, color distribution
 - **Fully self-hosted** - Your data stays on your hardware
 - **Works with any AI** - OpenAI, Ollama, LocalAI, or any OpenAI-compatible API
-- **8 languages** - English, Chinese (Simplified & Traditional), Korean, Japanese, French, German, Italian. Pick one in Settings or let it follow your browser; to add or improve a translation, see [Internationalization](CONTRIBUTING.md#internationalization)
+- **8 languages** - English, Chinese (Simplified & Traditional), Korean, Japanese, French, German, Italian. Pick one under More or let it follow your browser; to add or improve a translation, see [Internationalization](CONTRIBUTING.md#internationalization)
 
 ## Screenshots
 
@@ -395,7 +395,7 @@ Users add their own channels in the app: **ntfy** push notifications, **Mattermo
 
 ### Weather and location
 
-Weather comes from [Open-Meteo](https://open-meteo.com/), free with no API key. The Settings page fills in your coordinates from the browser's Geolocation API, and a location name you type is geocoded with OpenStreetMap Nominatim.
+Weather comes from [Open-Meteo](https://open-meteo.com/), free with no API key. Settings > Account fills in your coordinates from the browser's Geolocation API, and a location name you type is geocoded with OpenStreetMap Nominatim.
 
 <details>
 <summary>Approximate location from the IP address (off by default)</summary>
