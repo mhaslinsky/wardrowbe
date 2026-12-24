@@ -1,5 +1,7 @@
 'use client';
 
+import { redirect } from 'next/navigation';
+import { FAMILY_ENABLED } from '@/lib/feature-switches';
 import { useState } from 'react';
 import {
   Loader2,
@@ -373,6 +375,11 @@ function FeedContent() {
   );
 }
 
-export default function FamilyFeedPage() {
+function FamilyFeedScreen() {
   return <FeedContent />;
+}
+
+export default function FamilyFeedPage() {
+  if (!FAMILY_ENABLED) redirect('/dashboard/more');
+  return <FamilyFeedScreen />;
 }

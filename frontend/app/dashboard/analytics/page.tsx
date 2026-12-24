@@ -56,7 +56,7 @@ function StatCard({
 function LoadingSkeleton() {
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
         {[1, 2, 3, 4].map((i) => (
           <Card key={i}>
             <CardHeader className="pb-2">
@@ -69,7 +69,7 @@ function LoadingSkeleton() {
           </Card>
         ))}
       </div>
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Card>
           <CardHeader>
             <Skeleton className="h-5 w-32" />
@@ -141,7 +141,7 @@ function ItemCard({ item }: { item: { id: string; name: string | null; type: str
         )}
       </div>
       <div className="flex-1 min-w-0">
-        <p className="font-medium truncate">{item.name || typeLabel(item.type)}</p>
+        <p className="break-words font-medium">{item.name || typeLabel(item.type)}</p>
         <p className="text-sm text-muted-foreground capitalize">{typeLabel(item.type)}</p>
       </div>
       <Badge variant="secondary">{t('wearCount', { count: item.wear_count })}</Badge>
@@ -185,7 +185,7 @@ export default function AnalyticsPage() {
       </div>
 
       {/* Stats Cards */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
         <StatCard
           title={t('stats.totalItems.title')}
           value={wardrobe.total_items}
@@ -235,7 +235,7 @@ export default function AnalyticsPage() {
         </Card>
       )}
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {/* Color Distribution */}
         <Card>
           <CardHeader>
@@ -289,7 +289,7 @@ export default function AnalyticsPage() {
         </Card>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         {/* Most Worn */}
         <Card>
           <CardHeader>

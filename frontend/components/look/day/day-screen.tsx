@@ -4,12 +4,14 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { CalendarCheck, MoreHorizontal } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
+import { toast } from 'sonner';
 import { GridLoading, LIST_BLEED, listColumns } from '@/components/look/list-grid';
 import { OutfitTile } from '@/components/look/outfits/outfit-tile';
 import { rememberedAcross } from '@/components/look/outfits/use-outfits-view';
 import { DAY_BUTTON, DayHeading, DayNotice } from '@/components/look/plan/day-heading';
 import { isDay } from '@/components/look/plan/plan-day';
 import { PLAN_HEADING } from '@/components/look/plan/styles';
+import { usePlanProblem } from '@/components/look/plan/use-plan-problem';
 import { YourOutfits } from '@/components/look/plan/your-outfits';
 import { useAddressQuery } from '@/components/look/use-address-query';
 import { useLookedAtAgain } from '@/components/look/use-looked-at-again';
@@ -20,12 +22,11 @@ import { Button } from '@/components/ui/button';
 import { api, ApiError } from '@/lib/api';
 import { loggedOutfitName, useDaySuggestions, useDismissDaySuggestion, useGenerateDayOptions, useLogDayWear, usePlanOutfit } from '@/lib/hooks/use-day-outfits';
 import { useItem } from '@/lib/hooks/use-items';
-import { previewErrorCode as errorCode } from '@/lib/hooks/use-outfit-preview';
 import { useOutfitTitle } from '@/lib/hooks/use-outfit-title';
 import type { Outfit } from '@/lib/hooks/use-outfits';
 import { usePreferences } from '@/lib/hooks/use-preferences';
 import { useUserProfile, useUserToday } from '@/lib/hooks/use-user';
-import { useWearsBetween } from '@/lib/hooks/use-wears';
+import { useSuggestionsBetween, useWearsBetween } from '@/lib/hooks/use-wears';
 import { cn, formatShortDate } from '@/lib/utils';
 import { Ask, requestFor, type Wish } from './ask';
 import { LookSheet, type DayLook, type Dismissal } from './look-sheet';
@@ -35,7 +36,8 @@ import { Worn } from './worn';
 const asWritten = (query: string) => query;
 
 // What the server counts towards the day's options, and so what a new request has to pass over first.
-const isOption = ({ origin }: { origin?: string }) => !['manual', 'pairing', 'inspiration'].includes(origin ?? '');
+const isOption = ({ origin }: { origin: string }) => ['scheduled', 'on_demand', 'external'].includes(origin);
+const isPoorlyRated = (rating: number | null) => rating !== null && rating < 3;
 
 async function passOver(suggestionIds: string[]) {
   await Promise.all(suggestionIds.map(async (id) => {
@@ -86,14 +88,24 @@ export function DayScreen() {
   const worn = wears.data ?? [];
   const logged = worn.length > 0;
   const suggestions = useDaySuggestions(day, ready && day >= today);
-  const looks = day >= today ? suggestions.data ?? [] : [];
+  const open = day >= today ? suggestions.data ?? [] : [];
+  const planned = open.find((look) => look.origin === 'manual');
+  // An earlier plan left open by Build is no suggestion for a day ahead.
+  const looks = open.filter((look) => day === today || look.origin !== 'manual' || look === planned);
+  // The day's list leaves out an option that is also the plan, but the server still counts it.
+  const everyRow = useSuggestionsBetween(day, day, !!planned);
+  const behindPlan = planned ? (everyRow.data ?? []).filter((row) =>
+    isOption(row) && (row.status === 'suggested' || row.status === 'viewed')
+    && open.some((look) => look.origin === 'manual' && look.outfit.id === row.outfit_id)) : [];
   const options = looks.filter(isOption);
-  const enough = options.length >= (preferences?.options_per_day ?? 3);
+  const counted = options.filter((look) => !isPoorlyRated(look.outfit.rating)).length + behindPlan.length;
+  const enough = counted >= (preferences?.options_per_day ?? 3);
 
   const wear = useLogDayWear();
   const plan = usePlanOutfit();
+  const planProblem = usePlanProblem();
   const dismiss = useDismissDaySuggestion();
-  const generate = useGenerateDayOptions();
+  const generate = useGenerateDayOptions({ toastsOwnErrors: true });
   const [across] = useState(rememberedAcross);
   const [notice, setNotice] = useState({ day, text: '' });
   const [problem, setProblem] = useState({ day, text: '' });
@@ -147,12 +159,12 @@ export function DayScreen() {
       await suggestions.refetch({ cancelRefetch: false });
       say(plans('plannedNamed', { name }));
     } catch (error) {
-      const code = errorCode(error);
-      say(code === 'OUTFIT_MARKED_NEVER' ? plans('never') : code === 'DAY_LOGGED' ? to('detail.alreadyLogged') : plans('failed'));
+      say(planProblem(error));
     }
   });
 
-  const canAsk = ready && !logged && !wears.isLoading && !wears.isError && !suggestions.isLoading && !suggestions.isError;
+  const canAsk = ready && !logged && !wears.isLoading && !wears.isError && !suggestions.isLoading && !suggestions.isError
+    && !everyRow.isLoading && !everyRow.isError;
   // Each request is a paid AI call.
   const ask = (kind: 'more' | 'new') => send(async () => {
     const before = new Set(looks.map((look) => look.suggestionId));
@@ -160,20 +172,29 @@ export function DayScreen() {
     setAsking(kind);
     setProblem({ day, text: '' });
     try {
-      if (kind === 'new') await passOver(options.map((look) => look.suggestionId));
+      if (kind === 'new') await passOver([...options.map((look) => look.suggestionId), ...behindPlan.map((row) => row.id)]);
       failure = words('generateFailed');
-      await generate.mutateAsync({ date: day, ...requestFor(wish) });
+      try {
+        await generate.mutateAsync({ date: day, ...requestFor(wish) });
+      } catch (error) {
+        // The line on the page says it all for AI that is off; other reasons, such as no location, come from the server.
+        if (error instanceof Error && !(error instanceof ApiError && [401, 503].includes(error.status))) toast.error(error.message);
+        throw error;
+      }
       askedFor.current = day;
       if (shownDay.current !== day) return;
       // The answer has marked the day stale; this joins that read.
       const read = await suggestions.refetch({ cancelRefetch: false });
       if (read.isError) throw read.error;
-      const open = read.data ?? [];
-      setProblem({ day, text: !open.length ? t('noOpenSuggestions') : open.every((look) => before.has(look.suggestionId)) ? t('nothingNew') : '' });
+      const listed = read.data ?? [];
+      setProblem({ day, text: !listed.length ? t('noOpenSuggestions') : listed.every((look) => before.has(look.suggestionId)) ? t('nothingNew') : '' });
     } catch (error) {
       setProblem({ day, text: error instanceof ApiError && error.status === 503 ? t('aiOff') : failure });
       // Some may have been passed over already.
-      if (shownDay.current === day) void suggestions.refetch();
+      if (shownDay.current === day) {
+        void suggestions.refetch();
+        if (planned) void everyRow.refetch();
+      }
     } finally {
       setAsking(null);
     }
@@ -197,21 +218,23 @@ export function DayScreen() {
   const tile = (look: DayLook) => {
     const name = titleOf(look.outfit);
     const ahead = day > today;
-    const off = busy || (ahead && !!look.planned);
-    const note = look.wornOn ? formatShortDate(look.wornOn, locale) : look.planned && !ahead ? plans('planned') : null;
+    const isPlanned = planned?.outfit.id === look.outfit.id || !!look.planned;
+    const off = busy || (ahead && isPlanned);
+    const note = look.wornOn ? formatShortDate(look.wornOn, locale) : isPlanned && !ahead ? plans('planned') : null;
     return (
       <OutfitTile key={look.key} outfit={{ ...look.outfit, pieces: look.outfit.items, rating: look.rating }} across={across}>
         {note && <p className="pb-2 text-label font-normal tracking-normal text-muted-foreground">{note}</p>}
         <div className="flex gap-1">
           {/* While something is sent it is not `disabled`, which would drop the focus out of the list. */}
           <Button
-            variant={ahead && look.planned ? 'secondary' : 'outline'}
+            variant={ahead && isPlanned ? 'secondary' : 'outline'}
             className="h-auto min-h-11 min-w-0 flex-1 whitespace-normal px-1 py-1 aria-disabled:cursor-default aria-disabled:opacity-60"
             disabled={!ready || logged || !look.outfit.items.length}
             aria-disabled={off || undefined}
+            aria-label={ahead ? plans(isPlanned ? 'plannedNamed' : 'planNamed', { name }) : undefined}
             onClick={() => { if (!off) void (ahead ? planIt(look, name) : log(look)); }}
           >
-            {ahead ? plans(look.planned ? 'planned' : 'plan') : words('wore')}
+            {ahead ? plans(isPlanned ? 'planned' : 'plan') : words('wore')}
           </Button>
           <Button variant="outline" size="icon" className="h-11 w-11 shrink-0" aria-label={t('more', { name })} onClick={() => setSheet(look)}>
             <MoreHorizontal aria-hidden="true" className="h-5 w-5" />
@@ -264,6 +287,7 @@ export function DayScreen() {
             {options.length > 0 && askButton('new', enough)}
           </Ask>
         )}
+        {everyRow.isError && !logged && <ReadAgain message={to('calendar.suggestedError')} onRetry={() => void everyRow.refetch()} />}
         {trouble && !logged && <p role="alert">{trouble}</p>}
         <DayNotice>{line}</DayNotice>
       </div>

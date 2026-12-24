@@ -363,6 +363,7 @@
     "removed": "Plan removed",
     "failed": "Could not plan this",
     "removeFailed": "Could not remove the plan",
-    "never": "You marked this outfit Never"
+    "never": "You marked this outfit Never",
+    "unavailable": "A piece is no longer in your closet"
   }
 }

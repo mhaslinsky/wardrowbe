@@ -3,6 +3,8 @@
 import Link from 'next/link';
 import { Plus } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
+import { DayPicture } from '@/components/look/month/day-picture';
+import { picturePieces } from '@/components/look/month/month-data';
 import { isOpenPlan, type SuggestionCard } from '@/lib/hooks/use-day-outfits';
 import type { Outfit } from '@/lib/hooks/use-outfits';
 import type { WearEntry } from '@/lib/hooks/use-wears';
@@ -24,7 +26,14 @@ function Silhouette({ className }: { className: string }) {
   );
 }
 
-const pictureOf = (outfit: Outfit) => outfit.card_image_url || outfit.items[0]?.thumbnail_url || outfit.items[0]?.image_url;
+/** The outfit's picture, else its main pieces; null when there is nothing to draw. */
+function pictureOf(outfit: Outfit) {
+  if (outfit.card_image_url) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={outfit.card_image_url} alt="" className="h-[67px] w-9 object-cover" />;
+  }
+  return picturePieces(outfit).length ? <DayPicture outfit={outfit} piecesOnly most={4} className="h-[67px] w-9 p-0.5" /> : null;
+}
 
 export function WeekStrip({ today, wears, ahead }: {
   today: string;
@@ -55,17 +64,14 @@ export function WeekStrip({ today, wears, ahead }: {
               <span className="text-label uppercase">{weekday.format(noon)}</span>
               <span className={cn('text-label', offset === 0 && 'font-bold')}>{noon.getUTCDate()}</span>
               <span className="relative mt-1 grid h-[67px] w-9 place-items-center">
-                {picture ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={picture} alt="" className="h-[67px] w-9 object-cover" />
-                ) : offset < 0 ? (
+                {picture || (offset < 0 ? (
                   <Plus aria-hidden="true" className="h-3.5 w-3.5 text-muted-foreground" />
                 ) : (
                   <>
                     <Silhouette className={offset === 0 ? 'text-foreground' : 'text-muted-foreground opacity-60'} />
                     {offset > 0 && <Plus aria-hidden="true" className="absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full bg-background text-foreground" />}
                   </>
-                )}
+                ))}
               </span>
             </>
           );

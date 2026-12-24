@@ -363,6 +363,7 @@
     "removed": "Tenue retirée du jour",
     "failed": "Impossible de prévoir cette tenue",
     "removeFailed": "Impossible de retirer cette tenue",
-    "never": "Vous avez marqué cette tenue « Jamais »"
+    "never": "Vous avez marqué cette tenue « Jamais »",
+    "unavailable": "Une pièce n’est plus dans votre dressing"
   }
 }

@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from datetime import date as Date
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -19,6 +20,13 @@ class SuggestionRead(BaseModel):
     origin: SuggestionOrigin
     viewed_at: datetime | None
     proposed_items: list[ProposedItem]
+
+
+class PlanRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    outfit_id: UUID
+    date: Date
 
 
 class DismissRequest(BaseModel):

@@ -4,8 +4,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import SuggestPage from '@/app/dashboard/suggest/page'
 import { api, ApiError } from '@/lib/api'
+import { createQueryClient } from '@/lib/query-client'
 
-type Row = { id: string; name: string; date: string; origin?: string; items?: object[] }
+type Row = { id: string; name: string; outfitId?: string; date: string; origin?: string; items?: object[] }
 
 const TODAY = '2026-10-24'
 const TOMORROW = '2026-10-25'
@@ -17,7 +18,9 @@ const state = vi.hoisted(() => ({
   fail: [] as string[],
   pickerFilter: undefined as string | undefined,
   push: vi.fn(),
+  toast: vi.fn(),
 }))
+vi.mock('sonner', () => ({ toast: { error: state.toast } }))
 vi.mock('next/navigation', () => {
   const listen = (hear: () => void) => {
     window.addEventListener('popstate', hear)
@@ -77,8 +80,13 @@ beforeEach(() => {
     const params = (options as { params?: Record<string, string> } | undefined)?.params ?? {}
     if (state.fail.includes(path)) throw new ApiError('Down', 400, {})
     if (path === '/suggestions') {
-      return state.rows.filter((row) => row.date === (params.date ?? params.date_from)).map(({ id, name, date, origin = 'on_demand', items }) => ({
-        id, outfit_id: `outfit-${id}`, status: 'suggested', origin, occasion: 'casual', suggested_for: date, proposed_items: [], outfit: outfit(`outfit-${id}`, name, items), outfit_rating: null,
+      const rows = state.rows.filter((row) => row.date === (params.date ?? params.date_from))
+      const idOf = (row: Row) => row.outfitId ?? `outfit-${row.id}`
+      const plans = rows.filter((row) => row.origin === 'manual')
+      // The day alone hides an option that is also a plan; the range has every row.
+      const listed = params.date ? [...plans, ...rows.filter((row) => row.origin !== 'manual' && !plans.some((plan) => idOf(plan) === idOf(row)))] : rows
+      return listed.map(({ id, name, date, outfitId = `outfit-${id}`, origin = 'on_demand', items }) => ({
+        id, outfit_id: outfitId, status: 'suggested', origin, occasion: 'casual', suggested_for: date, proposed_items: [], outfit: outfit(outfitId, name, items), outfit_rating: null,
       }))
     }
     if (path === '/wears') {
@@ -128,7 +136,7 @@ it('asks for the day on screen, and plans a day ahead instead of logging it', as
   await click('generate')
   expect(api.post).toHaveBeenCalledWith('/outfits/suggest-options', expect.objectContaining({ date: TOMORROW }))
   expect(within(await tile('Later')).queryByRole('button', { name: 'wore' })).not.toBeInTheDocument()
-  await press('Later', 'plan')
+  await press('Later', 'planNamed')
   expect(posts(/plan$/)).toEqual([['/suggestions/plan', { outfit_id: 'outfit-ahead', date: TOMORROW }]])
   expect(posts(/\/wear$|\/wore$/)).toEqual([])
   await click('previous')
@@ -377,4 +385,83 @@ it('lists a few past wears with their days, and more when asked', async () => {
   await click('showMore')
   expect(within(past).getAllByRole('listitem')).toHaveLength(9)
   expect(screen.queryByRole('button', { name: 'showMore' })).not.toBeInTheDocument()
+})
+
+const plannedDay = () => {
+  state.rows = [
+    { id: 'plan', name: 'Two', outfitId: 'two', date: TOMORROW, origin: 'manual' },
+    ...['one', 'two', 'three'].map((id) => ({ id: `s-${id}`, name: id, outfitId: id, date: TOMORROW })),
+  ]
+}
+
+it('counts the option behind a plan, so a full day offers only New suggestions, with the weather', async () => {
+  plannedDay()
+  show(`?date=${TOMORROW}`)
+  await tile('Two')
+  await waitFor(() => expect(button('options.generateNew')).toBeEnabled())
+  await click('rain')
+  expect(screen.queryByRole('button', { name: 'generate' })).not.toBeInTheDocument()
+  await click('options.generateNew')
+  expect(posts(/skip$/).map(([path]) => path).sort()).toEqual(['/suggestions/s-one/skip', '/suggestions/s-three/skip', '/suggestions/s-two/skip'])
+  expect(api.post).toHaveBeenLastCalledWith('/outfits/suggest-options', expect.objectContaining({ date: TOMORROW, weather_override: expect.objectContaining({ condition: 'rainy' }) }))
+  expect(within(await tile('Two')).getByRole('button', { name: 'plannedNamed' })).toBeVisible()
+})
+
+it('offers Get options where a poorly rated option leaves room', async () => {
+  state.rows = ['one', 'two', 'three'].map((id) => ({ id, name: id, date: TODAY }))
+  const get = vi.mocked(api.get).getMockImplementation()!
+  vi.mocked(api.get).mockImplementation(async (path, options) => {
+    const answer = await get(path, options)
+    return path === '/suggestions' ? (answer as { id: string }[]).map((row) => ({ ...row, outfit_rating: row.id === 'one' ? 2 : null })) : answer
+  })
+  show()
+  await tile('one')
+  expect(button('generate')).toBeEnabled()
+})
+
+it('marks the planned outfit in Your outfits and does not plan it again', async () => {
+  plannedDay()
+  state.records = [{ id: 'two', name: 'Two saved' }, { id: 'other', name: 'Other saved' }]
+  show(`?date=${TOMORROW}`)
+  await tile('Two')
+  await press('Two saved', 'plannedNamed')
+  expect(api.post).not.toHaveBeenCalled()
+  expect(within(await tile('Other saved')).getByRole('button', { name: 'planNamed' })).toBeEnabled()
+})
+
+it('leaves an earlier plan from Build out of a day ahead', async () => {
+  state.rows = [{ id: 'new', name: 'Newest', date: TOMORROW, origin: 'manual' }, { id: 'old', name: 'Earlier', date: TOMORROW, origin: 'manual' }]
+  show(`?date=${TOMORROW}`)
+  await tile('Newest')
+  expect(screen.queryByRole('link', { name: 'Earlier' })).not.toBeInTheDocument()
+})
+
+it('keeps two suggestions of one outfit apart', async () => {
+  state.rows = ['grey', 'blue'].map((id) => ({ id, name: `${id} socks`, outfitId: 'same', date: TODAY }))
+  show()
+  await tile('grey socks')
+  await press('blue socks', 'wore')
+  expect(posts(/wear$/)).toEqual([['/suggestions/blue/wear', undefined]])
+})
+
+it.each([
+  ['unavailable', 403, 'OUTFIT_ITEM_OWNERSHIP'], ['never', 409, 'OUTFIT_MARKED_NEVER'], ['detail.alreadyLogged', 409, 'DAY_LOGGED'], ['failed', 500, undefined],
+])('says "%s" when a plan is refused, and stays usable', async (line, status, code) => {
+  show(`?date=${TOMORROW}`)
+  await tile('Later')
+  vi.mocked(api.post).mockRejectedValueOnce(new ApiError('Refused', status, { detail: { error_code: code } }))
+  await press('Later', 'planNamed')
+  expect(screen.getByRole('status')).toHaveTextContent(line)
+  await press('Later', 'planNamed')
+  expect(screen.getByRole('status')).toHaveTextContent('plannedNamed')
+})
+
+it.each([[503, 0], [400, 1]])('after a %s shows the server’s own words %s times', async (status, times) => {
+  queryClient = createQueryClient()
+  show()
+  await tile('Look')
+  vi.mocked(api.post).mockRejectedValueOnce(new ApiError('Server words', status, {}))
+  await click('generate')
+  expect(await screen.findByRole('alert')).toHaveTextContent(status === 503 ? 'aiOff' : 'generateFailed')
+  expect(state.toast).toHaveBeenCalledTimes(times)
 })

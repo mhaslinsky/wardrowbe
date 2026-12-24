@@ -7,8 +7,8 @@ This guide uses the English interface names. Open your Twill address in your pho
 ## Sign in and get started
 
 1. Your Twill address and the installed app open straight to **Today**, or to the sign-in screen when you are signed out. Follow the sign-in screen. Depending on the server, this opens a sign-in provider or continues through a sign-in proxy. Follow that provider's instructions; an email code is not required on every installation. A development installation instead asks for an email and display name.
-2. The setup runs in this order: Welcome, Family, Location, Style, First Item. Use **Skip for now** for optional steps you want to return to later.
-3. Set your location for weather-aware suggestions. Choose favorite colors, colors to avoid, and how strongly you prefer different styles. Family setup is optional.
+2. The setup runs in this order: Welcome, Location, Style, First Item. Use **Skip for now** for optional steps you want to return to later.
+3. Set your location for weather-aware suggestions. Choose favorite colors, colors to avoid, and how strongly you prefer different styles.
 4. Add a first item, then choose **Go to Dashboard** to reach **Today**. You can change your preferences in **Settings**.
 
 If the browser signs in as another account, for example in a second tab, an open tab starts over and shows only that account's wardrobe.
@@ -19,7 +19,7 @@ Sources: [sign-in page](../frontend/app/login/page.tsx), [onboarding page](../fr
 
 On a phone, the bar at the bottom has **Today**, **Closet**, **Build**, **History** and **More**. On a computer, the bar at the top has **Today**, **Closet**, **Wishlist**, **Build**, **History**, **Inspiration**, **More** and **Search**. The current place is marked; the page of one outfit marks **History**. **Search** opens **Closet** with the cursor in the search box.
 
-**More** lists every other page: **Suggest Outfit**, **Outfits**, **Trips**, **Family**, **Family Feed**, **Fit profile**, **AI Learning**, **Analytics**, **Outfit selfie**, **Notifications** and **Settings**. It also lists **Wishlist** and **Inspiration**, on a computer too. At the bottom of **More**, use **Language** to change the language and **Sign out** to leave.
+**More** lists every other page: **Suggest Outfit**, **Outfits**, **Trips**, **Fit profile**, **AI Learning**, **Analytics**, **Outfit selfie**, **Notifications** and **Settings**. It also lists **Wishlist** and **Inspiration**, on a computer too. At the bottom of **More**, use **Language** to change the language and **Sign out** to leave.
 
 ## Choose how the app looks
 
@@ -143,7 +143,7 @@ For the skill and JSON formats, clear **Include my style preferences and sizes**
 - Once you have logged an outfit, **Today** shows what you are wearing, with **Undo** on the picture. Right after **Wear this**, **Undo** is with the answer buttons instead. Any other outfit logged that day is named above the picture with its own **Undo**.
 - **Get another idea** opens **Suggest Outfit**, where you can ask for new suggestions, plan tomorrow, build around a piece, pick one of your outfits or a past one, or **Replace** what you logged.
 
-The strip on top shows the past six days, today and two days ahead. Select a past day's picture to open what you wore. Select an empty past day to log it on **Suggest Outfit**. Select a day ahead to plan it; a planned day shows its outfit. **Schedules**, notification channels, **Analytics** and **Family Feed** are under **More**.
+The strip on top shows the past six days, today and two days ahead. Select a past day's picture to open what you wore. Select an empty past day to log it on **Suggest Outfit**. Select a day ahead to plan it; a planned day shows its outfit. An outfit without a picture shows up to four of its main pieces. **Schedules**, notification channels and **Analytics** are under **More**.
 
 ### Plan a day ahead
 
@@ -165,7 +165,7 @@ In **Settings > Recommendation Settings > Outfit options per day**, choose 1 to 
 
 1. Open **Suggest Outfit**, from **Get another idea** on **Today** or from **More**. Set your location in Settings first if weather is missing.
 2. Choose the **Occasion**. Under **Weather**, keep **Forecast** or choose another condition and temperature. To include a particular piece, choose **Build around a piece**.
-3. Select **Get options**. It fills the day to its number of options. **New suggestions** passes on the open suggestions first, then asks for others; an outfit you planned stays.
+3. Select **Get options**. It fills the day to its number of options. **New suggestions** passes on the open suggestions first, then asks for others; an outfit you planned stays. Once the day is full, only **New suggestions** is offered, so choose it after you change the occasion, weather or piece.
 4. Each suggestion has **I wore this**, or **Plan this** for tomorrow. The button with three dots opens the reasons, the weather, the styling tip and the pieces, with **Swap a piece**, **Rate**, **Save**, **Not today** and **Never**. **Save** keeps the outfit under **Saved** on the **Outfits** page. Select the picture to open the outfit, where you can also choose **See it on me**. A new outfit from a suggestion or a schedule takes the AI's short title as its name; outfits you already have keep theirs, or stay unnamed. When outfits are combined, a name you typed is kept over the AI's title.
 5. **Not today** passes on the option for that date. **Never** also keeps that outfit out of future suggestions. It withdraws the outfit's other open suggestions for today and later, including scheduled notifications not yet sent, and trip days that held it show **No outfit**. Wearing the outfit or rating it 4 or 5 stars allows it again but does not bring those back. Both ask **What was wrong?** Add an optional note, such as "too dressy for sweatpants", then confirm. Ctrl+Enter or Cmd+Enter also sends it. Later suggestions take the note into account. If you use Home Assistant, a dismissed suggestion also leaves the today view, and its "wore today" action logs today's suggestion with the pieces you still own.
 6. The page lists only suggestions that are still open for the selected date. If a request leaves none open, it shows **No open suggestions**; if it adds none, **Nothing new this time**. If AI is off or down, you can still pick one of your outfits.
@@ -204,7 +204,7 @@ Sources: [suggest page](../frontend/components/look/day/day-screen.tsx), [inspir
 1. Choose **Build**. The outfit lies in four rows: layer, top, bottom and shoes. Each row starts with the piece you have worn most.
 2. Swipe a row to change its piece. On a computer, use the arrows. Swipe back past the first piece to leave the row empty. Pieces that need washing say **Needs washing**; archived pieces are not listed. If a chosen piece is archived or deleted, it leaves the outfit and **No longer in your closet** names it; while **Save** is open, nothing takes its place until you close it. **Could not check** names a piece the app could not look up, and the line goes once it can.
 3. Choose the pin on a row to keep its piece where it is. A one-piece such as a dress takes the place of top and bottom. A suit goes in the layer row and takes the place of the bottom, so the top row stays. Neither is offered while the bottom is pinned. A bottom you add afterwards, such as tights under a dress, is kept and gets its row back.
-4. Choose **+ Belt**, **+ Socks** or **+ Watch band** to open the typing screen on that kind; the piece you pick is listed below the rows. **+ Watch band** lists watches and watch bands; an outfit holds one. Tap a piece below the rows to take it off.
+4. Choose **+ Belt**, **+ Socks** or **+ Watch band** to open the typing screen on that kind; picking a piece takes you back to the rows, with the piece listed below them. **+ Watch band** lists watches and watch bands; an outfit holds one. Tap a piece below the rows to take it off.
 5. Choose **Type a piece** to build by typing instead. The outfit is on top, and the next missing kind is marked; tap another empty kind, or **Extras**, to choose from it. Type words such as "blue t-shirt", then tap a match or press Enter to take the first one. A piece of a kind you already have, such as a second t-shirt, replaces it: choose **Undo** to put the old one back. A pinned piece is not replaced. Tap a piece on top to take it out. **Swipe instead** goes back to the rows with the same outfit and pins.
 6. Choose **Save**, then pick an occasion. **Name** fills in by itself with a short name made from the pieces (from their colors and types if AI is off or slow); change it if you like. You can also **Plan for a day**, which then shows in the strip on **Today**, or select **I wore this** to log it as worn. With an occasion and at least one piece other than underwear, **Let AI finish this** can suggest additions.
 
@@ -238,6 +238,8 @@ On a saved outfit, choose **Wear today** to log it for today. For another day, o
 **Suggest Outfit** shows one day: today, tomorrow or a past day. Use the arrows beside the day; the calendar button goes back to today. To choose an outfit for a later day, see **Plan a day ahead**. Below the suggestions, **Your outfits** starts with saved outfits that are ready to wear, then lists the rest of **Outfits**; search it by name or occasion. **Past outfits** lists every earlier wear with its date, and **I wore this** there logs the pieces that wear had. Both show a few at a time; choose **Show more** for the next ones. Once the day is logged, **Worn** lists every wear of the day in their place.
 
 **Suggest Outfit** refreshes automatically when you edit an outfit or item, change an item photo, log an item wear, or update an item's wash status elsewhere in Twill.
+
+An outfit you planned with **Plan for a day** is listed first, and only once. **Not today** on it also clears that outfit's other cards for that date.
 
 Choose **Not today** to pass on a suggestion for that date. **Never** also keeps that outfit out of future suggestions, even with different socks. Twill tells the AI to avoid combinations you've recently marked **Never** when it generates new options.
 
@@ -520,6 +522,8 @@ These summaries reflect recorded feedback. A blank section can mean there is not
 Sources: [settings page](../frontend/app/dashboard/settings/page.tsx), [fit profile page](../frontend/app/dashboard/fit-profile/page.tsx), [fit profile form](../frontend/components/fit-profile-settings.tsx), [access tokens](../frontend/components/access-token-settings.tsx), [learning page](../frontend/app/dashboard/learning/page.tsx), [English settings](../frontend/messages/en/settings.json).
 
 ## Share with a family
+
+**Family** and **Family Feed** are not available for now: no menu shows them, and an invite link opens **Today**. Nothing stored is removed. What follows describes them for when they return.
 
 Family membership is optional. It enables shared outfit browsing and ratings; consider that sharing before joining.
 

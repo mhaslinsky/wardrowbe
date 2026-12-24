@@ -166,10 +166,11 @@ export function useDaySelection() {
   return { date: selectedDate ?? today, today, setDate, ready: !!profile };
 }
 
-export function useGenerateDayOptions() {
+export function useGenerateDayOptions({ toastsOwnErrors = false } = {}) {
   useSetTokenIfAvailable();
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { toastsOwnErrors },
     mutationFn: (request: SuggestRequest & { date: string }) =>
       api.post<Outfit[]>('/outfits/suggest-options', request),
     onSuccess: () => invalidateOutfitCaches(queryClient),

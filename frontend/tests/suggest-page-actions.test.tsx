@@ -32,7 +32,7 @@ let queryClient: QueryClient
 const wrapper = ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
 
 const record = (suggestionId: string, pieceId: string) => ({
-  id: suggestionId, outfit_id: `record-${pieceId}`, status: 'suggested', occasion: 'casual',
+  id: suggestionId, origin: 'on_demand', outfit_id: `record-${pieceId}`, status: 'suggested', occasion: 'casual',
   suggested_for: '2026-10-24', proposed_items: [{ item_id: pieceId, layer_type: null, position: 0 }],
   outfit: look(`record-${pieceId}`, pieceId), outfit_rating: null,
 })

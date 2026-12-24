@@ -11,7 +11,6 @@ import { rememberedAcross } from '@/components/look/outfits/use-outfits-view';
 import { useLookedAtAgain } from '@/components/look/use-looked-at-again';
 import { shiftDay } from '@/components/look/week-strip';
 import { Button } from '@/components/ui/button';
-import { previewErrorCode as errorCode } from '@/lib/hooks/use-outfit-preview';
 import { useDaySuggestions, useGenerateDayOptions, usePlanOutfit, useRemovePlans } from '@/lib/hooks/use-day-outfits';
 import { useOutfitTitle } from '@/lib/hooks/use-outfit-title';
 import type { Outfit } from '@/lib/hooks/use-outfits';
@@ -21,6 +20,7 @@ import { cn, formatShortDate } from '@/lib/utils';
 import { DayHeading, DayNotice } from './day-heading';
 import { OPTION_DAYS, PLAN_DAYS, planDay, planPath } from './plan-day';
 import { PLAN_HEADING, PLAN_LINK } from './styles';
+import { usePlanProblem } from './use-plan-problem';
 import { YourOutfits } from './your-outfits';
 
 const listed = (outfit: Outfit & { rating: number | null }): ListedOutfit => ({ ...outfit, pieces: outfit.items });
@@ -44,6 +44,7 @@ export function PlanScreen() {
   const { data: preferences } = usePreferences();
   const suggestions = useDaySuggestions(day, known);
   const plan = usePlanOutfit();
+  const planProblem = usePlanProblem();
   const remove = useRemovePlans();
   const generate = useGenerateDayOptions();
   const [across] = useState(rememberedAcross);
@@ -60,9 +61,10 @@ export function PlanScreen() {
 
   const looks = suggestions.data ?? [];
   const planned = looks.find((look) => look.origin === 'manual');
-  const options = looks.filter((look) => look !== planned);
+  // An earlier plan left open by Build is no suggestion.
+  const options = looks.filter((look) => look.origin !== 'manual');
 
-  const send = async (request: () => Promise<unknown>, done: string, problem: (code?: string) => string) => {
+  const send = async (request: () => Promise<unknown>, done: string, problem: (error: unknown) => string) => {
     if (sending.current) return false;
     sending.current = true;
     setBusy(true);
@@ -74,7 +76,7 @@ export function PlanScreen() {
       setNotice({ day, text: done });
       return true;
     } catch (error) {
-      setNotice({ day, text: problem(errorCode(error)) });
+      setNotice({ day, text: problem(error) });
       return false;
     } finally {
       sending.current = false;
@@ -85,7 +87,7 @@ export function PlanScreen() {
   const planIt = (outfitId: string, name: string) => send(
     () => plan.mutateAsync({ outfitId, date: day }),
     t('plannedNamed', { name }),
-    (code) => (code === 'OUTFIT_MARKED_NEVER' ? t('never') : code === 'DAY_LOGGED' ? to('detail.alreadyLogged') : t('failed')),
+    planProblem,
   );
 
   const removePlan = async () => {
@@ -103,12 +105,13 @@ export function PlanScreen() {
     );
   };
 
-  const tile = (outfit: ListedOutfit) => {
+  // Two suggestions can be one outfit with other small pieces, so those go by their own id.
+  const tile = (outfit: ListedOutfit, key = outfit.id) => {
     const name = titleOf(outfit as unknown as Outfit);
     const current = outfit.id === planned?.outfit.id;
     const off = busy || current;
     return (
-      <OutfitTile key={outfit.id} outfit={outfit} across={across}>
+      <OutfitTile key={key} outfit={outfit} across={across}>
         {/* Not `disabled`, which would drop the focus out of the list. */}
         <Button
           variant={current ? 'secondary' : 'outline'}
@@ -186,7 +189,7 @@ export function PlanScreen() {
             </div>
             {generate.isError && generate.variables?.date === day && <p role="alert">{words('generateFailed')}</p>}
             {options.length > 0 ? (
-              <ul className={cn(listColumns(across), LIST_BLEED)}>{options.map((look) => tile(listed(look.outfit)))}</ul>
+              <ul className={cn(listColumns(across), LIST_BLEED)}>{options.map((look) => tile(listed(look.outfit), look.suggestionId))}</ul>
             ) : suggestions.data && (
               <p className="text-muted-foreground">{t('noSuggestions')}</p>
             )}

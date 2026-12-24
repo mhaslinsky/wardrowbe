@@ -12,6 +12,7 @@ from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.models.preference import UserPreference
 from app.models.user import User
 from app.services.learning_service import LearningService
+from app.services.suggestion_service import SuggestionService
 from app.services.wear_service import WearService
 from app.utils.washing import never_washed, rebuild_wash_state
 
@@ -194,9 +195,15 @@ class UndoWearService:
             if suggestion_id is not None
         }
         keyed_id = wear.outfit_id
+        # The card the wear started from comes before the row it was logged on.
+        linked_ids = (wear.swapped_suggestion_id, wear.suggestion_id)
         await self.db.delete(wear)
         await self.db.flush()
+        suggestions = SuggestionService(self.db)
+        open_before = {row.id for row in await suggestions.open_plans(user, undone_date)}
         await self._restore_suggestions(user.id, suggestion_ids, undone_date)
+        await self.db.flush()
+        await suggestions.keep_one_plan(user, undone_date, open_before, *linked_ids)
         await self.db.flush()
         await LearningService(self.db).refresh_outfit_performance(user.id, keyed_id)
         return await self._reload(keyed_id)

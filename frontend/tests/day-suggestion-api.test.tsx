@@ -42,7 +42,7 @@ const outfitById = new Map([current, next, generated, swapped].map((outfit) => [
 
 function suggestion(id: string, outfit: typeof current, status = 'viewed', items = outfit.items, date = today) {
   return {
-    id, outfit_id: outfit.id, status, suggested_for: date, occasion: 'work',
+    id, origin: 'on_demand', outfit_id: outfit.id, status, suggested_for: date, occasion: 'work',
     proposed_items: items.map((item, position) => ({ item_id: item.id, layer_type: null, position })),
     outfit: { ...outfit, items, scheduled_for: date, occasion: 'work' },
     outfit_rating: null as number | null,
@@ -105,7 +105,7 @@ it('shows only the selected date’s open suggestions', async () => {
   expect(screen.queryByRole('link', { name: /Today look|Swapped look/ })).not.toBeInTheDocument()
   // A day ahead is planned; it cannot be logged.
   expect(screen.queryByRole('button', { name: 'wore' })).not.toBeInTheDocument()
-  await press('Tomorrow look', 'plan')
+  await press('Tomorrow look', 'planNamed')
   await waitFor(() => expect(api.post).toHaveBeenCalledExactlyOnceWith('/suggestions/plan', { outfit_id: 'next-outfit', date: tomorrow }))
 })
 

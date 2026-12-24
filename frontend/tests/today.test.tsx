@@ -291,6 +291,40 @@ describe('week strip', () => {
   })
 })
 
+describe('a day without a picture of its own', () => {
+  const PIECES = { tee: 't-shirt', jeans: 'jeans', boots: 'boots', coat: 'coat', cardigan: 'cardigan', socks: 'socks' }
+  const holding = (id: string, names: (keyof typeof PIECES)[]) => ({
+    ...outfit(id, id), items: names.map((name) => ({ id: name, name, type: PIECES[name], thumbnail_url: `/${name}.webp`, needs_wash: false })),
+  })
+  const drawn = (container: HTMLElement, date: string) =>
+    Array.from(container.querySelectorAll(`[data-date="${date}"] img`), (image) => image.getAttribute('src'))
+
+  it.each([
+    [['tee'], ['tee']],
+    [['jeans', 'tee'], ['tee', 'jeans']],
+    [['socks', 'boots', 'tee', 'jeans'], ['tee', 'jeans', 'boots']],
+    [['tee', 'cardigan', 'boots', 'jeans', 'coat', 'socks'], ['coat', 'cardigan', 'jeans', 'boots']],
+    [['socks'], ['socks']],
+  ] as const)('shows of %j whole %j, worn or planned', async (held, shown) => {
+    state.wears = [{ ...wearOf('2026-12-18'), outfit: holding('old', [...held]) }]
+    state.ahead = [{ ...suggestion('plan', 'plan'), origin: 'manual', suggested_for: '2026-12-23', outfit: holding('plan', [...held]) }]
+    const { container } = show()
+    await waitFor(() => expect(drawn(container, '2026-12-23')).toEqual(shown.map((name) => `/${name}.webp`)))
+    expect(drawn(container, '2026-12-18')).toEqual(drawn(container, '2026-12-23'))
+    container.querySelectorAll('[data-date="2026-12-23"] img').forEach((image) => expect(image).toHaveClass('object-contain'))
+  })
+  it('keeps the outfit’s own picture, and the empty sign when no piece has one', async () => {
+    const bare = holding('bare', ['tee'])
+    state.wears = [
+      { ...wearOf('2026-12-18'), outfit: { ...holding('own', ['tee', 'jeans']), card_image_url: '/me.webp' } },
+      { ...wearOf('2026-12-19'), outfit: { ...bare, items: bare.items.map((item) => ({ ...item, thumbnail_url: null })) } },
+    ]
+    const { container } = show()
+    await waitFor(() => expect(drawn(container, '2026-12-18')).toEqual(['/me.webp']))
+    expect(container.querySelector('[data-date="2026-12-19"] .lucide-plus')).toBeInTheDocument()
+  })
+})
+
 describe('an action applies to what the person saw', () => {
   const refetch = (client: QueryClient) => client.invalidateQueries()
   const ready = () => waitFor(() => expect(screen.getByRole('button', { name: 'wear' })).toBeEnabled())

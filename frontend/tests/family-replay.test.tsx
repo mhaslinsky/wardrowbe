@@ -5,6 +5,8 @@ import FamilyPage from '@/app/dashboard/family/page';
 import { secretSelector } from '@/lib/posthog';
 import type { Family } from '@/lib/types';
 
+vi.mock('@/lib/feature-switches', () => ({ PAIRINGS_ENABLED: false, FAMILY_ENABLED: true }))
+
 const familyQuery = vi.hoisted(() => ({ data: undefined as Family | undefined }));
 
 vi.mock('@/lib/hooks/use-family', async (importOriginal) => ({

@@ -17,10 +17,12 @@ const ROLE_ORDER = ['outer_layer', 'mid_layer', 'base_top', 'full_body', 'suit',
 const rank = (item: OutfitItem) => (ROLE_ORDER.indexOf(roleOf(item)) + 1) || ROLE_ORDER.length + 1;
 
 /** The main pieces that stand in for a picture, top to toe; an outfit of small ones only shows those. */
-export function picturePieces(outfit: Outfit) {
+export function picturePieces(outfit: Outfit, most = Infinity) {
   const drawn = outfit.items.filter((item) => garmentImageUrl(item, 'small'));
   const main = drawn.filter((item) => !SMALL_ROLES.has(roleOf(item)));
-  return (main.length ? main : drawn).sort((left, right) => rank(left) - rank(right));
+  const pieces = (main.length ? main : drawn).sort((left, right) => rank(left) - rank(right));
+  // The last two are the bottom and the shoes, which stay in.
+  return pieces.length > most ? [...pieces.slice(0, most - 2), ...pieces.slice(-2)] : pieces;
 }
 
 /** The clothes and shoes worn twice or more over these wears, most worn first. */

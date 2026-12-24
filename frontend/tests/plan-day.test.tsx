@@ -59,10 +59,11 @@ vi.mock('@/lib/api', async (original) => {
         }
         if (path === '/users/me/preferences') return { default_occasion: 'office' }
         if (state.fail.includes(path)) throw new actual.ApiError('Down', 400, {})
-        // The day alone names each outfit once, the plan first; a range has every row, the oldest first.
+        // The day alone names a planned outfit once, plans first; a range has every row, the oldest first.
         if (path === '/suggestions' && options.params.date_from) return state.rows.filter((row) => row.suggested_for === options.params.date_from).reverse()
         if (path === '/suggestions') {
-          return state.rows.filter((row, index) => row.suggested_for === options.params.date && index === state.rows.findIndex((other) => other.outfit.id === row.outfit.id))
+          const plans = new Set(state.rows.filter((row) => row.origin === 'manual').map((row) => row.outfit.id))
+          return state.rows.filter((row, index) => row.suggested_for === options.params.date && (!plans.has(row.outfit.id) || index === state.rows.findIndex((other) => other.outfit.id === row.outfit.id)))
         }
         if (path === '/outfit-records') {
           const { is_lookbook: saved, search = '', page } = options.params
@@ -176,6 +177,15 @@ describe('planning', () => {
     expect(within(await planned()).queryByRole('link', { name: 'Idea' })).not.toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
+  it('shows both options that are one outfit with other small pieces', async () => {
+    const complaints = vi.spyOn(console, 'error')
+    state.rows = [row('Idea', 'on_demand', TOMORROW), { ...row('Idea', 'on_demand', TOMORROW), id: 's-variant' }]
+    show()
+    await screen.findAllByRole('link', { name: 'Idea' })
+    expect(within(await region('options')).getAllByRole('link', { name: 'Idea' })).toHaveLength(2)
+    expect(complaints.mock.calls.filter(([line]) => String(line).includes('same key'))).toEqual([])
+    complaints.mockRestore()
+  })
   it('says on its tile which outfit is planned, and does not plan it again', async () => {
     state.rows = [row('Blue day', 'manual', TOMORROW)]
     show()
@@ -199,9 +209,10 @@ describe('planning', () => {
     expect(state.post).toHaveBeenCalledTimes(1)
   })
   it('removes the plan, with any earlier one under it', async () => {
-    state.rows = [row('Newest', 'manual', TOMORROW), { ...row('Newest', 'manual', TOMORROW), id: 's-Earlier' }, row('Idea', 'on_demand', TOMORROW)]
+    state.rows = [row('Newest', 'manual', TOMORROW), row('Earlier', 'manual', TOMORROW), row('Idea', 'on_demand', TOMORROW)]
     show()
     await within(await planned()).findByRole('link', { name: 'Newest' })
+    expect(within(await region('options')).queryByRole('link', { name: 'Earlier' })).not.toBeInTheDocument()
     fireEvent.click(within(await planned()).getByRole('button', { name: 'remove' }))
     expect(await within(await planned()).findByText('nothing')).toBeInTheDocument()
     expect(posted()).toEqual(['/suggestions/s-Earlier/skip', '/suggestions/s-Newest/skip'])
@@ -212,6 +223,8 @@ describe('planning', () => {
     ['failed', refused(500)],
     ['failed', refused(409, 'SOMETHING_NEW')],
     ['failed', refused(422)],
+    ['failed', refused(404, 'OUTFIT_NOT_FOUND')],
+    ['unavailable', refused(403, 'OUTFIT_ITEM_OWNERSHIP')],
     ['never', refused(409, 'OUTFIT_MARKED_NEVER')],
     ['detail.alreadyLogged', refused(409, 'DAY_LOGGED')],
   ])('shows "%s" and stays usable', async (line, error) => {
