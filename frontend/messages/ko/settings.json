@@ -187,7 +187,10 @@
     "preferences": "미리보기 설정",
     "limits": "최대 10줄, 줄당 120자. 밑단은 위의 셔츠 설정에서 선택하세요.",
     "savePreferences": "미리보기 설정 저장",
-    "saveConflict": "저장 실패. 초안이 유지됩니다."
+    "saveConflict": "저장 실패. 초안이 유지됩니다.",
+    "learned": "{count, plural, =0 {메모로 업데이트됨} other {메모에서 #줄 추가됨}}",
+    "learnFailed": "마지막 메모를 반영하지 못했습니다",
+    "listChanged": "목록이 변경되었습니다. 확인 후 다시 저장하세요."
   },
   "fitProfile": {
     "title": "핏 프로필",

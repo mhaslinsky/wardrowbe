@@ -187,7 +187,10 @@
     "preferences": "預覽偏好",
     "limits": "最多10行，每行120字。請用上方的襯衫選項設定衣襬。",
     "savePreferences": "儲存預覽偏好",
-    "saveConflict": "儲存失敗，草稿已保留。"
+    "saveConflict": "儲存失敗，草稿已保留。",
+    "learned": "{count, plural, =0 {已依備註更新} other {已依備註新增#行}}",
+    "learnFailed": "未能套用上一則備註",
+    "listChanged": "清單已變更。請檢查後再次儲存。"
   },
   "fitProfile": {
     "title": "合身檔案",

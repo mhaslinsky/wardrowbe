@@ -187,7 +187,10 @@
     "preferences": "プレビュー設定",
     "limits": "最大10行、各120文字。裾は上のシャツ設定で指定してください。",
     "savePreferences": "プレビュー設定を保存",
-    "saveConflict": "保存できませんでした。下書きは保持されています。"
+    "saveConflict": "保存できませんでした。下書きは保持されています。",
+    "learned": "{count, plural, =0 {メモから更新しました} other {メモから#行追加しました}}",
+    "learnFailed": "前回のメモを反映できませんでした",
+    "listChanged": "リストが変わりました。確認してもう一度保存してください。"
   },
   "fitProfile": {
     "title": "フィットプロフィール",

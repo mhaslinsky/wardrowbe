@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ACCEPTED_IMAGE_INPUT } from '@/lib/image-types';
 import { useTranslations } from 'next-intl';
+import { ApiError } from '@/lib/api';
 import { usePreferences, useUpdatePreferences } from '@/lib/hooks/use-preferences';
 import type { Preferences } from '@/lib/types';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
@@ -105,23 +106,40 @@ export function PreviewPhotoSettings() {
 
 function PreviewPreferencesEditor() {
   const t = useTranslations('settings.previewPhoto');
-  const { data } = usePreferences();
+  const { data, refetch } = usePreferences({ followLearning: true });
   const update = useUpdatePreferences();
-  const [draft, setDraft] = useState<Preferences['preview_preferences'] | null>(null);
+  const [base, setBase] = useState<Preferences['preview_preferences'] | null>(null);
+  const [tuck, setTuck] = useState<Preferences['preview_preferences']['tuck']>('outfit');
   const [text, setText] = useState('');
   const [dirty, setDirty] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<'saveConflict' | 'listChanged' | null>(null);
   useEffect(() => {
     if (data?.preview_preferences && !dirty) {
-      setDraft(data.preview_preferences);
+      setBase(data.preview_preferences);
+      setTuck(data.preview_preferences.tuck);
       setText(data.preview_preferences.lines.join('\n'));
     }
   }, [data, dirty]);
-  if (!draft) return null;
+  // A note can change the list during an edit: what this person did not touch follows the note.
+  const catchUp = async (base: Preferences['preview_preferences'], lines: string[]) => {
+    const latest = (await refetch()).data?.preview_preferences;
+    if (!latest) return false;
+    const merged = [
+      ...lines.filter((line) => !base.lines.includes(line) || latest.lines.includes(line)),
+      ...latest.lines.filter((line) => !base.lines.includes(line) && !lines.includes(line)),
+    ];
+    const mergedTuck = tuck === base.tuck ? latest.tuck : tuck;
+    setBase(latest);
+    if (merged.join('\n') === lines.join('\n') && mergedTuck === tuck) return false;
+    setText(merged.join('\n')); setTuck(mergedTuck);
+    return true;
+  };
+  const learning = data?.preview_preferences?.learning;
+  if (!base) return null;
   return <SettingsPart><fieldset className="min-w-0" disabled={update.isPending}>
     <SettingsRow label={t('shirts')} htmlFor="preview-shirts">
-      <select id="preview-shirts" className={SELECT_BOX} value={draft.tuck} onChange={(event) => {
-        setDraft({ ...draft, tuck: event.target.value as typeof draft.tuck }); setDirty(true);
+      <select id="preview-shirts" className={SELECT_BOX} value={tuck} onChange={(event) => {
+        setTuck(event.target.value as typeof tuck); setDirty(true);
       }}>
         {(['outfit', 'untucked', 'tucked'] as const).map((value) => <option key={value} value={value}>{t(value)}</option>)}
       </select>
@@ -130,16 +148,21 @@ function PreviewPreferencesEditor() {
       <textarea id="preview-lines" aria-describedby="preview-limits" className="block w-full bg-transparent py-2 text-text" rows={4} value={text}
         onChange={(event) => { setText(event.target.value); setDirty(true); }} />
     </SettingsRow>
+    {learning?.failed ? <p role="status" className="pt-3 text-sm text-destructive">{t('learnFailed')}</p>
+      : typeof learning?.added === 'number' && <p role="status" className="pt-3 text-sm text-text">{t('learned', { count: learning.added })}</p>}
     <p id="preview-limits" className="py-3 text-sm text-muted-foreground">{t('limits')}</p>
     <Button className="h-11 w-full sm:w-auto sm:px-10" disabled={!dirty} onClick={async () => {
       const lines = text.split('\n').map((line) => line.trim()).filter(Boolean);
-      if (lines.length > 10 || lines.some((line) => line.length > 120)) { setError(true); return; }
+      if (lines.length > 10 || lines.some((line) => line.length > 120)) { setError('saveConflict'); return; }
       try {
-        const saved = await update.mutateAsync({ preview_preferences: { ...draft, lines } });
-        setDraft(saved.preview_preferences); setText(saved.preview_preferences.lines.join('\n'));
-        setDirty(false); setError(false);
-      } catch { setError(true); }
+        const saved = await update.mutateAsync({ preview_preferences: { lines, tuck, rev: base.rev } });
+        setBase(saved.preview_preferences); setTuck(saved.preview_preferences.tuck); setText(saved.preview_preferences.lines.join('\n'));
+        setDirty(false); setError(null);
+      } catch (failure) {
+        const changed = failure instanceof ApiError && failure.status === 409 && await catchUp(base, lines);
+        setError(changed ? 'listChanged' : 'saveConflict');
+      }
     }}>{t('savePreferences')}</Button>
-    {error && <p role="alert" className="text-sm text-destructive">{t('saveConflict')}</p>}
+    {error && <p role="alert" className="text-sm text-destructive">{t(error)}</p>}
   </fieldset></SettingsPart>;
 }

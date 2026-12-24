@@ -187,7 +187,10 @@
     "preferences": "预览偏好",
     "limits": "最多10行，每行120字。请用上方的衬衫选项设置衣摆。",
     "savePreferences": "保存预览偏好",
-    "saveConflict": "保存失败，草稿已保留。"
+    "saveConflict": "保存失败，草稿已保留。",
+    "learned": "{count, plural, =0 {已根据备注更新} other {已根据备注添加#行}}",
+    "learnFailed": "未能应用上一条备注",
+    "listChanged": "列表已更改。请检查后重新保存。"
   },
   "fitProfile": {
     "title": "合身档案",
