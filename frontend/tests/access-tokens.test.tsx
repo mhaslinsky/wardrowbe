@@ -33,6 +33,8 @@ it('creates, copies and hides the secret, then revokes', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'dismiss' }));
   expect(screen.queryByLabelText('token')).not.toBeInTheDocument();
   expect(await screen.findByText('never')).toBeInTheDocument();
+  // Safari drops the list role of a list without markers unless it is written out.
+  expect(screen.getByRole('list')).toHaveAttribute('role', 'list');
   state.get.mockResolvedValue([]);
   fireEvent.click(screen.getByRole('button', { name: 'revoke' }));
   await waitFor(() => expect(state.delete).toHaveBeenCalledWith(`/users/me/access-tokens/${token.id}`));
@@ -73,7 +75,7 @@ it('lists the created token while the list refetch is pending', async () => {
     fireEvent.change(screen.getByLabelText('name'), { target: { value: 'Extension' } });
     fireEvent.click(screen.getByRole('button', { name: 'create' }));
     await screen.findByLabelText('token');
-    expect(screen.getByRole('cell', { name: 'Extension' })).toBeInTheDocument();
+    expect(screen.getByRole('listitem', { name: 'Extension' })).toBeInTheDocument();
     expect(screen.queryByText('empty')).not.toBeInTheDocument();
   } finally { release([token]); }
 });
@@ -84,7 +86,7 @@ it('formats token dates in the browser time zone', async () => {
   try {
     state.get.mockResolvedValue([token]);
     render(<AccessTokenSettings />, { wrapper });
-    await screen.findByRole('cell', { name: 'Extension' });
+    await screen.findByRole('listitem', { name: 'Extension' });
     expect(state.dateTime).toHaveBeenCalledWith(expect.any(Date), expect.objectContaining({ timeZone: 'America/New_York' }));
   } finally { zone.mockRestore(); }
 });

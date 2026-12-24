@@ -56,6 +56,8 @@ it.each([['#fit-profile', 1], ['', 0]])('opens at the fit profile only when the 
   const scroll = vi.fn();
   Element.prototype.scrollIntoView = scroll;
   window.history.replaceState(null, '', `/dashboard/fit-profile${hash}`);
+  // The page is too short to scroll until the form has loaded.
+  scroll.mockImplementation(() => expect(screen.queryByLabelText('referenceGarment')).toBeInTheDocument());
   await renderPage();
   expect(scroll).toHaveBeenCalledTimes(times);
   if (times) expect(scroll.mock.instances[0]).toBe(document.getElementById('fit-profile'));

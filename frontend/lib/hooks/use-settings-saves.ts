@@ -18,7 +18,7 @@ export function useSaveErrorToast() {
   return (error: unknown) => toast.error(error instanceof Error ? error.message : t('autosave.error'));
 }
 
-/** Sends drafts when the page is left, and warns before the tab closes over unsaved edits. */
+/** Sends drafts when the page is left, and warns before the tab closes with unsaved edits. */
 export function useSaveOnLeave({ busy, dirty }: { busy: boolean; dirty: boolean }, flush: () => void) {
   const flushDrafts = useRef(flush);
   flushDrafts.current = flush;

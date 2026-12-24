@@ -7,31 +7,31 @@
     "invalid": "结束时间须比开始时间晚至少两小时"
   },
   "washing": {
-    "countsTowardOutfit": "计入穿搭",
+    "always": "始终",
     "countsTowardOutfitForType": "计入穿搭：{type}",
     "laundryMode": "{type}的洗涤模式",
-    "countWears": "计算穿着次数",
-    "markManually": "我来标记",
-    "title": "洗涤",
-    "description": "洗涤模式和穿着次数",
+    "countWears": "计数",
+    "markManually": "手动",
     "never": "从不",
     "reset": "重置",
     "empty": "添加衣物以设置洗涤间隔。",
     "loading": "正在加载衣物类型",
-    "error": "无法加载衣物类型"
+    "error": "无法加载衣物类型",
+    "columns": {
+      "mode": "洗涤",
+      "wears": "次数",
+      "outfit": "穿搭"
+    },
+    "outfitHint": "穿搭：用该类型区分不同穿搭。"
   },
   "account": {
-    "description": "您的个人资料信息",
     "email": "邮箱",
-    "name": "名称",
-    "title": "账号"
+    "name": "名称"
   },
   "aiEndpoints": {
     "active": "活跃",
     "addEndpoint": "添加端点",
     "connected": "已连接",
-    "description": "配置用于图像分析的 AI 端点。端点按从上到下的顺序依次尝试。",
-    "disabled": "已禁用",
     "error": "错误",
     "fields": {
       "name": "名称",
@@ -48,11 +48,12 @@
     "testFailed": "测试端点失败",
     "textModels": "文本：{models}",
     "title": "AI 端点",
-    "visionModels": "视觉：{models}"
+    "visionModels": "视觉：{models}",
+    "order": "从上到下依次尝试。",
+    "moveUp": "上移",
+    "moveDown": "下移"
   },
   "body": {
-    "bodyLabel": "身体",
-    "description": "帮助 AI 推荐更合身的穿搭",
     "errors": {
       "positiveNumber": "{field}必须为正数"
     },
@@ -84,7 +85,6 @@
   },
   "colors": {
     "colorsToAvoid": "想避免的颜色",
-    "description": "选择您喜欢和想要避免的颜色",
     "favoriteColors": "喜欢的颜色"
   },
   "confirmReset": "确定要重置所选颜色、洗涤间隔和模式、推荐、已排除的单品和组合、预览偏好和 AI 端点吗？",
@@ -93,7 +93,6 @@
     "approximateDetectedWithReason": "已检测到大致位置 ({reason})",
     "cityLabel": "城市/位置名称（可选）",
     "cityPlaceholder": "例如：英国伦敦",
-    "description": "设置您的位置以获取基于天气的穿搭推荐",
     "detected": "已检测到位置",
     "errors": {
       "geolocationDenied": "位置访问被拒绝。",
@@ -111,20 +110,16 @@
     "latitude": "纬度",
     "longitude": "经度",
     "required": "基于天气的穿搭推荐需要设置位置。",
-    "selectTimezone": "选择时区",
     "timezone": "时区",
     "title": "位置",
     "useMyLocation": "使用我的位置"
   },
   "recommendations": {
     "suggestUnderwear": "推荐内衣",
-    "suggestUnderwearHint": "穿搭推荐可包含一件内衣。",
     "optionsPerDay": "每天的穿搭选项数",
     "optionsPerDayDefault": "默认（定时生成1套，按需生成3套）",
     "avoidRepeatDays": "避免重复单品的间隔天数",
     "defaultOccasion": "默认场合",
-    "description": "自定义穿搭推荐的生成方式",
-    "no": "否",
     "preferUnderused": "优先使用低频单品",
     "title": "推荐设置",
     "varietyLevel": "多样程度",
@@ -132,19 +127,16 @@
       "high": "高（尝试新组合）",
       "low": "低（坚持偏好）",
       "moderate": "中等"
-    },
-    "yes": "是"
+    }
   },
   "reset": "重置偏好",
   "resetScope": "所选颜色、洗涤间隔和模式、推荐、预览偏好和 AI 端点将恢复为默认值。已排除的单品和组合将被清除。",
   "styleProfile": {
-    "description": "调整穿搭推荐中每种风格的偏好程度",
     "title": "风格档案"
   },
   "temperature": {
     "celsius": "摄氏度",
     "coldThreshold": "低温阈值（{unit}）",
-    "description": "调整推荐如何适应天气",
     "fahrenheit": "华氏度",
     "hotThreshold": "高温阈值（{unit}）",
     "layering": "层次偏好",
@@ -227,7 +219,6 @@
     "empty": "暂无访问令牌",
     "created": "创建时间",
     "lastUsed": "最后使用",
-    "actions": "操作",
     "never": "从未使用",
     "revoke": "撤销"
   },
@@ -271,7 +262,6 @@
     "busy": "未更改。请稍后重试。",
     "changed": "未更改。请重新查看。",
     "failed": "未更改。保存失败。",
-    "fixed": "始终计入：它是穿搭的基础",
     "cannotRestore": "改回后无法恢复：",
     "lost": {
       "ratings": "部分评分",
@@ -288,7 +278,6 @@
     "markedNever": "已标记为“不再推荐”"
   },
   "look": {
-    "title": "外观",
     "description": "保存在此设备上。",
     "mode": "模式",
     "accent": "强调色",
