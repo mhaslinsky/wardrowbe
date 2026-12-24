@@ -45,6 +45,7 @@ export default function SettingsPage() {
     setResetting(true);
     try {
       await Promise.all([profile.wait(), preferences.reset()]);
+      preferences.clearStandingRulesError();
     } catch (error) {
       reportError(error);
     } finally {

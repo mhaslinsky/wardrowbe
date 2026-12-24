@@ -105,10 +105,8 @@ export function usePreferenceFields() {
     return () => document.removeEventListener('click', warnBeforeLeaving, true);
   }, [autosave, t]);
 
-  const reset = async () => {
-    await autosave.reset(() => resetPreferences.mutateAsync(autosave.confirmed().preview_preferences!.rev));
-    setStandingRulesError(false);
-  };
+  const reset = () => autosave.reset(() => resetPreferences.mutateAsync(autosave.confirmed().preview_preferences!.rev));
+  const clearStandingRulesError = () => setStandingRulesError(false);
 
   return {
     saved, values, isLoading: isLoading || isLoadingOwner,
@@ -116,7 +114,7 @@ export function usePreferenceFields() {
     failed: autosave.status === 'error' || standingRulesError || activeHoursInvalid,
     commit: autosave.commit, updateField, updateStyleProfile, saveStagedField, reset,
     activeStart, activeEnd, activeHoursInvalid, updateActiveHours,
-    standingRulesError, changeStandingRules, saveStandingRules,
+    standingRulesError, clearStandingRulesError, changeStandingRules, saveStandingRules,
   };
 }
 
