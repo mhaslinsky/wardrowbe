@@ -64,7 +64,8 @@
   "weather": {
     "feelsLikeInline": "（体感 {temp}°）",
     "rainChance": "降水確率 {chance}%",
-    "windSpeed": "{speed} km/h"
+    "windSpeed": "{speed} km/h",
+    "windSpeedMph": "{speed} mph"
   },
   "weatherHints": {
     "cold": "かなり冷えます。重ね着をしましょう",

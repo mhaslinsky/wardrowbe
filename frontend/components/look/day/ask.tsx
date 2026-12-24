@@ -152,7 +152,7 @@ function WeatherNow({ unit }: { unit: TempUnit }) {
   }
   return (
     <div className="text-muted-foreground">
-      <p>{`${formatTemp(weather.temperature, unit)} ${t('weather.feelsLikeInline', { temp: displayValue(weather.feels_like, unit) })} · ${conditionLabel(weather.condition)} · ${t('weather.rainChance', { chance: weather.precipitation_chance })} · ${t('weather.windSpeed', { speed: Math.round(weather.wind_speed) })}`}</p>
+      <p>{`${formatTemp(weather.temperature, unit)} ${t('weather.feelsLikeInline', { temp: displayValue(weather.feels_like, unit) })} · ${conditionLabel(weather.condition)} · ${t('weather.rainChance', { chance: weather.precipitation_chance })} · ${unit === 'fahrenheit' ? t('weather.windSpeedMph', { speed: Math.round(weather.wind_speed / 1.609) }) : t('weather.windSpeed', { speed: Math.round(weather.wind_speed) })}`}</p>
       <p>{t(`weatherHints.${hintFor(weather)}`)}</p>
     </div>
   );

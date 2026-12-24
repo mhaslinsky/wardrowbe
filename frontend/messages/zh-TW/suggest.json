@@ -64,7 +64,8 @@
   "weather": {
     "feelsLikeInline": "（體感 {temp}°）",
     "rainChance": "{chance}% 降雨機率",
-    "windSpeed": "{speed} km/h"
+    "windSpeed": "{speed} km/h",
+    "windSpeedMph": "{speed} mph"
   },
   "weatherHints": {
     "cold": "注意保暖 - 天氣很冷",

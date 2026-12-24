@@ -64,7 +64,8 @@
   "weather": {
     "feelsLikeInline": "(ressenti {temp}°)",
     "rainChance": "{chance} % de pluie",
-    "windSpeed": "{speed} km/h"
+    "windSpeed": "{speed} km/h",
+    "windSpeedMph": "{speed} mph"
   },
   "weatherHints": {
     "cold": "Couvrez-vous - il fait plutôt froid",

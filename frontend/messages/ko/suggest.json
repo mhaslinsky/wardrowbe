@@ -64,7 +64,8 @@
   "weather": {
     "feelsLikeInline": "(체감 {temp}°)",
     "rainChance": "강수 확률 {chance}%",
-    "windSpeed": "풍속 {speed} km/h"
+    "windSpeed": "풍속 {speed} km/h",
+    "windSpeedMph": "{speed} mph"
   },
   "weatherHints": {
     "cold": "꽤 추우니 겹쳐 입으세요",

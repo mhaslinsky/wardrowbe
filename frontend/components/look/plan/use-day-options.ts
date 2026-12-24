@@ -25,7 +25,8 @@ const countsTowardsDay = ({ proposed, outfit }: Look, withUnderwear: boolean) =>
   && outfit.items.every(({ type }) => type !== 'glasses' && type !== 'robe' && (withUnderwear || ITEM_ROLE[type] !== 'underwear'));
 
 async function passOver(suggestionIds: string[]) {
-  await Promise.all(suggestionIds.map(async (id) => {
+  // All of them finish before the day is read again, or a slow one would stay listed.
+  const passed = await Promise.allSettled(suggestionIds.map(async (id) => {
     try {
       await api.post(`/suggestions/${id}/skip`);
     } catch (error) {
@@ -33,6 +34,8 @@ async function passOver(suggestionIds: string[]) {
       if (!(error instanceof ApiError) || error.status !== 409) throw error;
     }
   }));
+  const failed = passed.find((result) => result.status === 'rejected');
+  if (failed) throw failed.reason;
 }
 
 /** A day's open suggestions, whether it has all its options, and asking for others. */
@@ -40,7 +43,7 @@ export function useDayOptions(day: string, enabled: boolean) {
   const t = useTranslations('suggest');
   const words = useTranslations('outfits.day');
   const queryClient = useQueryClient();
-  const { data: preferences } = usePreferences();
+  const { data: preferences, isLoading: targetUnknown } = usePreferences();
   const suggestions = useDaySuggestions(day, enabled);
   const generate = useGenerateDayOptions({ toastsOwnErrors: true });
   // By day, as another day can be opened, and asked about, before the answer.
@@ -86,6 +89,8 @@ export function useDayOptions(day: string, enabled: boolean) {
       if (shownDay.current !== day) return taken;
       // The answer has marked the day stale; this joins that read.
       const read = await suggestions.refetch({ cancelRefetch: false });
+      // The answer is about the day on screen, which can have changed during the read.
+      if (shownDay.current !== day) return taken;
       if (read.isError) throw read.error;
       const listed = read.data ?? [];
       if (!listed.length) said = t('noOpenSuggestions');
@@ -115,7 +120,7 @@ export function useDayOptions(day: string, enabled: boolean) {
     /** How full the day is could not be read. */
     countFailed: everyRow.isError,
     countAgain: () => void everyRow.refetch(),
-    canAsk: enabled && !suggestions.isLoading && !suggestions.isError && !everyRow.isLoading && !everyRow.isError && !asking,
+    canAsk: enabled && !targetUnknown && !suggestions.isLoading && !suggestions.isError && !everyRow.isLoading && !everyRow.isError && !asking,
     ask,
     asking,
     problem,

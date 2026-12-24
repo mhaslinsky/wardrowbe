@@ -16,6 +16,7 @@ const state = vi.hoisted(() => ({
   fail: [] as string[],
   perDay: undefined as number | undefined,
   profile: null as Promise<void> | null,
+  preferences: null as Promise<void> | null,
   // Keeps the next read of a day waiting, with the rows of when it was asked.
   hold: null as Promise<void> | null,
   get: vi.fn(),
@@ -60,7 +61,10 @@ vi.mock('@/lib/api', async (original) => {
           await state.profile
           return { timezone: 'America/New_York' }
         }
-        if (path === '/users/me/preferences') return { default_occasion: 'office', options_per_day: state.perDay }
+        if (path === '/users/me/preferences') {
+          await state.preferences
+          return { default_occasion: 'office', options_per_day: state.perDay }
+        }
         if (state.fail.includes(path)) throw new actual.ApiError('Down', 400, {})
         // The day alone names a planned outfit once, plans first; a range has every row, the oldest first.
         if (path === '/suggestions' && state.hold) {
@@ -159,6 +163,7 @@ beforeEach(() => {
   state.records = [record('Blue day'), record('Ready look', { ready: true })]
   state.fail = []
   state.profile = null
+  state.preferences = null
   state.hold = null
   state.get.mockReset()
   state.toast.mockReset()
@@ -460,6 +465,53 @@ describe('a full day', () => {
     expect(await screen.findByRole('button', { name: 'generate' })).toBeEnabled()
     await act(async () => release())
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+  it('asks nothing before it knows how many options a day takes', async () => {
+    const preferences = later()
+    state.preferences = preferences.wait
+    state.perDay = 5
+    state.rows = ['One', 'Two', 'Three'].map((id) => row(id, 'on_demand', TOMORROW))
+    show()
+    await tile('One')
+    expect(screen.getByRole('button', { name: 'options.generateNew' })).toBeDisabled()
+    await act(async () => preferences.open())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'generate' })).toBeEnabled())
+  })
+  it('says nothing about a day that was left while its list was read again', async () => {
+    state.post.mockImplementation(async (path: string) => {
+      if (path !== '/outfits/suggest-options') return answers(path)
+      state.rows.push(row('Fresh', 'on_demand', TOMORROW))
+      return []
+    })
+    show()
+    await tile('Idea')
+    const again = later()
+    state.hold = again.wait
+    await ask('generate')
+    await waitFor(() => expect(state.hold).toBeNull())
+    fireEvent.click(screen.getByRole('button', { name: 'next' }))
+    await title('Thu, Dec 24')
+    await act(async () => again.open())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'generate' })).toBeEnabled())
+    fireEvent.click(screen.getByRole('button', { name: 'previous' }))
+    expect(await tile('Fresh')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+  it('reads the day again only once every option has answered, when one cannot be passed over', async () => {
+    state.rows = ['One', 'Two', 'Three'].map((id) => row(id, 'on_demand', TOMORROW))
+    const slow = later()
+    state.post.mockImplementation(async (path: string) => {
+      if (path === '/suggestions/s-One/skip') throw new ApiError('Down', 500, {})
+      if (path === '/suggestions/s-Two/skip') await slow.wait
+      return answers(path)
+    })
+    show()
+    await tile('Two')
+    await ask('options.generateNew')
+    await act(async () => slow.open())
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Two' })).not.toBeInTheDocument())
+    expect(screen.getByRole('link', { name: 'One' })).toBeInTheDocument()
   })
   it('says when asking brought nothing', async () => {
     state.post.mockImplementation(async (path: string) => (path === '/outfits/suggest-options' ? [] : answers(path)))
