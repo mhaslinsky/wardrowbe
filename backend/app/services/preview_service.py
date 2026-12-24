@@ -41,6 +41,7 @@ from app.utils.rate_limit import rate_limit_by_user
 
 logger = logging.getLogger(__name__)
 ANGLES = ("front", "quarter", "side")
+PREVIEW_IMAGE_CONFIG = {"imageSize": "2K", "aspectRatio": "3:4"}
 FACE_REFERENCE_TIMEOUT = 3.0
 # A drawing still claimed after this has crashed.
 CLAIM_LIFETIME = timedelta(minutes=15)
@@ -303,7 +304,14 @@ def layer_prompt(
 
 
 async def request_preview_image(provider, images, prompt, usage, call_ids):
-    payload = await provider.request(images, prompt, "IMAGE", mime_type="image/jpeg")
+    payload = await provider.request(
+        images,
+        prompt,
+        "IMAGE",
+        mime_type="image/jpeg",
+        model=get_settings().ai_preview_model,
+        image_config=PREVIEW_IMAGE_CONFIG,
+    )
     counts = provider.usage.get("IMAGE", {})
     if not isinstance(counts, dict):
         logger.warning("Skipping malformed preview usage")

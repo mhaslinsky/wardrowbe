@@ -351,10 +351,18 @@ class PhotoRedrawService:
         self.is_belt = False
 
     async def request(
-        self, image: bytes | list[bytes], prompt: str, modality: str, mime_type: str = "image/png"
+        self,
+        image: bytes | list[bytes],
+        prompt: str,
+        modality: str,
+        mime_type: str = "image/png",
+        *,
+        model: str | None = None,
+        image_config: dict[str, str] | None = None,
     ) -> dict:
         """Make one Gemini call without automatically retrying a possible charge."""
         settings = get_settings()
+        model = model or settings.ai_image_model
         images = image if isinstance(image, list) else [image]
         parts = [
             {"inlineData": {"mimeType": mime_type, "data": base64.b64encode(data).decode()}}
@@ -364,15 +372,17 @@ class PhotoRedrawService:
             "contents": [{"parts": [{"text": prompt}, *parts]}],
             "generationConfig": {"responseModalities": [modality]},
         }
+        if image_config:
+            body["generationConfig"]["imageConfig"] = image_config
         self.calls += 1
         async with httpx.AsyncClient(timeout=180) as client:
             response = await record_ai_call(
                 client,
-                f"https://generativelanguage.googleapis.com/v1beta/models/{settings.ai_image_model}:generateContent",
+                f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                 headers={"x-goog-api-key": settings.ai_api_key},
                 body=body,
                 context=self.telemetry,
-                model=settings.ai_image_model,
+                model=model,
                 native=True,
                 feature="photo_redraw_assessment"
                 if modality == "TEXT"

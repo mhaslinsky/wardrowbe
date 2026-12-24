@@ -280,6 +280,7 @@ Upgrading from a release before sign-in identities (the `user_identities` table)
 | `AI_BASE_URL` | AI service URL | Yes |
 | `AI_API_KEY` | AI API key (if required) | Depends |
 | `AI_IMAGE_MODEL` | Gemini photo redraw model; empty disables redraw. Uses `AI_API_KEY`. | Empty |
+| `AI_PREVIEW_MODEL` | Gemini model that draws outfit pictures. `AI_IMAGE_MODEL` must still be set. | `gemini-nano-banana-3` |
 | `PUBLIC_HOSTS` | Comma-separated public hostnames. When set, public requests must use a listed Host; public URLs use HTTPS. Leave empty for the existing single-host behavior. | No |
 | `PUBLIC_HOST_BY_EMAIL` | JSON object mapping recipient email addresses to a hostname in `PUBLIC_HOSTS`. Notification and invite links for other recipients use `APP_URL`. | No |
 | `APP_URL` | Public app URL used in notification and invite links (default: `http://localhost:3000`) | No |

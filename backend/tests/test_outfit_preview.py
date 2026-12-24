@@ -127,7 +127,7 @@ async def test_overshirt_preview_keeps_the_mid_layer_over_a_base_top(
 
 @pytest.fixture
 def layer_transport(monkeypatch):
-    requests, calls = [], []
+    requests, calls, urls = [], [], []
     usage_overrides = {}
     outputs = [_jpeg_bytes(color=color) for color in ("red", "blue", "yellow")]
     from app.services import ai_telemetry_service
@@ -135,6 +135,7 @@ def layer_transport(monkeypatch):
     monkeypatch.setattr(ai_telemetry_service, "_enqueue", calls.append)
 
     async def respond(_client, url, **kwargs):
+        urls.append(url)
         requests.append(json.loads(kwargs["content"]))
         index = len(requests) - 1
         return httpx.Response(
@@ -162,7 +163,11 @@ def layer_transport(monkeypatch):
 
     monkeypatch.setattr(httpx.AsyncClient, "post", respond)
     return SimpleNamespace(
-        requests=requests, calls=calls, outputs=outputs, usage_overrides=usage_overrides
+        requests=requests,
+        calls=calls,
+        urls=urls,
+        outputs=outputs,
+        usage_overrides=usage_overrides,
     )
 
 
