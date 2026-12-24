@@ -8,6 +8,7 @@ import pytest
 
 from app.models.item import ClothingItem, ItemStatus
 from app.models.learning import StyleInsight, UserLearningProfile
+from app.models.outfit import Outfit
 from app.models.preference import UserPreference
 from app.models.user import User
 from app.services.learning_service import LearningService
@@ -85,11 +86,8 @@ async def test_active_insights_and_the_days_weather_pattern_reach_the_prompt(db_
         ]
     )
     await db_session.commit()
-    weather = _weather()
-    # The learned pattern follows the hours the person is out, like the rest of the prompt.
-    weather.temperature, weather.window_temperature = 30, 10
 
-    prompt = await sent_prompt(db_session, test_user, weather)
+    prompt = await sent_prompt(db_session, test_user, _weather(temp=10))
 
     assert wearer_data(prompt)["learned_insights"] == ["You gravitate towards minimalist styles."]
     assert (
@@ -97,6 +95,55 @@ async def test_active_insights_and_the_days_weather_pattern_reach_the_prompt(db_
         "counting shoes and accessories; 80% of outfits went well\n"
     ) in prompt
     assert "2.7 pieces" not in prompt
+
+
+async def test_pattern_learned_from_a_day_is_found_again_for_the_same_weather(
+    db_session, test_user
+):
+    await add_closet(db_session, test_user)
+    # Active hours split this day over a band edge: 14 is cool, the hours out average 16 is mild.
+    weather = _weather(temp=14, window_min=15, window_max=17)
+    weather.window_temperature = 16
+    db_session.add(
+        Outfit(user_id=test_user.id, occasion="casual", rating=5, weather_data=weather.to_dict())
+    )
+    await db_session.commit()
+    await LearningService(db_session).recompute_learning_profile(test_user.id)
+
+    prompt = await sent_prompt(db_session, test_user, weather)
+
+    assert "- In cool weather like this day's (from feedback): " in prompt
+
+
+async def test_insights_that_no_longer_hold_go_without_a_replacement(db_session, test_user):
+    db_session.add_all(
+        [
+            insight(test_user.id, "gravitates towards sporty styles"),
+            learned_profile(test_user.id, learned_style_scores={"sporty": -0.4}, feedback_count=3),
+        ]
+    )
+    await db_session.commit()
+
+    assert await LearningService(db_session).generate_insights(test_user.id) == []
+
+    assert await LearningService(db_session).get_prompt_insights(test_user.id, None) == []
+
+
+@pytest.mark.parametrize("second,named", [(-0.4, "minimalist"), (0.3, "minimalist, sporty")])
+async def test_style_insight_names_only_liked_styles(db_session, test_user, second, named):
+    db_session.add(
+        learned_profile(
+            test_user.id,
+            learned_style_scores={"minimalist": 0.6, "sporty": second},
+            feedback_count=3,
+        )
+    )
+    await db_session.commit()
+
+    (style,) = await LearningService(db_session).generate_insights(test_user.id)
+
+    assert style.description == f"Based on your feedback, you gravitate towards {named} styles."
+    assert ", ".join(style.supporting_data["styles"]) == named
 
 
 async def test_prompt_is_unchanged_when_nothing_learned_applies(db_session, test_user):

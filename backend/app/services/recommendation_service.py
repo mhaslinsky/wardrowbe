@@ -39,7 +39,7 @@ from app.services.item_scorer import (
     stays_above_hot_threshold,
     temperature_band,
 )
-from app.services.learning_service import LearningService, learned_temp_bucket, own_color_choices
+from app.services.learning_service import LearningService, learned_weather_band, own_color_choices
 from app.services.outfit_notes import authored_note_lines, split_note_date, wearer_lines
 from app.services.outfit_read_service import identity_pieces
 from app.services.preference_service import PreferenceService
@@ -1136,7 +1136,7 @@ class RecommendationService:
         return ""
 
     async def _get_learned_preferences(
-        self, user_id: UUID, occasion: str | None = None, temperature: float | None = None
+        self, user_id: UUID, occasion: str | None = None, weather: WeatherData | None = None
     ) -> dict:
         result = await self.db.execute(
             select(UserLearningProfile).where(UserLearningProfile.user_id == user_id)
@@ -1178,8 +1178,8 @@ class RecommendationService:
             if occ_data:
                 preferences["occasion_insights"] = {occasion: occ_data}
 
-        if temperature is not None:
-            bucket = learned_temp_bucket(temperature)
+        if weather is not None:
+            bucket = learned_weather_band(weather.to_dict())
             if pattern := profile.weather_preferences.get(bucket):
                 preferences["weather_pattern"] = {bucket: pattern}
 
@@ -1779,7 +1779,7 @@ class RecommendationService:
         recently_worn_dates = await self._get_recently_worn_dates(user)
         good_pairs = await self._get_good_item_pairs(user.id)
         learned_prefs = await self._get_learned_preferences(
-            user.id, occasion=occasion, temperature=weather.for_scoring().temperature
+            user.id, occasion=occasion, weather=weather
         )
         if learned_prefs:
             logger.info(

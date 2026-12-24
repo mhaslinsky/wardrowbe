@@ -208,7 +208,14 @@ def own_color_choices(preferences: UserPreference | None) -> tuple[set[str], set
     )
 
 
-def learned_temp_bucket(temp: float) -> str:
+def learned_weather_band(stored_weather: dict | None) -> str | None:
+    """The band an outfit is learned under, from the weather stored on it.
+
+    Prompts look a day's pattern up through this too, so both sides read the same temperature.
+    """
+    temp = (stored_weather or {}).get("temperature")
+    if temp is None:
+        return None
     if temp < 5:
         return "cold"
     elif temp < 15:
@@ -627,8 +634,7 @@ class LearningService:
             rating = record.outfit.rating
             liked = rating is not None and rating_to_signed(rating) > 0
             for seen in record.observations:
-                temp = (seen.weather or {}).get("temperature")
-                bucket = learned_temp_bucket(temp) if temp is not None else None
+                bucket = learned_weather_band(seen.weather)
                 positive = seen.kind == "wear" or (seen.kind == "rated" and liked)
                 for pair in _item_pairs(seen.item_ids) & tallies.keys():
                     tallies[pair].observe(seen, bucket, positive=positive)
@@ -803,18 +809,15 @@ class LearningService:
                         occasion_patterns[occasion]["colors"][color] += 1
 
             # Weather preferences
-            if seen.weather:
-                temp = seen.weather.get("temperature")
-                if temp is not None:
-                    bucket = learned_temp_bucket(temp)
-                    if bucket not in weather_prefs:
-                        weather_prefs[bucket] = {"count": 0, "positive": 0, "layers": []}
-                    weather_prefs[bucket]["count"] += 1
-                    if signal > 0:
-                        weather_prefs[bucket]["positive"] += 1
-                    # A dismissed proposal says nothing about how many layers the user wears.
-                    if seen.kind in ("wear", "rated"):
-                        weather_prefs[bucket]["layers"].append(len(seen.items))
+            if bucket := learned_weather_band(seen.weather):
+                if bucket not in weather_prefs:
+                    weather_prefs[bucket] = {"count": 0, "positive": 0, "layers": []}
+                weather_prefs[bucket]["count"] += 1
+                if signal > 0:
+                    weather_prefs[bucket]["positive"] += 1
+                # A dismissed proposal says nothing about how many layers the user wears.
+                if seen.kind in ("wear", "rated"):
+                    weather_prefs[bucket]["layers"].append(len(seen.items))
 
         # Compute final scores
         # Lower threshold (1) to show data early; quality improves with more feedback
@@ -989,15 +992,14 @@ class LearningService:
             return []
 
         now = datetime.now(UTC)
-        showing = (
-            StyleInsight.user_id == user_id,
-            StyleInsight.is_acknowledged.is_(False),
-            (StyleInsight.expires_at.is_(None)) | (StyleInsight.expires_at > now),
-        )
-        # An acceptance insight that no longer holds goes even when nothing replaces it.
+        # An insight that no longer holds goes even when nothing replaces it.
         await self.db.execute(
             update(StyleInsight)
-            .where(*showing, StyleInsight.category == "overall")
+            .where(
+                StyleInsight.user_id == user_id,
+                StyleInsight.is_acknowledged.is_(False),
+                (StyleInsight.expires_at.is_(None)) | (StyleInsight.expires_at > now),
+            )
             .values(expires_at=now)
         )
         if profile.feedback_count < self.MIN_FEEDBACK_FOR_LEARNING:
@@ -1087,11 +1089,11 @@ class LearningService:
         # Style insights
         if profile.style_scores:
             top_styles = sorted(
-                profile.style_scores.items(),
+                [entry for entry in profile.style_scores.items() if entry[1] > 0.2],
                 key=lambda x: x[1],
                 reverse=True,
             )[:2]
-            if top_styles and top_styles[0][1] > 0.2:
+            if top_styles:
                 insights.append(
                     StyleInsight(
                         user_id=user_id,
@@ -1105,9 +1107,6 @@ class LearningService:
                     )
                 )
 
-        # A new set replaces the one still showing, so regenerating never stacks duplicates.
-        if insights:
-            await self.db.execute(update(StyleInsight).where(*showing).values(expires_at=now))
         for insight in insights:
             self.db.add(insight)
 
