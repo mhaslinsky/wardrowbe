@@ -350,5 +350,19 @@
     "show": "{count}개 보기",
     "fromAi": "AI 추천",
     "noMatch": "일치하는 코디가 없어요."
+  },
+  "plan": {
+    "plan": "계획하기",
+    "planNamed": "계획하기: {name}",
+    "planned": "계획됨",
+    "plannedNamed": "계획됨: {name}",
+    "nothing": "계획 없음",
+    "noSuggestions": "아직 추천 없음",
+    "yours": "내 코디",
+    "build": "직접 만들기",
+    "removed": "계획에서 뺐어요",
+    "failed": "계획하지 못했어요",
+    "removeFailed": "계획에서 빼지 못했어요",
+    "never": "다시 추천 안 함으로 표시한 코디예요"
   }
 }

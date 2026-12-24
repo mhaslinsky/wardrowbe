@@ -350,5 +350,19 @@
     "show": "{count}件を表示",
     "fromAi": "AIの提案",
     "noMatch": "一致するコーデはありません。"
+  },
+  "plan": {
+    "plan": "予定にする",
+    "planNamed": "予定にする:{name}",
+    "planned": "予定",
+    "plannedNamed": "予定:{name}",
+    "nothing": "予定なし",
+    "noSuggestions": "提案はまだありません",
+    "yours": "あなたのコーデ",
+    "build": "自分で組む",
+    "removed": "予定を外しました",
+    "failed": "予定にできませんでした",
+    "removeFailed": "予定を外せませんでした",
+    "never": "「今後は提案しない」にしたコーデです"
   }
 }

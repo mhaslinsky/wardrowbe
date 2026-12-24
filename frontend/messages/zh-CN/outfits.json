@@ -350,5 +350,19 @@
     "show": "显示 {count} 套",
     "fromAi": "来自 AI",
     "noMatch": "没有匹配的穿搭。"
+  },
+  "plan": {
+    "plan": "计划穿这套",
+    "planNamed": "计划穿这套：{name}",
+    "planned": "已计划",
+    "plannedNamed": "已计划：{name}",
+    "nothing": "暂无计划",
+    "noSuggestions": "暂无推荐",
+    "yours": "你的穿搭",
+    "build": "自己搭配",
+    "removed": "已移除计划",
+    "failed": "无法计划这套",
+    "removeFailed": "无法移除计划",
+    "never": "你已将这套标为“不再推荐”"
   }
 }

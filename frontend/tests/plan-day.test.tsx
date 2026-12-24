@@ -1,0 +1,315 @@
+import { useSyncExternalStore } from 'react'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import PlanPage from '@/app/dashboard/plan/page'
+import { ApiError } from '@/lib/api'
+import { queryKeys } from '@/lib/hooks/query-keys'
+import { createQueryClient } from '@/lib/query-client'
+import { sessionMock } from './setup'
+
+type Row = { id: string; origin: string; status: string; suggested_for: string; outfit: { id: string; name: string } }
+
+const state = vi.hoisted(() => ({
+  rows: [] as Row[],
+  records: [] as Record<string, unknown>[],
+  fail: [] as string[],
+  profile: null as Promise<void> | null,
+  get: vi.fn(),
+  post: vi.fn(),
+  toast: vi.fn(),
+  heard: new Set<() => void>(),
+}))
+
+vi.mock('sonner', () => ({ toast: { error: state.toast, success: state.toast } }))
+vi.mock('next/image', () => ({ default: ({ fill, unoptimized, ...props }: any) => <img {...props} /> }))
+vi.mock('next/navigation', () => {
+  const go = (change: 'pushState' | 'replaceState') => (address: string) => {
+    window.history[change]({}, '', address)
+    state.heard.forEach((hear) => hear())
+  }
+  const router = { push: go('pushState'), replace: go('replaceState') }
+  const listen = (hear: () => void) => {
+    state.heard.add(hear)
+    window.addEventListener('popstate', hear)
+    return () => { state.heard.delete(hear); window.removeEventListener('popstate', hear) }
+  }
+  return {
+    useRouter: () => router,
+    useSearchParams: () => new URLSearchParams(useSyncExternalStore(listen, () => window.location.search)),
+  }
+})
+vi.mock('next-intl', () => ({
+  useLocale: () => 'en',
+  useTranslations: () => Object.assign(
+    (key: string, values?: object) => (values ? `${key} ${Object.values(values).join(' ')}` : key),
+    { has: () => true },
+  ),
+}))
+vi.mock('@/lib/api', async (original) => {
+  const actual = await original<typeof import('@/lib/api')>()
+  return {
+    ...actual,
+    api: {
+      get: async (path: string, options: { params: Record<string, string> }) => {
+        state.get(path, options?.params)
+        if (path === '/users/me') {
+          await state.profile
+          return { timezone: 'America/New_York' }
+        }
+        if (path === '/users/me/preferences') return { default_occasion: 'office' }
+        if (state.fail.includes(path)) throw new actual.ApiError('Down', 400, {})
+        // The day alone names each outfit once, the plan first; a range has every row, the oldest first.
+        if (path === '/suggestions' && options.params.date_from) return state.rows.filter((row) => row.suggested_for === options.params.date_from).reverse()
+        if (path === '/suggestions') {
+          return state.rows.filter((row, index) => row.suggested_for === options.params.date && index === state.rows.findIndex((other) => other.outfit.id === row.outfit.id))
+        }
+        if (path === '/outfit-records') {
+          const { is_lookbook: saved, search = '', page } = options.params
+          const found = state.records.filter((record) => (!saved || record.ready) && String(record.name).includes(search))
+          const start = Number(page) - 1
+          return saved
+            ? { outfits: found, total: found.length, page: 1, has_more: false }
+            : { outfits: found.slice(start * 3, start * 3 + 3), total: found.length, page: Number(page), has_more: start * 3 + 3 < found.length }
+        }
+        throw new actual.ApiError('Unknown', 404, {})
+      },
+      post: (...args: unknown[]) => state.post(...args),
+    },
+  }
+})
+
+const piece = (id: string, needsWash = false) => ({ id: `${id}-shirt`, name: `${id} shirt`, type: 'shirt', thumbnail_url: `/${id}.webp`, needs_wash: needsWash })
+const row = (id: string, origin: string, date: string): Row => {
+  const outfit = { id, name: id, occasion: 'casual', items: [piece(id)] }
+  return { id: `s-${id}`, origin, status: 'suggested', suggested_for: date, outfit, outfit_rating: null } as Row
+}
+const record = (name: string, extra: object = {}) => ({
+  id: name, name, occasion: 'casual', card_image_url: null, pieces: [piece(name)], rating: null, wears: [], unowned_item_ids: [], never_at: null, ready: false, ...extra,
+})
+const TOMORROW = '2026-12-23'
+const answers = async (path: string, body?: { outfit_id: string; date: string }) => {
+  if (path === '/suggestions/plan') {
+    state.rows = [row(body!.outfit_id, 'manual', body!.date), ...state.rows.filter((other) => other.origin !== 'manual' && other.outfit.id !== body!.outfit_id)]
+    return state.rows[0]
+  }
+  state.rows = state.rows.filter((other) => path !== `/suggestions/${other.id}/skip`)
+  return {}
+}
+
+const show = (query = `?date=${TOMORROW}`) => {
+  window.history.pushState({}, '', `/dashboard/plan${query}`)
+  const client = createQueryClient()
+  return { client, ...render(<QueryClientProvider client={client}><PlanPage /></QueryClientProvider>) }
+}
+const title = (name: string) => screen.findByRole('heading', { level: 1, name })
+const region = (name: string) => screen.findByRole('region', { name })
+const planned = () => region('planned')
+const tile = async (name: string) => (await screen.findByRole('link', { name })).closest('li') as HTMLElement
+const planButton = async (name: string) => within(await tile(name)).getByRole('button')
+const posted = () => state.post.mock.calls.map(([path]) => path)
+const refused = (status: number, code?: string) => new ApiError('Refused', status, { detail: { error_code: code } })
+
+beforeEach(() => {
+  // 10 PM on Dec 22 in New York, already Dec 23 in UTC.
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-12-23T03:00:00Z'))
+  sessionMock.status = 'authenticated'
+  window.localStorage.clear()
+  state.rows = [row('Idea', 'on_demand', TOMORROW)]
+  state.records = [record('Blue day'), record('Ready look', { ready: true })]
+  state.fail = []
+  state.profile = null
+  state.get.mockReset()
+  state.toast.mockReset()
+  state.post.mockReset().mockImplementation(answers)
+})
+afterEach(() => {
+  vi.useRealTimers()
+  sessionMock.status = 'unauthenticated'
+})
+
+describe('the day', () => {
+  it.each(['', '?date=soon', '?date=2027-02-30', '?date=2026-12-01', '?date=2026-12-22', '?date=2027-12-24'])('goes to tomorrow for "%s"', async (query) => {
+    show(query)
+    expect(await title('tomorrow')).toBeInTheDocument()
+    await waitFor(() => expect(window.location.search).toBe(`?date=${TOMORROW}`))
+  })
+  it('waits for the person’s own time zone before it corrects a date', async () => {
+    let known = () => {}
+    state.profile = new Promise((resolve) => { known = resolve })
+    show()
+    await waitFor(() => expect(state.get).toHaveBeenCalledWith('/users/me', undefined))
+    expect(window.location.search).toBe(`?date=${TOMORROW}`)
+    await act(async () => known())
+    expect(await title('tomorrow')).toBeInTheDocument()
+    expect(window.location.search).toBe(`?date=${TOMORROW}`)
+  })
+  it('steps through the days, never before tomorrow, and Back returns', async () => {
+    show()
+    await title('tomorrow')
+    expect(screen.getByRole('button', { name: 'previous' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'next' }))
+    expect(await title('Thu, Dec 24')).toBeInTheDocument()
+    expect(window.location.search).toBe('?date=2026-12-24')
+    act(() => window.history.back())
+    expect(await title('tomorrow')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'today' })).toHaveAttribute('href', '/dashboard')
+  })
+  it('ends 366 days ahead', async () => {
+    show('?date=2027-12-23')
+    expect(await title('Thu, Dec 23')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'next' })).toBeDisabled()
+  })
+})
+
+describe('planning', () => {
+  it('plans a suggestion or one of the outfits, each in place of the plan before', async () => {
+    show()
+    expect(await within(await planned()).findByText('nothing')).toBeInTheDocument()
+    fireEvent.click(await planButton('Idea'))
+    expect(await within(await planned()).findByRole('link', { name: 'Idea' })).toHaveAttribute('href', '/dashboard/outfits/Idea')
+    expect(state.post).toHaveBeenCalledWith('/suggestions/plan', { outfit_id: 'Idea', date: TOMORROW })
+    expect(screen.getByRole('status')).toHaveTextContent('plannedNamed Idea')
+    fireEvent.click(await planButton('Blue day'))
+    expect(await within(await planned()).findByRole('link', { name: 'Blue day' })).toBeInTheDocument()
+    expect(within(await planned()).queryByRole('link', { name: 'Idea' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+  it('says on its tile which outfit is planned, and does not plan it again', async () => {
+    state.rows = [row('Blue day', 'manual', TOMORROW)]
+    show()
+    await within(await planned()).findByRole('link', { name: 'Blue day' })
+    const button = await screen.findByRole('button', { name: 'plannedNamed Blue day' })
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(button)
+    expect(state.post).not.toHaveBeenCalled()
+  })
+  it('sends one request for a double tap and holds the other buttons until it is answered', async () => {
+    let answer = () => {}
+    state.post.mockImplementationOnce((path, body) => new Promise((resolve) => { answer = () => resolve(answers(path, body)) }))
+    show()
+    const button = await planButton('Blue day')
+    act(() => { button.click(); button.click() })
+    fireEvent.click(await planButton('Idea'))
+    expect(await planButton('Idea')).toHaveAttribute('aria-disabled', 'true')
+    expect(state.post).toHaveBeenCalledTimes(1)
+    await act(async () => answer())
+    await waitFor(async () => expect(await planButton('Idea')).not.toHaveAttribute('aria-disabled', 'true'))
+    expect(state.post).toHaveBeenCalledTimes(1)
+  })
+  it('removes the plan, with any earlier one under it', async () => {
+    state.rows = [row('Newest', 'manual', TOMORROW), { ...row('Newest', 'manual', TOMORROW), id: 's-Earlier' }, row('Idea', 'on_demand', TOMORROW)]
+    show()
+    await within(await planned()).findByRole('link', { name: 'Newest' })
+    fireEvent.click(within(await planned()).getByRole('button', { name: 'remove' }))
+    expect(await within(await planned()).findByText('nothing')).toBeInTheDocument()
+    expect(posted()).toEqual(['/suggestions/s-Earlier/skip', '/suggestions/s-Newest/skip'])
+    expect(screen.getByRole('status')).toHaveTextContent('removed')
+    expect(await planned()).toHaveFocus()
+  })
+  it.each([
+    ['failed', refused(500)],
+    ['failed', refused(409, 'SOMETHING_NEW')],
+    ['failed', refused(422)],
+    ['never', refused(409, 'OUTFIT_MARKED_NEVER')],
+    ['detail.alreadyLogged', refused(409, 'DAY_LOGGED')],
+  ])('shows "%s" and stays usable', async (line, error) => {
+    state.post.mockRejectedValueOnce(error)
+    show()
+    fireEvent.click(await planButton('Blue day'))
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(line))
+    expect(state.toast).not.toHaveBeenCalled()
+    await waitFor(async () => expect(await planButton('Blue day')).not.toHaveAttribute('aria-disabled', 'true'))
+    fireEvent.click(await planButton('Blue day'))
+    expect(await within(await planned()).findByRole('link', { name: 'Blue day' })).toBeInTheDocument()
+  })
+  it('keeps the plan when it cannot be removed', async () => {
+    state.rows = [row('Newest', 'manual', TOMORROW)]
+    state.post.mockRejectedValueOnce(refused(500))
+    show()
+    await within(await planned()).findByRole('link', { name: 'Newest' })
+    fireEvent.click(within(await planned()).getByRole('button', { name: 'remove' }))
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('removeFailed'))
+    expect(within(await planned()).getByRole('link', { name: 'Newest' })).toBeInTheDocument()
+  })
+  it('makes the strip, Today, the month and the outfit lists read again', async () => {
+    const { client } = show()
+    const keys = [
+      queryKeys.daySuggestions.cards(TOMORROW, '2026-12-24'), queryKeys.daySuggestions.forDate('2026-12-22'),
+      queryKeys.daySuggestions.range('2026-12-01', '2026-12-31'), queryKeys.outfits.list({}, 1, 20),
+    ]
+    const stale = () => keys.map((key) => client.getQueryState(key)?.isInvalidated)
+    for (const act of [async () => planButton('Blue day'), async () => within(await planned()).getByRole('button', { name: 'remove' })]) {
+      keys.forEach((key) => client.setQueryData(key, []))
+      expect(stale()).toEqual([false, false, false, false])
+      fireEvent.click(await act())
+      await waitFor(() => expect(stale()).toEqual([true, true, true, true]))
+      await waitFor(async () => expect(await planButton('Ready look')).not.toHaveAttribute('aria-disabled', 'true'))
+    }
+  })
+})
+
+describe('Get options', () => {
+  it('asks for that day with the usual occasion', async () => {
+    state.rows = []
+    show('?date=2026-12-29')
+    expect(await screen.findByText('noSuggestions')).toBeInTheDocument()
+    await waitFor(() => expect(state.get).toHaveBeenCalledWith('/users/me/preferences', undefined))
+    const ask = screen.getByRole('button', { name: 'generate' })
+    act(() => { ask.click(); ask.click() })
+    await waitFor(() => expect(state.post).toHaveBeenCalledWith('/outfits/suggest-options', { date: '2026-12-29', occasion: 'office' }))
+    expect(state.post).toHaveBeenCalledTimes(1)
+  })
+  it('is not there more than 7 days ahead', async () => {
+    show('?date=2026-12-30')
+    await title('Wed, Dec 30')
+    await tile('Blue day')
+    expect(screen.queryByRole('button', { name: 'generate' })).not.toBeInTheDocument()
+    expect(screen.queryByText('noSuggestions')).not.toBeInTheDocument()
+  })
+})
+
+describe('your outfits', () => {
+  const names = async () => within(await region('yours')).getAllByRole('listitem').map((item) => within(item).getByRole('link').textContent)
+
+  it('lists saved ones that are ready first and each outfit once, and loads more', async () => {
+    state.records = [record('One'), record('Two'), record('Ready look', { ready: true }), record('Three')]
+    show()
+    await tile('Two')
+    expect(await names()).toEqual(['Ready look', 'One', 'Two'])
+    fireEvent.click(screen.getByRole('button', { name: 'loadMore' }))
+    await tile('Three')
+    expect(await names()).toEqual(['Ready look', 'One', 'Two', 'Three'])
+    expect(screen.queryByRole('button', { name: 'loadMore' })).not.toBeInTheDocument()
+  })
+  it('leaves out Never and pieces the person does not own, and names pieces in the wash', async () => {
+    state.records = [record('Wished', { unowned_item_ids: ['x'] }), record('Refused', { never_at: '2026-12-01T00:00:00Z' }), record('Dirty', { pieces: [piece('Dirty', true)] })]
+    show()
+    expect(within(await tile('Dirty')).getByText('piecesInWash 1')).toBeInTheDocument()
+    expect(await names()).toEqual(['Dirty'])
+  })
+  it('finds outfits by words, and says when none match', async () => {
+    show()
+    await tile('Ready look')
+    fireEvent.change(screen.getByRole('searchbox', { name: 'search' }), { target: { value: 'Blue' } })
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Ready look' })).not.toBeInTheDocument())
+    expect(await tile('Blue day')).toBeInTheDocument()
+    fireEvent.change(screen.getByRole('searchbox', { name: 'search' }), { target: { value: 'zebra' } })
+    expect(await screen.findByText('list.noMatch')).toBeInTheDocument()
+  })
+  it('says when there are none, and offers to build one for the day', async () => {
+    state.records = []
+    show('?date=2026-12-25')
+    expect(await within(await region('yours')).findByText('day.empty')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'build' })).toHaveAttribute('href', '/dashboard/outfits/new?day=2026-12-25')
+  })
+  it('keeps the plan and the outfits apart when one of them cannot be read', async () => {
+    state.fail = ['/suggestions']
+    show()
+    await tile('Blue day')
+    state.fail = []
+    fireEvent.click(await screen.findByRole('button', { name: 'tryAgain' }))
+    expect(await tile('Idea')).toBeInTheDocument()
+  })
+})

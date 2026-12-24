@@ -350,5 +350,19 @@
     "show": "Show {count}",
     "fromAi": "From the AI",
     "noMatch": "No outfits match."
+  },
+  "plan": {
+    "plan": "Plan this",
+    "planNamed": "Plan this: {name}",
+    "planned": "Planned",
+    "plannedNamed": "Planned: {name}",
+    "nothing": "Nothing planned",
+    "noSuggestions": "No suggestions yet",
+    "yours": "Your outfits",
+    "build": "Build one",
+    "removed": "Plan removed",
+    "failed": "Could not plan this",
+    "removeFailed": "Could not remove the plan",
+    "never": "You marked this outfit Never"
   }
 }
