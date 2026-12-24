@@ -280,6 +280,7 @@ ${devCompose} up -d --no-build --no-deps --force-recreate nginx`, { step: "dev s
     const record = `${state}/pre-migration-dump`;
     let dumped = "";
     let migrationStarted = false;
+    let movedDuringDump = false;
     const previous = { backend: "wardrowbe-home:backend-previous", frontend: "wardrowbe-home:frontend-previous" };
     // A retry finds the new images running; tagging those would lose the release before.
     remote(`backend=$(docker inspect -f '{{.Image}}' wardrobe_backend)
@@ -325,10 +326,10 @@ docker restart wardrobe_nginx`;
         throw new Error(`${reason} The database could not be compared with the previous images (${images}), so the old version was NOT started. If ${record} exists, it names the dump that fits them.`);
       }
       // This run's dump fits the previous images only if the database still did when it was taken.
-      const fitted = current === previousHead;
+      const fitted = current === previousHead && !movedDuringDump;
       const fitting = fitted ? dumped : recorded;
       const byHand = fitting
-        ? `Dump: ${fitting}. Previous images: ${images}. The old version was NOT started; going back means restoring the dump by hand.`
+        ? `Dump: ${fitting}. Previous images: ${images}. The old version was NOT started; going back means restoring the dump by hand, which loses everything saved after it was taken.`
         : `No recorded dump fits the previous images (${images}), so the old version was NOT started. Fix the release and deploy again; going back would mean finding a dump from before the migration by hand in ${liveDirectory}/backups.`;
       if (database === undefined) {
         if (fitted && !migrationStarted) {
@@ -355,6 +356,11 @@ chmod 600 ${dump}.part
 docker exec wardrobe_postgres sh -c 'pg_dump -Fc -U $POSTGRES_USER -d $POSTGRES_DB' < /dev/null > ${dump}.part
 docker exec -i wardrobe_postgres pg_restore -l < ${dump}.part | grep -q 'TABLE DATA'
 mv ${dump}.part ${dump}`, { step: "database dump" });
+      // A migration left over from a lost connection may commit first; this dump would then replace the one that fits.
+      if (migrate && version() !== current) {
+        movedDuringDump = true;
+        throw new Error("An earlier migration changed the database during the dump. Run the same command again.");
+      }
       dumped = dump;
       log(`dumped to ${dump}`);
       counts();

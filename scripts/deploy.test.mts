@@ -16,7 +16,7 @@ type World = {
   free?: number; lockHeld?: boolean; heads?: string; wrongLabel?: boolean; noTag?: boolean;
   filesChanged?: boolean; baseImage?: boolean; healthFails?: number; liveChanges?: boolean; images?: string;
   migrationFails?: boolean; after?: string; previousHead?: string; uploads?: number; devUploads?: number; lockStuck?: boolean; recorded?: string;
-  migrationLost?: "exit 255" | "killed"; previousUnreadable?: boolean;
+  migrationLost?: "exit 255" | "killed"; previousUnreadable?: boolean; movedDuringDump?: boolean;
 };
 
 function fake(world: World = {}) {
@@ -47,6 +47,7 @@ function fake(world: World = {}) {
     if (script.includes("du -sk")) {
       return ok(String((script.includes("wardrobe_dev_uploads") ? world.devUploads ?? 0 : world.uploads ?? 1) * 1024 ** 2));
     }
+    if (script.includes("pg_dump -Fc") && world.movedDuringDump) broken = true;
     if (script.includes("pg_database_size")) return ok(String(20 * 1024 ** 2));
     if (script.includes("rmdir /opt")) return world.lockStuck ? fail : ok();
     if (script.includes("alembic upgrade head") && world.migrationLost) {
@@ -482,6 +483,17 @@ test("a connection lost during the migration starts nothing and keeps the lock",
     assert.throws(host.go, /may still be running[\s\S]*docker ps --filter \S+\n[\s\S]*rmdir \/opt\/wardrowbe-deploy\/lock\n[\s\S]*same command again/);
     assert.match(host.scripts.at(-1)!, /alembic upgrade head/, migrationLost);
   }
+});
+
+test("a dump overtaken by an earlier migration never replaces the record", () => {
+  const first = "/opt/wardrowbe/backups/pre-v2026.12.22-first.dump";
+  const host = start([...live, "--allow-migration"], { heads: "rev2", movedDuringDump: true, after: "rev2", recorded: first });
+  assert.throws(host.go, error => {
+    assert.match(String(error), /during the dump[\s\S]*Dump: \S+first\.dump\.[\s\S]*loses everything saved after/);
+    assert.doesNotMatch(String(error), /pre-v2026\.12\.23-/);
+    return true;
+  });
+  assert.ok(!host.scripts.some(script => script.includes("alembic upgrade head")));
 });
 
 test("a migration from the version the previous images fit records its own dump", () => {
