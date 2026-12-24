@@ -16,7 +16,6 @@ export function devSettings(url: string): Record<string, string> {
     AI_INTERNAL_ENABLED: "false",
     AI_VISION_ENABLED: "false",
     AI_TEXT_ENABLED: "false",
-    STUDIO_DISABLED: "true",
   };
 }
 

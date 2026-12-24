@@ -201,7 +201,7 @@ test("only unused images that the script built are removed", () => {
 test("the dev env is a fixed list with no key in it", () => {
   assert.deepEqual(Object.keys(devSettings("http://dev")).sort(), [
     "AI_INTERNAL_ENABLED", "AI_TEXT_ENABLED", "AI_VISION_ENABLED", "APP_URL", "BACKEND_URL", "BG_REMOVAL_PROVIDER",
-    "NEXTAUTH_URL", "REDIS_URL", "STORAGE_PATH", "STUDIO_DISABLED", "TRUSTED_PROXY_COUNT",
+    "NEXTAUTH_URL", "REDIS_URL", "STORAGE_PATH", "TRUSTED_PROXY_COUNT",
   ]);
   const host = start(["dev"]);
   host.go();
