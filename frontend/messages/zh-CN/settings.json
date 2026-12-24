@@ -87,7 +87,7 @@
     "description": "选择您喜欢和想要避免的颜色",
     "favoriteColors": "喜欢的颜色"
   },
-  "confirmReset": "确定要将所有偏好恢复为默认值吗？",
+  "confirmReset": "确定要重置所选颜色、洗涤间隔和模式、推荐、已排除的单品和组合、预览偏好和 AI 端点吗？",
   "location": {
     "approximateDetected": "已检测到大致位置",
     "approximateDetectedWithReason": "已检测到大致位置 ({reason})",
@@ -135,12 +135,12 @@
     },
     "yes": "是"
   },
-  "reset": "重置",
+  "reset": "重置偏好",
+  "resetScope": "所选颜色、洗涤间隔和模式、推荐、预览偏好和 AI 端点将恢复为默认值。已排除的单品和组合将被清除。",
   "styleProfile": {
     "description": "调整穿搭推荐中每种风格的偏好程度",
     "title": "风格档案"
   },
-  "subtitle": "管理您的偏好和账号设置",
   "temperature": {
     "celsius": "摄氏度",
     "coldThreshold": "低温阈值（{unit}）",
@@ -162,7 +162,6 @@
     "title": "温度与舒适度",
     "unit": "温度单位"
   },
-  "title": "设置",
   "standingRules": {
     "title": "固定规则",
     "description": "每行一条，最多20条。",

@@ -17,11 +17,19 @@
   "suggestOutfit": "建議穿搭",
   "userFallback": "使用者",
   "considering": "願望清單",
-  "fitProfile": "合身檔案",
   "today": "今天",
   "closet": "衣櫥",
   "build": "搭配",
   "more": "更多",
   "main": "主導覽",
-  "language": "語言"
+  "language": "語言",
+  "places": "頁面",
+  "look": "外觀",
+  "colors": "顏色",
+  "fit": "合身",
+  "washing": "洗滌",
+  "suggestions": "推薦",
+  "previewPhoto": "預覽照片",
+  "account": "帳號",
+  "backToMore": "返回更多"
 }

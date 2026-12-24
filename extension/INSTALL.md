@@ -23,7 +23,7 @@ The browser manifests differ: Chrome uses a service worker; Firefox uses backgro
 
 ## Connect and capture
 
-Sign in to Twill in this browser, including Cloudflare Access. In Twill Settings, create an access token named Send to Twill. Open the extension options, paste the token and choose Connect. If extension options show Grant Twill access, click it and approve the host permission. The token stays in extension-private storage; shopping pages and confirmation pages never receive it.
+Sign in to Twill in this browser, including Cloudflare Access. In Twill, open More > Account and create an access token named Send to Twill. Open the extension options, paste the token and choose Connect. If extension options show Grant Twill access, click it and approve the host permission. The token stays in extension-private storage; shopping pages and confirmation pages never receive it.
 
 Open a product page, select its size and colour, then click Send to Twill. The confirmation tab shows the captured fields and image choices. Correct missing values, choose one to five images and select Save. Cancel creates nothing. A badge showing `!` opens setup after a missing or rejected token.
 

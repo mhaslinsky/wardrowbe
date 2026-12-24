@@ -6,13 +6,16 @@ import { useAutosaveFields } from '@/lib/hooks/use-autosave-fields';
 import { usePreferences, useResetPreferences, useUpdatePreferences } from '@/lib/hooks/use-preferences';
 import { useSaveErrorToast, useSaveOnLeave, useSettingsOwner } from '@/lib/hooks/use-settings-saves';
 import { DEFAULT_STYLE_PROFILE } from '@/lib/preferences';
+import { PREFERENCE_PAGES } from '@/lib/settings-fields';
 import type { Preferences, StyleProfile } from '@/lib/types';
 
 const toRules = (lines: string[]) => lines.map((rule) => rule.trim()).filter(Boolean);
 const withinLimits = (rules: string[]) => rules.length <= 20 && rules.every((rule) => rule.length <= 300);
 
-/** The saved preferences as editable fields. Each field saves by itself. */
-export function usePreferenceFields() {
+/** The saved preferences as editable fields for one page. Each field saves by itself. */
+export function usePreferenceFields(page: keyof typeof PREFERENCE_PAGES) {
+  const isShown = (key: keyof Preferences) => (PREFERENCE_PAGES[page] as readonly (keyof Preferences)[]).includes(key);
+  const editsRules = isShown('standing_rules');
   const t = useTranslations('settings');
   const { owner, isLoading: isLoadingOwner } = useSettingsOwner();
   const { data: saved, isLoading } = usePreferences();
@@ -20,13 +23,14 @@ export function usePreferenceFields() {
   const resetPreferences = useResetPreferences({ toastsOwnErrors: true });
   const reportSaveError = useSaveErrorToast();
   const autosave = useAutosaveFields<Preferences>(saved, updatePreferences.mutateAsync, reportSaveError, owner ? { resource: 'preferences', user: owner } : undefined);
-  const { values } = autosave;
+  const { values, isStaged, current: latest } = autosave;
   const [standingRulesError, setStandingRulesError] = useState(false);
   const activeStart = values.active_start_hour ?? saved?.default_active_start_hour ?? 0;
   const activeEnd = values.active_end_hour ?? saved?.default_active_end_hour ?? 21;
-  const activeHoursInvalid = activeEnd - activeStart < 2;
+  const activeHoursInvalid = isShown('active_start_hour') && activeEnd - activeStart < 2;
 
   const updateField = <Key extends keyof Preferences>(key: Key, value: Preferences[Key], save = true) => {
+    if (page === 'account') autosave.dismissResetError();
     const patch: Partial<Preferences> = { [key]: value };
     const current = autosave.current.current;
     if (key === 'color_favorites' && Array.isArray(value) && current.color_avoid?.some((color) => (value as string[]).includes(color))) {
@@ -84,15 +88,22 @@ export function usePreferenceFields() {
     if (autosave.isStaged(key) && value !== undefined) updateField(key, value);
   };
 
+  // An invalid draft of another page stays there: it is neither sent nor reported here.
   useSaveOnLeave(autosave, () => {
-    for (const key of autosave.draftKeys()) {
+    for (const key of autosave.draftKeys().filter(isShown)) {
       if (key === 'active_start_hour' || key === 'active_end_hour') continue;
       if (key === 'standing_rules') saveStandingRules((autosave.current.current.standing_rules || []).join('\n'));
       else saveStagedField(key);
     }
   });
 
+  // An invalid draft is still in the editor when the person comes back.
   useEffect(() => {
+    if (editsRules && isStaged('standing_rules') && !withinLimits(toRules(latest.current.standing_rules || []))) setStandingRulesError(true);
+  }, [editsRules, isStaged, latest]);
+
+  useEffect(() => {
+    if (!editsRules) return;
     const warnBeforeLeaving = (event: MouseEvent) => {
       if (!autosave.isStaged('standing_rules') || withinLimits(toRules(autosave.current.current.standing_rules || []))) return;
       const link = (event.target as Element | null)?.closest('a[href]') as HTMLAnchorElement | null;
@@ -103,18 +114,17 @@ export function usePreferenceFields() {
     };
     document.addEventListener('click', warnBeforeLeaving, true);
     return () => document.removeEventListener('click', warnBeforeLeaving, true);
-  }, [autosave, t]);
+  }, [autosave, editsRules, t]);
 
   const reset = () => autosave.reset(() => resetPreferences.mutateAsync(autosave.confirmed().preview_preferences!.rev));
-  const clearStandingRulesError = () => setStandingRulesError(false);
 
   return {
     saved, values, isLoading: isLoading || isLoadingOwner,
     busy: autosave.busy,
-    failed: autosave.status === 'error' || standingRulesError || activeHoursInvalid,
+    failed: autosave.failed.some(isShown) || (page === 'account' && autosave.resetFailed) || standingRulesError || activeHoursInvalid,
     commit: autosave.commit, updateField, updateStyleProfile, saveStagedField, reset,
     activeStart, activeEnd, activeHoursInvalid, updateActiveHours,
-    standingRulesError, clearStandingRulesError, changeStandingRules, saveStandingRules,
+    standingRulesError, changeStandingRules, saveStandingRules,
   };
 }
 

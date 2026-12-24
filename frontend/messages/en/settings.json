@@ -87,7 +87,7 @@
     "description": "Select colors you love and colors to avoid in recommendations",
     "favoriteColors": "Favorite Colors"
   },
-  "confirmReset": "Are you sure you want to reset all preferences to defaults?",
+  "confirmReset": "Reset color picks, wash intervals, laundry modes, suggestions, excluded items and combinations, preview preferences and AI endpoints?",
   "location": {
     "approximateDetected": "Approximate location detected",
     "approximateDetectedWithReason": "Approximate location detected ({reason})",
@@ -135,12 +135,12 @@
     },
     "yes": "Yes"
   },
-  "reset": "Reset",
+  "reset": "Reset preferences",
+  "resetScope": "Color picks, wash intervals, laundry modes, suggestions, preview preferences and AI endpoints return to defaults. Excluded items and combinations are cleared.",
   "styleProfile": {
     "description": "Adjust how much you prefer each style in outfit recommendations",
     "title": "Style Profile"
   },
-  "subtitle": "Manage your preferences and account settings",
   "temperature": {
     "celsius": "Celsius",
     "coldThreshold": "Cold Threshold ({unit})",
@@ -162,7 +162,6 @@
     "title": "Temperature & Comfort",
     "unit": "Temperature Unit"
   },
-  "title": "Settings",
   "standingRules": {
     "title": "Standing rules",
     "description": "One rule per line, up to 20 rules.",
