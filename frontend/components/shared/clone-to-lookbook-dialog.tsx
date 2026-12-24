@@ -24,6 +24,7 @@ interface CloneToLookbookDialogProps {
   open: boolean;
   sourceOutfitId: string;
   sourceOccasion: string;
+  sourceName: string | null | undefined;
   onClose: () => void;
   onSuccess?: (newOutfitId: string) => void;
 }
@@ -32,6 +33,7 @@ export function CloneToLookbookDialog({
   open,
   sourceOutfitId,
   sourceOccasion,
+  sourceName,
   onClose,
   onSuccess,
 }: CloneToLookbookDialogProps) {
@@ -44,12 +46,12 @@ export function CloneToLookbookDialog({
   useEffect(() => {
     if (!open) return;
     setName(
-      t('defaultName', {
+      sourceName || t('defaultName', {
         occasion: occasionLabel(sourceOccasion),
         date: formatDate(new Date(), locale, { month: 'short', day: 'numeric' }),
       })
     );
-  }, [open, sourceOccasion, occasionLabel, locale, t]);
+  }, [open, sourceName, sourceOccasion, occasionLabel, locale, t]);
   const clone = useCloneToLookbook(sourceOutfitId);
 
   const handleConfirm = async () => {

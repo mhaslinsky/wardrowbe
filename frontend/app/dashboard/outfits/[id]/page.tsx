@@ -285,6 +285,7 @@ export default function OutfitDetailPage() {
           open={cloneDialogOpen}
           sourceOutfitId={outfit.id}
           sourceOccasion={outfit.occasion}
+          sourceName={outfit.name}
           onClose={() => setCloneDialogOpen(false)}
           onSuccess={(newId) => router.push(`/dashboard/outfits/${newId}`)}
         />

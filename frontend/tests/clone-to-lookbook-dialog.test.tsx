@@ -17,12 +17,12 @@ const messagesFor = (locale: string) =>
     ]),
   )
 
-function renderDialog(locale: string, occasion: string) {
+function renderDialog(locale: string, occasion: string, name?: string | null) {
   const client = new QueryClient()
   const tree = (open: boolean) => (
     <QueryClientProvider client={client}>
       <NextIntlClientProvider locale={locale} messages={messagesFor(locale)}>
-        <CloneToLookbookDialog open={open} sourceOutfitId="o1" sourceOccasion={occasion} onClose={() => {}} />
+        <CloneToLookbookDialog open={open} sourceOutfitId="o1" sourceOccasion={occasion} sourceName={name} onClose={() => {}} />
       </NextIntlClientProvider>
     </QueryClientProvider>
   )
@@ -50,6 +50,10 @@ describe('CloneToLookbookDialog default name', () => {
     ['ja', 'ビジネスカジュアル・10月5日'],
   ])('uses the translated occasion and date in %s', (locale, expected) => {
     expect(renderDialog(locale, 'business-casual').input().value).toBe(expected)
+  })
+
+  it('starts with the name the outfit already has', () => {
+    expect(renderDialog('en', 'business-casual', 'Navy layers').input().value).toBe('Navy layers')
   })
 
   it('falls back to a humanised occasion the catalog does not know', () => {
