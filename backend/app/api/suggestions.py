@@ -152,7 +152,7 @@ async def plan_outfit(
     db: DbSession,
     user: Annotated[User, Depends(get_current_user)],
 ) -> SuggestionRead:
-    """Plan a saved outfit for a day; it replaces the day's other plan and changes no outfit."""
+    """Plan an existing outfit for a day; it replaces the day's other plan and edits no outfit."""
     today = get_user_today(user)
     if not today <= request.date <= today + timedelta(days=PLAN_AHEAD_DAYS):
         raise HTTPException(422, "Choose a day from today to a year ahead")
@@ -161,7 +161,7 @@ async def plan_outfit(
     await wears.lock_day(user.id, request.date)
     outfit_id = await redirected_outfit_id(db, user.id, request.outfit_id) or request.outfit_id
     await wears._load(user.id, outfit_id)
-    # Deleting an outfit takes no day lock, and would let the plan recreate it.
+    # Deleting an outfit takes no day lock and would let the plan recreate it.
     await lock_user_and_outfit(db, user.id, outfit_id)
     outfit = await wears._load(user.id, outfit_id)
     worn = await db.scalars(
