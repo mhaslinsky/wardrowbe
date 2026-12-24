@@ -25,6 +25,7 @@ from app.utils.auth import get_current_user
 from app.utils.timezone import get_user_today
 from tests.test_image_undo_replace import _jpeg_bytes
 from tests.test_outfit_wear_history import _items
+from tests.test_plan_day import while_blocked
 from tests.test_wear_service import source
 
 URL = "/api/v1/selfie/confirm"
@@ -374,7 +375,9 @@ def test_registry_loads_selfie_metadata_without_api_imports():
     assert result.returncode == 0, result.stderr
 
 
-async def test_delete_between_replay_lookup_and_load(confirm_client, db_session, test_user):
+async def test_a_delete_waits_for_a_replay_in_flight(
+    confirm_client, db_session, session_maker, test_user
+):
     ids = await _items(db_session, test_user.id)
     body = payload(ids)
     first = await confirm_client.post(URL, json=body)
@@ -382,25 +385,32 @@ async def test_delete_between_replay_lookup_and_load(confirm_client, db_session,
     outfit = first.json()
     undo = await confirm_client.post(f"/api/v1/outfits/{outfit['id']}/undo-wear", json={})
     assert undo.status_code == 200, undo.text
-    lookup, deleted = asyncio.Event(), asyncio.Event()
+    lookup, release = asyncio.Event(), asyncio.Event()
     scalar = AsyncSession.scalar
+    replaying = []
 
     async def gate(session, statement, *args, **kwargs):
         result = await scalar(session, statement, *args, **kwargs)
         if "FROM selfie_confirms" in str(statement):
+            replaying.append(await scalar(session, text("SELECT pg_backend_pid()")))
             lookup.set()
-            await deleted.wait()
+            await release.wait()
         return result
 
     with patch.object(AsyncSession, "scalar", gate):
         async with asyncio.timeout(30), asyncio.TaskGroup() as tasks:
             replay = tasks.create_task(confirm_client.post(URL, json=body))
             await lookup.wait()
-            removal = await confirm_client.delete(f"/api/v1/outfits/{outfit['id']}")
-            assert removal.status_code == 204, removal.text
-            deleted.set()
-    assert replay.result().status_code == 410, replay.result().text
-    assert replay.result().json()["detail"] == {
+            removal = tasks.create_task(confirm_client.delete(f"/api/v1/outfits/{outfit['id']}"))
+            assert await while_blocked(session_maker, replaying[0], removal)
+            release.set()
+    assert replay.result().status_code == 200, replay.result().text
+    assert removal.result().status_code == 204, removal.result().text
+
+    later = await confirm_client.post(URL, json=body)
+
+    assert later.status_code == 410, later.text
+    assert later.json()["detail"] == {
         "error_code": "CONFIRM_RESULT_DELETED",
         "worn_on": outfit["feedback"]["worn_at"],
     }
