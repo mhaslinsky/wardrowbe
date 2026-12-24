@@ -313,6 +313,7 @@
       "analysisInProgress": "分析中...",
       "deleteImage": "画像を削除",
       "findMatchingOutfits": "マッチするコーデを探す",
+      "moreActions": "その他の操作",
       "reanalyzeAndReplace": "AIタグを再分析して置き換える",
       "reanalyzeWithAI": "AIで再分析",
       "removeBackground": "背景を削除",

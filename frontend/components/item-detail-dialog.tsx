@@ -11,6 +11,7 @@ import {
   Trash2,
   X,
   Loader2,
+  MoreHorizontal,
   Calendar,
   Tag,
   Palette,
@@ -50,6 +51,12 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -504,6 +511,9 @@ export function ItemDetailDialog({ item, open, onOpenChange, onItemLeft }: ItemD
   const unrecognizedType = item.type === 'unknown' ? item.ai_unrecognized_type : null;
   const subtypeSuggestions = CLOTHING_SUBTYPES[editForm.type] ?? [];
 
+  const menuBusy = isAnalyzing || rotateImage.isPending || removeBackground.isPending
+    || restoreOriginal.isPending || replaceImage.isPending;
+
   // AI-generated tags
   const tags = item.tags || {};
   const hasAiTags = !!(tags.colors?.length || tags.pattern || tags.material ||
@@ -515,213 +525,157 @@ export function ItemDetailDialog({ item, open, onOpenChange, onItemLeft }: ItemD
         <DialogContent className="sm:max-w-2xl max-h-[90vh] flex flex-col p-0 overflow-hidden [&>button]:hidden">
           {/* Header - sticky */}
           <DialogHeader className="flex flex-row items-center gap-2 space-y-0 p-4 border-b flex-shrink-0">
-            {/* Below sm the title keeps its 45% cap and the actions stay in a
-                scrollable row, so the close control is always reachable on a
-                phone. From sm up the title becomes the flexible item and the
-                actions row is sized to its content instead, so every action
-                stays visible and the name truncates. Previously the title had
-                no cap at all from sm up: because a flex item claims its content
-                width before a flex-1 sibling does, a long name squeezed the
-                actions row and pushed edit and replace-image out of view. */}
-            <DialogTitle className="text-xl min-w-0 truncate max-w-[45%] sm:max-w-none sm:flex-1">
+            <DialogTitle className="min-w-0 flex-1 text-left text-xl leading-tight line-clamp-2 break-words">
               {item.name || (typeInfo ? typeInfo.label : item.type)}
             </DialogTitle>
-            {/* The action row scrolls sideways once it stops fitting, because
-                the dialog clips its own overflow: without this the buttons
-                push the close control past the right edge on a phone and it
-                cannot be reached at all. */}
-            <div className="flex-1 min-w-0 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-none">
-              <div className="flex w-max ml-auto items-center gap-1">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={handleToggleFavorite}
-                  disabled={updateItem.isPending}
-                  title={t('titles.toggleFavorite')}
-                >
-                  <Heart
-                    className={`h-5 w-5 ${
-                      item.favorite ? 'fill-highlight text-highlight' : 'text-muted-foreground'
-                    }`}
-                  />
-                </Button>
-                {!isGlasses && ITEM_ROLE[normalizedItemType] !== 'underwear' && (
-                  <>
-                    {PAIRINGS_ENABLED && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => setShowPairingsDialog(true)}
-                        disabled={item.status !== 'ready'}
-                        title={t('titles.findMatchingOutfits')}
-                      >
-                        <Layers className="h-5 w-5" />
-                      </Button>
-                    )}
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => {
-                        onOpenChange(false);
-                        router.push(`/dashboard/suggest?item=${item.id}`);
-                      }}
-                      disabled={item.status !== 'ready'}
-                      title={t('titles.suggestOutfit')}
-                    >
-                      <Sparkles className="h-5 w-5 text-primary" />
-                    </Button>
-                  </>
-                )}
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => handleReanalyze()}
-                  disabled={isAnalyzing}
-                  title={isAnalyzing ? t('titles.analysisInProgress') : t('titles.reanalyzeWithAI')}
-                >
-                  <RefreshCw
-                    className={`h-5 w-5 ${isAnalyzing ? 'animate-spin text-primary' : ''}`}
-                  />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => setShowReplaceConfirm(true)}
-                  disabled={isAnalyzing}
-                  title={t('titles.reanalyzeAndReplace')}
-                >
-                  <Replace className="h-5 w-5" />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => handleRotate('ccw')}
-                  disabled={rotateImage.isPending}
-                  title={t('titles.rotateLeft')}
-                >
-                  {rotateImage.isPending ? (
-                    <Loader2 className="h-5 w-5 animate-spin" />
-                  ) : (
-                    <RotateCcw className="h-5 w-5" />
-                  )}
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => handleRotate('cw')}
-                  disabled={rotateImage.isPending}
-                  title={t('titles.rotateRight')}
-                >
-                  {rotateImage.isPending ? (
-                    <Loader2 className="h-5 w-5 animate-spin" />
-                  ) : (
-                    <RotateCw className="h-5 w-5" />
-                  )}
-                </Button>
-                {features?.background_removal && (
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={handleRemoveBackground}
-                    disabled={
-                      removeBackground.isPending || !item.image_url || item.status === 'processing'
-                    }
-                    title={t('titles.removeBackground')}
-                  >
-                    {removeBackground.isPending ? (
-                      <Loader2 className="h-5 w-5 animate-spin" />
-                    ) : (
-                      <Eraser className="h-5 w-5" />
-                    )}
-                  </Button>
-                )}
-                {item.original_image_path && (
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={handleRestoreOriginal}
-                    disabled={restoreOriginal.isPending}
-                    title={t('titles.undoBackgroundRemoval')}
-                  >
-                    {restoreOriginal.isPending ? (
-                      <Loader2 className="h-5 w-5 animate-spin" />
-                    ) : (
-                      <Undo2 className="h-5 w-5" />
-                    )}
-                  </Button>
-                )}
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => replaceImageInputRef.current?.click()}
-                  disabled={replaceImage.isPending}
-                  title={t('titles.replaceImage')}
-                >
-                  {replaceImage.isPending ? (
-                    <Loader2 className="h-5 w-5 animate-spin" />
-                  ) : (
-                    <ImagePlus className="h-5 w-5" />
-                  )}
-                </Button>
-                {item.image_url && !item.is_archived && (
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => setShowSplit(true)}
-                    disabled={
-                      item.status === 'processing' &&
-                      (item.processing_kind === 'rotate' || item.processing_kind === 'background_removal')
-                    }
-                    title={t('titles.splitPhoto')}
-                  >
-                    <Scissors className="h-5 w-5" />
-                  </Button>
-                )}
-                <input
-                  ref={replaceImageInputRef}
-                  type="file"
-                  accept={ACCEPTED_IMAGE_INPUT}
-                  className="hidden"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) {
-                      handleReplaceImage(file);
-                    }
-                    e.target.value = '';
-                  }}
+            <div className="-mr-2 flex shrink-0 items-center">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-11 w-11"
+                onClick={handleToggleFavorite}
+                disabled={updateItem.isPending}
+                title={t('titles.toggleFavorite')}
+              >
+                <Heart
+                  className={`h-5 w-5 ${
+                    item.favorite ? 'fill-highlight text-highlight' : 'text-muted-foreground'
+                  }`}
                 />
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => {
-                    // Re-read the item on entering edit mode: tagging can finish while the
-                    // dialog is open (same id, so the effect above doesn't re-run).
-                    if (!isEditing) {
-                      setEditForm(editFormFromItem(item));
-                      setTagDraft(draftFromTags(item.tags, primaryColorOfItem(item)));
-                      setEditBase(item);
-                    }
-                    setIsEditing(!isEditing);
-                  }}
-                  title={isEditing ? t('actions.cancelEditing') : t('actions.editItem')}
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-11 w-11"
+                onClick={() => {
+                  // Re-read the item on entering edit mode: tagging can finish while the
+                  // dialog is open (same id, so the effect above doesn't re-run).
+                  if (!isEditing) {
+                    setEditForm(editFormFromItem(item));
+                    setTagDraft(draftFromTags(item.tags, primaryColorOfItem(item)));
+                    setEditBase(item);
+                  }
+                  setIsEditing(!isEditing);
+                }}
+                title={isEditing ? t('actions.cancelEditing') : t('actions.editItem')}
+              >
+                {isEditing ? (
+                  <X className="h-5 w-5" />
+                ) : (
+                  <Pencil className="h-5 w-5" />
+                )}
+              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon" className="h-11 w-11" title={t('titles.moreActions')}>
+                    {menuBusy ? (
+                      <Loader2 className="h-5 w-5 animate-spin" />
+                    ) : (
+                      <MoreHorizontal className="h-5 w-5" />
+                    )}
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  align="end"
+                  className="max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto"
                 >
-                  {isEditing ? (
-                    <X className="h-5 w-5" />
-                  ) : (
-                    <Pencil className="h-5 w-5" />
+                  {!isGlasses && ITEM_ROLE[normalizedItemType] !== 'underwear' && (
+                    <>
+                      {PAIRINGS_ENABLED && (
+                        <DropdownMenuItem className="min-h-11 gap-3" onSelect={() => setShowPairingsDialog(true)} disabled={item.status !== 'ready'}>
+                          <Layers aria-hidden className="h-5 w-5 shrink-0" />
+                          {t('titles.findMatchingOutfits')}
+                        </DropdownMenuItem>
+                      )}
+                      <DropdownMenuItem
+                        className="min-h-11 gap-3"
+                        onSelect={() => {
+                          onOpenChange(false);
+                          router.push(`/dashboard/suggest?item=${item.id}`);
+                        }}
+                        disabled={item.status !== 'ready'}
+                      >
+                        <Sparkles aria-hidden className="h-5 w-5 shrink-0" />
+                        {t('titles.suggestOutfit')}
+                      </DropdownMenuItem>
+                    </>
                   )}
-                </Button>
-              </div>
+                  <DropdownMenuItem className="min-h-11 gap-3" onSelect={() => replaceImageInputRef.current?.click()} disabled={replaceImage.isPending}>
+                    <ImagePlus aria-hidden className="h-5 w-5 shrink-0" />
+                    {t('titles.replaceImage')}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem className="min-h-11 gap-3" onSelect={() => handleRotate('ccw')} disabled={rotateImage.isPending}>
+                    <RotateCcw aria-hidden className="h-5 w-5 shrink-0" />
+                    {t('titles.rotateLeft')}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem className="min-h-11 gap-3" onSelect={() => handleRotate('cw')} disabled={rotateImage.isPending}>
+                    <RotateCw aria-hidden className="h-5 w-5 shrink-0" />
+                    {t('titles.rotateRight')}
+                  </DropdownMenuItem>
+                  {features?.background_removal && (
+                    <DropdownMenuItem
+                      className="min-h-11 gap-3"
+                      onSelect={handleRemoveBackground}
+                      disabled={
+                        removeBackground.isPending || !item.image_url || item.status === 'processing'
+                      }
+                    >
+                      <Eraser aria-hidden className="h-5 w-5 shrink-0" />
+                      {t('titles.removeBackground')}
+                    </DropdownMenuItem>
+                  )}
+                  {item.original_image_path && (
+                    <DropdownMenuItem className="min-h-11 gap-3" onSelect={handleRestoreOriginal} disabled={restoreOriginal.isPending}>
+                      <Undo2 aria-hidden className="h-5 w-5 shrink-0" />
+                      {t('titles.undoBackgroundRemoval')}
+                    </DropdownMenuItem>
+                  )}
+                  {item.image_url && !item.is_archived && (
+                    <DropdownMenuItem
+                      className="min-h-11 gap-3"
+                      onSelect={() => setShowSplit(true)}
+                      disabled={
+                        item.status === 'processing' &&
+                        (item.processing_kind === 'rotate' || item.processing_kind === 'background_removal')
+                      }
+                    >
+                      <Scissors aria-hidden className="h-5 w-5 shrink-0" />
+                      {t('titles.splitPhoto')}
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem className="min-h-11 gap-3" onSelect={() => handleReanalyze()} disabled={isAnalyzing}>
+                    <RefreshCw aria-hidden className="h-5 w-5 shrink-0" />
+                    {isAnalyzing ? t('titles.analysisInProgress') : t('titles.reanalyzeWithAI')}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem className="min-h-11 gap-3" onSelect={() => setShowReplaceConfirm(true)} disabled={isAnalyzing}>
+                    <Replace aria-hidden className="h-5 w-5 shrink-0" />
+                    {t('titles.reanalyzeAndReplace')}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <input
+                ref={replaceImageInputRef}
+                type="file"
+                accept={ACCEPTED_IMAGE_INPUT}
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) {
+                    handleReplaceImage(file);
+                  }
+                  e.target.value = '';
+                }}
+              />
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => onOpenChange(false)}
+                className="h-11 w-11 rounded-full"
+                title={tc('close')}
+              >
+                <X className="h-5 w-5" />
+              </Button>
             </div>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => onOpenChange(false)}
-              className="rounded-full flex-shrink-0"
-              title={tc('close')}
-            >
-              <X className="h-5 w-5" />
-            </Button>
           </DialogHeader>
 
           {/* Scrollable content */}

@@ -9,6 +9,7 @@ import { toast } from 'sonner'
 import { ItemDetailDialog } from '@/components/item-detail-dialog'
 import { api, ApiError } from '@/lib/api'
 import { emptyApiGet } from './api-mocks'
+import { itemAction } from './item-menu'
 import { queryKeys } from '@/lib/hooks/query-keys'
 import { processingPollInterval } from '@/lib/hooks/query-timing'
 import { useItem, useRemoveBackground } from '@/lib/hooks/use-items'
@@ -74,7 +75,7 @@ function renderDialog(client: QueryClient, overrides: Partial<Item> = {}) {
   return { rerender: (next: Partial<Item>) => view.rerender(dialog(next)) }
 }
 
-const removeButton = () => screen.getByTitle(itemDetail.titles.removeBackground)
+const removeButton = () => itemAction(itemDetail.titles.removeBackground)
 
 function invalidatedKeys(spy: MockInstance<QueryClient['invalidateQueries']>) {
   return spy.mock.calls.map(([filters]) => filters?.queryKey)
@@ -161,7 +162,7 @@ describe('remove background in the item dialog', () => {
 
   it('cannot be started while the item is processing', () => {
     renderDialog(makeClient(), { status: 'processing', processing_kind: null })
-    expect(removeButton()).toBeDisabled()
+    expect(removeButton()).toHaveAttribute('aria-disabled', 'true')
   })
 
   it('says the removal failed when the server refuses', async () => {

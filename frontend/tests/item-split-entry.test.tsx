@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ItemDetailDialog } from '@/components/item-detail-dialog';
@@ -9,6 +9,7 @@ import { api } from '@/lib/api';
 import { queryKeys } from '@/lib/hooks/query-keys';
 import type { Item } from '@/lib/types';
 import { emptyApiGet } from './api-mocks';
+import { itemAction, openItemMenu } from './item-menu';
 
 vi.unmock('next-intl');
 vi.mock('@/lib/api', async (importOriginal) => ({
@@ -68,23 +69,40 @@ beforeEach(() => {
   vi.mocked(api.post).mockReturnValue(new Promise(() => {}));
 });
 
+describe('the item dialog header', () => {
+  it('shows only favorite, edit, menu and close, and names every other action in the menu', () => {
+    renderDialog({ name: 'A long name that never pushes a button away', original_image_path: 'u1/before.jpg' } as Partial<Item>);
+    const { titles, actions } = wardrobe.itemDetail;
+    const header = screen.getByRole('heading', { name: /A long name/ }).parentElement!;
+
+    expect(within(header).getAllByRole('button').map((button) => button.title)).toEqual([
+      titles.toggleFavorite, actions.editItem, titles.moreActions, 'Close',
+    ]);
+    expect(within(openItemMenu()).getAllByRole('menuitem').map((entry) => entry.textContent)).toEqual(expect.arrayContaining([
+      titles.suggestOutfit, titles.replaceImage, titles.rotateLeft, titles.rotateRight, titles.removeBackground,
+      titles.undoBackgroundRemoval, titles.splitPhoto, titles.reanalyzeWithAI, titles.reanalyzeAndReplace,
+    ]));
+  });
+});
+
 describe('Split photo entry point in the item dialog', () => {
   it('is hidden for an archived item', () => {
     renderDialog({ is_archived: true, status: 'archived' } as Partial<Item>);
 
-    expect(screen.queryByTitle(SPLIT_TITLE)).not.toBeInTheDocument();
+    openItemMenu();
+    expect(screen.queryByRole('menuitem', { name: SPLIT_TITLE })).not.toBeInTheDocument();
   });
 
   it.each(['rotate', 'background_removal'] as const)('is disabled while a %s job runs', (kind) => {
     renderDialog({ status: 'processing', processing_kind: kind });
 
-    expect(screen.getByTitle(SPLIT_TITLE)).toBeDisabled();
+    expect(itemAction(SPLIT_TITLE)).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('opens the split dialog, and closes it when another item is shown', () => {
     const { rerender } = renderDialog();
 
-    fireEvent.click(screen.getByTitle(SPLIT_TITLE));
+    fireEvent.click(itemAction(SPLIT_TITLE));
     expect(screen.getByText(wardrobe.splitPhoto.description)).toBeInTheDocument();
 
     rerender({ id: 'i2' });

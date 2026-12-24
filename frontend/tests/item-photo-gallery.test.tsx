@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ItemDetailDialog } from '@/components/item-detail-dialog';
 import type { Item } from '@/lib/types';
 import * as intl from 'next-intl';
+import { openItemMenu } from './item-menu';
 
 const mutations = vi.hoisted(() => ({ deleteImage: vi.fn(), setPrimary: vi.fn() }));
 const preferenceState = vi.hoisted(() => ({ data: undefined as { wash_intervals: Record<string, number> } | undefined }));
@@ -208,9 +209,10 @@ it('hides outfit generation for underwear and restores actions for other types',
   const { rerender } = render(view('underwear'));
   for (const type of ['underwear', 'shirt', 'socks', 'underwear']) {
     rerender(view(type));
+    openItemMenu();
     for (const title of ['titles.suggestOutfit', 'titles.findMatchingOutfits']) {
-      if (type === 'underwear') expect(screen.queryByTitle(title)).not.toBeInTheDocument();
-      else expect(screen.getByTitle(title)).toBeInTheDocument();
+      if (type === 'underwear') expect(screen.queryByRole('menuitem', { name: title })).not.toBeInTheDocument();
+      else expect(screen.getByRole('menuitem', { name: title })).toBeInTheDocument();
     }
   }
 });

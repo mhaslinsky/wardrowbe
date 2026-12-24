@@ -10,6 +10,7 @@ import { PhoneNav } from '@/components/phone-nav'
 import { TopNav } from '@/components/top-nav'
 import { api } from '@/lib/api'
 import type { Item } from '@/lib/types'
+import { openItemMenu } from './item-menu'
 
 const state = vi.hoisted(() => ({
   enabled: false,
@@ -80,7 +81,8 @@ describe.each([false, true])('with the Pairings switch %s', (enabled) => {
 
   it('offers matching outfits on an item', () => {
     render(<ItemDetailDialog item={shirt} open onOpenChange={() => {}} />, { wrapper })
-    expect(screen.queryAllByTitle('titles.findMatchingOutfits')).toHaveLength(shown)
+    openItemMenu()
+    expect(screen.queryAllByRole('menuitem', { name: 'titles.findMatchingOutfits' })).toHaveLength(shown)
   })
 
   it('offers Pairings under Filter on Outfits, also when the address asks for it', async () => {
