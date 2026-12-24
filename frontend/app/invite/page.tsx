@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useJoinFamilyByToken } from '@/lib/hooks/use-family';
 import { ApiError } from '@/lib/api';
+import { FAMILY_ENABLED } from '@/lib/feature-switches';
 import { useTranslations } from 'next-intl';
 
 function getErrorMessage(error: unknown, t: (key: string) => string): string {
@@ -35,14 +36,16 @@ function InviteContent() {
   const te = useTranslations('errors');
 
   useEffect(() => {
-    if (!token) {
+    if (!FAMILY_ENABLED) {
+      router.replace('/dashboard');
+    } else if (!token) {
       router.replace('/dashboard/family');
     } else if (status === 'unauthenticated') {
       router.replace(`/login?callbackUrl=${encodeURIComponent(`/invite?token=${token}`)}`);
     }
   }, [status, router, token]);
 
-  if (!token) {
+  if (!FAMILY_ENABLED || !token) {
     return null;
   }
 
