@@ -42,7 +42,10 @@ import { StyleProfile } from '@/lib/types';
 import { useClothingColors, useClothingTypes } from '@/lib/hooks/use-translated-constants';
 import { useTranslations } from 'next-intl';
 import { queryKeys } from '@/lib/hooks/query-keys';
+import { FAMILY_ENABLED } from '@/lib/feature-switches';
 import { ACCEPTED_IMAGE_INPUT } from '@/lib/image-types';
+
+const stepIds = () => ['welcome', ...(FAMILY_ENABLED ? ['family'] : []), 'location', 'preferences', 'upload', 'complete'];
 
 function StepIndicator({ currentStep }: { currentStep: number }) {
   const t = useTranslations('onboarding');
@@ -53,7 +56,7 @@ function StepIndicator({ currentStep }: { currentStep: number }) {
     { id: 'location', title: t('steps.location'), icon: MapPin },
     { id: 'preferences', title: t('steps.style'), icon: Palette },
     { id: 'upload', title: t('steps.firstItem'), icon: Camera },
-  ];
+  ].filter((step) => stepIds().includes(step.id));
 
   return (
     <div className="flex items-center justify-center gap-2 mb-8">
@@ -131,17 +134,19 @@ function WelcomeStep({ onNext }: { onNext: () => void }) {
             </p>
           </div>
         </div>
-        <div className="flex items-start gap-3">
-          <div className="w-8 h-8 bg-primary/10 rounded-full flex items-center justify-center shrink-0">
-            <Users className="w-4 h-4 text-primary" />
+        {FAMILY_ENABLED && (
+          <div className="flex items-start gap-3">
+            <div className="w-8 h-8 bg-primary/10 rounded-full flex items-center justify-center shrink-0">
+              <Users className="w-4 h-4 text-primary" />
+            </div>
+            <div>
+              <p className="font-medium">{t('welcome.feature3')}</p>
+              <p className="text-sm text-muted-foreground">
+                {t('welcome.feature3Desc')}
+              </p>
+            </div>
           </div>
-          <div>
-            <p className="font-medium">{t('welcome.feature3')}</p>
-            <p className="text-sm text-muted-foreground">
-              {t('welcome.feature3Desc')}
-            </p>
-          </div>
-        </div>
+        )}
       </div>
       <Button size="lg" onClick={onNext}>
         {t('welcome.getStarted')}
@@ -781,8 +786,11 @@ export default function OnboardingPage() {
   const t = useTranslations('onboarding');
   const tc = useTranslations('common');
 
-  const nextStep = () => setCurrentStep((s) => Math.min(s + 1, 5));
-  const prevStep = () => setCurrentStep((s) => Math.max(s - 1, 0));
+  const steps = stepIds();
+  const last = steps.length - 1;
+  const step = steps[currentStep];
+  const nextStep = () => setCurrentStep((current) => Math.min(current + 1, last));
+  const prevStep = () => setCurrentStep((current) => Math.max(current - 1, 0));
 
   const completeOnboarding = async () => {
     setCompleting(true);
@@ -829,24 +837,24 @@ export default function OnboardingPage() {
   return (
     <div className="min-h-screen bg-background p-4 md:p-8">
       <div className="max-w-4xl mx-auto">
-        {currentStep < 5 && <StepIndicator currentStep={currentStep} />}
+        {currentStep < last && <StepIndicator currentStep={currentStep} />}
 
         <div className="py-8">
-          {currentStep === 0 && <WelcomeStep onNext={nextStep} />}
-          {currentStep === 1 && <FamilyStep onNext={nextStep} onSkip={nextStep} />}
-          {currentStep === 2 && (
+          {step === 'welcome' && <WelcomeStep onNext={nextStep} />}
+          {step === 'family' && <FamilyStep onNext={nextStep} onSkip={nextStep} />}
+          {step === 'location' && (
             <LocationStep
               onNext={nextStep}
               onSkip={nextStep}
             />
           )}
-          {currentStep === 3 && <PreferencesStep onNext={nextStep} onSkip={nextStep} />}
-          {currentStep === 4 && <UploadStep onNext={nextStep} onSkip={nextStep} />}
-          {currentStep === 5 && <CompleteStep onFinish={handleFinish} completing={completing} />}
+          {step === 'preferences' && <PreferencesStep onNext={nextStep} onSkip={nextStep} />}
+          {step === 'upload' && <UploadStep onNext={nextStep} onSkip={nextStep} />}
+          {step === 'complete' && <CompleteStep onFinish={handleFinish} completing={completing} />}
         </div>
 
         {/* Navigation */}
-        {currentStep > 0 && currentStep < 5 && (
+        {currentStep > 0 && currentStep < last && (
           <div className="flex justify-center mt-4">
             <Button variant="ghost" onClick={prevStep}>
               <ChevronLeft className="mr-2 h-4 w-4" />
