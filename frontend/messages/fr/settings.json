@@ -7,6 +7,7 @@
     "invalid": "La fin doit être au moins deux heures après le début"
   },
   "washing": {
+    "always": "Toujours",
     "countsTowardOutfitForType": "Compte dans la tenue : {type}",
     "laundryMode": "Mode de lavage pour {type}",
     "countWears": "Compter",
@@ -86,7 +87,7 @@
     "colorsToAvoid": "Couleurs à éviter",
     "favoriteColors": "Couleurs préférées"
   },
-  "confirmReset": "Réinitialiser les choix de couleurs, le lavage, les suggestions, les préférences des aperçus et les points de terminaison IA ?",
+  "confirmReset": "Réinitialiser les choix de couleurs, les intervalles et modes de lavage, les suggestions, les articles et combinaisons exclus, les préférences des aperçus et les points de terminaison IA ?",
   "location": {
     "approximateDetected": "Position approximative détectée",
     "approximateDetectedWithReason": "Position approximative détectée ({reason})",
@@ -129,7 +130,7 @@
     }
   },
   "reset": "Réinitialiser les préférences",
-  "resetScope": "Les choix de couleurs, le lavage, les suggestions, les préférences des aperçus et les points de terminaison IA reviennent aux valeurs par défaut.",
+  "resetScope": "Les choix de couleurs, les intervalles et modes de lavage, les suggestions, les préférences des aperçus et les points de terminaison IA reviennent aux valeurs par défaut. Les articles et combinaisons exclus sont effacés.",
   "styleProfile": {
     "title": "Profil de style"
   },
@@ -261,7 +262,6 @@
     "busy": "Rien n'a changé. Réessayez dans un instant.",
     "changed": "Rien n'a changé. Vérifiez à nouveau.",
     "failed": "Rien n'a changé. Échec de l'enregistrement.",
-    "fixed": "Les interrupteurs grisés comptent toujours.",
     "cannotRestore": "Revenir en arrière ne rétablira pas :",
     "lost": {
       "ratings": "Certaines notes en étoiles",

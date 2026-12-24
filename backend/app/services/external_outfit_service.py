@@ -18,6 +18,17 @@ from app.utils.garment_vocabulary import is_suggestion_type, suggestion_rejectio
 from app.utils.timezone import get_user_today
 
 
+def marked_never(outfit: Outfit) -> HTTPException:
+    label = f'"{outfit.name}"' if outfit.name else f"outfit {outfit.id}"
+    return HTTPException(
+        409,
+        detail={
+            "error_code": "OUTFIT_MARKED_NEVER",
+            "message": f"These pieces are {label}, which is marked Never",
+        },
+    )
+
+
 class ExternalOutfitService:
     def __init__(self, db: AsyncSession):
         self.db = db
@@ -29,14 +40,7 @@ class ExternalOutfitService:
         """Raise 409 when the counting pieces are an outfit this person marked Never."""
         outfit = await SuggestionService(self.db).never_outfit(user.id, item_ids)
         if outfit is not None:
-            label = f'"{outfit.name}"' if outfit.name else f"outfit {outfit.id}"
-            raise HTTPException(
-                409,
-                detail={
-                    "error_code": "OUTFIT_MARKED_NEVER",
-                    "message": f"These pieces are {label}, which is marked Never",
-                },
-            )
+            raise marked_never(outfit)
 
     async def _prepare_outfit(
         self,

@@ -15,6 +15,7 @@ from app.models.considering import ItemPurchase
 from app.models.fit_profile import UserFitProfile
 from app.models.item import ClothingItem, ItemStatus
 from app.models.notification import NotificationSettings
+from app.models.preference import UserPreference
 from app.services import buy_check_service as service
 from app.services import buy_check_state as state_service
 from app.services.ai_call_query_service import AICallQueryService
@@ -22,6 +23,7 @@ from app.services.ai_telemetry_service import _enqueue
 from app.services.fit_evidence_service import get_fit_evidence
 from tests.test_ai_telemetry import telemetry as telemetry
 from tests.test_considering_preview import remove_test_account as remove_test_account
+from tests.test_learning_prompt import insight, learned_profile
 
 pytestmark = pytest.mark.asyncio
 FIXTURE = json.loads((Path(__file__).parent / "fixtures/buy_check_score.json").read_text())
@@ -638,3 +640,57 @@ async def test_doesnt_requires_text_for_fit_minus(
         for citation in reason["citations"]:
             if citation["field"].startswith("notes."):
                 assert isinstance(citation["quote"], str) and citation["quote"].strip()
+
+
+async def built_learning(db_session, user_id, item_id):
+    evidence = await get_fit_evidence(db_session, user_id, item_id)
+    state, _candidate, _neighbours = await state_service.build_state(db_session, user_id, evidence)
+    return state["learned"]
+
+
+async def test_learned_colors_and_insights_respect_the_persons_choices(
+    db_session, test_user, shelf
+):
+    db_session.add_all(
+        [
+            UserPreference(
+                user_id=test_user.id,
+                style_profile={"color_season": "warm-autumn"},
+                color_favorites=["navy", "white"],
+                color_avoid=["Forest Green", "red"],
+            ),
+            learned_profile(
+                test_user.id,
+                learned_color_scores={
+                    "light-blue": 0.6,
+                    "green": 0.5,
+                    "white": 0.4,
+                    "olive": 0.3,
+                    "pink": -0.4,
+                    "red": -0.5,
+                    "navy": -0.6,
+                },
+            ),
+            insight(test_user.id, "likes light blue", "color", "positive", {"color": "light-blue"}),
+            insight(test_user.id, "gravitates towards minimalist styles"),
+            insight(test_user.id, "wears 90% of suggestions", "overall", "positive"),
+        ]
+    )
+    await db_session.commit()
+
+    learned = await built_learning(db_session, test_user.id, shelf.id)
+
+    assert learned["color_scores"] == {"white": 0.4, "olive": 0.3, "pink": -0.4, "red": -0.5}
+    assert learned["insights"] == ["gravitates towards minimalist styles"]
+
+
+async def test_learned_input_is_unchanged_without_learned_data(db_session, test_user, shelf):
+    db_session.add(UserPreference(user_id=test_user.id, color_avoid=["red"]))
+    await db_session.commit()
+
+    assert await built_learning(db_session, test_user.id, shelf.id) == {
+        "color_scores": None,
+        "style_scores": None,
+        "signal_counts": None,
+        "weight": "weaker than direct garment experience",
+    }

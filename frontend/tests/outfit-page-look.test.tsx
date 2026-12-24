@@ -1,3 +1,4 @@
+import { LightboxProvider } from '@/lib/lightbox-context';
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -60,7 +61,7 @@ function renderPage(client = new QueryClient({ defaultOptions: { queries: { retr
   const tree = () => (
     <NextIntlClientProvider locale="en" messages={messages}>
       <QueryClientProvider client={client}>
-        <OutfitDetailPage />
+        <LightboxProvider><OutfitDetailPage /></LightboxProvider>
       </QueryClientProvider>
     </NextIntlClientProvider>
   )
@@ -86,7 +87,7 @@ beforeEach(() => {
 
 const photo = { image_url: '/photos/own.jpg', medium_url: '/photos/own_medium.jpg' }
 const generated = { image_url: '/photos/ai.jpg', medium_url: '/photos/ai_medium.jpg' }
-const hero = () => document.querySelector('[data-layout="picture-beside"] > a img')
+const hero = () => document.querySelector('[data-layout="picture-beside"] > button img')
 const piece = () => screen.getByRole('link', { name: /Wool socks/ })
 
 it.each([

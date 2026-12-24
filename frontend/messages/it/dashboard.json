@@ -36,6 +36,10 @@
     "undoGone": "Non si può più annullare",
     "wear": "Indossa",
     "wearing": "Indossato oggi",
-    "week": "Questa settimana"
+    "week": "Questa settimana",
+    "dayPlan": "{date}: pianifica un outfit",
+    "dayPlanned": "{date}: outfit pianificato",
+    "planned": "Pianificato",
+    "plannedOf": "Pianificato · 1/{count}"
   }
 }

@@ -1,5 +1,6 @@
 export type LightboxImage = {
   uri: string;
+  alt?: string;
   placeholderUri?: string;
   itemId?: string;
   itemName?: string;

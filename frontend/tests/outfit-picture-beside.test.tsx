@@ -1,3 +1,4 @@
+import { LightboxProvider } from '@/lib/lightbox-context';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { OutfitPictureBeside } from '@/components/outfit-picture-beside';
@@ -99,7 +100,7 @@ describe('outfit picture beside the pieces', () => {
         items: [{ id: 'shirt', name: null, type: 'shirt', thumbnail_url: null }],
         photos: photo ? [{ urls: { medium_url: photo } }] : [],
       }}
-    />);
+    />, { wrapper: LightboxProvider });
   }
 
   it('puts the history picture beside the pieces and keeps the preview control below', () => {

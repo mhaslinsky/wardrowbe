@@ -7,6 +7,7 @@
     "invalid": "종료는 시작보다 최소 2시간 이후여야 합니다"
   },
   "washing": {
+    "always": "항상",
     "countsTowardOutfitForType": "코디 판별에 포함: {type}",
     "laundryMode": "{type} 세탁 모드",
     "countWears": "횟수",
@@ -86,7 +87,7 @@
     "colorsToAvoid": "피하고 싶은 색상",
     "favoriteColors": "좋아하는 색상"
   },
-  "confirmReset": "선택한 색상, 세탁, 추천, 미리보기 설정, AI 엔드포인트를 초기화하시겠어요?",
+  "confirmReset": "선택한 색상, 세탁 주기와 모드, 추천, 제외한 아이템과 조합, 미리보기 설정, AI 엔드포인트를 초기화하시겠어요?",
   "location": {
     "approximateDetected": "대략적인 위치를 확인했습니다",
     "approximateDetectedWithReason": "대략적인 위치를 확인했습니다 ({reason})",
@@ -129,7 +130,7 @@
     }
   },
   "reset": "설정 초기화",
-  "resetScope": "선택한 색상, 세탁, 추천, 미리보기 설정, AI 엔드포인트가 기본값으로 돌아갑니다.",
+  "resetScope": "선택한 색상, 세탁 주기와 모드, 추천, 미리보기 설정, AI 엔드포인트가 기본값으로 돌아갑니다. 제외한 아이템과 조합은 지워집니다.",
   "styleProfile": {
     "title": "스타일 프로필"
   },
@@ -261,7 +262,6 @@
     "busy": "변경 없음. 잠시 후 다시 시도하세요.",
     "changed": "변경 없음. 다시 검토하세요.",
     "failed": "변경 없음. 저장하지 못했어요.",
-    "fixed": "회색 스위치는 항상 포함됩니다.",
     "cannotRestore": "다시 바꿔도 복원되지 않아요:",
     "lost": {
       "ratings": "일부 평점",

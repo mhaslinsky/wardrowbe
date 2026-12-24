@@ -36,6 +36,10 @@
     "undoGone": "Impossible d’annuler désormais",
     "wear": "Porter ceci",
     "wearing": "Portée aujourd’hui",
-    "week": "Cette semaine"
+    "week": "Cette semaine",
+    "dayPlan": "{date} : prévoir une tenue",
+    "dayPlanned": "{date} : tenue prévue",
+    "planned": "Prévu",
+    "plannedOf": "Prévu · 1/{count}"
   }
 }

@@ -36,6 +36,10 @@
     "undoGone": "That can no longer be undone",
     "wear": "Wear this",
     "wearing": "Wearing today",
-    "week": "This week"
+    "week": "This week",
+    "dayPlan": "{date}: plan an outfit",
+    "dayPlanned": "{date}: planned outfit",
+    "planned": "Planned",
+    "plannedOf": "Planned · 1/{count}"
   }
 }

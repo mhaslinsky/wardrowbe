@@ -10,6 +10,10 @@ export const WORDS = ['all', 'ready', 'to-rate', 'my-looks', 'worn'] as const;
 export type Word = (typeof WORDS)[number];
 /** What Filter narrows by, on top of the word. */
 const narrows = (): Narrow[] => ['ready', 'replacements', 'ai', ...(PAIRINGS_ENABLED ? (['pairings'] as const) : [])];
+// Divides by two, three and five, so that a full page ends on a full row.
+export const OUTFITS_PAGE_SIZE = 30;
+// The server refuses a longer search.
+export const SEARCH_LENGTH = 50;
 export type Narrow = 'ready' | 'replacements' | 'ai' | 'pairings';
 
 const ACROSS_KEY = 'outfits-across';
@@ -24,7 +28,7 @@ function upToDate(query: string): string {
   return params.toString();
 }
 
-function rememberedAcross(): 2 | 3 {
+export function rememberedAcross(): 2 | 3 {
   try {
     return window.localStorage.getItem(ACROSS_KEY) === '3' ? 3 : 2;
   } catch {
@@ -74,8 +78,7 @@ export function useOutfitsView() {
     word,
     chooseWord: (next: string) => set({ filter: next !== 'all' && next }),
     search,
-    // The server refuses a longer search.
-    setSearch: (next: string) => set({ search: next.slice(0, 50) }),
+    setSearch: (next: string) => set({ search: next.slice(0, SEARCH_LENGTH) }),
     offered,
     narrowed,
     toggle: (name: Narrow) => set({ [name]: !has(name) && 'true' }),

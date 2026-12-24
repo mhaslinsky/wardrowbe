@@ -15,6 +15,7 @@ from app.services.ai_service import AIDisabledError
 from app.services.image_service import ImageService
 from app.services.inspiration_service import InspirationService
 from app.services.suggestion_service import OutfitHasWearsError, SuggestionService
+from app.services.wear_service import WearService
 from app.services.weather_service import WeatherServiceError
 from app.utils.auth import get_current_user
 from app.utils.rate_limit import rate_limit_by_user
@@ -83,6 +84,7 @@ def _forget_inspiration(outfit: Outfit) -> None:
 
 @router.delete("/{import_id}", status_code=204)
 async def delete_inspiration(import_id: UUID, db: DbSession, user: CurrentUser):
+    await WearService(db).begin(user)
     look = await db.scalar(
         select(InspirationImport)
         .where(InspirationImport.id == import_id, InspirationImport.user_id == user.id)

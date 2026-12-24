@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { FeedbackDialog } from '@/components/feedback-dialog';
 import { StarRatingDisplay } from '@/components/shared/star-rating';
 import { Button } from '@/components/ui/button';
+import { PhotoButton } from '@/components/photo-button';
 import { api } from '@/lib/api';
 import { invalidateOutfitCaches } from '@/lib/hooks/cache-invalidation';
 import { queryKeys } from '@/lib/hooks/query-keys';
@@ -36,10 +37,10 @@ function Photos({ photos, alt, removing, onRemove }: {
     <div className="flex flex-wrap gap-2">
       {photos.map((photo) => (
         <div key={photo.id} className="space-y-1">
-          <a href={photo.urls.image_url} target="_blank" rel="noopener noreferrer">
+          <PhotoButton src={photo.urls.image_url || photo.urls.medium_url || ''} alt={alt} className="block">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={photo.urls.medium_url || photo.urls.image_url} alt={alt} className="max-h-48 rounded-lg bg-muted object-contain" />
-          </a>
+          </PhotoButton>
           <Button variant="ghost" size="sm" disabled={removing} onClick={() => onRemove(photo.id)}>{t('remove')}</Button>
         </div>
       ))}
