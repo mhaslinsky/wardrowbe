@@ -315,8 +315,8 @@ Sources: [item dialog](../frontend/components/item-detail-dialog.tsx), [item upd
 
 1. Open **Trips**. Enter **Destination**, **Departure**, and **Return**. Departure must be today or later.
 2. Select **Occasions** for the trip. The selected occasions repeat in order across the days. The form allows up to 14 days.
-3. Choose **Plan trip**. Open a day's date to inspect its outfit.
-4. Review the **Packing list**, including quantities and how many days each item is worn. Open a piece to inspect it in Wardrobe.
+3. Choose **Plan trip**. Each day shows its outfit's picture, or **No outfit**. Select a day to inspect its outfit.
+4. Review the **Packing list**, including quantities and how many days each item is worn. Open a piece to inspect it in Wardrobe. On a computer, the form stays beside your trips.
 
 Each day has its own outfit suggestion and weather. Suggestions that use the same outfit share its wear history, rating and saved status. Check whether the weather comes from a forecast or a climate average when planning far ahead. Overlapping trips are rejected.
 
@@ -324,7 +324,7 @@ Deleting a trip removes its suggestions. An outfit stays if another trip or sugg
 
 Trips leave out pieces marked **Indoor only**. Trip planning needs available clothes, working AI planning, and destination weather. If it fails, check the dates and wardrobe, then ask the operator if AI or weather is unavailable.
 
-Sources: [trip planning service](../backend/app/services/trip_service.py), [trips page](../frontend/app/dashboard/trips/page.tsx), [trip labels](../frontend/messages/en/trips.json).
+Sources: [trip planning service](../backend/app/services/trip_service.py), [trips page](../frontend/app/dashboard/trips/page.tsx), [one trip](../frontend/components/look/trips/trip-section.tsx), [trip labels](../frontend/messages/en/trips.json).
 
 ## Schedule outfits and notifications
 

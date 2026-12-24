@@ -3,11 +3,13 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import * as intl from 'next-intl';
 import tripMessages from '@/messages/en/trips.json';
+import navMessages from '@/messages/en/nav.json';
 import commonMessages from '@/messages/en/common.json';
 import constantMessages from '@/messages/en/constants.json';
 import TripsPage from '@/app/dashboard/trips/page';
 import { useTrips, type Trip } from '@/lib/hooks/use-trips';
 import { createQueryClient } from '@/lib/query-client';
+import { formatShortDate } from '@/lib/utils';
 import { sessionMock, translationMock } from './setup';
 
 const trip: Trip = {
@@ -73,8 +75,8 @@ it('shows a day without an outfit as text, not a link', async () => {
   saved = [{ ...trip, days: [{ ...trip.days[0], outfit_id: undefined }, trip.days[1]] }];
   await openPage();
   expect(await screen.findByText(/trips\.noOutfit/)).toBeVisible();
-  expect(screen.queryByRole('link', { name: '2026-11-01' })).toBeNull();
-  expect(screen.getByRole('link', { name: '2026-11-02' })).toBeVisible();
+  expect(screen.queryByRole('link', { name: formatShortDate('2026-11-01', 'en') })).toBeNull();
+  expect(screen.getByRole('link', { name: formatShortDate('2026-11-02', 'en') })).toBeVisible();
 });
 
 it('plans four days, links each outfit, lists each packing item once, and resets the form', async () => {
@@ -86,7 +88,7 @@ it('plans four days, links each outfit, lists each packing item once, and resets
   expect(JSON.parse(writes('POST')[0][1]!.body as string)).toEqual({
     destination: 'Paris', start_date: '2026-11-01', end_date: '2026-11-04', occasions: ['casual'],
   });
-  for (const day of trip.days) expect(screen.getByRole('link', { name: day.date })).toHaveAttribute('href', `/dashboard/outfits/${day.outfit_id}`);
+  for (const day of trip.days) expect(screen.getByRole('link', { name: formatShortDate(day.date, 'en') })).toHaveAttribute('href', `/dashboard/outfits/${day.outfit_id}`);
   expect(screen.getAllByRole('link', { name: 'Boots' })).toHaveLength(1);
   expect(screen.getByRole('link', { name: 'trips.unnamed' })).toHaveAttribute('href', '/dashboard/wardrobe?item=shirt');
   expect(screen.getAllByText(/trips.quantity/)).toHaveLength(2);
@@ -195,8 +197,8 @@ it('rejects a 15-day trip before POST', async () => {
 
 it('renders singular and plural packing quantities and days', async () => {
   const realIntl = await vi.importActual<typeof intl>('next-intl');
-  const messages = { trips: tripMessages, common: commonMessages, constants: constantMessages };
-  const translation = vi.spyOn(intl, 'useTranslations').mockImplementation(((namespace: 'trips' | 'common' | 'constants') =>
+  const messages = { trips: tripMessages, nav: navMessages, common: commonMessages, constants: constantMessages };
+  const translation = vi.spyOn(intl, 'useTranslations').mockImplementation(((namespace: 'trips' | 'nav' | 'common' | 'constants') =>
     realIntl.createTranslator({ locale: 'en', messages, namespace })) as typeof intl.useTranslations);
   try {
     saved = [{ ...trip, packing: [
@@ -219,4 +221,57 @@ it('shows a later planning error after a failed delete', async () => {
   submit();
   expect(await screen.findByRole('alert')).toHaveTextContent('trips.overlap');
   expect(screen.getByRole('alert')).not.toHaveTextContent('trips.deleteFailed');
+});
+
+it('repeats the chosen occasions in the order they are listed', async () => {
+  await openPage(); fill();
+  const occasion = (name: string) => screen.getByRole('button', { name: `constants.occasions.${name}` });
+  fireEvent.click(occasion('date'));
+  fireEvent.click(occasion('work'));
+  fireEvent.click(occasion('casual'));
+  expect(occasion('casual')).toHaveAttribute('aria-pressed', 'false');
+  submit();
+  await screen.findByRole('heading', { name: 'Paris' });
+  expect(JSON.parse(writes('POST')[0][1]!.body as string).occasions).toEqual(['work', 'date']);
+  expect(occasion('casual')).toHaveAttribute('aria-pressed', 'true');
+});
+
+it('rejects a trip without an occasion and clears that error on choosing one', async () => {
+  await openPage(); fill();
+  fireEvent.click(screen.getByRole('button', { name: 'constants.occasions.casual' }));
+  submit();
+  expect(screen.getByRole('alert')).toHaveTextContent('trips.validation');
+  expect(writes('POST')).toHaveLength(0);
+  fireEvent.click(screen.getByRole('button', { name: 'constants.occasions.work' }));
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+it('reads each outfit once, when its trip comes near the screen, and shows its pictures', async () => {
+  let arrive!: IntersectionObserverCallback;
+  vi.stubGlobal('IntersectionObserver', vi.fn(function (callback: IntersectionObserverCallback) {
+    return {
+      // Links watch for their own arrival too, to fetch their page early.
+      observe: (target: Element) => { if (target.tagName === 'SECTION') arrive = callback; },
+      unobserve: vi.fn(),
+      disconnect: vi.fn(),
+    };
+  }));
+  const outfitReads = () => vi.mocked(fetch).mock.calls.map(([url]) => String(url)).filter((url) => url.includes('/outfits/'));
+  saved = [{ ...trip, days: [trip.days[0], { ...trip.days[1], outfit_id: 'outfit1' }, trip.days[2]] }];
+  const respond = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (url, options) => {
+    if (String(url).endsWith('/outfits/outfit1')) {
+      return new Response(JSON.stringify({ id: 'outfit1', items: [{ id: 'shoes', type: 'boots', name: 'Boots', thumbnail_url: '/boots.png' }] }));
+    }
+    if (String(url).includes('/outfits/')) return new Response(JSON.stringify({ detail: 'Gone' }), { status: 404 });
+    return respond(url, options);
+  });
+  await openPage();
+  const boots = await screen.findByRole('link', { name: 'Boots' });
+  expect(outfitReads()).toHaveLength(0);
+  act(() => arrive([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver));
+  await waitFor(() => expect(boots.closest('li')!.querySelector('img')).not.toBeNull());
+  expect(outfitReads().sort()).toEqual(['/api/v1/outfits/outfit1', '/api/v1/outfits/outfit3']);
+  expect(screen.getByRole('link', { name: formatShortDate('2026-11-02', 'en') }).closest('li')!.querySelector('img')).not.toBeNull();
+  expect(screen.getByRole('link', { name: formatShortDate('2026-11-03', 'en') })).toHaveAttribute('href', '/dashboard/outfits/outfit3');
 });

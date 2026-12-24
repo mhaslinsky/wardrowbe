@@ -1,10 +1,11 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSession } from 'next-auth/react';
 import { queryKeys } from '@/lib/hooks/query-keys';
 import { api } from '@/lib/api';
 import { invalidateOutfitCaches } from '@/lib/hooks/cache-invalidation';
+import type { Outfit } from '@/lib/hooks/use-outfits';
 import { applySessionToken, useSetTokenIfAvailable } from '@/lib/hooks/use-session-token';
 
 export interface TripRequest {
@@ -50,4 +51,19 @@ export function useTrips() {
     onSuccess: refresh,
   });
   return { trips, plan, remove };
+}
+
+/** The outfits of a trip's days by ID, for their pictures. One that cannot be read is left out. */
+export function useTripOutfits(trip: Trip, enabled: boolean) {
+  const { status } = useSession();
+  const ids = Array.from(new Set(trip.days.flatMap((day) => day.outfit_id ?? [])));
+  const results = useQueries({
+    queries: ids.map((id) => ({
+      queryKey: queryKeys.outfit(id),
+      queryFn: () => api.get<Outfit>(`/outfits/${id}`),
+      enabled: enabled && status !== 'loading',
+      meta: { toastsOwnErrors: true },
+    })),
+  });
+  return new Map(results.flatMap(({ data }, index) => (data ? [[ids[index], data] as const] : [])));
 }
