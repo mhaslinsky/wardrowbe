@@ -389,7 +389,11 @@ Use **Comment** and the **Comments** field to say what worked and what did not, 
 
 Under **Preview preferences**, save up to 10 lines of 120 characters each, such as “show the whole shoe.” Set **Shirts** separately to **Tucked**, **Untucked**, or **Let each outfit decide**, then choose **Save preview preferences**. Twill asks the image model to follow your lines for pose, expression, framing and how clothes are worn, such as “stand in a power stance.” They cannot change your clothes, sizes or the **Shirts** choice, and your note on **Redraw** wins over them. Select **Redraw** to apply them to a picture you already have.
 
-Sources: [photo and preference settings](../frontend/components/preview-photo-settings.tsx), [outfit preview](../frontend/components/outfit-preview.tsx), [preview service](../backend/app/services/preview_service.py), [image instructions](../backend/app/prompts/outfit_preview.txt).
+Twill also updates these preferences from your notes. After you save a **Comment**, or a **Redraw** with a note finishes, it looks for wishes that apply to every picture, such as “relax the hands,” and adds, rewords or drops lines. What you liked becomes a line to keep. Notes about one outfit, such as “this jacket’s sleeves are short,” leave the list alone. A note about tucking every shirt changes **Shirts**. Lines a note does not touch stay as you wrote them.
+
+A line you delete stays gone unless you type it again or a later note asks for it. A note you sent before your last edit can only add lines, and a reset discards it. If a note could not be used, Twill tries again about every 15 minutes, up to three times in all. A changed list marks older pictures out of date. When the operator turns off the built-in text AI, notes do not change the list.
+
+Sources: [photo and preference settings](../frontend/components/preview-photo-settings.tsx), [outfit preview](../frontend/components/outfit-preview.tsx), [preview service](../backend/app/services/preview_service.py), [learning from notes](../backend/app/services/preview_learning_service.py), [image instructions](../backend/app/prompts/outfit_preview.txt).
 
 ## Try before buying
 

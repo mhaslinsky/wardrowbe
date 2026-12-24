@@ -1,21 +1,33 @@
 import asyncio
 import json
+import time
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
+import arq
 import pytest
+from sqlalchemy import select, update
 
 from app.config import get_settings
+from app.models.outfit import TimeOfDay
+from app.models.preference import UserPreference
 from app.models.user import User
-from app.services import preview_learning_service
+from app.services import preference_service, preview_learning_service
 from app.services.ai_service import AIService
 from app.services.preference_service import PreferenceService
-from app.services.preview_learning_service import merge_notes, queue_note
+from app.services.preview_learning_service import merge_notes, queue_note, start_due_merges
+from app.services.recommendation_service import suggestion_context
 from app.workers.queues import TAGGING_QUEUE
+from app.workers.settings import get_redis_settings
+from app.workers.tagging import worker_job_timeout_seconds
 from app.workers.worker import WorkerSettings, learn_preview_notes
 from tests import test_outfit_preview as shared
+from tests.test_recommendation_service import _weather
 
 preview_setup = shared.preview_setup
 provider = shared.provider
+provider_gate = shared.provider_gate
 
 URL = "/api/v1/users/me/preferences"
 
@@ -59,7 +71,19 @@ def model(monkeypatch):
 
 
 @pytest.fixture
-def closet(client, auth_headers, test_user, session_maker, model):
+def clock(monkeypatch):
+    """The clock both learning modules read, which the test moves on."""
+    now = SimpleNamespace(offset=0.0)
+    stepped = SimpleNamespace(
+        time=lambda: time.time() + now.offset, monotonic=lambda: time.monotonic() + now.offset
+    )
+    for module in (preference_service, preview_learning_service):
+        monkeypatch.setattr(module, "time", stepped)
+    return now
+
+
+@pytest.fixture
+def closet(client, auth_headers, test_user, session_maker, model, clock):
     class Closet:
         user_id = test_user.id
 
@@ -76,8 +100,32 @@ def closet(client, auth_headers, test_user, session_maker, model):
             return response.json()["preview_preferences"]
 
         async def note(self, text="a note", kind="redraw", user_id=None):
+            sent_at = time.time() + clock.offset
             async with session_maker() as session:
-                await queue_note(session, user_id or self.user_id, kind, text)
+                await queue_note(session, user_id or self.user_id, kind, text, sent_at)
+
+        async def stored(self, value=None):
+            async with session_maker() as session:
+                if value is not None:
+                    await session.execute(
+                        update(UserPreference)
+                        .where(UserPreference.user_id == self.user_id)
+                        .values(preview_preferences=value)
+                    )
+                    await session.commit()
+                return (
+                    await session.execute(
+                        select(UserPreference.preview_preferences, UserPreference.updated_at).where(
+                            UserPreference.user_id == self.user_id
+                        )
+                    )
+                ).one()
+
+        async def start_due(self):
+            """Whether the regular check starts a merge for this person."""
+            redis = AsyncMock()
+            await start_due_merges(session_maker, redis)
+            return str(self.user_id) in [call.args[1] for call in redis.enqueue_job.call_args_list]
 
         async def merge(self, user_id=None):
             await merge_notes(session_maker, user_id or self.user_id)
@@ -131,7 +179,6 @@ async def test_a_deleted_line_returns_only_when_asked_for(closet, model):
     assert unasked["lines"] == ["Stand tall"]
     assert unasked["learning"]["failed"] is True
 
-    model.replies.append(plan())
     asked = await closet.learn(plan(restore=[1]))
     assert model.calls[-1]["removed"] == [{"line": 1, "text": "Arms relaxed"}]
     assert asked["lines"] == ["Stand tall", "Arms relaxed"]
@@ -151,6 +198,16 @@ async def test_a_deleted_line_typed_again_is_no_longer_removed(closet, model):
     [
         (plan(add=["Stand tall"]), ["My own words", "Stand tall"]),
         (plan(change=[{"line": 1, "text": "Not my words"}]), ["My own words"]),
+        (
+            plan(
+                add=["Stand tall", "arms relaxed!"],
+                change=[{"line": 1, "text": "Not my words"}],
+                drop=[1],
+                restore=[1],
+                shirts="tucked",
+            ),
+            ["My own words", "Stand tall"],
+        ),
         (plan(add=["Arms relaxed"]), ["My own words"]),
     ],
 )
@@ -166,7 +223,7 @@ async def test_an_edit_during_a_merge_survives(closet, model, second_look, expec
     release.set()
     await merging
     after = await closet.read()
-    assert after["lines"] == expected
+    assert (after["lines"], after["tuck"]) == (expected, "outfit")
     assert after["learning"]["failed"] is False
 
 
@@ -196,32 +253,115 @@ async def test_a_note_another_merge_finished_is_not_used_again(closet, model):
     assert (await closet.read())["lines"] == []
 
 
-async def test_a_failed_note_is_retried_with_the_next_and_added_once(closet, model):
+async def test_a_failed_note_is_retried_later_and_added_once(closet, model, clock):
     model.replies.append(RuntimeError("provider down"))
     await closet.note("first")
     await closet.merge()
     failed = await closet.read()
     assert failed["lines"] == []
     assert failed["learning"] == {"added": None, "failed": True, "waiting": False}
+    assert await closet.start_due() is False
 
-    model.replies += [plan(add=["Arms relaxed"]), plan(add=["Stand tall", "arms relaxed"])]
-    await closet.note("second")
+    clock.offset += preview_learning_service.RETRY_SECONDS
+    assert await closet.start_due() is True
+    model.replies += [plan(add=["Arms relaxed"])]
     await closet.merge()
     after = await closet.read()
-    assert after["lines"] == ["Arms relaxed", "Stand tall"]
+    assert after["lines"] == ["Arms relaxed"]
     assert after["learning"] == {"added": 1, "failed": False, "waiting": False}
-    assert [call["note"] for call in model.calls] == ["first", "first", "second"]
+    assert await closet.start_due() is False
 
 
-async def test_a_note_that_keeps_failing_is_given_up(closet, model):
-    model.replies.append("nonsense")
+async def test_a_note_that_keeps_failing_is_given_up(closet, model, clock):
     await closet.note("poison")
-    await closet.merge()
-    for replies in (["nonsense", plan()], ["nonsense", plan()], [plan()]):
-        model.replies = replies
-        await closet.note("fine")
+    for _ in range(3):
+        assert await closet.start_due() is True
+        model.replies.append("nonsense")
         await closet.merge()
-    assert [call["note"] for call in model.calls].count("poison") == 3
+        clock.offset += preview_learning_service.RETRY_SECONDS
+    assert await closet.start_due() is False
+    await closet.merge()
+    assert len(model.calls) == 3
+
+
+@pytest.mark.parametrize(
+    ("replies", "status"),
+    [
+        ([plan(add=["One", "Two"]), plan()], (None, False)),
+        ([plan(add=["One", "Two"]), "nonsense"], (None, True)),
+        ([plan(add=["One", "Two"]), plan(drop=[1])], (0, False)),
+        (["nonsense", plan(add=["One"])], (1, False)),
+    ],
+)
+async def test_the_status_is_about_the_last_note(closet, replies, status):
+    await closet.learn(replies[0])
+    learning = (await closet.learn(replies[1]))["learning"]
+    assert (learning["added"], learning["failed"]) == status
+
+
+async def test_an_older_note_failing_again_does_not_hide_a_newer_success(closet, model, clock):
+    model.replies += ["nonsense", plan(add=["One"]), "nonsense"]
+    await closet.note("older")
+    await closet.note("newer")
+    await closet.merge()
+    clock.offset += preview_learning_service.RETRY_SECONDS
+    await closet.merge()
+    assert [call["note"] for call in model.calls] == ["older", "newer", "older"]
+    learning = (await closet.read())["learning"]
+    assert learning == {"added": 1, "failed": False, "waiting": False}
+
+
+async def test_a_job_starts_no_note_it_has_no_time_for(closet, model, clock):
+    async def slow(*_args, **_options):
+        clock.offset += preview_learning_service.RUN_SECONDS + 1
+        return plan()
+
+    model.answer = slow
+    await closet.note("first")
+    await closet.note("second")
+    await closet.merge()
+    pending = (await closet.stored()).preview_preferences["learning"]["pending"]
+    assert [entry["note"] for entry in pending] == ["second"]
+    assert await closet.start_due() is True
+
+
+def test_a_second_endpoint_gets_its_turn_within_the_job():
+    settings = get_settings()
+    first_endpoint = settings.ai_timeout * settings.ai_max_retries
+    allowed = preview_learning_service.note_timeout_seconds()
+    assert allowed >= first_endpoint + settings.ai_timeout
+    assert allowed + preview_learning_service.RUN_SECONDS < worker_job_timeout_seconds()
+
+
+async def test_learning_and_the_list_leave_suggestions_cached(
+    closet, client, auth_headers, session_maker
+):
+    await closet.save("Arms relaxed")
+
+    async def context():
+        async with session_maker() as session:
+            preferences = await PreferenceService(session).get_preferences(closet.user_id)
+            weather = _weather()
+            return suggestion_context(weather, TimeOfDay.morning, preferences, None)
+
+    before = await context()
+    await closet.learn(plan())
+    await closet.learn(plan(add=["Stand tall"]))
+    await closet.save("Stand tall")
+    assert await context() == before
+    await client.patch(URL, headers=auth_headers, json={"variety_level": "high"})
+    assert await context() != before
+
+
+async def test_a_stored_version_alone_is_an_empty_list(closet, client, auth_headers):
+    await closet.read()
+    await closet.stored({"rev": "old"})
+    learned = await closet.learn(plan(add=["Stand tall"]))
+    assert (learned["lines"], learned["tuck"]) == (["Stand tall"], "outfit")
+    rev = {"rev": learned["rev"]}
+    response = await client.patch(URL, headers=auth_headers, json={"preview_preferences": rev})
+    assert response.status_code == 200
+    assert (await closet.read())["lines"] == []
 
 
 @pytest.mark.parametrize(
@@ -234,6 +374,8 @@ async def test_a_note_that_keeps_failing_is_given_up(closet, model):
         plan(add=[7]),
         plan(add=["   "]),
         plan(add=["Stand tall\nArms crossed"]),
+        plan(add=["Stand\x00tall"]),
+        plan(add=["Stand\ud800tall"]),
         plan(add=["x" * 121]),
         plan(add=[f"Line {number}" for number in range(10)]),
         plan(drop=[2]),
@@ -330,9 +472,12 @@ async def test_changed_notes_reach_the_worker_and_the_list(
     for note in ("Great light", "Great light", ""):
         await comment(client, auth_headers, url, preview, note)
     assert model.calls == []
-    assert learn_preview_notes in WorkerSettings.functions
+    assert "learn_preview_notes" in [arq.func(job).name for job in WorkerSettings.functions]
     assert [(call.args, call.kwargs) for call in preview_note_queue.enqueue_job.call_args_list] == [
-        (("learn_preview_notes", str(preview_setup["user"])), {"_queue_name": TAGGING_QUEUE})
+        (
+            ("learn_preview_notes", str(preview_setup["user"])),
+            {"_job_id": f"preview-notes:{preview_setup['user']}", "_queue_name": TAGGING_QUEUE},
+        )
     ] * 2
 
     model.replies += [plan(add=["Arms relaxed"]), plan(add=["Keep the light"])]
@@ -381,3 +526,95 @@ async def test_internal_ai_off_learns_nothing(
     await closet.merge()
     assert not preview_note_queue.enqueue_job.called and model.calls == []
     assert (await closet.read())["lines"] == []
+
+
+@pytest.mark.parametrize("change", ["edit", "reset"])
+async def test_a_change_made_while_drawing_is_newer_than_the_note(
+    change, client, auth_headers, preview_setup, provider_gate, model, closet
+):
+    entered, release = provider_gate
+    await shared.upload(client, auth_headers)
+    await closet.save("Arms relaxed")
+    drawing = asyncio.create_task(redraw(client, auth_headers, preview_setup["url"], "Look away"))
+    await entered.wait()
+    if change == "edit":
+        await closet.save("My own words")
+    else:
+        assert (await client.post(URL + "/reset", headers=auth_headers)).status_code == 200
+    release.set()
+    await drawing
+    model.replies.append(plan(add=["Look away"], shirts="tucked"))
+    await closet.merge()
+    after = await closet.read()
+    expected = ["My own words", "Look away"] if change == "edit" else []
+    assert (after["lines"], after["tuck"]) == (expected, "outfit")
+
+
+async def test_an_unreachable_queue_is_tried_once_and_the_note_starts_later(
+    closet, monkeypatch, caplog
+):
+    pings = []
+
+    async def refuse(_redis, *_args, **_options):
+        pings.append(1)
+        raise ConnectionError("redis down")
+
+    settings = get_redis_settings()
+    settings.conn_retry_delay = 0
+    monkeypatch.setattr(preview_learning_service, "get_redis_settings", lambda: settings)
+    monkeypatch.setattr(preview_learning_service, "create_pool", arq.create_pool)
+    monkeypatch.setattr(arq.ArqRedis, "ping", refuse)
+    await closet.note()
+    assert len(pings) == 1
+    assert (await closet.read())["learning"]["waiting"] is True
+    assert await closet.start_due() is True
+
+
+async def test_a_queue_that_never_answers_does_not_hold_the_note(closet, monkeypatch):
+    async def hang(*_args, **_options):
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(preview_learning_service, "create_pool", hang)
+    monkeypatch.setattr(preview_learning_service, "ENQUEUE_SECONDS", 0.01)
+    await closet.note()
+    assert await closet.start_due() is True
+
+
+async def test_one_person_has_one_merge_at_a_time(closet, model, monkeypatch, session_maker):
+    queue = f"test:preview-notes:{uuid4()}"
+    monkeypatch.setattr(preview_learning_service, "TAGGING_QUEUE", queue)
+    monkeypatch.setattr(preview_learning_service, "create_pool", arq.create_pool)
+    learn = next(job for job in WorkerSettings.functions if arq.func(job).name.startswith("learn"))
+    redis = await arq.create_pool(get_redis_settings())
+    worker = arq.Worker(
+        functions=[learn],
+        redis_pool=redis,
+        queue_name=queue,
+        burst=True,
+        max_jobs=5,
+        poll_delay=0.01,
+        handle_signals=False,
+        ctx={"db_session_factory": session_maker},
+    )
+    try:
+        entered, release = model.block(plan(add=["One"]))
+        model.replies.append(plan(add=["Two"]))
+        await closet.note("first")
+        running = asyncio.create_task(worker.main())
+        await entered.wait()
+        # Queued while the merge for the first note is running.
+        await closet.note("second")
+        await preview_learning_service._start_merge(redis, closet.user_id)
+        assert await redis.zcard(queue) == 1
+        release.set()
+        await running
+        assert [call["note"] for call in model.calls] == ["first", "second"]
+        assert (await closet.read())["lines"] == ["One", "Two"]
+        # The finished job does not block the next one.
+        await closet.note("third")
+        assert await redis.zcard(queue) == 1
+    finally:
+        await redis.delete(
+            queue, f"{queue}:health-check", f"arq:job:preview-notes:{closet.user_id}"
+        )
+        await redis.aclose()
