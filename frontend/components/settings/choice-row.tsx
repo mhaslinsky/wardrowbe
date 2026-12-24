@@ -4,7 +4,7 @@ import { useId } from 'react';
 import { SELECT, SettingsRow, WIDE_SELECT } from '@/components/settings/rows';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
-/** A row that picks one of a few. */
+/** A row that picks one of a few options. */
 export function ChoiceRow({ label, value, options, onChange, wide, invalid, describedBy }: {
   label: string;
   value: string;

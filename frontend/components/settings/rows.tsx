@@ -12,7 +12,7 @@ export const WIDE_SELECT = cn(SELECT, 'w-full max-w-full text-left [&>span]:text
 export const SELECT_BOX = 'h-11 min-w-0 max-w-[60%] bg-background text-right text-text';
 /** A field under its label, for text that can be long. */
 export const WIDE_FIELD = cn(FIELD, 'text-left');
-/** Makes a switch 44 px tall to the finger. */
+/** Makes a switch 44 px tall for touch. */
 export const SWITCH = "relative after:absolute after:inset-x-0 after:-inset-y-3 after:content-['']";
 export const WORD_BUTTON = 'flex min-h-11 items-center gap-2 font-title text-action uppercase text-highlight disabled:text-muted-foreground';
 
