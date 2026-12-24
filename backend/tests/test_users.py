@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 import pytest
 import pytest_asyncio
 from httpx import AsyncClient
@@ -123,6 +125,23 @@ class TestUserTimezone:
         )
         assert response.status_code == 422
 
+        response = await client.get("/api/v1/users/me", headers=auth_headers)
+        assert response.json()["timezone"] == "UTC"
+
+    @pytest.mark.asyncio
+    async def test_region_folder_rejected_like_an_unknown_zone(
+        self, client: AsyncClient, test_user, auth_headers
+    ):
+        unknown = await client.patch(
+            "/api/v1/users/me", json={"timezone": "Mars/Olympus_Mons"}, headers=auth_headers
+        )
+        with patch("app.utils.timezone.ZoneInfo", side_effect=IsADirectoryError):
+            region = await client.patch(
+                "/api/v1/users/me", json={"timezone": "America"}, headers=auth_headers
+            )
+
+        assert region.status_code == unknown.status_code == 422
+        assert region.json() == unknown.json()
         response = await client.get("/api/v1/users/me", headers=auth_headers)
         assert response.json()["timezone"] == "UTC"
 

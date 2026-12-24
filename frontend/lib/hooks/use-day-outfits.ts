@@ -94,8 +94,8 @@ export function usePlanOutfit() {
   const queryClient = useQueryClient();
   return useMutation({
     meta: { toastsOwnErrors: true },
-    mutationFn: ({ outfitId, date }: { outfitId: string; date: string }) =>
-      api.post<DaySuggestion>('/suggestions/plan', { outfit_id: outfitId, date }),
+    mutationFn: ({ outfitId, date, suggestionId }: { outfitId: string; date: string; suggestionId?: string }) =>
+      api.post<DaySuggestion>('/suggestions/plan', { outfit_id: outfitId, date, suggestion_id: suggestionId }),
     onSettled: () => readDaysAgain(queryClient),
   });
 }

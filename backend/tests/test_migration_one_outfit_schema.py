@@ -41,7 +41,7 @@ NEW_COLUMNS = {
 
 
 @pytest_asyncio.fixture
-async def committed_user(session_maker):
+async def committed_user(session_maker, db_session):
     async with session_maker() as session:
         user = models.User(email=f"{uuid4()}@example.com", display_name="Schema test")
         session.add(user)
@@ -50,6 +50,9 @@ async def committed_user(session_maker):
     try:
         yield user_id
     finally:
+        # This runs before db_session's own teardown, and a failed test leaves it holding
+        # locks that the delete would wait on forever.
+        await db_session.close()
         async with session_maker() as session:
             await session.execute(delete(models.User).where(models.User.id == user_id))
             await session.commit()
