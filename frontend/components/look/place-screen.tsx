@@ -32,7 +32,7 @@ export function PlaceScreen({ place, title, form, children }: {
         <ScreenTitle titles={[{ label: title }]} />
       </div>
       <div className="grid gap-8 lg:grid-cols-[320px_minmax(0,1fr)] lg:items-start lg:gap-10">
-        <div className="min-w-0 lg:sticky lg:top-24">{form}</div>
+        <div className="min-w-0">{form}</div>
         <div className="min-w-0 space-y-10">{children}</div>
       </div>
     </div>
