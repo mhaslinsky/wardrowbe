@@ -8,6 +8,8 @@ import { sessionMock } from './setup'
 
 const state = vi.hoisted(() => ({
   suggestions: [] as unknown[],
+  // What the strip reads: every row of the two days ahead.
+  ahead: [] as unknown[],
   wears: [] as unknown[],
   preview: null as null | Record<string, string>,
   fail: [] as string[],
@@ -25,7 +27,7 @@ vi.mock('@/lib/api', async (original) => {
   return {
     ...actual,
     api: {
-      get: async (path: string, options?: unknown) => {
+      get: async (path: string, options?: { params?: Record<string, string> }) => {
         state.get(path, options)
         if (path === '/suggestions') await state.slow
         if (path === '/wears' && state.hold) {
@@ -38,7 +40,7 @@ vi.mock('@/lib/api', async (original) => {
         if (path === '/users/me') return { timezone: 'America/New_York' }
         if (path === '/users/me/preferences') return { temperature_unit: 'fahrenheit', default_occasion: 'casual' }
         if (path === '/weather/current') return { temperature: 2, temp_max: 17, condition: 'sunny' }
-        if (path === '/suggestions') return state.suggestions
+        if (path === '/suggestions') return options?.params?.date_from ? state.ahead : state.suggestions
         if (path === '/items') return { items: state.items, has_more: false, total: state.items.length, page: 1 }
         if (path === '/wears') return { wears: state.wears, has_more: false }
         if (path.endsWith('/preview')) {
@@ -77,6 +79,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date('2026-12-23T03:00:00Z'))
   sessionMock.status = 'authenticated'
   state.suggestions = [suggestion('a', 'First'), suggestion('b', 'Second'), suggestion('c', 'Third')]
+  state.ahead = []
   state.wears = []
   state.preview = null
   state.fail = []
@@ -101,6 +104,24 @@ describe('day states', () => {
     expect(screen.getByText('First shirt')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Second' })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'anotherIdea' })).toHaveAttribute('href', '/dashboard/suggest')
+  })
+  it('says that the first look was planned, and goes back to counting after it', async () => {
+    const all = [{ ...suggestion('a', 'First'), origin: 'manual' }, suggestion('b', 'Second')]
+    state.suggestions = all
+    state.post.mockImplementationOnce(async () => { state.suggestions = all.slice(1); return {} })
+    show()
+    await heading('First')
+    expect(screen.getByText('plannedOf')).toBeInTheDocument()
+    expect(screen.queryByText('position')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'notToday' }))
+    await heading('Second')
+    expect(await screen.findByText('position')).toBeInTheDocument()
+  })
+  it('has nothing to count when the planned look is the only one', async () => {
+    state.suggestions = [{ ...suggestion('a', 'Only'), origin: 'manual' }]
+    show()
+    await heading('Only')
+    expect(screen.getByText('planned')).toBeInTheDocument()
   })
   it('shows a single suggestion', async () => {
     state.suggestions = [suggestion('a', 'Only')]
@@ -252,9 +273,55 @@ describe('week strip', () => {
     expect(within(day('2026-12-22')).getByRole('link')).toHaveAttribute('href', '/dashboard/outfits/worn')
     expect(day('2026-12-18').querySelector('img')).toHaveAttribute('src', '/worn.webp')
     expect(within(day('2026-12-21')).getByRole('link')).toHaveAttribute('href', '/dashboard/suggest?date=2026-12-21')
-    expect(within(day('2026-12-24')).queryByRole('link')).not.toBeInTheDocument()
     expect(container.querySelectorAll('[data-date]')).toHaveLength(9)
     expect(state.get).toHaveBeenCalledWith('/wears', expect.objectContaining({ params: expect.objectContaining({ date_from: '2026-12-16', date_to: '2026-12-22' }) }))
+  })
+  it('leads from a day ahead to its plan, with the newest open plan as its picture', async () => {
+    const row = (id: string, more: object = {}) => ({ ...suggestion(id, id), origin: 'manual', suggested_for: '2026-12-23', ...more })
+    state.ahead = [row('older'), row('newest', { status: 'viewed' }), row('gone', { status: 'skipped' }), row('idea', { origin: 'scheduled' }), row('asked', { origin: 'on_demand', suggested_for: '2026-12-24' })]
+    const { container } = show()
+    await heading('First')
+    const day = (date: string) => container.querySelector(`[data-date="${date}"]`) as HTMLElement
+    await waitFor(() => expect(day('2026-12-23').querySelector('img')).toHaveAttribute('src', '/newest.webp'))
+    expect(within(day('2026-12-23')).getByRole('link', { name: 'dayPlanned' })).toHaveAttribute('href', '/dashboard/plan?date=2026-12-23')
+    expect(within(day('2026-12-24')).getByRole('link', { name: 'dayPlan' })).toHaveAttribute('href', '/dashboard/plan?date=2026-12-24')
+    expect(day('2026-12-24').querySelector('img')).not.toBeInTheDocument()
+    expect(day('2026-12-24').querySelector('.lucide-plus')).toBeInTheDocument()
+    expect(state.get).toHaveBeenCalledWith('/suggestions', expect.objectContaining({ params: { date_from: '2026-12-23', date_to: '2026-12-24', with_outfits: 'true' } }))
+  })
+})
+
+describe('a day without a picture of its own', () => {
+  const PIECES = { tee: 't-shirt', jeans: 'jeans', boots: 'boots', coat: 'coat', cardigan: 'cardigan', socks: 'socks' }
+  const holding = (id: string, names: (keyof typeof PIECES)[]) => ({
+    ...outfit(id, id), items: names.map((name) => ({ id: name, name, type: PIECES[name], thumbnail_url: `/${name}.webp`, needs_wash: false })),
+  })
+  const drawn = (container: HTMLElement, date: string) =>
+    Array.from(container.querySelectorAll(`[data-date="${date}"] img`), (image) => image.getAttribute('src'))
+
+  it.each([
+    [['tee'], ['tee']],
+    [['jeans', 'tee'], ['tee', 'jeans']],
+    [['socks', 'boots', 'tee', 'jeans'], ['tee', 'jeans', 'boots']],
+    [['tee', 'cardigan', 'boots', 'jeans', 'coat', 'socks'], ['coat', 'cardigan', 'jeans', 'boots']],
+    [['socks'], ['socks']],
+  ] as const)('shows of %j whole %j, worn or planned', async (held, shown) => {
+    state.wears = [{ ...wearOf('2026-12-18'), outfit: holding('old', [...held]) }]
+    state.ahead = [{ ...suggestion('plan', 'plan'), origin: 'manual', suggested_for: '2026-12-23', outfit: holding('plan', [...held]) }]
+    const { container } = show()
+    await waitFor(() => expect(drawn(container, '2026-12-23')).toEqual(shown.map((name) => `/${name}.webp`)))
+    expect(drawn(container, '2026-12-18')).toEqual(drawn(container, '2026-12-23'))
+    container.querySelectorAll('[data-date="2026-12-23"] img').forEach((image) => expect(image).toHaveClass('object-contain'))
+  })
+  it('keeps the outfit’s own picture, and the empty sign when no piece has one', async () => {
+    const bare = holding('bare', ['tee'])
+    state.wears = [
+      { ...wearOf('2026-12-18'), outfit: { ...holding('own', ['tee', 'jeans']), card_image_url: '/me.webp' } },
+      { ...wearOf('2026-12-19'), outfit: { ...bare, items: bare.items.map((item) => ({ ...item, thumbnail_url: null })) } },
+    ]
+    const { container } = show()
+    await waitFor(() => expect(drawn(container, '2026-12-18')).toEqual(['/me.webp']))
+    expect(container.querySelector('[data-date="2026-12-19"] .lucide-plus')).toBeInTheDocument()
   })
 })
 
@@ -350,7 +417,7 @@ describe('pictures and failures', () => {
       // react-query tells its observers on the next timer turn.
       await new Promise((done) => setTimeout(done, 0))
     })
-    expect(client.getQueryCache().findAll().filter((query) => query.state.status === 'error')).toHaveLength(2)
+    expect(client.getQueryCache().findAll().filter((query) => query.state.status === 'error')).toHaveLength(3)
     expect(screen.getByRole('heading', { name: 'First' })).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })

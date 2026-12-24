@@ -35,7 +35,7 @@ export function TryPicture({ tryOn }: { tryOn: TryOn }) {
   return (
     <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pb-[calc(3.5rem+0.5rem)]">
       <div className="lg:mx-auto lg:w-fit">
-        <OutfitPicture src={preview.medium_url || preview.image_url} href={preview.image_url} alt={t('preview')}>
+        <OutfitPicture src={preview.medium_url || preview.image_url} full={preview.image_url} alt={t('preview')}>
           <OutfitPieces items={answer.outfit.items} rideAlongIds={[]} layout="column" />
         </OutfitPicture>
       </div>

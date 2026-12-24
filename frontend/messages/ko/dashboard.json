@@ -36,6 +36,10 @@
     "undoGone": "이제 되돌릴 수 없어요",
     "wear": "이 옷 입기",
     "wearing": "오늘 착용",
-    "week": "이번 주"
+    "week": "이번 주",
+    "dayPlan": "{date}: 코디 계획하기",
+    "dayPlanned": "{date}: 계획한 코디",
+    "planned": "계획됨",
+    "plannedOf": "계획됨 · 1/{count}"
   }
 }

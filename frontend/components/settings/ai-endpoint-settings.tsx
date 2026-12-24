@@ -25,7 +25,19 @@ interface EndpointTestResult {
   error?: string;
 }
 
-const shortList = (models: string[]) => models.slice(0, 3).join(', ') + (models.length > 3 ? '...' : '');
+const SHOWN_MODELS = 3;
+
+/** The first few model names. A longer list opens in full with a tap. */
+function ModelList({ models, label }: { models: string[]; label: (names: string) => string }) {
+  const [open, setOpen] = useState(false);
+  if (models.length <= SHOWN_MODELS) return <p className="break-words">{label(models.join(', '))}</p>;
+  return (
+    <button type="button" aria-expanded={open} className="flex min-h-11 w-full items-center justify-between gap-2 text-left" onClick={() => setOpen(!open)}>
+      <span className="min-w-0 break-words">{label(open ? models.join(', ') : `${models.slice(0, SHOWN_MODELS).join(', ')}...`)}</span>
+      <ChevronDown aria-hidden="true" className={cn('h-4 w-4 shrink-0', open && 'rotate-180')} />
+    </button>
+  );
+}
 
 export function AIEndpointSettings({ preferences }: { preferences: PreferenceFields }) {
   const t = useTranslations('settings');
@@ -123,8 +135,8 @@ export function AIEndpointSettings({ preferences }: { preferences: PreferenceFie
               {test?.status === 'connected' && test.models && (
                 <div className="w-full space-y-1 pb-2 text-sm text-muted-foreground">
                   <p>{t('aiEndpoints.modelsAvailable', { count: test.models.length })}</p>
-                  {!!test.visionModels?.length && <p className="break-words">{t('aiEndpoints.visionModels', { models: shortList(test.visionModels) })}</p>}
-                  {!!test.textModels?.length && <p className="break-words">{t('aiEndpoints.textModels', { models: shortList(test.textModels) })}</p>}
+                  {!!test.visionModels?.length && <ModelList models={test.visionModels} label={(models) => t('aiEndpoints.visionModels', { models })} />}
+                  {!!test.textModels?.length && <ModelList models={test.textModels} label={(models) => t('aiEndpoints.textModels', { models })} />}
                 </div>
               )}
             </div>

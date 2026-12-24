@@ -1,6 +1,7 @@
 "use client";
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import type { LightboxImage } from "./lightbox-adapters";
+import { useBackToClose } from "./hooks/use-back-to-close";
 
 type LightboxState = {
   visible: boolean;
@@ -12,6 +13,8 @@ type LightboxState = {
 type LightboxContextValue = LightboxState & {
   open: (images: LightboxImage[], initialIndex: number, currentItemId?: string) => void;
   close: () => void;
+  /** Closes for a link that replaces the viewer's history entry. */
+  leave: () => void;
   setIndex: (index: number) => void;
 };
 
@@ -36,13 +39,19 @@ export function LightboxProvider({ children }: { children: ReactNode }) {
     setState({ visible: false, images: [], index: 0, currentItemId: undefined });
   }, []);
 
+  const forgetEntry = useBackToClose(state.visible, close);
+  const leave = useCallback(() => {
+    forgetEntry();
+    close();
+  }, [forgetEntry, close]);
+
   const setIndex = useCallback((index: number) => {
     setState((prev) => ({ ...prev, index }));
   }, []);
 
   const value = useMemo(
-    () => ({ ...state, open, close, setIndex }),
-    [state, open, close, setIndex],
+    () => ({ ...state, open, close, leave, setIndex }),
+    [state, open, close, leave, setIndex],
   );
 
   return <LightboxContext.Provider value={value}>{children}</LightboxContext.Provider>;

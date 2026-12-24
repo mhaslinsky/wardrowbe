@@ -289,8 +289,8 @@
     "typeAPiece": "Scrivi un capo",
     "seeOnMe": "Vedilo su di me",
     "day": "Pianifica per un giorno",
+    "dayTooFar": "Scegli un giorno entro un anno",
     "wore": "L’ho indossato",
-    "futureWear": "Scegli oggi o un giorno passato",
     "rows": {
       "layer": "Strato",
       "top": "Sopra",
@@ -350,5 +350,21 @@
     "show": "Mostra {count}",
     "fromAi": "Dall’IA",
     "noMatch": "Nessun outfit corrisponde."
+  },
+  "plan": {
+    "plan": "Pianifica",
+    "planNamed": "Pianifica: {name}",
+    "planned": "Pianificato",
+    "plannedNamed": "Pianificato: {name}",
+    "nothing": "Niente in programma",
+    "noSuggestions": "Ancora nessun suggerimento",
+    "yours": "I tuoi outfit",
+    "build": "Creane uno",
+    "removed": "Tolto dal programma",
+    "failed": "Pianificazione non riuscita",
+    "removeFailed": "Rimozione non riuscita",
+    "never": "Hai segnato questo outfit come Mai",
+    "unavailable": "Un capo non è pronto o non è nel tuo armadio",
+    "onDay": "{day}: {text}"
   }
 }

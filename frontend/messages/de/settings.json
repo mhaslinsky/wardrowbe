@@ -7,6 +7,7 @@
     "invalid": "Das Ende muss mindestens zwei Stunden nach dem Beginn liegen"
   },
   "washing": {
+    "always": "Immer",
     "countsTowardOutfitForType": "Zählt zum Outfit: {type}",
     "laundryMode": "Wäschemodus für {type}",
     "countWears": "Zählen",
@@ -86,7 +87,7 @@
     "colorsToAvoid": "Farben, die du vermeiden möchtest",
     "favoriteColors": "Lieblingsfarben"
   },
-  "confirmReset": "Farbauswahl, Waschen, Vorschläge, Vorschaueinstellungen und KI-Endpunkte zurücksetzen?",
+  "confirmReset": "Farbauswahl, Waschintervalle, Wäschemodi, Vorschläge, ausgeschlossene Teile und Kombinationen, Vorschaueinstellungen und KI-Endpunkte zurücksetzen?",
   "location": {
     "approximateDetected": "Ungefährer Standort erkannt",
     "approximateDetectedWithReason": "Ungefährer Standort erkannt ({reason})",
@@ -129,7 +130,7 @@
     }
   },
   "reset": "Vorlieben zurücksetzen",
-  "resetScope": "Farbauswahl, Waschen, Vorschläge, Vorschaueinstellungen und KI-Endpunkte werden auf die Standardwerte gesetzt.",
+  "resetScope": "Farbauswahl, Waschintervalle, Wäschemodi, Vorschläge, Vorschaueinstellungen und KI-Endpunkte werden auf die Standardwerte gesetzt. Ausgeschlossene Teile und Kombinationen werden gelöscht.",
   "styleProfile": {
     "title": "Stilprofil"
   },
@@ -261,7 +262,6 @@
     "busy": "Nichts geändert. Gleich noch einmal versuchen.",
     "changed": "Nichts geändert. Änderung erneut prüfen.",
     "failed": "Nichts geändert. Speichern fehlgeschlagen.",
-    "fixed": "Ausgegraute Schalter zählen immer.",
     "cannotRestore": "Zurückschalten stellt nicht wieder her:",
     "lost": {
       "ratings": "Einige Bewertungen",

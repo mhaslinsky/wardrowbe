@@ -134,6 +134,8 @@ class StudioService:
             if available != set(item_ids):
                 raise ItemOwnershipError("Items are unavailable")
             scheduled_for = scheduled_for or get_user_today(user)
+            # The day before the outfit, the order generating a day's options needs.
+            await WearService(self.db).lock_day(user.id, scheduled_for)
         elif save or keyed:
             await WearService(self.db).begin(user)
         items = await validate_item_ownership(self.db, user.id, item_ids)
