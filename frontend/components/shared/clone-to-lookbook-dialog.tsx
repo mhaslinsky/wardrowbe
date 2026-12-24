@@ -53,7 +53,7 @@ export function CloneToLookbookDialog({
     if (filled.current) return;
     filled.current = true;
     setName(
-      sourceName || t('defaultName', {
+      sourceName?.trim() || t('defaultName', {
         occasion: occasionLabel(sourceOccasion),
         date: formatDate(new Date(), locale, { month: 'short', day: 'numeric' }),
       })

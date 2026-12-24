@@ -290,6 +290,7 @@ it.each([
   ['the same words as the name', 'Relaxed navy layers', '"Relaxed navy layers."', 0],
   ['the name in other letter case', 'Relaxed navy layers', '  “relaxed Navy Layers!” ', 0],
   ['words of its own', 'Relaxed navy layers', 'Navy keeps it calm', 1],
+  ['a sign in front that the name lacks', '5 degree layers', '-5 degree layers', 1],
   ['a mark inside that the name lacks', 'Layer 15', 'Layer 1.5', 1],
 ])('shows a reasoning line with %s the right number of times', async (_case, name, reasoning, lines) => {
   get.mockImplementation(async (path: string) =>

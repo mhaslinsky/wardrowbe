@@ -65,6 +65,10 @@ describe('CloneToLookbookDialog default name', () => {
     expect(dialog.input().value).toBe('My pick')
   })
 
+  it('uses the default name when the stored one is blank', () => {
+    expect(renderDialog('en', 'business-casual', '  ').input().value).toBe('Business casual · Oct 5')
+  })
+
   it('falls back to a humanised occasion the catalog does not know', () => {
     expect(renderDialog('en', 'garden-party').input().value).toBe('Garden party · Oct 5')
   })
