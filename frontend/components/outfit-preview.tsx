@@ -7,7 +7,7 @@ import { Textarea } from '@/components/ui/textarea';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
-import { PhotoButton } from '@/components/photo-button';
+import { FramedPicture } from '@/components/look/outfit/picture-frame';
 import { StaleLines } from '@/components/outfit-preview-stale';
 import { RedrawConfirmation } from '@/components/photo-redraw-controls';
 import { useOutfitPreview } from '@/lib/hooks/use-outfit-preview';
@@ -19,7 +19,7 @@ export function OutfitPreview(props: { outfitId: string; children?: ReactNode; d
 
 function PreviewContent({ outfitId, children, detail, autoDraw, cardImageUrl, cardImageIsPreview, hasRealPhoto }: { outfitId: string; children?: ReactNode; detail?: boolean; autoDraw?: boolean; cardImageUrl?: string | null; cardImageIsPreview: boolean; hasRealPhoto?: boolean }) {
   const t = useTranslations('outfits.preview');
-  const { preview, pending, error, comparisonPending, comparisonError, conflict, missingPhoto, commentConflict, draw, remove, saveComment, compare } = useOutfitPreview(outfitId);
+  const { preview, drawing, pending, error, comparisonPending, comparisonError, conflict, missingPhoto, commentConflict, draw, remove, saveComment, compare } = useOutfitPreview(outfitId);
   const started = useRef(false);
   useEffect(() => {
     let disposed = false;
@@ -42,15 +42,13 @@ function PreviewContent({ outfitId, children, detail, autoDraw, cardImageUrl, ca
     {comparisonPending && <p role="status" className="text-sm text-muted-foreground">{t('comparing')}</p>}
     {comparisonError && <p role="alert" className="text-sm text-destructive">{t('comparisonFailed')}</p>}
     <div className="space-y-2 min-w-0" hidden={collapsed}>
-    {!preview && <Button variant="outline" disabled={pending} onClick={() => draw()}>{pending ? t('drawing') : t('see')}</Button>}
-    {pending && !comparisonPending && <p role="status" className="text-sm text-muted-foreground">{t('drawing')}</p>}
+    {!preview && <Button variant="outline" disabled={pending} onClick={() => draw()}>{t(drawing ? 'drawing' : 'see')}</Button>}
+    {drawing && selectedPreview && <p className="text-sm text-muted-foreground">{t('drawing')}</p>}
+    {!preview && drawing && <FramedPicture alt={t('see')} drawn drawing className="rounded-lg [--tall:24rem]" />}
     {missingPhoto && <Link className="block text-sm underline" href={PREVIEW_PHOTO_ADDRESS}>{t('addPhoto')}</Link>}
     {error && <p role="alert" className="text-sm text-destructive">{t('failed')}</p>}
     {preview && <>
-      {!selectedPreview && <PhotoButton src={preview.image_url} alt={t('see')} className="!mt-0 block w-full">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={preview.medium_url || preview.image_url} alt={t('see')} className="max-h-96 w-full rounded-lg object-contain bg-muted" />
-      </PhotoButton>}
+      {!selectedPreview && <FramedPicture src={preview.medium_url || preview.image_url} full={preview.image_url} alt={t('see')} drawn drawing={drawing} className="!mt-0 rounded-lg [--tall:24rem]" />}
       <StaleLines preview={preview} />
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <Button size="sm" variant="outline" disabled={pending} onClick={() => { setNote(''); setComparisonCallId(undefined); setComparisonNotice(false); setAction('redraw'); }}>{t('redraw')}</Button>

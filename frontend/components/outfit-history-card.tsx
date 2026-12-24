@@ -63,7 +63,6 @@ export function OutfitHistoryCard({ outfit, wear }: { outfit: HistoryOutfit; wea
         <OutfitPictureBeside
           src={picture}
           alt={t('outfitPicture')}
-          pictureClassName="min-h-40"
         >
           <div className="flex flex-wrap gap-2">
             {wear.items.map((item) => (

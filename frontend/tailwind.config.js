@@ -134,10 +134,16 @@ module.exports = {
           from: { height: 'var(--radix-accordion-content-height)' },
           to: { height: 0 },
         },
+        // For a band half as wide as its box: in from the left, out on the right.
+        sweep: {
+          from: { transform: 'translateX(-100%)' },
+          to: { transform: 'translateX(200%)' },
+        },
       },
       animation: {
         'accordion-down': 'accordion-down 0.2s ease-out',
         'accordion-up': 'accordion-up 0.2s ease-out',
+        sweep: 'sweep 1.8s ease-in-out infinite',
       },
     },
   },

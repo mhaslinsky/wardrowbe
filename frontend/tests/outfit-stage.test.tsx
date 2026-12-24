@@ -8,8 +8,8 @@ vi.mock('@/components/look/photo-tone', async (original) => ({
   ...(await original<typeof import('@/components/look/photo-tone')>()),
   measureWords: measure,
 }))
-const drawn = vi.hoisted(() => ({ current: null as { image_url: string } | null }))
-vi.mock('@/lib/hooks/use-outfit-preview', () => ({ useOutfitPreview: () => ({ preview: drawn.current }) }))
+const drawn = vi.hoisted(() => ({ current: null as { image_url: string } | null, drawing: false }))
+vi.mock('@/lib/hooks/use-outfit-preview', () => ({ useOutfitPreview: () => ({ preview: drawn.current, drawing: drawn.drawing }) }))
 
 const stage = (picture: string) => (
   <OutfitStage current={{ label: 'label', outfit: { id: 'a', name: 'Look', occasion: 'casual', items: [], card_image_url: picture } as unknown as Outfit }} />
@@ -18,11 +18,23 @@ const stage = (picture: string) => (
 afterEach(() => vi.restoreAllMocks())
 beforeEach(() => {
   drawn.current = null
+  drawn.drawing = false
   measure.mockReset().mockReturnValue({ tl: 'light', tr: 'light', bl: 'dark', br: 'dark', top: 0.5, bottom: 0, topHeight: 113, bottomHeight: 0 })
   // jsdom computes no colors from classes.
   const style = window.getComputedStyle
   vi.spyOn(window, 'getComputedStyle').mockImplementation((element) =>
     element.classList.contains('text-photo-ink') ? ({ color: 'rgb(22, 28, 43)' } as CSSStyleDeclaration) : style(element))
+})
+
+it.each([
+  ['a drawn card picture', { card_image_url: '/ai.webp', card_image_choice: 'preview' }, true],
+  ['the pieces', {}, true],
+  ['the own photo', { card_image_url: '/own.webp', card_image_choice: 'automatic' }, false],
+  ['the own photo of another day', { other_day_photo_url: '/own.webp' }, false],
+])('says over %s that a picture is being drawn: %s', (_name, picture, said) => {
+  drawn.drawing = true
+  render(<OutfitStage current={{ label: 'label', outfit: { id: 'a', name: 'Look', occasion: 'casual', items: [], ...picture } as unknown as Outfit }} />)
+  expect(screen.queryAllByRole('status').map((line) => line.textContent)).toEqual(said ? ['drawingdrawingTime'] : [])
 })
 
 it('puts the inks and the shade on the page', async () => {

@@ -36,6 +36,7 @@ export const queryKeys = {
   previewPhoto: ['preview-photo'] as const,
   outfitPreviews: ['outfit-preview'] as const,
   outfitPreview: (outfitId: string) => ['outfit-preview', outfitId] as const,
+  drawOutfitPreview: (outfitId: string) => ['draw-outfit-preview', outfitId] as const,
   features: ['features'] as const,
   weather: ['weather'] as const,
   preferences: ['preferences'] as const,

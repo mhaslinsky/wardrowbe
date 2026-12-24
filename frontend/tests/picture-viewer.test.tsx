@@ -360,7 +360,7 @@ const record = {
 } as OutfitRecordDetail;
 
 const pictures: [string, ReactNode, string][] = [
-  ['the outfit page picture', <OutfitPicture key="page" src="/small.jpg" full="/large.jpg" alt="AI preview">pieces</OutfitPicture>, '/large.jpg'],
+  ['the outfit page picture', <OutfitPicture key="page" drawn src="/small.jpg" full="/large.jpg" alt="AI preview">pieces</OutfitPicture>, '/large.jpg'],
   ['the photo of me', <OutfitPhoto key="photo" outfit={outfit} />, '/me.jpg'],
   ['the AI preview', <OutfitPreview key="preview" outfitId="look" cardImageIsPreview={false} />, '/ai.jpg'],
   ['an earlier photo', <OutfitRecordSections key="record" record={record} outfitId="look" />, '/record.jpg'],

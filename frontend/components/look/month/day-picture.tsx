@@ -1,9 +1,10 @@
 import Image from 'next/image';
+import { BoxedPicture } from '@/components/look/outfit/picture-frame';
 import { clothesClass } from '@/components/look/tile';
 import { garmentImageUrl } from '@/lib/garment-image';
 import type { Outfit } from '@/lib/hooks/use-outfits';
 import { cn } from '@/lib/utils';
-import { outfitPhoto, picturePieces } from './month-data';
+import { isDrawnPicture, outfitPhoto, picturePieces } from './month-data';
 
 const ROWS = ['grid-rows-1', 'grid-rows-1', 'grid-rows-[46fr_54fr]', 'grid-rows-[46fr_54fr_24fr]'];
 
@@ -13,15 +14,17 @@ export function DayPicture({ outfit, piecesOnly, most, fit = 'cover', className 
   piecesOnly?: boolean;
   /** How many pieces there is room for. */
   most?: number;
-  /** `contain` shows the whole photo, on the plate where it does not fill the frame. */
+  /** `contain` shows the whole photo, with nothing behind it; a drawn picture always keeps its own frame. */
   fit?: 'cover' | 'contain';
   className?: string;
 }) {
   const photo = piecesOnly ? null : outfitPhoto(outfit);
   if (photo) {
+    const drawn = isDrawnPicture(outfit);
+    if (drawn || fit === 'contain') return <BoxedPicture src={photo} alt="" drawn={drawn} className={className} />;
     return (
-      <span className={cn('relative block overflow-hidden', fit === 'contain' && 'bg-plate', className)}>
-        <Image unoptimized src={photo} alt="" fill className={fit === 'contain' ? 'object-contain' : 'object-cover object-top md:object-contain'} />
+      <span className={cn('relative block overflow-hidden', className)}>
+        <Image unoptimized src={photo} alt="" fill className="object-cover object-top md:object-contain" />
       </span>
     );
   }

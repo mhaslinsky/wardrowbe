@@ -45,7 +45,7 @@ export type OutfitRecordFilters = Pick<
 type OutfitRecord = Pick<
   Outfit,
   'id' | 'name' | 'occasion' | 'scheduled_for' | 'reasoning' | 'highlights' |
-  'card_image_url' | 'other_day_photo_url' | 'unowned_item_ids'
+  'card_image_choice' | 'card_image_url' | 'other_day_photo_url' | 'unowned_item_ids'
 > & {
   source: Outfit['source'] | 'inspiration';
   is_replacement: boolean;

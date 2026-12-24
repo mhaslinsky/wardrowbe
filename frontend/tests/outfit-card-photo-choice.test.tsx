@@ -75,6 +75,7 @@ it('opens the no-preview panel and reaches creation and missing-photo guidance',
 
 it('opens the collapsed drawing state', () => {
   outfitPreviewNetworkFake.preview = null;
+  outfitPreviewNetworkFake.drawing = true;
   outfitPreviewNetworkFake.pending = true;
   render(<OutfitPreview outfitId="look" cardImageUrl="/photos/users/me/preview-photo/files/11111111-1111-4111-8111-111111111111/previews/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb_medium.jpg" cardImageIsPreview={false} />);
   expect(screen.queryByRole('status')).not.toBeInTheDocument();

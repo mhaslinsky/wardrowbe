@@ -15,6 +15,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
+import { BoxedPicture } from '@/components/look/outfit/picture-frame';
 import { OutfitCardRating } from '@/components/outfits/outfit-card-rating';
 import type { FeedbackTarget } from '@/components/feedback-dialog';
 import { cn, formatRelativeDate } from '@/lib/utils';
@@ -29,7 +30,7 @@ type OutfitCardData = FeedbackTarget & Pick<
   Outfit,
   'name' | 'occasion' | 'scheduled_for' | 'reasoning' | 'highlights' | 'card_image_url' |
   'unowned_item_ids' | 'wear_count' | 'hidden_member_ids'
-> & Partial<Pick<Outfit, 'cloned_from_outfit_id' | 'replaces_outfit_id' | 'saved_at'>> & {
+> & Partial<Pick<Outfit, 'card_image_choice' | 'cloned_from_outfit_id' | 'replaces_outfit_id' | 'saved_at'>> & {
   source: Outfit['source'] | 'inspiration';
   is_replacement?: boolean;
   // Outfit records carry the outfit's own rating; legacy outfit payloads only echo it on feedback.
@@ -210,9 +211,7 @@ export function OutfitCard({ outfit, onClick, selectMode, showRating, selected, 
             </div>
           </div>
           {outfit.card_image_url && <div className="w-1/2 shrink-0 py-2 pr-2">
-            <div className="relative h-full overflow-hidden rounded bg-background">
-              <Image unoptimized src={outfit.card_image_url} alt={getTitle(outfit)} fill className="object-contain" sizes="(max-width: 640px) 50vw, 17vw" />
-            </div>
+            <BoxedPicture src={outfit.card_image_url} alt={getTitle(outfit)} drawn={outfit.card_image_choice === 'preview'} className="h-full" />
           </div>}
         </div>
         <div className="p-3 space-y-1">

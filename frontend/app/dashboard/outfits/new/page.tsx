@@ -475,7 +475,7 @@ function StudioEditor({ editId, planFor, owner }: { editId?: string; planFor: st
   const see: BarAction = pageHref ? { label: tb('seeOnMe'), href: pageHref } : {
     label: tryOn.pending ? tp('drawing') : tryOn.failed ? tc('tryAgain') : tb('seeOnMe'),
     onClick: tryOn.see,
-    disabled: items.length === 0 || tryOn.pending || wished,
+    disabled: items.length === 0 || wished,
   };
   const textButton = 'flex min-h-11 shrink-0 items-center self-end px-4 font-title text-action uppercase disabled:text-muted-foreground';
   const saveButton = (
