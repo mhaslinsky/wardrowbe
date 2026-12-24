@@ -11,6 +11,7 @@ import { api } from '@/lib/api';
 import { queryKeys } from '@/lib/hooks/query-keys';
 import type { Item } from '@/lib/types';
 import { emptyApiGet } from './api-mocks';
+import { itemAction } from './item-menu';
 
 vi.unmock('next-intl');
 vi.mock('@/lib/api', async (importOriginal) => ({
@@ -81,8 +82,8 @@ beforeEach(() => {
 
 describe('item dialog photo URL after a photo change', () => {
   it.each([
-    ['rotate', () => screen.getByTitle(itemDetail.titles.rotateRight), itemDetail.actions.imageRotated],
-    ['restore', () => screen.getByTitle(itemDetail.titles.undoBackgroundRemoval), itemDetail.actions.originalRestored],
+    ['rotate', () => itemAction(itemDetail.titles.rotateRight), itemDetail.actions.imageRotated],
+    ['restore', () => itemAction(itemDetail.titles.undoBackgroundRemoval), itemDetail.actions.originalRestored],
   ])('never asks for the old photo again after a %s', async (_name, button, done) => {
     const { rerender } = renderDialog();
     expect(mainPhotoSrc()).toBe(OLD_URL);

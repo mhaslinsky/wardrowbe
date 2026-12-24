@@ -73,6 +73,7 @@ from app.services.wear_service import AlreadyThis, WearService, require_wear, we
 from app.services.weather_service import WeatherData
 from app.utils.auth import get_current_user
 from app.utils.photo_urls import optional_image_url
+from app.utils.preview_poses import PoseSetting
 from app.utils.rate_limit import rate_limit_by_user
 from app.utils.scales import RATING_MAX, RATING_MIN
 from app.utils.timezone import get_user_today
@@ -2121,6 +2122,8 @@ class PreviewDrawRequest(BaseModel):
     note: str | None = Field(default=None, max_length=500)
     # The pieces the caller means to see; a different record is refused before it is drawn.
     item_ids: list[UUID] | None = Field(default=None, max_length=20)
+    # For this drawing only; without it the saved setting decides.
+    pose: PoseSetting | None = None
 
 
 class PreviewCommentRequest(BaseModel):
@@ -2169,6 +2172,7 @@ async def create_outfit_preview(
         body.note if body else None,
         body.comparison_call_id if body else None,
         body.item_ids if body else None,
+        body.pose if body else None,
     )
 
 

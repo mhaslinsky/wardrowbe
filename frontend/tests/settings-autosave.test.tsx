@@ -39,7 +39,7 @@ vi.mock('@/components/access-token-settings', () => ({ AccessTokenSettings: () =
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
 beforeEach(() => {
-  state.preferences = { standing_rules: ['Original'], color_season: null, temperature_unit: 'celsius', variety_level: 'moderate', preview_preferences: { lines: [], tuck: 'outfit', rev: 'rev' } };
+  state.preferences = { standing_rules: ['Original'], color_season: null, temperature_unit: 'celsius', variety_level: 'moderate', preview_preferences: { lines: [], tuck: 'outfit', pose: 'surprise', rev: 'rev' } };
   state.persisted = { ...state.preferences };
   state.save.mockReset().mockImplementation(async (patch) => {
     state.persisted = { ...state.persisted, ...patch };

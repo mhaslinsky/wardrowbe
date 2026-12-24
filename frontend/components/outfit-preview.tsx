@@ -8,9 +8,11 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { FramedPicture } from '@/components/look/outfit/picture-frame';
+import { RedrawPose } from '@/components/preview-pose-select';
 import { StaleLines } from '@/components/outfit-preview-stale';
 import { RedrawConfirmation } from '@/components/photo-redraw-controls';
 import { useOutfitPreview } from '@/lib/hooks/use-outfit-preview';
+import type { PreviewPose } from '@/lib/generated/preview-poses';
 import { PREVIEW_PHOTO_ADDRESS } from '@/lib/places';
 
 export function OutfitPreview(props: { outfitId: string; children?: ReactNode; detail?: boolean; autoDraw?: boolean; cardImageUrl?: string | null; cardImageIsPreview: boolean; hasRealPhoto?: boolean }) {
@@ -28,6 +30,8 @@ function PreviewContent({ outfitId, children, detail, autoDraw, cardImageUrl, ca
   }, [autoDraw, draw]);
   const [action, setAction] = useState<'redraw' | 'delete' | 'comment' | null>(null);
   const [note, setNote] = useState('');
+  const [chosenPose, setChosenPose] = useState<PreviewPose>();
+  const poseSelect = useRef<HTMLSelectElement>(null);
   const [comparisonCallId, setComparisonCallId] = useState<string>();
   const [comparisonNotice, setComparisonNotice] = useState(false);
   const [compareConfirm, setCompareConfirm] = useState(false);
@@ -51,7 +55,7 @@ function PreviewContent({ outfitId, children, detail, autoDraw, cardImageUrl, ca
       {!selectedPreview && <FramedPicture src={preview.medium_url || preview.image_url} full={preview.image_url} alt={t('see')} drawn drawing={drawing} className="!mt-0 rounded-lg [--tall:24rem]" />}
       <StaleLines preview={preview} />
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <Button size="sm" variant="outline" disabled={pending} onClick={() => { setNote(''); setComparisonCallId(undefined); setComparisonNotice(false); setAction('redraw'); }}>{t('redraw')}</Button>
+        <Button size="sm" variant="outline" disabled={pending} onClick={() => { setNote(''); setChosenPose(undefined); setComparisonCallId(undefined); setComparisonNotice(false); setAction('redraw'); }}>{t('redraw')}</Button>
         <Button size="sm" variant="outline" disabled={pending} onClick={() => { setNote(preview.comment); setAction('comment'); }}><MessageSquare className="mr-1 h-4 w-4" />{t('comment')}</Button>
         <Button size="sm" variant="outline" disabled={pending} onClick={() => setAction('delete')}>{t('delete')}</Button>
       </div>
@@ -61,7 +65,7 @@ function PreviewContent({ outfitId, children, detail, autoDraw, cardImageUrl, ca
     <RedrawConfirmation title={t('compare')} description={t('comparePaid')} open={compareConfirm} onOpenChange={setCompareConfirm} paidRetry={false} onConfirm={() => {
       setCompareConfirm(false); setComparisonNotice(false);
       void compare().then((result) => {
-        if (result) { setNote(result.note); setComparisonCallId(result.call_id); setAction('redraw'); }
+        if (result) { setNote(result.note); setChosenPose(undefined); setComparisonCallId(result.call_id); setAction('redraw'); }
       });
     }} />
     <Dialog open={action !== null} onOpenChange={(open) => { if (!open) setAction(null); }}>
@@ -71,6 +75,7 @@ function PreviewContent({ outfitId, children, detail, autoDraw, cardImageUrl, ca
           <span>{t(action === 'comment' ? 'commentNote' : 'changeNote')}</span>
           <Textarea placeholder={action === 'comment' ? t('commentNotePlaceholder') : undefined} aria-label={t(action === 'comment' ? 'commentNote' : 'changeNote')} maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} />
         </label>}
+        {action === 'redraw' && <RedrawPose chosen={chosenPose} onChange={setChosenPose} selectRef={poseSelect} />}
         {action === 'comment' && commentConflict && <p role="alert" className="text-sm text-destructive">{t('commentChanged')}</p>}
         {action === 'redraw' && comparisonNotice && <p role="alert" className="text-sm text-destructive">{t('comparisonChanged')}</p>}
         {action === 'redraw' && conflict && <p role="alert" className="text-sm text-destructive">{t('redrawConflict')}</p>}
@@ -79,12 +84,13 @@ function PreviewContent({ outfitId, children, detail, autoDraw, cardImageUrl, ca
           <Button variant="outline" onClick={() => setAction(null)}>{tc('cancel')}</Button>
           <Button disabled={pending} onClick={async () => {
             const selected = action;
+            const pose = (poseSelect.current?.value || undefined) as PreviewPose | undefined;
             setAction(null);
             if (selected === 'delete') void remove();
             else if (selected === 'comment') {
               if (preview && !await saveComment(note, preview.created_at)) setAction('comment');
             } else {
-              const success = await draw(true, note, note.trim() ? comparisonCallId : undefined);
+              const success = await draw(true, note, note.trim() ? comparisonCallId : undefined, pose);
               if (!success && comparisonCallId) { setComparisonCallId(undefined); setComparisonNotice(true); }
               if (!success && note.trim()) setAction('redraw');
             }

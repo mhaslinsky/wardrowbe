@@ -244,6 +244,7 @@
     "drawingTime": "Environ une minute",
     "failed": "Échec de l’aperçu",
     "changeNote": "Que faut-il changer ?",
+    "pose": "Pose",
     "delete": "Supprimer l’aperçu",
     "deleteConfirm": "Supprimer l’aperçu ?",
     "redrawConflict": "Un autre aperçu est en cours. Réessayez dans un instant.",

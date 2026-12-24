@@ -1,4 +1,5 @@
 import { CLOTHING_TYPE_VALUES, OCCASION_VALUES } from '@/lib/generated/garment-vocabulary';
+import type { PreviewPose } from '@/lib/generated/preview-poses';
 
 // API response types matching backend schemas
 
@@ -196,6 +197,7 @@ export interface Preferences {
   preview_preferences: {
     lines: string[];
     tuck: 'untucked' | 'tucked' | 'outfit';
+    pose: PreviewPose;
     rev: string;
     learning?: { added: number | null; failed: boolean; waiting: boolean };
   };

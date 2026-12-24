@@ -128,7 +128,7 @@ def apply_plan(stored: dict, plan: NotePlan, changed_since: bool) -> tuple[dict,
         "removed": still_removed,
         "replaced": replaced[-REMOVED_LINES_KEPT:],
     }
-    return {**checked.model_dump(), "learning": learning}, added
+    return {**stored, **checked.model_dump(exclude_unset=True), "learning": learning}, added
 
 
 def is_due(entry: dict) -> bool:

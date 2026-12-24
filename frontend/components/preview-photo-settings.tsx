@@ -10,6 +10,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { SELECT_BOX, SettingsPart, SettingsRow, WORD_BUTTON } from '@/components/settings/rows';
 import { Button } from '@/components/ui/button';
 import { PhotoButton } from '@/components/photo-button';
+import { PreviewPoseSelect } from '@/components/preview-pose-select';
 import { cn } from '@/lib/utils';
 import { previewAngles, type PreviewAngle, usePreviewPhoto } from '@/lib/hooks/use-outfit-preview';
 
@@ -125,6 +126,7 @@ function PreviewPreferencesEditor() {
   const update = useUpdatePreferences({ toastsOwnErrors: true });
   const [base, setBase] = useState<PreviewPreferences | null>(null);
   const [tuck, setTuck] = useState<PreviewPreferences['tuck']>('outfit');
+  const [pose, setPose] = useState<PreviewPreferences['pose']>('surprise');
   const [text, setText] = useState('');
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState<'saveConflict' | 'listChanged' | 'overLimit' | null>(null);
@@ -133,12 +135,13 @@ function PreviewPreferencesEditor() {
     if (data?.preview_preferences && !dirty) {
       setBase(data.preview_preferences);
       setTuck(data.preview_preferences.tuck);
+      setPose(data.preview_preferences.pose);
       setText(data.preview_preferences.lines.join('\n'));
     }
   }, [data, dirty]);
   const send = async (lines: string[], rev: string) => {
-    const { preview_preferences: saved } = await update.mutateAsync({ preview_preferences: { lines, tuck, rev } });
-    setBase(saved); setTuck(saved.tuck); setText(saved.lines.join('\n'));
+    const { preview_preferences: saved } = await update.mutateAsync({ preview_preferences: { lines, tuck, pose, rev } });
+    setBase(saved); setTuck(saved.tuck); setPose(saved.pose); setText(saved.lines.join('\n'));
     setDirty(false);
     return null;
   };
@@ -154,8 +157,9 @@ function PreviewPreferencesEditor() {
     const latest = reread.preview_preferences;
     const merged = mergeLines(base.lines, lines, latest.lines);
     const mergedTuck = tuck === base.tuck ? latest.tuck : tuck;
-    if (merged.join('\n') === lines.join('\n') && mergedTuck === tuck) return send(lines, latest.rev);
-    setBase(latest); setText(merged.join('\n')); setTuck(mergedTuck);
+    const mergedPose = pose === base.pose ? latest.pose : pose;
+    if (merged.join('\n') === lines.join('\n') && mergedTuck === tuck && mergedPose === pose) return send(lines, latest.rev);
+    setBase(latest); setText(merged.join('\n')); setTuck(mergedTuck); setPose(mergedPose);
     return withinLimits(merged) ? 'listChanged' : 'overLimit';
   };
   const learning = data?.preview_preferences?.learning;
@@ -167,6 +171,9 @@ function PreviewPreferencesEditor() {
       }}>
         {(['outfit', 'untucked', 'tucked'] as const).map((value) => <option key={value} value={value}>{t(value)}</option>)}
       </select>
+    </SettingsRow>
+    <SettingsRow label={t('pose')} htmlFor="preview-pose">
+      <PreviewPoseSelect id="preview-pose" className={SELECT_BOX} value={pose} onChange={(value) => { setPose(value); setDirty(true); }} />
     </SettingsRow>
     <SettingsRow wide label={t('preferences')} htmlFor="preview-lines">
       <textarea id="preview-lines" aria-describedby="preview-limits" className="block min-h-28 w-full bg-transparent py-2 text-text [field-sizing:content]"

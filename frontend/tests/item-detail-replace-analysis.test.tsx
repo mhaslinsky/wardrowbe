@@ -11,6 +11,7 @@ import { queryKeys } from '@/lib/hooks/query-keys'
 import type { Item } from '@/lib/types'
 import { toast } from 'sonner'
 import { emptyApiGet } from './api-mocks'
+import { itemAction } from './item-menu'
 
 vi.unmock('next-intl')
 vi.mock('@/lib/api', () => ({
@@ -57,7 +58,7 @@ function renderDialog(overrides: Partial<Item> = {}) {
   })
 }
 
-const replaceButton = () => screen.getByTitle(itemDetail.titles.reanalyzeAndReplace)
+const replaceButton = () => itemAction(itemDetail.titles.reanalyzeAndReplace)
 
 describe('re-analyse and replace', () => {
   beforeEach(() => {
@@ -98,7 +99,7 @@ describe('re-analyse and replace', () => {
 
   it('leaves the ordinary re-analyse button as it was', async () => {
     renderDialog()
-    fireEvent.click(screen.getByTitle(itemDetail.titles.reanalyzeWithAI))
+    fireEvent.click(itemAction(itemDetail.titles.reanalyzeWithAI))
 
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1))
     expect(api.post).toHaveBeenCalledWith('/items/i1/analyze')
@@ -123,7 +124,7 @@ describe('re-analyse and replace', () => {
   })
 
   it.each([
-    ['plain', () => fireEvent.click(screen.getByTitle(itemDetail.titles.reanalyzeWithAI))],
+    ['plain', () => fireEvent.click(itemAction(itemDetail.titles.reanalyzeWithAI))],
     [
       'replace',
       () => {
@@ -152,6 +153,6 @@ describe('re-analyse and replace', () => {
 
   it('is disabled while the item is being analysed', () => {
     renderDialog({ status: 'processing' } as Partial<Item>)
-    expect(replaceButton()).toBeDisabled()
+    expect(replaceButton()).toHaveAttribute('aria-disabled', 'true')
   })
 })

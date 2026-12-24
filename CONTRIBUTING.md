@@ -223,8 +223,9 @@ alias also needs an Alembic data migration that remaps the rows already holding 
 `npm run vocab:check` fails CI when the generated file is stale. The occasion pickers show only the short featured list in `frontend/lib/types.ts`.
 The rating scale, the temperature threshold bounds, the repeat-avoidance range and the style score
 scale live in `backend/app/data/scales.json`, and the preference defaults (occasion, units,
-sensitivity, layering, variety) in `backend/app/data/preference_defaults.json`; both are generated
-the same way.
+sensitivity, layering, variety) in `backend/app/data/preference_defaults.json`. The preview poses and
+their wording live in `backend/app/data/preview_poses.json`; a new one also needs a name under
+`previewPhoto.poses` in every locale's `settings.json`. All three are generated the same way.
 
 ## Project Structure
 

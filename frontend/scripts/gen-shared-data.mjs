@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Writes lib/generated/*.ts from the JSON files in backend/app/data, which are the only places
 // garment vocabulary (types, roles, subtypes, materials, formality, occasions, colours and colour aliases),
-// locale codes, the rating, temperature threshold, repeat-avoidance and style score scales, and the
-// preference defaults are edited by hand. Run with --check to fail when any committed output is stale. It reads ../backend, which
+// locale codes, the rating, temperature threshold, repeat-avoidance and style score scales, the
+// preference defaults and the preview poses are edited by hand. Run with --check to fail when any committed output is stale. It reads ../backend, which
 // is outside the frontend Docker build context, so it must never run from build or prebuild.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -110,11 +110,19 @@ function renderPreferenceDefaults(defaults) {
   return ['export const PREFERENCE_DEFAULTS = {', ...entries, '} as const;'];
 }
 
+function renderPreviewPoses({ default: surprise, poses }) {
+  return [
+    `export const PREVIEW_POSES = ${list([surprise, ...Object.keys(poses)])};`,
+    'export type PreviewPose = (typeof PREVIEW_POSES)[number];',
+  ];
+}
+
 const TARGETS = [
   { source: 'garment_vocabulary.json', output: 'garment-vocabulary.ts', render: renderVocabulary },
   { source: 'locales.json', output: 'locales.ts', render: renderLocales },
   { source: 'scales.json', output: 'scales.ts', render: renderScales },
   { source: 'preference_defaults.json', output: 'preference-defaults.ts', render: renderPreferenceDefaults },
+  { source: 'preview_poses.json', output: 'preview-poses.ts', render: renderPreviewPoses },
 ];
 
 const check = process.argv.includes('--check');

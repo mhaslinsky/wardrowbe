@@ -24,6 +24,8 @@ from app.models.preview import OutfitPreview, PreviewPhoto
 from app.services.image_service import ImageService, ImageVariant
 from app.services.photo_redraw_service import PhotoRedrawService
 from app.services.preview_service import PreviewService
+from app.utils.preview_poses import POSES
+from app.utils.prompts import load_prompt
 from tests.photo_helpers import backend_url
 from tests.test_image_undo_replace import _jpeg_bytes, _make_item
 
@@ -209,6 +211,24 @@ def request_prompt(body):
     return body["contents"][0]["parts"][0]["text"]
 
 
+def without_pose(prompt):
+    """The prompt less its one pose instruction, for tests of everything around it."""
+    template = load_prompt("outfit_preview_pose_choice")
+    found = [
+        instruction
+        for instruction in (template.replace("{pose}", wording) for wording in POSES.values())
+        if instruction in prompt
+    ]
+    assert len(found) == 1
+    return prompt.replace("\n" + found[0], "")
+
+
+def request_without_pose(body):
+    copied = json.loads(json.dumps(body))
+    copied["contents"][0]["parts"][0]["text"] = without_pose(request_prompt(body))
+    return copied
+
+
 def request_images(body):
     return [
         base64.b64decode(part["inlineData"]["data"]) for part in body["contents"][0]["parts"][1:]
@@ -270,7 +290,6 @@ async def test_layered_preview_request_order(
     pieces, layers, client, auth_headers, preview_setup, db_session, layer_transport
 ):
     from app.services.preview_service import snapshot
-    from app.utils.prompts import load_prompt
 
     outfit = await configure_layers(db_session, preview_setup, pieces)
     clothes_key, images, records = snapshot(outfit)
@@ -297,7 +316,7 @@ async def test_layered_preview_request_order(
             }
             for record in records
         ]
-        assert prompt == (
+        assert without_pose(prompt) == (
             load_prompt("outfit_preview")
             .replace("{reference_count}", "1")
             .replace("{face_note}", "")
@@ -2017,7 +2036,6 @@ async def test_empty_preferences_preserve_base_prompt(
     import hashlib
 
     from app.services.preview_service import snapshot
-    from app.utils.prompts import load_prompt
 
     assert (
         hashlib.sha256(load_prompt("outfit_preview").encode()).hexdigest()
@@ -2051,7 +2069,7 @@ async def test_empty_preferences_preserve_base_prompt(
     await upload(client, auth_headers)
     result = await client.post(preview_setup["url"], headers=auth_headers)
     assert result.status_code == 200, result.text
-    assert provider.call_args.args[1] == base_prompt
+    assert without_pose(provider.call_args.args[1]) == base_prompt
 
 
 async def test_underwear_preview_inputs_and_visible_cut(

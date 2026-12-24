@@ -244,6 +244,7 @@
     "drawingTime": "About a minute",
     "failed": "Preview failed",
     "changeNote": "What should change?",
+    "pose": "Pose",
     "delete": "Delete preview",
     "deleteConfirm": "Delete preview?",
     "redrawConflict": "Another redraw is running. Try again in a moment.",

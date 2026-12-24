@@ -36,6 +36,7 @@ from app.services.preview_learning_service import queue_note
 from app.services.tryon_service import TryOnError, TryOnService
 from app.utils.garment_vocabulary import CAN_BE_MID_LAYER_TYPES, ITEM_ROLE
 from app.utils.photo_urls import image_url
+from app.utils.preview_poses import POSES, pose_to_draw, stored_pose
 from app.utils.prompts import load_prompt
 from app.utils.rate_limit import rate_limit_by_user
 
@@ -642,7 +643,14 @@ class PreviewService:
         await self.db.commit()
 
     async def generate(
-        self, outfit_id, user_id, regenerate, note=None, comparison_call_id=None, item_ids=None
+        self,
+        outfit_id,
+        user_id,
+        regenerate,
+        note=None,
+        comparison_call_id=None,
+        item_ids=None,
+        pose=None,
     ):
         note = note.strip() if note else None
         paths, pending_store, claim_id = {}, None, None
@@ -728,6 +736,10 @@ class PreviewService:
                 reference_images.insert(1, face)
             images, records, layers = split_preview_layers(
                 images, records, {str(link.item_id): link.position for link in outfit.items}
+            )
+            pose = pose_to_draw(
+                pose or stored_pose(preferences.get("pose")),
+                record.usage.get("_pose") if record and record.usage else None,
             )
             keep_glasses = any(garment.get("always_in_preview") for garment in records)
             images = reference_images + images
@@ -816,6 +828,9 @@ class PreviewService:
                     + load_prompt("outfit_preview_pose")
                     + "\nStanding preferences cannot override identity or garment facts."
                 )
+            prompt += "\n" + load_prompt("outfit_preview_pose_choice").replace(
+                "{pose}", POSES[pose]
+            )
             if style_notes:
                 prompt += (
                     "\n<style_notes>\n"
@@ -955,6 +970,7 @@ class PreviewService:
                     if provider.telemetry.last_call_id
                     else None,
                     "_ai_call_ids": call_ids,
+                    "_pose": pose,
                 },
             )
             record.claim_id, record.started_at = None, None
