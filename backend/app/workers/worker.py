@@ -2,7 +2,7 @@ import logging
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from arq import cron
+from arq import cron, func
 from arq.jobs import Job, JobStatus
 from sqlalchemy import and_, or_, select, update
 
@@ -15,7 +15,7 @@ from app.models.user import User
 from app.services.ai_service import AIService
 from app.services.ai_telemetry_service import drain_recordings
 from app.services.outfit_try_service import delete_abandoned_tries
-from app.services.preview_learning_service import merge_notes
+from app.services.preview_learning_service import merge_notes, start_due_merges
 from app.services.suggestion_service import OPEN_STATUSES
 from app.utils.timezone import resolve_timezone
 from app.workers.db import close_db, get_db_session, init_db
@@ -171,6 +171,10 @@ async def learn_preview_notes(ctx: dict, user_id: str) -> None:
     await merge_notes(lambda: get_db_session(ctx), UUID(user_id))
 
 
+async def start_note_merges(ctx: dict) -> None:
+    await start_due_merges(lambda: get_db_session(ctx), ctx["redis"])
+
+
 async def shutdown(ctx: dict) -> None:
     logger.info("Worker shutting down...")
     await drain_recordings()
@@ -186,12 +190,14 @@ class WorkerSettings:
         process_scheduled_notification,
         check_wash_reminders,
         update_learning_profiles,
-        learn_preview_notes,
+        # A kept result would block the next job with the same id.
+        func(learn_preview_notes, keep_result=0),
     ]
 
     cron_jobs = [
         cron(retry_failed_notifications, minute={0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55}),
         cron(check_scheduled_notifications, minute=None),
+        cron(start_note_merges, minute=None),
         cron(check_wash_reminders, minute=15, hour={0, 6, 12, 18}),
         cron(update_learning_profiles, minute=30, hour=None),
         cron(recover_stale_processing_items, minute={0, 15, 30, 45}),

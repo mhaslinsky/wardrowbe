@@ -390,8 +390,6 @@ def _disable_ai_recording(monkeypatch):
     monkeypatch.setattr(ai_telemetry_service, "_enqueue", lambda record: None)
 
 
-# configure_logging is a once-per-process startup call, so a test that runs worker startup or the
-# API lifespan would otherwise leave its handler and level on "app" for every later test.
 @pytest.fixture(autouse=True)
 def preview_note_queue(monkeypatch):
     pool = AsyncMock()
@@ -401,6 +399,8 @@ def preview_note_queue(monkeypatch):
     return pool
 
 
+# configure_logging is a once-per-process startup call, so a test that runs worker startup or the
+# API lifespan would otherwise leave its handler and level on "app" for every later test.
 @pytest.fixture(autouse=True)
 def _restore_app_logger():
     logger = logging.getLogger("app")

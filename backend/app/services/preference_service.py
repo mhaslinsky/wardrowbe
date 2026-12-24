@@ -31,6 +31,11 @@ def line_key(line: str) -> str:
     return " ".join(line.casefold().split()).rstrip(".!")
 
 
+def with_preview_defaults(stored: dict | None) -> dict:
+    """An old save could store the version alone."""
+    return {"lines": [], "tuck": "outfit", **(stored or {})}
+
+
 def learning_after_edit(stored: dict, lines: list[str], tuck: str) -> dict:
     """Remember what the person removed, so a note about a picture cannot bring it back."""
     learning = stored.get("learning", {})
@@ -45,6 +50,7 @@ def learning_after_edit(stored: dict, lines: list[str], tuck: str) -> dict:
         "pending": learning.get("pending", []),
         "removed": gone[-REMOVED_LINES_KEPT:],
         "edited_at": time.time() if changed else learning.get("edited_at", 0),
+        "reset_at": learning.get("reset_at", 0),
     }
 
 
@@ -202,8 +208,9 @@ class PreferenceService:
         )
 
     async def replace_preview_preferences(self, user_id, preview):
+        preview = with_preview_defaults(preview)
         stored = await self.lock_preview_preferences(user_id)
-        if stored is None or stored["rev"] != preview["rev"]:
+        if stored is None or stored.get("rev") != preview["rev"]:
             await self.db.rollback()
             raise HTTPException(409, "Preferences changed")
         learning = learning_after_edit(stored, preview["lines"], preview["tuck"])
@@ -212,11 +219,12 @@ class PreferenceService:
         )
 
     async def lock_preview_preferences(self, user_id: uuid.UUID) -> dict | None:
-        return await self.db.scalar(
+        stored = await self.db.scalar(
             select(UserPreference.preview_preferences)
             .where(UserPreference.user_id == user_id)
             .with_for_update()
         )
+        return None if stored is None else with_preview_defaults(stored)
 
     async def store_preview_preferences(self, user_id: uuid.UUID, value: dict) -> None:
         await self.db.execute(
@@ -230,6 +238,7 @@ class PreferenceService:
 
         await self.get_or_create_preferences(user_id)
         statement = update(UserPreference).where(UserPreference.user_id == user_id)
+        now = time.time()
         if rev is not None:
             statement = statement.where(UserPreference.preview_preferences["rev"].astext == rev)
         result = await self.db.execute(
@@ -237,7 +246,11 @@ class PreferenceService:
                 **PreferenceCreate().model_dump(exclude={"color_season", "outfit_identity_types"}),
                 excluded_item_ids=[],
                 excluded_combinations=[],
-                preview_preferences={"lines": [], "tuck": "outfit", "rev": uuid.uuid4().hex},
+                preview_preferences={
+                    **with_preview_defaults(None),
+                    "rev": uuid.uuid4().hex,
+                    "learning": {"edited_at": now, "reset_at": now},
+                },
             )
         )
         if result.rowcount != 1:

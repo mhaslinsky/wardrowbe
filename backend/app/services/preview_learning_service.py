@@ -9,10 +9,11 @@ import json
 import logging
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Literal
 from uuid import UUID, uuid4
 
-from arq import create_pool
+from arq import ArqRedis, create_pool
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,17 +27,24 @@ from app.schemas.preference import (
 )
 from app.services.ai_service import AIService
 from app.services.ai_telemetry_service import CallContext
-from app.services.preference_service import PreferenceService, line_key
+from app.services.preference_service import (
+    PreferenceService,
+    line_key,
+    with_preview_defaults,
+)
 from app.utils.prompts import load_prompt
 from app.workers.queues import TAGGING_QUEUE
 from app.workers.settings import get_redis_settings
 
 logger = logging.getLogger(__name__)
 
-MERGE_TIMEOUT_SECONDS = 120.0
+# One job starts no further note after this; the next minute's check picks up the rest.
+RUN_SECONDS = 60
+ENQUEUE_SECONDS = 2.0
+RETRY_SECONDS = 900
 MAX_TRIES = 3
 MAX_PENDING = 10
-# A note still untried after this has lost its job, so Settings reports it.
+# Settings reports a note that is still untried after this.
 OVERDUE_SECONDS = 600
 
 
@@ -66,31 +74,34 @@ def parse_plan(answer: str) -> NotePlan:
     return NotePlan.model_validate_json(text)
 
 
-def apply_plan(stored: dict, plan: NotePlan, edited_since: bool) -> dict | None:
-    """The new stored value, None when nothing changes, ValueError for an unusable plan."""
+def apply_plan(stored: dict, plan: NotePlan, edited_since: bool) -> tuple[dict, int] | None:
+    """The new stored value and how many lines it adds, or None when nothing changes.
+
+    Raises ValueError for an unusable plan.
+    """
     lines, learning = stored["lines"], stored.get("learning", {})
     removed = learning.get("removed", [])
+    removed_keys = {line_key(line) for line in removed}
+    # The person edited the list after writing this note, so it may only add to their version.
+    if edited_since:
+        additions = [line for line in plan.add if line_key(line) not in removed_keys]
+        plan = NotePlan(add=additions, change=[], drop=[], restore=[], shirts=None)
     wording = {change.line: change.text.strip() for change in plan.change}
     touched = [change.line for change in plan.change] + plan.drop
     if len(set(touched)) != len(touched) or not set(touched) <= set(range(1, len(lines) + 1)):
         raise ValueError("Bad line number")
     if not set(plan.restore) <= set(range(1, len(removed) + 1)):
         raise ValueError("Bad removed line number")
-    # The person edited the list after writing this note, so it may only add to their version.
-    if edited_since and (touched or plan.restore or plan.shirts):
-        return None
 
     result = [
         wording.get(number, line) for number, line in enumerate(lines, 1) if number not in plan.drop
     ]
     restored = {removed[number - 1] for number in plan.restore}
-    removed_keys = {line_key(line) for line in removed}
     written = [line.strip() for line in plan.add]
-    if any(len(line.splitlines()) != 1 for line in [*written, *wording.values()]):
+    # Postgres cannot store a NUL character.
+    if any(len(line.splitlines()) != 1 or "\x00" in line for line in [*written, *wording.values()]):
         raise ValueError("Bad line")
     if any(line_key(line) in removed_keys for line in [*written, *wording.values()]):
-        if edited_since:
-            return None
         raise ValueError("Removed line came back unasked")
     added = 0
     for line in [*written, *(line for line in removed if line in restored)]:
@@ -102,20 +113,18 @@ def apply_plan(stored: dict, plan: NotePlan, edited_since: bool) -> dict | None:
     if result == lines and tuck == stored["tuck"]:
         return None
     checked = PreviewPreferences(lines=result, tuck=tuck, rev=uuid4().hex)
-    return {
-        **checked.model_dump(),
-        "learning": {
-            **learning,
-            "removed": [line for line in removed if line not in restored],
-            "added": added,
-        },
-    }
+    still_removed = [line for line in removed if line not in restored]
+    return {**checked.model_dump(), "learning": {**learning, "removed": still_removed}}, added
+
+
+def is_due(entry: dict) -> bool:
+    return not entry["tries"] or time.time() - entry.get("tried_at", 0) >= RETRY_SECONDS
 
 
 def learning_status(stored: dict) -> dict:
     """What Settings shows about the last note."""
     learning = stored.get("learning", {})
-    untried = [entry["at"] for entry in learning.get("pending", []) if not entry["tries"]]
+    untried = [entry["queued_at"] for entry in learning.get("pending", []) if not entry["tries"]]
     overdue = bool(untried) and time.time() - min(untried) > OVERDUE_SECONDS
     return {
         "added": learning.get("added"),
@@ -124,10 +133,20 @@ def learning_status(stored: dict) -> dict:
     }
 
 
+async def _start_merge(redis: ArqRedis, user_id: UUID) -> None:
+    # The fixed id keeps one merge per person: arq refuses it while that job waits or runs.
+    await redis.enqueue_job(
+        "learn_preview_notes",
+        str(user_id),
+        _job_id=f"preview-notes:{user_id}",
+        _queue_name=TAGGING_QUEUE,
+    )
+
+
 async def queue_note(
-    db: AsyncSession, user_id: UUID, kind: Literal["redraw", "comment"], note: str
+    db: AsyncSession, user_id: UUID, kind: Literal["redraw", "comment"], note: str, sent_at: float
 ) -> None:
-    """Hand a saved note to the worker. Never raises: the note is already saved."""
+    """Store a saved note for the worker. Never raises: the note is already saved."""
     if not get_settings().effective_ai_text_enabled:
         return
     try:
@@ -135,20 +154,62 @@ async def queue_note(
         await service.get_or_create_preferences(user_id)
         stored = await service.lock_preview_preferences(user_id)
         learning = stored.get("learning", {})
-        entry = {"id": uuid4().hex, "kind": kind, "note": note, "at": time.time(), "tries": 0}
+        if sent_at < learning.get("reset_at", 0):
+            await db.rollback()
+            return
+        entry = {
+            "id": uuid4().hex,
+            "kind": kind,
+            "note": note,
+            "at": sent_at,
+            "queued_at": time.time(),
+            "tries": 0,
+        }
         pending = [*learning.get("pending", []), entry][-MAX_PENDING:]
         await service.store_preview_preferences(
             user_id, {**stored, "learning": {**learning, "pending": pending}}
         )
         await db.commit()
-        redis = await create_pool(get_redis_settings())
-        try:
-            await redis.enqueue_job("learn_preview_notes", str(user_id), _queue_name=TAGGING_QUEUE)
-        finally:
-            await redis.aclose()
     except Exception as error:
         logger.warning("Preview note not queued: %s", type(error).__name__)
         await db.rollback()
+        return
+    try:
+        # Only a head start: start_due_merges finds the note anyway.
+        async with asyncio.timeout(ENQUEUE_SECONDS):
+            redis = await create_pool(replace(get_redis_settings(), conn_retries=0))
+            try:
+                await _start_merge(redis, user_id)
+            finally:
+                await redis.aclose()
+    except Exception as error:
+        logger.warning("Preview note waits for the next check: %s", type(error).__name__)
+
+
+async def start_due_merges(open_session: Callable[[], AsyncSession], redis: ArqRedis) -> None:
+    """Start a merge for everybody with a note to try. One query when nobody has one."""
+    if not get_settings().effective_ai_text_enabled:
+        return
+    async with open_session() as db:
+        waiting = (
+            await db.execute(
+                select(
+                    UserPreference.user_id,
+                    UserPreference.preview_preferences["learning"]["pending"],
+                ).where(UserPreference.preview_preferences.path_exists("$.learning.pending[*]"))
+            )
+        ).all()
+    for user_id, pending in waiting:
+        if any(is_due(entry) for entry in pending):
+            await _start_merge(redis, user_id)
+
+
+def note_timeout_seconds() -> float:
+    """Long enough for a second endpoint after the first times out, within the job's limit."""
+    # Imported here because the tagging worker imports services that import this one.
+    from app.workers.tagging import CALL_BUDGET_MARGIN_SECONDS, worker_job_timeout_seconds
+
+    return worker_job_timeout_seconds() - RUN_SECONDS - CALL_BUDGET_MARGIN_SECONDS
 
 
 async def _ask(user_id: UUID, endpoints: list | None, stored: dict, entry: dict) -> NotePlan:
@@ -172,24 +233,24 @@ async def _ask(user_id: UUID, endpoints: list | None, stored: dict, entry: dict)
         service.generate_text(
             json.dumps(data, ensure_ascii=False), system_prompt=prompt, reasoning_effort="low"
         ),
-        MERGE_TIMEOUT_SECONDS,
+        note_timeout_seconds(),
     )
     return parse_plan(answer)
 
 
 async def _finish(
-    db: AsyncSession, user_id: UUID, entry_id: str, rev: str, plan: NotePlan | None
-) -> bool:
-    """Record one merge. False when the list changed meanwhile and the model must look again."""
+    db: AsyncSession, user_id: UUID, entry_id: str, rev: str | None, plan: NotePlan | None
+) -> None:
+    """Record one merge. A list that changed meanwhile leaves the note for another look."""
     service = PreferenceService(db)
     stored = await service.lock_preview_preferences(user_id)
     learning = (stored or {}).get("learning", {})
     pending = learning.get("pending", [])
     entry = next((other for other in pending if other["id"] == entry_id), None)
     if entry is None:
-        return True
-    if plan is not None and stored["rev"] != rev:
-        return False
+        return
+    if plan is not None and stored.get("rev") != rev:
+        return
     merged = None
     if plan is not None:
         try:
@@ -198,27 +259,32 @@ async def _finish(
             logger.warning("Preview note answer not usable for user %s", user_id)
             plan = None
     if plan is None:
-        tried = {**entry, "tries": entry["tries"] + 1}
+        tried = {**entry, "tries": entry["tries"] + 1, "tried_at": time.time()}
         pending = [tried if other is entry else other for other in pending]
         pending = [other for other in pending if other["tries"] < MAX_TRIES]
-        failed = True
     else:
         pending = [other for other in pending if other is not entry]
-        failed = any(other["tries"] for other in pending)
-    value = merged or stored
-    value["learning"] = {**value.get("learning", {}), "pending": pending, "failed": failed}
-    await service.store_preview_preferences(user_id, value)
+    value, added = merged or (stored, None)
+    learning = {**value.get("learning", {}), "pending": pending}
+    result_at = learning.get("result_at", 0)
+    # Settings describes the newest note tried. An older one is reported only when it changed the list.
+    if entry["at"] >= result_at or (merged and not learning.get("failed")):
+        learning |= {
+            "added": added,
+            "failed": plan is None,
+            "result_at": max(entry["at"], result_at),
+        }
+    await service.store_preview_preferences(user_id, {**value, "learning": learning})
     await db.commit()
-    return True
 
 
 async def merge_notes(open_session: Callable[[], AsyncSession], user_id: UUID) -> None:
-    """Merge every waiting note, oldest first, one model call each. Holds no lock during a call."""
+    """Merge the notes that are due, oldest first, one model call each, with no lock held."""
     if not get_settings().effective_ai_text_enabled:
         return
     looks: dict[str, int] = {}
-    done: set[str] = set()
-    while True:
+    started = time.monotonic()
+    while time.monotonic() - started <= RUN_SECONDS:
         async with open_session() as db:
             row = (
                 await db.execute(
@@ -227,9 +293,9 @@ async def merge_notes(open_session: Callable[[], AsyncSession], user_id: UUID) -
                     )
                 )
             ).first()
-        stored = row.preview_preferences if row else {}
+        stored = with_preview_defaults(row.preview_preferences if row else None)
         pending = stored.get("learning", {}).get("pending", [])
-        entry = next((entry for entry in pending if entry["id"] not in done), None)
+        entry = next((entry for entry in pending if is_due(entry)), None)
         if entry is None:
             return
         looks[entry["id"]] = looks.get(entry["id"], 0) + 1
@@ -241,5 +307,4 @@ async def merge_notes(open_session: Callable[[], AsyncSession], user_id: UUID) -
             except Exception as error:
                 logger.warning("Preview note not merged: %s", type(error).__name__)
         async with open_session() as db:
-            if await _finish(db, user_id, entry["id"], stored["rev"], plan):
-                done.add(entry["id"])
+            await _finish(db, user_id, entry["id"], stored.get("rev"), plan)

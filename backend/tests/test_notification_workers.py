@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
 import pytest
 import pytest_asyncio
+from arq import func
 from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -982,11 +983,11 @@ class TestRetryFailedNotifications:
 
 class TestWorkerFunctionRegistry:
     def test_process_scheduled_notification_is_registered(self):
-        func_names = [f.__name__ for f in WorkerSettings.functions]
+        func_names = [func(f).name for f in WorkerSettings.functions]
         assert "process_scheduled_notification" in func_names
 
     def test_registry_is_exactly_the_enqueued_and_cron_functions(self):
-        func_names = {f.__name__ for f in WorkerSettings.functions}
+        func_names = {func(f).name for f in WorkerSettings.functions}
         expected = {
             "tag_item_image",
             "process_scheduled_notification",

@@ -156,6 +156,19 @@ def format_active_hours_weather(weather: WeatherData, preferences=None) -> str:
     return f"- {hours}: {low:.0f} to {high:.0f}°{unit}."
 
 
+# What the pictures should look like never affects a suggestion.
+_UNRELATED_PREFERENCES = {"user_id", "preview_preferences", "created_at", "updated_at"}
+
+
+def _preferences_digest(preferences: UserPreference) -> str:
+    values = {
+        column: getattr(preferences, column)
+        for column in UserPreference.__table__.columns.keys()
+        if column not in _UNRELATED_PREFERENCES
+    }
+    return hashlib.sha256(json.dumps(values, default=str, sort_keys=True).encode()).hexdigest()
+
+
 def suggestion_context(
     weather: WeatherData,
     time_of_day: TimeOfDay,
@@ -175,7 +188,7 @@ def suggestion_context(
         "condition": weather.condition,
         "rain_likely": rain_likely(weather),
         "time_of_day": str(time_of_day),
-        "preferences": str(preferences.updated_at) if preferences else None,
+        "preferences": _preferences_digest(preferences) if preferences else None,
         # A digest, so that personal measurements are not copied into Redis.
         "body_measurements": hashlib.sha256(
             json.dumps(body_measurements, sort_keys=True).encode()

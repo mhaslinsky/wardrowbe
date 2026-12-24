@@ -4,6 +4,7 @@ import hashlib
 import json
 import logging
 import re
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -29,6 +30,7 @@ from app.services.photo_redraw_service import (
     photo_redraw_enabled,
     response_parts,
 )
+from app.services.preference_service import with_preview_defaults
 from app.services.preview_face import face_reference, reference_hash
 from app.services.preview_learning_service import queue_note
 from app.services.tryon_service import TryOnError, TryOnService
@@ -448,7 +450,7 @@ class PreviewService:
         preferences = await self.db.scalar(
             select(UserPreference.preview_preferences).where(UserPreference.user_id == user_id)
         )
-        return preferences if preferences is not None else {"lines": [], "tuck": "outfit"}
+        return with_preview_defaults(preferences)
 
     async def response(self, record, key, clothes_key, person_key, preferences_key=None):
         if record.clothes_key is None or record.person_key is None:
@@ -527,6 +529,7 @@ class PreviewService:
         return await self.response(record, combined_key, key, person_key, preferences_key)
 
     async def comment(self, outfit_id, user_id, note, preview_created_at):
+        sent_at = time.time()
         await self.outfit(outfit_id, user_id)
         await self.lock_user(user_id)
         await self.db.execute(select(Outfit.id).where(Outfit.id == outfit_id).with_for_update())
@@ -572,7 +575,7 @@ class PreviewService:
         feedback.note = note
         await self.db.commit()
         if changed:
-            await queue_note(self.db, user_id, "comment", note)
+            await queue_note(self.db, user_id, "comment", note, sent_at)
         return await self.saved(outfit_id, user_id)
 
     async def delete(self, outfit_id, user_id):
@@ -606,7 +609,7 @@ class PreviewService:
     ):
         note = note.strip() if note else None
         paths, pending_store, claim_id = {}, None, None
-        learn = False
+        sent_at, learn = time.time(), False
         try:
             await self.outfit(outfit_id, user_id)
             acquired = await self.db.scalar(
@@ -976,5 +979,5 @@ class PreviewService:
             raise HTTPException(502, "PREVIEW_FAILED") from error
         delete_preview_files(old_paths)
         if learn:
-            await queue_note(self.db, user_id, "redraw", note)
+            await queue_note(self.db, user_id, "redraw", note, sent_at)
         return result
