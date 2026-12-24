@@ -153,7 +153,7 @@ Select tomorrow or the day after in the strip on **Today**. The arrows beside th
 - **Suggestions** lists the open suggestions for that day. **Get options** asks for new ones, up to 7 days ahead.
 - **Your outfits** starts with saved outfits that are ready to wear, then lists the rest of **Outfits**. Search by name or occasion. Outfits with a piece you do not own, or marked **Never**, are left out.
 - **Plan this** puts an outfit on the day, replacing the one planned before.
-- **Build one** opens **Build** with the day filled in, and saving brings you back to the day.
+- **Build one** opens **Build** with the day filled in. Saving adds the outfit to **Outfits**, plans it, and brings you back to the day. If it cannot be planned, a message says why and the outfit stays saved.
 
 Sources: [plan screen](../frontend/components/look/plan/plan-screen.tsx), [Today screen](../frontend/components/look/today.tsx), [outfit picture](../frontend/components/look/outfit-stage.tsx), [flick](../frontend/components/look/use-flick.ts), [week strip](../frontend/components/look/week-strip.tsx).
 
@@ -206,7 +206,7 @@ Sources: [suggest page](../frontend/app/dashboard/suggest/page.tsx), [inspiratio
 3. Choose the pin on a row to keep its piece where it is. A one-piece such as a dress takes the place of top and bottom. A suit goes in the layer row and takes the place of the bottom, so the top row stays. Neither is offered while the bottom is pinned. A bottom you add afterwards, such as tights under a dress, is kept and gets its row back.
 4. Choose **+ Belt**, **+ Socks** or **+ Watch band** to open the typing screen on that kind; picking a piece takes you back to the rows, with the piece listed below them. **+ Watch band** lists watches and watch bands; an outfit holds one. Tap a piece below the rows to take it off.
 5. Choose **Type a piece** to build by typing instead. The outfit is on top, and the next missing kind is marked; tap another empty kind, or **Extras**, to choose from it. Type words such as "blue t-shirt", then tap a match or press Enter to take the first one. A piece of a kind you already have, such as a second t-shirt, replaces it: choose **Undo** to put the old one back. A pinned piece is not replaced. Tap a piece on top to take it out. **Swipe instead** goes back to the rows with the same outfit and pins.
-6. Choose **Save**, then pick an occasion. **Name** fills in by itself with a short name made from the pieces (from their colors and types if AI is off or slow); change it if you like. You can also **Plan for a day**, which then shows in the strip on **Today**, or select **I wore this** to log it as worn. With an occasion and at least one piece other than underwear, **Let AI finish this** can suggest additions.
+6. Choose **Save**, then pick an occasion. **Name** fills in by itself with a short name made from the pieces (from their colors and types if AI is off or slow); change it if you like. You can also **Plan for a day**, which then shows in the strip on **Today**, or select **I wore this** to log it as worn, for today or a past day. With an occasion and at least one piece other than underwear, **Let AI finish this** can suggest additions.
 
 An outfit you have not saved is kept in this browser for a day, so you can leave the page and come back to it. It is kept for your account only: someone who signs in after you does not see it. **Start fresh**, under **Save**, clears it.
 

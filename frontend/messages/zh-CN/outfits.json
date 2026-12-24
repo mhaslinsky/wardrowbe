@@ -290,7 +290,6 @@
     "seeOnMe": "看我上身",
     "day": "计划到某一天",
     "wore": "我穿过了",
-    "futureWear": "请选择今天或之前的日期",
     "rows": {
       "layer": "外层",
       "top": "上装",
@@ -364,6 +363,7 @@
     "failed": "无法计划这套",
     "removeFailed": "无法移除计划",
     "never": "你已将这套标为“不再推荐”",
-    "unavailable": "有单品已不在你的衣橱里"
+    "unavailable": "有单品尚未就绪或不在你的衣橱里",
+    "onDay": "{day}：{text}"
   }
 }

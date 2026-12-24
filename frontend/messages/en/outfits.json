@@ -290,7 +290,6 @@
     "seeOnMe": "See it on me",
     "day": "Plan for a day",
     "wore": "I wore this",
-    "futureWear": "Choose today or a past day",
     "rows": {
       "layer": "Layer",
       "top": "Top",
@@ -364,6 +363,7 @@
     "failed": "Could not plan this",
     "removeFailed": "Could not remove the plan",
     "never": "You marked this outfit Never",
-    "unavailable": "A piece is no longer in your closet"
+    "unavailable": "A piece is not ready or not in your closet",
+    "onDay": "{day}: {text}"
   }
 }

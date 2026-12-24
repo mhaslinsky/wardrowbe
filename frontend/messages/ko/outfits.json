@@ -290,7 +290,6 @@
     "seeOnMe": "내게 입혀 보기",
     "day": "날짜에 계획",
     "wore": "이걸 입었어요",
-    "futureWear": "오늘이나 지난 날짜를 선택하세요",
     "rows": {
       "layer": "겉옷",
       "top": "상의",
@@ -364,6 +363,7 @@
     "failed": "계획하지 못했어요",
     "removeFailed": "계획에서 빼지 못했어요",
     "never": "다시 추천 안 함으로 표시한 코디예요",
-    "unavailable": "옷장에 없는 아이템이 있어요"
+    "unavailable": "준비 중이거나 옷장에 없는 아이템이 있어요",
+    "onDay": "{day}: {text}"
   }
 }

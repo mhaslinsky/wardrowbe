@@ -13,7 +13,6 @@ import { ScreenTitle } from '@/components/look/screen-title';
 import { useLookedAtAgain } from '@/components/look/use-looked-at-again';
 import { shiftDay } from '@/components/look/week-strip';
 import { Button } from '@/components/ui/button';
-import { previewErrorCode as errorCode } from '@/lib/hooks/use-outfit-preview';
 import { useDaySuggestions, useGenerateDayOptions, usePlanOutfit, useRemovePlans } from '@/lib/hooks/use-day-outfits';
 import { useOutfitTitle } from '@/lib/hooks/use-outfit-title';
 import type { Outfit } from '@/lib/hooks/use-outfits';
@@ -22,6 +21,7 @@ import { useUserProfile, useUserToday } from '@/lib/hooks/use-user';
 import { cn, formatShortDate } from '@/lib/utils';
 import { OPTION_DAYS, PLAN_DAYS, planDay, planPath } from './plan-day';
 import { PLAN_HEADING, PLAN_LINK } from './styles';
+import { usePlanProblem } from './use-plan-problem';
 import { YourOutfits } from './your-outfits';
 
 const ARROW = 'flex h-11 w-11 items-center justify-center disabled:opacity-30';
@@ -36,6 +36,7 @@ export function PlanScreen() {
   const common = useTranslations('common');
   const locale = useLocale();
   const titleOf = useOutfitTitle();
+  const planProblem = usePlanProblem();
   const router = useRouter();
   const asked = useSearchParams().get('date');
   const profile = useUserProfile();
@@ -56,6 +57,10 @@ export function PlanScreen() {
   const sending = useRef(false);
   const asking = useRef(false);
   const planBox = useRef<HTMLElement>(null);
+  const planName = useRef<HTMLHeadingElement>(null);
+  // The button that had the focus when it was pressed, and the plan that may take it off the screen.
+  const pressed = useRef<{ day: string; outfitId?: string; button: Element | null } | null>(null);
+  const shownDay = useRef(day);
 
   useEffect(() => {
     if (known && asked !== day) router.replace(planPath(day));
@@ -66,20 +71,34 @@ export function PlanScreen() {
   // An earlier plan left open by Build is no suggestion.
   const options = looks.filter((look) => look.origin !== 'manual');
 
-  const send = async (request: () => Promise<unknown>, done: string, problem: (code?: string) => string) => {
-    if (sending.current) return false;
+  useEffect(() => { shownDay.current = day; }, [day]);
+
+  useEffect(() => {
+    const due = pressed.current;
+    if (!due || busy || (due.day === day && due.outfitId !== planned?.outfit.id)) return;
+    pressed.current = null;
+    if (due.day !== day || !due.button || due.button.isConnected || document.activeElement !== document.body) return;
+    (planName.current ?? planBox.current)?.focus();
+  });
+
+  const dayName = (date: string) => (date === tomorrow ? words('tomorrow') : formatShortDate(date, locale));
+
+  const send = async (request: () => Promise<unknown>, done: string, problem: (error: unknown) => string, outfitId?: string) => {
+    if (sending.current) return;
     sending.current = true;
+    pressed.current = { day, outfitId, button: document.activeElement === document.body ? null : document.activeElement };
     setBusy(true);
     setNotice({ day, text: '' });
     try {
       await request();
       // The answer has marked the day stale; this joins that read, so the plan on top is the new one.
       await suggestions.refetch({ cancelRefetch: false });
-      setNotice({ day, text: done });
-      return true;
+      // Said only on its own day, where the plan can be seen.
+      setNotice((now) => (shownDay.current === day ? { day, text: done } : now));
     } catch (error) {
-      setNotice({ day, text: problem(errorCode(error)) });
-      return false;
+      pressed.current = null;
+      const text = problem(error);
+      setNotice(shownDay.current === day ? { day, text } : { day: shownDay.current, text: t('onDay', { day: dayName(day), text }) });
     } finally {
       sending.current = false;
       setBusy(false);
@@ -89,15 +108,11 @@ export function PlanScreen() {
   const planIt = (outfitId: string, name: string) => send(
     () => plan.mutateAsync({ outfitId, date: day }),
     t('plannedNamed', { name }),
-    (code) => (code === 'OUTFIT_MARKED_NEVER' ? t('never')
-      : code === 'OUTFIT_ITEM_OWNERSHIP' ? t('unavailable')
-        : code === 'DAY_LOGGED' ? to('detail.alreadyLogged') : t('failed')),
+    planProblem,
+    outfitId,
   );
 
-  const removePlan = async () => {
-    // Its button is gone, and the focus with it.
-    if (await send(() => remove.mutateAsync(day), t('removed'), () => t('removeFailed'))) planBox.current?.focus();
-  };
+  const removePlan = () => send(() => remove.mutateAsync(day), t('removed'), () => t('removeFailed'));
 
   // Each request is a paid AI call.
   const getOptions = () => {
@@ -113,7 +128,8 @@ export function PlanScreen() {
   const tile = (outfit: ListedOutfit, key = outfit.id) => {
     const name = titleOf(outfit as unknown as Outfit);
     const current = outfit.id === planned?.outfit.id;
-    const off = busy || current;
+    // Until the day has been read, nobody can see what a plan would take the place of.
+    const off = busy || current || !suggestions.data;
     return (
       <OutfitTile key={key} outfit={outfit} across={across}>
         {/* Not `disabled`, which would drop the focus out of the list. */}
@@ -145,7 +161,7 @@ export function PlanScreen() {
             {words('today')}
           </Link>
           <ScreenTitle
-            titles={[{ label: day === tomorrow ? words('tomorrow') : formatShortDate(day, locale) }]}
+            titles={[{ label: dayName(day) }]}
             action={
               <>
                 <button type="button" className={ARROW} aria-label={words('previous')} disabled={day <= tomorrow} onClick={() => router.push(planPath(shiftDay(day, -1)))}>
@@ -169,9 +185,11 @@ export function PlanScreen() {
                 <DayPicture outfit={planned.outfit} fit="contain" className="aspect-[3/4] w-full lg:aspect-auto lg:h-[min(27rem,calc(100dvh-24rem))]" />
               </Link>
               <div className="min-w-0 flex-1 lg:flex lg:items-start lg:justify-between lg:gap-4 lg:pt-3">
-                <Link href={`/dashboard/outfits/${planned.outfit.id}`} className="block min-h-11 min-w-0 py-2 text-xl font-semibold leading-6">
-                  <span className="line-clamp-3 break-words">{titleOf(planned.outfit)}</span>
-                </Link>
+                <h3 ref={planName} tabIndex={-1} className="min-w-0 font-sans">
+                  <Link href={`/dashboard/outfits/${planned.outfit.id}`} className="block min-h-11 min-w-0 py-2 text-xl font-semibold leading-6">
+                    <span className="line-clamp-3 break-words">{titleOf(planned.outfit)}</span>
+                  </Link>
+                </h3>
                 <Button variant="outline" className="h-11 aria-disabled:opacity-60" aria-disabled={busy || undefined} onClick={() => void removePlan()}>
                   {common('remove')}
                 </Button>

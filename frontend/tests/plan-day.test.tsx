@@ -15,6 +15,8 @@ const state = vi.hoisted(() => ({
   records: [] as Record<string, unknown>[],
   fail: [] as string[],
   profile: null as Promise<void> | null,
+  // Keeps the next read of a day waiting, with the rows of when it was asked.
+  hold: null as Promise<void> | null,
   get: vi.fn(),
   post: vi.fn(),
   toast: vi.fn(),
@@ -60,6 +62,12 @@ vi.mock('@/lib/api', async (original) => {
         if (path === '/users/me/preferences') return { default_occasion: 'office' }
         if (state.fail.includes(path)) throw new actual.ApiError('Down', 400, {})
         // The day alone names a planned outfit once, plans first; a range has every row, the oldest first.
+        if (path === '/suggestions' && state.hold) {
+          const [held, rows] = [state.hold, state.rows]
+          state.hold = null
+          await held
+          return rows
+        }
         if (path === '/suggestions' && options.params.date_from) return state.rows.filter((row) => row.suggested_for === options.params.date_from).reverse()
         if (path === '/suggestions') {
           const plans = new Set(state.rows.filter((row) => row.origin === 'manual').map((row) => row.outfit.id))
@@ -108,6 +116,34 @@ const region = (name: string) => screen.findByRole('region', { name })
 const planned = () => region('planned')
 const tile = async (name: string) => (await screen.findByRole('link', { name })).closest('li') as HTMLElement
 const planButton = async (name: string) => within(await tile(name)).getByRole('button')
+/** The button once it can be pressed: the day has been read and nothing is on its way. */
+const ready = async (name: string) => {
+  await waitFor(async () => expect(await planButton(name)).not.toHaveAttribute('aria-disabled'))
+  return planButton(name)
+}
+const later = () => {
+  let open = () => {}
+  const wait = new Promise<void>((resolve) => { open = resolve })
+  return { wait, open: () => open() }
+}
+const searched = () => state.get.mock.calls.map(([, params]) => params?.search)
+/** Types, and steps the clock over the rest after the last key and on until `shown` holds. */
+const search = async (words: string, shown: () => void) => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: Date.now() })
+  fireEvent.change(screen.getByRole('searchbox', { name: 'search' }), { target: { value: words } })
+  await act(() => vi.advanceTimersByTimeAsync(299))
+  expect(searched()).not.toContain(words)
+  await act(() => vi.advanceTimersByTimeAsync(1))
+  expect(searched()).toContain(words)
+  // React Query passes its answers on through timers too.
+  await vi.waitFor(async () => {
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    shown()
+  })
+  const now = Date.now()
+  vi.useRealTimers()
+  vi.useFakeTimers({ toFake: ['Date'], now })
+}
 const posted = () => state.post.mock.calls.map(([path]) => path)
 const refused = (status: number, code?: string) => new ApiError('Refused', status, { detail: { error_code: code } })
 
@@ -121,6 +157,7 @@ beforeEach(() => {
   state.records = [record('Blue day'), record('Ready look', { ready: true })]
   state.fail = []
   state.profile = null
+  state.hold = null
   state.get.mockReset()
   state.toast.mockReset()
   state.post.mockReset().mockImplementation(answers)
@@ -168,11 +205,11 @@ describe('planning', () => {
   it('plans a suggestion or one of the outfits, each in place of the plan before', async () => {
     show()
     expect(await within(await planned()).findByText('nothing')).toBeInTheDocument()
-    fireEvent.click(await planButton('Idea'))
+    fireEvent.click(await ready('Idea'))
     expect(await within(await planned()).findByRole('link', { name: 'Idea' })).toHaveAttribute('href', '/dashboard/outfits/Idea')
     expect(state.post).toHaveBeenCalledWith('/suggestions/plan', { outfit_id: 'Idea', date: TOMORROW })
     expect(screen.getByRole('status')).toHaveTextContent('plannedNamed Idea')
-    fireEvent.click(await planButton('Blue day'))
+    fireEvent.click(await ready('Blue day'))
     expect(await within(await planned()).findByRole('link', { name: 'Blue day' })).toBeInTheDocument()
     expect(within(await planned()).queryByRole('link', { name: 'Idea' })).not.toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -193,14 +230,17 @@ describe('planning', () => {
     const button = await screen.findByRole('button', { name: 'plannedNamed Blue day' })
     expect(button).toHaveAttribute('aria-disabled', 'true')
     fireEvent.click(button)
-    expect(state.post).not.toHaveBeenCalled()
+    fireEvent.click(await ready('Ready look'))
+    await waitFor(() => expect(state.post).toHaveBeenCalled())
+    expect(state.post.mock.calls).toEqual([['/suggestions/plan', { outfit_id: 'Ready look', date: TOMORROW }]])
   })
   it('sends one request for a double tap and holds the other buttons until it is answered', async () => {
     let answer = () => {}
     state.post.mockImplementationOnce((path, body) => new Promise((resolve) => { answer = () => resolve(answers(path, body)) }))
     show()
-    const button = await planButton('Blue day')
+    const button = await ready('Blue day')
     act(() => { button.click(); button.click() })
+    await waitFor(() => expect(state.post).toHaveBeenCalled())
     fireEvent.click(await planButton('Idea'))
     expect(await planButton('Idea')).toHaveAttribute('aria-disabled', 'true')
     expect(state.post).toHaveBeenCalledTimes(1)
@@ -213,11 +253,83 @@ describe('planning', () => {
     show()
     await within(await planned()).findByRole('link', { name: 'Newest' })
     expect(within(await region('options')).queryByRole('link', { name: 'Earlier' })).not.toBeInTheDocument()
-    fireEvent.click(within(await planned()).getByRole('button', { name: 'remove' }))
+    const remove = within(await planned()).getByRole('button', { name: 'remove' })
+    remove.focus()
+    fireEvent.click(remove)
     expect(await within(await planned()).findByText('nothing')).toBeInTheDocument()
     expect(posted()).toEqual(['/suggestions/s-Earlier/skip', '/suggestions/s-Newest/skip'])
     expect(screen.getByRole('status')).toHaveTextContent('removed')
-    expect(await planned()).toHaveFocus()
+    await waitFor(async () => expect(await planned()).toHaveFocus())
+  })
+  it('plans nothing before the day has been read', async () => {
+    const read = later()
+    state.hold = read.wait
+    show()
+    fireEvent.click(await planButton('Blue day'))
+    expect(await planButton('Blue day')).toHaveAttribute('aria-disabled', 'true')
+    await act(async () => read.open())
+    fireEvent.click(await ready('Ready look'))
+    await waitFor(() => expect(state.post).toHaveBeenCalled())
+    expect(state.post.mock.calls).toEqual([['/suggestions/plan', { outfit_id: 'Ready look', date: TOMORROW }]])
+  })
+  it('drops a read from before the plan', async () => {
+    const [read, answer] = [later(), later()]
+    const { client } = show()
+    state.post.mockImplementationOnce(async (path, body) => { await answer.wait; return answers(path, body) })
+    fireEvent.click(await ready('Blue day'))
+    await waitFor(() => expect(state.post).toHaveBeenCalled())
+    state.hold = read.wait
+    act(() => { void client.resetQueries({ queryKey: queryKeys.daySuggestions.forDate(TOMORROW) }) })
+    await waitFor(() => expect(state.hold).toBeNull())
+    await act(async () => answer.open())
+    await act(async () => read.open())
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('plannedNamed Blue day'))
+    expect(within(await planned()).getByRole('link', { name: 'Blue day' })).toBeInTheDocument()
+  })
+  it('moves the focus of a suggestion that is gone to the planned outfit, and leaves another where it is', async () => {
+    show()
+    const idea = await ready('Idea')
+    idea.focus()
+    fireEvent.click(idea)
+    await waitFor(async () => expect(within(await planned()).getByRole('heading', { name: 'Idea' })).toHaveFocus())
+    const blue = await ready('Blue day')
+    blue.focus()
+    fireEvent.click(blue)
+    await within(await planned()).findByRole('heading', { name: 'Blue day' })
+    await ready('Ready look')
+    expect(blue).toHaveFocus()
+  })
+  it('leaves the focus alone, and names the day of a refusal, once another day is shown', async () => {
+    state.rows = [row('Newest', 'manual', TOMORROW)]
+    const answer = later()
+    state.post.mockImplementationOnce(async () => { await answer.wait; throw refused(500) })
+    show()
+    await within(await planned()).findByRole('link', { name: 'Newest' })
+    fireEvent.click(within(await planned()).getByRole('button', { name: 'remove' }))
+    await waitFor(() => expect(state.post).toHaveBeenCalled())
+    fireEvent.click(screen.getByRole('button', { name: 'next' }))
+    await title('Thu, Dec 24')
+    await act(async () => answer.open())
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('onDay tomorrow removeFailed'))
+    fireEvent.click(screen.getByRole('button', { name: 'previous' }))
+    await title('tomorrow')
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+  })
+  it('does not take the focus on another day when a plan is removed late', async () => {
+    state.rows = [row('Newest', 'manual', TOMORROW)]
+    const answer = later()
+    state.post.mockImplementationOnce(async (path) => { await answer.wait; return answers(path) })
+    show()
+    await within(await planned()).findByRole('link', { name: 'Newest' })
+    const remove = within(await planned()).getByRole('button', { name: 'remove' })
+    remove.focus()
+    fireEvent.click(remove)
+    await waitFor(() => expect(state.post).toHaveBeenCalled())
+    fireEvent.click(screen.getByRole('button', { name: 'next' }))
+    await title('Thu, Dec 24')
+    await act(async () => answer.open())
+    await ready('Blue day')
+    expect(await planned()).not.toHaveFocus()
   })
   it.each([
     ['failed', refused(500)],
@@ -230,11 +342,10 @@ describe('planning', () => {
   ])('shows "%s" and stays usable', async (line, error) => {
     state.post.mockRejectedValueOnce(error)
     show()
-    fireEvent.click(await planButton('Blue day'))
+    fireEvent.click(await ready('Blue day'))
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(line))
     expect(state.toast).not.toHaveBeenCalled()
-    await waitFor(async () => expect(await planButton('Blue day')).not.toHaveAttribute('aria-disabled', 'true'))
-    fireEvent.click(await planButton('Blue day'))
+    fireEvent.click(await ready('Blue day'))
     expect(await within(await planned()).findByRole('link', { name: 'Blue day' })).toBeInTheDocument()
   })
   it('keeps the plan when it cannot be removed', async () => {
@@ -253,12 +364,12 @@ describe('planning', () => {
       queryKeys.daySuggestions.range('2026-12-01', '2026-12-31'), queryKeys.outfits.list({}, 1, 20),
     ]
     const stale = () => keys.map((key) => client.getQueryState(key)?.isInvalidated)
-    for (const act of [async () => planButton('Blue day'), async () => within(await planned()).getByRole('button', { name: 'remove' })]) {
+    for (const act of [async () => ready('Blue day'), async () => within(await planned()).getByRole('button', { name: 'remove' })]) {
       keys.forEach((key) => client.setQueryData(key, []))
       expect(stale()).toEqual([false, false, false, false])
       fireEvent.click(await act())
       await waitFor(() => expect(stale()).toEqual([true, true, true, true]))
-      await waitFor(async () => expect(await planButton('Ready look')).not.toHaveAttribute('aria-disabled', 'true'))
+      await ready('Ready look')
     }
   })
 })
@@ -305,11 +416,9 @@ describe('your outfits', () => {
   it('finds outfits by words, and says when none match', async () => {
     show()
     await tile('Ready look')
-    fireEvent.change(screen.getByRole('searchbox', { name: 'search' }), { target: { value: 'Blue' } })
-    await waitFor(() => expect(screen.queryByRole('link', { name: 'Ready look' })).not.toBeInTheDocument())
-    expect(await tile('Blue day')).toBeInTheDocument()
-    fireEvent.change(screen.getByRole('searchbox', { name: 'search' }), { target: { value: 'zebra' } })
-    expect(await screen.findByText('list.noMatch')).toBeInTheDocument()
+    await search('Blue', () => expect(screen.getByRole('link', { name: 'Blue day' })).toBeInTheDocument())
+    expect(screen.queryByRole('link', { name: 'Ready look' })).not.toBeInTheDocument()
+    await search('zebra', () => expect(screen.getByText('list.noMatch')).toBeInTheDocument())
   })
   it('says when there are none, and offers to build one for the day', async () => {
     state.records = []
@@ -320,7 +429,8 @@ describe('your outfits', () => {
   it('keeps the plan and the outfits apart when one of them cannot be read', async () => {
     state.fail = ['/suggestions']
     show()
-    await tile('Blue day')
+    fireEvent.click(await planButton('Blue day'))
+    expect(await planButton('Blue day')).toHaveAttribute('aria-disabled', 'true')
     state.fail = []
     fireEvent.click(await screen.findByRole('button', { name: 'tryAgain' }))
     expect(await tile('Idea')).toBeInTheDocument()

@@ -290,7 +290,6 @@
     "seeOnMe": "An mir ansehen",
     "day": "Für einen Tag planen",
     "wore": "Das habe ich getragen",
-    "futureWear": "Heute oder früher wählen",
     "rows": {
       "layer": "Schicht",
       "top": "Oberteil",
@@ -364,6 +363,7 @@
     "failed": "Planen fehlgeschlagen",
     "removeFailed": "Entfernen fehlgeschlagen",
     "never": "Dieses Outfit steht bei dir auf „Nie“",
-    "unavailable": "Ein Teil ist nicht mehr in deinem Schrank"
+    "unavailable": "Ein Teil ist nicht bereit oder nicht in deinem Schrank",
+    "onDay": "{day}: {text}"
   }
 }
