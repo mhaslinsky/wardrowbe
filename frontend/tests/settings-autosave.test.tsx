@@ -323,6 +323,25 @@ it('R1-4: late reverse geocoding never replays coordinates over a newer edit', a
   expect(state.profileSave.mock.calls.at(-1)?.[0]).toEqual({ location_lat: 30, location_lon: 20 });
 });
 
+it('keeps the rules warning until Reset and the pending profile save have both finished', async () => {
+  state.profile = { location_name: 'London' };
+  let finish!: (value: unknown) => void;
+  state.profileSave.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  vi.stubGlobal('confirm', vi.fn(() => true));
+  render(<SettingsPage />);
+  fireEvent.change(screen.getByLabelText('standingRules.label'), { target: { value: 'x'.repeat(301) } });
+  fireEvent.blur(screen.getByLabelText('standingRules.label'));
+  fireEvent.change(inputFor('location.cityLabel'), { target: { value: 'Paris' } });
+  fireEvent.blur(inputFor('location.cityLabel'));
+  fireEvent.click(screen.getByRole('button', { name: 'reset' }));
+  await waitFor(() => expect(screen.getByLabelText('standingRules.label')).toHaveValue('Original'));
+  await act(async () => { await state.reset.mock.results[0].value; });
+  expect(screen.getByText('standingRules.limit')).toBeInTheDocument();
+  await act(async () => { finish({ location_name: 'Paris' }); });
+  expect(screen.queryByText('standingRules.limit')).not.toBeInTheDocument();
+  expect(screen.getByRole('status')).toHaveTextContent('autosave.saved');
+});
+
 it('R1-6: Reset shows one error with the server reason', async () => {
   const { toast } = await import('sonner');
   vi.mocked(toast.error).mockClear();
