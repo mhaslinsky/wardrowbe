@@ -17,7 +17,7 @@ export const countsByDefault = (type: string) => !rideAlongRoles.has(ITEM_ROLE[t
 // The server's minimum: no setting stops these counting.
 const fixedRoles = new Set(['base_top', 'bottom', 'suit', 'full_body', 'footwear']);
 
-const COLUMNS = 'grid grid-cols-[minmax(0,1fr)_7rem_4rem_2.75rem] items-center gap-x-1 min-[400px]:grid-cols-[minmax(0,1fr)_7.5rem_4.5rem_2.75rem] min-[400px]:gap-x-1.5 sm:grid-cols-[minmax(0,1fr)_10rem_6rem_6rem] sm:gap-x-4';
+const COLUMNS = 'grid grid-cols-[minmax(0,1fr)_7.125rem_4.5rem_2.75rem] items-center gap-x-1 min-[400px]:grid-cols-[minmax(0,1fr)_7.5rem_4.5rem_2.75rem] min-[400px]:gap-x-1.5 sm:grid-cols-[minmax(0,1fr)_10rem_6rem_6rem] sm:gap-x-4';
 const PICKER = 'h-11 w-full min-w-0 bg-background text-text disabled:text-muted-foreground';
 
 interface WashingSettingsProps {

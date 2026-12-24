@@ -15,10 +15,10 @@ const ENTRY = 'grid gap-x-4 sm:grid-cols-2';
 const ENTRY_FIELD = 'block border-b pt-2';
 
 export function FitProfileSettings({ onSaves }: { onSaves?: (saves: Saves) => void }) {
-  const part = useScrollToHash<HTMLElement>('fit-profile');
   const t = useTranslations('settings.fitProfile');
   const common = useTranslations('common');
   const [draft, setDraft] = useState<FitProfile | null>(null);
+  const part = useScrollToHash<HTMLElement>('fit-profile', draft !== null);
   const [dirty, setDirty] = useState(false);
   const query = useFitProfile();
   const update = useUpdateFitProfile();
