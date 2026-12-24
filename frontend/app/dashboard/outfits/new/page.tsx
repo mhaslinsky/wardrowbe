@@ -40,6 +40,7 @@ import { api, ApiError, getErrorMessage } from '@/lib/api';
 import { garmentImageUrl } from '@/lib/garment-image';
 import { queryKeys } from '@/lib/hooks/query-keys';
 import { usePlanOutfit } from '@/lib/hooks/use-day-outfits';
+import { useLoggedWear } from '@/lib/hooks/use-logged-wear';
 import { useOutfit } from '@/lib/hooks/use-outfits';
 import { useOutfitName } from '@/lib/hooks/use-outfit-name';
 import { useSetTokenIfAvailable } from '@/lib/hooks/use-session-token';
@@ -112,6 +113,7 @@ function StudioEditor({ editId, planFor, owner }: { editId?: string; planFor: st
   const createMutation = useCreateStudioOutfit();
   const patchMutation = usePatchOutfit();
   const planMutation = usePlanOutfit();
+  const { logged } = useLoggedWear();
   const planProblem = usePlanProblem();
   const getUserToday = useUserToday();
   const askedDay = planDay(planFor, getUserToday());
@@ -380,6 +382,7 @@ function StudioEditor({ editId, planFor, owner }: { editId?: string; planFor: st
         mark_worn: worn,
       });
       if (owner) clearDraft(owner);
+      if (worn) logged(saved, day || getUserToday(), true);
       toast.success(worn ? t('savedAndMarkedWorn') : t('savedToLookbook'));
       if (planned) {
         // The outfit is saved either way, so a refusal does not keep the person here.

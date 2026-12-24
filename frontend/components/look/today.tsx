@@ -8,6 +8,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { clothesClass } from '@/components/look/tile';
 import { SwapPicker } from '@/components/swap-picker';
 import { ActionBar } from '@/components/look/action-bar';
+import { FreshOrWash } from '@/components/look/fresh-or-wash';
 import { TILE_GAP } from '@/components/look/list-grid';
 import { OutfitStage } from '@/components/look/outfit-stage';
 import { PHOTO_TEXT } from '@/components/look/photo-tone';
@@ -23,6 +24,7 @@ import { api, ApiError } from '@/lib/api';
 import { invalidateOutfitViews } from '@/lib/hooks/cache-invalidation';
 import { queryKeys } from '@/lib/hooks/query-keys';
 import { loggedOutfitName, useDaySuggestions, useDismissDaySuggestion, useGenerateDayOptions, useLogDayWear, useUndoDayWear, type WashedItem } from '@/lib/hooks/use-day-outfits';
+import { useLoggedWear } from '@/lib/hooks/use-logged-wear';
 import { useOutfitTitle } from '@/lib/hooks/use-outfit-title';
 import type { Outfit } from '@/lib/hooks/use-outfits';
 import { usePreferences } from '@/lib/hooks/use-preferences';
@@ -141,6 +143,7 @@ export function Today() {
   const queryClient = useQueryClient();
   const generate = useGenerateDayOptions();
   const [notice, setNotice] = useState('');
+  const { wear: loggedWear, logged } = useLoggedWear();
   const [steps, setSteps] = useState<Step[]>([]);
   const [flying, setFlying] = useState<Answer | null>(null);
   // A flick at the next outfit while the one before it is still being saved.
@@ -235,6 +238,7 @@ export function Today() {
       setAnswered(look.suggestionId);
       void answerAccepted();
       const { wear_id: wearId } = saved;
+      logged(saved, date);
       if (!itemIds && wearId) setSteps((all) => [...all, { kind: 'wear', wearId, outfitId: saved.outfit_id ?? saved.id ?? look.outfit.id }]);
       setSwapFor(null);
       setNotice(day('logged'));
@@ -381,6 +385,8 @@ export function Today() {
           ))}
         </div>
       )}
+
+      <FreshOrWash wear={loggedWear} className="px-4 pb-3" />
 
       {!loading && unread ? retry(readAgain) : !loading && noWears && retry(wears.refetch)}
 

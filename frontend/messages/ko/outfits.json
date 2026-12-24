@@ -211,6 +211,7 @@
     "empty": "코디 없음",
     "wore": "이걸 입었어요",
     "swap": "아이템 바꾸기",
+    "fresh": "깨끗함",
     "logged": "기록됨",
     "alreadyLogged": "이미 기록됨: {name}",
     "failed": "저장 실패",

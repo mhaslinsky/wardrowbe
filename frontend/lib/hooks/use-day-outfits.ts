@@ -6,6 +6,7 @@ import { api, ApiError } from '@/lib/api';
 import type { Outfit } from '@/lib/hooks/use-outfits';
 import { useSetTokenIfAvailable } from '@/lib/hooks/use-session-token';
 import { invalidateEveryItemWearCache, invalidateOutfitCaches, invalidateOutfitViews } from '@/lib/hooks/cache-invalidation';
+import type { WearReply } from '@/lib/hooks/use-logged-wear';
 import { ratingSaves } from './use-history';
 import { queryKeys } from '@/lib/hooks/query-keys';
 
@@ -44,7 +45,7 @@ export const asDayLook = (row: SuggestionCard) => ({
 export const isOpenPlan = ({ origin, occasion, status }: Pick<DaySuggestion, 'origin' | 'occasion' | 'status'>) =>
   origin === 'manual' && occasion !== 'pairing' && (status === 'suggested' || status === 'viewed');
 
-interface SuggestionWear {
+interface SuggestionWear extends WearReply {
   outfit_id: string;
 }
 
@@ -121,7 +122,7 @@ export function useLogDayWear() {
     mutationFn: async ({ outfitId, date, itemIds, suggestionId }: { outfitId: string; date: string; itemIds?: string[]; suggestionId?: string }) =>
       suggestionId
         ? api.post<SuggestionWear>(`/suggestions/${suggestionId}/wear`, itemIds ? { item_ids: itemIds } : undefined)
-        : api.post<Outfit>(`/outfits/${outfitId}/wore`, { date, ...(itemIds ? { item_ids: itemIds } : {}) }),
+        : api.post<Outfit & WearReply>(`/outfits/${outfitId}/wore`, { date, ...(itemIds ? { item_ids: itemIds } : {}) }),
     onSuccess: (outfit, { outfitId }) => {
       invalidateOutfitCaches(queryClient, outfitId);
       queryClient.invalidateQueries({ queryKey: queryKeys.outfit('outfit_id' in outfit ? outfit.outfit_id : outfit.id) });

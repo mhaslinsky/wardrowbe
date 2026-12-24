@@ -3,6 +3,7 @@ import { useSession } from 'next-auth/react';
 
 import { api } from '@/lib/api';
 import { useSetTokenIfAvailable } from '@/lib/hooks/use-session-token';
+import type { WearReply } from '@/lib/hooks/use-logged-wear';
 import type { Outfit } from '@/lib/hooks/use-outfits';
 import { queryKeys } from '@/lib/hooks/query-keys';
 import { invalidateEveryItemWearCache, invalidateOutfitViews } from '@/lib/hooks/cache-invalidation';
@@ -22,7 +23,7 @@ export function useCreateStudioOutfit() {
   useSetTokenIfAvailable();
   return useMutation({
     mutationFn: (payload: StudioCreatePayload) =>
-      api.post<Outfit>('/outfits/studio', payload),
+      api.post<Outfit & WearReply>('/outfits/studio', payload),
     onSuccess: (_, payload) => {
       invalidateOutfitViews(qc);
       qc.invalidateQueries({ queryKey: queryKeys.analytics.all });
@@ -71,7 +72,7 @@ export function useWearToday(templateId: string) {
   useSetTokenIfAvailable();
   return useMutation({
     mutationFn: (payload: { scheduled_for?: string | null }) =>
-      api.post<Outfit>(`/outfits/${templateId}/wear-today`, payload),
+      api.post<Outfit & WearReply>(`/outfits/${templateId}/wear-today`, payload),
     onSuccess: () => {
       invalidateOutfitViews(qc);
       invalidateEveryItemWearCache(qc);

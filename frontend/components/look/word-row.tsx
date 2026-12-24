@@ -2,7 +2,7 @@ import { cn } from '@/lib/utils';
 
 export function WordRow({ label, words, current, onChoose }: {
   label: string;
-  words: { key: string; name: string }[];
+  words: { key: string; name: string; disabled?: boolean }[];
   current: string;
   onChoose: (key: string) => void;
 }) {
@@ -13,9 +13,10 @@ export function WordRow({ label, words, current, onChoose }: {
           key={word.key}
           type="button"
           aria-pressed={current === word.key}
+          disabled={word.disabled}
           onClick={() => onChoose(word.key)}
           className={cn(
-            'flex min-h-11 min-w-11 shrink-0 items-center justify-center px-2 text-label uppercase',
+            'flex min-h-11 min-w-11 shrink-0 items-center justify-center px-2 text-label uppercase disabled:opacity-40',
             current === word.key ? 'font-bold text-highlight' : 'text-muted-foreground',
           )}
         >
