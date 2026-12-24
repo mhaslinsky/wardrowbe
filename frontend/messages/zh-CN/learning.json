@@ -1,10 +1,8 @@
 {
   "bestCombinations": {
-    "description": "你一直很喜欢的搭配组合",
     "title": "你的最佳组合"
   },
   "colorPreferences": {
-    "description": "你穿过、评分过和略过的穿搭中的颜色",
     "noData": "反馈还不够多，暂时无法确定颜色偏好。",
     "title": "学到的颜色偏好"
   },
@@ -41,7 +39,6 @@
     "title": "暂无学习数据"
   },
   "occasionPatterns": {
-    "description": "不同场合的穿搭效果",
     "title": "场合规律"
   },
   "percent": "{value}%",
@@ -61,30 +58,23 @@
     "suggestionsAccepted": "已回应的穿搭被穿着"
   },
   "styleInsights": {
-    "description": "我们对你偏好的了解",
     "generate": "新洞察",
     "title": "风格洞察"
   },
   "stylePreferences": {
-    "description": "符合你品味的风格",
     "noData": "反馈还不够多，暂时无法确定风格偏好。",
     "title": "学到的风格偏好"
   },
-  "subtitle": "AI 如何从你的反馈中学习",
-  "subtitleEmpty": "开始评价穿搭，帮助 AI 了解你的偏好",
   "successRate": "{percent}% 成功率",
   "suggestedUpdates": {
     "addToAvoid": "添加到不喜欢的颜色：",
     "addToFavorites": "添加到喜欢的颜色：",
-    "description": "根据你的反馈，我们建议更新你的偏好设置",
     "title": "建议更新偏好",
     "updatePreferences": "更新偏好"
   },
   "timesPaired": "搭配{count}次",
-  "title": "AI 学习",
   "weatherPreferences": {
-    "description": "你在不同天气下的穿着习惯",
-    "layers": "约 {count} 层",
+    "layers": "约 {count} 件",
     "title": "天气偏好"
   },
   "weatherTypeCold": "寒冷",

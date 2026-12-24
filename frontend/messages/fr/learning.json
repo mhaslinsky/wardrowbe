@@ -1,10 +1,8 @@
 {
   "bestCombinations": {
-    "description": "Paires d'articles que vous aimez régulièrement ensemble",
     "title": "Vos meilleures combinaisons"
   },
   "colorPreferences": {
-    "description": "Couleurs des tenues que vous portez, notez et écartez",
     "noData": "Pas assez de retours pour déterminer vos préférences de couleurs pour le moment.",
     "title": "Préférences de couleurs apprises"
   },
@@ -41,7 +39,6 @@
     "title": "Pas encore de données d'apprentissage"
   },
   "occasionPatterns": {
-    "description": "Ce qui fonctionne pour différentes occasions",
     "title": "Tendances par occasion"
   },
   "percent": "{value} %",
@@ -61,30 +58,23 @@
     "suggestionsAccepted": "des tenues traitées ont été portées"
   },
   "styleInsights": {
-    "description": "Ce que nous avons appris sur vos préférences",
     "generate": "Nouveaux aperçus",
     "title": "Aperçus de style"
   },
   "stylePreferences": {
-    "description": "Styles qui correspondent à vos goûts",
     "noData": "Pas assez de retours pour déterminer vos préférences de style pour le moment.",
     "title": "Préférences de style apprises"
   },
-  "subtitle": "Comment l'IA apprend de vos retours",
-  "subtitleEmpty": "Commencez à évaluer les tenues pour aider l'IA à apprendre vos préférences",
   "successRate": "{percent} % de succès",
   "suggestedUpdates": {
     "addToAvoid": "Ajouter aux couleurs à éviter :",
     "addToFavorites": "Ajouter aux couleurs favorites :",
-    "description": "D'après vos retours, nous vous suggérons de mettre à jour vos préférences",
     "title": "Mises à jour de préférences suggérées",
     "updatePreferences": "Mettre à jour les préférences"
   },
   "timesPaired": "{count}x combinés",
-  "title": "Apprentissage IA",
   "weatherPreferences": {
-    "description": "Comment vous vous habillez selon les conditions",
-    "layers": "~{count} couches",
+    "layers": "~{count} pièces",
     "title": "Préférences météo"
   },
   "weatherTypeCold": "Froid",

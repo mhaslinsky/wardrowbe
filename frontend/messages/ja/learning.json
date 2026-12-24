@@ -1,10 +1,8 @@
 {
   "bestCombinations": {
-    "description": "あなたが一貫して気に入っているペア",
     "title": "ベストな組み合わせ"
   },
   "colorPreferences": {
-    "description": "着用・評価・見送りをしたコーデの色",
     "noData": "色の好みを判断するにはフィードバックが不足しています。",
     "title": "学習した色の好み"
   },
@@ -41,7 +39,6 @@
     "title": "学習データがありません"
   },
   "occasionPatterns": {
-    "description": "シーン別に効果的なスタイル",
     "title": "シーン別パターン"
   },
   "percent": "{value}%",
@@ -61,30 +58,23 @@
     "suggestionsAccepted": "の回答済みコーデを着用"
   },
   "styleInsights": {
-    "description": "あなたの好みについて学んだこと",
     "generate": "新しいインサイト",
     "title": "スタイルインサイト"
   },
   "stylePreferences": {
-    "description": "あなたの好みに合うスタイル",
     "noData": "スタイルの好みを判断するにはフィードバックが不足しています。",
     "title": "学習したスタイルの好み"
   },
-  "subtitle": "AIがフィードバックからどう学習するか",
-  "subtitleEmpty": "コーデを評価して、AIにあなたの好みを学習させましょう",
   "successRate": "成功率 {percent}%",
   "suggestedUpdates": {
     "addToAvoid": "避けたい色に追加：",
     "addToFavorites": "好きな色に追加：",
-    "description": "フィードバックに基づいて、好み設定の更新をおすすめします",
     "title": "おすすめの好み更新",
     "updatePreferences": "好みを更新"
   },
   "timesPaired": "{count}回ペアリング",
-  "title": "AI学習",
   "weatherPreferences": {
-    "description": "異なる天候での着こなし傾向",
-    "layers": "約{count}枚重ね",
+    "layers": "約{count}点",
     "title": "天気の好み"
   },
   "weatherTypeCold": "寒い",

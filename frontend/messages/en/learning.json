@@ -1,10 +1,8 @@
 {
   "bestCombinations": {
-    "description": "Item pairs that you consistently love together",
     "title": "Your Best Combinations"
   },
   "colorPreferences": {
-    "description": "Colors from the outfits you wear, rate and pass on",
     "noData": "Not enough feedback to determine color preferences yet.",
     "title": "Learned Color Preferences"
   },
@@ -41,7 +39,6 @@
     "title": "No Learning Data Yet"
   },
   "occasionPatterns": {
-    "description": "What works for different occasions",
     "title": "Occasion Patterns"
   },
   "percent": "{value}%",
@@ -61,30 +58,23 @@
     "suggestionsAccepted": "of answered outfits worn"
   },
   "styleInsights": {
-    "description": "What we've learned about your preferences",
     "generate": "New Insights",
     "title": "Style Insights"
   },
   "stylePreferences": {
-    "description": "Styles that match your taste",
     "noData": "Not enough feedback to determine style preferences yet.",
     "title": "Learned Style Preferences"
   },
-  "subtitle": "How the AI learns from your feedback",
-  "subtitleEmpty": "Start rating outfits to help the AI learn your preferences",
   "successRate": "{percent}% success",
   "suggestedUpdates": {
     "addToAvoid": "Add to colors to avoid:",
     "addToFavorites": "Add to favorite colors:",
-    "description": "Based on your feedback, we suggest updating your preferences",
     "title": "Suggested Preference Updates",
     "updatePreferences": "Update Preferences"
   },
   "timesPaired": "{count}x paired",
-  "title": "AI Learning",
   "weatherPreferences": {
-    "description": "How you dress for different conditions",
-    "layers": "~{count} layers",
+    "layers": "~{count} pieces",
     "title": "Weather Preferences"
   },
   "weatherTypeCold": "Cold",
