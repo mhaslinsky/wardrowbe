@@ -138,6 +138,25 @@ describe('day states', () => {
     expect(await heading('First')).toBeInTheDocument()
     expect(posted()).toEqual(['/wears/wear-2026-12-22/undo'])
   })
+  it('shows the worn outfit and its Undo while the suggestions are still being read', async () => {
+    state.wears = [wearOf('2026-12-22')]
+    state.slow = new Promise(() => {})
+    show()
+    await heading('Worn look')
+    expect(within(screen.getByRole('region', { name: 'outfit' })).getByRole('button', { name: 'undo' })).toBeEnabled()
+  })
+  it('asks about washed pieces from the picture, then puts the focus back on it', async () => {
+    state.wears = [wearOf('2026-12-22')]
+    state.post.mockRejectedValueOnce(new ApiError('washed', 409, { detail: { error_code: 'WASH_SINCE_WEAR', items: [{ id: 'x', name: 'Tee', washed_at: '2026-12-22' }] } }))
+      .mockImplementation(async () => { state.wears = []; return { learning_stale: false } })
+    show()
+    await heading('Worn look')
+    fireEvent.click(within(screen.getByRole('region', { name: 'outfit' })).getByRole('button', { name: 'undo' }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'confirm' }))
+    await heading('First')
+    expect(state.post).toHaveBeenLastCalledWith('/wears/wear-2026-12-22/undo', { washed_item_ids: ['x'] })
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('region', { name: 'outfit' })))
+  })
   it('names the other outfits worn today, each with its own Undo', async () => {
     const other = wearOf('2026-12-22')
     state.wears = [wearOf('2026-12-22'), { ...other, wear_id: 'wear-other', outfit: { ...other.outfit, id: 'other', name: 'Other look' } }]

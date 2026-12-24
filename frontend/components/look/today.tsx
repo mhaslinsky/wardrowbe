@@ -175,7 +175,8 @@ export function Today() {
   const [first, next] = open;
   const current: Look | undefined = first && { ...first, date: today };
   const outfit: (Outfit & { rating?: number | null }) | undefined = worn[0]?.outfit ?? current?.outfit;
-  const loading = !known || wears.isLoading || suggestions.isLoading;
+  // A worn outfit needs no suggestions.
+  const loading = !known || wears.isLoading || (suggestions.isLoading && !worn.length);
   // A later read that fails leaves what is already there.
   const noWears = wears.isError && !wears.data;
   const noSuggestions = suggestions.isError && !suggestions.data;
@@ -335,7 +336,7 @@ export function Today() {
       ? (box.bottom >= 0 && box.top < window.innerHeight ? picture : null)
       : find('[data-action-bar] button:enabled') ?? find('[data-generate]:enabled');
     place?.focus({ preventScroll: true });
-  }, [busy, reading, settled, washed, answeredAt, readSince]);
+  }, [busy, reading, settled, washed, answeredAt, readSince, notice]);
 
   // The queued flick answers only the outfit it was made on. Every draw looks at it.
   // eslint-disable-next-line react-hooks/exhaustive-deps
