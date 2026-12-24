@@ -83,32 +83,38 @@ export function DayScreen() {
   const dismiss = useDismissDaySuggestion();
   const [across] = useState(rememberedAcross);
   const [notice, setNotice] = useState({ day, text: '' });
-  const [busy, setBusy] = useState(false);
-  const [sheet, setSheet] = useState<DayLook | null>(null);
+  const [busyDays, setBusyDays] = useState<string[]>([]);
+  const busy = busyDays.includes(day);
+  const [opened, setSheet] = useState<{ day: string; look: DayLook } | null>(null);
+  const sheet = opened?.day === day ? opened.look : null;
   const [dismissing, setDismissing] = useState<{ suggestionId: string; action: Dismissal; error?: string } | null>(null);
   const [list, setList] = useState('yours');
   // A second tap lands before the buttons have been drawn again.
-  const sending = useRef(false);
-  // The day whose options were asked for here: once all of them are turned down, more are fetched.
-  const askedFor = useRef('');
+  const sending = useRef(new Set<string>());
+  // The days whose options were asked for here: once all of them are turned down, more are fetched.
+  const askedFor = useRef(new Set<string>());
   const shownDay = useRef(day);
   useEffect(() => {
     shownDay.current = day;
     return () => { shownDay.current = ''; };
   }, [day]);
 
-  const say = (text: string) => setNotice({ day, text });
+  const dayName = day === today ? words('today') : day === tomorrow ? words('tomorrow') : formatShortDate(day, locale);
+  const closeSheet = () => setSheet((now) => (now?.day === day ? null : now));
+  const say = (text: string) => setNotice((now) => (shownDay.current === day ? { day, text } : now));
+  // What went wrong is also said on another day, by the name of its own.
+  const sayFailed = (text: string) => setNotice(shownDay.current === day ? { day, text } : { day: shownDay.current, text: plans('onDay', { day: dayName, text }) });
 
   const send = async (request: () => Promise<void>) => {
-    if (sending.current) return;
-    sending.current = true;
-    setBusy(true);
+    if (sending.current.has(day)) return;
+    sending.current.add(day);
+    setBusyDays((days) => [...days, day]);
     say('');
     try {
       await request();
     } finally {
-      sending.current = false;
-      setBusy(false);
+      sending.current.delete(day);
+      setBusyDays((days) => days.filter((other) => other !== day));
     }
   };
 
@@ -116,13 +122,13 @@ export function DayScreen() {
     const { outfit, suggestionId } = look;
     try {
       const saved = await wear.mutateAsync({ outfitId: outfit.id, date: day, itemIds, ...(suggestionId ? { suggestionId } : {}) });
-      setSheet(null);
+      closeSheet();
       say(words('logged'));
       if (shownDay.current === day && itemIds && 'outfit_id' in saved && saved.outfit_id !== outfit.id) router.push(`/dashboard/outfits/${saved.outfit_id}`);
     } catch (error) {
-      setSheet(null);
+      closeSheet();
       const name = await loggedOutfitName(error).catch(() => null);
-      say(name ? words('alreadyLogged', { name }) : words('failed'));
+      sayFailed(name ? words('alreadyLogged', { name }) : words('failed'));
     }
   });
 
@@ -132,13 +138,13 @@ export function DayScreen() {
       await suggestions.refetch({ cancelRefetch: false });
       say(plans('plannedNamed', { name }));
     } catch (error) {
-      say(planProblem(error));
+      sayFailed(planProblem(error));
     }
   });
 
   const canAsk = dayOptions.canAsk && !logged && !wears.isLoading && !wears.isError;
   const ask = (kind: Asking) => send(async () => {
-    if (await dayOptions.ask(kind, requestFor(wish))) askedFor.current = day;
+    if (await dayOptions.ask(kind, requestFor(wish))) askedFor.current.add(day);
   });
 
   const confirmDismissal = async (note: string) => {
@@ -153,14 +159,15 @@ export function DayScreen() {
       return;
     }
     stillAsked(null);
-    if (askedFor.current === day && shownDay.current === day && looks.every((look) => look.suggestionId === suggestionId)) void ask('more');
+    if (askedFor.current.has(day) && shownDay.current === day && looks.every((look) => look.suggestionId === suggestionId)) void ask('more');
   };
 
   const tile = (look: DayLook) => {
     const name = titleOf(look.outfit);
     const ahead = day > today;
     const isPlanned = planned?.outfit.id === look.outfit.id || !!look.planned;
-    const off = busy || (ahead && isPlanned);
+    // Until the day has been read, nobody can see what a plan would take the place of.
+    const off = busy || (ahead && (isPlanned || !suggestions.data));
     const note = look.wornOn ? formatShortDate(look.wornOn, locale) : isPlanned && !ahead ? plans('planned') : null;
     return (
       <OutfitTile key={look.key} outfit={{ ...look.outfit, pieces: look.outfit.items, rating: look.rating }} across={across}>
@@ -177,7 +184,7 @@ export function DayScreen() {
           >
             {ahead ? plans(isPlanned ? 'planned' : 'plan') : words('wore')}
           </Button>
-          <Button variant="outline" size="icon" className="h-11 w-11 shrink-0" aria-label={t('more', { name })} onClick={() => setSheet(look)}>
+          <Button variant="outline" size="icon" className="h-11 w-11 shrink-0" aria-label={t('more', { name })} onClick={() => setSheet({ day, look })}>
             <MoreHorizontal aria-hidden="true" className="h-5 w-5" />
           </Button>
         </div>
@@ -205,7 +212,7 @@ export function DayScreen() {
       <div className="space-y-3 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:w-[22rem] lg:shrink-0 lg:overflow-y-auto lg:border-r lg:pr-6">
         <div>
           <DayHeading
-            title={day === today ? words('today') : day === tomorrow ? words('tomorrow') : formatShortDate(day, locale)}
+            title={dayName}
             first={!ready}
             last={!ready || day >= tomorrow}
             onStep={(days) => goTo(shiftDay(day, days))}

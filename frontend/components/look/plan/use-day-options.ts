@@ -32,9 +32,10 @@ export function useDayOptions(day: string, enabled: boolean) {
   const { data: preferences } = usePreferences();
   const suggestions = useDaySuggestions(day, enabled);
   const generate = useGenerateDayOptions({ toastsOwnErrors: true });
-  const [asking, setAsking] = useState<Asking | null>(null);
-  const [problem, setProblem] = useState({ day, text: '' });
-  const sending = useRef(false);
+  // By day, as another day can be opened, and asked about, before the answer.
+  const [asked, setAsked] = useState<Record<string, { asking: Asking | null; problem: string }>>({});
+  const { asking = null, problem = '' } = asked[day] ?? {};
+  const sending = useRef(new Set<string>());
   const shownDay = useRef(day);
   useEffect(() => {
     shownDay.current = day;
@@ -53,13 +54,13 @@ export function useDayOptions(day: string, enabled: boolean) {
 
   // Each request is a paid AI call. The answer says whether the server took it.
   const ask = async (kind: Asking, request: SuggestRequest) => {
-    if (sending.current) return false;
-    sending.current = true;
+    if (sending.current.has(day)) return false;
+    sending.current.add(day);
     let taken = false;
+    let said = '';
     let failure = words('failed');
     const before = new Set(open.map((look) => look.suggestionId));
-    setAsking(kind);
-    setProblem({ day, text: '' });
+    setAsked((days) => ({ ...days, [day]: { asking: kind, problem: '' } }));
     try {
       if (kind === 'new') await passOver([...options.map((look) => look.suggestionId), ...behindPlan.map((row) => row.id)]);
       failure = words('generateFailed');
@@ -76,17 +77,18 @@ export function useDayOptions(day: string, enabled: boolean) {
       const read = await suggestions.refetch({ cancelRefetch: false });
       if (read.isError) throw read.error;
       const listed = read.data ?? [];
-      setProblem({ day, text: !listed.length ? t('noOpenSuggestions') : listed.every((look) => before.has(look.suggestionId)) ? t('nothingNew') : '' });
+      if (!listed.length) said = t('noOpenSuggestions');
+      else if (listed.every((look) => before.has(look.suggestionId))) said = t('nothingNew');
     } catch (error) {
-      setProblem({ day, text: error instanceof ApiError && error.status === 503 ? t('aiOff') : failure });
+      said = error instanceof ApiError && error.status === 503 ? t('aiOff') : failure;
       // Some may have been passed over already.
       if (shownDay.current === day) {
         void suggestions.refetch();
         if (plans.length) void everyRow.refetch();
       }
     } finally {
-      sending.current = false;
-      setAsking(null);
+      sending.current.delete(day);
+      setAsked((days) => ({ ...days, [day]: { asking: null, problem: said } }));
     }
     return taken;
   };
@@ -105,6 +107,6 @@ export function useDayOptions(day: string, enabled: boolean) {
     canAsk: enabled && !suggestions.isLoading && !suggestions.isError && !everyRow.isLoading && !everyRow.isError && !asking,
     ask,
     asking,
-    problem: problem.day === day ? problem.text : '',
+    problem,
   };
 }
