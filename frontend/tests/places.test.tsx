@@ -4,15 +4,19 @@ import { PhoneNav } from '@/components/phone-nav';
 import { TopNav } from '@/components/top-nav';
 import { currentPlace, morePlaces, phonePlaces, places, topPlaces } from '@/lib/places';
 
-const state = vi.hoisted(() => ({ pairings: false }));
+const state = vi.hoisted(() => ({ pairings: false, family: false }));
 vi.mock('@/lib/feature-switches', () => ({
   get PAIRINGS_ENABLED() {
     return state.pairings;
+  },
+  get FAMILY_ENABLED() {
+    return state.family;
   },
 }));
 
 afterEach(() => {
   state.pairings = false;
+  state.family = false;
 });
 
 // Every address the old side menus and phone bar linked to.
@@ -22,6 +26,7 @@ const OLD_ADDRESSES = [
 ].map((path) => `/dashboard${path}`);
 
 it('lists every old menu address exactly once', () => {
+  state.family = true;
   const listed = places().map((place) => place.href);
   for (const address of OLD_ADDRESSES) {
     expect(listed.filter((href) => href === address), address).toHaveLength(1);
@@ -36,6 +41,7 @@ it('reaches every place from the phone bar or More', () => {
 it('leaves a switched off feature out of every list', () => {
   for (const list of [places(), phonePlaces(), topPlaces(), morePlaces()]) {
     expect(list.map((place) => place.id)).not.toContain('pairings');
+    expect(list.map((place) => place.id).join()).not.toMatch(/family/i);
   }
   state.pairings = true;
   expect(morePlaces().map((place) => place.id)).toContain('pairings');
