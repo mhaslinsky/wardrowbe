@@ -58,6 +58,12 @@ it('shows the invite while it is on', () => {
   expect(screen.getByText('invite.title')).toBeInTheDocument()
 })
 
+it.each([false, true])('with the switch %s, Welcome names sharing with family only when it is on', (family) => {
+  state.family = family
+  show(<OnboardingPage />)
+  expect(screen.queryAllByText('welcome.feature3')).toHaveLength(family ? 1 : 0)
+})
+
 it.each([[false, 'location.title'], [true, 'family.title']])('with the switch %s, setup goes from Welcome to %s', (family, title) => {
   state.family = family
   show(<OnboardingPage />)

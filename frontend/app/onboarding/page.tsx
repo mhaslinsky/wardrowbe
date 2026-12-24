@@ -134,17 +134,19 @@ function WelcomeStep({ onNext }: { onNext: () => void }) {
             </p>
           </div>
         </div>
-        <div className="flex items-start gap-3">
-          <div className="w-8 h-8 bg-primary/10 rounded-full flex items-center justify-center shrink-0">
-            <Users className="w-4 h-4 text-primary" />
+        {FAMILY_ENABLED && (
+          <div className="flex items-start gap-3">
+            <div className="w-8 h-8 bg-primary/10 rounded-full flex items-center justify-center shrink-0">
+              <Users className="w-4 h-4 text-primary" />
+            </div>
+            <div>
+              <p className="font-medium">{t('welcome.feature3')}</p>
+              <p className="text-sm text-muted-foreground">
+                {t('welcome.feature3Desc')}
+              </p>
+            </div>
           </div>
-          <div>
-            <p className="font-medium">{t('welcome.feature3')}</p>
-            <p className="text-sm text-muted-foreground">
-              {t('welcome.feature3Desc')}
-            </p>
-          </div>
-        </div>
+        )}
       </div>
       <Button size="lg" onClick={onNext}>
         {t('welcome.getStarted')}
@@ -787,8 +789,8 @@ export default function OnboardingPage() {
   const steps = stepIds();
   const last = steps.length - 1;
   const step = steps[currentStep];
-  const nextStep = () => setCurrentStep((s) => Math.min(s + 1, last));
-  const prevStep = () => setCurrentStep((s) => Math.max(s - 1, 0));
+  const nextStep = () => setCurrentStep((current) => Math.min(current + 1, last));
+  const prevStep = () => setCurrentStep((current) => Math.max(current - 1, 0));
 
   const completeOnboarding = async () => {
     setCompleting(true);
