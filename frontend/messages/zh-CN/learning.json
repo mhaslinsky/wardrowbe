@@ -84,7 +84,7 @@
   "title": "AI 学习",
   "weatherPreferences": {
     "description": "你在不同天气下的穿着习惯",
-    "layers": "约 {count} 层",
+    "layers": "约 {count} 件",
     "title": "天气偏好"
   },
   "weatherTypeCold": "寒冷",

@@ -289,8 +289,8 @@
     "typeAPiece": "Saisir une pièce",
     "seeOnMe": "Voir sur moi",
     "day": "Prévoir pour un jour",
+    "dayTooFar": "Choisissez un jour dans l’année à venir",
     "wore": "Je l’ai portée",
-    "futureWear": "Choisissez aujourd’hui ou avant",
     "rows": {
       "layer": "Couche",
       "top": "Haut",
@@ -350,5 +350,21 @@
     "show": "Voir {count}",
     "fromAi": "Proposées par l’IA",
     "noMatch": "Aucune tenue ne correspond."
+  },
+  "plan": {
+    "plan": "Prévoir",
+    "planNamed": "Prévoir : {name}",
+    "planned": "Prévu",
+    "plannedNamed": "Prévu : {name}",
+    "nothing": "Rien de prévu",
+    "noSuggestions": "Pas encore de suggestions",
+    "yours": "Vos tenues",
+    "build": "En composer une",
+    "removed": "Tenue retirée du jour",
+    "failed": "Impossible de prévoir cette tenue",
+    "removeFailed": "Impossible de retirer cette tenue",
+    "never": "Vous avez marqué cette tenue « Jamais »",
+    "unavailable": "Une pièce n’est pas prête ou pas dans votre dressing",
+    "onDay": "{day} : {text}"
   }
 }

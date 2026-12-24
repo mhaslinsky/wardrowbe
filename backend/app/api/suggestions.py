@@ -21,11 +21,14 @@ from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.models.user import User
 from app.schemas.suggestion import (
     DismissRequest,
+    PlanRequest,
     SuggestionRead,
     SuggestionWearRequest,
     SuggestionWearResponse,
 )
+from app.services.external_outfit_service import ExternalOutfitService, marked_never
 from app.services.learning_service import LearningService
+from app.services.outfit_repoint import redirected_outfit_id
 from app.services.suggested_outfit import suggested_outfits
 from app.services.suggestion_cache import clear_suggestions
 from app.services.suggestion_service import (
@@ -33,7 +36,14 @@ from app.services.suggestion_service import (
     SuggestionClosedError,
     SuggestionService,
 )
-from app.services.wear_service import AlreadyThis, WearService, require_wear, wear_http
+from app.services.wear_service import (
+    AlreadyThis,
+    DayLogged,
+    WearService,
+    map_wear_error,
+    require_wear,
+    wear_http,
+)
 from app.utils.auth import get_current_user
 from app.utils.rate_limit import rate_limit_by_user
 from app.utils.timezone import get_user_today
@@ -42,6 +52,7 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/suggestions", tags=["Suggestions"])
 MAX_RANGE_DAYS = 366
+PLAN_AHEAD_DAYS = 366
 
 
 class SuggestionRow(SuggestionRead):
@@ -99,11 +110,11 @@ async def list_suggestions(
     response.headers["Cache-Control"] = "no-store"
     if day < today:
         return []
-    if day > today + timedelta(days=1):
-        raise HTTPException(422, "Choose today or tomorrow")
+    if day > today + timedelta(days=PLAN_AHEAD_DAYS):
+        raise HTTPException(422, "Choose a day within a year")
 
     service = SuggestionService(db)
-    suggestions = await service.open_for_day(user, day)
+    suggestions = await service.listed_for_day(user, day)
     await service.mark_viewed(user.id, [suggestion.id for suggestion in suggestions])
     await db.commit()
     reads = [SuggestionRead.model_validate(suggestion) for suggestion in suggestions]
@@ -133,12 +144,46 @@ async def _range(
     return await _rows(db, user, reads, suggestions) if with_outfits else reads
 
 
+@router.post("/plan", response_model=SuggestionRead, status_code=201)
+@wear_http()
+async def plan_outfit(
+    request: PlanRequest,
+    db: DbSession,
+    user: Annotated[User, Depends(get_current_user)],
+) -> SuggestionRead:
+    """Plan an existing outfit for a day; it replaces the day's other plan and edits no outfit."""
+    today = get_user_today(user)
+    if not today <= request.date <= today + timedelta(days=PLAN_AHEAD_DAYS):
+        raise HTTPException(422, "Choose a day from today to a year ahead")
+    wears = WearService(db)
+    await wears.begin(user)
+    await wears.lock_day(user.id, request.date)
+    outfit_id = await redirected_outfit_id(db, user.id, request.outfit_id) or request.outfit_id
+    outfit = await wears._load(user.id, outfit_id)
+    worn = await db.scalars(
+        select(OutfitWear.outfit_id).where(
+            OutfitWear.user_id == user.id, OutfitWear.local_date == request.date
+        )
+    )
+    if worn_ids := sorted(set(worn)):
+        raise map_wear_error(DayLogged(worn_ids))
+    item_ids = [link.item_id for link in outfit.items]
+    await wears._validate(user, outfit, item_ids, outfit_status=False)
+    if outfit.never_at is not None:
+        raise marked_never(outfit)
+    await ExternalOutfitService(db).refuse_never(user, item_ids)
+    read = SuggestionRead.model_validate(
+        await SuggestionService(db).plan(user, outfit, request.date)
+    )
+    await db.commit()
+    return read
+
+
 async def _dismiss(
     db: DbSession, user: User, suggestion_id: UUID, request: DismissRequest | None, *, never: bool
 ) -> SuggestionRead:
-    if never:
-        # Waits for other writers that take the wear-entry lock, trip planning among them.
-        await WearService(db).begin(user)
+    # Waits for other writers that take the wear-entry lock, plans and trip planning among them.
+    await WearService(db).begin(user)
     suggestion = await SuggestionService(db).dismiss(
         user, suggestion_id, never=never, comment=request.comment if request else None
     )
@@ -176,8 +221,13 @@ async def undo_not_today(
     db: DbSession,
     user: Annotated[User, Depends(get_current_user)],
 ) -> SuggestionRead:
-    await WearService(db).begin(user)
-    suggestion = await SuggestionService(db).undo_dismiss(user, suggestion_id)
+    wears = WearService(db)
+    await wears.begin(user)
+    service = SuggestionService(db)
+    card = await service.card(user.id, suggestion_id)
+    if card is not None and card.is_plan:
+        await wears.lock_day(user.id, card.suggested_for)
+    suggestion = await service.undo_dismiss(user, suggestion_id)
     return await _commit_and_relearn(db, user, suggestion)
 
 

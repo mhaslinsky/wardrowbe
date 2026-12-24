@@ -1,7 +1,10 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { LightboxProvider } from '@/lib/lightbox-context';
+import { fireEvent, render as testingRender, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { OutfitHistoryCard } from '@/components/outfit-history-card';
 import OutfitDetailPage from '@/app/dashboard/outfits/[id]/page';
+
+const render = (ui: Parameters<typeof testingRender>[0]) => testingRender(ui, { wrapper: LightboxProvider });
 
 const fixture = vi.hoisted(() => ({
   id: 'look', source: 'manual', occasion: 'casual', status: 'accepted', name: 'Look',

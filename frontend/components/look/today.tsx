@@ -13,6 +13,7 @@ import { OutfitStage } from '@/components/look/outfit-stage';
 import { PHOTO_TEXT } from '@/components/look/photo-tone';
 import { PieceCaption } from '@/components/look/piece-caption';
 import type { Side } from '@/components/look/use-flick';
+import { useLookedAtAgain } from '@/components/look/use-looked-at-again';
 import { shiftDay, WeekStrip } from '@/components/look/week-strip';
 import { OutfitCardRating } from '@/components/outfits/outfit-card-rating';
 import { UndoWearActions, WashedQuestion } from '@/components/undo-wear-actions';
@@ -28,7 +29,7 @@ import { usePreferences } from '@/lib/hooks/use-preferences';
 import { useSetTokenIfAvailable } from '@/lib/hooks/use-session-token';
 import { useTypeLabel, useWeatherConditionLabel } from '@/lib/hooks/use-translated-constants';
 import { useUserProfile, useUserToday } from '@/lib/hooks/use-user';
-import { useWearsBetween } from '@/lib/hooks/use-wears';
+import { useSuggestionCards, useWearsBetween } from '@/lib/hooks/use-wears';
 import { useWeather } from '@/lib/hooks/use-weather';
 import { LOCATION_ADDRESS } from '@/lib/places';
 import { displayValue, type TempUnit } from '@/lib/temperature';
@@ -118,20 +119,6 @@ function Pieces({ outfit }: { outfit: Outfit }) {
   );
 }
 
-/** Draws the page again when it is looked at again, so that it moves to a new day. */
-function useLookedAtAgain() {
-  const [, setLooks] = useState(0);
-  useEffect(() => {
-    const look = () => { if (document.visibilityState === 'visible') setLooks((looks) => looks + 1); };
-    document.addEventListener('visibilitychange', look);
-    window.addEventListener('focus', look);
-    return () => {
-      document.removeEventListener('visibilitychange', look);
-      window.removeEventListener('focus', look);
-    };
-  }, []);
-}
-
 export function Today() {
   useLookedAtAgain();
   const t = useTranslations('dashboard.today');
@@ -146,6 +133,7 @@ export function Today() {
   const known = !!profile.data || profile.isError;
   const wears = useWearsBetween(shiftDay(today, -6), today, known);
   const suggestions = useDaySuggestions(today, known);
+  const ahead = useSuggestionCards(shiftDay(today, 1), known, shiftDay(today, 2));
   const wear = useLogDayWear();
   const dismiss = useDismissDaySuggestion();
   const undoNotToday = useUndoNotToday();
@@ -380,7 +368,7 @@ export function Today() {
 
   return (
     <div ref={root} className="-mx-4 -mt-[calc(1.5rem+env(safe-area-inset-top))] pt-[env(safe-area-inset-top)] sm:-mx-6 lg:-mt-6 xl:-mx-10">
-      <WeekStrip today={today} wears={wears.data ?? []} />
+      <WeekStrip today={today} wears={wears.data ?? []} ahead={ahead.data ?? []} />
 
       {topLine && (
         <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 px-4">
@@ -412,7 +400,7 @@ export function Today() {
                 // The line above takes its height from the picture, so the name stays above the action bar.
                 topLine ? 'h-[calc(100dvh-var(--dock)-9.75rem)]' : 'h-[calc(100dvh-var(--dock)-7rem)]',
               )}
-              current={{ id: current?.suggestionId, outfit, label: worn.length ? t('wearing') : t('position', { count: open.length }) }}
+              current={{ id: current?.suggestionId, outfit, label: worn.length ? t('wearing') : t(!first?.isPlan ? 'position' : next ? 'plannedOf' : 'planned', { count: open.length }) }}
               next={next && { id: next.suggestionId, outfit: next.outfit, label: '' }}
               onFlick={current ? flick : undefined}
               onLean={setLean}

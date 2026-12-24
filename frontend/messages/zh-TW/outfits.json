@@ -289,8 +289,8 @@
     "typeAPiece": "輸入單品",
     "seeOnMe": "看我上身",
     "day": "安排到某一天",
+    "dayTooFar": "請選擇一年內的日期",
     "wore": "我穿過了",
-    "futureWear": "請選擇今天或之前的日期",
     "rows": {
       "layer": "外層",
       "top": "上身",
@@ -350,5 +350,21 @@
     "show": "顯示 {count} 套",
     "fromAi": "來自 AI",
     "noMatch": "沒有符合的穿搭。"
+  },
+  "plan": {
+    "plan": "安排這套",
+    "planNamed": "安排這套：{name}",
+    "planned": "已安排",
+    "plannedNamed": "已安排：{name}",
+    "nothing": "尚未安排",
+    "noSuggestions": "尚無推薦",
+    "yours": "你的穿搭",
+    "build": "自己搭配",
+    "removed": "已移除安排",
+    "failed": "無法安排這套",
+    "removeFailed": "無法移除安排",
+    "never": "你已將這套標為「不再推薦」",
+    "unavailable": "有單品尚未就緒或不在你的衣櫥裡",
+    "onDay": "{day}：{text}"
   }
 }

@@ -7,6 +7,7 @@
     "invalid": "结束时间须比开始时间晚至少两小时"
   },
   "washing": {
+    "always": "始终",
     "countsTowardOutfitForType": "计入穿搭：{type}",
     "laundryMode": "{type}的洗涤模式",
     "countWears": "计数",
@@ -86,7 +87,7 @@
     "colorsToAvoid": "想避免的颜色",
     "favoriteColors": "喜欢的颜色"
   },
-  "confirmReset": "确定要重置所选颜色、洗涤、推荐、预览偏好和 AI 端点吗？",
+  "confirmReset": "确定要重置所选颜色、洗涤间隔和模式、推荐、已排除的单品和组合、预览偏好和 AI 端点吗？",
   "location": {
     "approximateDetected": "已检测到大致位置",
     "approximateDetectedWithReason": "已检测到大致位置 ({reason})",
@@ -129,7 +130,7 @@
     }
   },
   "reset": "重置偏好",
-  "resetScope": "所选颜色、洗涤、推荐、预览偏好和 AI 端点将恢复为默认值。",
+  "resetScope": "所选颜色、洗涤间隔和模式、推荐、预览偏好和 AI 端点将恢复为默认值。已排除的单品和组合将被清除。",
   "styleProfile": {
     "title": "风格档案"
   },
@@ -261,7 +262,6 @@
     "busy": "未更改。请稍后重试。",
     "changed": "未更改。请重新查看。",
     "failed": "未更改。保存失败。",
-    "fixed": "灰色开关始终计入。",
     "cannotRestore": "改回后无法恢复：",
     "lost": {
       "ratings": "部分评分",
