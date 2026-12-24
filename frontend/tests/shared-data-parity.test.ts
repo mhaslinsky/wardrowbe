@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_LOCALE, LOCALE_METADATA, SUPPORTED_LOCALES } from '@/lib/i18n/locales';
 import { PREFERENCE_DEFAULTS } from '@/lib/generated/preference-defaults';
+import { PREVIEW_POSES } from '@/lib/generated/preview-poses';
 import {
   AVOID_REPEAT_DAYS,
   RATING_MAX,
@@ -47,6 +48,13 @@ describe('scales', () => {
     expect(RATING_STARS[0]).toBe(RATING_MIN);
     expect(RATING_STARS[RATING_STARS.length - 1]).toBe(RATING_MAX);
     expect(RATING_STARS).toHaveLength(RATING_MAX - RATING_MIN + 1);
+  });
+});
+
+describe('preview poses', () => {
+  it('list surprise first, then every pose of the backend file', () => {
+    const { default: surprise, poses } = readData('preview_poses.json');
+    expect(PREVIEW_POSES).toEqual([surprise, ...Object.keys(poses)]);
   });
 });
 

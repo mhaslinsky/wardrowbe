@@ -186,6 +186,16 @@
     "tucked": "衣摆塞进去",
     "preferences": "预览偏好",
     "limits": "最多10行，每行120字。请用上方的衬衫选项设置衣摆。",
+    "pose": "姿势",
+    "poses": {
+      "surprise": "随机",
+      "casual": "随意",
+      "pockets": "双手插兜",
+      "relaxed": "双臂自然下垂",
+      "walking": "行走",
+      "power": "自信站姿",
+      "adjusting": "整理袖口"
+    },
     "savePreferences": "保存预览偏好",
     "saveConflict": "保存失败，草稿已保留。",
     "learned": "{count, plural, =0 {已根据备注更新} other {已根据备注添加#行}}",

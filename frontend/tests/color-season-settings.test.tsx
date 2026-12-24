@@ -202,7 +202,7 @@ it('keeps a dismissed request from applying colors when it completes', async () 
 
 
 it('resets applied colors and the season to the saved reset response', async () => {
-  state.preferences = { standing_rules: [], preview_preferences: { lines: [], tuck: 'outfit', rev: 'test-rev' } }
+  state.preferences = { standing_rules: [], preview_preferences: { lines: [], tuck: 'outfit', pose: 'surprise', rev: 'test-rev' } }
   state.reset.mockResolvedValueOnce({ ...state.preferences, color_season: null, color_favorites: [], color_avoid: [] })
   vi.stubGlobal('confirm', vi.fn(() => true))
   state.profile = { id: 'me' }

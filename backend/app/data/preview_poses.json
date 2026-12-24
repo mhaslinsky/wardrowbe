@@ -1,0 +1,11 @@
+{
+  "default": "surprise",
+  "poses": {
+    "casual": "A casual stance: the weight on one leg, the feet apart, one hand in a pants pocket and the other arm hanging loosely. If the clothes have no pocket within reach, rest that hand on the hip instead.",
+    "pockets": "Both hands in the pants pockets, the shoulders relaxed, the feet a little apart. If the clothes have no pockets within reach, hold both hands loosely behind the back instead.",
+    "relaxed": "Standing at ease: both arms relaxed at the sides with loose hands, the weight even on both feet.",
+    "walking": "Mid-step, walking toward the camera: one foot ahead of the other, the arms swinging a little, the body upright.",
+    "power": "A power stance: the feet planted wider than the shoulders, the shoulders back, the chest open, the arms a little away from the body.",
+    "adjusting": "Adjusting the clothes: one hand touches the cuff of the other sleeve, or the collar when there is no cuff. If there is neither, one hand rests lightly on the other wrist below the waist."
+  }
+}

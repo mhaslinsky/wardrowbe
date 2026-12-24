@@ -243,6 +243,7 @@
     "drawing": "Vorschau wird erstellt…",
     "failed": "Vorschau fehlgeschlagen",
     "changeNote": "Was soll sich ändern?",
+    "pose": "Pose",
     "delete": "Vorschau löschen",
     "deleteConfirm": "Vorschau löschen?",
     "redrawConflict": "Eine Vorschau wird bereits erstellt. Bitte gleich erneut versuchen.",

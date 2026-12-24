@@ -26,6 +26,7 @@ from tests.test_outfit_preview import (
     request_images,
     request_prompt,
     upload,
+    without_pose,
 )
 from tests.test_outfit_preview import (
     layer_transport as layer_transport,
@@ -400,7 +401,16 @@ async def test_unconfigured_requests_match_base_recording(
     await upload(client, auth_headers)
     await PreviewService(db_session).generate(preview_setup["outfit"], preview_setup["user"], False)
     assert fal_http.sequence == [("gemini", 2), ("gemini", 2), ("gemini", 2)]
-    assert [hashlib.sha256(wire).hexdigest() for wire in fal_http.gemini_wire] == [
+    # The pose is the one part that varies; the rest of each request matches the recording.
+    first = fal_http.gemini[0]
+    prompt = request_prompt(first)
+    wires = [
+        fal_http.gemini_wire[0].replace(
+            json.dumps(prompt).encode(), json.dumps(without_pose(prompt)).encode()
+        ),
+        *fal_http.gemini_wire[1:],
+    ]
+    assert [hashlib.sha256(wire).hexdigest() for wire in wires] == [
         "272fa15f5f2872fc4e758ab3685aeb5d6de8c50674efb31a9b70e4a717b08a06",
         "ebc46b36139bac535a27ce4173c2075054e6e41c4e3ad56773e08ae42fc29e8f",
         "479f93a1ef7b310eac88ffd25a183b21972ce41a58bf538b5f61014e693a4488",
