@@ -1,5 +1,7 @@
 'use client';
 
+import { redirect } from 'next/navigation';
+import { FAMILY_ENABLED } from '@/lib/feature-switches';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import {
@@ -590,7 +592,7 @@ function FamilyView() {
   );
 }
 
-export default function FamilyPage() {
+function FamilyScreen() {
   const { data: family, isLoading, isError } = useFamily();
 
   if (isLoading) {
@@ -607,4 +609,9 @@ export default function FamilyPage() {
   }
 
   return <FamilyView />;
+}
+
+export default function FamilyPage() {
+  if (!FAMILY_ENABLED) redirect('/dashboard/more');
+  return <FamilyScreen />;
 }
