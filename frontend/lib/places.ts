@@ -50,7 +50,8 @@ export const topPlaces = () => places().filter((place) => place.group === 'main'
 export const morePlaces = () => places().filter((place) => place.group === 'top' || place.group === 'more');
 export const settingsPlaces = () => places().filter((place) => place.group === 'settings');
 
-export const SETTINGS_ON_MORE = '/dashboard/more#settings';
+export const MORE = '/dashboard/more';
+export const SETTINGS_ON_MORE = `${MORE}#settings`;
 export const PREVIEW_PHOTO_ADDRESS = '/dashboard/settings/preview#preview-photo';
 export const LOCATION_ADDRESS = '/dashboard/settings/account#location';
 

@@ -11,31 +11,26 @@
   "insightStartAdding": "Start by adding some items to your wardrobe!",
   "insights": {
     "acceptanceTrend": {
-      "description": "How you've responded to suggestions over time",
+      "description": "Suggestions per week and the share worn",
       "title": "Acceptance Rate Trend"
     },
     "colorDistribution": {
-      "description": "Most common colors in your wardrobe",
       "noData": "No color data yet",
       "title": "Color Distribution"
     },
     "itemTypes": {
-      "description": "Breakdown by clothing type",
       "noData": "No items yet",
       "title": "Item Types"
     },
     "leastWorn": {
-      "description": "Consider wearing these",
       "noData": "Keep tracking!",
       "title": "Least Worn"
     },
     "mostWorn": {
-      "description": "Your favorites",
       "noData": "Start tracking your outfits!",
       "title": "Most Worn"
     },
     "neverWorn": {
-      "description": "Time to try these?",
       "noData": "All items have been worn!",
       "title": "Never Worn"
     },
@@ -63,7 +58,5 @@
       "title": "Total Wears"
     }
   },
-  "subtitle": "Your wardrobe insights and statistics",
-  "title": "Analytics",
   "wearCount": "{count}x"
 }
