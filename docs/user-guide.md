@@ -330,7 +330,7 @@ Sources: [trip planning service](../backend/app/services/trip_service.py), [trip
 
 ### Set a schedule
 
-1. Open **Notifications** and choose **Add Schedule**.
+1. Open **Settings > Notifications** and choose **Add Schedule** below **Delivery Schedule**.
 2. Pick **Day**, **Time**, and **Occasion**. Check your **Timezone** in **Settings > Account** first.
 3. **Send notification** defaults to on. If it is on and no enabled channel is available, the worker skips outfit generation entirely. Set up and enable a channel, or switch **Send notification** off to generate outfits without sending notifications.
 4. Enable **Notify day before** to deliver on the previous day at the configured **Time**, using tomorrow's forecast when available. Choose an evening time if you prefer. Review the displayed notification day and time.
@@ -339,7 +339,7 @@ Review generated outfits in the daily view. Schedules can be enabled, disabled, 
 
 ### Add a delivery channel
 
-Under **Notification Channels**, choose **Add Channel** and a channel type:
+Under **Notification Channels** in **Settings > Notifications**, choose **Add Channel** and a channel type:
 
 - **ntfy Push Notifications**: use the server URL and topic agreed with the operator, and subscribe to that topic in your ntfy app. Add an access token if the server requires one; a server-configured token may be used when offered.
 - **Mattermost**: supply an incoming webhook created in Mattermost.

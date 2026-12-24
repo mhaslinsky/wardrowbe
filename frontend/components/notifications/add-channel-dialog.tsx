@@ -3,31 +3,18 @@
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
-import { Loader2, Plus } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { AddForm, AddTrigger } from '@/components/notifications/dialog-parts';
+import { ChoiceRow } from '@/components/settings/choice-row';
+import { SettingsRow, WIDE_FIELD } from '@/components/settings/rows';
+import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
 import { ManualNotificationChannel, useNtfyDefaults } from '@/lib/hooks/use-notifications';
 import { isDeliverableEmail } from '@/lib/utils';
 
 // Kept out of the catalogs because an ntfy topic is part of a URL and reads the same in every locale.
 const EXAMPLE_NTFY_TOPIC = 'my-wardrobe-notifications';
+
+const HINT = 'pb-2 text-sm text-muted-foreground';
 
 const normalizeServer = (url: string) => url.trim().replace(/\/+$/, '');
 
@@ -50,7 +37,6 @@ export function AddChannelDialog({
   userEmail?: string;
 }) {
   const t = useTranslations('notifications');
-  const tc = useTranslations('common');
   const [open, setOpen] = useState(false);
   const [channel, setChannel] = useState<ManualNotificationChannel>('ntfy');
   const [config, setConfig] = useState<Record<string, string>>({});
@@ -72,8 +58,8 @@ export function AddChannelDialog({
     !config.token &&
     normalizeServer(config.server ?? '') === normalizeServer(ntfyDefaults.server);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
 
     // Frontend validation
     if (channel === 'ntfy' && !config.topic?.trim()) {
@@ -112,136 +98,59 @@ export function AddChannelDialog({
     setChannel('ntfy');
   };
 
+  const field = (name: string) => ({
+    className: WIDE_FIELD,
+    value: config[name] || '',
+    onChange: (event: React.ChangeEvent<HTMLInputElement>) => setConfig({ ...config, [name]: event.target.value }),
+  });
+  const types = (['ntfy', 'mattermost', 'email'] as const).map((value) => ({ value, label: t(`channels.types.${value}`) }));
+
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button>
-          <Plus className="h-4 w-4 mr-2" />
-          {t('channels.addChannel')}
-        </Button>
-      </DialogTrigger>
-      <DialogContent>
-        <form onSubmit={handleSubmit}>
-          <DialogHeader>
-            <DialogTitle>{t('channels.dialog.title')}</DialogTitle>
-            <DialogDescription>
-              {t('channels.dialog.description')}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div className="space-y-2">
-              <Label>{t('channels.channelType')}</Label>
-              <Select
-                value={channel}
-                onValueChange={(v: ManualNotificationChannel) => {
-                  setChannel(v);
-                  setConfig({});
-                }}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="ntfy">{t('channels.types.ntfy')}</SelectItem>
-                  <SelectItem value="mattermost">{t('channels.types.mattermost')}</SelectItem>
-                  <SelectItem value="email">{t('channels.types.email')}</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+      <AddTrigger label={t('channels.addChannel')} />
+      <AddForm title={t('channels.dialog.title')} submit={t('channels.addChannel')} busy={isLoading} onSubmit={handleSubmit} onCancel={closeAndReset}>
+        <ChoiceRow
+          wide
+          label={t('channels.channelType')}
+          value={channel}
+          options={types}
+          onChange={(value) => {
+            setChannel(value as ManualNotificationChannel);
+            setConfig({});
+          }}
+        />
 
-            {channel === 'ntfy' && (
-              <>
-                <div className="space-y-2">
-                  <Label>{t('channels.fields.serverUrl')}</Label>
-                  <Input
-                    id="server"
-                    data-posthog-secret
-                    value={config.server || 'https://ntfy.sh'}
-                    onChange={(e) => setConfig({ ...config, server: e.target.value })}
-                    placeholder="https://ntfy.sh"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="topic">{t('channels.fields.topic')}</Label>
-                  <Input
-                    id="topic"
-                    data-posthog-secret
-                    value={config.topic || ''}
-                    onChange={(e) => setConfig({ ...config, topic: e.target.value })}
-                    placeholder={EXAMPLE_NTFY_TOPIC}
-                    required
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    {t('channels.helpers.topicSubscribe')}
-                  </p>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="token">{t('channels.fields.accessToken')}</Label>
-                  <Input
-                    id="token"
-                    type="password"
-                    data-posthog-secret
-                    value={config.token || ''}
-                    onChange={(e) => setConfig({ ...config, token: e.target.value })}
-                    placeholder={t('channels.placeholders.accessToken')}
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    {usesServerToken
-                      ? t('channels.helpers.accessTokenServerDefault')
-                      : t('channels.helpers.accessTokenOptional')}
-                  </p>
-                </div>
-              </>
-            )}
+        {channel === 'ntfy' && (
+          <>
+            <SettingsRow wide label={t('channels.fields.serverUrl')} htmlFor="server">
+              <Input id="server" data-posthog-secret {...field('server')} value={config.server || 'https://ntfy.sh'} placeholder="https://ntfy.sh" />
+            </SettingsRow>
+            <SettingsRow wide label={t('channels.fields.topic')} htmlFor="topic">
+              <Input id="topic" data-posthog-secret {...field('topic')} placeholder={EXAMPLE_NTFY_TOPIC} aria-describedby="topic-hint" required />
+              <p id="topic-hint" className={HINT}>{t('channels.helpers.topicSubscribe')}</p>
+            </SettingsRow>
+            <SettingsRow wide label={t('channels.fields.accessToken')} htmlFor="token">
+              <Input id="token" type="password" data-posthog-secret {...field('token')} placeholder={t('channels.placeholders.accessToken')} aria-describedby="token-hint" />
+              <p id="token-hint" className={HINT}>
+                {usesServerToken ? t('channels.helpers.accessTokenServerDefault') : t('channels.helpers.accessTokenOptional')}
+              </p>
+            </SettingsRow>
+          </>
+        )}
 
-            {channel === 'mattermost' && (
-              <div className="space-y-2">
-                <Label htmlFor="webhook">{t('channels.fields.webhookUrl')}</Label>
-                <Input
-                  id="webhook"
-                  data-posthog-secret
-                  value={config.webhook_url || ''}
-                  onChange={(e) => setConfig({ ...config, webhook_url: e.target.value })}
-                  placeholder="https://mattermost.example.com/hooks/xxx"
-                  required
-                />
-                <p className="text-xs text-muted-foreground">
-                  {t('channels.helpers.mattermostWebhook')}
-                </p>
-              </div>
-            )}
+        {channel === 'mattermost' && (
+          <SettingsRow wide label={t('channels.fields.webhookUrl')} htmlFor="webhook">
+            <Input id="webhook" data-posthog-secret {...field('webhook_url')} placeholder="https://mattermost.example.com/hooks/xxx" aria-describedby="webhook-hint" required />
+            <p id="webhook-hint" className={HINT}>{t('channels.helpers.mattermostWebhook')}</p>
+          </SettingsRow>
+        )}
 
-            {channel === 'email' && (
-              <div className="space-y-2">
-                <Label htmlFor="email">{t('channels.fields.emailAddress')}</Label>
-                <Input
-                  id="email"
-                  type="email"
-                  value={config.address || ''}
-                  onChange={(e) => setConfig({ ...config, address: e.target.value })}
-                  placeholder={t('channels.placeholders.emailAddress')}
-                  required
-                />
-              </div>
-            )}
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={closeAndReset} disabled={isLoading}>
-              {tc('cancel')}
-            </Button>
-            <Button type="submit" disabled={isLoading}>
-              {isLoading ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                  {tc('adding')}
-                </>
-              ) : (
-                t('channels.addChannel')
-              )}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
+        {channel === 'email' && (
+          <SettingsRow wide label={t('channels.fields.emailAddress')} htmlFor="email">
+            <Input id="email" type="email" {...field('address')} placeholder={t('channels.placeholders.emailAddress')} required />
+          </SettingsRow>
+        )}
+      </AddForm>
     </Dialog>
   );
 }

@@ -8,12 +8,10 @@
     "channelEnabled": "Canale abilitato",
     "channelType": "Tipo di canale",
     "deleteConfirm": {
-      "description": "Questo rimuoverà il canale di notifica e fermerà tutte le notifiche inviate tramite esso.",
+      "description": "Le notifiche tramite questo canale si interrompono.",
       "title": "Eliminare il canale di notifica?"
     },
-    "description": "Aggiungi canali per ricevere i tuoi suggerimenti di outfit giornalieri",
     "dialog": {
-      "description": "Configura un nuovo modo per ricevere suggerimenti di outfit.",
       "title": "Canale di notifica"
     },
     "fields": {
@@ -30,10 +28,9 @@
       "topicSubscribe": "Iscriviti a questo argomento nella tua app ntfy"
     },
     "invalidConfig": "Impostazioni non valide",
-    "invalidConfigHint": "Queste impostazioni non sono più accettate, quindi nulla viene inviato tramite questo canale. Eliminalo e aggiungilo di nuovo.",
+    "invalidConfigHint": "Qui non viene inviato nulla. Eliminalo e aggiungilo di nuovo.",
     "mobileAppRegistered": "Registrato dall’app mobile",
     "noChannels": "Nessun canale di notifica configurato",
-    "noChannelsDesc": "Aggiungi un canale per iniziare a ricevere suggerimenti di outfit",
     "placeholders": {
       "accessToken": "tk_...",
       "emailAddress": "you@example.com"
@@ -75,10 +72,7 @@
       "description": "Questo rimuoverà la programmazione di consegna.",
       "title": "Eliminare la programmazione?"
     },
-    "description": "Imposta a che ora vuoi ricevere i suggerimenti di outfit ogni giorno",
-    "dialogDescription": "Imposta quando vuoi ricevere i consigli di abbigliamento.",
     "noSchedules": "Nessuna programmazione configurata",
-    "noSchedulesDesc": "Aggiungi una programmazione per ricevere suggerimenti di outfit giornalieri",
     "notifyDayBefore": "Notifica il giorno prima",
     "notifyDayBeforeDesc": "Ricevi una notifica la sera prima con le previsioni di domani",
     "notifyDayBeforeInfo": "Riceverai la notifica {notifyDay} alle {time} per il tuo outfit di {outfitDay}.",
@@ -94,7 +88,5 @@
     "willNotifyDayBefore": "Notifica il giorno prima",
     "willNotifySameDay": "Notifica lo stesso giorno"
   },
-  "subtitle": "Configura come e quando ricevi i suggerimenti di outfit",
-  "title": "Notifiche",
   "updateFailed": "Aggiornamento fallito"
 }
