@@ -7,31 +7,30 @@
     "invalid": "End must be at least two hours after start"
   },
   "washing": {
-    "countsTowardOutfit": "Counts toward the outfit",
     "countsTowardOutfitForType": "Counts toward the outfit: {type}",
     "laundryMode": "Laundry mode for {type}",
     "countWears": "Count wears",
     "markManually": "I'll mark it",
-    "title": "Washing",
-    "description": "Laundry modes and wear intervals",
     "never": "Never",
     "reset": "Reset",
     "empty": "Add clothes to set washing intervals.",
     "loading": "Loading clothing types",
-    "error": "Could not load clothing types"
+    "error": "Could not load clothing types",
+    "columns": {
+      "mode": "Laundry",
+      "wears": "Wears",
+      "outfit": "Outfit"
+    },
+    "outfitHint": "Outfit: this type tells one outfit from another."
   },
   "account": {
-    "description": "Your profile information",
     "email": "Email",
-    "name": "Name",
-    "title": "Account"
+    "name": "Name"
   },
   "aiEndpoints": {
     "active": "Active",
     "addEndpoint": "Add Endpoint",
     "connected": "Connected",
-    "description": "Configure AI endpoints for image analysis. Endpoints are tried in order from top to bottom.",
-    "disabled": "Disabled",
     "error": "Error",
     "fields": {
       "name": "Name",
@@ -48,11 +47,12 @@
     "testFailed": "Failed to test endpoint",
     "textModels": "Text: {models}",
     "title": "AI Endpoints",
-    "visionModels": "Vision: {models}"
+    "visionModels": "Vision: {models}",
+    "order": "Tried from top to bottom.",
+    "moveUp": "Move up",
+    "moveDown": "Move down"
   },
   "body": {
-    "bodyLabel": "Body",
-    "description": "Help AI recommend better-fitting outfits",
     "errors": {
       "positiveNumber": "{field} must be a positive number"
     },
@@ -84,7 +84,6 @@
   },
   "colors": {
     "colorsToAvoid": "Colors to Avoid",
-    "description": "Select colors you love and colors to avoid in recommendations",
     "favoriteColors": "Favorite Colors"
   },
   "confirmReset": "Reset color picks, washing, suggestions, preview preferences and AI endpoints?",
@@ -93,7 +92,6 @@
     "approximateDetectedWithReason": "Approximate location detected ({reason})",
     "cityLabel": "City / Location Name (optional)",
     "cityPlaceholder": "e.g., London, UK",
-    "description": "Set your location for weather-based outfit recommendations",
     "detected": "Location detected",
     "errors": {
       "geolocationDenied": "Location access was denied.",
@@ -111,20 +109,16 @@
     "latitude": "Latitude",
     "longitude": "Longitude",
     "required": "Location is required for weather-based outfit recommendations.",
-    "selectTimezone": "Select timezone",
     "timezone": "Timezone",
     "title": "Location",
     "useMyLocation": "Use My Location"
   },
   "recommendations": {
     "suggestUnderwear": "Suggest underwear",
-    "suggestUnderwearHint": "Lets outfit suggestions include one underwear piece.",
     "optionsPerDay": "Outfit options per day",
     "optionsPerDayDefault": "Default (1 scheduled, 3 on request)",
     "avoidRepeatDays": "Avoid Repeat Items Within (days)",
     "defaultOccasion": "Default Occasion",
-    "description": "Customize how outfit recommendations are generated",
-    "no": "No",
     "preferUnderused": "Prefer Underused Items",
     "title": "Recommendation Settings",
     "varietyLevel": "Variety Level",
@@ -132,19 +126,16 @@
       "high": "High (try new combinations)",
       "low": "Low (stick to favorites)",
       "moderate": "Moderate"
-    },
-    "yes": "Yes"
+    }
   },
   "reset": "Reset preferences",
   "resetScope": "Color picks, washing, suggestions, preview preferences and AI endpoints return to defaults.",
   "styleProfile": {
-    "description": "Adjust how much you prefer each style in outfit recommendations",
     "title": "Style Profile"
   },
   "temperature": {
     "celsius": "Celsius",
     "coldThreshold": "Cold Threshold ({unit})",
-    "description": "Adjust how recommendations adapt to weather",
     "fahrenheit": "Fahrenheit",
     "hotThreshold": "Hot Threshold ({unit})",
     "layering": "Layering Preference",
@@ -227,7 +218,6 @@
     "empty": "No access tokens",
     "created": "Created",
     "lastUsed": "Last used",
-    "actions": "Actions",
     "never": "Never",
     "revoke": "Revoke"
   },
@@ -271,7 +261,7 @@
     "busy": "Nothing changed. Try again in a moment.",
     "changed": "Nothing changed. Preview the change again.",
     "failed": "Nothing changed. Couldn't save.",
-    "fixed": "Always counts: outfits are built on it",
+    "fixed": "Grayed-out switches always count.",
     "cannotRestore": "Switching back won't restore:",
     "lost": {
       "ratings": "Some ratings",
@@ -288,7 +278,6 @@
     "markedNever": "Marked Never"
   },
   "look": {
-    "title": "Look",
     "description": "Saved on this device.",
     "mode": "Mode",
     "accent": "Accent color",

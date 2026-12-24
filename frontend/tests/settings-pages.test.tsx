@@ -88,7 +88,7 @@ describe('the parts of the old page', () => {
     ['wash interval', 'washing'], ['laundry mode', 'washing'],
     ['styles.casual', 'suggestions'], ['activeHours.start', 'suggestions'], ['temperature.unit', 'suggestions'],
     ['temperature.sensitivity', 'suggestions'], ['temperature.coldThreshold', 'suggestions'], ['temperature.hotThreshold', 'suggestions'],
-    ['temperature.layering', 'suggestions'], ['standingRules.label', 'suggestions'], ['recommendations.defaultOccasion', 'suggestions'],
+    ['temperature.layering', 'suggestions'], ['standingRules.title', 'suggestions'], ['recommendations.defaultOccasion', 'suggestions'],
     ['recommendations.optionsPerDay', 'suggestions'], ['recommendations.varietyLevel', 'suggestions'], ['recommendations.avoidRepeatDays', 'suggestions'],
     ['recommendations.preferUnderused', 'suggestions'], ['recommendations.suggestUnderwear', 'suggestions'],
     ['preview part', 'previewPhoto'],

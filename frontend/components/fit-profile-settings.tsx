@@ -3,9 +3,14 @@
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useFitProfile, useUpdateFitProfile, type FitProfile } from '@/lib/hooks/use-fit-profile';
+import { FIELD, HEADING, SettingsRow, WIDE_FIELD, WORD_BUTTON } from '@/components/settings/rows';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { cn } from '@/lib/utils';
+
+const LEGEND = 'text-text font-semibold';
+const ENTRY = 'grid gap-x-4 sm:grid-cols-2';
+const ENTRY_FIELD = 'block border-b pt-2';
 
 export function FitProfileSettings() {
   const t = useTranslations('settings.fitProfile');
@@ -27,9 +32,8 @@ export function FitProfileSettings() {
   };
   const notice = error ?? (query.isError ? 'failed' : null);
   function edit(profile: FitProfile) { setDraft(profile); setDirty(true); setError(null); }
-  return <Card id="fit-profile" data-posthog-measurements>
-    <CardHeader><CardTitle>{t('title')}</CardTitle></CardHeader>
-    <CardContent>
+  return <section aria-labelledby="fit-profile-heading" data-posthog-measurements>
+    <h2 id="fit-profile-heading" className={cn(HEADING, 'pb-3')}>{t('title')}</h2>
       <form className="space-y-4" onSubmit={async (event) => {
         event.preventDefault();
         if (!draft) return;
@@ -40,50 +44,48 @@ export function FitProfileSettings() {
           setError((failure as { status?: number }).status === 409 ? 'conflict' : 'failed');
         }
       }}>
-        <fieldset disabled={pending} className="space-y-4">
+        <fieldset disabled={pending} className="min-w-0 space-y-6">
           {draft && <>
-            <fieldset className="space-y-3">
-              <legend className="font-medium">{t('brandSizes')}</legend>
-              {draft.brand_sizes.map((row, index) => <div key={index} className="grid gap-2 rounded border p-3 sm:grid-cols-2">
-                {(['brand', 'line', 'size', 'note'] as const).map((field) => <label key={field}>
-                  <span className="text-sm">{t(field)}</span>
-                  <Input required={field === 'brand' || field === 'size'} maxLength={300} value={row[field]} onChange={(event) => edit({ ...draft, brand_sizes: draft.brand_sizes.map((entry, position) => position === index ? { ...entry, [field]: event.target.value } : entry) })} />
+            <fieldset className="min-w-0 border-b">
+              <legend className={LEGEND}>{t('brandSizes')}</legend>
+              {draft.brand_sizes.map((row, index) => <div key={index} className={ENTRY}>
+                {(['brand', 'line', 'size', 'note'] as const).map((field) => <label key={field} className={ENTRY_FIELD}>
+                  <span className="text-sm text-muted-foreground">{t(field)}</span>
+                  <Input className={WIDE_FIELD} required={field === 'brand' || field === 'size'} maxLength={300} value={row[field]} onChange={(event) => edit({ ...draft, brand_sizes: draft.brand_sizes.map((entry, position) => position === index ? { ...entry, [field]: event.target.value } : entry) })} />
                 </label>)}
-                <Button type="button" variant="outline" onClick={() => edit({ ...draft, brand_sizes: draft.brand_sizes.filter((_, position) => position !== index) })}>{common('remove')}</Button>
+                <button type="button" className={cn(WORD_BUTTON, 'col-span-full justify-self-start text-destructive')} onClick={() => edit({ ...draft, brand_sizes: draft.brand_sizes.filter((_, position) => position !== index) })}>{common('remove')}</button>
               </div>)}
-              <Button type="button" variant="outline" disabled={draft.brand_sizes.length >= 100} onClick={() => edit({ ...draft, brand_sizes: [...draft.brand_sizes, { brand: '', line: '', size: '', note: '' }] })}>{t('addBrand')}</Button>
+              <button type="button" className={WORD_BUTTON} disabled={draft.brand_sizes.length >= 100} onClick={() => edit({ ...draft, brand_sizes: [...draft.brand_sizes, { brand: '', line: '', size: '', note: '' }] })}>{t('addBrand')}</button>
             </fieldset>
-            <fieldset className="space-y-3">
-              <legend className="font-medium">{t('skipList')}</legend>
-              {draft.skip_list.map((row, index) => <div key={index} className="grid gap-2 rounded border p-3 sm:grid-cols-2">
-                {(['brand', 'line', 'reason'] as const).map((field) => <label key={field}>
-                  <span className="text-sm">{t(field)}</span>
-                  <Input required={field === 'reason' || (field === 'brand' && !row.line.trim())} maxLength={300} value={row[field]} onChange={(event) => edit({ ...draft, skip_list: draft.skip_list.map((entry, position) => position === index ? { ...entry, [field]: event.target.value } : entry) })} />
+            <fieldset className="min-w-0 border-b">
+              <legend className={LEGEND}>{t('skipList')}</legend>
+              {draft.skip_list.map((row, index) => <div key={index} className={ENTRY}>
+                {(['brand', 'line', 'reason'] as const).map((field) => <label key={field} className={ENTRY_FIELD}>
+                  <span className="text-sm text-muted-foreground">{t(field)}</span>
+                  <Input className={WIDE_FIELD} required={field === 'reason' || (field === 'brand' && !row.line.trim())} maxLength={300} value={row[field]} onChange={(event) => edit({ ...draft, skip_list: draft.skip_list.map((entry, position) => position === index ? { ...entry, [field]: event.target.value } : entry) })} />
                 </label>)}
-                <Button type="button" variant="outline" onClick={() => edit({ ...draft, skip_list: draft.skip_list.filter((_, position) => position !== index) })}>{common('remove')}</Button>
+                <button type="button" className={cn(WORD_BUTTON, 'col-span-full justify-self-start text-destructive')} onClick={() => edit({ ...draft, skip_list: draft.skip_list.filter((_, position) => position !== index) })}>{common('remove')}</button>
               </div>)}
-              <Button type="button" variant="outline" disabled={draft.skip_list.length >= 100} onClick={() => edit({ ...draft, skip_list: [...draft.skip_list, { brand: '', line: '', reason: '' }] })}>{t('addSkip')}</Button>
+              <button type="button" className={WORD_BUTTON} disabled={draft.skip_list.length >= 100} onClick={() => edit({ ...draft, skip_list: [...draft.skip_list, { brand: '', line: '', reason: '' }] })}>{t('addSkip')}</button>
             </fieldset>
-            <fieldset className="grid gap-3 sm:grid-cols-3">
-              <legend className="font-medium">{t('measurements')}</legend>
-              {(['neck', 'sleeve', 'thigh'] as const).map((field) => <label key={field}>
-                <span className="text-sm">{t(field)}</span>
-                <Input type="number" min="0.1" max="300" step="0.1" value={draft[field] ?? ''} onChange={(event) => edit({ ...draft, [field]: event.target.value === '' ? null : Number(event.target.value) })} />
-              </label>)}
+            <fieldset className="min-w-0">
+              <legend className={LEGEND}>{t('measurements')}</legend>
+              {(['neck', 'sleeve', 'thigh'] as const).map((field) => <SettingsRow key={field} label={t(field)} htmlFor={`fit-${field}`}>
+                <Input id={`fit-${field}`} className={cn(FIELD, 'w-28')} type="number" min="0.1" max="300" step="0.1" value={draft[field] ?? ''} onChange={(event) => edit({ ...draft, [field]: event.target.value === '' ? null : Number(event.target.value) })} />
+              </SettingsRow>)}
             </fieldset>
-            <label className="block">
-              <span className="text-sm">{t('referenceGarment')}</span>
-              <textarea className="block w-full rounded border p-2" maxLength={1000} value={draft.reference_garment} onChange={(event) => edit({ ...draft, reference_garment: event.target.value })} />
+            <label className="block border-b">
+              <span className={LEGEND}>{t('referenceGarment')}</span>
+              <textarea className="block w-full bg-transparent py-2 text-text" rows={3} maxLength={1000} value={draft.reference_garment} onChange={(event) => edit({ ...draft, reference_garment: event.target.value })} />
             </label>
-            <Button type="submit" disabled={!dirty}>{common('save')}</Button>
+            <Button type="submit" className="h-11 w-full sm:w-auto sm:px-10" disabled={!dirty}>{common('save')}</Button>
           </>}
           {pending && <p role="status">{common('loading')}</p>}
           {notice && <div className="space-y-2">
-            <p role="alert">{t(notice)}</p>
-            <Button type="button" variant="outline" onClick={() => void load()}>{t('reload')}</Button>
+            <p role="alert" className="text-sm text-destructive">{t(notice)}</p>
+            <button type="button" className={WORD_BUTTON} onClick={() => void load()}>{t('reload')}</button>
           </div>}
         </fieldset>
       </form>
-    </CardContent>
-  </Card>;
+  </section>;
 }

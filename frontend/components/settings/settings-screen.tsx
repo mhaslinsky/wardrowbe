@@ -30,7 +30,8 @@ export function SettingsScreen({ place, saves = [], errors = {}, disabled = fals
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <div>
+      {/* Stays in view, so that what became of a save is seen at the end of a long page too. */}
+      <div className="sticky top-0 z-30 -mt-2 bg-background pt-[env(safe-area-inset-top)] lg:top-16 lg:pt-0">
         <div className="flex min-h-11 items-center">
           <Link href={SETTINGS_ON_MORE} aria-label={nav('backToMore')} className="-ml-3 flex h-11 w-11 shrink-0 items-center justify-center">
             <ArrowLeft aria-hidden="true" className="h-5 w-5" />
@@ -44,7 +45,7 @@ export function SettingsScreen({ place, saves = [], errors = {}, disabled = fals
         </div>
         {Object.entries(errors).map(([field, message]) => <p key={field} role="alert" className="text-sm text-destructive">{message}</p>)}
       </div>
-      {loading ? <p role="status">{common('loading')}</p> : <fieldset disabled={disabled} className="grid min-w-0 gap-6">{children}</fieldset>}
+      {loading ? <p role="status">{common('loading')}</p> : <fieldset disabled={disabled} className="grid min-w-0 gap-8">{children}</fieldset>}
     </div>
   );
 }

@@ -45,6 +45,23 @@ it('resets a type without removing another type setting', () => {
   expect(change).toHaveBeenCalledWith({ shirt: 5 });
 });
 
+it('offers Reset only for a type whose interval was changed', () => {
+  state.types = [{ type: 'socks', count: 2 }, { type: 'shirt', count: 1 }];
+  render(<WashingSettings {...modeProps} values={{ shirt: 5 }} defaults={defaults} onChange={change} />);
+  fireEvent.click(screen.getByRole('button', { name: 'washing.reset' }));
+  expect(change).toHaveBeenCalledWith({});
+});
+
+it('explains once why some switches cannot be changed', () => {
+  state.types = [{ type: 'socks', count: 2 }, { type: 'shirt', count: 1 }, { type: 'jeans', count: 1 }];
+  render(<WashingSettings {...modeProps} values={{}} defaults={{ ...defaults, jeans: 5 }} onChange={change} />);
+  const [socks, shirt, jeans] = screen.getAllByRole('switch');
+  expect(screen.getAllByText('counting.fixed')).toHaveLength(1);
+  expect(shirt).toHaveAccessibleDescription('counting.fixed');
+  expect(jeans).toHaveAccessibleDescription('counting.fixed');
+  expect(socks).not.toHaveAccessibleDescription();
+});
+
 it('defaults to Count wears and preserves other types when changing a mode', () => {
   render(<WashingSettings {...modeProps} modes={{ shirt: 'manual' }} values={{}} defaults={defaults} onChange={change} />);
   const mode = screen.getByRole('combobox', { name: 'washing.laundryMode' });

@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import FitPage from '@/app/dashboard/fit-profile/page';
 import AccountPage from '@/app/dashboard/settings/account/page';
@@ -509,4 +509,27 @@ it('autosaves the underwear switch, off by default, and restores it on reload', 
   state.preferences = { ...state.persisted };
   render(<SuggestionsPage />);
   expect(screen.getByRole('switch', { name: 'recommendations.suggestUnderwear' })).toBeChecked();
+});
+
+it('autosaves the underused items switch', async () => {
+  render(<SuggestionsPage />);
+  const toggle = screen.getByRole('switch', { name: 'recommendations.preferUnderused' });
+  expect(toggle).toBeChecked();
+  fireEvent.click(toggle);
+  await waitFor(() => expect(state.save).toHaveBeenCalledWith({ prefer_underused_items: false }));
+});
+
+it('names every slider after its style', () => {
+  render(<SuggestionsPage />);
+  expect(screen.getAllByRole('slider').map((slider) => slider.getAttribute('aria-label'))).toEqual(['casual', 'formal', 'sporty', 'minimalist', 'bold'].map((style) => `styles.${style}`));
+});
+
+it('turns an AI endpoint off and reorders the list from named buttons', async () => {
+  const endpoint = (name: string) => ({ name, url: 'http://' + name, vision_model: 'see', text_model: 'read', enabled: true });
+  state.preferences.ai_endpoints = [endpoint('one'), endpoint('two')];
+  render(<AccountPage />);
+  fireEvent.click(within(screen.getByRole('group', { name: 'one' })).getByRole('button', { name: 'aiEndpoints.moveDown' }));
+  await waitFor(() => expect(state.save).toHaveBeenLastCalledWith({ ai_endpoints: [endpoint('two'), endpoint('one')] }));
+  fireEvent.click(within(screen.getByRole('group', { name: 'two' })).getByRole('switch', { name: 'aiEndpoints.active' }));
+  await waitFor(() => expect(state.save).toHaveBeenLastCalledWith({ ai_endpoints: [{ ...endpoint('two'), enabled: false }, endpoint('one')] }));
 });

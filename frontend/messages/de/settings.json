@@ -7,31 +7,30 @@
     "invalid": "Das Ende muss mindestens zwei Stunden nach dem Beginn liegen"
   },
   "washing": {
-    "countsTowardOutfit": "Zählt zum Outfit",
     "countsTowardOutfitForType": "Zählt zum Outfit: {type}",
     "laundryMode": "Wäschemodus für {type}",
-    "countWears": "Tragevorgänge zählen",
-    "markManually": "Selbst markieren",
-    "title": "Waschen",
-    "description": "Wäschemodi und Trageintervalle",
+    "countWears": "Zählen",
+    "markManually": "Selbst",
     "never": "Nie",
     "reset": "Zurücksetzen",
     "empty": "Füge Kleidung hinzu, um Waschintervalle festzulegen.",
     "loading": "Kleidungsarten werden geladen",
-    "error": "Kleidungsarten konnten nicht geladen werden"
+    "error": "Kleidungsarten konnten nicht geladen werden",
+    "columns": {
+      "mode": "Wäsche",
+      "wears": "Wie oft",
+      "outfit": "Outfit"
+    },
+    "outfitHint": "Outfit: Diese Art unterscheidet ein Outfit vom anderen."
   },
   "account": {
-    "description": "Deine Profilinformationen",
     "email": "E-Mail",
-    "name": "Name",
-    "title": "Konto"
+    "name": "Name"
   },
   "aiEndpoints": {
     "active": "Aktiv",
     "addEndpoint": "Endpunkt hinzufügen",
     "connected": "Verbunden",
-    "description": "Konfiguriere KI-Endpunkte für die Bildanalyse. Die Endpunkte werden der Reihe nach von oben nach unten ausprobiert.",
-    "disabled": "Deaktiviert",
     "error": "Fehler",
     "fields": {
       "name": "Name",
@@ -48,11 +47,12 @@
     "testFailed": "Endpunkt konnte nicht getestet werden",
     "textModels": "Text: {models}",
     "title": "KI-Endpunkte",
-    "visionModels": "Vision: {models}"
+    "visionModels": "Vision: {models}",
+    "order": "Werden von oben nach unten probiert.",
+    "moveUp": "Nach oben",
+    "moveDown": "Nach unten"
   },
   "body": {
-    "bodyLabel": "Körper",
-    "description": "Hilf der KI, besser passende Outfits zu empfehlen",
     "errors": {
       "positiveNumber": "{field} muss eine positive Zahl sein"
     },
@@ -84,7 +84,6 @@
   },
   "colors": {
     "colorsToAvoid": "Farben, die du vermeiden möchtest",
-    "description": "Wähle Farben, die du liebst, und Farben, die in Empfehlungen vermieden werden sollen",
     "favoriteColors": "Lieblingsfarben"
   },
   "confirmReset": "Farbauswahl, Waschen, Vorschläge, Vorschaueinstellungen und KI-Endpunkte zurücksetzen?",
@@ -93,7 +92,6 @@
     "approximateDetectedWithReason": "Ungefährer Standort erkannt ({reason})",
     "cityLabel": "Stadt/Ortsname (optional)",
     "cityPlaceholder": "z. B. Berlin, DE",
-    "description": "Lege deinen Standort für wetterbasierte Outfit-Empfehlungen fest",
     "detected": "Standort erkannt",
     "errors": {
       "geolocationDenied": "Der Zugriff auf den Standort wurde verweigert.",
@@ -111,20 +109,16 @@
     "latitude": "Breitengrad",
     "longitude": "Längengrad",
     "required": "Für wetterbasierte Outfit-Empfehlungen ist ein Standort erforderlich.",
-    "selectTimezone": "Zeitzone auswählen",
     "timezone": "Zeitzone",
     "title": "Standort",
     "useMyLocation": "Meinen Standort verwenden"
   },
   "recommendations": {
     "suggestUnderwear": "Unterwäsche vorschlagen",
-    "suggestUnderwearHint": "Outfit-Vorschläge dürfen ein Unterwäscheteil enthalten.",
     "optionsPerDay": "Outfit-Optionen pro Tag",
     "optionsPerDayDefault": "Standard (1 geplant, 3 auf Anfrage)",
     "avoidRepeatDays": "Wiederholungen vermeiden für (Tage)",
     "defaultOccasion": "Standardanlass",
-    "description": "Passe an, wie Outfit-Empfehlungen erstellt werden",
-    "no": "Nein",
     "preferUnderused": "Selten getragene Stücke bevorzugen",
     "title": "Empfehlungseinstellungen",
     "varietyLevel": "Abwechslungsgrad",
@@ -132,19 +126,16 @@
       "high": "Hoch (neue Kombinationen ausprobieren)",
       "low": "Niedrig (bei Favoriten bleiben)",
       "moderate": "Mittel"
-    },
-    "yes": "Ja"
+    }
   },
   "reset": "Vorlieben zurücksetzen",
   "resetScope": "Farbauswahl, Waschen, Vorschläge, Vorschaueinstellungen und KI-Endpunkte werden auf die Standardwerte gesetzt.",
   "styleProfile": {
-    "description": "Passe an, wie sehr du jeden Stil in Outfit-Empfehlungen bevorzugst",
     "title": "Stilprofil"
   },
   "temperature": {
     "celsius": "Celsius",
     "coldThreshold": "Kälteschwelle ({unit})",
-    "description": "Passe an, wie sich Empfehlungen an das Wetter anpassen",
     "fahrenheit": "Fahrenheit",
     "hotThreshold": "Hitzeschwelle ({unit})",
     "layering": "Bevorzugte Schichten",
@@ -227,7 +218,6 @@
     "empty": "Keine Zugriffstoken",
     "created": "Erstellt",
     "lastUsed": "Zuletzt verwendet",
-    "actions": "Aktionen",
     "never": "Nie",
     "revoke": "Widerrufen"
   },
@@ -271,7 +261,7 @@
     "busy": "Nichts geändert. Gleich noch einmal versuchen.",
     "changed": "Nichts geändert. Änderung erneut prüfen.",
     "failed": "Nichts geändert. Speichern fehlgeschlagen.",
-    "fixed": "Zählt immer: darauf bauen Outfits auf",
+    "fixed": "Ausgegraute Schalter zählen immer.",
     "cannotRestore": "Zurückschalten stellt nicht wieder her:",
     "lost": {
       "ratings": "Einige Bewertungen",
@@ -288,7 +278,6 @@
     "markedNever": "Als „Nie“ markiert"
   },
   "look": {
-    "title": "Aussehen",
     "description": "Auf diesem Gerät gespeichert.",
     "mode": "Modus",
     "accent": "Akzentfarbe",

@@ -7,31 +7,30 @@
     "invalid": "終了は開始の2時間後以降にしてください"
   },
   "washing": {
-    "countsTowardOutfit": "コーディネートの判定に含める",
     "countsTowardOutfitForType": "コーディネートの判定に含める：{type}",
     "laundryMode": "{type}の洗濯モード",
-    "countWears": "着用回数を数える",
-    "markManually": "自分で指定する",
-    "title": "洗濯",
-    "description": "洗濯モードと着用回数",
+    "countWears": "数える",
+    "markManually": "手動",
     "never": "なし",
     "reset": "リセット",
     "empty": "服を追加して洗濯の間隔を設定してください。",
     "loading": "服の種類を読み込み中",
-    "error": "服の種類を読み込めませんでした"
+    "error": "服の種類を読み込めませんでした",
+    "columns": {
+      "mode": "洗濯",
+      "wears": "回数",
+      "outfit": "コーデ"
+    },
+    "outfitHint": "コーデ：この種類でコーデを区別します。"
   },
   "account": {
-    "description": "プロフィール情報",
     "email": "メールアドレス",
-    "name": "名前",
-    "title": "アカウント"
+    "name": "名前"
   },
   "aiEndpoints": {
     "active": "有効",
     "addEndpoint": "エンドポイントを追加",
     "connected": "接続済み",
-    "description": "画像解析用のAIエンドポイントを設定します。エンドポイントは上から順に試行されます。",
-    "disabled": "無効",
     "error": "エラー",
     "fields": {
       "name": "名前",
@@ -48,11 +47,12 @@
     "testFailed": "エンドポイントのテストに失敗しました",
     "textModels": "テキスト：{models}",
     "title": "AIエンドポイント",
-    "visionModels": "ビジョン：{models}"
+    "visionModels": "ビジョン：{models}",
+    "order": "上から順に試します。",
+    "moveUp": "上へ移動",
+    "moveDown": "下へ移動"
   },
   "body": {
-    "bodyLabel": "ボディ",
-    "description": "AIが体型に合ったコーデを提案できるようになります",
     "errors": {
       "positiveNumber": "{field}は正の数で入力してください"
     },
@@ -84,7 +84,6 @@
   },
   "colors": {
     "colorsToAvoid": "避けたい色",
-    "description": "おすすめで好きな色と避けたい色を選択してください",
     "favoriteColors": "好きな色"
   },
   "confirmReset": "選んだ色、洗濯、提案、プレビュー設定、AIエンドポイントをリセットしますか？",
@@ -93,7 +92,6 @@
     "approximateDetectedWithReason": "おおよその現在地を検出しました ({reason})",
     "cityLabel": "市区町村・地名（任意）",
     "cityPlaceholder": "例：東京都渋谷区",
-    "description": "天気に基づくコーデのおすすめのために位置情報を設定します",
     "detected": "現在地を検出しました",
     "errors": {
       "geolocationDenied": "位置情報へのアクセスが拒否されました。",
@@ -111,20 +109,16 @@
     "latitude": "緯度",
     "longitude": "経度",
     "required": "天気に基づくコーデのおすすめには位置情報が必要です。",
-    "selectTimezone": "タイムゾーンを選択",
     "timezone": "タイムゾーン",
     "title": "位置情報",
     "useMyLocation": "現在地を使用"
   },
   "recommendations": {
     "suggestUnderwear": "下着を提案する",
-    "suggestUnderwearHint": "コーデの提案に下着を1点含められます。",
     "optionsPerDay": "1日あたりのコーデ候補数",
     "optionsPerDayDefault": "既定（定期生成1件、リクエスト時3件）",
     "avoidRepeatDays": "同じアイテムを避ける期間（日）",
     "defaultOccasion": "デフォルトのシーン",
-    "description": "コーデのおすすめの生成方法をカスタマイズします",
-    "no": "いいえ",
     "preferUnderused": "あまり着ていないアイテムを優先",
     "title": "おすすめ設定",
     "varietyLevel": "バリエーションの度合い",
@@ -132,19 +126,16 @@
       "high": "高（新しい組み合わせを試す）",
       "low": "低（お気に入り中心）",
       "moderate": "中"
-    },
-    "yes": "はい"
+    }
   },
   "reset": "設定をリセット",
   "resetScope": "選んだ色、洗濯、提案、プレビュー設定、AIエンドポイントがデフォルトに戻ります。",
   "styleProfile": {
-    "description": "コーデのおすすめで各スタイルをどれくらい好むか調整します",
     "title": "スタイルプロフィール"
   },
   "temperature": {
     "celsius": "摂氏",
     "coldThreshold": "寒いと感じる基準（{unit}）",
-    "description": "天気に応じたおすすめの調整方法を設定します",
     "fahrenheit": "華氏",
     "hotThreshold": "暑いと感じる基準（{unit}）",
     "layering": "重ね着の好み",
@@ -227,7 +218,6 @@
     "empty": "アクセストークンはありません",
     "created": "作成日時",
     "lastUsed": "最終使用日時",
-    "actions": "操作",
     "never": "未使用",
     "revoke": "無効化"
   },
@@ -271,7 +261,7 @@
     "busy": "変更されていません。少し待って再試行してください。",
     "changed": "変更されていません。もう一度確認してください。",
     "failed": "変更されていません。保存できませんでした。",
-    "fixed": "常に数えます：コーデの土台です",
+    "fixed": "灰色のスイッチは常に数えます。",
     "cannotRestore": "元に戻しても復元されないもの：",
     "lost": {
       "ratings": "一部の評価",
@@ -288,7 +278,6 @@
     "markedNever": "「今後は提案しない」にしました"
   },
   "look": {
-    "title": "外観",
     "description": "この端末に保存されます。",
     "mode": "モード",
     "accent": "アクセントカラー",

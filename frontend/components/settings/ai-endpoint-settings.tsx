@@ -1,17 +1,17 @@
 'use client';
 
 import { useState } from 'react';
-import { ChevronDown, ChevronUp, Loader2, Plus, Server, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, Loader2, Plus, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { FIELD, SettingsPart, SettingsRow, SWITCH, WORD_BUTTON } from '@/components/settings/rows';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import type { PreferenceFields } from '@/lib/hooks/use-preference-fields';
 import { useTestAIEndpoint } from '@/lib/hooks/use-preferences';
 import type { AIEndpoint } from '@/lib/types';
+import { cn } from '@/lib/utils';
+
+const ICON_BUTTON = 'flex h-11 w-11 shrink-0 items-center justify-center disabled:opacity-30';
 
 // Kept out of the catalogs because model names are example input, identical in every locale.
 const EXAMPLE_VISION_MODEL = 'moondream';
@@ -25,9 +25,13 @@ interface EndpointTestResult {
   error?: string;
 }
 
+const shortList = (models: string[]) => models.slice(0, 3).join(', ') + (models.length > 3 ? '...' : '');
+
 export function AIEndpointSettings({ preferences }: { preferences: PreferenceFields }) {
   const t = useTranslations('settings');
-  const { values: formData, updateField, saveStagedField } = preferences;
+  const common = useTranslations('common');
+  const { values, updateField, saveStagedField } = preferences;
+  const endpoints = values.ai_endpoints || [];
   const testEndpoint = useTestAIEndpoint();
   const [endpointTests, setEndpointTests] = useState<Record<number, EndpointTestResult>>({});
 
@@ -45,7 +49,7 @@ export function AIEndpointSettings({ preferences }: { preferences: PreferenceFie
           error: result.error,
         },
       }));
-    } catch (error) {
+    } catch {
       setEndpointTests((prev) => ({
         ...prev,
         [index]: { status: 'error', error: t('aiEndpoints.testFailed') },
@@ -53,232 +57,94 @@ export function AIEndpointSettings({ preferences }: { preferences: PreferenceFie
     }
   };
 
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Server className="h-5 w-5" />
-          {t('aiEndpoints.title')}
-        </CardTitle>
-        <CardDescription>
-          {t('aiEndpoints.description')}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {(formData.ai_endpoints || []).length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            {t('aiEndpoints.noEndpoints')}
-          </p>
-        ) : (
-          <div className="space-y-3">
-            {(formData.ai_endpoints || []).map((endpoint, index) => (
-              <div
-                key={index}
-                className={`border rounded-lg p-4 space-y-3 ${
-                  !endpoint.enabled ? 'opacity-60 bg-muted/50' : ''
-                }`}
-              >
-                <div className="space-y-2">
-                  {/* Header row */}
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <div className="flex flex-col shrink-0">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-5 w-5 p-0"
-                          disabled={index === 0}
-                          onClick={() => {
-                            const updated = [...(formData.ai_endpoints || [])];
-                            [updated[index - 1], updated[index]] = [updated[index], updated[index - 1]];
-                            updateField('ai_endpoints', updated);
-                          }}
-                        >
-                          <ChevronUp className="h-3 w-3" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-5 w-5 p-0"
-                          disabled={index === (formData.ai_endpoints || []).length - 1}
-                          onClick={() => {
-                            const updated = [...(formData.ai_endpoints || [])];
-                            [updated[index], updated[index + 1]] = [updated[index + 1], updated[index]];
-                            updateField('ai_endpoints', updated);
-                          }}
-                        >
-                          <ChevronDown className="h-3 w-3" />
-                        </Button>
-                      </div>
-                      <span className="font-medium text-sm truncate">
-                        {endpoint.name || `Endpoint ${index + 1}`}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <Switch
-                        checked={endpoint.enabled}
-                        onCheckedChange={(checked) => {
-                          const updated = [...(formData.ai_endpoints || [])];
-                          updated[index] = { ...updated[index], enabled: checked };
-                          updateField('ai_endpoints', updated);
-                        }}
-                      />
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-7 w-7 text-destructive"
-                        onClick={() => {
-                          const updated = (formData.ai_endpoints || []).filter((_, i) => i !== index);
-                          updateField('ai_endpoints', updated);
-                          setEndpointTests((prev) => {
-                            const newTests = { ...prev };
-                            delete newTests[index];
-                            return newTests;
-                          });
-                        }}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  </div>
-                  {/* Status badges and test button */}
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <Badge variant={endpoint.enabled ? 'default' : 'secondary'} className="text-xs">
-                      {endpoint.enabled ? t('aiEndpoints.active') : t('aiEndpoints.disabled')}
-                    </Badge>
-                    {endpointTests[index]?.status === 'connected' && (
-                      <Badge variant="outline" className="text-xs text-success border-success">
-                        {t('aiEndpoints.connected')}
-                      </Badge>
-                    )}
-                    {endpointTests[index]?.status === 'error' && (
-                      <Badge variant="outline" className="text-xs text-danger border-danger">
-                        {t('aiEndpoints.error')}
-                      </Badge>
-                    )}
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="h-6 text-xs ml-auto"
-                      onClick={() => handleTestEndpoint(index, endpoint.url)}
-                      disabled={endpointTests[index]?.status === 'testing' || !endpoint.url}
-                    >
-                      {endpointTests[index]?.status === 'testing' ? (
-                        <Loader2 className="h-3 w-3 animate-spin mr-1" />
-                      ) : null}
-                      {t('aiEndpoints.testConnection')}
-                    </Button>
-                  </div>
-                </div>
-                {/* Test Results */}
-                {endpointTests[index]?.status === 'connected' && endpointTests[index]?.models && (
-                  <div className="text-xs space-y-1 p-2 bg-success/10 rounded overflow-hidden">
-                    <p className="font-medium text-success">
-                      {t('aiEndpoints.modelsAvailable', { count: endpointTests[index].models?.length ?? 0 })}
-                    </p>
-                    {endpointTests[index].visionModels && endpointTests[index].visionModels!.length > 0 && (
-                      <p className="text-success truncate" title={endpointTests[index].visionModels?.join(', ')}>
-                        {t('aiEndpoints.visionModels', { models: endpointTests[index].visionModels?.slice(0, 3).join(', ') ?? '' })}
-                        {(endpointTests[index].visionModels?.length || 0) > 3 && '...'}
-                      </p>
-                    )}
-                    {endpointTests[index].textModels && endpointTests[index].textModels!.length > 0 && (
-                      <p className="text-success truncate" title={endpointTests[index].textModels?.join(', ')}>
-                        {t('aiEndpoints.textModels', { models: endpointTests[index].textModels?.slice(0, 3).join(', ') ?? '' })}
-                        {(endpointTests[index].textModels?.length || 0) > 3 && '...'}
-                      </p>
-                    )}
-                  </div>
-                )}
-                {endpointTests[index]?.status === 'error' && (
-                  <div className="text-xs p-2 bg-danger/10 rounded text-danger break-words">
-                    {endpointTests[index].error}
-                  </div>
-                )}
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-1">
-                    <Label className="text-xs">{t('aiEndpoints.fields.name')}</Label>
-                    <Input
-                      value={endpoint.name}
-                      onBlur={() => saveStagedField('ai_endpoints')}
-                      onChange={(event) => {
-                        const updated = [...(formData.ai_endpoints || [])];
-                        updated[index] = { ...updated[index], name: event.target.value };
-                        updateField('ai_endpoints', updated, false);
-                      }}
-                      placeholder={t('aiEndpoints.placeholders.name')}
-                      className="h-8"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="text-xs">{t('aiEndpoints.fields.url')}</Label>
-                    <Input
-                      value={endpoint.url}
-                      data-posthog-secret
-                      onBlur={() => saveStagedField('ai_endpoints')}
-                      onChange={(event) => {
-                        const updated = [...(formData.ai_endpoints || [])];
-                        updated[index] = { ...updated[index], url: event.target.value };
-                        updateField('ai_endpoints', updated, false);
-                      }}
-                      placeholder="http://localhost:11434/v1"
-                      className="h-8"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="text-xs">{t('aiEndpoints.fields.visionModel')}</Label>
-                    <Input
-                      value={endpoint.vision_model}
-                      onBlur={() => saveStagedField('ai_endpoints')}
-                      onChange={(event) => {
-                        const updated = [...(formData.ai_endpoints || [])];
-                        updated[index] = { ...updated[index], vision_model: event.target.value };
-                        updateField('ai_endpoints', updated, false);
-                      }}
-                      placeholder={EXAMPLE_VISION_MODEL}
-                      className="h-8"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="text-xs">{t('aiEndpoints.fields.textModel')}</Label>
-                    <Input
-                      value={endpoint.text_model}
-                      onBlur={() => saveStagedField('ai_endpoints')}
-                      onChange={(event) => {
-                        const updated = [...(formData.ai_endpoints || [])];
-                        updated[index] = { ...updated[index], text_model: event.target.value };
-                        updateField('ai_endpoints', updated, false);
-                      }}
-                      placeholder={EXAMPLE_TEXT_MODEL}
-                      className="h-8"
-                    />
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-        <div className="flex gap-2">
-          <Button
-            variant="outline"
-            className="flex-1"
-            onClick={() => {
-              const newEndpoint: AIEndpoint = {
-                name: `Endpoint ${(formData.ai_endpoints || []).length + 1}`,
-                url: 'http://localhost:11434/v1',
-                vision_model: 'moondream',
-                text_model: 'phi3:mini',
-                enabled: true,
-              };
-              updateField('ai_endpoints', [...(formData.ai_endpoints || []), newEndpoint]);
-            }}
-          >
-            <Plus className="h-4 w-4 mr-2" />
-            {t('aiEndpoints.addEndpoint')}
-          </Button>
+  const change = (index: number, patch: Partial<AIEndpoint>, save = true) =>
+    updateField('ai_endpoints', endpoints.map((endpoint, position) => position === index ? { ...endpoint, ...patch } : endpoint), save);
 
-        </div>
-      </CardContent>
-    </Card>
+  const moveUp = (index: number) => {
+    const updated = [...endpoints];
+    [updated[index - 1], updated[index]] = [updated[index], updated[index - 1]];
+    updateField('ai_endpoints', updated);
+  };
+
+  const remove = (index: number) => {
+    updateField('ai_endpoints', endpoints.filter((_, position) => position !== index));
+    setEndpointTests((previous) => {
+      const next = { ...previous };
+      delete next[index];
+      return next;
+    });
+  };
+
+  return (
+    <SettingsPart title={t('aiEndpoints.title')} hint={endpoints.length ? t('aiEndpoints.order') : t('aiEndpoints.noEndpoints')}>
+      {endpoints.map((endpoint, index) => {
+        const test = endpointTests[index];
+        const name = endpoint.name || `Endpoint ${index + 1}`;
+        return (
+          <div key={index} role="group" aria-label={name} className="pb-6">
+            <div className="flex min-h-14 items-center border-b">
+              <span className="min-w-0 flex-1 truncate text-text font-semibold">{name}</span>
+              <button type="button" className={ICON_BUTTON} aria-label={t('aiEndpoints.moveUp')} disabled={index === 0} onClick={() => moveUp(index)}>
+                <ChevronUp aria-hidden="true" className="h-4 w-4" />
+              </button>
+              <button type="button" className={ICON_BUTTON} aria-label={t('aiEndpoints.moveDown')} disabled={index === endpoints.length - 1} onClick={() => moveUp(index + 1)}>
+                <ChevronDown aria-hidden="true" className="h-4 w-4" />
+              </button>
+              <button type="button" className={cn(ICON_BUTTON, 'text-destructive')} aria-label={common('remove')} onClick={() => remove(index)}>
+                <Trash2 aria-hidden="true" className="h-4 w-4" />
+              </button>
+              <Switch className={cn(SWITCH, 'ml-2')} aria-label={t('aiEndpoints.active')} checked={endpoint.enabled} onCheckedChange={(checked) => change(index, { enabled: checked })} />
+            </div>
+            {([
+              ['name', 'name', t('aiEndpoints.placeholders.name')],
+              ['url', 'url', 'http://localhost:11434/v1'],
+              ['vision_model', 'visionModel', EXAMPLE_VISION_MODEL],
+              ['text_model', 'textModel', EXAMPLE_TEXT_MODEL],
+            ] as const).map(([field, label, placeholder]) => (
+              <SettingsRow key={field} label={t(`aiEndpoints.fields.${label}`)} htmlFor={`endpoint-${index}-${field}`}>
+                <Input
+                  id={`endpoint-${index}-${field}`}
+                  className={cn(FIELD, 'min-w-0 flex-1')}
+                  value={endpoint[field]}
+                  data-posthog-secret={field === 'url' ? true : undefined}
+                  onBlur={() => saveStagedField('ai_endpoints')}
+                  onChange={(event) => change(index, { [field]: event.target.value }, false)}
+                  placeholder={placeholder}
+                />
+              </SettingsRow>
+            ))}
+            <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 border-b py-1">
+              <button type="button" className={WORD_BUTTON} onClick={() => handleTestEndpoint(index, endpoint.url)} disabled={test?.status === 'testing' || !endpoint.url}>
+                {test?.status === 'testing' && <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />}
+                {t('aiEndpoints.testConnection')}
+              </button>
+              {test?.status === 'connected' && <span role="status" className="text-sm text-success">{t('aiEndpoints.connected')}</span>}
+              {test?.status === 'error' && <span role="alert" className="min-w-0 break-words text-sm text-danger">{test.error || t('aiEndpoints.error')}</span>}
+              {test?.status === 'connected' && test.models && (
+                <div className="w-full space-y-1 pb-2 text-sm text-muted-foreground">
+                  <p>{t('aiEndpoints.modelsAvailable', { count: test.models.length })}</p>
+                  {!!test.visionModels?.length && <p className="break-words">{t('aiEndpoints.visionModels', { models: shortList(test.visionModels) })}</p>}
+                  {!!test.textModels?.length && <p className="break-words">{t('aiEndpoints.textModels', { models: shortList(test.textModels) })}</p>}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })}
+      <button
+        type="button"
+        className={cn(WORD_BUTTON, 'mt-1')}
+        onClick={() => updateField('ai_endpoints', [...endpoints, {
+          name: `Endpoint ${endpoints.length + 1}`,
+          url: 'http://localhost:11434/v1',
+          vision_model: EXAMPLE_VISION_MODEL,
+          text_model: EXAMPLE_TEXT_MODEL,
+          enabled: true,
+        }])}
+      >
+        <Plus aria-hidden="true" className="h-4 w-4" />
+        {t('aiEndpoints.addEndpoint')}
+      </button>
+    </SettingsPart>
   );
 }

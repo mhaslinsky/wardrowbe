@@ -7,31 +7,30 @@
     "invalid": "La fin doit être au moins deux heures après le début"
   },
   "washing": {
-    "countsTowardOutfit": "Compte dans la tenue",
     "countsTowardOutfitForType": "Compte dans la tenue : {type}",
     "laundryMode": "Mode de lavage pour {type}",
-    "countWears": "Compter les ports",
-    "markManually": "Marquer moi-même",
-    "title": "Lavage",
-    "description": "Modes de lavage et intervalles",
+    "countWears": "Compter",
+    "markManually": "Manuel",
     "never": "Jamais",
     "reset": "Réinitialiser",
     "empty": "Ajoutez des vêtements pour définir les intervalles de lavage.",
     "loading": "Chargement des types de vêtements",
-    "error": "Impossible de charger les types de vêtements"
+    "error": "Impossible de charger les types de vêtements",
+    "columns": {
+      "mode": "Lavage",
+      "wears": "Ports",
+      "outfit": "Tenue"
+    },
+    "outfitHint": "Tenue : ce type distingue une tenue d’une autre."
   },
   "account": {
-    "description": "Vos informations de profil",
     "email": "E-mail",
-    "name": "Nom",
-    "title": "Compte"
+    "name": "Nom"
   },
   "aiEndpoints": {
     "active": "Actif",
     "addEndpoint": "Ajouter un point de terminaison",
     "connected": "Connecté",
-    "description": "Configurez les points de terminaison IA pour l'analyse d'images. Les points de terminaison sont essayés dans l'ordre, de haut en bas.",
-    "disabled": "Désactivé",
     "error": "Erreur",
     "fields": {
       "name": "Nom",
@@ -48,11 +47,12 @@
     "testFailed": "Échec du test du point de terminaison",
     "textModels": "Texte : {models}",
     "title": "Points de terminaison IA",
-    "visionModels": "Vision : {models}"
+    "visionModels": "Vision : {models}",
+    "order": "Essayés de haut en bas.",
+    "moveUp": "Monter",
+    "moveDown": "Descendre"
   },
   "body": {
-    "bodyLabel": "Corps",
-    "description": "Aidez l'IA à recommander des tenues mieux ajustées",
     "errors": {
       "positiveNumber": "{field} doit être un nombre positif"
     },
@@ -84,7 +84,6 @@
   },
   "colors": {
     "colorsToAvoid": "Couleurs à éviter",
-    "description": "Sélectionnez les couleurs que vous aimez et celles à éviter dans les recommandations",
     "favoriteColors": "Couleurs préférées"
   },
   "confirmReset": "Réinitialiser les choix de couleurs, le lavage, les suggestions, les préférences des aperçus et les points de terminaison IA ?",
@@ -93,7 +92,6 @@
     "approximateDetectedWithReason": "Position approximative détectée ({reason})",
     "cityLabel": "Ville / Nom du lieu (facultatif)",
     "cityPlaceholder": "ex. Paris, France",
-    "description": "Définissez votre localisation pour des recommandations de tenues basées sur la météo",
     "detected": "Position détectée",
     "errors": {
       "geolocationDenied": "L'accès à la localisation a été refusé.",
@@ -111,20 +109,16 @@
     "latitude": "Latitude",
     "longitude": "Longitude",
     "required": "La localisation est requise pour les recommandations de tenues basées sur la météo.",
-    "selectTimezone": "Sélectionner le fuseau horaire",
     "timezone": "Fuseau horaire",
     "title": "Localisation",
     "useMyLocation": "Utiliser ma localisation"
   },
   "recommendations": {
     "suggestUnderwear": "Suggérer des sous-vêtements",
-    "suggestUnderwearHint": "Les suggestions de tenue peuvent inclure un sous-vêtement.",
     "optionsPerDay": "Tenues proposées par jour",
     "optionsPerDayDefault": "Par défaut (1 programmée, 3 sur demande)",
     "avoidRepeatDays": "Éviter les répétitions d'articles dans (jours)",
     "defaultOccasion": "Occasion par défaut",
-    "description": "Personnalisez la façon dont les recommandations de tenues sont générées",
-    "no": "Non",
     "preferUnderused": "Préférer les articles sous-utilisés",
     "title": "Paramètres de recommandation",
     "varietyLevel": "Niveau de variété",
@@ -132,19 +126,16 @@
       "high": "Élevé (essayer de nouvelles combinaisons)",
       "low": "Faible (rester sur les favoris)",
       "moderate": "Modéré"
-    },
-    "yes": "Oui"
+    }
   },
   "reset": "Réinitialiser les préférences",
   "resetScope": "Les choix de couleurs, le lavage, les suggestions, les préférences des aperçus et les points de terminaison IA reviennent aux valeurs par défaut.",
   "styleProfile": {
-    "description": "Ajustez votre préférence pour chaque style dans les recommandations de tenues",
     "title": "Profil de style"
   },
   "temperature": {
     "celsius": "Celsius",
     "coldThreshold": "Seuil de froid ({unit})",
-    "description": "Ajustez la façon dont les recommandations s'adaptent à la météo",
     "fahrenheit": "Fahrenheit",
     "hotThreshold": "Seuil de chaleur ({unit})",
     "layering": "Préférence de superposition",
@@ -227,7 +218,6 @@
     "empty": "Aucun jeton d’accès",
     "created": "Créé",
     "lastUsed": "Dernière utilisation",
-    "actions": "Actions",
     "never": "Jamais",
     "revoke": "Révoquer"
   },
@@ -271,7 +261,7 @@
     "busy": "Rien n'a changé. Réessayez dans un instant.",
     "changed": "Rien n'a changé. Vérifiez à nouveau.",
     "failed": "Rien n'a changé. Échec de l'enregistrement.",
-    "fixed": "Compte toujours : base des tenues",
+    "fixed": "Les interrupteurs grisés comptent toujours.",
     "cannotRestore": "Revenir en arrière ne rétablira pas :",
     "lost": {
       "ratings": "Certaines notes en étoiles",
@@ -288,7 +278,6 @@
     "markedNever": "Marquée « Jamais »"
   },
   "look": {
-    "title": "Apparence",
     "description": "Enregistré sur cet appareil.",
     "mode": "Mode",
     "accent": "Couleur d'accentuation",
