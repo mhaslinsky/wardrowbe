@@ -42,7 +42,8 @@ from app.utils.rate_limit import rate_limit_by_user
 logger = logging.getLogger(__name__)
 ANGLES = ("front", "quarter", "side")
 PREVIEW_IMAGE_CONFIG = {"imageSize": "2K", "aspectRatio": "3:4"}
-FACE_REFERENCE_TIMEOUT = 3.0
+# The first face cut after a restart loads the model and took 5.2 s on the server.
+FACE_REFERENCE_TIMEOUT = 15.0
 # A drawing still claimed after this has crashed.
 CLAIM_LIFETIME = timedelta(minutes=15)
 DRAWING_MEASUREMENT_FIELDS = frozenset(
