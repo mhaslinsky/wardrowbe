@@ -169,7 +169,8 @@ function PreviewPreferencesEditor() {
       </select>
     </SettingsRow>
     <SettingsRow wide label={t('preferences')} htmlFor="preview-lines">
-      <textarea id="preview-lines" aria-describedby="preview-limits" className="block w-full bg-transparent py-2 text-text" rows={4} value={text}
+      <textarea id="preview-lines" aria-describedby="preview-limits" className="block min-h-28 w-full bg-transparent py-2 text-text [field-sizing:content]"
+        rows={Math.max(4, text.split('\n').length)} value={text}
         onChange={(event) => { setText(event.target.value); setDirty(true); }} />
     </SettingsRow>
     {learning?.failed ? <p role="status" className="pt-3 text-sm text-destructive">{t('learnFailed')}</p>
