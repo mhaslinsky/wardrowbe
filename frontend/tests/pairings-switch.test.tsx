@@ -18,6 +18,7 @@ const state = vi.hoisted(() => ({
 }))
 
 vi.mock('@/lib/feature-switches', () => ({
+  FAMILY_ENABLED: false,
   get PAIRINGS_ENABLED() {
     return state.enabled
   },

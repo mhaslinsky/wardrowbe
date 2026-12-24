@@ -13,6 +13,7 @@ import { type Outfit } from '@/lib/hooks/use-outfits';
 import { useCurrentFamilyMember, useFamily } from '@/lib/hooks/use-family';
 import { useRotateImage } from '@/lib/hooks/use-items';
 import type { Item } from '@/lib/types';
+import { FAMILY_ENABLED } from '@/lib/feature-switches';
 import { FamilyRatingForm, FamilyRatingsDisplay } from '@/components/family-ratings';
 import { toast } from 'sonner';
 import Image from 'next/image';
@@ -57,7 +58,7 @@ export function OutfitPreviewDialog({ outfit, open, onClose, isOwner = true }: O
   const rotateImage = useRotateImage();
   const { data: family } = useFamily();
   const { member: currentMember } = useCurrentFamilyMember(family);
-  const isInFamily = !!family && !!currentMember;
+  const isInFamily = FAMILY_ENABLED && !!family && !!currentMember;
   const canRate = isInFamily && !isOwner;
   const myRating = outfit.family_ratings?.find((r) => r.user_id === currentMember?.id);
 
