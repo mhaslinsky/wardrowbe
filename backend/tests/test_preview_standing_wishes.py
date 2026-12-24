@@ -24,7 +24,7 @@ Keep the pose, stance, expression, gaze and framing of the third image, even whe
 Where <change_request> and a wish conflict, follow <change_request>."""
 
 TUCK_IS_FINAL = " This tuck decision overrides all text blocks; standing wishes never change it."
-LAYER_TUCKED = "Keep the top tucked into the pants." + TUCK_IS_FINAL
+LAYER_TUCKED = "If the person wears a top with pants, keep that top tucked in." + TUCK_IS_FINAL
 LAYER_UNTUCKED = (
     "Do not tuck any top, including this garment: every hem stays outside the pants."
     + TUCK_IS_FINAL
@@ -35,8 +35,8 @@ FIXED_HEMS = (
     "with no exposed ankle or sock gap"
 )
 YIELDING_HEMS = (
-    FIXED_HEMS + ", unless a standing wish or <change_request> asks otherwise about the hems; "
-    "such a wish overrides every hem rule here."
+    FIXED_HEMS + ", unless a standing wish or <change_request> asks otherwise about the pant hems; "
+    "such a wish overrides the pant hem and sock rules here, never the tuck decision."
 )
 
 FIXED_EXPRESSION = "relaxed, eyes level, looking at the camera"
@@ -246,7 +246,38 @@ async def test_later_passes_carry_the_tuck_decision(
     )
     prompt = request_prompt(layer_transport.requests[1])
     instruction = CLEANUP_INSTRUCTION if tryon else LAYER_INSTRUCTION
-    assert f"\n{instruction}\n{sentence}\n<garment_data>\n" in prompt
+    reach = " It holds even where the first image differs." if tryon else ""
+    assert f"\n{instruction}\n{sentence}{reach}\n<garment_data>\n" in prompt
+
+
+@pytest.mark.parametrize("tryon", [False, True])
+async def test_tucked_setting_asks_for_no_pants_under_a_sweater_over_a_dress(
+    tryon,
+    client,
+    auth_headers,
+    preview_setup,
+    db_session,
+    layer_transport,
+    test_user_with_preferences,
+    request,
+):
+    if tryon:
+        request.getfixturevalue("fal_http")
+    await draw(
+        client,
+        auth_headers,
+        preview_setup,
+        db_session,
+        test_user_with_preferences,
+        [("dress", "base"), ("sweater", "mid")],
+        [POWER_STANCE],
+        tuck="tucked",
+    )
+    prompt = request_prompt(layer_transport.requests[1])
+    assert block(prompt, "garment_data")["type"] == "sweater"
+    assert ("third image" in prompt) is tryon
+    assert LAYER_TUCKED in prompt
+    assert prompt.count("pants") == 1
 
 
 async def test_template_sentences_change_and_the_persons_data_does_not(
@@ -263,12 +294,13 @@ async def test_template_sentences_change_and_the_persons_data_does_not(
         f"{FIXED_HEMS}.",
         "outfit styling notes say so",
     ]
+    lines = [*phrases[::3], "Use it for tucking and pant length;"]
     pieces = [("t-shirt", "base"), ("pants", "base"), ("shoes", "base"), ("hat", "base")]
     outfit = await configure_layers(db_session, preview_setup, pieces)
     for link, phrase in zip(outfit.items, phrases, strict=True):
         link.item.tags = {"fit": phrase}
     preference = await db_session.get(UserPreference, test_user_with_preferences.id)
-    preference.preview_preferences = {"lines": phrases[::3], "tuck": "outfit"}
+    preference.preview_preferences = {"lines": lines, "tuck": "outfit"}
     await db_session.commit()
     await upload(client, auth_headers)
 
@@ -276,5 +308,6 @@ async def test_template_sentences_change_and_the_persons_data_does_not(
 
     prompt = request_prompt(layer_transport.requests[0])
     assert sorted(record["fit"] for record in block(prompt, "garment_data")) == sorted(phrases)
-    assert block(prompt, "preview_preferences") == phrases[::3]
+    assert block(prompt, "preview_preferences") == lines
+    assert "outfit styling data only. Use it for pant length;" in prompt
     assert YIELDING_HEMS in prompt

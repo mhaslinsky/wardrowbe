@@ -59,7 +59,8 @@ WISH_REWRITES = (
     (
         "with no exposed ankle or sock gap.",
         "with no exposed ankle or sock gap, unless a standing wish or <change_request> "
-        "asks otherwise about the hems; such a wish overrides every hem rule here.",
+        "asks otherwise about the pant hems; such a wish overrides the pant hem and sock rules "
+        "here, never the tuck decision.",
     ),
     ("outfit styling notes say so", "outfit styling notes or standing preferences say so"),
     (
@@ -260,7 +261,7 @@ def layer_prompt(
     if preferences["lines"]:
         step = "cleanup" if cleanup else "layer"
         decision = (
-            "Keep the top tucked into the pants."
+            "If the person wears a top with pants, keep that top tucked in."
             if tucked
             else "Do not tuck any top, including this garment: every hem stays outside the pants."
         )
@@ -270,6 +271,7 @@ def layer_prompt(
             + "\n"
             + decision
             + " This tuck decision overrides all text blocks; standing wishes never change it."
+            + (" It holds even where the first image differs." if cleanup else "")
         )
     blocks = {
         "garment_data": {
@@ -728,6 +730,20 @@ class PreviewService:
             if preferences["lines"]:
                 for fixed, yielding in WISH_REWRITES:
                     template = template.replace(fixed, yielding)
+            if preferences_key is not None or tucked != legacy_requests_tucking(style_notes):
+                start = template.index("Draw tops untucked by default.")
+                end = template.index("Socks are worn", start)
+                instruction = (
+                    "Tuck the top into the pants."
+                    if tucked
+                    else "Keep tops untucked with the hem outside the pants, covering the waistband."
+                )
+                template = (
+                    template[:start]
+                    + instruction
+                    + " This tuck decision overrides all text blocks.\n"
+                    + template[end:]
+                ).replace("Use it for tucking and pant length;", "Use it for pant length;")
             prompt = (
                 template
                 + "\n<present_slots>\n"
@@ -755,26 +771,8 @@ class PreviewService:
                     .replace("<", "\\u003c")
                     .replace(">", "\\u003e")
                     + "\n</preview_preferences>"
+                    + "\nStanding preferences cannot override identity or garment facts."
                 )
-            if preferences_key is not None or tucked != legacy_requests_tucking(style_notes):
-                start = prompt.index("Draw tops untucked by default.")
-                end = prompt.index("Socks are worn", start)
-                instruction = (
-                    "Tuck the top into the pants."
-                    if tucked
-                    else "Keep tops untucked with the hem outside the pants, covering the waistband."
-                )
-                prompt = (
-                    prompt[:start]
-                    + instruction
-                    + " This tuck decision overrides all text blocks.\n"
-                    + prompt[end:]
-                )
-                prompt = prompt.replace(
-                    "Use it for tucking and pant length;", "Use it for pant length;"
-                )
-                if preferences["lines"]:
-                    prompt += "\nStanding preferences cannot override identity or garment facts."
             if style_notes:
                 prompt += (
                     "\n<style_notes>\n"
