@@ -11,31 +11,26 @@
   "insightStartAdding": "まずはワードローブにアイテムを追加しましょう！",
   "insights": {
     "acceptanceTrend": {
-      "description": "提案への反応の推移",
+      "description": "週ごとの提案数と着用した割合",
       "title": "承認率の推移"
     },
     "colorDistribution": {
-      "description": "ワードローブで最も多い色",
       "noData": "色データがまだありません",
       "title": "色の分布"
     },
     "itemTypes": {
-      "description": "衣類タイプ別の内訳",
       "noData": "アイテムがまだありません",
       "title": "アイテムタイプ"
     },
     "leastWorn": {
-      "description": "これらを着てみましょう",
       "noData": "記録を続けましょう！",
       "title": "着用回数が少ない"
     },
     "mostWorn": {
-      "description": "お気に入り",
       "noData": "コーデの記録を始めましょう！",
       "title": "着用回数が多い"
     },
     "neverWorn": {
-      "description": "試してみませんか？",
       "noData": "すべてのアイテムを着用しました！",
       "title": "未着用"
     },
@@ -63,7 +58,5 @@
       "title": "着用回数"
     }
   },
-  "subtitle": "ワードローブのインサイトと統計",
-  "title": "分析",
   "wearCount": "{count}回"
 }

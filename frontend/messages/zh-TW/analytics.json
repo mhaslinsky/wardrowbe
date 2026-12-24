@@ -11,31 +11,26 @@
   "insightStartAdding": "先在衣櫥中新增一些單品吧！",
   "insights": {
     "acceptanceTrend": {
-      "description": "你對建議的回應趨勢",
+      "description": "每週建議數和已穿比例",
       "title": "接受率趨勢"
     },
     "colorDistribution": {
-      "description": "衣櫥中最常見的顏色",
       "noData": "尚無顏色資料",
       "title": "顏色分佈"
     },
     "itemTypes": {
-      "description": "依衣物類型分類",
       "noData": "尚無單品",
       "title": "單品類型"
     },
     "leastWorn": {
-      "description": "考慮穿穿這些",
       "noData": "繼續記錄！",
       "title": "最少穿著"
     },
     "mostWorn": {
-      "description": "你的最愛",
       "noData": "開始記錄你的穿搭！",
       "title": "最常穿著"
     },
     "neverWorn": {
-      "description": "該試試了？",
       "noData": "所有單品都穿過了！",
       "title": "從未穿過"
     },
@@ -63,7 +58,5 @@
       "title": "總穿著次數"
     }
   },
-  "subtitle": "你的衣櫥洞察與統計",
-  "title": "數據分析",
   "wearCount": "{count} 次"
 }

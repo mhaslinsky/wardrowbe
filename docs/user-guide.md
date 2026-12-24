@@ -19,7 +19,7 @@ Sources: [sign-in page](../frontend/app/login/page.tsx), [onboarding page](../fr
 
 On a phone, the bar at the bottom has **Today**, **Closet**, **Build**, **History** and **More**. On a computer, the bar at the top has **Today**, **Closet**, **Wishlist**, **Build**, **History**, **Inspiration**, **More** and **Search**. The current place is marked; the page of one outfit marks **History**. **Search** opens **Closet** with the cursor in the search box.
 
-**More** has two parts. **Places** lists every other page: **Suggest Outfit**, **Outfits**, **Trips**, **AI Learning**, **Analytics** and **Outfit selfie**. It also lists **Wishlist** and **Inspiration**, on a computer too. **Settings** has a page each for **Look**, **Colors**, **Fit**, **Washing**, **Suggestions**, **Preview photo**, **Account** and **Notifications**. This guide writes them as **Settings > Colors** and so on. The arrow beside the title goes back to **More**, except on **Notifications**, which has no arrow. At the bottom, use **Language** to change the language and **Sign out** to leave.
+**More** has two parts. **Places** lists every other page: **Suggest Outfit**, **Outfits**, **Trips**, **AI Learning**, **Analytics** and **Outfit selfie**. It also lists **Wishlist** and **Inspiration**, on a computer too. **Settings** has a page each for **Look**, **Colors**, **Fit**, **Washing**, **Suggestions**, **Preview photo**, **Account** and **Notifications**. This guide writes them as **Settings > Colors** and so on. The arrow beside the title of a settings page, **Trips**, **AI Learning**, **Analytics** or **Outfit selfie** goes back to **More**; on a phone, **Inspiration** has it too. At the bottom, use **Language** to change the language and **Sign out** to leave.
 
 ## Choose how the app looks
 
@@ -82,7 +82,7 @@ For previews to read a garment size, put it on a separate line in Notes as `Size
 
 If you own several identical copies of a piece, such as three pairs of the same socks, set **Quantity** (1 to 99) in **Edit item** and keep one wardrobe item for all of them. The wardrobe card and the item dialog then show how many copies are clean (for example, **2 of 3 clean**). Raising the quantity adds clean copies, and lowering it never leaves more clean copies than you own. Glasses have no quantity. See [laundry](#keep-laundry-up-to-date) for how copies are counted.
 
-Turn on **Indoor only** in **Edit item** for pieces you only wear at home, such as sweatpants or loungewear. Wherever Twill picks clothes for you, it uses them only for the **Lounge** occasion: outfit suggestions, scheduled outfits, trip plans, **What would I wear it with?** and inspiration matches. One exception: a piece you pick under **Build around a specific piece (optional)** is always used. On the web, an occasion picker shows **Lounge** only when it's already your saved default, **Trips** never offers it, and Inspiration always plans for a casual occasion.
+Turn on **Indoor only** in **Edit item** for pieces you only wear at home, such as sweatpants or loungewear. Wherever Twill picks clothes for you, it uses them only for the **Lounge** occasion: outfit suggestions, scheduled outfits, trip plans, **What would I wear it with?** and inspiration matches. One exception: a piece you pick under **Build around a piece** is always used. On the web, an occasion picker shows **Lounge** only when it's already your saved default, **Trips** never offers it, and Inspiration always plans for a casual occasion.
 
 The item dialog's **Used in** section lists the outfits and pairings that include the item, with the date each was last worn or planned (or **Saved** for a saved outfit with neither). Under outfits, each outfit appears once, even if it was suggested or worn on several days. An outfit that a pairing matched also appears under pairings, once for each pairing. Outfits also list one you once wore the item with, such as socks. Outfits and pairings that include a piece still on your **Wishlist** are left out. Select one to open it, and use **Load More** when a list is long.
 
@@ -141,16 +141,16 @@ For the skill and JSON formats, clear **Include my style preferences and sizes**
 - An outfit without a picture shows its pieces and **See it on me**. A picture is drawn only when you choose it, because each drawing uses your AI service. **See clothes on yourself** explains the reference photos it needs.
 - With no open suggestion, choose **Get options**.
 - Once you have logged an outfit, **Today** shows what you are wearing, with **Undo** on the picture. Right after **Wear this**, **Undo** is with the answer buttons instead. Any other outfit logged that day is named above the picture with its own **Undo**.
-- **Get another idea** opens **Suggest Outfit**, where you can ask for new suggestions, plan tomorrow, build around a piece, pick a saved or past outfit, or **Replace** what you logged.
+- **Get another idea** opens **Suggest Outfit**, where you can ask for new suggestions, plan tomorrow, build around a piece, pick one of your outfits or a past one, or **Replace** what you logged.
 
-The strip on top shows the past six days, today and two days ahead. Select a past day's picture to open what you wore. Select an empty past day to log it under **Your day** on **Suggest Outfit**. Select a day ahead to plan it; a planned day shows up to four of its outfit's main pieces, and a worn day without a picture does the same. **Schedules**, notification channels and **Analytics** are under **More**.
+The strip on top shows the past six days, today and two days ahead. Select a past day's picture to open what you wore. Select an empty past day to log it on **Suggest Outfit**. Select a day ahead to plan it; a planned day shows its outfit. An outfit without a picture shows up to four of its main pieces. **Schedules**, notification channels and **Analytics** are under **More**.
 
 ### Plan a day ahead
 
 Select tomorrow or the day after in the strip on **Today**. The arrows beside the day go further, up to 366 days ahead, and **Today** goes back.
 
-- **Planned** shows the main pieces of that day's outfit. Select it to open the outfit, or choose **Remove**.
-- **Suggestions** lists the open suggestions for that day. **Get options** asks for new ones, up to 7 days ahead.
+- **Planned** shows the outfit for that day. Select it to open it, or choose **Remove**.
+- **Suggestions** lists the open suggestions for that day. **Get options** asks for new ones, up to 7 days ahead. Once the day has all its options, **New suggestions** takes its place: it passes on the open ones, then asks for others. The planned outfit stays.
 - **Your outfits** starts with saved outfits that are ready to wear, then lists the rest of **Outfits**. Search by name or occasion. Outfits with a piece you do not own, or marked **Never**, are left out.
 - **Plan this** puts an outfit on the day, replacing the one planned before. A plan made from **Suggestions** keeps that card's pieces, such as its socks. A plan made from **Your outfits** takes the outfit's own pieces.
 - **Build one** opens **Build** with the day filled in. Saving adds the outfit to **Outfits**, plans it, and brings you back to the day. If it cannot be planned, a message says why and the outfit stays saved.
@@ -163,20 +163,20 @@ Sources: [plan screen](../frontend/components/look/plan/plan-screen.tsx), [Today
 
 In **Settings > Suggestions**, under **Outfit options per day**, choose 1 to 5. Changes save automatically. Scheduled runs generate that many options with one notification, and **Get options** fills the chosen day to that number. **Default (1 scheduled, 3 on request)** preserves the original counts. If the AI returns fewer options, those options are saved.
 
-1. Open **Suggest Outfit**. Set your location in **Settings > Account** first if weather is missing.
-2. Choose the occasion. To include a particular piece, open **Build around a specific piece (optional)** and choose it from your wardrobe.
-3. Select **Get Suggestion**. Compare the options with **Compare All**, or look at one with **Focus View**. Read the weather information and styling advice before choosing.
-4. Use **Generate 3 New Looks** or **Try Another** when you want other options. Each option has **I wore this**, **Swap a piece**, **Not today**, **Never** and **Save**. **Save** keeps the outfit under **Saved** on the **Outfits** page. A new outfit from a suggestion or a schedule takes the AI's short title as its name; outfits you already have keep theirs, or stay unnamed. When outfits are combined, a name you typed is kept over the AI's title.
+1. Open **Suggest Outfit**, from **Get another idea** on **Today** or from **More**. Set your location in **Settings > Account** first if weather is missing.
+2. Choose the **Occasion**. Under **Weather**, keep **Forecast** or choose another condition and temperature. To include a particular piece, choose **Build around a piece**.
+3. Select **Get options**. It fills the day to its number of options. **New suggestions** passes on the open suggestions first, then asks for others; an outfit you planned stays. Once the day is full, only **New suggestions** is offered, so choose it after you change the occasion, weather or piece.
+4. Each suggestion has **I wore this**, or **Plan this** for tomorrow. The plan keeps that suggestion's pieces. The button with three dots opens the reasons, the weather, the styling tip and the pieces with their layers, with **Swap a piece**, **Rate**, **Save**, **Not today** and **Never**. **Save** keeps the outfit under **Saved** on the **Outfits** page. Select the picture to open the outfit, where you can also choose **See it on me**. A new outfit from a suggestion or a schedule takes the AI's short title as its name; outfits you already have keep theirs, or stay unnamed. When outfits are combined, a name you typed is kept over the AI's title.
 5. **Not today** passes on the option for that date. **Never** also keeps that outfit out of future suggestions. It withdraws the outfit's other open suggestions for today and later, including scheduled notifications not yet sent, and trip days that held it show **No outfit**. Wearing the outfit or rating it 4 or 5 stars allows it again but does not bring those back. Both ask **What was wrong?** Add an optional note, such as "too dressy for sweatpants", then confirm. Ctrl+Enter or Cmd+Enter also sends it. Later suggestions take the note into account. If you use Home Assistant, a dismissed suggestion also leaves the today view, and its "wore today" action logs today's suggestion with the pieces you still own.
-6. The page lists only suggestions that are still open for the selected date. If a request for new options leaves none open, it shows **No open suggestions**.
+6. The page lists only suggestions that are still open for the selected date. If a request leaves none open, it shows **No open suggestions**; if it adds none, **Nothing new this time**. If AI is off or down, you can still pick one of your outfits.
 
 Integrations that write their own suggestions use `POST /api/v1/outfits/suggestions` and `POST /api/v1/pairings/item/{id}`. When the pieces that count are an outfit you marked **Never**, even with different socks, both answer 409 with `error_code` `OUTFIT_MARKED_NEVER` and the outfit's name in the message, and store nothing. Wearing that outfit or rating it 4 or 5 stars clears the mark.
 
 An inspiration photo that matches such an outfit is saved and linked to it, with no suggestion.
 
-You can use **Override weather** to try a different temperature or condition. New suggestions then follow it instead of the forecast, and need no location. Suggestions already listed stay as they are. **Reset** clears that override.
+For today, the page shows the current weather with the wind and a short tip. To try other weather, choose a condition under **Weather** and set the temperature. New suggestions then follow it instead of the forecast, for today or tomorrow, and need no location. Suggestions already listed stay as they are. Choose **Forecast** to go back.
 
-Pieces marked **Indoor only** are suggested only for the **Lounge** occasion, which the web app shows only when it's your saved default. A piece you choose under **Build around a specific piece (optional)** is still used for any occasion.
+Pieces marked **Indoor only** are suggested only for the **Lounge** occasion, which the web app shows only when it's your saved default. A piece you choose under **Build around a piece** is still used for any occasion.
 
 Suggestions skip shoes and bottoms worn twice in seven days, except for pieces you include and those needed to keep at least four choices per category.
 
@@ -195,7 +195,7 @@ Pairings is not available for now.
 
 Inspiration uses what is already in your wardrobe, except pieces marked **Indoor only**. Review missing matches before using the outfit.
 
-Sources: [suggest page](../frontend/app/dashboard/suggest/page.tsx), [inspiration page](../frontend/app/dashboard/inspiration/page.tsx), [inspiration service](../backend/app/services/inspiration_service.py).
+Sources: [suggest page](../frontend/components/look/day/day-screen.tsx), [inspiration page](../frontend/app/dashboard/inspiration/page.tsx), [inspiration service](../backend/app/services/inspiration_service.py).
 
 ## Save looks and record what you wore
 
@@ -235,9 +235,9 @@ On a saved outfit, choose **Wear today** to log it for today. For another day, o
 
 ### Use the daily view
 
-On the **Suggest Outfit** page, **Your day** shows open suggestions for today or tomorrow. Switch dates and choose **Get options** to generate suggestions for that date. To choose an outfit for a later day, see **Plan a day ahead**. **Saved outfits** and **Past outfits** give you more choices. **Worn** lists every wear of the day with the pieces worn, and **Past outfits** lists every earlier wear. **I wore this** on a past card logs the pieces that card shows.
+**Suggest Outfit** shows one day: today, tomorrow or a past day. Use the arrows beside the day; the calendar button goes back to today. To choose an outfit for a later day, see **Plan a day ahead**. Below the suggestions, **Your outfits** starts with saved outfits that are ready to wear, then lists the rest of **Outfits**; search it by name or occasion. **Past outfits** lists every earlier wear with its date, and **I wore this** there logs the pieces that wear had. Both show a few at a time; choose **Show more** for the next ones. Once the day is logged, **Worn** lists every wear of the day in their place.
 
-**Your day** refreshes automatically when you edit an outfit or item, change an item photo, log an item wear, or update an item's wash status elsewhere in Twill.
+**Suggest Outfit** refreshes automatically when you edit an outfit or item, change an item photo, log an item wear, or update an item's wash status elsewhere in Twill.
 
 An outfit you planned with **Plan for a day** is listed first, and only once. **Not today** on it also clears that outfit's other cards for that date. When **Undo** brings a planned outfit back, it is the only planned outfit left for that day.
 
@@ -278,7 +278,7 @@ To remove a wear, choose **Undo** on its row. If **Washed since?** appears, leav
 ### Log from an outfit selfie
 
 1. Open **Outfit selfie** and tap **Take photo** to use the camera, or **Choose photo** to pick one you already took. A full-length mirror photo works best.
-2. Review the wardrobe pieces the AI recognized. Remove an incorrect match, use **Swap** to replace it, or **Add item** to include a missing piece.
+2. Review the wardrobe pieces the AI recognized. Remove an incorrect match, use **Swap** to replace it, or **Add item** to include a missing piece. Both show pictures of your wardrobe to choose from.
 3. Choose **Log outfit** only after the selection is right. This saves the photo with the wear. If you already have an outfit with these pieces, the wear is logged on it. **View outfit** opens the logged result and its saved photo.
 
 The selfie matches existing wardrobe items. If nothing matches, add or correct your wardrobe photos first. If you confirm the same pieces already logged today, Twill returns the existing wear and keeps its photo. To confirm different pieces, undo today's wear first.
@@ -307,9 +307,9 @@ In **Count wears** mode, an item with a **Quantity** above 1 counts wears one co
 
 In **Settings > Washing**, choose a mode for each clothing type you own. Mode and wear interval changes save automatically for your wardrobe.
 
-Use **Counts toward the outfit** to save which clothing types should distinguish one outfit from another. By default, socks, neckwear, accessories and underwear ride along. The other clothing types count. Tops, bottoms, suits, dresses and other one-piece clothing, and footwear always count and cannot be switched off. These switches always show as on. To change other types, flip their switches, then choose **Review changes**. The preview shows each outfit that is **Combined** or **Split off**, which ones **Will be marked Never**, and what switching back can't restore. **Apply** saves the switches and lists what changed. **Cancel**, or a refused or busy save, leaves the switches as they were. If the server doesn't answer clearly, the page says it couldn't tell and shows the switches as saved on the server. A change that regroups nothing saves without a preview. **Reset preferences** keeps these switches.
+The **Outfit** switches save which clothing types should distinguish one outfit from another. By default, socks, neckwear, accessories and underwear ride along. The other clothing types count. Tops, bottoms, suits, dresses and other one-piece clothing, and footwear always count and cannot be switched off. They say **Always** in place of a switch. To change other types, flip their switches, then choose **Review changes**. The preview shows each outfit that is **Combined** or **Split off**, which ones **Will be marked Never**, and what switching back can't restore. **Apply** saves the switches and lists what changed. **Cancel**, or a refused or busy save, leaves the switches as they were. If the server doesn't answer clearly, the page says it couldn't tell and shows the switches as saved on the server. A change that regroups nothing saves without a preview. **Reset preferences** keeps these switches.
 
-- **Count wears** is the default. Choose 1 to 30 wears before washing, or **Never**. Select **Reset** to restore the built-in interval. If you switch back to this mode, the interval applies on the next wear or undo.
+- **Count wears** is the default. Choose 1 to 30 wears before washing, or **Never**. **Reset** appears under a type you changed and restores the built-in interval. If you switch back to this mode, the interval applies on the next wear or undo.
 - **I'll mark it** keeps counting wears. Logging a wear preserves the item's wash status and clean-copy count. **Edit item** disables the wash interval for these types. Trip planning can use clean pieces past their wear interval, with the usual single-wear limits for items like shirts and dresses. Use **Put in the wash** when the item needs washing.
 
 1. For a type set to **Count wears**, open an item and edit **Wash Interval** to override its type interval. To clear an override and use the type interval, leave the field blank and save. The **Default** placeholder shows the type interval.
@@ -327,22 +327,22 @@ Sources: [item dialog](../frontend/components/item-detail-dialog.tsx), [item upd
 
 1. Open **Trips**. Enter **Destination**, **Departure**, and **Return**. Departure must be today or later.
 2. Select **Occasions** for the trip. The selected occasions repeat in order across the days. The form allows up to 14 days.
-3. Choose **Plan trip**. Open a day's date to inspect its outfit.
-4. Review the **Packing list**, including quantities and how many days each item is worn. Open a piece to inspect it in Wardrobe.
+3. Choose **Plan trip**. Each day shows its outfit's pieces, or **No outfit**. Select a day to inspect its outfit.
+4. Review the **Packing list**, which shows how many days each item is worn, and how many to pack when it is more than one. Open a piece to inspect it in Wardrobe. On a computer, the form stays beside your trips.
 
-Each day has its own outfit suggestion and weather. Suggestions that use the same outfit share its wear history, rating and saved status. Check whether the weather comes from a forecast or a climate average when planning far ahead. Overlapping trips are rejected.
+Each day has its own outfit suggestion and weather, in the temperature unit from **Settings > Suggestions**. Suggestions that use the same outfit share its wear history, rating and saved status. Check whether the weather comes from a forecast or a climate average when planning far ahead. Overlapping trips are rejected.
 
 Deleting a trip removes its suggestions. An outfit stays if another trip or suggestion uses it, or if you wore, rated, saved, named or added notes or a photo to it, or marked it **Never**. Other outfits made for the trip are deleted.
 
 Trips leave out pieces marked **Indoor only**. Trip planning needs available clothes, working AI planning, and destination weather. If it fails, check the dates and wardrobe, then ask the operator if AI or weather is unavailable.
 
-Sources: [trip planning service](../backend/app/services/trip_service.py), [trips page](../frontend/app/dashboard/trips/page.tsx), [trip labels](../frontend/messages/en/trips.json).
+Sources: [trip planning service](../backend/app/services/trip_service.py), [trips page](../frontend/app/dashboard/trips/page.tsx), [one trip](../frontend/components/look/trips/trip-section.tsx), [trip labels](../frontend/messages/en/trips.json).
 
 ## Schedule outfits and notifications
 
 ### Set a schedule
 
-1. Open **Notifications** and choose **Add Schedule**.
+1. Open **Settings > Notifications** and choose **Add Schedule** below **Delivery Schedule**.
 2. Pick **Day**, **Time**, and **Occasion**. Check your **Timezone** in **Settings > Account** first.
 3. **Send notification** defaults to on. If it is on and no enabled channel is available, the worker skips outfit generation entirely. Set up and enable a channel, or switch **Send notification** off to generate outfits without sending notifications.
 4. Enable **Notify day before** to deliver on the previous day at the configured **Time**, using tomorrow's forecast when available. Choose an evening time if you prefer. Review the displayed notification day and time.
@@ -351,7 +351,7 @@ Review generated outfits in the daily view. Schedules can be enabled, disabled, 
 
 ### Add a delivery channel
 
-Under **Notification Channels**, choose **Add Channel** and a channel type:
+Under **Notification Channels** in **Settings > Notifications**, choose **Add Channel** and a channel type:
 
 - **ntfy Push Notifications**: use the server URL and topic agreed with the operator, and subscribe to that topic in your ntfy app. Add an access token if the server requires one; a server-configured token may be used when offered.
 - **Mattermost**: supply an incoming webhook created in Mattermost.
@@ -399,7 +399,7 @@ Sources: [photo and preference settings](../frontend/components/preview-photo-se
 2. Paste a **Product link** and choose **Read link**, or drop in a product screenshot. Link reading works with public pages, not signed-in store sessions. If a store blocks reading, try an image. The image form accepts JPEG, PNG, or WebP up to 20 MB.
 3. On **Confirm product**, review the name, brand, price, currency, selected size and color, fabric, care, and fit notes. Select the product images you want to keep, then save. Check the extracted details and fill in anything missing.
 4. Once the item is ready, open the piece's **…** button. **Preview on me** lets you preview it alone or with selected owned pieces. **What would I wear it with?** asks for outfits using your wardrobe. If an outfit with the same main pieces already exists, you get that one back unchanged, so you may see fewer than three ideas. The item you are considering always counts as a main piece, even socks or a belt. A new preview outfit is not saved under **Saved**, even after you buy the item. To keep it then, open it and choose **Save to Outfits**. If you already have an outfit with the same main pieces, that one is saved.
-5. If you purchase it, **Bought it** moves the item into your wardrobe after confirmation. A piece on the wishlist always sets an outfit apart. Once bought, your **Counts toward the outfit** settings apply, so outfits that now have the same pieces become one, with every wear, note and photo, the newest rating and the bought piece. A drawing that does not show the bought piece is removed. The page says how many outfits were combined. If it says it is busy, nothing was bought: try again. **Passed** on the piece asks for a reason and moves it off the wishlist. To see passed pieces, choose **Passed** on the title line (on a phone, in its **…** menu); to return, choose **Passed** again (on a phone, press **Passed** under the title, or choose **Wishlist** in the **…** menu). **Move back**, under a passed piece's **…** button, restores it to **Wishlist**.
+5. If you purchase it, **Bought it** moves the item into your wardrobe after confirmation. A piece on the wishlist always sets an outfit apart. Once bought, your **Outfit** switches in **Settings > Washing** apply, so outfits that now have the same pieces become one, with every wear, note and photo, the newest rating and the bought piece. A drawing that does not show the bought piece is removed. The page says how many outfits were combined. If it says it is busy, nothing was bought: try again. **Passed** on the piece asks for a reason and moves it off the wishlist. To see passed pieces, choose **Passed** on the title line (on a phone, in its **…** menu); to return, choose **Passed** again (on a phone, press **Passed** under the title, or choose **Wishlist** in the **…** menu). **Move back**, under a passed piece's **…** button, restores it to **Wishlist**.
 
 A piece's page has its own address and shows the picture, brand, name, price, **Planned size** and **Your note** (**Full note** shows all of a long one). On a computer, the pictures at the top switch between pieces on your wishlist.
 
@@ -456,7 +456,7 @@ Feel and quality reasons use Fabric detail and Warmth notes. Pluses cite liked o
 
 On **Colors**, **Fit**, **Washing**, **Suggestions** and **Account**, choices and color picks save immediately, sliders save when released, and text and number fields save when you leave the field. Beside the title, **Saved** confirms a save. If a save fails, **Could not save** appears. The field returns to its last saved value unless you edited it again; the error message gives the reason. Leaving a page saves valid text drafts. Invalid standing rules trigger a warning on navigation links. Invalid rules, coordinates and measurements are still there when you return, with the reason. Saves continue in the same queue when you go to another page. Reloading or closing the tab warns while edits remain; confirming can discard unsaved edits. Preview preferences and the fit profile have their own save buttons. **Saved** disappears while the fit profile has unsaved edits.
 
-**Reset preferences**, on **Settings > Account**, asks first. It restores the defaults for your color picks, **Washing**, **Suggestions**, preview preferences and **AI Endpoints**, and clears your excluded items and combinations. If it fails, **Could not save** stays on **Account** when you return. Your color season, **Counts toward the outfit** switches, location, measurements, fit profile, photos and look stay.
+**Reset preferences**, on **Settings > Account**, asks first. It restores the defaults for your color picks, **Washing**, **Suggestions**, preview preferences and **AI Endpoints**, and clears your excluded items and combinations. If it fails, **Could not save** stays on **Account** when you return. Your color season, the **Outfit** switches, location, measurements, fit profile, photos and look stay.
 
 **Settings > Account** has your name, email and:
 
@@ -472,11 +472,11 @@ On **Colors**, **Fit**, **Washing**, **Suggestions** and **Account**, choices an
 - **Recommendation Settings**: choose a default occasion, outfit options per day, variety, repeat avoidance, and whether to prefer underused items. Turn on **Suggest underwear** to let daily outfit suggestions include at most one underwear piece; it is off by default.
 - **Standing rules**: add one instruction per line, up to 20 rules of 300 characters each.
 
-**Settings > Washing** sets the laundry mode, wear interval and **Counts toward the outfit** switch by clothing type. See [laundry](#keep-laundry-up-to-date).
+**Settings > Washing** sets the laundry mode, wear interval and **Outfit** switch by clothing type. See [laundry](#keep-laundry-up-to-date).
 
 **Settings > Fit** has your body measurements and the fit profile. Under **Body Measurements**, choose metric or imperial units, enter the measurements you know and usual clothing sizes. Unit changes wait for pending saves.
 
-Under **Fit profile**, use **Add brand size** under **Brand sizes** to record a brand, optional line, actual size, and note. Use **Add skip entry** under **Skip list** for brands or lines that do not work for you, with a reason. Add neck, sleeve, and thigh measurements in centimeters if useful. Describe a well-fitting piece under **Reference garment**, then save.
+Under **Fit profile**, use **Add brand size** under **Brand sizes** to record a brand, optional line, actual size, and note. Use **Add skip entry** under **Skip list** for brands or lines that do not work for you, with a reason. Each entry is one row with its brand, line and size or reason. Select the row to open its fields. Add neck, sleeve, and thigh measurements in centimeters if useful. Describe a well-fitting piece under **Reference garment**, then save.
 
 Also correct individual clothing details and notes in Wardrobe. Personal measurements, brand sizes, and garment notes serve different purposes; a usual shirt size does not describe every brand's fit.
 
@@ -524,7 +524,7 @@ Operator note: graceful shutdown allows five seconds for writes and one for clea
 
 ### Review AI Learning
 
-Open **AI Learning** after logging wears, rating outfits, or choosing **Not today** or **Never**. A wear counts in favor, **Not today** counts slightly against, and **Never** counts as a rejection. **Not today** stops counting once you wear that outfit or mark it **Never**. Suggestions you ignore or replace by wearing something else change nothing. The acceptance rate is the share of wears among your wears, **Not today** answers and **Never** marks. Twill tells the AI to keep two pieces apart only after two different outfits you marked **Never** contain both and you have never worn them together. The **Great match!** and **Help us learn your style** insights need at least five of those answers. The dismissal note does not change these figures. A rating counts once toward the average rating. It shows feedback totals, acceptance rate, style ratings, learned color and style preferences, occasion patterns, weather preferences, and combinations you tend to like.
+Open **AI Learning** after logging wears, rating outfits, or choosing **Not today** or **Never**. A wear counts in favor, **Not today** counts slightly against, and **Never** counts as a rejection. **Not today** stops counting once you wear that outfit or mark it **Never**. Suggestions you ignore or replace by wearing something else change nothing. The acceptance rate is the share of wears among your wears, **Not today** answers and **Never** marks. Twill tells the AI to keep two pieces apart only after two different outfits you marked **Never** contain both and you have never worn them together. The **Great match!** and **Help us learn your style** insights need at least five of those answers. The dismissal note does not change these figures. A rating counts once toward the average rating. It shows feedback totals, acceptance rate, style ratings, learned color and style preferences, occasion patterns, weather preferences with the average number of pieces, and combinations you tend to like. Red bars mark colors and styles you dislike.
 
 Outfit suggestions use what this page shows, including your active style insights and the weather pattern that fits the day's temperature. Your own choices win: the AI is not told that you favor a learned color if it is on your avoid list or if your color season avoids it, unless you chose that color as a favorite. **Should I buy this?** follows the same color rule and also uses your active style insights.
 
@@ -551,7 +551,7 @@ Sources: [family leave and feed endpoints](../backend/app/api/families.py), [fam
 
 ## Read your wardrobe statistics
 
-**Analytics** shows item totals, outfits generated, acceptance rate, and total wears. Each outfit counts once toward the outfit total and average rating, even if you've worn it several times. **Total Wears** counts each logged outfit wear. **Acceptance Rate Trend** compares suggestions you wore with those you dismissed. Color and clothing-type charts describe your wardrobe's mix. **Most Worn**, **Least Worn**, and **Never Worn** help you find favorites and overlooked pieces.
+**Analytics** shows item totals, outfits generated, acceptance rate, and total wears. Each outfit counts once toward the outfit total and average rating, even if you've worn it several times. **Total Wears** counts each logged outfit wear. **Acceptance Rate Trend** shows how many suggestions each week had, then the share you wore out of those you wore or dismissed. Color and clothing-type charts describe your wardrobe's mix. **Most Worn**, **Least Worn**, and **Never Worn** help you find favorites and overlooked pieces. Select a piece to open it.
 
 Wear statistics depend on logging wears, and acceptance statistics depend on responding to suggestions. Empty charts are expected before you have that activity. Use the figures to see which items get regular use.
 

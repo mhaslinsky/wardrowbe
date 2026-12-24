@@ -1,13 +1,14 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { Archive, Check, Droplets, Heart } from 'lucide-react';
+import { Archive, Droplets, Heart } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { useClothingColors, useClothingTypes } from '@/lib/hooks/use-translated-constants';
+import { useClothingTypes } from '@/lib/hooks/use-translated-constants';
 import { cn } from '@/lib/utils';
-import { CHART_COLORS, MOODS, tileInk } from './color-moods';
+import { ColorChart } from '@/components/look/color-chart';
+import { CHART_COLORS, MOODS } from './color-moods';
 import { FILTER_HEADING as HEADING, FilterWords as Words } from '@/components/look/filter-words';
 import { ClosetView, MAIN_SORTS, SEASONS, SORT_OPTIONS } from './use-closet-view';
 
@@ -16,14 +17,12 @@ export function FilterControls({ view }: { view: ClosetView }) {
   const t = useTranslations('wardrobe');
   const tc = useTranslations('common');
   const seasons = useTranslations('constants.seasons');
-  const colorNames = useClothingColors();
   const clothingTypes = useClothingTypes();
   // What is set under More stays in sight.
   const [more, setMore] = useState(
     () => view.needsWash || view.favorite || view.archived || view.type !== 'all' || !MAIN_SORTS.includes(view.sortIndex),
   );
   const ids = useId();
-  const nameOf = (color: string) => colorNames.find((one) => one.value === color)?.name ?? color;
   const toggles = [
     { label: t('needsWash'), Icon: Droplets, on: view.needsWash, set: view.setNeedsWash },
     { label: t('favorites'), Icon: Heart, on: view.favorite, set: view.setFavorite },
@@ -66,28 +65,7 @@ export function FilterControls({ view }: { view: ClosetView }) {
       </div>
 
       <h2 id={`${ids}-color`} className={HEADING}>{t('closet.color')}</h2>
-      <div role="group" aria-labelledby={`${ids}-color`} className="grid grid-cols-6 border-y">
-        {CHART_COLORS.map((color) => {
-          const on = view.colors.includes(color.value);
-          const { dark, plate } = tileInk(color.hex);
-          return (
-            <button
-              key={color.value}
-              type="button"
-              aria-pressed={on}
-              onClick={() => view.toggleColor(color.value)}
-              className={cn(
-                'relative flex h-[50px] min-w-0 items-end break-words px-0.5 pb-[5px] text-left text-[10px] font-medium uppercase tracking-tighter leading-[11px] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-4',
-                dark ? 'text-photo-ink' : 'text-photo-paper',
-              )}
-              style={{ backgroundColor: color.hex }}
-            >
-              {plate ? <span className="max-w-full bg-photo-paper px-0.5 text-photo-ink">{nameOf(color.value)}</span> : nameOf(color.value)}
-              {on && <Check aria-hidden strokeWidth={3} className="absolute right-1.5 top-1.5 h-4 w-4" />}
-            </button>
-          );
-        })}
-      </div>
+      <ColorChart labelledBy={`${ids}-color`} selected={view.colors} onToggle={view.toggleColor} />
 
       <Words
         label={t('closet.season')}

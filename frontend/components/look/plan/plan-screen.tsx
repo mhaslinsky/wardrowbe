@@ -3,28 +3,27 @@
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { LIST_BLEED, listColumns } from '@/components/look/list-grid';
 import { DayPicture } from '@/components/look/month/day-picture';
 import { OutfitTile, type ListedOutfit } from '@/components/look/outfits/outfit-tile';
 import { rememberedAcross } from '@/components/look/outfits/use-outfits-view';
-import { ScreenTitle } from '@/components/look/screen-title';
+import { ReadAgain } from '@/components/look/read-again';
 import { useLookedAtAgain } from '@/components/look/use-looked-at-again';
 import { shiftDay } from '@/components/look/week-strip';
 import { Button } from '@/components/ui/button';
-import { useDaySuggestions, useGenerateDayOptions, usePlanOutfit, useRemovePlans } from '@/lib/hooks/use-day-outfits';
+import { usePlanOutfit, useRemovePlans } from '@/lib/hooks/use-day-outfits';
 import { useOutfitTitle } from '@/lib/hooks/use-outfit-title';
 import type { Outfit } from '@/lib/hooks/use-outfits';
 import { usePreferences } from '@/lib/hooks/use-preferences';
 import { useUserProfile, useUserToday } from '@/lib/hooks/use-user';
 import { cn, formatShortDate } from '@/lib/utils';
+import { DayHeading, DayNotice } from './day-heading';
 import { OPTION_DAYS, PLAN_DAYS, planDay, planPath } from './plan-day';
 import { PLAN_HEADING, PLAN_LINK } from './styles';
+import { useDayOptions } from './use-day-options';
 import { usePlanProblem } from './use-plan-problem';
 import { YourOutfits } from './your-outfits';
-
-const ARROW = 'flex h-11 w-11 items-center justify-center disabled:opacity-30';
 
 const listed = (outfit: Outfit & { rating: number | null }): ListedOutfit => ({ ...outfit, pieces: outfit.items });
 
@@ -33,6 +32,7 @@ export function PlanScreen() {
   const t = useTranslations('outfits.plan');
   const to = useTranslations('outfits');
   const words = useTranslations('outfits.day');
+  const ask = useTranslations('suggest');
   const common = useTranslations('common');
   const locale = useLocale();
   const titleOf = useOutfitTitle();
@@ -46,16 +46,15 @@ export function PlanScreen() {
   const tomorrow = shiftDay(today, 1);
   const day = planDay(asked, today) ?? tomorrow;
   const { data: preferences } = usePreferences();
-  const suggestions = useDaySuggestions(day, known);
+  const dayOptions = useDayOptions(day, known);
+  const { suggestions, planned, full, asking } = dayOptions;
   const plan = usePlanOutfit();
   const remove = useRemovePlans();
-  const generate = useGenerateDayOptions();
   const [across] = useState(rememberedAcross);
   const [notice, setNotice] = useState({ day: '', text: '' });
   const [busy, setBusy] = useState(false);
   // A second tap lands before the buttons have been drawn again.
   const sending = useRef(false);
-  const asking = useRef(false);
   const planBox = useRef<HTMLElement>(null);
   const planName = useRef<HTMLHeadingElement>(null);
   // The button that had the focus when it was pressed, and the plan that may take it off the screen.
@@ -66,10 +65,8 @@ export function PlanScreen() {
     if (known && asked !== day) router.replace(planPath(day));
   }, [known, asked, day, router]);
 
-  const looks = suggestions.data ?? [];
-  const planned = looks.find((look) => look.isPlan);
   // An earlier plan left open by Build is no suggestion.
-  const options = looks.filter((look) => !look.isPlan);
+  const options = dayOptions.open.filter((look) => !look.isPlan);
 
   useEffect(() => { shownDay.current = day; }, [day]);
 
@@ -115,16 +112,6 @@ export function PlanScreen() {
 
   const removePlan = () => send(() => remove.mutateAsync(day), t('removed'), () => t('removeFailed'));
 
-  // Each request is a paid AI call.
-  const getOptions = () => {
-    if (asking.current) return;
-    asking.current = true;
-    generate.mutate(
-      { date: day, occasion: preferences?.default_occasion || 'casual' },
-      { onSettled: () => { asking.current = false; } },
-    );
-  };
-
   // Until the day has been read, nobody can see what a plan would take the place of.
   const waiting = busy || !suggestions.data;
   // Two suggestions can be one outfit with other small pieces, so those go by their own id.
@@ -150,7 +137,6 @@ export function PlanScreen() {
 
   if (!known) return <p role="status">{common('loading')}</p>;
 
-  const generating = generate.isPending;
   const canGenerate = day <= shiftDay(today, OPTION_DAYS);
   const line = notice.day === day ? notice.text : '';
 
@@ -158,22 +144,11 @@ export function PlanScreen() {
     <div className="-mt-3 lg:mt-0 lg:flex lg:items-start lg:gap-6">
       <div className="space-y-3 lg:sticky lg:top-20 lg:w-[22rem] lg:shrink-0 lg:border-r lg:pr-6">
         <div>
-          <Link href="/dashboard" className="flex min-h-11 w-fit items-center gap-2 font-title text-action uppercase">
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            {words('today')}
-          </Link>
-          <ScreenTitle
-            titles={[{ label: dayName(day) }]}
-            action={
-              <>
-                <button type="button" className={ARROW} aria-label={words('previous')} disabled={day <= tomorrow} onClick={() => router.push(planPath(shiftDay(day, -1)))}>
-                  <ChevronLeft aria-hidden="true" className="h-5 w-5" />
-                </button>
-                <button type="button" className={ARROW} aria-label={words('next')} disabled={day >= shiftDay(today, PLAN_DAYS)} onClick={() => router.push(planPath(shiftDay(day, 1)))}>
-                  <ChevronRight aria-hidden="true" className="h-5 w-5" />
-                </button>
-              </>
-            }
+          <DayHeading
+            title={dayName(day)}
+            first={day <= tomorrow}
+            last={day >= shiftDay(today, PLAN_DAYS)}
+            onStep={(days) => router.push(planPath(shiftDay(day, days)))}
           />
         </div>
 
@@ -200,21 +175,10 @@ export function PlanScreen() {
           ) : !suggestions.isError && (
             <p className="py-3 text-xl font-semibold">{t('nothing')}</p>
           )}
-          {suggestions.isError && (
-            <div role="alert" className="flex flex-wrap items-center gap-3 py-2">
-              <p>{to('calendar.suggestedError')}</p>
-              <Button variant="outline" className="h-11" onClick={() => void suggestions.refetch()}>{common('tryAgain')}</Button>
-            </div>
-          )}
+          {suggestions.isError && <ReadAgain message={to('calendar.suggestedError')} onRetry={() => void suggestions.refetch()} />}
         </section>
 
-        {/* At the thumb on a phone, where the button that was pressed may be far below the plan. */}
-        <p
-          role="status"
-          className={cn(line && 'fixed inset-x-0 bottom-[var(--dock)] z-30 flex min-h-11 items-center border-t bg-background px-4 py-2 lg:static lg:border-0 lg:px-0')}
-        >
-          {line}
-        </p>
+        <DayNotice>{line}</DayNotice>
       </div>
 
       <div className={cn('mt-6 min-w-0 flex-1 space-y-6 lg:mt-0 lg:pb-0', line && 'pb-12')}>
@@ -223,12 +187,13 @@ export function PlanScreen() {
             <div className="mb-1 flex items-center justify-between gap-3">
               <h2 className={PLAN_HEADING}>{words('options')}</h2>
               {canGenerate && (
-                <button type="button" className={PLAN_LINK} disabled={generating} onClick={getOptions}>
-                  {generating ? common('loading') : words('generate')}
+                <button type="button" className={PLAN_LINK} disabled={!dayOptions.canAsk || busy} onClick={() => void dayOptions.ask(full ? 'new' : 'more', { occasion: preferences?.default_occasion || 'casual' })}>
+                  {asking ? common('loading') : full ? ask('options.generateNew') : words('generate')}
                 </button>
               )}
             </div>
-            {generate.isError && generate.variables?.date === day && <p role="alert">{words('generateFailed')}</p>}
+            {canGenerate && dayOptions.countFailed && <ReadAgain message={to('calendar.suggestedError')} onRetry={dayOptions.countAgain} />}
+            {dayOptions.problem && <p role="alert">{dayOptions.problem}</p>}
             {options.length > 0 ? (
               <ul className={cn(listColumns(across), LIST_BLEED)}>{options.map((look) => tile(listed(look.outfit), look.suggestionId))}</ul>
             ) : suggestions.data && (

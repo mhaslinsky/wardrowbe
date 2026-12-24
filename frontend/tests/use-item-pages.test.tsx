@@ -2,14 +2,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode } from 'react'
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { WearActions } from '@/components/day-outfits'
+import { SwapPicker } from '@/components/swap-picker'
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { useItemPages } from '@/lib/hooks/use-items'
 import { queryKeys } from '@/lib/hooks/query-keys'
 import type { Item, Outfit } from '@/lib/types'
 import { sessionMock, translationMock } from './setup'
 
-const wear = vi.hoisted(() => vi.fn())
-vi.mock('@/lib/hooks/use-day-outfits', () => ({ useLogDayWear: () => ({ mutateAsync: wear, isPending: false }) }))
+const wear = vi.fn()
 vi.mock('@/lib/hooks/use-user', () => ({
   useUserToday: () => () => '2026-10-24',
   useUserProfile: () => ({ data: { timezone: 'America/New_York' } }),
@@ -27,6 +27,13 @@ const largeWardrobe = [currentShoe, boots, ...Array.from({ length: 270 }, (_, in
 const filters = { needs_wash: false, is_archived: false }
 let client: QueryClient
 let requests: number[]
+
+const Swap = () => (
+  <Dialog>
+    <DialogTrigger>swap</DialogTrigger>
+    <DialogContent aria-describedby={undefined}><DialogTitle>swap</DialogTitle><SwapPicker outfit={outfit} onConfirm={wear} /></DialogContent>
+  </Dialog>
+)
 
 function wrapper({ children }: { children: React.ReactNode }) {
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>
@@ -54,7 +61,7 @@ function stubItems(secondPage: () => Response | Promise<Response> = () => serveP
 }
 
 function openPicker() {
-  render(<WearActions outfit={outfit} date="2026-10-24" />, { wrapper })
+  render(<Swap />, { wrapper })
   fireEvent.click(screen.getByRole('button', { name: 'swap' }))
   return within(screen.getByRole('dialog'))
 }
@@ -184,7 +191,7 @@ it('loads pages in order under StrictMode with page one already cached', async (
     if (page === 3) return servePage(3, largeWardrobe)
     throw new Error(`Unexpected page ${page}`)
   })
-  render(<StrictMode><WearActions outfit={outfit} date="2026-10-24" /></StrictMode>, { wrapper })
+  render(<StrictMode><Swap /></StrictMode>, { wrapper })
   fireEvent.click(screen.getByRole('button', { name: 'swap' }))
   await waitFor(() => expect(requests).toContain(2))
   expect(requests).toEqual([2])

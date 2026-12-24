@@ -202,6 +202,7 @@
     "title": "Dein Tag",
     "previous": "Vorheriger Tag",
     "next": "Nächster Tag",
+    "showToday": "Heute anzeigen",
     "today": "Heute",
     "generate": "Optionen laden",
     "options": "Vorschläge",

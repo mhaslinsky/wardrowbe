@@ -30,6 +30,16 @@ export function cardOutfit({ outfit, outfit_rating }: SuggestionCard): Outfit & 
   return { ...outfit, feedback: null, rating: outfit_rating };
 }
 
+/** A suggestion as the day's screens list it. */
+export const asDayLook = (row: SuggestionCard) => ({
+  suggestionId: row.id,
+  origin: row.origin,
+  isPlan: isOpenPlan(row),
+  outfit: cardOutfit(row),
+  /** With any that were deleted since, which `outfit` leaves out. */
+  proposed: row.proposed_items,
+});
+
 /** A plan for a day that is still open. Build can leave several on one day; the newest counts. A deleted pairing leaves manual rows too. */
 export const isOpenPlan = ({ origin, occasion, status }: Pick<DaySuggestion, 'origin' | 'occasion' | 'status'>) =>
   origin === 'manual' && occasion !== 'pairing' && (status === 'suggested' || status === 'viewed');
@@ -46,7 +56,7 @@ export function useDaySuggestions(date: string, enabled: boolean) {
     queryFn: async ({ signal }) => {
       const suggestions = await api.get<SuggestionCard[]>('/suggestions', { params: { date, with_outfits: 'true' }, signal });
       return suggestions.filter(({ status }) => status === 'suggested' || status === 'viewed')
-        .map((row) => ({ suggestionId: row.id, isPlan: isOpenPlan(row), outfit: cardOutfit(row) }));
+        .map(asDayLook);
     },
   });
 }
@@ -172,10 +182,11 @@ export function useDaySelection() {
   return { date: selectedDate ?? today, today, setDate, ready: !!profile };
 }
 
-export function useGenerateDayOptions() {
+export function useGenerateDayOptions({ toastsOwnErrors = false } = {}) {
   useSetTokenIfAvailable();
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { toastsOwnErrors },
     mutationFn: (request: SuggestRequest & { date: string }) =>
       api.post<Outfit[]>('/outfits/suggest-options', request),
     onSuccess: () => invalidateOutfitCaches(queryClient),

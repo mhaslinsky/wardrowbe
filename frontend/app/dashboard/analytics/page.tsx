@@ -1,365 +1,141 @@
 'use client';
 
-import {
-  Shirt,
-  Sparkles,
-  TrendingUp,
-  Activity,
-  Lightbulb,
-  PieChart,
-  BarChart,
-} from 'lucide-react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Skeleton } from '@/components/ui/skeleton';
-import { Progress } from '@/components/ui/progress';
-import { useAnalytics } from '@/lib/hooks/use-analytics';
-import { AcceptanceTrendChart } from '@/components/acceptance-trend-chart';
-import { useColorLabel, useTypeLabel } from '@/lib/hooks/use-translated-constants';
-import { useAnalyticsInsightLines } from '@/lib/hooks/use-insight-text';
-import { colorSwatch } from '@/lib/colors';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
+import { AcceptanceTrendChart } from '@/components/acceptance-trend-chart';
+import { GridProblem, TILE_GAP } from '@/components/look/list-grid';
+import { BarRow, NumberGrid } from '@/components/look/numbers';
+import { clothesClass, CUT_OUT, PiecePlate, Tile } from '@/components/look/tile';
+import { SettingsPart } from '@/components/settings/rows';
+import { SettingsScreen } from '@/components/settings/settings-screen';
+import { useAnalytics, type AnalyticsData, type WearStats } from '@/lib/hooks/use-analytics';
+import { useAnalyticsInsightLines } from '@/lib/hooks/use-insight-text';
+import { useColorLabel, useTypeLabel } from '@/lib/hooks/use-translated-constants';
+import { MORE } from '@/lib/places';
+import { cn } from '@/lib/utils';
 
-function StatCard({
-  title,
-  value,
-  description,
-  icon: Icon,
-  trend,
-}: {
-  title: string;
-  value: string | number;
-  description: string;
-  icon: React.ComponentType<{ className?: string }>;
-  trend?: 'up' | 'down' | 'neutral';
-}) {
-  return (
-    <Card>
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-        <CardTitle className="text-sm font-medium">{title}</CardTitle>
-        <Icon className="h-4 w-4 text-muted-foreground" />
-      </CardHeader>
-      <CardContent>
-        <div className="text-2xl font-bold">{value}</div>
-        <p className="text-xs text-muted-foreground flex items-center gap-1">
-          {trend === 'up' && <TrendingUp className="h-3 w-3 text-success" />}
-          {trend === 'down' && <TrendingUp className="h-3 w-3 text-danger rotate-180" />}
-          {description}
-        </p>
-      </CardContent>
-    </Card>
-  );
-}
+const EMPTY = 'pt-3 text-sm text-muted-foreground';
+const largest = (rows: { percentage: number }[]) => Math.max(...rows.map((row) => row.percentage), 1);
 
-function LoadingSkeleton() {
-  return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
-        {[1, 2, 3, 4].map((i) => (
-          <Card key={i}>
-            <CardHeader className="pb-2">
-              <Skeleton className="h-4 w-24" />
-            </CardHeader>
-            <CardContent>
-              <Skeleton className="h-8 w-16 mb-1" />
-              <Skeleton className="h-3 w-32" />
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <Skeleton className="h-5 w-32" />
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-2">
-              {[1, 2, 3, 4, 5].map((i) => (
-                <Skeleton key={i} className="h-6 w-full" />
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <Skeleton className="h-5 w-32" />
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-2">
-              {[1, 2, 3, 4, 5].map((i) => (
-                <Skeleton key={i} className="h-6 w-full" />
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-    </div>
-  );
-}
-
-function ColorBar({ color, percentage }: { color: string; percentage: number }) {
+function PieceTiles({ items }: { items: WearStats[] }) {
   const t = useTranslations('analytics');
-  const colorLabel = useColorLabel();
-
-  return (
-    <div className="flex items-center gap-3">
-      <div className="w-4 h-4 rounded border" style={{ backgroundColor: colorSwatch(color) }} />
-      <div className="flex-1">
-        <div className="flex justify-between text-sm mb-1">
-          <span>{colorLabel(color)}</span>
-          <span className="text-muted-foreground">{t('percent', { value: percentage.toFixed(1) })}</span>
-        </div>
-        <Progress value={percentage} className="h-2" />
-      </div>
-    </div>
-  );
-}
-
-function ItemCard({ item }: { item: { id: string; name: string | null; type: string; thumbnail_url: string | null; wear_count: number } }) {
   const typeLabel = useTypeLabel();
-  const t = useTranslations('analytics');
   return (
-    <Link
-      href={`/dashboard/wardrobe?item=${item.id}`}
-      className="flex items-center gap-3 p-2 rounded-lg hover:bg-muted transition-colors"
-    >
-      <div className="w-12 h-12 rounded bg-muted overflow-hidden relative flex-shrink-0">
-        {item.thumbnail_url ? (
-          <Image
-            src={item.thumbnail_url}
-            alt={item.name || typeLabel(item.type)}
-            fill
-            className="object-cover"
-            sizes="48px"
-          />
-        ) : (
-          <div className="w-full h-full flex items-center justify-center">
-            <Shirt className="h-6 w-6 text-muted-foreground" />
-          </div>
+    <ul className={cn('-mx-4 grid grid-cols-3 sm:-mx-6 sm:grid-cols-5 lg:mx-0 lg:grid-cols-3', TILE_GAP)}>
+      {items.map((item) => {
+        const name = item.name || typeLabel(item.type);
+        const href = `/dashboard/wardrobe?item=${item.id}`;
+        return (
+          <Tile
+            key={item.id}
+            across={3}
+            name={name}
+            href={href}
+            photo={
+              // For touch and mouse; keyboards use the name.
+              <Link href={href} tabIndex={-1} aria-hidden="true">
+                <PiecePlate
+                  className="aspect-square"
+                  fallback={typeLabel(item.type)}
+                  picture={item.thumbnail_url && (
+                    <Image src={item.thumbnail_url} alt="" fill className={cn(clothesClass(item.thumbnail_url), CUT_OUT, 'p-2')} sizes="(min-width: 1024px) 11vw, 33vw" />
+                  )}
+                />
+              </Link>
+            }
+          >
+            <p className="break-words text-sm text-muted-foreground">
+              {item.name && <>{typeLabel(item.type)} · </>}{t('wearCount', { count: item.wear_count })}
+            </p>
+          </Tile>
+        );
+      })}
+    </ul>
+  );
+}
+
+function Numbers({ data }: { data: AnalyticsData }) {
+  const t = useTranslations('analytics');
+  const typeLabel = useTypeLabel();
+  const colorLabel = useColorLabel();
+  const insights = useAnalyticsInsightLines(data);
+  const { wardrobe, color_distribution: colors, type_distribution: types, acceptance_trend: trend } = data;
+  const { acceptance_rate: acceptance, average_rating: rating } = wardrobe;
+  const colorMax = largest(colors);
+  const typeMax = largest(types);
+
+  return (
+    <>
+      <NumberGrid
+        numbers={[
+          { label: t('stats.totalItems.title'), value: wardrobe.total_items, note: t('stats.totalItems.description', { count: wardrobe.items_by_status.ready }) },
+          { label: t('stats.outfitsGenerated.title'), value: wardrobe.total_outfits, note: t('stats.outfitsGenerated.description', { count: wardrobe.outfits_this_week }) },
+          {
+            label: t('stats.acceptanceRate.title'),
+            value: acceptance != null ? t('percent', { value: acceptance }) : '-',
+            note: acceptance != null ? t('stats.acceptanceRate.description') : t('stats.totalWears.noData'),
+            up: acceptance != null && acceptance > 50,
+          },
+          { label: t('stats.totalWears.title'), value: wardrobe.total_wears, note: rating != null ? t('stats.avgRating', { rating }) : t('stats.totalWears.description') },
+        ]}
+      />
+
+      <div className="grid grid-cols-1 gap-8 empty:hidden lg:grid-cols-2 lg:gap-12">
+        {insights.length > 0 && (
+          <SettingsPart title={t('insights.title')}>
+            <ul>
+              {insights.map((insight, index) => <li key={index} className="border-b py-3 text-text">{insight}</li>)}
+            </ul>
+          </SettingsPart>
+        )}
+        {trend.some((week) => week.total > 0) && (
+          <SettingsPart title={t('insights.acceptanceTrend.title')} hint={t('insights.acceptanceTrend.description')}>
+            <AcceptanceTrendChart data={trend} />
+          </SettingsPart>
         )}
       </div>
-      <div className="flex-1 min-w-0">
-        <p className="break-words font-medium">{item.name || typeLabel(item.type)}</p>
-        <p className="text-sm text-muted-foreground capitalize">{typeLabel(item.type)}</p>
+
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-3 lg:gap-12">
+        <SettingsPart title={t('insights.colorDistribution.title')}>
+          {colors.length === 0 ? <p className={EMPTY}>{t('insights.colorDistribution.noData')}</p> : (
+            <ul className="pt-2">
+              {colors.slice(0, 8).map(({ color, percentage }) => (
+                <BarRow key={color} label={colorLabel(color)} color={color} value={t('percent', { value: percentage.toFixed(1) })} share={percentage / colorMax} />
+              ))}
+            </ul>
+          )}
+        </SettingsPart>
+        <div className="min-w-0 lg:col-span-2">
+          <SettingsPart title={t('insights.itemTypes.title')}>
+            {types.length === 0 ? <p className={EMPTY}>{t('insights.itemTypes.noData')}</p> : (
+              <ul className={cn('pt-2', types.length > 8 && 'gap-12 lg:columns-2')}>
+                {types.map(({ type, count, percentage }) => (
+                  <BarRow key={type} label={typeLabel(type)} value={String(count)} share={percentage / typeMax} />
+                ))}
+              </ul>
+            )}
+          </SettingsPart>
+        </div>
       </div>
-      <Badge variant="secondary">{t('wearCount', { count: item.wear_count })}</Badge>
-    </Link>
+
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-3 lg:gap-12">
+        {([['mostWorn', data.most_worn], ['leastWorn', data.least_worn], ['neverWorn', data.never_worn]] as const).map(([list, items]) => (
+          <SettingsPart key={list} title={t(`insights.${list}.title`)}>
+            {items.length === 0 ? <p className={EMPTY}>{t(`insights.${list}.noData`)}</p> : <PieceTiles items={items} />}
+          </SettingsPart>
+        ))}
+      </div>
+    </>
   );
 }
 
 export default function AnalyticsPage() {
-  const typeLabel = useTypeLabel();
   const t = useTranslations('analytics');
+  const common = useTranslations('common');
   const { data, isLoading, isError } = useAnalytics(60);
-  const insights = useAnalyticsInsightLines(data);
 
-  if (isLoading) {
-    return (
-      <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">{t('title')}</h1>
-          <p className="text-muted-foreground">{t('subtitle')}</p>
-        </div>
-        <LoadingSkeleton />
-      </div>
-    );
-  }
-
-  if (isError || !data) {
-    return (
-      <div className="text-center py-8 text-danger">
-        {t('loadError')}
-      </div>
-    );
-  }
-
-  const { wardrobe, color_distribution, type_distribution, most_worn, least_worn, never_worn, acceptance_trend } = data;
-
-  return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">{t('title')}</h1>
-        <p className="text-muted-foreground">{t('subtitle')}</p>
-      </div>
-
-      {/* Stats Cards */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          title={t('stats.totalItems.title')}
-          value={wardrobe.total_items}
-          description={t('stats.totalItems.description', { count: wardrobe.items_by_status.ready })}
-          icon={Shirt}
-        />
-        <StatCard
-          title={t('stats.outfitsGenerated.title')}
-          value={wardrobe.total_outfits}
-          description={t('stats.outfitsGenerated.description', { count: wardrobe.outfits_this_week })}
-          icon={Sparkles}
-        />
-        <StatCard
-          title={t('stats.acceptanceRate.title')}
-          value={wardrobe.acceptance_rate != null ? t('percent', { value: wardrobe.acceptance_rate }) : '-'}
-          description={wardrobe.acceptance_rate != null ? t('stats.acceptanceRate.description') : t('stats.totalWears.noData')}
-          icon={TrendingUp}
-          trend={wardrobe.acceptance_rate != null && wardrobe.acceptance_rate > 50 ? 'up' : undefined}
-        />
-        <StatCard
-          title={t('stats.totalWears.title')}
-          value={wardrobe.total_wears}
-          description={wardrobe.average_rating != null ? t('stats.avgRating', { rating: wardrobe.average_rating }) : t('stats.totalWears.description')}
-          icon={Activity}
-        />
-      </div>
-
-      {/* Insights */}
-      {insights.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Lightbulb className="h-5 w-5" />
-              {t('insights.title')}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <ul className="space-y-2">
-              {insights.map((insight, i) => (
-                <li key={i} className="flex items-start gap-2 text-sm">
-                  <div className="h-1.5 w-1.5 rounded-full bg-primary mt-2 flex-shrink-0" />
-                  <span>{insight}</span>
-                </li>
-              ))}
-            </ul>
-          </CardContent>
-        </Card>
-      )}
-
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        {/* Color Distribution */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <PieChart className="h-5 w-5" />
-              {t('insights.colorDistribution.title')}
-            </CardTitle>
-            <CardDescription>{t('insights.colorDistribution.description')}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {color_distribution.length === 0 ? (
-              <p className="text-muted-foreground text-sm">{t('insights.colorDistribution.noData')}</p>
-            ) : (
-              <div className="space-y-3">
-                {color_distribution.slice(0, 8).map((color) => (
-                  <ColorBar key={color.color} color={color.color} percentage={color.percentage} />
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Type Distribution */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <BarChart className="h-5 w-5" />
-              {t('insights.itemTypes.title')}
-            </CardTitle>
-            <CardDescription>{t('insights.itemTypes.description')}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {type_distribution.length === 0 ? (
-              <p className="text-muted-foreground text-sm">{t('insights.itemTypes.noData')}</p>
-            ) : (
-              <div className="space-y-3">
-                {type_distribution.map((type) => (
-                  <div key={type.type} className="flex items-center justify-between">
-                    <span className="capitalize">{typeLabel(type.type)}</span>
-                    <div className="flex items-center gap-2">
-                      <Progress value={type.percentage} className="w-24 h-2" />
-                      <span className="text-sm text-muted-foreground w-12 text-right">
-                        {type.count}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        {/* Most Worn */}
-        <Card>
-          <CardHeader>
-            <CardTitle>{t('insights.mostWorn.title')}</CardTitle>
-            <CardDescription>{t('insights.mostWorn.description')}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {most_worn.length === 0 ? (
-              <p className="text-muted-foreground text-sm">{t('insights.mostWorn.noData')}</p>
-            ) : (
-              <div className="space-y-1">
-                {most_worn.map((item) => (
-                  <ItemCard key={item.id} item={item} />
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Least Worn */}
-        <Card>
-          <CardHeader>
-            <CardTitle>{t('insights.leastWorn.title')}</CardTitle>
-            <CardDescription>{t('insights.leastWorn.description')}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {least_worn.length === 0 ? (
-              <p className="text-muted-foreground text-sm">{t('insights.leastWorn.noData')}</p>
-            ) : (
-              <div className="space-y-1">
-                {least_worn.map((item) => (
-                  <ItemCard key={item.id} item={item} />
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Never Worn */}
-        <Card>
-          <CardHeader>
-            <CardTitle>{t('insights.neverWorn.title')}</CardTitle>
-            <CardDescription>{t('insights.neverWorn.description')}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {never_worn.length === 0 ? (
-              <p className="text-muted-foreground text-sm">{t('insights.neverWorn.noData')}</p>
-            ) : (
-              <div className="space-y-1">
-                {never_worn.map((item) => (
-                  <ItemCard key={item.id} item={item} />
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Acceptance Trend */}
-      {acceptance_trend.length > 0 && acceptance_trend.some((t) => t.total > 0) && (
-        <Card>
-          <CardHeader>
-            <CardTitle>{t('insights.acceptanceTrend.title')}</CardTitle>
-            <CardDescription>{t('insights.acceptanceTrend.description')}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <AcceptanceTrendChart data={acceptance_trend} />
-          </CardContent>
-        </Card>
-      )}
-    </div>
-  );
+  let content = <p role="status">{common('loading')}</p>;
+  if (!isLoading) content = isError || !data ? <GridProblem message={t('loadError')} /> : <Numbers data={data} />;
+  return <SettingsScreen place="analytics" back={MORE} wide>{content}</SettingsScreen>;
 }

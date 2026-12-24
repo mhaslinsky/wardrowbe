@@ -131,6 +131,17 @@ describe('selfie confirmation', () => {
     expect(screen.getByRole('link', { name: 'viewOutfit' })).toHaveAttribute('href', '/dashboard/outfits/logged-outfit');
     expect(screen.getByRole('button', { name: 'confirm' })).toBeDisabled();
   });
+  it('removing the piece being swapped closes the picker', async () => {
+    requestMock.mockResolvedValueOnce(reply({ matches: [wardrobe[0]], considered: 3 }));
+    mount(); choose();
+    await screen.findByText('Blue shirt');
+    fireEvent.click(screen.getByRole('button', { name: 'swap' }));
+    expect(screen.getByRole('button', { name: 'swap' })).toHaveAttribute('aria-pressed', 'true');
+    expect(await screen.findByRole('button', { name: 'White shirt' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'remove' }));
+    expect(screen.getByText('noneFound')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'White shirt' })).not.toBeInTheDocument();
+  });
   it('keeps request ids for retries and changes them after a correction or photo reset', async () => {
     requestMock.mockResolvedValueOnce(reply({ matches: [wardrobe[0]], considered: 3 }))
       .mockResolvedValue(reply({ detail: 'Unavailable' }, 502));

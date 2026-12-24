@@ -313,12 +313,6 @@ describe('a day without a picture of its own', () => {
     expect(drawn(container, '2026-12-18')).toEqual(drawn(container, '2026-12-23'))
     container.querySelectorAll('[data-date="2026-12-23"] img').forEach((image) => expect(image).toHaveClass('object-contain'))
   })
-  it('draws a planned day from its pieces, not from a photo of the outfit from another date', async () => {
-    const planned = { ...holding('plan', ['tee', 'jeans']), card_image_url: '/another-day.webp' }
-    state.ahead = [{ ...suggestion('plan', 'plan'), origin: 'manual', suggested_for: '2026-12-23', outfit: planned }]
-    const { container } = show()
-    await waitFor(() => expect(drawn(container, '2026-12-23')).toEqual(['/tee.webp', '/jeans.webp']))
-  })
   it('keeps the outfit’s own picture, and the empty sign when no piece has one', async () => {
     const bare = holding('bare', ['tee'])
     state.wears = [

@@ -7,8 +7,8 @@ const state = vi.hoisted(() => ({
   update: vi.fn().mockResolvedValue({}),
 }))
 vi.mock('@/lib/hooks/use-notifications', () => ({
-  useNotificationSettings: () => ({ data: [], isLoading: false }),
-  useSchedules: () => ({ data: [{ id: 'weekend', day_of_week: 5, notification_time: '20:00', occasion: 'casual', enabled: true, notify_day_before: true, notify: false }], isLoading: false }),
+  useNotificationSettings: () => ({ data: [], isPending: false }),
+  useSchedules: () => ({ data: [{ id: 'weekend', day_of_week: 5, notification_time: '20:00', occasion: 'casual', enabled: true, notify_day_before: true, notify: false }], isPending: false }),
   useCreateSchedule: () => ({ mutateAsync: state.create }),
   useUpdateSchedule: () => ({ mutateAsync: state.update }),
   useDeleteSchedule: () => ({ mutateAsync: vi.fn() }),

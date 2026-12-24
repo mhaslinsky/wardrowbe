@@ -216,7 +216,7 @@ type Props = Omit<ComponentProps<typeof WashingSettings>, 'identityTypes' | 'onI
   saved: Switches;
 };
 
-/** The washing card, where counting switches are staged, previewed and applied together. */
+/** The washing list, where counting switches are staged, previewed and applied together. */
 export function OutfitCountingSettings({ saved, ...washing }: Props) {
   const translate = useTranslations('settings');
   const queryClient = useQueryClient();
@@ -303,9 +303,9 @@ export function OutfitCountingSettings({ saved, ...washing }: Props) {
     <>
       <WashingSettings {...washing} identityTypes={staged ?? saved} onIdentityTypeChange={change} switchesLocked={busy || outOfDate}>
         {staged && (
-          <div className="flex gap-2">
-            <Button type="button" size="sm" disabled={busy} onClick={() => ask.mutate(staged)}>{translate('counting.review')}</Button>
-            <Button type="button" size="sm" variant="outline" disabled={busy} onClick={putBack}>{translate('counting.cancel')}</Button>
+          <div className="sticky bottom-[var(--dock)] z-20 flex gap-2 border-t bg-background py-2">
+            <Button type="button" className="h-11 flex-1" disabled={busy} onClick={() => ask.mutate(staged)}>{translate('counting.review')}</Button>
+            <Button type="button" className="h-11 flex-1" variant="outline" disabled={busy} onClick={putBack}>{translate('counting.cancel')}</Button>
           </div>
         )}
       </WashingSettings>
