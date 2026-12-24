@@ -1,2 +1,2 @@
-The first image's pose, stance, expression, gaze and framing already follow the standing wishes in <preview_preferences>: keep those exactly.
+Keep the pose, stance, expression, gaze and framing of the third image, even where the first image differs: the third image already follows the standing wishes in <preview_preferences>.
 Where <change_request> and a wish conflict, follow <change_request>.
