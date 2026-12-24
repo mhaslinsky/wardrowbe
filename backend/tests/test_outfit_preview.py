@@ -1607,8 +1607,13 @@ async def test_read_keeps_the_picture_during_a_redraw_and_drops_an_old_claim(
 
 
 async def test_the_outfit_list_says_which_card_picture_is_drawn(
-    client, auth_headers, preview_setup, provider
+    client, auth_headers, preview_setup, provider, db_session
 ):
+    from datetime import UTC, datetime
+
+    outfit = await db_session.get(Outfit, preview_setup["outfit"])
+    outfit.saved_at = datetime.now(UTC)
+    await db_session.commit()
     url = preview_setup["url"]
     await upload(client, auth_headers)
     drawn = (await client.post(url, headers=auth_headers)).json()
