@@ -15,6 +15,7 @@ interface RejectNoteDialogProps {
   confirmLabel?: string;
   onCancel: () => void;
   onConfirm: (note: string) => void;
+  onCloseAutoFocus?: (event: Event) => void;
 }
 
 export function RejectNoteDialog({
@@ -24,6 +25,7 @@ export function RejectNoteDialog({
   confirmLabel,
   onCancel,
   onConfirm,
+  onCloseAutoFocus,
 }: RejectNoteDialogProps) {
   const t = useTranslations('suggest.rejectNote');
   const tCommon = useTranslations('common');
@@ -44,7 +46,7 @@ export function RejectNoteDialog({
 
   return (
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && close()}>
-      <DialogContent className="sm:max-w-md" aria-describedby={undefined}>
+      <DialogContent className="sm:max-w-md" aria-describedby={undefined} onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>{t('title')}</DialogTitle>
         </DialogHeader>
@@ -66,10 +68,10 @@ export function RejectNoteDialog({
           </p>
         )}
         <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={close}>
+          <Button variant="ghost" className="min-h-11" onClick={close}>
             {tCommon('cancel')}
           </Button>
-          <Button variant="destructive" onClick={confirm} disabled={pending}>
+          <Button variant="destructive" className="min-h-11" onClick={confirm} disabled={pending}>
             {confirmLabel ?? t('confirm')}
           </Button>
         </div>

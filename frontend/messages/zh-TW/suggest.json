@@ -1,19 +1,13 @@
 {
+  "aiOff": "AI 無法使用。請從你的穿搭中選擇。",
   "baseItem": {
     "all": "全部",
     "basePiece": "基礎單品",
     "change": "更改",
-    "chooseItem": "選擇衣物",
-    "chooseItemHint": "選擇襯衫、長褲、鞋子或作為主體的單品",
-    "clear": "清除",
-    "dialogDescription": "從衣櫥中選擇一件單品來圍繞其搭配穿搭。",
-    "dialogTitle": "為穿搭選擇單品",
-    "mustInclude": "必須包含",
-    "remove": "移除",
-    "subtitle": "選擇一件必須包含在穿搭中的襯衫、長褲、鞋子或單品",
-    "title": "圍繞特定單品搭配（選填）"
+    "chooseItem": "圍繞一件單品搭配",
+    "dialogTitle": "選擇單品",
+    "remove": "移除"
   },
-  "error": "產生穿搭建議失敗，請重試。",
   "feedback": {
     "commentsOptional": "留言（選填）",
     "commentsPlaceholder": "對這套穿搭有什麼想法？",
@@ -42,26 +36,11 @@
     "noteHint": "備註將用於今後的推薦。"
   },
   "generating": "正在為你打造穿搭...",
-  "getSuggestion": "取得建議",
-  "greeting": {
-    "afternoon": "午安",
-    "evening": "晚安",
-    "morning": "早安"
-  },
-  "location": {
-    "notSet": "尚未設定位置",
-    "setDescription": "在設定中設定位置以獲得天氣相關建議"
-  },
-  "loveIt": "超喜歡",
+  "more": "{name}的更多操作",
   "noOpenSuggestions": "沒有待處理的推薦",
-  "occasionPrompt": "什麼場合？",
+  "nothingNew": "這次沒有新推薦",
   "options": {
-    "allOptions": "全部對比",
-    "chooseThis": "選擇這套穿搭",
-    "generateNew": "重新生成3套穿搭",
-    "optionNumber": "搭配 {number}",
-    "singleView": "單套檢視",
-    "title": "{count}套穿搭方案"
+    "generateNew": "新的推薦"
   },
   "outfitPreview": {
     "familyRatings": {
@@ -81,15 +60,12 @@
   },
   "saveFailed": "儲存失敗",
   "saved": "已儲存",
-  "startOver": "重新開始",
-  "subtitle": "為你的一天找到完美穿搭",
   "tip": "提示：",
-  "tryAnother": "試試其他",
   "weather": {
-    "feelsLike": "體感 {temp}°",
     "feelsLikeInline": "（體感 {temp}°）",
     "rainChance": "{chance}% 降雨機率",
-    "windSpeed": "{speed} km/h"
+    "windSpeed": "{speed} km/h",
+    "windSpeedMph": "{speed} mph"
   },
   "weatherHints": {
     "cold": "注意保暖 - 天氣很冷",
@@ -100,13 +76,10 @@
     "windy": "考慮穿防風的衣服"
   },
   "weatherOverride": {
-    "active": "天氣覆蓋啟用中",
-    "condition": "狀況",
-    "overrideWeather": "覆蓋天氣",
-    "reset": "重設",
-    "temperature": "溫度"
+    "forecast": "預報",
+    "temperature": "溫度",
+    "title": "天氣"
   },
-  "yourOutfit": "你的穿搭",
   "rejectNote": {
     "title": "哪裡不合適？",
     "placeholder": "備註（選填）",

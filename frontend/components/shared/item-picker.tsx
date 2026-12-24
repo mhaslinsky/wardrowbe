@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import { garmentImageUrl } from '@/lib/garment-image';
-import { Check, Loader2, Search } from 'lucide-react';
+import { Loader2, Search } from 'lucide-react';
 
+import { TILE_GAP } from '@/components/look/list-grid';
+import { clothesClass } from '@/components/look/tile';
 import { Input } from '@/components/ui/input';
 import { useItems } from '@/lib/hooks/use-items';
 import { cn } from '@/lib/utils';
@@ -152,7 +154,8 @@ export function ItemPicker({
           placeholder={t('search')}
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          className="pl-9 h-9"
+          aria-label={t('search')}
+          className="h-11 pl-9"
         />
       </div>
 
@@ -183,49 +186,19 @@ export function ItemPicker({
         onScroll={handleScroll}
         className={cn('overflow-y-auto py-2 -mx-1 px-1', heightClass)}
       >
-        <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2">
+        <div className={cn('grid grid-cols-3 gap-y-3 sm:grid-cols-4', TILE_GAP)}>
           {items.map((item) => {
             const isSelected = selectedIds.has(item.id);
+            const name = item.name || typeLabel(item.type);
+            const picture = garmentImageUrl(item, 'card');
             return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onToggle(item)}
-                className={cn(
-                  'relative aspect-square rounded-lg overflow-hidden border-2 transition-all bg-muted',
-                  isSelected
-                    ? 'border-primary ring-2 ring-primary/20'
-                    : 'border-border hover:border-muted-foreground/50'
-                )}
-              >
-                {garmentImageUrl(item, 'card') ? (
-                  <Image
-                    src={garmentImageUrl(item, 'card')!}
-                    alt={item.name || typeLabel(item.type)}
-                    fill
-                    className="object-contain"
-                    sizes="(max-width: 640px) 33vw, 20vw"
-                    loading="lazy"
-                  />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center bg-muted">
-                    <span className="text-xs text-muted-foreground">
-                      {typeLabel(item.type)}
-                    </span>
-                  </div>
-                )}
-                {isSelected && (
-                  <div className="absolute inset-0 bg-primary/30 flex items-center justify-center">
-                    <div className="rounded-full bg-primary p-1.5 shadow-lg">
-                      <Check className="h-4 w-4 text-primary-foreground" />
-                    </div>
-                  </div>
-                )}
-                <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-photo-ink/70 to-transparent p-1.5">
-                  <span className="text-[10px] sm:text-xs text-photo-paper font-medium truncate block">
-                    {item.name ?? item.type}
-                  </span>
-                </div>
+              <button key={item.id} type="button" aria-pressed={isSelected} onClick={() => onToggle(item)} className="flex min-w-0 flex-col text-left">
+                <span className={cn('relative block aspect-square w-full bg-plate', isSelected && 'border-b-[3px] border-highlight')}>
+                  {picture && (
+                    <Image src={picture} alt={name} fill className={cn(clothesClass(picture), 'object-contain p-2')} sizes="(max-width: 640px) 33vw, 20vw" loading="lazy" />
+                  )}
+                </span>
+                <span className="mx-1 mt-1 line-clamp-2 text-[0.8125rem] leading-4">{name}</span>
               </button>
             );
           })}

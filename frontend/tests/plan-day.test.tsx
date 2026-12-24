@@ -14,7 +14,9 @@ const state = vi.hoisted(() => ({
   rows: [] as Row[],
   records: [] as Record<string, unknown>[],
   fail: [] as string[],
+  perDay: undefined as number | undefined,
   profile: null as Promise<void> | null,
+  preferences: null as Promise<void> | null,
   // Keeps the next read of a day waiting, with the rows of when it was asked.
   hold: null as Promise<void> | null,
   get: vi.fn(),
@@ -59,7 +61,10 @@ vi.mock('@/lib/api', async (original) => {
           await state.profile
           return { timezone: 'America/New_York' }
         }
-        if (path === '/users/me/preferences') return { default_occasion: 'office' }
+        if (path === '/users/me/preferences') {
+          await state.preferences
+          return { default_occasion: 'office', options_per_day: state.perDay }
+        }
         if (state.fail.includes(path)) throw new actual.ApiError('Down', 400, {})
         // The day alone names a planned outfit once, plans first; a range has every row, the oldest first.
         if (path === '/suggestions' && state.hold) {
@@ -91,7 +96,7 @@ vi.mock('@/lib/api', async (original) => {
 const piece = (id: string, needsWash = false) => ({ id: `${id}-shirt`, name: `${id} shirt`, type: 'shirt', thumbnail_url: `/${id}.webp`, needs_wash: needsWash })
 const row = (id: string, origin: string, date: string): Row => {
   const outfit = { id, name: id, occasion: 'casual', items: [piece(id)] }
-  return { id: `s-${id}`, origin, status: 'suggested', suggested_for: date, outfit, outfit_rating: null } as Row
+  return { id: `s-${id}`, outfit_id: id, origin, status: 'suggested', suggested_for: date, proposed_items: [], outfit, outfit_rating: null } as Row
 }
 const record = (name: string, extra: object = {}) => ({
   id: name, name, occasion: 'casual', card_image_url: null, pieces: [piece(name)], rating: null, wears: [], unowned_item_ids: [], never_at: null, ready: false, ...extra,
@@ -151,12 +156,14 @@ beforeEach(() => {
   // 10 PM on Dec 22 in New York, already Dec 23 in UTC.
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-12-23T03:00:00Z'))
+  state.perDay = undefined
   sessionMock.status = 'authenticated'
   window.localStorage.clear()
   state.rows = [row('Idea', 'on_demand', TOMORROW)]
   state.records = [record('Blue day'), record('Ready look', { ready: true })]
   state.fail = []
   state.profile = null
+  state.preferences = null
   state.hold = null
   state.get.mockReset()
   state.toast.mockReset()
@@ -394,6 +401,124 @@ describe('planning', () => {
       await waitFor(() => expect(stale()).toEqual([true, true, true, true]))
       await ready('Ready look')
     }
+  })
+})
+
+describe('a full day', () => {
+  const skips = () => posted().filter((path) => path.endsWith('/skip')).sort()
+  const ask = async (name: string) => {
+    await waitFor(() => expect(screen.getByRole('button', { name })).toBeEnabled())
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name })) })
+  }
+
+  it('offers New suggestions in place of Get options, and passes over the open ones first', async () => {
+    state.rows = ['One', 'Two', 'Three'].map((id) => row(id, 'on_demand', TOMORROW))
+    state.post.mockImplementation(async (path: string) => {
+      if (path !== '/outfits/suggest-options') return answers(path)
+      state.rows.push(row('Fresh', 'on_demand', TOMORROW))
+      return []
+    })
+    show()
+    await tile('One')
+    expect(screen.queryByRole('button', { name: 'generate' })).not.toBeInTheDocument()
+    await ask('options.generateNew')
+    expect(skips()).toEqual(['/suggestions/s-One/skip', '/suggestions/s-Three/skip', '/suggestions/s-Two/skip'])
+    expect(state.post).toHaveBeenLastCalledWith('/outfits/suggest-options', { date: TOMORROW, occasion: 'office' })
+    expect(await tile('Fresh')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'One' })).not.toBeInTheDocument()
+  })
+  it('counts an option hidden by the plan, passes over it and keeps the plan', async () => {
+    state.rows = [row('Two', 'manual', TOMORROW), ...['One', 'Two', 'Three'].map((id) => ({ ...row(id, 'on_demand', TOMORROW), id: `o-${id}` }))]
+    show()
+    await within(await planned()).findByRole('link', { name: 'Two' })
+    await screen.findByRole('button', { name: 'options.generateNew' })
+    expect(screen.queryByRole('button', { name: 'generate' })).toBeNull()
+    await ask('options.generateNew')
+    expect(skips()).toEqual(['/suggestions/o-One/skip', '/suggestions/o-Three/skip', '/suggestions/o-Two/skip'])
+    expect(within(await planned()).getByRole('link', { name: 'Two' })).toBeInTheDocument()
+  })
+  it('asks for another when the only option of the day is also the plan', async () => {
+    state.perDay = 1
+    state.rows = [row('Two', 'manual', TOMORROW), { ...row('Two', 'on_demand', TOMORROW), id: 'hidden' }]
+    state.post.mockImplementation(async (path: string) => {
+      if (path !== '/outfits/suggest-options') return answers(path)
+      // As the server does: a day with its one option gets no other.
+      if (!state.rows.some((other) => other.id === 'hidden')) state.rows.push(row('Fresh', 'on_demand', TOMORROW))
+      return []
+    })
+    show()
+    await ask('options.generateNew')
+    expect(await tile('Fresh')).toBeInTheDocument()
+    expect(within(await planned()).getByRole('link', { name: 'Two' })).toBeInTheDocument()
+    expect(skips()).toEqual(['/suggestions/hidden/skip'])
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+  it('holds only the day that was asked about', async () => {
+    let release = () => {}
+    state.post.mockImplementationOnce(() => new Promise((resolve) => { release = () => resolve([]) }))
+    show()
+    await tile('Idea')
+    await ask('generate')
+    expect(screen.getByRole('button', { name: 'loading' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'next' }))
+    await title('Thu, Dec 24')
+    expect(await screen.findByRole('button', { name: 'generate' })).toBeEnabled()
+    await act(async () => release())
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+  it('asks nothing before it knows how many options a day takes', async () => {
+    const preferences = later()
+    state.preferences = preferences.wait
+    state.perDay = 5
+    state.rows = ['One', 'Two', 'Three'].map((id) => row(id, 'on_demand', TOMORROW))
+    show()
+    await tile('One')
+    expect(screen.getByRole('button', { name: 'options.generateNew' })).toBeDisabled()
+    await act(async () => preferences.open())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'generate' })).toBeEnabled())
+  })
+  it('says nothing about a day that was left while its list was read again', async () => {
+    state.post.mockImplementation(async (path: string) => {
+      if (path !== '/outfits/suggest-options') return answers(path)
+      state.rows.push(row('Fresh', 'on_demand', TOMORROW))
+      return []
+    })
+    show()
+    await tile('Idea')
+    const again = later()
+    state.hold = again.wait
+    await ask('generate')
+    await waitFor(() => expect(state.hold).toBeNull())
+    fireEvent.click(screen.getByRole('button', { name: 'next' }))
+    await title('Thu, Dec 24')
+    await act(async () => again.open())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'generate' })).toBeEnabled())
+    fireEvent.click(screen.getByRole('button', { name: 'previous' }))
+    expect(await tile('Fresh')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+  it('reads the day again only once every option has answered, when one cannot be passed over', async () => {
+    state.rows = ['One', 'Two', 'Three'].map((id) => row(id, 'on_demand', TOMORROW))
+    const slow = later()
+    state.post.mockImplementation(async (path: string) => {
+      if (path === '/suggestions/s-One/skip') throw new ApiError('Down', 500, {})
+      if (path === '/suggestions/s-Two/skip') await slow.wait
+      return answers(path)
+    })
+    show()
+    await tile('Two')
+    await ask('options.generateNew')
+    await act(async () => slow.open())
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Two' })).not.toBeInTheDocument())
+    expect(screen.getByRole('link', { name: 'One' })).toBeInTheDocument()
+  })
+  it('says when asking brought nothing', async () => {
+    state.post.mockImplementation(async (path: string) => (path === '/outfits/suggest-options' ? [] : answers(path)))
+    show()
+    await tile('Idea')
+    await ask('generate')
+    expect(await screen.findByRole('alert')).toHaveTextContent('nothingNew')
   })
 })
 

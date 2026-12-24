@@ -1,19 +1,13 @@
 {
+  "aiOff": "KI nicht verfügbar. Wähle eines deiner Outfits.",
   "baseItem": {
     "all": "Alle",
     "basePiece": "Basisteil",
     "change": "Ändern",
-    "chooseItem": "Kleidungsstück wählen",
-    "chooseItemHint": "Wähle ein Hemd, eine Hose, Schuhe oder ein Teil als Basis",
-    "clear": "Löschen",
-    "dialogDescription": "Wähle ein Kleidungsstück aus deiner Garderobe, um dein Outfit darum aufzubauen.",
-    "dialogTitle": "Kleidungsstück für dein Outfit wählen",
-    "mustInclude": "Muss enthalten sein",
-    "remove": "Entfernen",
-    "subtitle": "Wähle ein Hemd, eine Hose, Schuhe oder ein Teil, das im Outfit vorkommen muss",
-    "title": "Um ein bestimmtes Teil aufbauen (optional)"
+    "chooseItem": "Um ein Teil aufbauen",
+    "dialogTitle": "Teil wählen",
+    "remove": "Entfernen"
   },
-  "error": "Outfit-Vorschlag konnte nicht generiert werden. Bitte versuche es erneut.",
   "feedback": {
     "commentsOptional": "Kommentare (optional)",
     "commentsPlaceholder": "Gedanken zu diesem Outfit?",
@@ -42,26 +36,11 @@
     "noteHint": "Notizen helfen bei zukünftigen Vorschlägen."
   },
   "generating": "Dein Look wird erstellt...",
-  "getSuggestion": "Vorschlag erhalten",
-  "greeting": {
-    "afternoon": "Guten Nachmittag",
-    "evening": "Guten Abend",
-    "morning": "Guten Morgen"
-  },
-  "location": {
-    "notSet": "Standort nicht festgelegt",
-    "setDescription": "Lege deinen Standort in den Einstellungen fest, um wetterbasierte Vorschläge zu erhalten"
-  },
-  "loveIt": "Gefällt mir",
+  "more": "Mehr zu {name}",
   "noOpenSuggestions": "Keine offenen Vorschläge",
-  "occasionPrompt": "Was ist der Anlass?",
+  "nothingNew": "Diesmal nichts Neues",
   "options": {
-    "allOptions": "Alle vergleichen",
-    "chooseThis": "Diesen Look wählen",
-    "generateNew": "3 neue Looks generieren",
-    "optionNumber": "Look {number}",
-    "singleView": "Einzelansicht",
-    "title": "{count} Outfit-Optionen"
+    "generateNew": "Neue Vorschläge"
   },
   "outfitPreview": {
     "familyRatings": {
@@ -81,15 +60,12 @@
   },
   "saveFailed": "Speichern fehlgeschlagen",
   "saved": "Gespeichert",
-  "startOver": "Neu beginnen",
-  "subtitle": "Finden wir das perfekte Outfit für deinen Tag",
   "tip": "Tipp:",
-  "tryAnother": "Anderes versuchen",
   "weather": {
-    "feelsLike": "Gefühlt {temp}°",
     "feelsLikeInline": "(gefühlt {temp}°)",
     "rainChance": "{chance} % Regen",
-    "windSpeed": "{speed} km/h"
+    "windSpeed": "{speed} km/h",
+    "windSpeedMph": "{speed} mph"
   },
   "weatherHints": {
     "cold": "Zieh dich warm an, es ist ziemlich kalt",
@@ -100,13 +76,10 @@
     "windy": "Ziehe etwas Winddichtes in Betracht"
   },
   "weatherOverride": {
-    "active": "Wetter-Überschreibung aktiv",
-    "condition": "Bedingungen",
-    "overrideWeather": "Wetter überschreiben",
-    "reset": "Zurücksetzen",
-    "temperature": "Temperatur"
+    "forecast": "Vorhersage",
+    "temperature": "Temperatur",
+    "title": "Wetter"
   },
-  "yourOutfit": "Dein Outfit",
   "rejectNote": {
     "title": "Was hat nicht gepasst?",
     "placeholder": "Optionale Notiz",

@@ -6,7 +6,7 @@ import { useTranslations } from 'next-intl';
 import { Undo2 } from 'lucide-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { clothesClass } from '@/components/look/tile';
-import { SwapPicker } from '@/components/day-outfits';
+import { SwapPicker } from '@/components/swap-picker';
 import { ActionBar } from '@/components/look/action-bar';
 import { TILE_GAP } from '@/components/look/list-grid';
 import { OutfitStage } from '@/components/look/outfit-stage';
