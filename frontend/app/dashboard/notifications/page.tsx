@@ -44,8 +44,8 @@ function PartState({ loading, failed, empty }: { loading: boolean; failed: boole
 export default function NotificationsPage() {
   const t = useTranslations('notifications');
   const tc = useTranslations('common');
-  const { data: settings, isLoading: loadingSettings, isError: settingsFailed } = useNotificationSettings();
-  const { data: schedules, isLoading: loadingSchedules, isError: schedulesFailed } = useSchedules();
+  const { data: settings, isPending: loadingSettings, isError: settingsFailed } = useNotificationSettings();
+  const { data: schedules, isPending: loadingSchedules, isError: schedulesFailed } = useSchedules();
   const { data: userProfile } = useUserProfile();
 
   const createSetting = useCreateNotificationSetting();

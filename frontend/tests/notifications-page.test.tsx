@@ -28,8 +28,8 @@ const schedule = (id: string, day: number, dayBefore = true) => ({ id, day_of_we
 
 beforeEach(() => {
   vi.clearAllMocks();
-  state.channels = { data: [channel('push', 'ntfy'), channel('mail', 'email', false)], isLoading: false };
-  state.schedules = { data: [schedule('late', 6, false), schedule('early', 0)], isLoading: false };
+  state.channels = { data: [channel('push', 'ntfy'), channel('mail', 'email', false)], isPending: false };
+  state.schedules = { data: [schedule('late', 6, false), schedule('early', 0)], isPending: false };
   state.send.mockResolvedValue({ message: 'Sent' });
 });
 
@@ -81,14 +81,14 @@ describe('schedules', () => {
 });
 
 it('tells loading, failed and empty apart, and always offers to add', () => {
-  state.channels = { data: undefined, isLoading: true };
-  state.schedules = { data: undefined, isLoading: false, isError: true };
+  state.channels = { data: undefined, isPending: true };
+  state.schedules = { data: undefined, isPending: false, isError: true };
   const { rerender } = render(<NotificationsPage />);
   expect(screen.getByRole('status')).toHaveTextContent('loading');
   expect(screen.getByRole('alert')).toHaveTextContent('somethingWentWrong');
   expect(screen.queryByText('schedule.noSchedules')).not.toBeInTheDocument();
-  state.channels = { data: [], isLoading: false };
-  state.schedules = { data: [], isLoading: false };
+  state.channels = { data: [], isPending: false };
+  state.schedules = { data: [], isPending: false };
   rerender(<NotificationsPage />);
   expect(screen.getByText('channels.noChannels')).toBeInTheDocument();
   expect(screen.getByText('schedule.noSchedules')).toBeInTheDocument();
