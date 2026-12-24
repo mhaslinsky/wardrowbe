@@ -285,3 +285,14 @@ it('uses the returned outfit ID for actions reached from a merged ID', async () 
   expect(replace).toHaveBeenCalledWith('/dashboard/outfits/o1')
   view.unmount()
 })
+
+it.each([
+  ['the same words as the name', '"Relaxed navy layers."', 0],
+  ['words of its own', 'Navy keeps it calm', 1],
+])('shows a reasoning line with %s the right number of times', async (_case, reasoning, lines) => {
+  get.mockImplementation(async (path: string) =>
+    path === '/outfits/o1' ? { ...outfit, name: 'Relaxed navy layers', reasoning } : record)
+  renderPage()
+  expect(await screen.findByRole('heading', { name: 'Relaxed navy layers' })).toBeInTheDocument()
+  expect(screen.queryAllByText(reasoning)).toHaveLength(lines)
+})
