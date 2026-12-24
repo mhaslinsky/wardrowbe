@@ -190,7 +190,8 @@
     "saveConflict": "Salvataggio non riuscito. Bozza conservata.",
     "learned": "{count, plural, =0 {Aggiornato dalla tua nota} one {# riga aggiunta dalla tua nota} other {# righe aggiunte dalla tua nota}}",
     "learnFailed": "Ultima nota non applicata",
-    "listChanged": "Elenco modificato. Controlla e salva di nuovo."
+    "listChanged": "Elenco modificato. Controlla e salva di nuovo.",
+    "overLimit": "Massimo 10 righe di 120 caratteri"
   },
   "fitProfile": {
     "title": "Profilo vestibilità",

@@ -103,16 +103,32 @@ export function PreviewPhotoSettings() {
   </div>;
 }
 
+type PreviewPreferences = Preferences['preview_preferences'];
+
+// Matches line_key in backend/app/services/preference_service.py.
+const lineKey = (line: string) => line.toLowerCase().split(/\s+/).filter(Boolean).join(' ').replace(/[.!]+$/, '');
+const withinLimits = (lines: string[]) => lines.length <= 10 && lines.every((line) => line.length <= 120);
+
+/** Lines this person did not touch follow the latest list; their own edits stay. */
+function mergeLines(base: string[], draft: string[], latest: string[]) {
+  const current = new Map(latest.map((line) => [lineKey(line), line]));
+  const known = new Set([...base, ...draft].map(lineKey));
+  return [
+    ...draft.flatMap((line) => base.includes(line) ? current.get(lineKey(line)) ?? [] : line),
+    ...latest.filter((line) => !known.has(lineKey(line))),
+  ];
+}
 
 function PreviewPreferencesEditor() {
   const t = useTranslations('settings.previewPhoto');
   const { data, refetch } = usePreferences({ followLearning: true });
-  const update = useUpdatePreferences();
-  const [base, setBase] = useState<Preferences['preview_preferences'] | null>(null);
-  const [tuck, setTuck] = useState<Preferences['preview_preferences']['tuck']>('outfit');
+  const update = useUpdatePreferences({ toastsOwnErrors: true });
+  const [base, setBase] = useState<PreviewPreferences | null>(null);
+  const [tuck, setTuck] = useState<PreviewPreferences['tuck']>('outfit');
   const [text, setText] = useState('');
   const [dirty, setDirty] = useState(false);
-  const [error, setError] = useState<'saveConflict' | 'listChanged' | null>(null);
+  const [error, setError] = useState<'saveConflict' | 'listChanged' | 'overLimit' | null>(null);
+  const [saving, setSaving] = useState(false);
   useEffect(() => {
     if (data?.preview_preferences && !dirty) {
       setBase(data.preview_preferences);
@@ -120,23 +136,31 @@ function PreviewPreferencesEditor() {
       setText(data.preview_preferences.lines.join('\n'));
     }
   }, [data, dirty]);
-  // A note can change the list during an edit: what this person did not touch follows the note.
-  const catchUp = async (base: Preferences['preview_preferences'], lines: string[]) => {
-    const latest = (await refetch()).data?.preview_preferences;
-    if (!latest) return false;
-    const merged = [
-      ...lines.filter((line) => !base.lines.includes(line) || latest.lines.includes(line)),
-      ...latest.lines.filter((line) => !base.lines.includes(line) && !lines.includes(line)),
-    ];
+  const send = async (lines: string[], rev: string) => {
+    const { preview_preferences: saved } = await update.mutateAsync({ preview_preferences: { lines, tuck, rev } });
+    setBase(saved); setTuck(saved.tuck); setText(saved.lines.join('\n'));
+    setDirty(false);
+    return null;
+  };
+  const save = async (base: PreviewPreferences) => {
+    const lines = text.split('\n').map((line) => line.trim()).filter(Boolean);
+    if (!withinLimits(lines)) return 'overLimit';
+    try { return await send(lines, base.rev); }
+    catch (failure) {
+      if (!(failure instanceof ApiError) || failure.status !== 409) throw failure;
+    }
+    const { data: reread, isError } = await refetch();
+    if (isError || !reread) return 'saveConflict';
+    const latest = reread.preview_preferences;
+    const merged = mergeLines(base.lines, lines, latest.lines);
     const mergedTuck = tuck === base.tuck ? latest.tuck : tuck;
-    setBase(latest);
-    if (merged.join('\n') === lines.join('\n') && mergedTuck === tuck) return false;
-    setText(merged.join('\n')); setTuck(mergedTuck);
-    return true;
+    if (merged.join('\n') === lines.join('\n') && mergedTuck === tuck) return send(lines, latest.rev);
+    setBase(latest); setText(merged.join('\n')); setTuck(mergedTuck);
+    return withinLimits(merged) ? 'listChanged' : 'overLimit';
   };
   const learning = data?.preview_preferences?.learning;
   if (!base) return null;
-  return <SettingsPart><fieldset className="min-w-0" disabled={update.isPending}>
+  return <SettingsPart><fieldset className="min-w-0" disabled={saving}>
     <SettingsRow label={t('shirts')} htmlFor="preview-shirts">
       <select id="preview-shirts" className={SELECT_BOX} value={tuck} onChange={(event) => {
         setTuck(event.target.value as typeof tuck); setDirty(true);
@@ -149,19 +173,13 @@ function PreviewPreferencesEditor() {
         onChange={(event) => { setText(event.target.value); setDirty(true); }} />
     </SettingsRow>
     {learning?.failed ? <p role="status" className="pt-3 text-sm text-destructive">{t('learnFailed')}</p>
-      : typeof learning?.added === 'number' && <p role="status" className="pt-3 text-sm text-text">{t('learned', { count: learning.added })}</p>}
+      : !dirty && typeof learning?.added === 'number' && <p role="status" className="pt-3 text-sm text-text">{t('learned', { count: learning.added })}</p>}
     <p id="preview-limits" className="py-3 text-sm text-muted-foreground">{t('limits')}</p>
     <Button className="h-11 w-full sm:w-auto sm:px-10" disabled={!dirty} onClick={async () => {
-      const lines = text.split('\n').map((line) => line.trim()).filter(Boolean);
-      if (lines.length > 10 || lines.some((line) => line.length > 120)) { setError('saveConflict'); return; }
-      try {
-        const saved = await update.mutateAsync({ preview_preferences: { lines, tuck, rev: base.rev } });
-        setBase(saved.preview_preferences); setTuck(saved.preview_preferences.tuck); setText(saved.preview_preferences.lines.join('\n'));
-        setDirty(false); setError(null);
-      } catch (failure) {
-        const changed = failure instanceof ApiError && failure.status === 409 && await catchUp(base, lines);
-        setError(changed ? 'listChanged' : 'saveConflict');
-      }
+      setSaving(true);
+      try { setError(await save(base)); }
+      catch { setError('saveConflict'); }
+      finally { setSaving(false); }
     }}>{t('savePreferences')}</Button>
     {error && <p role="alert" className="text-sm text-destructive">{t(error)}</p>}
   </fieldset></SettingsPart>;

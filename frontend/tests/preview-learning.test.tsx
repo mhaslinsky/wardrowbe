@@ -98,3 +98,90 @@ it.each(['comment', 'redraw'] as const)('reads the preferences again after a %s 
   });
   expect(client.getQueryState(['preferences'])?.isInvalidated).toBe(true);
 });
+
+const saveButton = () => screen.getByRole('button', { name: 'Save preview preferences' });
+const noteChanges = (lines: string[], learning = { ...quiet, added: 1 }) => { stored = { ...stored, lines, rev: 'two', learning }; };
+
+it('keeps the fields locked until the changed list is read', async () => {
+  render(<PreviewPhotoSettings />, { wrapper });
+  fireEvent.change(await editor(), { target: { value: 'Stand tall\nLook away\nMy line' } });
+  noteChanges(['Stand tall', 'Look away', 'Relax the hands']);
+  const answer = vi.mocked(fetch).getMockImplementation()!;
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  let reading = false;
+  vi.mocked(fetch).mockImplementation(async (url, options) => {
+    if (options?.method !== 'PATCH' && String(url).endsWith('/preferences')) { reading = true; await held; }
+    return answer(url, options);
+  });
+  fireEvent.click(saveButton());
+  await waitFor(() => expect(reading).toBe(true));
+  await act(async () => {});
+  expect(await editor()).toBeDisabled();
+  release();
+  await waitFor(async () => expect(await editor()).toBeEnabled());
+  expect(await editor()).toHaveValue('Stand tall\nLook away\nMy line\nRelax the hands');
+});
+
+it.each([
+  ['too many lines', Array.from({ length: 11 }, (_, index) => `Line ${index}`)],
+  ['a long line', ['x'.repeat(121)]],
+])('names the limit for %s', async (_case, lines) => {
+  render(<PreviewPhotoSettings />, { wrapper });
+  fireEvent.change(await editor(), { target: { value: lines.join('\n') } });
+  fireEvent.click(saveButton());
+  expect(await screen.findByRole('alert')).toHaveTextContent('Use up to 10 lines, 120 characters each');
+  expect(patches).toHaveLength(0);
+});
+
+it('names the limit when a note takes the draft past it', async () => {
+  const mine = Array.from({ length: 8 }, (_, index) => `Mine ${index}`);
+  render(<PreviewPhotoSettings />, { wrapper });
+  fireEvent.change(await editor(), { target: { value: ['Stand tall', 'Look away', ...mine].join('\n') } });
+  noteChanges(['Stand tall', 'Look away', 'Relax the hands']);
+  fireEvent.click(saveButton());
+  expect(await screen.findByRole('alert')).toHaveTextContent('Use up to 10 lines, 120 characters each');
+  expect(await editor()).toHaveValue(['Stand tall', 'Look away', ...mine, 'Relax the hands'].join('\n'));
+});
+
+it('keeps one of two lines that differ only in case, spaces or the end mark', async () => {
+  render(<PreviewPhotoSettings />, { wrapper });
+  fireEvent.change(await editor(), { target: { value: 'Stand tall\nrelax  the hands.' } });
+  noteChanges(['Stand tall!', 'look away', 'Relax the hands', 'Arms down']);
+  fireEvent.click(saveButton());
+  expect(await screen.findByRole('alert')).toHaveTextContent('List changed');
+  expect(await editor()).toHaveValue('Stand tall!\nrelax  the hands.\nArms down');
+});
+
+it('saves on the first tap when the changed list adds nothing to the draft', async () => {
+  render(<PreviewPhotoSettings />, { wrapper });
+  fireEvent.change(await editor(), { target: { value: 'Stand tall\nLook away\nRelax the hands' } });
+  noteChanges(['Stand tall', 'Look away', 'Relax the hands']);
+  fireEvent.click(saveButton());
+  await waitFor(() => expect(saveButton()).toBeDisabled());
+  await waitFor(() => expect(stored.rev).toBe('two+'));
+  expect(patches.map((sent) => sent.rev)).toEqual(['one', 'two']);
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+it('stops asking after a failed read', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'], shouldAdvanceTime: true });
+  stored.learning = { ...quiet, waiting: true };
+  render(<PreviewPhotoSettings />, { wrapper });
+  await editor();
+  const reads = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith('/preferences')).length;
+  const before = reads();
+  vi.mocked(fetch).mockResolvedValue(reply({ detail: 'down' }, 500));
+  await act(async () => { await vi.advanceTimersByTimeAsync(12_000); });
+  expect(reads()).toBe(before + 1);
+});
+
+it('does not announce a new line while unsaved edits hide it', async () => {
+  render(<PreviewPhotoSettings />, { wrapper });
+  fireEvent.change(await editor(), { target: { value: 'Stand tall\nLook away\nMy line' } });
+  noteChanges(['Stand tall', 'Look away', 'Relax the hands']);
+  await act(async () => { await client.refetchQueries({ queryKey: ['preferences'] }); });
+  expect(client.getQueryData(['preferences'])).toMatchObject({ preview_preferences: { rev: 'two' } });
+  expect(await editor()).toHaveValue('Stand tall\nLook away\nMy line');
+  expect(screen.queryByText('1 line added from your note')).not.toBeInTheDocument();
+});

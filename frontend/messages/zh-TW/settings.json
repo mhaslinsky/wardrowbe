@@ -190,7 +190,8 @@
     "saveConflict": "儲存失敗，草稿已保留。",
     "learned": "{count, plural, =0 {已依備註更新} other {已依備註新增#行}}",
     "learnFailed": "未能套用上一則備註",
-    "listChanged": "清單已變更。請檢查後再次儲存。"
+    "listChanged": "清單已變更。請檢查後再次儲存。",
+    "overLimit": "最多10行，每行120字"
   },
   "fitProfile": {
     "title": "合身檔案",

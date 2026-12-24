@@ -190,7 +190,8 @@
     "saveConflict": "저장 실패. 초안이 유지됩니다.",
     "learned": "{count, plural, =0 {메모로 업데이트됨} other {메모에서 #줄 추가됨}}",
     "learnFailed": "마지막 메모를 반영하지 못했습니다",
-    "listChanged": "목록이 변경되었습니다. 확인 후 다시 저장하세요."
+    "listChanged": "목록이 변경되었습니다. 확인 후 다시 저장하세요.",
+    "overLimit": "최대 10줄, 줄당 120자까지 가능합니다"
   },
   "fitProfile": {
     "title": "핏 프로필",

@@ -18,8 +18,8 @@ export function usePreferences({ followLearning = false } = {}) {
     queryKey: queryKeys.preferences,
     queryFn: () => api.get<Preferences>('/users/me/preferences'),
     enabled: status !== 'loading',
-    refetchInterval: (query) =>
-      followLearning && query.state.data?.preview_preferences?.learning?.waiting ? LEARNING_POLL_MS : false,
+    refetchInterval: ({ state }) =>
+      followLearning && state.status === 'success' && state.data?.preview_preferences?.learning?.waiting ? LEARNING_POLL_MS : false,
   });
 }
 
