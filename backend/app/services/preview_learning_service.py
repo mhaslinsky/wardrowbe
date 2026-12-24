@@ -1,7 +1,9 @@
 """Merges notes about AI pictures into the person's preview preferences.
 
 The state lives beside the list, under "learning" in `preview_preferences`:
-pending notes, lines the person removed, when they last edited, and the last result.
+pending notes, lines the person removed, lines a note dropped or reworded ("replaced"),
+when the list last changed ("edited_at", a note counting from when it was sent), and
+the last result.
 """
 
 import asyncio
@@ -28,6 +30,7 @@ from app.schemas.preference import (
 from app.services.ai_service import AIService
 from app.services.ai_telemetry_service import CallContext
 from app.services.preference_service import (
+    REMOVED_LINES_KEPT,
     PreferenceService,
     line_key,
     with_preview_defaults,
@@ -74,7 +77,7 @@ def parse_plan(answer: str) -> NotePlan:
     return NotePlan.model_validate_json(text)
 
 
-def apply_plan(stored: dict, plan: NotePlan, edited_since: bool) -> tuple[dict, int] | None:
+def apply_plan(stored: dict, plan: NotePlan, changed_since: bool) -> tuple[dict, int] | None:
     """The new stored value and how many lines it adds, or None when nothing changes.
 
     Raises ValueError for an unusable plan.
@@ -82,9 +85,10 @@ def apply_plan(stored: dict, plan: NotePlan, edited_since: bool) -> tuple[dict, 
     lines, learning = stored["lines"], stored.get("learning", {})
     removed = learning.get("removed", [])
     removed_keys = {line_key(line) for line in removed}
-    # The person edited the list after writing this note, so it may only add to their version.
-    if edited_since:
-        additions = [line for line in plan.add if line_key(line) not in removed_keys]
+    # An edit or a newer note changed the list after this note was sent, so it may only add.
+    if changed_since:
+        gone = removed_keys | {line_key(line) for line in learning.get("replaced", [])}
+        additions = [line for line in plan.add if line_key(line) not in gone]
         plan = NotePlan(add=additions, change=[], drop=[], restore=[], shirts=None)
     wording = {change.line: change.text.strip() for change in plan.change}
     touched = [change.line for change in plan.change] + plan.drop
@@ -114,7 +118,17 @@ def apply_plan(stored: dict, plan: NotePlan, edited_since: bool) -> tuple[dict, 
         return None
     checked = PreviewPreferences(lines=result, tuck=tuck, rev=uuid4().hex)
     still_removed = [line for line in removed if line not in restored]
-    return {**checked.model_dump(), "learning": {**learning, "removed": still_removed}}, added
+    kept = {line_key(line) for line in result}
+    replaced = [
+        *learning.get("replaced", []),
+        *(line for line in lines if line_key(line) not in kept),
+    ]
+    learning = {
+        **learning,
+        "removed": still_removed,
+        "replaced": replaced[-REMOVED_LINES_KEPT:],
+    }
+    return {**checked.model_dump(), "learning": learning}, added
 
 
 def is_due(entry: dict) -> bool:
@@ -266,6 +280,8 @@ async def _finish(
         pending = [other for other in pending if other is not entry]
     value, added = merged or (stored, None)
     learning = {**value.get("learning", {}), "pending": pending}
+    if merged:
+        learning["edited_at"] = max(entry["at"], learning.get("edited_at", 0))
     result_at = learning.get("result_at", 0)
     # Settings describes the newest note tried. An older one is reported only when it changed the list.
     if entry["at"] >= result_at or (merged and not learning.get("failed")):

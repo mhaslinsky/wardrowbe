@@ -49,6 +49,7 @@ def learning_after_edit(stored: dict, lines: list[str], tuck: str) -> dict:
     return {
         "pending": learning.get("pending", []),
         "removed": gone[-REMOVED_LINES_KEPT:],
+        "replaced": learning.get("replaced", []),
         "edited_at": time.time() if changed else learning.get("edited_at", 0),
         "reset_at": learning.get("reset_at", 0),
     }

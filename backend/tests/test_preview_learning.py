@@ -311,6 +311,49 @@ async def test_an_older_note_failing_again_does_not_hide_a_newer_success(closet,
     assert learning == {"added": 1, "failed": False, "waiting": False}
 
 
+@pytest.mark.parametrize("saved_between", [False, True])
+@pytest.mark.parametrize(
+    ("newer", "older", "expected"),
+    [
+        (plan(shirts="untucked"), plan(shirts="tucked"), (["Arms relaxed"], "untucked")),
+        (
+            plan(change=[{"line": 1, "text": "Arms crossed"}]),
+            plan(change=[{"line": 1, "text": "Arms relaxed"}]),
+            (["Arms crossed"], "outfit"),
+        ),
+        (
+            plan(change=[{"line": 1, "text": "Arms crossed"}]),
+            plan(add=["Arms relaxed", "Stand tall"]),
+            (["Arms crossed", "Stand tall"], "outfit"),
+        ),
+        (plan(drop=[1]), plan(add=["arms relaxed.", "Stand tall"]), (["Stand tall"], "outfit")),
+    ],
+    ids=["shirts", "reworded", "old wording added", "dropped"],
+)
+async def test_an_older_note_tried_again_does_not_reverse_a_newer_one(
+    closet, model, clock, newer, older, expected, saved_between
+):
+    await closet.save("Arms relaxed")
+    model.replies += [RuntimeError("provider down"), newer, older]
+    await closet.note("older")
+    await closet.note("newer")
+    await closet.merge()
+    if saved_between:
+        await closet.save(*(await closet.read())["lines"])
+    clock.offset += preview_learning_service.RETRY_SECONDS
+    await closet.merge()
+    assert [call["note"] for call in model.calls] == ["older", "newer", "older"]
+    after = await closet.read()
+    assert (after["lines"], after["tuck"]) == expected
+
+
+async def test_a_newer_note_can_return_to_an_old_wording(closet):
+    await closet.save("Arms relaxed")
+    await closet.learn(plan(change=[{"line": 1, "text": "Arms crossed"}]))
+    after = await closet.learn(plan(change=[{"line": 1, "text": "Arms relaxed"}]))
+    assert (after["lines"], after["learning"]["failed"]) == (["Arms relaxed"], False)
+
+
 async def test_a_job_starts_no_note_it_has_no_time_for(closet, model, clock):
     async def slow(*_args, **_options):
         clock.offset += preview_learning_service.RUN_SECONDS + 1
