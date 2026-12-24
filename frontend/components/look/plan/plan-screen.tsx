@@ -67,9 +67,9 @@ export function PlanScreen() {
   }, [known, asked, day, router]);
 
   const looks = suggestions.data ?? [];
-  const planned = looks.find((look) => look.origin === 'manual');
+  const planned = looks.find((look) => look.isPlan);
   // An earlier plan left open by Build is no suggestion.
-  const options = looks.filter((look) => look.origin !== 'manual');
+  const options = looks.filter((look) => !look.isPlan);
 
   useEffect(() => { shownDay.current = day; }, [day]);
 
@@ -83,16 +83,18 @@ export function PlanScreen() {
 
   const dayName = (date: string) => (date === tomorrow ? words('tomorrow') : formatShortDate(date, locale));
 
-  const send = async (request: () => Promise<unknown>, done: string, problem: (error: unknown) => string, outfitId?: string) => {
+  const send = async (request: () => Promise<unknown>, done: string, problem: (error: unknown) => string) => {
     if (sending.current) return;
     sending.current = true;
-    pressed.current = { day, outfitId, button: document.activeElement === document.body ? null : document.activeElement };
+    pressed.current = { day, button: document.activeElement === document.body ? null : document.activeElement };
     setBusy(true);
     setNotice({ day, text: '' });
     try {
       await request();
       // The answer has marked the day stale; this joins that read, so the plan on top is the new one.
-      await suggestions.refetch({ cancelRefetch: false });
+      const { data } = await suggestions.refetch({ cancelRefetch: false });
+      // What the day now holds, which may be another outfit than the one asked for, or still the old one.
+      pressed.current.outfitId = data?.find((look) => look.isPlan)?.outfit.id;
       // Said only on its own day, where the plan can be seen.
       setNotice((now) => (shownDay.current === day ? { day, text: done } : now));
     } catch (error) {
@@ -109,7 +111,6 @@ export function PlanScreen() {
     () => plan.mutateAsync({ outfitId, date: day }),
     t('plannedNamed', { name }),
     planProblem,
-    outfitId,
   );
 
   const removePlan = () => send(() => remove.mutateAsync(day), t('removed'), () => t('removeFailed'));
@@ -124,12 +125,13 @@ export function PlanScreen() {
     );
   };
 
+  // Until the day has been read, nobody can see what a plan would take the place of.
+  const waiting = busy || !suggestions.data;
   // Two suggestions can be one outfit with other small pieces, so those go by their own id.
   const tile = (outfit: ListedOutfit, key = outfit.id) => {
     const name = titleOf(outfit as unknown as Outfit);
     const current = outfit.id === planned?.outfit.id;
-    // Until the day has been read, nobody can see what a plan would take the place of.
-    const off = busy || current || !suggestions.data;
+    const off = current || waiting;
     return (
       <OutfitTile key={key} outfit={outfit} across={across}>
         {/* Not `disabled`, which would drop the focus out of the list. */}
@@ -234,7 +236,7 @@ export function PlanScreen() {
             )}
           </section>
         )}
-        <YourOutfits day={day} across={across} tile={tile} />
+        <YourOutfits day={day} waiting={waiting} across={across} tile={tile} />
       </div>
     </div>
   );

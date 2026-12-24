@@ -289,6 +289,7 @@
     "typeAPiece": "Type a piece",
     "seeOnMe": "See it on me",
     "day": "Plan for a day",
+    "dayTooFar": "Choose a day within a year",
     "wore": "I wore this",
     "rows": {
       "layer": "Layer",

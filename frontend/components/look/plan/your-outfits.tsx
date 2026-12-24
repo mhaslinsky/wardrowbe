@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils';
 import { PLAN_HEADING, PLAN_LINK } from './styles';
 
 /** Everything that can be planned: the saved ones ready to wear, then the rest of the Outfits page. */
-export function YourOutfits({ day, across, tile }: { day: string; across: 2 | 3; tile: (outfit: ListedOutfit) => React.ReactNode }) {
+export function YourOutfits({ day, waiting, across, tile }: { day: string; waiting: boolean; across: 2 | 3; tile: (outfit: ListedOutfit) => React.ReactNode }) {
   const t = useTranslations('outfits.plan');
   const to = useTranslations('outfits');
   const [typed, setTyped] = useState('');
@@ -41,7 +41,14 @@ export function YourOutfits({ day, across, tile }: { day: string; across: 2 | 3;
     <section aria-label={t('yours')} className="space-y-2">
       <div className="flex items-center justify-between gap-3">
         <h2 className={PLAN_HEADING}>{t('yours')}</h2>
-        <Link href={`${OUTFITS_PATH}/new?day=${day}`} className={PLAN_LINK}>{t('build')}</Link>
+        <Link
+          href={`${OUTFITS_PATH}/new?day=${day}`}
+          className={PLAN_LINK}
+          aria-disabled={waiting || undefined}
+          onClick={(event) => { if (waiting) event.preventDefault(); }}
+        >
+          {t('build')}
+        </Link>
       </div>
       <Input
         type="search"

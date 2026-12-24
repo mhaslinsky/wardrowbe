@@ -1066,6 +1066,32 @@ describe('opened to plan a day', () => {
     await waitFor(() => expect(state.plan).toHaveBeenCalledWith({ outfit_id: 'saved', date: '2026-12-26' }));
     await waitFor(() => expect(state.went).toHaveBeenCalledWith('replace', '/dashboard/plan?date=2026-12-26'));
   });
+  it('refuses a day too far ahead to plan', async () => {
+    open();
+    await ready();
+    const box = await dayBox();
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'casual' }));
+    expect(box).toHaveAttribute('max', '2027-12-24');
+    fireEvent.change(box, { target: { value: '2027-12-25' } });
+    expect(screen.getByText('dayTooFar')).toBeInTheDocument();
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'save' })).toBeDisabled();
+    fireEvent.change(box, { target: { value: '2027-12-24' } });
+    expect(screen.queryByText('dayTooFar')).not.toBeInTheDocument();
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'save' })).toBeEnabled();
+  });
+  it('goes nowhere when the plan is answered after Build was left', async () => {
+    let answer = () => {};
+    state.plan.mockImplementation(() => new Promise((resolve) => { answer = () => resolve({ id: 's-saved' }); }));
+    state.day = '2026-12-25';
+    const view = open();
+    await ready();
+    await openSheet();
+    saveFrom(screen.getByRole('dialog'));
+    await waitFor(() => expect(state.plan).toHaveBeenCalled());
+    view.unmount();
+    await act(async () => { answer(); await new Promise((resolve) => setImmediate(resolve)); });
+    expect(state.went).not.toHaveBeenCalled();
+  });
   it('goes to Outfits as before when the day was cleared', async () => {
     state.day = '2026-12-25';
     open();
