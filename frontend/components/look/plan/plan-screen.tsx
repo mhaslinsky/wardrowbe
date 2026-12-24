@@ -107,8 +107,8 @@ export function PlanScreen() {
     }
   };
 
-  const planIt = (outfitId: string, name: string) => send(
-    () => plan.mutateAsync({ outfitId, date: day }),
+  const planIt = (outfitId: string, name: string, suggestionId?: string) => send(
+    () => plan.mutateAsync({ outfitId, date: day, suggestionId }),
     t('plannedNamed', { name }),
     planProblem,
   );
@@ -128,19 +128,19 @@ export function PlanScreen() {
   // Until the day has been read, nobody can see what a plan would take the place of.
   const waiting = busy || !suggestions.data;
   // Two suggestions can be one outfit with other small pieces, so those go by their own id.
-  const tile = (outfit: ListedOutfit, key = outfit.id) => {
+  const tile = (outfit: ListedOutfit, suggestionId?: string) => {
     const name = titleOf(outfit as unknown as Outfit);
     const current = outfit.id === planned?.outfit.id;
     const off = current || waiting;
     return (
-      <OutfitTile key={key} outfit={outfit} across={across}>
+      <OutfitTile key={suggestionId ?? outfit.id} outfit={outfit} across={across}>
         {/* Not `disabled`, which would drop the focus out of the list. */}
         <Button
           variant={current ? 'secondary' : 'outline'}
           className="h-11 w-full px-1 aria-disabled:cursor-default aria-disabled:opacity-60"
           aria-disabled={off || undefined}
           aria-label={t(current ? 'plannedNamed' : 'planNamed', { name })}
-          onClick={() => { if (!off) void planIt(outfit.id, name); }}
+          onClick={() => { if (!off) void planIt(outfit.id, name, suggestionId); }}
         >
           {t(current ? 'planned' : 'plan')}
         </Button>
@@ -184,7 +184,7 @@ export function PlanScreen() {
           ) : planned ? (
             <div className="mt-2 flex items-center gap-4 lg:block">
               <Link href={`/dashboard/outfits/${planned.outfit.id}`} tabIndex={-1} aria-hidden className="w-28 shrink-0 lg:block lg:w-full">
-                <DayPicture outfit={planned.outfit} fit="contain" className="aspect-[3/4] w-full lg:aspect-auto lg:h-[min(27rem,calc(100dvh-24rem))]" />
+                <DayPicture outfit={planned.outfit} piecesOnly className="aspect-[3/4] w-full lg:aspect-auto lg:h-[min(27rem,calc(100dvh-24rem))]" />
               </Link>
               <div className="min-w-0 flex-1 lg:flex lg:items-start lg:justify-between lg:gap-4 lg:pt-3">
                 <h3 ref={planName} tabIndex={-1} className="min-w-0 font-sans">

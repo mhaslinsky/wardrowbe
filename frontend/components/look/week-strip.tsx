@@ -27,8 +27,8 @@ function Silhouette({ className }: { className: string }) {
 }
 
 /** The outfit's picture, else its main pieces; null when there is nothing to draw. */
-function pictureOf(outfit: Outfit) {
-  if (outfit.card_image_url) {
+function pictureOf(outfit: Outfit, piecesOnly: boolean) {
+  if (outfit.card_image_url && !piecesOnly) {
     // eslint-disable-next-line @next/next/no-img-element
     return <img src={outfit.card_image_url} alt="" className="h-[67px] w-9 object-cover" />;
   }
@@ -56,7 +56,8 @@ export function WeekStrip({ today, wears, ahead }: {
           // The newest plan of the day counts.
           const planned = offset <= 0 ? undefined : ahead.filter((row) => row.suggested_for === date && isOpenPlan(row)).at(-1)?.outfit;
           const shown = offset > 0 ? planned : worn;
-          const picture = shown && pictureOf(shown);
+          // A plan has not been worn, so any photo of its outfit is from another date.
+          const picture = shown && pictureOf(shown, offset > 0);
           const href = offset > 0 ? `/dashboard/plan?date=${date}` : worn ? `/dashboard/outfits/${worn.id}` : offset < 0 ? `/dashboard/suggest?date=${date}` : null;
           const label = t(offset > 0 ? (planned ? 'dayPlanned' : 'dayPlan') : worn ? 'dayWorn' : offset < 0 ? 'dayLog' : 'dayAhead', { date: spoken.format(noon) });
           const content = (

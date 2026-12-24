@@ -143,16 +143,16 @@ For the skill and JSON formats, clear **Include my style preferences and sizes**
 - Once you have logged an outfit, **Today** shows what you are wearing, with **Undo** on the picture. Right after **Wear this**, **Undo** is with the answer buttons instead. Any other outfit logged that day is named above the picture with its own **Undo**.
 - **Get another idea** opens **Suggest Outfit**, where you can ask for new suggestions, plan tomorrow, build around a piece, pick a saved or past outfit, or **Replace** what you logged.
 
-The strip on top shows the past six days, today and two days ahead. Select a past day's picture to open what you wore. Select an empty past day to log it under **Your day** on **Suggest Outfit**. Select a day ahead to plan it; a planned day shows its outfit. An outfit without a picture shows up to four of its main pieces. **Schedules**, notification channels and **Analytics** are under **More**.
+The strip on top shows the past six days, today and two days ahead. Select a past day's picture to open what you wore. Select an empty past day to log it under **Your day** on **Suggest Outfit**. Select a day ahead to plan it; a planned day shows up to four of its outfit's main pieces, and a worn day without a picture does the same. **Schedules**, notification channels and **Analytics** are under **More**.
 
 ### Plan a day ahead
 
 Select tomorrow or the day after in the strip on **Today**. The arrows beside the day go further, up to 366 days ahead, and **Today** goes back.
 
-- **Planned** shows the outfit for that day. Select it to open it, or choose **Remove**.
+- **Planned** shows the main pieces of that day's outfit. Select it to open the outfit, or choose **Remove**.
 - **Suggestions** lists the open suggestions for that day. **Get options** asks for new ones, up to 7 days ahead.
 - **Your outfits** starts with saved outfits that are ready to wear, then lists the rest of **Outfits**. Search by name or occasion. Outfits with a piece you do not own, or marked **Never**, are left out.
-- **Plan this** puts an outfit on the day, replacing the one planned before.
+- **Plan this** puts an outfit on the day, replacing the one planned before. A plan made from **Suggestions** keeps that card's pieces, such as its socks. A plan made from **Your outfits** takes the outfit's own pieces.
 - **Build one** opens **Build** with the day filled in. Saving adds the outfit to **Outfits**, plans it, and brings you back to the day. If it cannot be planned, a message says why and the outfit stays saved.
 
 Sources: [plan screen](../frontend/components/look/plan/plan-screen.tsx), [Today screen](../frontend/components/look/today.tsx), [outfit picture](../frontend/components/look/outfit-stage.tsx), [flick](../frontend/components/look/use-flick.ts), [week strip](../frontend/components/look/week-strip.tsx).
