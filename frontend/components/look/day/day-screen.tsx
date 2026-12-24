@@ -80,7 +80,8 @@ export function DayScreen() {
   const looks = dayOptions.open.filter((look) => day === today || !look.isPlan || look === planned);
 
   const wear = useLogDayWear();
-  const { wear: loggedWear, logged: wearLogged } = useLoggedWear();
+  const { wears: loggedWears, logged: wearLogged } = useLoggedWear('/dashboard/suggest');
+  const loggedWear = loggedWears.find((one) => one.day === day) ?? null;
   const plan = usePlanOutfit();
   const planProblem = usePlanProblem();
   const dismiss = useDismissDaySuggestion();
@@ -145,9 +146,10 @@ export function DayScreen() {
       const saved = await wear.mutateAsync({ outfitId: outfit.id, date: day, itemIds, ...(suggestionId ? { suggestionId } : {}) });
       closeSheet();
       say(words('logged'));
-      const elsewhere = shownDay.current === day && itemIds && 'outfit_id' in saved && saved.outfit_id !== outfit.id;
-      wearLogged(saved, day, !!elsewhere);
-      if (elsewhere) router.push(`/dashboard/outfits/${saved.outfit_id}`);
+      const elsewhere = shownDay.current === day && itemIds && 'outfit_id' in saved && saved.outfit_id !== outfit.id
+        ? `/dashboard/outfits/${saved.outfit_id}` : undefined;
+      wearLogged(saved, day, elsewhere);
+      if (elsewhere) router.push(elsewhere);
     } catch (error) {
       closeSheet();
       const name = await loggedOutfitName(error).catch(() => null);
@@ -255,7 +257,7 @@ export function DayScreen() {
         {logged ? (
           <>
             <Worn key={day} day={day} wears={worn} disabled={!ready || busy} onNotice={say} onLogged={(reply) => wearLogged(reply, day)} />
-            {loggedWear?.day === day && <FreshOrWash wear={loggedWear} />}
+            <FreshOrWash wear={loggedWear} />
           </>
         ) : day >= today && (
           <Ask wish={wish} onWish={(change) => setChanged((before) => ({ ...before, ...change }))} current={day === today}>

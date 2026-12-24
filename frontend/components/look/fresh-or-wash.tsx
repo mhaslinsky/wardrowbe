@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl';
 import { WordRow } from '@/components/look/word-row';
 import { api } from '@/lib/api';
 import { queryKeys } from '@/lib/hooks/query-keys';
+import { useWearUndone } from '@/lib/hooks/use-day-outfits';
 import { usePutInWash } from '@/lib/hooks/use-items';
 import type { LoggedWear } from '@/lib/hooks/use-logged-wear';
 import { usePreferences } from '@/lib/hooks/use-preferences';
@@ -21,6 +22,7 @@ export function FreshOrWash({ wear, className }: { wear: LoggedWear | null; clas
 function WornPieces({ wearId, day, className }: LoggedWear & { className?: string }) {
   const nav = useTranslations('nav');
   const modes = usePreferences().data?.laundry_modes ?? {};
+  const undone = useWearUndone(wearId);
   // Read from the wears, so that undoing the wear anywhere takes the question away.
   const { data: wears } = useWearsBetween(day, day, Object.values(modes).includes('manual'));
   const [marked, setMarked] = useState<string[]>([]);
@@ -39,9 +41,11 @@ function WornPieces({ wearId, day, className }: LoggedWear & { className?: strin
     if (!item || isError || !isFetchedAfterMount) return [];
     if (marked.includes(item.id)) return [item];
     const since = [item.last_worn_at, item.last_washed_at].some((date) => !!date && date > day);
-    return item.needs_wash || since ? [] : [item];
+    // Put in the wash would send the clean copies too.
+    const inWash = item.needs_wash || item.clean_count < item.quantity;
+    return inWash || since ? [] : [item];
   });
-  if (!asked.length) return null;
+  if (undone || !asked.length) return null;
 
   return (
     <section aria-label={nav('washing')} className={className}>

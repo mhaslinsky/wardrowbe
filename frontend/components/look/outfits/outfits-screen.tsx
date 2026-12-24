@@ -58,7 +58,7 @@ export function OutfitsScreen() {
   const tc = useTranslations('common');
   const tw = useTranslations('wardrobe');
   const view = useOutfitsView();
-  const { wear } = useLoggedWear();
+  const { wear } = useLoggedWear(OUTFITS_PATH);
   const wide = useWide();
   const search = useRested(view.search);
   const occasionsMatching = useOccasionsMatching();

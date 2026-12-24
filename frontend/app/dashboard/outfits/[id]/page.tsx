@@ -64,7 +64,7 @@ export default function OutfitDetailPage() {
   const deleteMutation = useDeleteOutfit();
   const wearTodayMutation = useWearToday(outfitId ?? '');
   const getUserToday = useUserToday();
-  const { wear, logged } = useLoggedWear();
+  const { wear, logged } = useLoggedWear(`/dashboard/outfits/${addressId}`);
   // Reading only: a picture is drawn when the person asks for one.
   const { preview, pending: drawing, error: drawFailed, missingPhoto, draw } = useOutfitPreview(outfitId ?? '');
 
@@ -98,7 +98,7 @@ export default function OutfitDetailPage() {
     if (!date || date > getUserToday() || outfit?.unowned_item_ids?.length) return;
     try {
       const result = await wearTodayMutation.mutateAsync({ scheduled_for: date });
-      logged(result, date, result.id !== addressId);
+      logged(result, date, result.id === addressId ? undefined : `/dashboard/outfits/${result.id}`);
       toast.success(t(result.already_logged ? 'detail.alreadyLogged' : 'detail.wearSaved'));
       setWearOpen(false);
       router.push(`/dashboard/outfits/${result.id}`);

@@ -11,6 +11,7 @@ import { UploadQueueIndicator } from '@/components/upload-queue-indicator';
 import { ImageLightbox } from '@/components/image-lightbox';
 import { LightboxProvider } from '@/lib/lightbox-context';
 import { useAuth } from '@/lib/hooks/use-auth';
+import { useDropHandedOnWear } from '@/lib/hooks/use-logged-wear';
 
 export default function DashboardLayout({
   children,
@@ -20,6 +21,7 @@ export default function DashboardLayout({
   const router = useRouter();
   const t = useTranslations('dashboard');
 
+  useDropHandedOnWear();
   const { user, isAuthenticated, isLoading, error } = useAuth();
 
   useEffect(() => {

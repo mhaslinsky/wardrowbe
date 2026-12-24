@@ -143,7 +143,7 @@ export function Today() {
   const queryClient = useQueryClient();
   const generate = useGenerateDayOptions();
   const [notice, setNotice] = useState('');
-  const { wear: loggedWear, logged } = useLoggedWear();
+  const { wear: loggedWear, logged } = useLoggedWear('/dashboard');
   const [steps, setSteps] = useState<Step[]>([]);
   const [flying, setFlying] = useState<Answer | null>(null);
   // A flick at the next outfit while the one before it is still being saved.
@@ -386,8 +386,6 @@ export function Today() {
         </div>
       )}
 
-      <FreshOrWash wear={loggedWear} className="px-4 pb-3" />
-
       {!loading && unread ? retry(readAgain) : !loading && noWears && retry(wears.refetch)}
 
       {loading ? (
@@ -398,7 +396,7 @@ export function Today() {
           {bar}
         </>
       ) : (
-        <div className="lg:flex lg:items-start lg:gap-6">
+        <div className="flex flex-col lg:flex-row lg:flex-wrap lg:items-start lg:gap-x-6">
           {outfit ? (
             <OutfitStage
               className={cn(
@@ -429,6 +427,8 @@ export function Today() {
             </section>
           )}
 
+          {/* Drawn above the picture, and after it for Tab, as the focus lands on the picture. */}
+          <FreshOrWash wear={loggedWear} className="order-first px-4 pb-3 lg:basis-full" />
           <div className="grid min-w-0 flex-1 grid-cols-[1fr_auto] content-start gap-x-3 gap-y-4 px-4 pt-4">
             {bar}
             {outfit && (

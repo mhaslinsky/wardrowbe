@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useUserProfile, useUserToday } from '@/lib/hooks/use-user';
 import type { SuggestRequest } from '@/lib/types';
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useMutation, useMutationState, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/api';
 import type { Outfit } from '@/lib/hooks/use-outfits';
 import { useSetTokenIfAvailable } from '@/lib/hooks/use-session-token';
@@ -142,10 +142,23 @@ function washedItems(error: unknown): WashedItem[] | null {
     ? detail.items : null;
 }
 
+const UNDO_WEAR = ['undo-wear'];
+
+/** Whether this wear is being undone, or has been: true before the wears are read again. */
+export function useWearUndone(wearId: string) {
+  const undos = useMutationState({
+    filters: { mutationKey: UNDO_WEAR },
+    select: ({ state: { status, variables, data } }) => (variables as { wearId: string } | undefined)?.wearId === wearId
+      && (status === 'pending' || (status === 'success' && !('washedItems' in (data as object)))),
+  });
+  return undos.includes(true);
+}
+
 export function useUndoDayWear() {
   useSetTokenIfAvailable();
   const queryClient = useQueryClient();
   return useMutation({
+    mutationKey: UNDO_WEAR,
     mutationFn: async ({ wearId, washedItemIds }: { outfitId: string; wearId: string; washedItemIds?: string[] }) => {
       try {
         return await api.post<Outfit & { learning_stale: boolean }>(

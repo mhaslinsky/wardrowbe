@@ -57,7 +57,7 @@ export default function SelfiePage() {
   const tc = useTranslations('common');
   const recognise = useSelfieRecognition();
   const confirm = useConfirmSelfie();
-  const { wear, logged } = useLoggedWear();
+  const { wear, logged } = useLoggedWear('/dashboard/selfie');
   const [selected, setSelected] = useState<Item[]>([]);
   const [requestId, setRequestId] = useState<string | null>(null);
   const [wardrobePage, setWardrobePage] = useState(1);

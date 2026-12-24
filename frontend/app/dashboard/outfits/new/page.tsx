@@ -113,7 +113,7 @@ function StudioEditor({ editId, planFor, owner }: { editId?: string; planFor: st
   const createMutation = useCreateStudioOutfit();
   const patchMutation = usePatchOutfit();
   const planMutation = usePlanOutfit();
-  const { logged } = useLoggedWear();
+  const { logged } = useLoggedWear('/dashboard/outfits/new');
   const planProblem = usePlanProblem();
   const getUserToday = useUserToday();
   const askedDay = planDay(planFor, getUserToday());
@@ -382,7 +382,7 @@ function StudioEditor({ editId, planFor, owner }: { editId?: string; planFor: st
         mark_worn: worn,
       });
       if (owner) clearDraft(owner);
-      if (worn) logged(saved, day || getUserToday(), true);
+      if (worn) logged(saved, day || getUserToday(), '/dashboard/outfits');
       toast.success(worn ? t('savedAndMarkedWorn') : t('savedToLookbook'));
       if (planned) {
         // The outfit is saved either way, so a refusal does not keep the person here.

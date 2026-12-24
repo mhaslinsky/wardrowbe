@@ -1,3 +1,4 @@
+import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
 export interface LoggedWear {
@@ -11,26 +12,35 @@ export interface WearReply {
   already_logged?: boolean;
 }
 
-// A wear logged on a screen that is being left, for the next one to ask about.
-let handedOn: LoggedWear | null = null;
+// A wear logged on a screen that is being left, for the one at `path` to ask about.
+let handedOn: { wear: LoggedWear; path: string } | null = null;
 
-/** The wear just logged on this screen, or on the one that led here. */
-export function useLoggedWear() {
-  const [wear, setWear] = useState<LoggedWear | null>(null);
+/** Drops a wear handed on once any other page than its own is opened. */
+export function useDropHandedOnWear() {
+  const path = usePathname();
+  useEffect(() => {
+    if (handedOn?.path !== path) handedOn = null;
+  }, [path]);
+}
+
+/** The wears logged on the screen at `path`, or on the one that led here, newest first. */
+export function useLoggedWear(path: string) {
+  const [wears, setWears] = useState<LoggedWear[]>([]);
 
   useEffect(() => {
-    if (!handedOn) return;
-    setWear(handedOn);
+    if (handedOn?.path !== path) return;
+    const { wear } = handedOn;
     handedOn = null;
-  }, []);
+    setWears((earlier) => [wear, ...earlier]);
+  }, [path]);
 
-  /** With `leaving`, the next screen shows the question instead. */
-  const logged = (reply: WearReply, day: string, leaving = false) => {
+  /** With `nextPath`, the screen there shows the question instead. */
+  const logged = (reply: WearReply, day: string, nextPath?: string) => {
     if (!reply.wear_id || reply.already_logged) return;
-    const next = { wearId: reply.wear_id, day };
-    if (leaving) handedOn = next;
-    else setWear(next);
+    const wear = { wearId: reply.wear_id, day };
+    if (nextPath) handedOn = { wear, path: nextPath };
+    else setWears((earlier) => [wear, ...earlier]);
   };
 
-  return { wear, logged };
+  return { wear: wears[0] ?? null, wears, logged };
 }
