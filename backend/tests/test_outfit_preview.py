@@ -1243,7 +1243,7 @@ async def test_crop_timeout_skips_face_and_keeps_preview_fresh(
     from app.services import preview_service
 
     await upload(client, auth_headers)
-    assert 0 < preview_service.FACE_REFERENCE_TIMEOUT <= 5
+    assert 5.2 < preview_service.FACE_REFERENCE_TIMEOUT <= 15
     entered, release, finished = asyncio.Event(), threading.Event(), asyncio.Event()
     loop = asyncio.get_running_loop()
     first = True
