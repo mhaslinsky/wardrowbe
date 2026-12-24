@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { LightboxProvider } from '@/lib/lightbox-context';
 import { act, fireEvent, render as testingRender, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { AbstractIntlMessages } from 'next-intl';
@@ -32,7 +33,7 @@ function frontInput(label: 'uploadAngle' | 'replaceAngle') {
 
 let client: QueryClient;
 function render(ui: ReactElement) {
-  return testingRender(ui, { wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
+  return testingRender(ui, { wrapper: ({ children }) => <QueryClientProvider client={client}><LightboxProvider>{children}</LightboxProvider></QueryClientProvider> });
 }
 
 // Missing components render nothing, so these tests can also run against the base commit.
@@ -319,7 +320,7 @@ it('invalidates preview and photo queries after replacing the photo', async () =
   let replaced = false;
   vi.mocked(fetch).mockImplementation(async (_url, options) => {
     if (options?.method === 'PUT') replaced = true;
-    return response({ ...saved, image_url: replaced ? '/new-photo' : saved.image_url }) as Response;
+    return response(replaced ? { ...saved, image_url: '/new-photo', medium_url: '/new-medium' } : saved) as Response;
   });
   render(<><OutfitPreview outfitId="one" /><PreviewPhotoSettings /></>);
   fireEvent.click(screen.getByRole('button', { expanded: false }));
@@ -327,10 +328,10 @@ it('invalidates preview and photo queries after replacing the photo', async () =
   expect(await screen.findByRole('img', { name: 'see' })).toBeVisible();
   const invalidate = vi.spyOn(client, 'invalidateQueries');
   fireEvent.change(frontInput('replaceAngle'), { target: { files: [new File(['photo'], 'photo.jpg')] } });
-  await waitFor(() => expect(screen.getByRole('img', { name: 'title' }).closest('a')).toHaveAttribute('href', '/new-photo'));
+  await waitFor(() => expect(screen.getByRole('img', { name: 'title' })).toHaveAttribute('src', '/new-medium'));
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ['preview-photo'] });
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ['outfit-preview'] });
-  await waitFor(() => expect(screen.getByRole('img', { name: 'see' }).closest('a')).toHaveAttribute('href', '/new-photo'));
+  await waitFor(() => expect(screen.getByRole('img', { name: 'see' })).toHaveAttribute('src', '/new-medium'));
 });
 
 it('guards two draw calls before React renders', async () => {
