@@ -1,6 +1,7 @@
 """Step 4.3: fold what is left on each group's old rows into its survivor."""
 
 from collections import defaultdict
+from collections.abc import Collection
 from pathlib import Path
 from uuid import UUID
 
@@ -243,7 +244,11 @@ def _is_set(name: str, value, has_preview: bool) -> bool:
 
 
 def pick_display(
-    ordered: list, survivor, has_preview: bool, held_sources: set[tuple]
+    ordered: list,
+    survivor,
+    has_preview: bool,
+    held_sources: set[tuple],
+    ai_titled: Collection[UUID] = (),
 ) -> tuple[dict, list[tuple]]:
     """Take each display field from the first row that set it; return the values that lost.
 
@@ -252,6 +257,9 @@ def pick_display(
     values, lost = {}, []
     for name in DISPLAY_FIELDS:
         held = [(row, getattr(row, name)) for row in ordered]
+        # An AI title gives way to a name a person gave.
+        if name == "name":
+            held.sort(key=lambda pair: pair[0].id in ai_titled)
         winner = next((value for _row, value in held if _is_set(name, value, has_preview)), None)
         for row, value in held:
             # A preview with no files is still a choice someone made, so report losing it.

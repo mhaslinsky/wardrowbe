@@ -30,7 +30,12 @@ from app.models.user import User
 from app.schemas.preference import stored_outfit_identity_types
 from app.services.learning_service import LearningService
 from app.services.outfit_identity import counting_rule
-from app.services.outfit_merge_service import MergeGroup, MergeReason, merge_outfits
+from app.services.outfit_merge_service import (
+    MergeGroup,
+    MergeReason,
+    ai_titled_outfits,
+    merge_outfits,
+)
 from app.services.outfit_migration.rows import keep_updated_at, update_outfits
 from app.services.outfit_regroup_plan import (
     CountingRule,
@@ -215,6 +220,8 @@ async def _apply(
             )
         ).all()
     )
+    # Read before suggestions move away from the outfits they named.
+    ai_titled = await ai_titled_outfits(db, touched)
     holding = await _hold_moved_wears(db, user_id, zone, plan, dates)
     groups, marks, made = [], {}, {}
     for outfit in plan.results:
@@ -236,7 +243,7 @@ async def _apply(
         MergeGroup(members[0], tuple(members[1:]), key, reason) for key, members in plan.try_groups
     ]
     if groups or tries_together:
-        report = await merge_outfits(db, user_id, [*groups, *tries_together])
+        report = await merge_outfits(db, user_id, [*groups, *tries_together], ai_titled=ai_titled)
         cleanup = db.sync_session.info.setdefault("preview_cleanup", {})
         cleanup.update({path: path for path in report.unused_paths})
         # IDs and table names only: the rows themselves hold personal text.

@@ -27,7 +27,7 @@ from app.models.user import User
 from app.schemas.preference import stored_outfit_identity_types
 from app.services.ai_call_query_service import linked_call_id
 from app.services.outfit_identity import counting_rule, key_keeping_unowned
-from app.services.outfit_name_service import clean_name
+from app.services.outfit_name_service import headline_name
 from app.services.outfit_tries import TRY_KEY, clear_try_mark, lock_user_and_outfit
 from app.services.photo_redraw_service import retained_paths
 from app.utils.timezone import get_user_today
@@ -175,7 +175,7 @@ class SuggestionService:
         *,
         identity_key: str | None = None,
         suggestion_id: UUID | None = None,
-        suggested_name: object = None,
+        name_from_headline: bool = False,
     ) -> OutfitSuggestion:
         outfit_id = adopt_outfit.id if adopt_outfit is not None else uuid4()
         if outfit_id is None:
@@ -201,7 +201,7 @@ class SuggestionService:
                     user_id=user.id,
                     identity_key=identity_key,
                     occasion=occasion,
-                    name=clean_name(suggested_name) if isinstance(suggested_name, str) else None,
+                    name=headline_name(ai_raw_response) if name_from_headline else None,
                     items=[
                         OutfitItem(
                             item_id=UUID(item["item_id"]),

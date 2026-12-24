@@ -30,13 +30,22 @@ async def suggest(db, user, items, origin="on_demand", **text):
     return view
 
 
-async def record(db, user, items, origin="on_demand", **named):
+async def record(db, user, items, origin="on_demand", **text):
+    """Record the same three pieces; any AI text also asks for its headline as the name."""
     proposed = [
         {"item_id": str(items[number].id), "layer_type": None, "position": position}
         for position, number in enumerate(PIECES)
     ]
     suggestion = await SuggestionService(db).record(
-        user, proposed, origin, get_user_today(user), None, "casual", None, None, **named
+        user,
+        proposed,
+        origin,
+        get_user_today(user),
+        None,
+        "casual",
+        None,
+        text or None,
+        name_from_headline=bool(text),
     )
     await db.commit()
     return suggestion
@@ -97,7 +106,7 @@ async def test_the_outfit_that_won_the_race_keeps_its_name(
     missed_then_found = AsyncMock(side_effect=[None, winner])
 
     with patch.object(SuggestionService, "find_keyed_outfit", missed_then_found):
-        suggestion = await record(db_session, test_user, items, suggested_name="Navy layers")
+        suggestion = await record(db_session, test_user, items, headline="Navy layers")
 
     assert missed_then_found.await_count == 2
     assert suggestion.outfit_id == winner.id
@@ -113,6 +122,8 @@ async def test_the_outfit_that_won_the_race_keeps_its_name(
         {"headline": ""},
         {"headline": "   "},
         {"headline": '""'},
+        {"headline": '"\t"'},
+        {"headline": "'\u3000'"},
         {"headline": "Two\nlines"},
         {"headline": "x" * 61},
         {"headline": 0},
@@ -130,6 +141,6 @@ async def test_an_unusable_headline_leaves_the_name_empty(db_session, test_user,
 
 @pytest.mark.parametrize("headline", [123, {"a": 1}, ["Navy"]], ids=repr)
 async def test_record_ignores_a_name_that_is_not_text(db_session, test_user, items, headline):
-    suggestion = await record(db_session, test_user, items, suggested_name=headline)
+    suggestion = await record(db_session, test_user, items, headline=headline)
 
     assert (await db_session.get(Outfit, suggestion.outfit_id)).name is None
