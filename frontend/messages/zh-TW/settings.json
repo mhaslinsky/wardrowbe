@@ -87,7 +87,7 @@
     "description": "選擇你喜愛的顏色，以及推薦中要避免的顏色",
     "favoriteColors": "喜愛的顏色"
   },
-  "confirmReset": "確定要將所有偏好重設為預設值嗎？",
+  "confirmReset": "確定要重設所選顏色、洗滌、推薦、預覽偏好和 AI 端點嗎？",
   "location": {
     "approximateDetected": "已偵測到大致位置",
     "approximateDetectedWithReason": "已偵測到大致位置 ({reason})",
@@ -135,12 +135,12 @@
     },
     "yes": "是"
   },
-  "reset": "重設",
+  "reset": "重設偏好",
+  "resetScope": "所選顏色、洗滌、推薦、預覽偏好和 AI 端點將恢復為預設值。",
   "styleProfile": {
     "description": "調整穿搭推薦中每種風格的偏好程度",
     "title": "風格檔案"
   },
-  "subtitle": "管理你的偏好與帳號設定",
   "temperature": {
     "celsius": "攝氏",
     "coldThreshold": "低溫門檻（{unit}）",
@@ -162,7 +162,6 @@
     "title": "溫度與舒適度",
     "unit": "溫度單位"
   },
-  "title": "設定",
   "standingRules": {
     "title": "固定規則",
     "description": "每行一條，最多20條。",

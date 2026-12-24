@@ -17,11 +17,19 @@
   "suggestOutfit": "Suggest Outfit",
   "userFallback": "User",
   "considering": "Wishlist",
-  "fitProfile": "Fit profile",
   "today": "Today",
   "closet": "Closet",
   "build": "Build",
   "more": "More",
   "main": "Main",
-  "language": "Language"
+  "language": "Language",
+  "places": "Places",
+  "look": "Look",
+  "colors": "Colors",
+  "fit": "Fit",
+  "washing": "Washing",
+  "suggestions": "Suggestions",
+  "previewPhoto": "Preview photo",
+  "account": "Account",
+  "backToMore": "Back to More"
 }

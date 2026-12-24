@@ -1,11 +1,15 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { api } from '@/lib/api'
 import type { Preferences } from '@/lib/types'
-import SettingsPage from '@/app/dashboard/settings/page'
+import { forgetAutosaves } from '@/lib/hooks/use-autosave-fields'
+import AccountPage from '@/app/dashboard/settings/account/page'
+import ColorsPage from '@/app/dashboard/settings/colors/page'
+import SuggestionsPage from '@/app/dashboard/settings/suggestions/page'
 
 const state = vi.hoisted(() => ({
   preferences: { standing_rules: ['Never a polo under an overshirt'] } as Partial<Preferences> | undefined,
+  profile: undefined as { id: string } | undefined,
   save: vi.fn().mockImplementation(async (patch) => patch),
   reset: vi.fn(),
 }))
@@ -16,7 +20,7 @@ vi.mock('@/lib/hooks/use-preferences', () => ({
   useTestAIEndpoint: () => ({ mutateAsync: vi.fn() }),
 }))
 vi.mock('@/lib/hooks/use-user', () => ({
-  useUserProfile: () => ({ data: undefined, isLoading: false }),
+  useUserProfile: () => ({ data: state.profile, isLoading: false }),
   useUpdateUserProfile: () => ({ mutateAsync: vi.fn() }),
 }))
 vi.mock('@/components/ui/select', async (importOriginal) => ({
@@ -32,14 +36,17 @@ beforeEach(() => {
   vi.mocked(api.get).mockReset().mockResolvedValue({ 'cool-winter': { best: ['black', 'white', 'navy', 'blue', 'purple', 'silver'], avoid: ['orange', 'brown', 'tan', 'gold', 'cream'] } })
   vi.stubGlobal('localStorage', { getItem: vi.fn(), setItem: vi.fn() })
 })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  cleanup()
+  forgetAutosaves()
+  state.profile = undefined
+  vi.unstubAllGlobals()
+})
 
-vi.mock('@/components/preview-photo-settings', () => ({ PreviewPhotoSettings: () => null }))
-vi.mock('@/components/fit-profile-settings', () => ({ FitProfileSettings: () => null }))
 vi.mock('@/components/access-token-settings', () => ({ AccessTokenSettings: () => null }))
 
 it('offers all seasons, saves a choice, and clears it', async () => {
-  render(<SettingsPage />)
+  render(<ColorsPage />)
   const select = screen.getByLabelText('colorSeason.label')
   expect(select).toHaveValue('')
   expect(select.querySelectorAll('option')).toHaveLength(13)
@@ -59,7 +66,7 @@ it('loads the saved season from the preferences field', () => {
   const original = state.preferences
   try {
     state.preferences = { standing_rules: [], color_season: 'cool-winter' }
-    render(<SettingsPage />)
+    render(<ColorsPage />)
     expect(screen.getByLabelText('colorSeason.label')).toHaveValue('cool-winter')
   } finally { state.preferences = original }
 })
@@ -68,7 +75,7 @@ it.each(['cool-winter', null] as const)('omits an unchanged season when saving a
   const original = state.preferences
   try {
     state.preferences = { standing_rules: [], color_season: season }
-    render(<SettingsPage />)
+    render(<SuggestionsPage />)
     fireEvent.keyDown(screen.getAllByRole('slider')[0], { key: 'ArrowRight' })
     await waitFor(() => expect(state.save).toHaveBeenCalled())
     expect(state.save.mock.calls[0][0]).not.toHaveProperty('color_season')
@@ -80,10 +87,10 @@ it('omits an untouched season when a refetch arrives during a style edit', async
   const original = state.preferences
   try {
     state.preferences = { standing_rules: [], color_season: null }
-    const { rerender } = render(<SettingsPage />)
+    const { rerender } = render(<SuggestionsPage />)
     fireEvent.keyDown(screen.getAllByRole('slider')[0], { key: 'ArrowRight' })
     state.preferences = { standing_rules: [], color_season: 'cool-winter' }
-    rerender(<SettingsPage />)
+    rerender(<SuggestionsPage />)
     await waitFor(() => expect(state.save).toHaveBeenCalled())
     expect(state.save.mock.calls[0][0]).not.toHaveProperty('color_season')
   } finally { state.preferences = original }
@@ -96,7 +103,7 @@ it.each([false, true])('previews and saves both lists immediately on Apply (exis
     color_favorites: existing ? ['orange'] : [],
     color_avoid: existing ? ['black'] : [],
   }
-  render(<SettingsPage />)
+  render(<ColorsPage />)
   fireEvent.change(screen.getByLabelText('colorSeason.label'), { target: { value: 'cool-winter' } })
   const dialog = await screen.findByRole('dialog', { name: 'colorSeason.cool-winter' })
   const useColors = within(dialog).getByRole('button', { name: 'colorSeason.useColors' })
@@ -124,7 +131,7 @@ it.each([false, true])('previews and saves both lists immediately on Apply (exis
 
 it.each(['not-now', 'escape'])('dismisses the palette with %s and keeps both lists and season', async (dismissal) => {
   state.preferences = { standing_rules: [], color_favorites: ['orange'], color_avoid: ['black'] }
-  render(<SettingsPage />)
+  render(<ColorsPage />)
   fireEvent.change(screen.getByLabelText('colorSeason.label'), { target: { value: 'cool-winter' } })
   const dialog = await screen.findByRole('dialog')
   await waitFor(() => expect(within(dialog).getByRole('button', { name: 'colorSeason.useColors' })).toBeEnabled())
@@ -138,7 +145,7 @@ it.each(['not-now', 'escape'])('dismisses the palette with %s and keeps both lis
 
 it('clears a season without opening the palette or changing colors', async () => {
   state.preferences = { standing_rules: [], color_favorites: ['blue'], color_avoid: ['tan'] }
-  render(<SettingsPage />)
+  render(<ColorsPage />)
   fireEvent.change(screen.getByLabelText('colorSeason.label'), { target: { value: 'cool-winter' } })
   const dialog = await screen.findByRole('dialog')
   await waitFor(() => expect(within(dialog).getByRole('button', { name: 'colorSeason.useColors' })).toBeEnabled())
@@ -156,7 +163,7 @@ it('clears a season without opening the palette or changing colors', async () =>
 it.each([undefined, {}, { 'cool-winter': { best: [], avoid: [] } }])('reports a missing or malformed palette without clearing colors (%j)', async (response) => {
   vi.mocked(api.get).mockResolvedValueOnce(response)
   state.preferences = { standing_rules: [], color_favorites: ['blue'], color_avoid: ['tan'] }
-  render(<SettingsPage />)
+  render(<ColorsPage />)
   fireEvent.change(screen.getByLabelText('colorSeason.label'), { target: { value: 'cool-winter' } })
   const dialog = await screen.findByRole('dialog')
   expect(await within(dialog).findByRole('alert')).toHaveTextContent('colorSeason.loadFailed')
@@ -168,7 +175,7 @@ it.each([undefined, {}, { 'cool-winter': { best: [], avoid: [] } }])('reports a 
 
 it('shows palette request failures without applying colors', async () => {
   vi.mocked(api.get).mockRejectedValueOnce(new Error('offline'))
-  render(<SettingsPage />)
+  render(<ColorsPage />)
   fireEvent.change(screen.getByLabelText('colorSeason.label'), { target: { value: 'cool-winter' } })
   const dialog = await screen.findByRole('dialog')
   expect(await within(dialog).findByRole('alert')).toHaveTextContent('colorSeason.loadFailed')
@@ -181,7 +188,7 @@ it('keeps a dismissed request from applying colors when it completes', async () 
   const pending = new Promise((resolve) => { finishRequest = resolve })
   vi.mocked(api.get).mockReturnValueOnce(pending)
   state.preferences = { standing_rules: [], color_favorites: ['blue'], color_avoid: ['tan'] }
-  render(<SettingsPage />)
+  render(<ColorsPage />)
   fireEvent.change(screen.getByLabelText('colorSeason.label'), { target: { value: 'cool-winter' } })
   const dialog = await screen.findByRole('dialog')
   expect(within(dialog).getByRole('button', { name: 'colorSeason.useColors' })).toBeDisabled()
@@ -198,7 +205,8 @@ it('resets applied colors and the season to the saved reset response', async () 
   state.preferences = { standing_rules: [], preview_preferences: { lines: [], tuck: 'outfit', rev: 'test-rev' } }
   state.reset.mockResolvedValueOnce({ ...state.preferences, color_season: null, color_favorites: [], color_avoid: [] })
   vi.stubGlobal('confirm', vi.fn(() => true))
-  render(<SettingsPage />)
+  state.profile = { id: 'me' }
+  render(<><ColorsPage /><AccountPage /></>)
   fireEvent.change(screen.getByLabelText('colorSeason.label'), { target: { value: 'cool-winter' } })
   const dialog = await screen.findByRole('dialog')
   const useColors = within(dialog).getByRole('button', { name: 'colorSeason.useColors' })
@@ -214,7 +222,7 @@ it('sends both palette lists even when the favorite list already matches', async
   const best = ['black', 'white', 'navy', 'blue', 'purple', 'silver'];
   const avoid = ['orange', 'brown', 'tan', 'gold', 'cream'];
   state.preferences = { standing_rules: [], color_favorites: best, color_avoid: ['tan'] };
-  render(<SettingsPage />);
+  render(<ColorsPage />);
   fireEvent.change(screen.getByLabelText('colorSeason.label'), { target: { value: 'cool-winter' } });
   const dialog = await screen.findByRole('dialog');
   const apply = within(dialog).getByRole('button', { name: 'colorSeason.useColors' });

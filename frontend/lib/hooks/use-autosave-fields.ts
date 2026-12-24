@@ -46,7 +46,7 @@ function createResource<Fields extends object>(initial: Partial<Fields>, fallbac
     const dirty = fields(drafts).length > 0;
     const busy = writing();
     const status = failures.size || resetError ? 'error' : busy ? 'saving' : dirty ? 'idle' : saved ? 'saved' : 'idle';
-    return { values: structuredClone({ ...server, ...inflight?.sent, ...drafts }), dirty, busy, status } as const;
+    return { values: structuredClone({ ...server, ...inflight?.sent, ...drafts }), dirty, busy, status, failed: Array.from(failures.keys()), resetFailed: resetError } as const;
   };
   let view = snapshot();
   const current = { current: view.values };

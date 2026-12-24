@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DayOutfits } from '@/components/day-outfits';
 import OutfitPage from '@/app/dashboard/outfits/[id]/page';
-import SettingsPage from '@/app/dashboard/settings/page';
+import PreviewPhotoPage from '@/app/dashboard/settings/preview/page';
 import type { Outfit } from '@/lib/types';
 
 const state = vi.hoisted(() => ({ worn: false }));
@@ -70,8 +70,8 @@ it('puts the AI picture beside the pieces once it loads', async () => {
   expect(screen.getByText('Shirt').closest('[data-layout="picture-beside"]')).toContainElement(picture);
 });
 
-it('wires preview photo controls into Settings', async () => {
-  render(<SettingsPage />, { wrapper });
+it('wires preview photo controls into their own page', async () => {
+  render(<PreviewPhotoPage />, { wrapper });
   const card = document.getElementById('preview-photo')!;
   expect(card.parentElement!.lastElementChild).toBe(card);
   expect(screen.queryByRole('img', { name: 'title' })).not.toBeInTheDocument();

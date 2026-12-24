@@ -5,8 +5,8 @@ export interface Place {
   href: string;
   /** Key in the `nav` messages. */
   messageKey: string;
-  /** `main` is in the phone bar and the top bar, `top` only in the top bar. */
-  group: 'main' | 'top' | 'more';
+  /** `main` is in the phone bar and the top bar, `top` only in the top bar. The rest is under More, in two parts. */
+  group: 'main' | 'top' | 'more' | 'settings';
   /** Addresses, and everything under them, that mark this place as the current one. */
   claims?: string[];
   feature?: 'pairings';
@@ -26,12 +26,17 @@ const PLACES: Place[] = [
   { id: 'trips', href: '/dashboard/trips', messageKey: 'trips', group: 'more' },
   { id: 'family', href: '/dashboard/family', messageKey: 'family', group: 'more' },
   { id: 'familyFeed', href: '/dashboard/family/feed', messageKey: 'familyFeed', group: 'more' },
-  { id: 'fitProfile', href: '/dashboard/fit-profile', messageKey: 'fitProfile', group: 'more' },
   { id: 'aiLearning', href: '/dashboard/learning', messageKey: 'aiLearning', group: 'more' },
   { id: 'analytics', href: '/dashboard/analytics', messageKey: 'analytics', group: 'more' },
   { id: 'selfie', href: '/dashboard/selfie', messageKey: 'selfie', group: 'more' },
-  { id: 'notifications', href: '/dashboard/notifications', messageKey: 'notifications', group: 'more' },
-  { id: 'settings', href: '/dashboard/settings', messageKey: 'settings', group: 'more' },
+  { id: 'look', href: '/dashboard/settings/look', messageKey: 'look', group: 'settings' },
+  { id: 'colors', href: '/dashboard/settings/colors', messageKey: 'colors', group: 'settings' },
+  { id: 'fit', href: '/dashboard/fit-profile', messageKey: 'fit', group: 'settings' },
+  { id: 'washing', href: '/dashboard/settings/washing', messageKey: 'washing', group: 'settings' },
+  { id: 'suggestions', href: '/dashboard/settings/suggestions', messageKey: 'suggestions', group: 'settings' },
+  { id: 'previewPhoto', href: '/dashboard/settings/preview', messageKey: 'previewPhoto', group: 'settings' },
+  { id: 'account', href: '/dashboard/settings/account', messageKey: 'account', group: 'settings' },
+  { id: 'notifications', href: '/dashboard/notifications', messageKey: 'notifications', group: 'settings' },
 ];
 
 // Read on each call so that the feature switches are never captured at import.
@@ -40,8 +45,19 @@ export function places(): Place[] {
 }
 
 export const phonePlaces = () => places().filter((place) => place.group === 'main');
-export const topPlaces = () => places().filter((place) => place.group !== 'more');
-export const morePlaces = () => places().filter((place) => place.group !== 'main');
+export const topPlaces = () => places().filter((place) => place.group === 'main' || place.group === 'top');
+export const morePlaces = () => places().filter((place) => place.group === 'top' || place.group === 'more');
+export const settingsPlaces = () => places().filter((place) => place.group === 'settings');
+
+export const SETTINGS_ON_MORE = '/dashboard/more#settings';
+export const PREVIEW_PHOTO_ADDRESS = '/dashboard/settings/preview#preview-photo';
+export const LOCATION_ADDRESS = '/dashboard/settings/account#location';
+
+/** Where a link to the old single settings page leads now. */
+export function oldSettingsAddress(hash: string): string {
+  if (hash === '#fit-profile') return '/dashboard/fit-profile';
+  return hash === '#preview-photo' ? PREVIEW_PHOTO_ADDRESS : SETTINGS_ON_MORE;
+}
 
 /** The id of the place a bar marks for an address. What no place claims belongs to More. */
 export function currentPlace(pathname: string, bar: 'phone' | 'top'): string {

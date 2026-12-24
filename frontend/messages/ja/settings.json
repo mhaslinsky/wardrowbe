@@ -87,7 +87,7 @@
     "description": "おすすめで好きな色と避けたい色を選択してください",
     "favoriteColors": "好きな色"
   },
-  "confirmReset": "すべての設定をデフォルトに戻してもよろしいですか？",
+  "confirmReset": "選んだ色、洗濯、提案、プレビュー設定、AIエンドポイントをリセットしますか？",
   "location": {
     "approximateDetected": "おおよその現在地を検出しました",
     "approximateDetectedWithReason": "おおよその現在地を検出しました ({reason})",
@@ -135,12 +135,12 @@
     },
     "yes": "はい"
   },
-  "reset": "リセット",
+  "reset": "設定をリセット",
+  "resetScope": "選んだ色、洗濯、提案、プレビュー設定、AIエンドポイントがデフォルトに戻ります。",
   "styleProfile": {
     "description": "コーデのおすすめで各スタイルをどれくらい好むか調整します",
     "title": "スタイルプロフィール"
   },
-  "subtitle": "好み設定とアカウント設定を管理",
   "temperature": {
     "celsius": "摂氏",
     "coldThreshold": "寒いと感じる基準（{unit}）",
@@ -162,7 +162,6 @@
     "title": "気温と快適さ",
     "unit": "温度単位"
   },
-  "title": "設定",
   "standingRules": {
     "title": "いつものルール",
     "description": "1行に1つ、最大20件。",

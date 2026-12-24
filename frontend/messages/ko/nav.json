@@ -17,11 +17,19 @@
   "suggestOutfit": "코디 추천",
   "userFallback": "사용자",
   "considering": "위시리스트",
-  "fitProfile": "핏 프로필",
   "today": "오늘",
   "closet": "옷장",
   "build": "만들기",
   "more": "더보기",
   "main": "주요 메뉴",
-  "language": "언어"
+  "language": "언어",
+  "places": "메뉴",
+  "look": "화면 스타일",
+  "colors": "색상",
+  "fit": "핏",
+  "washing": "세탁",
+  "suggestions": "추천",
+  "previewPhoto": "미리보기 사진",
+  "account": "계정",
+  "backToMore": "더보기로 돌아가기"
 }

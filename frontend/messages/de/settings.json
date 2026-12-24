@@ -87,7 +87,7 @@
     "description": "Wähle Farben, die du liebst, und Farben, die in Empfehlungen vermieden werden sollen",
     "favoriteColors": "Lieblingsfarben"
   },
-  "confirmReset": "Möchtest du wirklich alle Vorlieben auf die Standardwerte zurücksetzen?",
+  "confirmReset": "Farbauswahl, Waschen, Vorschläge, Vorschaueinstellungen und KI-Endpunkte zurücksetzen?",
   "location": {
     "approximateDetected": "Ungefährer Standort erkannt",
     "approximateDetectedWithReason": "Ungefährer Standort erkannt ({reason})",
@@ -135,12 +135,12 @@
     },
     "yes": "Ja"
   },
-  "reset": "Zurücksetzen",
+  "reset": "Vorlieben zurücksetzen",
+  "resetScope": "Farbauswahl, Waschen, Vorschläge, Vorschaueinstellungen und KI-Endpunkte werden auf die Standardwerte gesetzt.",
   "styleProfile": {
     "description": "Passe an, wie sehr du jeden Stil in Outfit-Empfehlungen bevorzugst",
     "title": "Stilprofil"
   },
-  "subtitle": "Verwalte deine Vorlieben und Kontoeinstellungen",
   "temperature": {
     "celsius": "Celsius",
     "coldThreshold": "Kälteschwelle ({unit})",
@@ -162,7 +162,6 @@
     "title": "Temperatur & Komfort",
     "unit": "Temperatureinheit"
   },
-  "title": "Einstellungen",
   "standingRules": {
     "title": "Feste Regeln",
     "description": "Eine Regel pro Zeile, bis zu 20 Regeln.",

@@ -695,7 +695,7 @@ export default function LearningPage() {
                   )}
                 </div>
                 <div className="mt-4">
-                  <Link href="/dashboard/settings">
+                  <Link href="/dashboard/settings/colors">
                     <Button variant="outline" size="sm">
                       {t('suggestedUpdates.updatePreferences')}
                     </Button>

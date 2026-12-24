@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { StaleLines } from '@/components/outfit-preview-stale';
 import { RedrawConfirmation } from '@/components/photo-redraw-controls';
 import { useOutfitPreview } from '@/lib/hooks/use-outfit-preview';
+import { PREVIEW_PHOTO_ADDRESS } from '@/lib/places';
 
 export function OutfitPreview(props: { outfitId: string; children?: ReactNode; detail?: boolean; autoDraw?: boolean; cardImageUrl?: string | null; cardImageIsPreview: boolean; hasRealPhoto?: boolean }) {
   return <PreviewContent key={`${props.outfitId}:${props.cardImageUrl ? props.cardImageIsPreview ? 'preview' : 'photo' : 'none'}`} {...props} />;
@@ -42,7 +43,7 @@ function PreviewContent({ outfitId, children, detail, autoDraw, cardImageUrl, ca
     <div className="space-y-2 min-w-0" hidden={collapsed}>
     {!preview && <Button variant="outline" disabled={pending} onClick={() => draw()}>{pending ? t('drawing') : t('see')}</Button>}
     {pending && !comparisonPending && <p role="status" className="text-sm text-muted-foreground">{t('drawing')}</p>}
-    {missingPhoto && <Link className="block text-sm underline" href="/dashboard/settings#preview-photo">{t('addPhoto')}</Link>}
+    {missingPhoto && <Link className="block text-sm underline" href={PREVIEW_PHOTO_ADDRESS}>{t('addPhoto')}</Link>}
     {error && <p role="alert" className="text-sm text-destructive">{t('failed')}</p>}
     {preview && <>
       {!selectedPreview && <a href={preview.image_url} target="_blank" rel="noopener noreferrer">

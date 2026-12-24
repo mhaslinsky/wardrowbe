@@ -17,11 +17,19 @@
   "suggestOutfit": "コーディネート提案",
   "userFallback": "ユーザー",
   "considering": "ほしい物リスト",
-  "fitProfile": "フィットプロフィール",
   "today": "今日",
   "closet": "クローゼット",
   "build": "作成",
   "more": "その他",
   "main": "メイン",
-  "language": "言語"
+  "language": "言語",
+  "places": "ページ",
+  "look": "外観",
+  "colors": "色",
+  "fit": "フィット",
+  "washing": "洗濯",
+  "suggestions": "提案",
+  "previewPhoto": "プレビュー写真",
+  "account": "アカウント",
+  "backToMore": "その他に戻る"
 }

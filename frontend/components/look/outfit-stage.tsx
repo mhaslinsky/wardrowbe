@@ -10,6 +10,7 @@ import { useOutfitPreview } from '@/lib/hooks/use-outfit-preview';
 import { useOutfitTitle } from '@/lib/hooks/use-outfit-title';
 import { useTypeLabel } from '@/lib/hooks/use-translated-constants';
 import type { Outfit } from '@/lib/hooks/use-outfits';
+import { PREVIEW_PHOTO_ADDRESS } from '@/lib/places';
 import { cn } from '@/lib/utils';
 
 export interface StageLook {
@@ -78,7 +79,7 @@ function Picture({ outfit, front, onImage }: { outfit: Outfit; front: boolean; o
             {pending ? preview('drawing') : preview('see')}
           </button>
           {pending && <p role="status" className="sr-only">{preview('drawing')}</p>}
-          {missingPhoto && <Link className={TEXT_BUTTON} href="/dashboard/settings#preview-photo">{preview('addPhoto')}</Link>}
+          {missingPhoto && <Link className={TEXT_BUTTON} href={PREVIEW_PHOTO_ADDRESS}>{preview('addPhoto')}</Link>}
           {error && <p role="alert" className="text-text">{preview('failed')}</p>}
         </div>
       )}

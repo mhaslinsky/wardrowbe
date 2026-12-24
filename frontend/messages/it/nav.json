@@ -17,11 +17,19 @@
   "suggestOutfit": "Suggerisci Outfit",
   "userFallback": "Utente",
   "considering": "Lista dei desideri",
-  "fitProfile": "Profilo vestibilità",
   "today": "Oggi",
   "closet": "Armadio",
   "build": "Crea",
   "more": "Altro",
   "main": "Principale",
-  "language": "Lingua"
+  "language": "Lingua",
+  "places": "Sezioni",
+  "look": "Aspetto",
+  "colors": "Colori",
+  "fit": "Vestibilità",
+  "washing": "Lavaggio",
+  "suggestions": "Suggerimenti",
+  "previewPhoto": "Foto per anteprima",
+  "account": "Account",
+  "backToMore": "Torna ad Altro"
 }

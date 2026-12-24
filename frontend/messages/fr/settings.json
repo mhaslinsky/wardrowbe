@@ -87,7 +87,7 @@
     "description": "Sélectionnez les couleurs que vous aimez et celles à éviter dans les recommandations",
     "favoriteColors": "Couleurs préférées"
   },
-  "confirmReset": "Êtes-vous sûr de vouloir réinitialiser toutes les préférences aux valeurs par défaut ?",
+  "confirmReset": "Réinitialiser les choix de couleurs, le lavage, les suggestions, les préférences des aperçus et les points de terminaison IA ?",
   "location": {
     "approximateDetected": "Position approximative détectée",
     "approximateDetectedWithReason": "Position approximative détectée ({reason})",
@@ -135,12 +135,12 @@
     },
     "yes": "Oui"
   },
-  "reset": "Réinitialiser",
+  "reset": "Réinitialiser les préférences",
+  "resetScope": "Les choix de couleurs, le lavage, les suggestions, les préférences des aperçus et les points de terminaison IA reviennent aux valeurs par défaut.",
   "styleProfile": {
     "description": "Ajustez votre préférence pour chaque style dans les recommandations de tenues",
     "title": "Profil de style"
   },
-  "subtitle": "Gérez vos préférences et paramètres de compte",
   "temperature": {
     "celsius": "Celsius",
     "coldThreshold": "Seuil de froid ({unit})",
@@ -162,7 +162,6 @@
     "title": "Température et confort",
     "unit": "Unité de température"
   },
-  "title": "Paramètres",
   "standingRules": {
     "title": "Règles permanentes",
     "description": "Une règle par ligne, 20 règles maximum.",

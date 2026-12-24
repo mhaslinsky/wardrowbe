@@ -6,6 +6,7 @@ import { useAutosaveFields } from '@/lib/hooks/use-autosave-fields';
 import { useSaveErrorToast, useSaveOnLeave, useSettingsOwner } from '@/lib/hooks/use-settings-saves';
 import { useUpdateUserProfile, type UserProfileUpdate } from '@/lib/hooks/use-user';
 import { convertMeasurement, displayProfile, NUMERIC_MEASUREMENT_KEYS, type ProfileFields, type UnitSystem } from '@/lib/measurements';
+import { PROFILE_PAGES } from '@/lib/settings-fields';
 
 const COORDINATES = ['location_lat', 'location_lon'] as const;
 type Coordinate = (typeof COORDINATES)[number];
@@ -47,8 +48,9 @@ function useMeasurementUnits(owner?: string) {
   return { unitSystem, unitSystemRef, chooseUnits };
 }
 
-/** The saved location, time zone and measurements as editable fields. */
-export function useProfileFields() {
+/** The saved location, time zone and measurements as editable fields for one page. */
+export function useProfileFields(page: keyof typeof PROFILE_PAGES) {
+  const isShown = (key: keyof ProfileFields) => (PROFILE_PAGES[page] as readonly (keyof ProfileFields)[]).includes(key);
   const t = useTranslations('settings');
   const { owner, profile, isLoading } = useSettingsOwner();
   const updateUserProfile = useUpdateUserProfile({ toastsOwnErrors: true });
@@ -139,7 +141,7 @@ export function useProfileFields() {
   };
 
   useSaveOnLeave(autosave, () => {
-    for (const key of autosave.draftKeys()) {
+    for (const key of autosave.draftKeys().filter(isShown)) {
       if (key === 'body_measurements') saveMeasurements();
       else if (key === 'location_name') saveLocationName();
       else if (key !== 'timezone') saveCoordinates();
@@ -149,7 +151,7 @@ export function useProfileFields() {
   return {
     profile, isLoading, values: autosave.values, errors, clearError,
     busy: autosave.busy,
-    failed: autosave.status === 'error' || Object.keys(errors).length > 0,
+    failed: autosave.failed.some(isShown) || Object.keys(errors).length > 0,
     commit: autosave.commit, current: autosave.current, confirmed: autosave.confirmed, wait: autosave.wait,
     changeLocationName, saveLocationName, changeCoordinate, saveCoordinates,
     unitSystem, toggleUnits, changeMeasurement, saveMeasurements,
