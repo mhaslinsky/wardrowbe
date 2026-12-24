@@ -51,8 +51,12 @@ DRAWING_MEASUREMENT_FIELDS = frozenset(
 # The template's fixed sentences that give way when the person has standing wishes.
 WISH_REWRITES = (
     (
-        "relaxed, eyes level, looking at the camera.",
-        "relaxed, eyes level, looking at the camera, unless a standing wish or "
+        "glassy, staring or sleepy.",
+        "glassy, staring or sleepy, unless a standing wish or <change_request> asks otherwise.",
+    ),
+    (
+        "Follow the eye instructions below.",
+        "Follow the eye instructions below, unless a standing wish or "
         "<change_request> asks otherwise.",
     ),
     (
