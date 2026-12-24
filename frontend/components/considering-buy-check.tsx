@@ -4,12 +4,14 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useConsideringBuyCheck, useBuyCheckItems, type BuyCheckReason } from '@/lib/hooks/use-considering-buy-check';
+import { useColorLabel } from '@/lib/hooks/use-translated-constants';
 import { Button } from '@/components/ui/button';
 
 const OUTFIT_PREVIEW = 3;
 
 export function ConsideringBuyCheck({ itemId, itemName, disabled }: { itemId: string; itemName: string; disabled?: boolean }) {
   const t = useTranslations('wardrobe.considering.buyCheck');
+  const colorLabel = useColorLabel();
   const check = useConsideringBuyCheck(itemId);
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
@@ -28,7 +30,7 @@ export function ConsideringBuyCheck({ itemId, itemName, disabled }: { itemId: st
         {reason.citations.map((citation, citationIndex) => <span key={`${citation.source_id}:${citationIndex}`} className="block text-muted-foreground">
           {citation.item_id === itemId ? itemName : citation.item_id ? <Link className="underline" href={`/dashboard/wardrobe?item=${encodeURIComponent(citation.item_id)}`}>{itemNames.get(citation.item_id) || t('item')}</Link>
             : <Link className="underline" href="/dashboard/fit-profile">{t('profile')}</Link>}
-          {citation.quote && <>: “{citation.quote}”</>}
+          {citation.quote && <>: “{reason.kind === 'avoid_color' ? colorLabel(citation.quote) : citation.quote}”</>}
           {citation.value != null && <>: {citation.value}</>}
         </span>)}
       </li>)}

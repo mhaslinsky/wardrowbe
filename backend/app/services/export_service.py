@@ -225,7 +225,9 @@ wardrobe has a real gap for the occasion.
 - Mix textures (smooth cotton with knit, linen with denim) and match fabric weight to the weather.
 - Match formality across the pieces; one piece far more formal or casual than the rest reads as
   a mistake.
-- Respect the profile below when it is present: favorite colors first, avoided colors never.
+- Respect the profile below when it is present: favorite colors first. Never use an avoided
+  color, except that one marked "near the face only" is one to avoid only on pieces worn near the
+  face, such as tops, layers, hats and scarves.
 {profile_section}
 ## How to answer
 

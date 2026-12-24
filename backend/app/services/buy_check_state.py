@@ -193,7 +193,8 @@ async def build_state(
         },
         "evidence": evidence.model_dump(),
     }
-    if colors := buy_check_colors(anchor, await db.get(UserPreference, user_id)):
+    preferences = await db.get(UserPreference, user_id)
+    if colors := buy_check_colors(anchor, candidate.values("color"), preferences):
         state["color_preferences"] = colors
     return state, candidate, selected
 

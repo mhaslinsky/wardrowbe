@@ -213,7 +213,8 @@ async def get_buy_check(db: AsyncSession, user_id: UUID, item_id: UUID) -> dict[
                 if fact.fact_id in fact_ids
             ]
     if gate:
-        return {**result, "status": gate, "minuses": [{"kind": gate, "citations": citations}]}
+        gate_reason = {"kind": gate, "citations": citations}
+        return {**result, "status": gate, "minuses": [gate_reason, *result["minuses"]]}
     result["near_duplicate"] = any(
         sum(row["status"] == "match" for row in entry["comparisons"]) >= 3
         for entry in evidence.duplicates["unresolved"]

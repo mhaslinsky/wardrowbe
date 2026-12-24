@@ -22,7 +22,14 @@ export function usePreferenceFields(page: keyof typeof PREFERENCE_PAGES) {
   const updatePreferences = useUpdatePreferences({ toastsOwnErrors: true });
   const resetPreferences = useResetPreferences({ toastsOwnErrors: true });
   const reportSaveError = useSaveErrorToast();
-  const autosave = useAutosaveFields<Preferences>(saved, updatePreferences.mutateAsync, reportSaveError, owner ? { resource: 'preferences', user: owner } : undefined);
+  // Only changed scopes are sent, because a full map would undo a change made on another device.
+  const persist = (patch: Partial<Preferences>): Promise<Preferences> => {
+    if (!patch.color_avoid_scopes) return updatePreferences.mutateAsync(patch);
+    const stored = autosave.confirmed().color_avoid_scopes ?? {};
+    const changed = Object.entries(patch.color_avoid_scopes).filter(([color, scope]) => stored[color] !== scope);
+    return updatePreferences.mutateAsync({ ...patch, color_avoid_scopes: Object.fromEntries(changed) });
+  };
+  const autosave = useAutosaveFields<Preferences>(saved, persist, reportSaveError, owner ? { resource: 'preferences', user: owner } : undefined);
   const { values, isStaged, current: latest } = autosave;
   const [standingRulesError, setStandingRulesError] = useState(false);
   const activeStart = values.active_start_hour ?? saved?.default_active_start_hour ?? 0;

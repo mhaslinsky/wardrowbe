@@ -32,7 +32,7 @@ vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
 
 beforeEach(() => {
   state.preferences = { standing_rules: [] }
-  state.save.mockClear()
+  state.save.mockReset().mockImplementation(async (patch) => patch)
   vi.mocked(api.get).mockReset().mockResolvedValue({ 'cool-winter': { best: ['black', 'white', 'navy', 'blue', 'purple', 'silver'], avoid: ['orange', 'brown', 'tan', 'gold', 'cream'] } })
   vi.stubGlobal('localStorage', { getItem: vi.fn(), setItem: vi.fn() })
 })
@@ -231,16 +231,52 @@ it('sends both palette lists even when the favorite list already matches', async
   await waitFor(() => expect(state.save).toHaveBeenCalledWith({ color_favorites: best, color_avoid: avoid }));
 });
 
+/** Answers like the server: merges the scopes it is sent and returns all of them. */
+function serveScopes(stored: NonNullable<Preferences['color_avoid_scopes']>, answer: () => Promise<unknown> = async () => undefined) {
+  state.save.mockImplementation(async (patch: Partial<Preferences>) => {
+    await answer()
+    Object.assign(stored, patch.color_avoid_scopes)
+    return { ...patch, color_avoid_scopes: { ...stored } }
+  })
+  return stored
+}
+
+it.each([false, true])('saves every quick tap (first save fails: %s)', async (fails) => {
+  const scopes = { black: 'everywhere', red: 'everywhere', tan: 'everywhere' } as const
+  state.preferences = { standing_rules: [], color_favorites: [], color_avoid: Object.keys(scopes), color_avoid_scopes: scopes }
+  let release!: () => void
+  const held = new Promise<void>((resolve, reject) => { release = fails ? () => reject(new Error('offline')) : resolve })
+  const stored = serveScopes({ ...scopes }, () => (state.save.mock.calls.length === 1 ? held : Promise.resolve()))
+  render(<ColorsPage />)
+  const list = screen.getByRole('list', { name: 'colors.colorsToAvoid' })
+  for (const color of ['black', 'red', 'tan']) fireEvent.click(within(list).getByRole('button', { name: new RegExp(color) }))
+  expect(state.save).toHaveBeenCalledTimes(1)
+  await act(async () => { release(); await held.catch(() => undefined) })
+  await waitFor(() => expect(stored).toEqual({ black: 'near_face', red: 'near_face', tan: 'near_face' }))
+  await waitFor(() => expect(within(list).getAllByRole('button').map((button) => button.textContent)).toEqual(['blacknear_face', 'rednear_face', 'tannear_face']))
+})
+
+it('keeps a scope another device changed', async () => {
+  state.preferences = { standing_rules: [], color_favorites: [], color_avoid: ['black', 'red'], color_avoid_scopes: { black: 'everywhere', red: 'everywhere' } }
+  const stored = serveScopes({ black: 'everywhere', red: 'near_face' })
+  render(<ColorsPage />)
+  const list = screen.getByRole('list', { name: 'colors.colorsToAvoid' })
+  fireEvent.click(within(list).getByRole('button', { name: /black/ }))
+  await waitFor(() => expect(within(list).getAllByRole('button').map((button) => button.textContent)).toEqual(['blacknear_face', 'rednear_face']))
+  expect(stored).toEqual({ black: 'near_face', red: 'near_face' })
+})
+
 it('shows where each avoid color counts and changes it with one tap', async () => {
   state.preferences = { standing_rules: [], color_favorites: ['navy'], color_avoid: ['black', 'red'], color_avoid_scopes: { black: 'everywhere', red: 'near_face' } }
+  serveScopes({ black: 'everywhere', red: 'near_face' })
   render(<ColorsPage />)
   const list = screen.getByRole('list', { name: 'colors.colorsToAvoid' })
   expect(within(list).getAllByRole('button').map((button) => button.textContent)).toEqual(['blackeverywhere', 'rednear_face'])
   fireEvent.click(within(list).getByRole('button', { name: /black/ }))
-  await waitFor(() => expect(state.save).toHaveBeenLastCalledWith({ color_avoid_scopes: { black: 'near_face', red: 'near_face' } }))
+  await waitFor(() => expect(state.save).toHaveBeenLastCalledWith({ color_avoid_scopes: { black: 'near_face' } }))
   expect(within(list).getAllByRole('button').map((button) => button.textContent)).toEqual(['blacknear_face', 'rednear_face'])
   fireEvent.click(within(list).getByRole('button', { name: /red/ }))
-  await waitFor(() => expect(state.save).toHaveBeenLastCalledWith({ color_avoid_scopes: { black: 'near_face', red: 'everywhere' } }))
+  await waitFor(() => expect(state.save).toHaveBeenLastCalledWith({ color_avoid_scopes: { red: 'everywhere' } }))
 })
 
 it('starts a color just added near the face and lists none when nothing is avoided', async () => {

@@ -2,9 +2,10 @@ import json
 
 import pytest
 
+from app.models.fit_profile import UserFitProfile
 from app.models.item import ClothingItem
 from app.models.preference import UserPreference
-from app.services.export_service import _profile_lines, render_json
+from app.services.export_service import _profile_lines, render_json, render_skill
 from app.services.item_scorer import ScoredItem, _preference_score
 from app.services.recommendation_service import RecommendationService
 from tests.test_buy_check import check, provider, shelf  # noqa: F401
@@ -78,6 +79,7 @@ def test_prompt_names_each_scope():
     line = next(line for line in rendered.splitlines() if "Colors to avoid" in line)
     assert line.startswith("- Colors to avoid: black (near the face only), red (everywhere). ")
     assert "t-shirt" in line and "jeans" not in line
+    assert line.endswith('on other types, and on an item listed as "liked in its color".')
 
 
 @pytest.mark.parametrize(
@@ -197,6 +199,9 @@ async def test_reset_clears_scopes_and_bad_scopes_are_refused(client, auth_heade
 def test_export_carries_the_scopes(test_user):
     prefs = preferences(["black", "red"], ["black"])
     assert "- Colors to avoid: black (near the face only), red" in _profile_lines(test_user, prefs)
+    skill = render_skill([], _profile_lines(test_user, prefs), "today", "English")
+    assert "avoided colors never" not in skill
+    assert "avoid only on pieces worn near the face" in " ".join(skill.split())
     payload = json.loads(render_json([], test_user, prefs, True, test_user.created_at))
     assert payload["profile"]["color_avoid"] == ["black", "red"]
     assert payload["profile"]["color_avoid_scopes"] == {"black": "near_face", "red": "everywhere"}
@@ -236,16 +241,68 @@ async def test_buy_check_counts_an_avoid_color_by_scope(
     sent = provider[0][0]
     colors = sent["state"]["color_preferences"]
     assert colors["avoid_colors_on_this_item"] == (["black"] if counted else [])
-    rendered = prompt(row).splitlines()
-    assert colors["settings"] == [
-        line
-        for line in rendered
-        if line.startswith("- Colors to avoid") or line.startswith("- Color season")
-    ]
+    avoid_line, season_line = colors["settings"]
+    assert avoid_line.startswith("- Colors to avoid: black (")
+    assert "liked in its color" not in json.dumps(sent)
+    assert season_line in prompt(row).splitlines()
     assert SOFT_RULE not in json.dumps(sent)
     for question in ("predicted_rating", "style_and_look"):
         assert "color_preferences" in sent["questions"][question]["instructions"]
     assert "color_preferences" not in sent["questions"]["fit_and_cut"]["instructions"]
+
+
+@pytest.mark.parametrize(
+    "item_type,near_face,counted",
+    [("t-shirt", True, True), ("shorts", True, False), ("shorts", False, True)],
+)
+async def test_buy_check_counts_an_avoid_color_written_only_in_the_notes(
+    client,
+    auth_headers,
+    shelf,  # noqa: F811
+    provider,  # noqa: F811
+    db_session,
+    test_user,
+    item_type,
+    near_face,
+    counted,
+):
+    await existing(
+        db_session,
+        test_user,
+        color_avoid=["black"],
+        style_profile={"color_avoid_near_face": ["black"] if near_face else []},
+    )
+    for garment in await owned(db_session, test_user, shelf):
+        garment.type = item_type
+    shelf.type, shelf.primary_color, shelf.colors = item_type, None, []
+    shelf.notes = "Line: New | Size: M | Fit: regular | Color: Black"
+    await db_session.commit()
+    result = await check(client, auth_headers, shelf)
+    kinds = [reason["kind"] for reason in result["minuses"]]
+    assert ("avoid_color" in kinds) == counted
+    colors = provider[0][0]["state"]["color_preferences"]
+    assert colors["avoid_colors_on_this_item"] == (["black"] if counted else [])
+
+
+async def test_buy_check_names_the_avoid_color_beside_a_skip_match(
+    client,
+    auth_headers,
+    shelf,  # noqa: F811
+    provider,  # noqa: F811
+    db_session,
+    test_user,
+):
+    db_session.add(
+        UserFitProfile(
+            user_id=test_user.id,
+            profile={"rev": "skip", "skip_list": [{"brand": "Example", "reason": "Too short"}]},
+        )
+    )
+    await existing(db_session, test_user, color_avoid=["black"])
+    result = await bought(client, auth_headers, db_session, shelf, "shirt")
+    assert result["status"] == "skip"
+    assert [reason["kind"] for reason in result["minuses"]] == ["skip", "avoid_color"]
+    assert not provider[0]
 
 
 async def owned(db_session, user, candidate):

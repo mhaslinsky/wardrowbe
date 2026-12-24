@@ -44,11 +44,11 @@ def item_colors(item: ClothingItem) -> set[str]:
 
 
 def avoid_colors_on(
-    item: ClothingItem, preferences: UserPreference | None
+    item: ClothingItem, preferences: UserPreference | None, colors: set[str] | None = None
 ) -> dict[str, AvoidScope]:
-    """The item's own colors that the avoid list counts against its type."""
+    """The item's own colors, or the given ones, that the avoid list counts against its type."""
     near_face_type = (item.type or "").strip().lower() in NEAR_FACE_TYPES
-    colors = item_colors(item)
+    colors = item_colors(item) if colors is None else colors
     return {
         color.lower(): scope
         for color, scope in avoid_scopes(preferences).items()
@@ -67,7 +67,9 @@ def near_face_color_is_liked(item: ClothingItem, preferences: UserPreference | N
     return "near_face" in avoid_colors_on(item, preferences).values() and is_liked(item)
 
 
-def avoid_color_line(preferences: UserPreference | None) -> str | None:
+def avoid_color_line(
+    preferences: UserPreference | None, *, marks_liked_items: bool = True
+) -> str | None:
     scopes = avoid_scopes(preferences)
     if not scopes:
         return None
@@ -79,9 +81,9 @@ def avoid_color_line(preferences: UserPreference | None) -> str | None:
     if "near_face" in scopes.values():
         line += (
             f". Near the face means these types: {', '.join(sorted(NEAR_FACE_TYPES))}. A color "
-            'avoided only there is fine on other types, and on an item listed as "liked in its '
-            'color".'
+            "avoided only there is fine on other types"
         )
+        line += ', and on an item listed as "liked in its color".' if marks_liked_items else "."
     return line
 
 
@@ -111,14 +113,16 @@ def is_soft_season(preferences: UserPreference | None) -> bool:
 
 
 def buy_check_colors(
-    item: ClothingItem, preferences: UserPreference | None
+    item: ClothingItem, noted_colors: set[str], preferences: UserPreference | None
 ) -> dict[str, list[str]] | None:
     """What the buy check is told about colors, or None when the person set none."""
-    lines = [avoid_color_line(preferences), color_season_line(preferences)]
+    lines = [avoid_color_line(preferences, marks_liked_items=False), color_season_line(preferences)]
     settings = [line for line in lines if line]
     if not settings:
         return None
     return {
         "settings": settings,
-        "avoid_colors_on_this_item": list(avoid_colors_on(item, preferences)),
+        "avoid_colors_on_this_item": list(
+            avoid_colors_on(item, preferences, item_colors(item) | noted_colors)
+        ),
     }
