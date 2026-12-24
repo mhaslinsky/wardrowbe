@@ -91,7 +91,7 @@ vi.mock('@/lib/api', async (original) => {
 const piece = (id: string, needsWash = false) => ({ id: `${id}-shirt`, name: `${id} shirt`, type: 'shirt', thumbnail_url: `/${id}.webp`, needs_wash: needsWash })
 const row = (id: string, origin: string, date: string): Row => {
   const outfit = { id, name: id, occasion: 'casual', items: [piece(id)] }
-  return { id: `s-${id}`, outfit_id: id, origin, status: 'suggested', suggested_for: date, outfit, outfit_rating: null } as Row
+  return { id: `s-${id}`, outfit_id: id, origin, status: 'suggested', suggested_for: date, proposed_items: [], outfit, outfit_rating: null } as Row
 }
 const record = (name: string, extra: object = {}) => ({
   id: name, name, occasion: 'casual', card_image_url: null, pieces: [piece(name)], rating: null, wears: [], unowned_item_ids: [], never_at: null, ready: false, ...extra,
@@ -406,6 +406,19 @@ describe('a full day', () => {
     await ask('options.generateNew')
     expect(skips()).toEqual(['/suggestions/o-One/skip', '/suggestions/o-Three/skip', '/suggestions/o-Two/skip'])
     expect(within(await planned()).getByRole('link', { name: 'Two' })).toBeInTheDocument()
+  })
+  it('holds only the day that was asked about', async () => {
+    let release = () => {}
+    state.post.mockImplementationOnce(() => new Promise((resolve) => { release = () => resolve([]) }))
+    show()
+    await tile('Idea')
+    await ask('generate')
+    expect(screen.getByRole('button', { name: 'loading' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'next' }))
+    await title('Thu, Dec 24')
+    expect(await screen.findByRole('button', { name: 'generate' })).toBeEnabled()
+    await act(async () => release())
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
   it('says when asking brought nothing', async () => {
     state.post.mockImplementation(async (path: string) => (path === '/outfits/suggest-options' ? [] : answers(path)))

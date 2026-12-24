@@ -3,10 +3,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import SuggestPage from '@/app/dashboard/suggest/page'
-import { api, ApiError } from '@/lib/api'
+import { api, ApiError, NetworkError } from '@/lib/api'
 import { createQueryClient } from '@/lib/query-client'
 
-type Row = { id: string; name: string; outfitId?: string; date: string; origin?: string; items?: object[] }
+type Row = { id: string; name: string; outfitId?: string; date: string; origin?: string; items?: object[]; rating?: number; unowned?: string[] }
 
 const TODAY = '2026-10-24'
 const TOMORROW = '2026-10-25'
@@ -85,8 +85,8 @@ beforeEach(() => {
       const plans = rows.filter((row) => row.origin === 'manual')
       // The day alone hides an option that is also a plan; the range has every row.
       const listed = params.date ? [...plans, ...rows.filter((row) => row.origin !== 'manual' && !plans.some((plan) => idOf(plan) === idOf(row)))] : rows
-      return listed.map(({ id, name, date, outfitId = `outfit-${id}`, origin = 'on_demand', items }) => ({
-        id, outfit_id: outfitId, status: 'suggested', origin, occasion: 'casual', suggested_for: date, proposed_items: [], outfit: outfit(outfitId, name, items), outfit_rating: null,
+      return listed.map(({ id, name, date, outfitId = `outfit-${id}`, origin = 'on_demand', items, rating = null, unowned = [] }) => ({
+        id, outfit_id: outfitId, status: 'suggested', origin, occasion: 'casual', suggested_for: date, proposed_items: [], outfit: { ...outfit(outfitId, name, items), unowned_item_ids: unowned }, outfit_rating: rating,
       }))
     }
     if (path === '/wears') {
@@ -104,7 +104,7 @@ beforeEach(() => {
     if (path === '/outfits/other') return outfit('other', 'Other look')
     if (path === '/items/types') return [{ type: 'flats', count: 1 }, { type: 'shirt', count: 2 }, { type: 'underwear', count: 3 }]
     if (path === '/items/linked') return { id: 'linked', name: 'Linked coat', type: 'coat' }
-    if (path === '/weather/current') return { temperature: 10, feels_like: 8, precipitation_chance: 20, condition: 'cloudy' }
+    if (path === '/weather/current') return { temperature: 10, feels_like: 8, precipitation_chance: 20, wind_speed: 9, condition: 'cloudy' }
     return { outfits: [], items: [], total: 0, has_more: false }
   })
   vi.mocked(api.post).mockImplementation(async (path, body) => {
@@ -464,4 +464,133 @@ it.each([[503, 0], [400, 1]])('after a %s shows the server’s own words %s time
   await click('generate')
   expect(await screen.findByRole('alert')).toHaveTextContent(status === 503 ? 'aiOff' : 'generateFailed')
   expect(state.toast).toHaveBeenCalledTimes(times)
+})
+
+// The next request like this one waits until it is let go.
+const hold = (pattern: RegExp) => {
+  const post = vi.mocked(api.post).getMockImplementation()!
+  let release!: (failure?: Error) => void
+  const held = new Promise<void>((resolve, reject) => { release = (failure) => (failure ? reject(failure) : resolve()) })
+  let first = true
+  vi.mocked(api.post).mockImplementation(async (path, body) => {
+    if (first && pattern.test(path)) {
+      first = false
+      await held
+    }
+    return post(path, body)
+  })
+  return (failure?: Error) => act(async () => release(failure))
+}
+
+it('holds only the day that was asked about', async () => {
+  show()
+  await tile('Look')
+  const release = hold(/suggest-options/)
+  await click('generate')
+  expect(button('generating')).toBeDisabled()
+  await click('next')
+  await tile('Later')
+  expect(screen.queryByRole('button', { name: 'generating' })).not.toBeInTheDocument()
+  await press('Later', 'planNamed')
+  expect(posts(/plan$/)).toHaveLength(1)
+  await click('generate')
+  expect(posts(/suggest-options/).map(([, body]) => (body as { date: string }).date)).toEqual([TODAY, TOMORROW])
+  await click('previous')
+  expect(button('generating')).toBeDisabled()
+  await release()
+  expect(await tile('Fresh')).toBeVisible()
+  expect(button('generate')).toBeEnabled()
+})
+
+it.each([['logged', undefined], ['failed', new ApiError('Down', 500, {})]])('leaves a More dialog of another day open when a wear has %s', async (_outcome, failure) => {
+  show()
+  await tile('Look')
+  const release = hold(/wear$/)
+  await press('Look', 'wore')
+  await click('next')
+  await press('Later', 'more')
+  await release(failure)
+  expect(screen.getByRole('dialog')).toBeVisible()
+  expect(screen.getByRole('status', { hidden: true })).toHaveTextContent(failure ? 'onDay' : '')
+})
+
+it.each([
+  ['the plan hides is rated 2 stars', [{ id: 's-two', name: 'two', outfitId: 'two', rating: 2 }]],
+  ['has a piece the person does not own', [{ id: 's-shelf', name: 'shelf', unowned: ['x'], origin: 'external' }]],
+  ['has an underwear piece', [{ id: 's-under', name: 'under', items: [shirt, { id: 'briefs', type: 'underwear', name: 'Briefs' }] }]],
+])('does not count an option that %s', async (_reason, extra) => {
+  state.rows = [
+    { id: 'plan', name: 'Two', outfitId: 'two', date: TOMORROW, origin: 'manual', rating: (extra[0] as Row).rating },
+    ...[...['one', 'three'].map((id) => ({ id: `s-${id}`, name: id })), ...extra].map((row) => ({ ...row, date: TOMORROW })),
+  ]
+  show(`?date=${TOMORROW}`)
+  await tile('one')
+  await waitFor(() => expect(button('options.generateNew')).toBeEnabled())
+  expect(button('generate')).toBeEnabled()
+})
+
+it.each(['generate', 'options.generateNew'])('says once that the server cannot be reached for %s', async (action) => {
+  queryClient = createQueryClient()
+  show()
+  await tile('Look')
+  vi.mocked(api.post).mockRejectedValue(new NetworkError('Unreachable'))
+  vi.mocked(api.get).mockRejectedValue(new NetworkError('Unreachable'))
+  await click(action)
+  expect(await screen.findByRole('alert')).toBeVisible()
+  expect(state.toast).toHaveBeenCalledExactlyOnceWith('Unreachable')
+})
+
+it('reads a day again after a request for it failed while the person was elsewhere', async () => {
+  queryClient = createQueryClient()
+  show()
+  await tile('Look')
+  const release = hold(/suggest-options/)
+  await click('options.generateNew')
+  await click('next')
+  await tile('Later')
+  await release(new ApiError('Off', 503, {}))
+  await click('previous')
+  expect(await screen.findByText('noSuggestions')).toBeVisible()
+  expect(screen.queryByRole('link', { name: 'Look' })).not.toBeInTheDocument()
+  expect(screen.getByRole('alert')).toHaveTextContent('aiOff')
+})
+
+it('gives the focus back to More when its dialog, or the note after it, closes', async () => {
+  show()
+  const more = within(await tile('Look')).getByRole('button', { name: 'more' })
+  fireEvent.click(more)
+  fireEvent.click(sheet().getByRole('button', { name: 'Close' }))
+  await waitFor(() => expect(more).toHaveFocus())
+  fireEvent.click(more)
+  fireEvent.click(sheet().getByRole('button', { name: 'notToday' }))
+  await waitFor(() => expect(sheet().getByRole('textbox')).toHaveFocus())
+  fireEvent.click(sheet().getByRole('button', { name: 'cancel' }))
+  await waitFor(() => expect(more).toHaveFocus())
+})
+
+it('moves the focus to the suggestions when the tile it was on has gone', async () => {
+  show()
+  await press('Look', 'more')
+  fireEvent.click(sheet().getByRole('button', { name: 'notToday' }))
+  await act(async () => { fireEvent.click(sheet().getByRole('button', { name: 'notToday' })) })
+  await waitFor(() => expect(screen.queryByRole('link', { name: 'Look' })).not.toBeInTheDocument())
+  await waitFor(() => expect(screen.getByRole('region', { name: 'options' })).toHaveFocus())
+})
+
+it('names the way to Today and the button for today apart', async () => {
+  show(`?date=${TOMORROW}`)
+  await tile('Later')
+  expect(screen.getByRole('link', { name: 'today' })).toBeVisible()
+  expect(button('showToday')).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'today' })).not.toBeInTheDocument()
+})
+
+it('tells the wind and what the weather calls for, and the layer of a piece', async () => {
+  state.rows = [{ id: 'first', name: 'Look', date: TODAY, items: [{ ...shirt, layer_type: 'mid' }] }]
+  show()
+  await tile('Look')
+  expect(await screen.findByText(/weather\.windSpeed/)).toBeVisible()
+  expect(screen.getByText('weatherHints.mild')).toBeVisible()
+  await press('Look', 'more')
+  expect(sheet().getByText('mid_layer')).toBeVisible()
 })
