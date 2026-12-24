@@ -178,7 +178,7 @@ export default function OutfitDetailPage() {
           {picture ? (
             <OutfitPicture
               src={picture.medium_url || picture.image_url}
-              href={picture.image_url}
+              full={picture.image_url}
               alt={own ? t('photo.title') : t('photo.preview')}
             >
               <OutfitPieces items={outfit.items} rideAlongIds={rideAlongIds} layout="column" />
