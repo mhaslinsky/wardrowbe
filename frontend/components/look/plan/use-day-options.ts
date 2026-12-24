@@ -2,17 +2,25 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { api, ApiError } from '@/lib/api';
-import { useDaySuggestions, useGenerateDayOptions } from '@/lib/hooks/use-day-outfits';
+import { asDayLook, useDaySuggestions, useGenerateDayOptions } from '@/lib/hooks/use-day-outfits';
 import { usePreferences } from '@/lib/hooks/use-preferences';
-import { useSuggestionsBetween } from '@/lib/hooks/use-wears';
+import { useSuggestionCards } from '@/lib/hooks/use-wears';
+import { ITEM_ROLE } from '@/lib/studio/canonical-order';
 import type { SuggestRequest } from '@/lib/types';
 
 /** `more` fills the day; `new` passes over its open options first, never over a plan. */
 export type Asking = 'more' | 'new';
 
-// What the server counts towards the day's options, and so what a new request has to pass over first.
+type Look = ReturnType<typeof asDayLook>;
+
 const isOption = ({ origin }: { origin: string }) => ['scheduled', 'on_demand', 'external'].includes(origin);
-const isPoorlyRated = (rating: number | null) => rating !== null && rating < 3;
+
+// top_up_day in recommendation_service.py decides this; an option it leaves out makes room for another.
+const countsTowardsDay = ({ whole, outfit }: Look, withUnderwear: boolean) =>
+  whole
+  && (outfit.rating === null || outfit.rating > 2)
+  && !outfit.unowned_item_ids?.length
+  && outfit.items.every(({ type }) => type !== 'glasses' && type !== 'robe' && (withUnderwear || ITEM_ROLE[type] !== 'underwear'));
 
 async function passOver(suggestionIds: string[]) {
   await Promise.all(suggestionIds.map(async (id) => {
@@ -45,12 +53,12 @@ export function useDayOptions(day: string, enabled: boolean) {
   const open = enabled ? suggestions.data ?? [] : [];
   const plans = open.filter((look) => look.origin === 'manual');
   // The day's list leaves out an option that is also the plan, but the server still counts it.
-  const everyRow = useSuggestionsBetween(day, day, plans.length > 0);
+  const everyRow = useSuggestionCards(day, plans.length > 0);
   const behindPlan = plans.length ? (everyRow.data ?? []).filter((row) =>
     isOption(row) && (row.status === 'suggested' || row.status === 'viewed')
-    && plans.some((plan) => plan.outfit.id === row.outfit_id)) : [];
-  const options = open.filter(isOption);
-  const counted = options.filter((look) => !isPoorlyRated(look.outfit.rating)).length + behindPlan.length;
+    && plans.some((plan) => plan.outfit.id === row.outfit_id)).map(asDayLook) : [];
+  const options = [...open.filter(isOption), ...behindPlan];
+  const counted = options.filter((look) => countsTowardsDay(look, !!preferences?.suggest_underwear)).length;
 
   // Each request is a paid AI call. The answer says whether the server took it.
   const ask = async (kind: Asking, request: SuggestRequest) => {
@@ -62,7 +70,7 @@ export function useDayOptions(day: string, enabled: boolean) {
     const before = new Set(open.map((look) => look.suggestionId));
     setAsked((days) => ({ ...days, [day]: { asking: kind, problem: '' } }));
     try {
-      if (kind === 'new') await passOver([...options.map((look) => look.suggestionId), ...behindPlan.map((row) => row.id)]);
+      if (kind === 'new') await passOver(options.map((look) => look.suggestionId));
       failure = words('generateFailed');
       try {
         await generate.mutateAsync({ date: day, ...request });
@@ -98,7 +106,7 @@ export function useDayOptions(day: string, enabled: boolean) {
     open,
     /** The newest plan; Build can leave earlier ones open. */
     planned: plans[0],
-    hasOptions: options.length + behindPlan.length > 0,
+    hasOptions: options.length > 0,
     /** Nothing is added to a full day until its options are passed over. */
     full: counted >= (preferences?.options_per_day ?? 3),
     /** How full the day is could not be read. */

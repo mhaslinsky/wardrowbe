@@ -30,6 +30,15 @@ export function cardOutfit({ outfit, outfit_rating }: SuggestionCard): Outfit & 
   return { ...outfit, feedback: null, rating: outfit_rating };
 }
 
+/** A suggestion as the day's screens list it. */
+export const asDayLook = (row: SuggestionCard) => ({
+  suggestionId: row.id,
+  origin: row.origin,
+  outfit: cardOutfit(row),
+  /** None of its pieces were deleted since. */
+  whole: row.outfit.items.length >= row.proposed_items.length,
+});
+
 /** A plan for a day that is still open. Build can leave several on one day; the newest counts. */
 export const isOpenPlan = ({ origin, status }: Pick<DaySuggestion, 'origin' | 'status'>) =>
   origin === 'manual' && (status === 'suggested' || status === 'viewed');
@@ -46,7 +55,7 @@ export function useDaySuggestions(date: string, enabled: boolean) {
     queryFn: async ({ signal }) => {
       const suggestions = await api.get<SuggestionCard[]>('/suggestions', { params: { date, with_outfits: 'true' }, signal });
       return suggestions.filter(({ status }) => status === 'suggested' || status === 'viewed')
-        .map((row) => ({ suggestionId: row.id, origin: row.origin, outfit: cardOutfit(row) }));
+        .map(asDayLook);
     },
   });
 }
