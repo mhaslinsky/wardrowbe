@@ -52,7 +52,7 @@ export function YourOutfits({ day, across, tile }: { day: string; across: 2 | 3;
         onChange={(event) => setTyped(event.target.value)}
         className="h-11 lg:max-w-sm"
       />
-      {outfits.length > 0 && <ul className={cn(listColumns(across), LIST_BLEED)}>{outfits.map(tile)}</ul>}
+      {outfits.length > 0 && <ul className={cn(listColumns(across), LIST_BLEED)}>{outfits.map((outfit) => tile(outfit))}</ul>}
       {isError ? (
         <GridProblem message={to('loadError')} />
       ) : !outfits.length && list.isFetching ? (

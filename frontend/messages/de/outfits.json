@@ -363,6 +363,7 @@
     "removed": "Nicht mehr geplant",
     "failed": "Planen fehlgeschlagen",
     "removeFailed": "Entfernen fehlgeschlagen",
-    "never": "Dieses Outfit steht bei dir auf „Nie“"
+    "never": "Dieses Outfit steht bei dir auf „Nie“",
+    "unavailable": "Ein Teil ist nicht mehr in deinem Schrank"
   }
 }

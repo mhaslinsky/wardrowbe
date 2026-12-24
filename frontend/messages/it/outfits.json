@@ -363,6 +363,7 @@
     "removed": "Tolto dal programma",
     "failed": "Pianificazione non riuscita",
     "removeFailed": "Rimozione non riuscita",
-    "never": "Hai segnato questo outfit come Mai"
+    "never": "Hai segnato questo outfit come Mai",
+    "unavailable": "Un capo non è più nel tuo armadio"
   }
 }

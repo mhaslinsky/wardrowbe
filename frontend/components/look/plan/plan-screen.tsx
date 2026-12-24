@@ -63,7 +63,8 @@ export function PlanScreen() {
 
   const looks = suggestions.data ?? [];
   const planned = looks.find((look) => look.origin === 'manual');
-  const options = looks.filter((look) => look !== planned);
+  // An earlier plan left open by Build is no suggestion.
+  const options = looks.filter((look) => look.origin !== 'manual');
 
   const send = async (request: () => Promise<unknown>, done: string, problem: (code?: string) => string) => {
     if (sending.current) return false;
@@ -88,7 +89,9 @@ export function PlanScreen() {
   const planIt = (outfitId: string, name: string) => send(
     () => plan.mutateAsync({ outfitId, date: day }),
     t('plannedNamed', { name }),
-    (code) => (code === 'OUTFIT_MARKED_NEVER' ? t('never') : code === 'DAY_LOGGED' ? to('detail.alreadyLogged') : t('failed')),
+    (code) => (code === 'OUTFIT_MARKED_NEVER' ? t('never')
+      : code === 'OUTFIT_ITEM_OWNERSHIP' ? t('unavailable')
+        : code === 'DAY_LOGGED' ? to('detail.alreadyLogged') : t('failed')),
   );
 
   const removePlan = async () => {
@@ -106,12 +109,13 @@ export function PlanScreen() {
     );
   };
 
-  const tile = (outfit: ListedOutfit) => {
+  // Two suggestions can be one outfit with other small pieces, so those go by their own id.
+  const tile = (outfit: ListedOutfit, key = outfit.id) => {
     const name = titleOf(outfit as unknown as Outfit);
     const current = outfit.id === planned?.outfit.id;
     const off = busy || current;
     return (
-      <OutfitTile key={outfit.id} outfit={outfit} across={across}>
+      <OutfitTile key={key} outfit={outfit} across={across}>
         {/* Not `disabled`, which would drop the focus out of the list. */}
         <Button
           variant={current ? 'secondary' : 'outline'}
@@ -206,7 +210,7 @@ export function PlanScreen() {
             </div>
             {generate.isError && generate.variables?.date === day && <p role="alert">{words('generateFailed')}</p>}
             {options.length > 0 ? (
-              <ul className={cn(listColumns(across), LIST_BLEED)}>{options.map((look) => tile(listed(look.outfit)))}</ul>
+              <ul className={cn(listColumns(across), LIST_BLEED)}>{options.map((look) => tile(listed(look.outfit), look.suggestionId))}</ul>
             ) : suggestions.data && (
               <p className="text-muted-foreground">{t('noSuggestions')}</p>
             )}
