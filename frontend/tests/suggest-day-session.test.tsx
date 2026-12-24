@@ -6,7 +6,7 @@ import SuggestPage from '@/app/dashboard/suggest/page'
 import { api, ApiError, NetworkError } from '@/lib/api'
 import { createQueryClient } from '@/lib/query-client'
 
-type Row = { id: string; name: string; outfitId?: string; date: string; origin?: string; items?: object[]; rating?: number; unowned?: string[] }
+type Row = { id: string; name: string; outfitId?: string; date: string; origin?: string; items?: object[]; rating?: number; unowned?: string[]; proposed?: object[] }
 
 const TODAY = '2026-10-24'
 const TOMORROW = '2026-10-25'
@@ -85,8 +85,8 @@ beforeEach(() => {
       const plans = rows.filter((row) => row.origin === 'manual')
       // The day alone hides an option that is also a plan; the range has every row.
       const listed = params.date ? [...plans, ...rows.filter((row) => row.origin !== 'manual' && !plans.some((plan) => idOf(plan) === idOf(row)))] : rows
-      return listed.map(({ id, name, date, outfitId = `outfit-${id}`, origin = 'on_demand', items, rating = null, unowned = [] }) => ({
-        id, outfit_id: outfitId, status: 'suggested', origin, occasion: 'casual', suggested_for: date, proposed_items: [], outfit: { ...outfit(outfitId, name, items), unowned_item_ids: unowned }, outfit_rating: rating,
+      return listed.map(({ id, name, date, outfitId = `outfit-${id}`, origin = 'on_demand', items, rating = null, unowned = [], proposed = [] }) => ({
+        id, outfit_id: outfitId, status: 'suggested', origin, occasion: 'casual', suggested_for: date, proposed_items: proposed, outfit: { ...outfit(outfitId, name, items), unowned_item_ids: unowned }, outfit_rating: rating,
       }))
     }
     if (path === '/wears') {
@@ -517,6 +517,7 @@ it.each([['logged', undefined], ['failed', new ApiError('Down', 500, {})]])('lea
 it.each([
   ['the plan hides is rated 2 stars', [{ id: 's-two', name: 'two', outfitId: 'two', rating: 2 }]],
   ['has a piece the person does not own', [{ id: 's-shelf', name: 'shelf', unowned: ['x'], origin: 'external' }]],
+  ['lost a piece that was deleted', [{ id: 's-short', name: 'short', proposed: [{ item_id: 'shirt' }, { item_id: 'gone' }] }]],
   ['has an underwear piece', [{ id: 's-under', name: 'under', items: [shirt, { id: 'briefs', type: 'underwear', name: 'Briefs' }] }]],
 ])('does not count an option that %s', async (_reason, extra) => {
   state.rows = [

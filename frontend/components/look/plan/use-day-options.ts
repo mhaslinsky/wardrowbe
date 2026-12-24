@@ -18,8 +18,8 @@ type Look = ReturnType<typeof asDayLook>;
 const isOption = ({ origin }: { origin: string }) => ['scheduled', 'on_demand', 'external'].includes(origin);
 
 // top_up_day in recommendation_service.py decides this; an option it leaves out makes room for another.
-const countsTowardsDay = ({ whole, outfit }: Look, withUnderwear: boolean) =>
-  whole
+const countsTowardsDay = ({ proposed, outfit }: Look, withUnderwear: boolean) =>
+  outfit.items.length >= proposed.length
   && (outfit.rating === null || outfit.rating > 2)
   && !outfit.unowned_item_ids?.length
   && outfit.items.every(({ type }) => type !== 'glasses' && type !== 'robe' && (withUnderwear || ITEM_ROLE[type] !== 'underwear'));

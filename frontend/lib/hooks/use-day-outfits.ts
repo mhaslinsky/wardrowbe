@@ -35,8 +35,8 @@ export const asDayLook = (row: SuggestionCard) => ({
   suggestionId: row.id,
   origin: row.origin,
   outfit: cardOutfit(row),
-  /** None of its pieces were deleted since. */
-  whole: row.outfit.items.length >= row.proposed_items.length,
+  /** With any that were deleted since, which `outfit` leaves out. */
+  proposed: row.proposed_items,
 });
 
 /** A plan for a day that is still open. Build can leave several on one day; the newest counts. */
