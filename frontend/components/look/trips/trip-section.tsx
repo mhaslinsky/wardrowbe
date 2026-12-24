@@ -9,8 +9,10 @@ import { DayPicture } from '@/components/look/month/day-picture';
 import { clothesClass, CUT_OUT, PiecePlate, Tile } from '@/components/look/tile';
 import { HEADING, WORD_BUTTON } from '@/components/settings/rows';
 import { garmentImageUrl } from '@/lib/garment-image';
+import { usePreferences } from '@/lib/hooks/use-preferences';
 import { useTypeLabel } from '@/lib/hooks/use-translated-constants';
 import { useTripOutfits, type Trip } from '@/lib/hooks/use-trips';
+import { displayValue, tempSymbol } from '@/lib/temperature';
 import { cn, formatShortDate, parseDateString } from '@/lib/utils';
 
 const DAY_PICTURE = 'aspect-[3/4] w-full';
@@ -40,6 +42,8 @@ export function TripSection({ trip, busy, onDelete }: { trip: Trip; busy: boolea
   const common = useTranslations('common');
   const locale = useLocale();
   const typeLabel = useTypeLabel();
+  const { data: preferences } = usePreferences();
+  const unit = preferences?.temperature_unit === 'fahrenheit' ? 'fahrenheit' : 'celsius';
   const { ref, near } = useNear();
   const outfits = useTripOutfits(trip, near);
   const pieces = new Map(Array.from(outfits.values()).flatMap((outfit) => outfit.items.map((item) => [item.id, item] as const)));
@@ -73,7 +77,7 @@ export function TripSection({ trip, busy, onDelete }: { trip: Trip; busy: boolea
               linkClassName={TILE_LINK}
               photo={href ? <Link href={href} tabIndex={-1} aria-hidden>{picture}</Link> : picture}
             >
-              <p className={NOTE}>{t('temperature', { low: Math.round(day.low), high: Math.round(day.high) })}</p>
+              <p className={NOTE}>{t('temperature', { low: displayValue(day.low, unit), high: displayValue(day.high, unit), unit: tempSymbol(unit) })}</p>
               <p className={NOTE}>{t(day.weather_source)}</p>
             </Tile>
           );

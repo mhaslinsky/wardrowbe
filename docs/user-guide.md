@@ -316,9 +316,9 @@ Sources: [item dialog](../frontend/components/item-detail-dialog.tsx), [item upd
 1. Open **Trips**. Enter **Destination**, **Departure**, and **Return**. Departure must be today or later.
 2. Select **Occasions** for the trip. The selected occasions repeat in order across the days. The form allows up to 14 days.
 3. Choose **Plan trip**. Each day shows its outfit's picture, or **No outfit**. Select a day to inspect its outfit.
-4. Review the **Packing list**, including quantities and how many days each item is worn. Open a piece to inspect it in Wardrobe. On a computer, the form stays beside your trips.
+4. Review the **Packing list**, which shows how many days each item is worn, and how many to pack when it is more than one. Open a piece to inspect it in Wardrobe. On a computer, the form stays beside your trips.
 
-Each day has its own outfit suggestion and weather. Suggestions that use the same outfit share its wear history, rating and saved status. Check whether the weather comes from a forecast or a climate average when planning far ahead. Overlapping trips are rejected.
+Each day has its own outfit suggestion and weather, in the temperature unit from **Settings > Suggestions**. Suggestions that use the same outfit share its wear history, rating and saved status. Check whether the weather comes from a forecast or a climate average when planning far ahead. Overlapping trips are rejected.
 
 Deleting a trip removes its suggestions. An outfit stays if another trip or suggestion uses it, or if you wore, rated, saved, named or added notes or a photo to it, or marked it **Never**. Other outfits made for the trip are deleted.
 

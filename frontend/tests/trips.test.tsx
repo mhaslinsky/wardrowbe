@@ -8,6 +8,7 @@ import commonMessages from '@/messages/en/common.json';
 import constantMessages from '@/messages/en/constants.json';
 import TripsPage from '@/app/dashboard/trips/page';
 import { useTrips, type Trip } from '@/lib/hooks/use-trips';
+import { queryKeys } from '@/lib/hooks/query-keys';
 import { createQueryClient } from '@/lib/query-client';
 import { formatShortDate } from '@/lib/utils';
 import { sessionMock, translationMock } from './setup';
@@ -195,21 +196,35 @@ it('rejects a 15-day trip before POST', async () => {
   expect(writes('POST')).toHaveLength(0);
 });
 
-it('renders singular and plural packing quantities and days', async () => {
+async function withEnglish(check: () => Promise<void>) {
   const realIntl = await vi.importActual<typeof intl>('next-intl');
   const messages = { trips: tripMessages, nav: navMessages, common: commonMessages, constants: constantMessages };
   const translation = vi.spyOn(intl, 'useTranslations').mockImplementation(((namespace: 'trips' | 'nav' | 'common' | 'constants') =>
     realIntl.createTranslator({ locale: 'en', messages, namespace })) as typeof intl.useTranslations);
-  try {
-    saved = [{ ...trip, packing: [
-      { item_id: 'one', name: 'Shirt', count: 1, days_worn: 1 },
-      { item_id: 'two', name: 'Boots', count: 2, days_worn: 2 },
-    ] }];
-    await openPage();
-    expect(screen.getByText(/Pack 1 item; worn 1 day/)).toBeVisible();
-    expect(screen.getByText(/Pack 2 items; worn 2 days/)).toBeVisible();
-  } finally { translation.mockRestore(); }
-});
+  try { await check(); } finally { translation.mockRestore(); }
+}
+
+it('says how many to pack only when it is more than one', () => withEnglish(async () => {
+  saved = [{ ...trip, packing: [
+    { item_id: 'one', name: 'Shirt', count: 1, days_worn: 1 },
+    { item_id: 'two', name: 'Jeans', count: 1, days_worn: 2 },
+    { item_id: 'three', name: 'Boots', count: 2, days_worn: 3 },
+  ] }];
+  await openPage();
+  expect(screen.getByText('Worn 1 day')).toBeVisible();
+  expect(screen.getByText('Worn 2 days')).toBeVisible();
+  expect(screen.getByText('Pack 2 · worn 3 days')).toBeVisible();
+}));
+
+it.each([['fahrenheit', '50 to 64 °F'], ['celsius', '10 to 18 °C']])('shows trip temperatures in %s when that is the chosen unit', (unit, shown) => withEnglish(async () => {
+  saved = [trip];
+  const respond = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (url, options) =>
+    String(url).endsWith('/users/me/preferences') ? new Response(JSON.stringify({ temperature_unit: unit })) : respond(url, options));
+  await openPage();
+  await waitFor(() => expect(client.getQueryState(queryKeys.preferences)?.status).toBe('success'));
+  expect(await screen.findAllByText(shown)).toHaveLength(trip.days.length);
+}));
 
 it('shows a later planning error after a failed delete', async () => {
   saved = [trip]; await openPage();
