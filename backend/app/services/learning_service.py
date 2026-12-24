@@ -194,6 +194,17 @@ class _PairTally:
         self.rating_count += 1
 
 
+def learned_temp_bucket(temp: float) -> str:
+    if temp < 5:
+        return "cold"
+    elif temp < 15:
+        return "cool"
+    elif temp < 25:
+        return "mild"
+    else:
+        return "hot"
+
+
 def score_interpretation(score: float) -> str:
     if score >= 0.5:
         return "stronglyLiked"
@@ -603,7 +614,7 @@ class LearningService:
             liked = rating is not None and rating_to_signed(rating) > 0
             for seen in record.observations:
                 temp = (seen.weather or {}).get("temperature")
-                bucket = self._get_temp_bucket(temp) if temp is not None else None
+                bucket = learned_temp_bucket(temp) if temp is not None else None
                 positive = seen.kind == "wear" or (seen.kind == "rated" and liked)
                 for pair in _item_pairs(seen.item_ids) & tallies.keys():
                     tallies[pair].observe(seen, bucket, positive=positive)
@@ -680,16 +691,6 @@ class LearningService:
     ) -> None:
         current = _item_pairs(oi.item_id for oi in outfit.items)
         await self.rebuild_pair_scores(outfit.user_id, current | removed_pairs)
-
-    def _get_temp_bucket(self, temp: float) -> str:
-        if temp < 5:
-            return "cold"
-        elif temp < 15:
-            return "cool"
-        elif temp < 25:
-            return "mild"
-        else:
-            return "hot"
 
     def _compute_pair_compatibility(self, pair: _PairTally) -> Decimal:
         """Compute overall compatibility score for an item pair."""
@@ -791,7 +792,7 @@ class LearningService:
             if seen.weather:
                 temp = seen.weather.get("temperature")
                 if temp is not None:
-                    bucket = self._get_temp_bucket(temp)
+                    bucket = learned_temp_bucket(temp)
                     if bucket not in weather_prefs:
                         weather_prefs[bucket] = {"count": 0, "positive": 0, "layers": []}
                     weather_prefs[bucket]["count"] += 1
