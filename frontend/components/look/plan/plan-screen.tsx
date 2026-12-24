@@ -3,13 +3,11 @@
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { LIST_BLEED, listColumns } from '@/components/look/list-grid';
 import { DayPicture } from '@/components/look/month/day-picture';
 import { OutfitTile, type ListedOutfit } from '@/components/look/outfits/outfit-tile';
 import { rememberedAcross } from '@/components/look/outfits/use-outfits-view';
-import { ScreenTitle } from '@/components/look/screen-title';
 import { useLookedAtAgain } from '@/components/look/use-looked-at-again';
 import { shiftDay } from '@/components/look/week-strip';
 import { Button } from '@/components/ui/button';
@@ -20,11 +18,10 @@ import type { Outfit } from '@/lib/hooks/use-outfits';
 import { usePreferences } from '@/lib/hooks/use-preferences';
 import { useUserProfile, useUserToday } from '@/lib/hooks/use-user';
 import { cn, formatShortDate } from '@/lib/utils';
+import { DayHeading, DayNotice } from './day-heading';
 import { OPTION_DAYS, PLAN_DAYS, planDay, planPath } from './plan-day';
 import { PLAN_HEADING, PLAN_LINK } from './styles';
 import { YourOutfits } from './your-outfits';
-
-const ARROW = 'flex h-11 w-11 items-center justify-center disabled:opacity-30';
 
 const listed = (outfit: Outfit & { rating: number | null }): ListedOutfit => ({ ...outfit, pieces: outfit.items });
 
@@ -136,22 +133,11 @@ export function PlanScreen() {
     <div className="-mt-3 lg:mt-0 lg:flex lg:items-start lg:gap-6">
       <div className="space-y-3 lg:sticky lg:top-20 lg:w-[22rem] lg:shrink-0 lg:border-r lg:pr-6">
         <div>
-          <Link href="/dashboard" className="flex min-h-11 w-fit items-center gap-2 font-title text-action uppercase">
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            {words('today')}
-          </Link>
-          <ScreenTitle
-            titles={[{ label: day === tomorrow ? words('tomorrow') : formatShortDate(day, locale) }]}
-            action={
-              <>
-                <button type="button" className={ARROW} aria-label={words('previous')} disabled={day <= tomorrow} onClick={() => router.push(planPath(shiftDay(day, -1)))}>
-                  <ChevronLeft aria-hidden="true" className="h-5 w-5" />
-                </button>
-                <button type="button" className={ARROW} aria-label={words('next')} disabled={day >= shiftDay(today, PLAN_DAYS)} onClick={() => router.push(planPath(shiftDay(day, 1)))}>
-                  <ChevronRight aria-hidden="true" className="h-5 w-5" />
-                </button>
-              </>
-            }
+          <DayHeading
+            title={day === tomorrow ? words('tomorrow') : formatShortDate(day, locale)}
+            first={day <= tomorrow}
+            last={day >= shiftDay(today, PLAN_DAYS)}
+            onStep={(days) => router.push(planPath(shiftDay(day, days)))}
           />
         </div>
 
@@ -184,13 +170,7 @@ export function PlanScreen() {
           )}
         </section>
 
-        {/* At the thumb on a phone, where the button that was pressed may be far below the plan. */}
-        <p
-          role="status"
-          className={cn(line && 'fixed inset-x-0 bottom-[var(--dock)] z-30 flex min-h-11 items-center border-t bg-background px-4 py-2 lg:static lg:border-0 lg:px-0')}
-        >
-          {line}
-        </p>
+        <DayNotice>{line}</DayNotice>
       </div>
 
       <div className={cn('mt-6 min-w-0 flex-1 space-y-6 lg:mt-0 lg:pb-0', line && 'pb-12')}>

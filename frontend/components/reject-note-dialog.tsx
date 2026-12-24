@@ -66,10 +66,10 @@ export function RejectNoteDialog({
           </p>
         )}
         <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={close}>
+          <Button variant="ghost" className="min-h-11" onClick={close}>
             {tCommon('cancel')}
           </Button>
-          <Button variant="destructive" onClick={confirm} disabled={pending}>
+          <Button variant="destructive" className="min-h-11" onClick={confirm} disabled={pending}>
             {confirmLabel ?? t('confirm')}
           </Button>
         </div>

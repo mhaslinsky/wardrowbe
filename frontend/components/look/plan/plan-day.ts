@@ -6,11 +6,14 @@ export const OPTION_DAYS = 7;
 
 export const planPath = (day: string) => `/dashboard/plan?date=${day}`;
 
-/** The day, if it is a real date from tomorrow to the last one that can be planned. */
-export function planDay(value: string | null, today: string): string | null {
-  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+export function isDay(value: string | null): value is string {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const noon = new Date(`${value}T12:00:00Z`);
   // A day such as February 30 either fails to parse or rolls over into March.
-  if (Number.isNaN(noon.getTime()) || noon.toISOString().slice(0, 10) !== value) return null;
-  return value > today && value <= shiftDay(today, PLAN_DAYS) ? value : null;
+  return !Number.isNaN(noon.getTime()) && noon.toISOString().slice(0, 10) === value;
+}
+
+/** The day, if it is a real date from tomorrow to the last one that can be planned. */
+export function planDay(value: string | null, today: string): string | null {
+  return isDay(value) && value > today && value <= shiftDay(today, PLAN_DAYS) ? value : null;
 }

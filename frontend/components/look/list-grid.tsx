@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { useWide } from '@/components/look/use-wide';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
@@ -67,6 +68,34 @@ export function GridMore({ list, onMore }: {
       <Button variant="ghost" className="h-11" disabled={list.isFetching} onClick={onMore}>
         {list.isFetching ? tc('loading') : tc('loadMore')}
       </Button>
+    </div>
+  );
+}
+
+/** A list that grows only when asked, in whole rows. `of` names what is listed; a change starts it over. */
+export function useShortList<Row>(rows: Row[], list: { isFetching: boolean; isError: boolean; hasMore: boolean }, fetchMore: () => void, short = true, of = '') {
+  const [asked, setAsked] = useState({ of, times: 1 });
+  const step = useWide() ? 10 : 6;
+  const times = asked.of === of ? asked.times : 1;
+  const count = short ? times * step : rows.length;
+  // A page can hold fewer than it should, once what cannot be used is left out.
+  const wanting = rows.length < count && list.hasMore && !list.isFetching && !list.isError;
+  const more = useRef(fetchMore);
+  more.current = fetchMore;
+  useEffect(() => { if (wanting) more.current(); }, [wanting]);
+  return {
+    rows: rows.slice(0, count),
+    showMore: rows.length > count || list.hasMore ? () => setAsked({ of, times: times + 1 }) : undefined,
+  };
+}
+
+export function ShowMore({ onMore, loading }: { onMore?: () => void; loading: boolean }) {
+  const t = useTranslations('outfits.build');
+  const tc = useTranslations('common');
+  if (!onMore) return null;
+  return (
+    <div className="flex justify-center pb-4">
+      <Button variant="outline" className="h-11" disabled={loading} onClick={onMore}>{loading ? tc('loading') : t('showMore')}</Button>
     </div>
   );
 }

@@ -1,19 +1,13 @@
 {
+  "aiOff": "AI is not available. Pick an outfit below.",
   "baseItem": {
     "all": "All",
     "basePiece": "Base item",
     "change": "Change",
-    "chooseItem": "Choose a clothing item",
-    "chooseItemHint": "Select a shirt, pants, shoes, or any piece to build around",
-    "clear": "Clear",
-    "dialogDescription": "Select an item from your wardrobe to build this outfit around.",
-    "dialogTitle": "Choose an item for your outfit",
-    "mustInclude": "Must include",
-    "remove": "Remove",
-    "subtitle": "Choose a shirt, pants, shoes, or any item that must appear in the outfit",
-    "title": "Build around a specific piece (optional)"
+    "chooseItem": "Build around a piece",
+    "dialogTitle": "Pick a piece",
+    "remove": "Remove"
   },
-  "error": "Failed to generate outfit suggestion. Please try again.",
   "feedback": {
     "commentsOptional": "Comments (optional)",
     "commentsPlaceholder": "Any thoughts about this outfit?",
@@ -42,26 +36,11 @@
     "noteHint": "Notes guide future suggestions."
   },
   "generating": "Creating your look...",
-  "getSuggestion": "Get Suggestion",
-  "greeting": {
-    "afternoon": "Good afternoon",
-    "evening": "Good evening",
-    "morning": "Good morning"
-  },
-  "location": {
-    "notSet": "Location not set",
-    "setDescription": "Set your location in settings for weather-aware suggestions"
-  },
-  "loveIt": "Love it",
+  "more": "More for {name}",
   "noOpenSuggestions": "No open suggestions",
-  "occasionPrompt": "What's the occasion?",
+  "nothingNew": "Nothing new this time",
   "options": {
-    "allOptions": "Compare All",
-    "chooseThis": "Choose this look",
-    "generateNew": "Generate 3 New Looks",
-    "optionNumber": "Look {number}",
-    "singleView": "Focus View",
-    "title": "{count} Outfit Options"
+    "generateNew": "New suggestions"
   },
   "outfitPreview": {
     "familyRatings": {
@@ -81,32 +60,16 @@
   },
   "saveFailed": "Could not save",
   "saved": "Saved",
-  "startOver": "Start over",
-  "subtitle": "Let's find the perfect outfit for your day",
   "tip": "Tip:",
-  "tryAnother": "Try Another",
   "weather": {
-    "feelsLike": "Feels {temp}°",
     "feelsLikeInline": "(feels {temp}°)",
-    "rainChance": "{chance}% rain",
-    "windSpeed": "{speed} km/h"
-  },
-  "weatherHints": {
-    "cold": "Layer up - it's quite cold",
-    "hot": "Keep it light and breathable",
-    "mild": "A light jacket would be perfect",
-    "nice": "Great weather for any style",
-    "rainy": "Bring an umbrella or rain jacket",
-    "windy": "Consider something windproof"
+    "rainChance": "{chance}% rain"
   },
   "weatherOverride": {
-    "active": "Weather override active",
-    "condition": "Condition",
-    "overrideWeather": "Override weather",
-    "reset": "Reset",
-    "temperature": "Temperature"
+    "forecast": "Forecast",
+    "temperature": "Temperature",
+    "title": "Weather"
   },
-  "yourOutfit": "Your Outfit",
   "rejectNote": {
     "title": "What was wrong?",
     "placeholder": "Optional note",

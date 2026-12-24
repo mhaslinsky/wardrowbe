@@ -1,19 +1,13 @@
 {
+  "aiOff": "AIを利用できません。下から選んでください。",
   "baseItem": {
     "all": "すべて",
     "basePiece": "ベースアイテム",
     "change": "変更",
-    "chooseItem": "アイテムを選択",
-    "chooseItemHint": "シャツ、パンツ、靴など、コーデの軸にするアイテムを選択",
-    "clear": "クリア",
-    "dialogDescription": "ワードローブからコーデのベースにするアイテムを選択してください。",
-    "dialogTitle": "コーデのアイテムを選択",
-    "mustInclude": "必須アイテム",
-    "remove": "削除",
-    "subtitle": "コーデに必ず含めたいシャツ、パンツ、靴などを選んでください",
-    "title": "特定のアイテムをベースに作成（任意）"
+    "chooseItem": "アイテムを軸に組む",
+    "dialogTitle": "アイテムを選ぶ",
+    "remove": "削除"
   },
-  "error": "コーデ提案の生成に失敗しました。もう一度お試しください。",
   "feedback": {
     "commentsOptional": "コメント（任意）",
     "commentsPlaceholder": "このコーデについてどう思いますか？",
@@ -42,26 +36,11 @@
     "noteHint": "メモは今後の提案に反映されます。"
   },
   "generating": "コーデを作成中...",
-  "getSuggestion": "提案を取得",
-  "greeting": {
-    "afternoon": "こんにちは",
-    "evening": "こんばんは",
-    "morning": "おはようございます"
-  },
-  "location": {
-    "notSet": "位置情報が未設定",
-    "setDescription": "設定で位置情報を設定すると、天気に合った提案が届きます"
-  },
-  "loveIt": "最高",
+  "more": "{name}のその他の操作",
   "noOpenSuggestions": "未回答の提案はありません",
-  "occasionPrompt": "どんなシーンですか？",
+  "nothingNew": "新しい提案はありませんでした",
   "options": {
-    "allOptions": "すべて比較",
-    "chooseThis": "このコーデを選ぶ",
-    "generateNew": "新しく3パターン作成",
-    "optionNumber": "コーデ {number}",
-    "singleView": "個別表示",
-    "title": "{count}つのコーデ提案"
+    "generateNew": "新しい提案"
   },
   "outfitPreview": {
     "familyRatings": {
@@ -81,32 +60,16 @@
   },
   "saveFailed": "保存できませんでした",
   "saved": "保存しました",
-  "startOver": "最初から",
-  "subtitle": "今日にぴったりのコーデを見つけましょう",
   "tip": "ヒント：",
-  "tryAnother": "別のコーデ",
   "weather": {
-    "feelsLike": "体感 {temp}°",
     "feelsLikeInline": "（体感 {temp}°）",
-    "rainChance": "降水確率 {chance}%",
-    "windSpeed": "{speed} km/h"
-  },
-  "weatherHints": {
-    "cold": "かなり冷えます。重ね着をしましょう",
-    "hot": "軽くて通気性のよい服がおすすめ",
-    "mild": "薄手のジャケットがぴったり",
-    "nice": "どんなスタイルにも最適な天気",
-    "rainy": "傘かレインジャケットをお忘れなく",
-    "windy": "防風アウターを検討してみてください"
+    "rainChance": "降水確率 {chance}%"
   },
   "weatherOverride": {
-    "active": "天気の上書きが有効",
-    "condition": "天候",
-    "overrideWeather": "天気を上書き",
-    "reset": "リセット",
-    "temperature": "気温"
+    "forecast": "予報",
+    "temperature": "気温",
+    "title": "天気"
   },
-  "yourOutfit": "あなたのコーデ",
   "rejectNote": {
     "title": "何が良くなかったですか？",
     "placeholder": "メモ（任意）",

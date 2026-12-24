@@ -10,6 +10,7 @@ import type { ItemListResponse } from '@/lib/types';
 import { queryKeys } from '@/lib/hooks/query-keys';
 import { useOccasionLabel, useTypeLabel } from '@/lib/hooks/use-translated-constants';
 import { replacementLabels } from '@/lib/outfits/replacement-labels';
+import { DayPicture } from '@/components/look/month/day-picture';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
@@ -70,7 +71,9 @@ function ReplacementPicker({ wornOutfitId, choices, pending, failed, disabled, o
     {!loading && !wardrobe.failed && failed && <p role="alert">{t('failed')}</p>}
     {!loading && !wardrobe.failed && !failed && !availableChoices.length && <p>{t('empty')}</p>}
     {!loading && !wardrobe.failed && availableChoices.map((choice, index) =>
-      <Button key={choice.choiceKey ?? choice.id} variant="outline" className="h-auto w-full whitespace-normal" disabled={disabled} onClick={() => onChoose(choice)}>{labels[index]}</Button>)}
+      <Button key={choice.choiceKey ?? choice.id} variant="outline" className="h-auto min-h-11 w-full justify-start gap-3 whitespace-normal p-2 text-left" disabled={disabled} onClick={() => onChoose(choice)}>
+        <DayPicture outfit={choice} fit="contain" className="h-20 w-[3.75rem] shrink-0" />{labels[index]}
+      </Button>)}
   </div>;
 }
 
@@ -95,7 +98,7 @@ function WashedDialog({ items, disabled, pending, onConfirm, onClose }: WashedPr
       <input type="checkbox" disabled={pending} checked={checked.includes(item.id)} onChange={(event) => setUnchecked((ids) => event.target.checked ? ids.filter((id) => id !== item.id) : [...ids, item.id])} />
       {item.name || wardrobe('unnamedItem')}
     </label>)}
-    <Button disabled={disabled} onClick={() => onConfirm(checked)}>{common('confirm')}</Button>
+    <Button className="min-h-11" disabled={disabled} onClick={() => onConfirm(checked)}>{common('confirm')}</Button>
   </DialogContent></Dialog>;
 }
 
