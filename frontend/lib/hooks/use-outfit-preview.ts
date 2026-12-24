@@ -15,9 +15,16 @@ type PreviewPhotos = Partial<Record<PreviewAngle, PreviewPhoto>>;
 export interface PreviewPhoto { image_url: string; medium_url: string }
 export interface OutfitPreview extends PreviewPhoto { created_at: string; stale: boolean; stale_reasons?: ('clothes' | 'person' | 'preferences' | 'unknown')[]; comment: string }
 /** The server's answer: the saved picture, and whether it is drawing one now. */
-interface PreviewState { preview: OutfitPreview | null; drawing: boolean; failed?: boolean }
+interface PreviewState { preview: OutfitPreview | null; drawing: boolean; failed?: boolean; /** Reads in a row that failed during the drawing. */ missed?: number }
 
 const POLL_INTERVAL = 2000;
+// About 20 seconds, so that a short network drop does not end a drawing on the screen.
+const MISSED_READS = 10;
+
+/** A refusal that asking again cannot change, such as for a deleted outfit. */
+function isFinal(error: unknown): boolean {
+  return error instanceof ApiError && error.status >= 400 && error.status < 500 && ![401, 408, 425, 429].includes(error.status);
+}
 
 function saysDrawing(answer: unknown): boolean {
   return !!answer && typeof answer === 'object' && (answer as { drawing?: unknown }).drawing === true;
@@ -144,8 +151,14 @@ export function useOutfitPreview(outfitId: string, itemIds?: string[]) {
   // Also follows a drawing that this page did not start, or started before it was left.
   const load = async (signal?: AbortSignal): Promise<PreviewState> => {
     const before = client.getQueryData<PreviewState>(key);
-    const now = await read(signal);
-    if (!before?.drawing || now.drawing) return now;
+    let now: PreviewState;
+    try { now = await read(signal); }
+    catch (error) {
+      if (!before?.drawing || signal?.aborted || isFinal(error)) throw error;
+      const missed = (before.missed ?? 0) + 1;
+      return missed < MISSED_READS ? { ...before, missed } : { preview: before.preview, drawing: false, failed: true };
+    }
+    if (now.drawing || !(before?.drawing || before?.failed)) return now;
     if (now.preview && now.preview.created_at !== before.preview?.created_at) {
       invalidateOutfitCaches(client, outfitId);
       return now;
@@ -157,7 +170,7 @@ export function useOutfitPreview(outfitId: string, itemIds?: string[]) {
   const query = useQuery({
     queryKey: key, queryFn: ({ signal }) => load(signal),
     enabled: Boolean(outfitId),
-    refetchInterval: ({ state }) => (state.data?.drawing ? POLL_INTERVAL : false),
+    refetchInterval: ({ state }) => (state.data?.drawing && !isFinal(state.error) ? POLL_INTERVAL : false),
     retry: false, gcTime: 0,
     meta: { toastsOwnErrors: true },
   });
@@ -174,18 +187,19 @@ export function useOutfitPreview(outfitId: string, itemIds?: string[]) {
   const mutation = useMutation({
     mutationKey: drawKey,
     meta: { toastsOwnErrors: true },
-    mutationFn: async ({ regenerate, signal, note, comparisonCallId, pose }: { regenerate: boolean; signal: AbortSignal; note?: string; comparisonCallId?: string; pose?: PreviewPose }) => {
+    mutationFn: async ({ regenerate, signal, note, comparisonCallId, pose }: { regenerate: boolean; signal: AbortSignal; note?: string; comparisonCallId?: string; pose?: PreviewPose }): Promise<PreviewState> => {
+      const landed = (preview: OutfitPreview): PreviewState => ({ preview: checkedPhoto(preview), drawing: false });
       const previousCreatedAt = client.getQueryData<PreviewState>(key)?.preview?.created_at;
       let drawing = false;
       if (!regenerate) {
         const saved = await client.fetchQuery({ queryKey: key, queryFn: ({ signal: querySignal }) => load(querySignal), staleTime: 0, retry: false, meta: { toastsOwnErrors: true } });
-        if (saved.preview) return saved.preview;
-        drawing = saved.drawing;
+        // The query follows a drawing that already runs, so none is asked for again.
+        if (saved.drawing) return saved;
+        if (saved.preview) return landed(saved.preview);
       }
       if (signal.aborted) throw new Error('Preview cancelled');
       const request = previewDeadline(signal);
-      // A drawing that already runs is waited for, not asked for again.
-      try { if (!drawing) return checkedPhoto(await api.post<OutfitPreview>(`/outfits/${outfitId}/preview${regenerate ? '?regenerate=true' : ''}`, regenerate ? { ...sent, note: note ?? '', ...(comparisonCallId ? { comparison_call_id: comparisonCallId } : {}), ...(pose ? { pose } : {}) } : sent, { signal: request.signal })); }
+      try { return landed(await api.post<OutfitPreview>(`/outfits/${outfitId}/preview${regenerate ? '?regenerate=true' : ''}`, regenerate ? { ...sent, note: note ?? '', ...(comparisonCallId ? { comparison_call_id: comparisonCallId } : {}), ...(pose ? { pose } : {}) } : sent, { signal: request.signal })); }
       catch (error) {
         if (signal.aborted) throw error;
         const inProgress = error instanceof ApiError && error.status === 409 && previewErrorCode(error) === 'PREVIEW_IN_PROGRESS';
@@ -200,7 +214,7 @@ export function useOutfitPreview(outfitId: string, itemIds?: string[]) {
         while (Date.now() < deadline) {
           await pausePoll(polling.signal);
           const { preview: saved, drawing: running } = await read(polling.signal);
-          if (saved && (!regenerate || (typeof saved.created_at === 'string' && saved.created_at !== previousCreatedAt))) return saved;
+          if (saved && (!regenerate || (typeof saved.created_at === 'string' && saved.created_at !== previousCreatedAt))) return landed(saved);
           if (drawing && !running) throw new Error('Preview failed');
           drawing = running;
         }
@@ -208,11 +222,12 @@ export function useOutfitPreview(outfitId: string, itemIds?: string[]) {
       }
       finally { polling.clear(); }
     },
-    onSuccess: async (preview, { signal, note }) => {
+    onSuccess: async (state, { signal, note }) => {
       if (note?.trim()) refreshPreferences();
+      if (state.drawing) return;
       // A read from before the picture landed must not take its place.
       await client.cancelQueries({ queryKey: key });
-      if (!signal.aborted) { client.setQueryData<PreviewState>(key, { preview, drawing: false }); invalidateOutfitCaches(client, outfitId); }
+      if (!signal.aborted) { client.setQueryData<PreviewState>(key, state); invalidateOutfitCaches(client, outfitId); }
     },
   });
   const feedback = useMutation({
@@ -255,6 +270,7 @@ export function useOutfitPreview(outfitId: string, itemIds?: string[]) {
     // Two screens can show one outfit, and each drawing is paid.
     if (active.current || removal.isPending || client.isMutating({ mutationKey: drawKey })) return false;
     removal.reset(); comparison.reset();
+    client.setQueryData<PreviewState>(key, (state) => (state?.failed ? { ...state, failed: false } : state));
     const controller = new AbortController();
     active.current = controller;
     const cancelRead = () => { void client.cancelQueries({ queryKey: key }); };
@@ -263,7 +279,7 @@ export function useOutfitPreview(outfitId: string, itemIds?: string[]) {
     catch { return false; }
     finally { controller.signal.removeEventListener('abort', cancelRead); if (active.current === controller) active.current = null; }
   };
-  const drawing = useIsMutating({ mutationKey: drawKey }) > 0 || !!query.data?.drawing;
+  const drawing = useIsMutating({ mutationKey: drawKey }) > 0 || (!!query.data?.drawing && !isFinal(query.error));
   return { preview: query.data?.preview, drawing, pending: drawing || mutation.isPending || removal.isPending || feedback.isPending || comparison.isPending, comparisonPending: comparison.isPending, comparisonError: comparison.isError, error: !drawing && (query.isError || !!query.data?.failed || mutation.isError || removal.isError || (feedback.isError && !(feedback.error instanceof ApiError && feedback.error.status === 409))) && !['NO_PREVIEW_PHOTO', 'PREVIEW_IN_PROGRESS'].includes(previewErrorCode(mutation.error) ?? ''),
     conflict: mutation.isError && previewErrorCode(mutation.error) === 'PREVIEW_IN_PROGRESS',
     commentConflict: feedback.isError && previewErrorCode(feedback.error) === 'PREVIEW_CHANGED',

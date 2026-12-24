@@ -268,6 +268,18 @@ it('shows a redraw again over the old picture after the page was left', async ()
   expect(draws()).toHaveLength(1);
 });
 
+it('follows a redraw that was started on the outfit page', async () => {
+  server.records.push({ id: 'try-1', items: ['tee', 'jeans'], saved: true, picture: { image_url: '/old.jpg', medium_url: '/old.jpg', created_at: '0', stale: false, comment: '', drawing: true } as any });
+  await open();
+  tap('seeOnMe');
+  await pictured('/old.jpg');
+  expect(await screen.findByRole('status')).toHaveTextContent('drawingTime');
+  server.records[0].picture = { image_url: '/new.jpg', medium_url: '/new.jpg', created_at: '1', stale: false, comment: '' };
+  await waitFor(() => expect(picture()).toBe('/new.jpg'), { timeout: 4000 });
+  expect(screen.queryByRole('status')).toBeNull();
+  expect(draws()).toEqual([]);
+});
+
 it('draws nothing by itself when the drawing had failed by the return', async () => {
   const release = gate();
   server.failDraw = true;

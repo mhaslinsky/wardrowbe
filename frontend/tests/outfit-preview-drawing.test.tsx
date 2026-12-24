@@ -99,3 +99,91 @@ it('goes on showing the drawing on the other screen, and on a return, after its 
   expect(back.result.current.preview).toEqual(saved);
   expect(posts()).toBe(1);
 });
+
+it('follows a redraw started elsewhere when asked for the picture', async () => {
+  answer = () => response({ ...saved, drawing: true });
+  const { result } = screenOf();
+  await act(async () => { expect(await result.current.draw()).toBe(true); });
+  await wait();
+  expect(result.current).toMatchObject({ drawing: true, pending: true });
+  expect(result.current.preview?.created_at).toBe('first');
+  // Longer than one request may take: the server still says that it draws.
+  await wait(210_000);
+  expect(result.current).toMatchObject({ drawing: true, error: false });
+  answer = () => response({ ...saved, created_at: 'second' });
+  await wait(2001);
+  expect(result.current).toMatchObject({ drawing: false, error: false });
+  expect(result.current.preview?.created_at).toBe('second');
+  expect(posts()).toBe(0);
+});
+
+it.each([
+  ['the outfit is gone', 404, 'Outfit not found', false],
+  ['the outfit holds other pieces', 409, 'PREVIEW_PIECES_CHANGED', true],
+])('stops following a drawing when %s', async (_name, status, detail, piecesChanged) => {
+  answer = () => none(true);
+  const { result } = screenOf();
+  await wait();
+  answer = () => response({ detail }, status);
+  await wait(2001);
+  expect(result.current).toMatchObject({ drawing: false, pending: false, error: true, piecesChanged });
+  const reads = vi.mocked(fetch).mock.calls.length;
+  await wait(10_000);
+  expect(fetch).toHaveBeenCalledTimes(reads);
+});
+
+const unreachable = () => { throw new TypeError('Network failed'); };
+
+it.each([['a network drop', unreachable], ['a busy server', () => response({}, 503)]])('keeps following a drawing through %s', async (_name, broken) => {
+  answer = () => none(true);
+  const { result } = screenOf();
+  await wait();
+  answer = broken;
+  await wait(8001);
+  expect(result.current).toMatchObject({ drawing: true, error: false });
+  answer = () => response(saved);
+  await wait(2001);
+  expect(result.current).toMatchObject({ preview: saved, drawing: false, error: false });
+});
+
+it('gives up on a drawing when every read fails', async () => {
+  answer = () => response({ ...saved, drawing: true });
+  const { result } = screenOf();
+  await wait();
+  answer = () => response({}, 503);
+  await wait(30_000);
+  expect(result.current).toMatchObject({ drawing: false, pending: false, error: true });
+  expect(result.current.preview?.created_at).toBe('first');
+  const reads = vi.mocked(fetch).mock.calls.length;
+  await wait(10_000);
+  expect(fetch).toHaveBeenCalledTimes(reads);
+});
+
+it('keeps the failure of a followed drawing until the next try', async () => {
+  answer = () => response({ ...saved, drawing: true });
+  const { result } = screenOf();
+  await wait();
+  answer = () => response(saved);
+  await wait(2001);
+  expect(result.current.error).toBe(true);
+  await act(async () => { await client.refetchQueries({ queryKey: ['outfit-preview', 'one'] }); });
+  await wait();
+  expect(result.current.error).toBe(true);
+  await act(async () => { void result.current.draw(true); await vi.advanceTimersByTimeAsync(1); });
+  expect(result.current).toMatchObject({ drawing: true, error: false });
+  await act(async () => { finish(response({ ...saved, created_at: 'second' })); await vi.advanceTimersByTimeAsync(1); });
+  expect(result.current).toMatchObject({ drawing: false, error: false });
+});
+
+it('drops the failure when a new picture turns up', async () => {
+  answer = () => none(true);
+  const { result } = screenOf();
+  await wait();
+  answer = () => none(false);
+  await wait(2001);
+  expect(result.current.error).toBe(true);
+  answer = () => response(saved);
+  await act(async () => { await client.refetchQueries({ queryKey: ['outfit-preview', 'one'] }); });
+  await wait();
+  expect(result.current).toMatchObject({ preview: saved, error: false });
+});

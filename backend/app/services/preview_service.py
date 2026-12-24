@@ -103,7 +103,7 @@ def reference_key(
     ).hexdigest()
 
 
-def is_drawing(record):
+def is_drawing(record: OutfitPreview | None) -> bool:
     """Whether a drawing holds the row. A claim left by a stopped server ends by itself."""
     return bool(
         record
