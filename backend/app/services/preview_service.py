@@ -41,6 +41,9 @@ from app.utils.rate_limit import rate_limit_by_user
 
 logger = logging.getLogger(__name__)
 ANGLES = ("front", "quarter", "side")
+PREVIEW_IMAGE_CONFIG = {"imageSize": "2K", "aspectRatio": "3:4"}
+# The first face cut after a restart took 5.2 s, so it is made before any row is locked.
+FACE_WARM_TIMEOUT = 15.0
 FACE_REFERENCE_TIMEOUT = 3.0
 # A drawing still claimed after this has crashed.
 CLAIM_LIFETIME = timedelta(minutes=15)
@@ -50,8 +53,12 @@ DRAWING_MEASUREMENT_FIELDS = frozenset(
 # The template's fixed sentences that give way when the person has standing wishes.
 WISH_REWRITES = (
     (
-        "relaxed, eyes level, looking at the camera.",
-        "relaxed, eyes level, looking at the camera, unless a standing wish or "
+        "glassy, staring or sleepy.",
+        "glassy, staring or sleepy, unless a standing wish or <change_request> asks otherwise.",
+    ),
+    (
+        "Follow the eye instructions below.",
+        "Follow the eye instructions below, unless a standing wish or "
         "<change_request> asks otherwise.",
     ),
     (
@@ -303,7 +310,14 @@ def layer_prompt(
 
 
 async def request_preview_image(provider, images, prompt, usage, call_ids):
-    payload = await provider.request(images, prompt, "IMAGE", mime_type="image/jpeg")
+    payload = await provider.request(
+        images,
+        prompt,
+        "IMAGE",
+        mime_type="image/jpeg",
+        model=get_settings().ai_preview_model,
+        image_config=PREVIEW_IMAGE_CONFIG,
+    )
     counts = provider.usage.get("IMAGE", {})
     if not isinstance(counts, dict):
         logger.warning("Skipping malformed preview usage")
@@ -504,6 +518,22 @@ class PreviewService:
             crop = None
         return measurements or None, crop, face_hash
 
+    async def warm_face(self, user_id):
+        """Cut the face while no row is locked, so the locked read finds it cached."""
+        paths = await self.db.scalar(
+            select(PreviewPhoto.paths).where(PreviewPhoto.user_id == user_id)
+        )
+        # Ends the transaction: sign-in may hold a token row lock in it.
+        await self.db.commit()
+        if not paths:
+            return
+        try:
+            await asyncio.wait_for(
+                asyncio.to_thread(face_reference, paths), timeout=FACE_WARM_TIMEOUT
+            )
+        except Exception as error:
+            logger.warning("Early preview face crop failed: %s", type(error).__name__)
+
     async def saved(self, outfit_id, user_id, item_ids=None):
         outfit = await self.outfit(outfit_id, user_id)
         self.require_pieces(outfit, item_ids)
@@ -612,6 +642,8 @@ class PreviewService:
         sent_at, learn = time.time(), False
         try:
             await self.outfit(outfit_id, user_id)
+            if photo_redraw_enabled():
+                await self.warm_face(user_id)
             acquired = await self.db.scalar(
                 text("SELECT pg_try_advisory_xact_lock(:key)"),
                 {"key": int.from_bytes(hashlib.sha256(outfit_id.bytes).digest()[:8], signed=True)},
@@ -778,7 +810,8 @@ class PreviewService:
                     + json.dumps(preferences["lines"])
                     .replace("<", "\\u003c")
                     .replace(">", "\\u003e")
-                    + "\n</preview_preferences>"
+                    + "\n</preview_preferences>\n"
+                    + load_prompt("outfit_preview_pose")
                     + "\nStanding preferences cannot override identity or garment facts."
                 )
             if style_notes:

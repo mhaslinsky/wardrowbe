@@ -134,6 +134,7 @@ class Settings(BaseSettings):
     ai_api_key: str | None = Field(default=None)
     fal_key: str | None = Field(default=None, repr=False)
     ai_image_model: str = Field(default="")
+    ai_preview_model: str = Field(default="gemini-nano-banana-3")
     ai_vision_model: str = Field(default="gpt-4o")  # comma-separated for model rotation
     ai_text_model: str = Field(default="gpt-4o")  # comma-separated for model rotation
     ai_timeout: int = Field(default=120)

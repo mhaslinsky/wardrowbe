@@ -127,7 +127,7 @@ async def test_overshirt_preview_keeps_the_mid_layer_over_a_base_top(
 
 @pytest.fixture
 def layer_transport(monkeypatch):
-    requests, calls = [], []
+    requests, calls, urls = [], [], []
     usage_overrides = {}
     outputs = [_jpeg_bytes(color=color) for color in ("red", "blue", "yellow")]
     from app.services import ai_telemetry_service
@@ -135,6 +135,7 @@ def layer_transport(monkeypatch):
     monkeypatch.setattr(ai_telemetry_service, "_enqueue", calls.append)
 
     async def respond(_client, url, **kwargs):
+        urls.append(url)
         requests.append(json.loads(kwargs["content"]))
         index = len(requests) - 1
         return httpx.Response(
@@ -162,7 +163,11 @@ def layer_transport(monkeypatch):
 
     monkeypatch.setattr(httpx.AsyncClient, "post", respond)
     return SimpleNamespace(
-        requests=requests, calls=calls, outputs=outputs, usage_overrides=usage_overrides
+        requests=requests,
+        calls=calls,
+        urls=urls,
+        outputs=outputs,
+        usage_overrides=usage_overrides,
     )
 
 
@@ -862,7 +867,11 @@ async def test_jpeg_threads_and_prompt_fence(
     assert (await client.post(preview_setup["url"], headers=auth_headers)).status_code == 200
     assert provider.call_count == 2
     images, prompt, _ = provider.call_args_list[0].args
-    assert provider.call_args.kwargs == {"mime_type": "image/jpeg"}
+    assert provider.call_args.kwargs == {
+        "mime_type": "image/jpeg",
+        "model": "gemini-nano-banana-3",
+        "image_config": {"imageSize": "2K", "aspectRatio": "3:4"},
+    }
     garments = json.loads(prompt.split("<garment_data>\n", 1)[1].split("\n</garment_data>", 1)[0])
     assert all(
         set(garment) == {"type", "colors", "primary_color", "layer", "fit"} for garment in garments
@@ -1237,7 +1246,6 @@ async def test_crop_timeout_skips_face_and_keeps_preview_fresh(
     assert 0 < preview_service.FACE_REFERENCE_TIMEOUT <= 5
     entered, release, finished = asyncio.Event(), threading.Event(), asyncio.Event()
     loop = asyncio.get_running_loop()
-    first = True
     deadlines = []
     real_wait_for = asyncio.wait_for
 
@@ -1247,13 +1255,11 @@ async def test_crop_timeout_skips_face_and_keeps_preview_fresh(
         loop.call_soon_threadsafe(finished.set)
         return b"available-crop", "source-hash"
 
-    async def first_timeout(awaitable, timeout):
-        nonlocal first
-        if timeout == preview_service.FACE_REFERENCE_TIMEOUT:
-            deadlines.append(timeout)
-        if timeout != preview_service.FACE_REFERENCE_TIMEOUT or not first:
+    async def timed_out(awaitable, timeout):
+        face_waits = (preview_service.FACE_WARM_TIMEOUT, preview_service.FACE_REFERENCE_TIMEOUT)
+        if timeout not in face_waits or release.is_set():
             return await real_wait_for(awaitable, timeout)
-        first = False
+        deadlines.append(timeout)
         task = asyncio.create_task(awaitable)
         await entered.wait()
         task.cancel()
@@ -1262,7 +1268,7 @@ async def test_crop_timeout_skips_face_and_keeps_preview_fresh(
         raise TimeoutError
 
     monkeypatch.setattr(preview_service, "face_reference", face)
-    monkeypatch.setattr(preview_service.asyncio, "wait_for", first_timeout)
+    monkeypatch.setattr(preview_service.asyncio, "wait_for", timed_out)
     try:
         response = await client.post(preview_setup["url"], headers=auth_headers)
         assert response.status_code == 200, response.text
@@ -1273,7 +1279,10 @@ async def test_crop_timeout_skips_face_and_keeps_preview_fresh(
         saved = await client.get(preview_setup["url"], headers=auth_headers)
         assert saved.status_code == 200 and saved.json()["stale"] is False
         assert not release.is_set()
-        assert deadlines == [preview_service.FACE_REFERENCE_TIMEOUT]
+        assert deadlines == [
+            preview_service.FACE_WARM_TIMEOUT,
+            preview_service.FACE_REFERENCE_TIMEOUT,
+        ]
         release.set()
         await finished.wait()
         reference = await db_session.get(PreviewPhoto, preview_setup["user"])
@@ -1358,7 +1367,7 @@ async def test_sizing_request_data(client, auth_headers, preview_setup, provider
     assert "roomier and longer" in prompt
     assert "slight break" in prompt
     assert "usual size" in prompt
-    assert "eyes, expression and gaze" in prompt
+    assert "the person's own eyes from the reference photos" in prompt
 
 
 async def test_sizing_absent_style_notes(client, auth_headers, preview_setup, provider, db_session):
@@ -1938,7 +1947,7 @@ async def test_empty_preferences_preserve_base_prompt(
 
     assert (
         hashlib.sha256(load_prompt("outfit_preview").encode()).hexdigest()
-        == "504e8b36f67077ee610329b31a98ef90a2554064b9a9617266232e5e2a0aca85"
+        == "2a562ac800b6e7aa39025819d61500253ef1cea049d7f7c1ca68bb7e6519c4b0"
     )
     style = "Tuck the shirt"
     outfit = await db_session.get(Outfit, preview_setup["outfit"])

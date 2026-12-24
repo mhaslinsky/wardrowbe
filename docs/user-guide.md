@@ -379,6 +379,8 @@ Replacing or removing the front photo deletes saved outfit previews. Replacing i
 
 Open an outfit and select **See it on me**. Preview generation requires reference photos and an image model with an API key configured by the operator. The preview uses your reference photos for your build, along with your height, inseam, and shirt, pants, and shoe sizes. Other measurements help with fit checks and suggestions. Use **Redraw** to adjust the build to better match your photos. A generated picture is an illustration of a look; it cannot establish how an actual garment will fit.
 
+Pictures are drawn tall, with your eyes on the camera and a hint of a smile unless your preferences or redraw note ask otherwise.
+
 Layered outfits are drawn in stages: the base outfit first, then up to two outer layers from the inside out. Each layer edit requires another image-generation call. If the connection times out, the preview keeps checking for the finished image.
 
 When configured, layered outfits use a try-on step for fit before the image model refines each garment's details.
