@@ -48,6 +48,12 @@ class TestIsValidTimezone:
     def test_unknown_or_malformed_zones_are_invalid(self, name):
         assert not is_valid_timezone(name)
 
+    # A region name is a folder in the zone data: Linux and Windows refuse to open it differently.
+    @pytest.mark.parametrize("error", [IsADirectoryError, PermissionError])
+    def test_zone_data_folder_is_invalid(self, error):
+        with patch("app.utils.timezone.ZoneInfo", side_effect=error):
+            assert not is_valid_timezone("America")
+
 
 class TestResolveTimezone:
     def test_known_zone_is_returned(self):

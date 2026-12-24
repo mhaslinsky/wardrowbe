@@ -13,7 +13,8 @@ def _load_zone(name: str | None) -> ZoneInfo | None:
         return None
     try:
         return ZoneInfo(name)
-    except (ZoneInfoNotFoundError, ValueError):
+    # OSError: a region name such as "America" is a folder in the zone data.
+    except (ZoneInfoNotFoundError, ValueError, OSError):
         return None
 
 
