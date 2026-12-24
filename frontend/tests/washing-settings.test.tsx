@@ -62,6 +62,28 @@ it('explains once why some switches cannot be changed', () => {
   expect(socks).not.toHaveAccessibleDescription();
 });
 
+it('grays out only the switches that always count, not those locked for a moment', () => {
+  state.types = [{ type: 'socks', count: 2 }, { type: 'shirt', count: 1 }];
+  render(<WashingSettings {...modeProps} switchesLocked values={{}} defaults={defaults} onChange={change} />);
+  const [socks, shirt] = screen.getAllByRole('switch');
+  expect(socks).toBeDisabled();
+  expect(shirt).toBeDisabled();
+  expect(socks).toHaveClass('disabled:opacity-100');
+  expect(socks).not.toHaveClass('disabled:opacity-50');
+  expect(shirt).toHaveClass('disabled:opacity-50');
+});
+
+it('moves focus to the first control of the row when its Reset disappears', () => {
+  state.types = [{ type: 'shirt', count: 1 }, { type: 'socks', count: 2 }];
+  const view = render(<WashingSettings {...modeProps} values={{ socks: 2 }} defaults={defaults} onChange={change} />);
+  const reset = screen.getByRole('button', { name: 'washing.reset' });
+  reset.focus();
+  fireEvent.click(reset);
+  view.rerender(<WashingSettings {...modeProps} values={{}} defaults={defaults} onChange={change} />);
+  expect(screen.queryByRole('button', { name: 'washing.reset' })).not.toBeInTheDocument();
+  expect(screen.getAllByRole('combobox', { name: 'washing.laundryMode' })[1]).toHaveFocus();
+});
+
 it('defaults to Count wears and preserves other types when changing a mode', () => {
   render(<WashingSettings {...modeProps} modes={{ shirt: 'manual' }} values={{}} defaults={defaults} onChange={change} />);
   const mode = screen.getByRole('combobox', { name: 'washing.laundryMode' });

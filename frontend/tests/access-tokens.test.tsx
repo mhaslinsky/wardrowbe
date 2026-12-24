@@ -33,6 +33,8 @@ it('creates, copies and hides the secret, then revokes', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'dismiss' }));
   expect(screen.queryByLabelText('token')).not.toBeInTheDocument();
   expect(await screen.findByText('never')).toBeInTheDocument();
+  // Safari drops the list role of a list without markers unless it is written out.
+  expect(screen.getByRole('list')).toHaveAttribute('role', 'list');
   state.get.mockResolvedValue([]);
   fireEvent.click(screen.getByRole('button', { name: 'revoke' }));
   await waitFor(() => expect(state.delete).toHaveBeenCalledWith(`/users/me/access-tokens/${token.id}`));

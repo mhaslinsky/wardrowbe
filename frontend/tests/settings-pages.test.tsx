@@ -331,6 +331,8 @@ it('resets every page from Account once the person agrees', async () => {
   render(<><AccountPage /><ColorsPage /><SuggestionsPage /></>);
   const reset = screen.getByRole('button', { name: 'reset' });
   expect(reset).toHaveAccessibleDescription('resetScope');
+  expect(reset).toHaveClass('text-destructive');
+  expect(reset).not.toHaveClass('text-highlight');
   fireEvent.click(reset);
   expect(confirm).toHaveBeenCalledWith('confirmReset');
   expect(state.reset).not.toHaveBeenCalled();

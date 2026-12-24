@@ -61,7 +61,7 @@ export function WashingSettings({
         {ownedTypes.map(({ type }) => {
           const manual = modes[type] === 'manual';
           return (
-            <div key={type} className={cn(COLUMNS, 'min-h-14 border-b')}>
+            <div key={type} data-type={type} className={cn(COLUMNS, 'min-h-14 border-b')}>
               <div className="min-w-0 py-2">
                 <Label htmlFor={`wash-${type}`} className="break-words text-text font-normal leading-tight">{typeLabel(type)}</Label>
                 {values[type] !== undefined && (
@@ -69,7 +69,9 @@ export function WashingSettings({
                     type="button"
                     className="-mb-2 block min-h-11 pr-2 text-sm text-highlight disabled:text-muted-foreground"
                     disabled={manual}
-                    onClick={() => {
+                    onClick={(event) => {
+                      // This button goes away with the reset, so focus moves to the row's first control.
+                      event.currentTarget.closest<HTMLElement>('[data-type]')?.querySelector('select')?.focus();
                       const next = { ...values };
                       delete next[type];
                       onChange(next);
@@ -101,7 +103,8 @@ export function WashingSettings({
                 <option value={999}>{translate('washing.never')}</option>
               </select>
               <Switch
-                className={cn(SWITCH, 'justify-self-end')}
+                // Only a switch that always counts is grayed out, as the text above says.
+                className={cn(SWITCH, 'justify-self-end', !isFixed(type) && 'disabled:opacity-100')}
                 aria-label={translate('washing.countsTowardOutfitForType', { type: typeLabel(type) })}
                 aria-describedby={isFixed(type) ? 'washing-fixed' : undefined}
                 checked={isFixed(type) || (identityTypes[type] ?? countsByDefault(type))}
