@@ -17,7 +17,7 @@ export const countsByDefault = (type: string) => !rideAlongRoles.has(ITEM_ROLE[t
 // The server's minimum: no setting stops these counting.
 const fixedRoles = new Set(['base_top', 'bottom', 'suit', 'full_body', 'footwear']);
 
-const COLUMNS = 'grid grid-cols-[minmax(0,1fr)_7.125rem_4.5rem_2.75rem] items-center gap-x-1 min-[400px]:grid-cols-[minmax(0,1fr)_7.5rem_4.5rem_2.75rem] min-[400px]:gap-x-1.5 sm:grid-cols-[minmax(0,1fr)_10rem_6rem_6rem] sm:gap-x-4';
+const COLUMNS = 'grid grid-cols-[minmax(0,1fr)_7.125rem_4.5rem_3rem] items-center min-[400px]:grid-cols-[minmax(0,1fr)_7.5rem_4.5rem_2.75rem] min-[400px]:gap-x-1.5 sm:grid-cols-[minmax(0,1fr)_10rem_6rem_6rem] sm:gap-x-4';
 const PICKER = 'h-11 w-full min-w-0 bg-background text-text disabled:text-muted-foreground';
 
 interface WashingSettingsProps {
@@ -46,10 +46,7 @@ export function WashingSettings({
   if (ownedTypes.length === 0) return <p>{translate('washing.empty')}</p>;
   return (
     <div className="space-y-2">
-      <div className="space-y-1 text-sm text-muted-foreground">
-        <p>{translate('washing.outfitHint')}</p>
-        {ownedTypes.some(({ type }) => isFixed(type)) && <p id="washing-fixed">{translate('counting.fixed')}</p>}
-      </div>
+      <p className="text-sm text-muted-foreground">{translate('washing.outfitHint')}</p>
       <div>
         {/* Every control names itself, so these headings are for the eye only. */}
         <div aria-hidden="true" className={cn(COLUMNS, HEADING, 'sticky top-[calc(2.75rem+env(safe-area-inset-top))] z-20 border-b bg-background py-2 max-sm:tracking-normal lg:top-[6.75rem]')}>
@@ -102,15 +99,20 @@ export function WashingSettings({
                 ))}
                 <option value={999}>{translate('washing.never')}</option>
               </select>
-              <Switch
-                // Only a switch that always counts is grayed out, as the text above says.
-                className={cn(SWITCH, 'justify-self-end', !isFixed(type) && 'disabled:opacity-100')}
-                aria-label={translate('washing.countsTowardOutfitForType', { type: typeLabel(type) })}
-                aria-describedby={isFixed(type) ? 'washing-fixed' : undefined}
-                checked={isFixed(type) || (identityTypes[type] ?? countsByDefault(type))}
-                disabled={switchesLocked || isFixed(type)}
-                onCheckedChange={(counts) => onIdentityTypeChange({ ...identityTypes, [type]: counts })}
-              />
+              {isFixed(type) ? (
+                <span className="justify-self-end text-xs text-muted-foreground sm:text-sm">
+                  <span className="sr-only">{translate('washing.countsTowardOutfitForType', { type: typeLabel(type) })}</span>{' '}
+                  <span>{translate('washing.always')}</span>
+                </span>
+              ) : (
+                <Switch
+                  className={cn(SWITCH, 'justify-self-end')}
+                  aria-label={translate('washing.countsTowardOutfitForType', { type: typeLabel(type) })}
+                  checked={identityTypes[type] ?? countsByDefault(type)}
+                  disabled={switchesLocked}
+                  onCheckedChange={(counts) => onIdentityTypeChange({ ...identityTypes, [type]: counts })}
+                />
+              )}
             </div>
           );
         })}

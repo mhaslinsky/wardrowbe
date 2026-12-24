@@ -7,6 +7,7 @@
     "invalid": "结束时间须比开始时间晚至少两小时"
   },
   "washing": {
+    "always": "始终",
     "countsTowardOutfitForType": "计入穿搭：{type}",
     "laundryMode": "{type}的洗涤模式",
     "countWears": "计数",
@@ -261,7 +262,6 @@
     "busy": "未更改。请稍后重试。",
     "changed": "未更改。请重新查看。",
     "failed": "未更改。保存失败。",
-    "fixed": "灰色开关始终计入。",
     "cannotRestore": "改回后无法恢复：",
     "lost": {
       "ratings": "部分评分",

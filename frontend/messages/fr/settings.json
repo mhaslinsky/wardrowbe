@@ -7,6 +7,7 @@
     "invalid": "La fin doit être au moins deux heures après le début"
   },
   "washing": {
+    "always": "Toujours",
     "countsTowardOutfitForType": "Compte dans la tenue : {type}",
     "laundryMode": "Mode de lavage pour {type}",
     "countWears": "Compter",
@@ -261,7 +262,6 @@
     "busy": "Rien n'a changé. Réessayez dans un instant.",
     "changed": "Rien n'a changé. Vérifiez à nouveau.",
     "failed": "Rien n'a changé. Échec de l'enregistrement.",
-    "fixed": "Les interrupteurs grisés comptent toujours.",
     "cannotRestore": "Revenir en arrière ne rétablira pas :",
     "lost": {
       "ratings": "Certaines notes en étoiles",

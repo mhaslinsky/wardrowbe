@@ -7,6 +7,7 @@
     "invalid": "La fine deve essere almeno due ore dopo l’inizio"
   },
   "washing": {
+    "always": "Sempre",
     "countsTowardOutfitForType": "Conta per l’outfit: {type}",
     "laundryMode": "Modalità di lavaggio per {type}",
     "countWears": "Conta",
@@ -261,7 +262,6 @@
     "busy": "Nessuna modifica. Riprova tra poco.",
     "changed": "Nessuna modifica. Controlla di nuovo.",
     "failed": "Nessuna modifica. Salvataggio non riuscito.",
-    "fixed": "Gli interruttori in grigio contano sempre.",
     "cannotRestore": "Tornare indietro non ripristina:",
     "lost": {
       "ratings": "Alcune valutazioni",

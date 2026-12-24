@@ -7,6 +7,7 @@
     "invalid": "Das Ende muss mindestens zwei Stunden nach dem Beginn liegen"
   },
   "washing": {
+    "always": "Immer",
     "countsTowardOutfitForType": "Zählt zum Outfit: {type}",
     "laundryMode": "Wäschemodus für {type}",
     "countWears": "Zählen",
@@ -261,7 +262,6 @@
     "busy": "Nichts geändert. Gleich noch einmal versuchen.",
     "changed": "Nichts geändert. Änderung erneut prüfen.",
     "failed": "Nichts geändert. Speichern fehlgeschlagen.",
-    "fixed": "Ausgegraute Schalter zählen immer.",
     "cannotRestore": "Zurückschalten stellt nicht wieder her:",
     "lost": {
       "ratings": "Einige Bewertungen",

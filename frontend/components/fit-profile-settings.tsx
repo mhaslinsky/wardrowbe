@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useFitProfile, useUpdateFitProfile, type FitProfile } from '@/lib/hooks/use-fit-profile';
-import { FIELD, HEADING, SettingsRow, WIDE_FIELD, WORD_BUTTON } from '@/components/settings/rows';
+import { FitEntryList } from '@/components/fit-entry-list';
+import { FIELD, HEADING, SettingsRow, WORD_BUTTON } from '@/components/settings/rows';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type { Saves } from '@/components/settings/settings-screen';
@@ -11,8 +12,6 @@ import { useScrollToHash } from '@/lib/hooks/use-scroll-to-hash';
 import { cn } from '@/lib/utils';
 
 const LEGEND = 'text-text font-semibold';
-const ENTRY = 'grid gap-x-4 sm:grid-cols-2';
-const ENTRY_FIELD = 'block border-b pt-2';
 
 export function FitProfileSettings({ onSaves }: { onSaves?: (saves: Saves) => void }) {
   const t = useTranslations('settings.fitProfile');
@@ -52,28 +51,26 @@ export function FitProfileSettings({ onSaves }: { onSaves?: (saves: Saves) => vo
       }}>
         <fieldset disabled={pending} className="min-w-0 space-y-6">
           {draft && <>
-            <fieldset className="min-w-0 border-b">
-              <legend className={LEGEND}>{t('brandSizes')}</legend>
-              {draft.brand_sizes.map((row, index) => <div key={index} className={ENTRY}>
-                {(['brand', 'line', 'size', 'note'] as const).map((field) => <label key={field} className={ENTRY_FIELD}>
-                  <span className="text-sm text-muted-foreground">{t(field)}</span>
-                  <Input className={WIDE_FIELD} required={field === 'brand' || field === 'size'} maxLength={300} value={row[field]} onChange={(event) => edit({ ...draft, brand_sizes: draft.brand_sizes.map((entry, position) => position === index ? { ...entry, [field]: event.target.value } : entry) })} />
-                </label>)}
-                <button type="button" className={cn(WORD_BUTTON, 'col-span-full justify-self-start text-destructive')} onClick={() => edit({ ...draft, brand_sizes: draft.brand_sizes.filter((_, position) => position !== index) })}>{common('remove')}</button>
-              </div>)}
-              <button type="button" className={WORD_BUTTON} disabled={draft.brand_sizes.length >= 100} onClick={() => edit({ ...draft, brand_sizes: [...draft.brand_sizes, { brand: '', line: '', size: '', note: '' }] })}>{t('addBrand')}</button>
-            </fieldset>
-            <fieldset className="min-w-0 border-b">
-              <legend className={LEGEND}>{t('skipList')}</legend>
-              {draft.skip_list.map((row, index) => <div key={index} className={ENTRY}>
-                {(['brand', 'line', 'reason'] as const).map((field) => <label key={field} className={ENTRY_FIELD}>
-                  <span className="text-sm text-muted-foreground">{t(field)}</span>
-                  <Input className={WIDE_FIELD} required={field === 'reason' || (field === 'brand' && !row.line.trim())} maxLength={300} value={row[field]} onChange={(event) => edit({ ...draft, skip_list: draft.skip_list.map((entry, position) => position === index ? { ...entry, [field]: event.target.value } : entry) })} />
-                </label>)}
-                <button type="button" className={cn(WORD_BUTTON, 'col-span-full justify-self-start text-destructive')} onClick={() => edit({ ...draft, skip_list: draft.skip_list.filter((_, position) => position !== index) })}>{common('remove')}</button>
-              </div>)}
-              <button type="button" className={WORD_BUTTON} disabled={draft.skip_list.length >= 100} onClick={() => edit({ ...draft, skip_list: [...draft.skip_list, { brand: '', line: '', reason: '' }] })}>{t('addSkip')}</button>
-            </fieldset>
+            <FitEntryList
+              key={`sizes-${draft.rev}`}
+              title={t('brandSizes')}
+              add={t('addBrand')}
+              entries={draft.brand_sizes}
+              blank={{ brand: '', line: '', size: '', note: '' }}
+              detail="size"
+              isRequired={(_entry, field) => field === 'brand' || field === 'size'}
+              onChange={(entries) => edit({ ...draft, brand_sizes: entries })}
+            />
+            <FitEntryList
+              key={`skips-${draft.rev}`}
+              title={t('skipList')}
+              add={t('addSkip')}
+              entries={draft.skip_list}
+              blank={{ brand: '', line: '', reason: '' }}
+              detail="reason"
+              isRequired={(entry, field) => field === 'reason' || (field === 'brand' && !entry.line.trim())}
+              onChange={(entries) => edit({ ...draft, skip_list: entries })}
+            />
             <fieldset className="min-w-0">
               <legend className={LEGEND}>{t('measurements')}</legend>
               {(['neck', 'sleeve', 'thigh'] as const).map((field) => <SettingsRow key={field} label={t(field)} htmlFor={`fit-${field}`}>
