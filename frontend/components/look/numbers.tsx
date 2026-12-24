@@ -15,8 +15,8 @@ export function NumberGrid({ numbers }: { numbers: BigNumber[] }) {
   return (
     <dl className="grid grid-cols-2 border-t lg:grid-cols-4">
       {numbers.map(({ label, value, note, up }) => (
-        <div key={label} className="row-span-3 grid min-w-0 grid-rows-subgrid border-b py-4 pr-4">
-          <dt className={cn(HEADING, 'break-words')}>{label}</dt>
+        <div key={label} className="row-span-3 grid min-w-0 grid-cols-1 grid-rows-subgrid border-b py-4 pr-4">
+          <dt className={cn(HEADING, 'hyphens-auto break-words')}>{label}</dt>
           <dd className="pt-2 font-title text-display">{value}</dd>
           <dd className="flex items-center gap-1 pt-1 text-sm text-muted-foreground">
             {up && <TrendingUp aria-hidden="true" className="h-3 w-3 shrink-0 text-success" />}
@@ -56,10 +56,10 @@ export function BarRow({ label, value, share, filled = 1, color, words, bad }: {
 }) {
   const percent = (part: number) => `${Math.min(Math.max(part, 0), 1) * 100}%`;
   return (
-    <li className={cn('grid min-h-9 break-inside-avoid items-center gap-3 py-1', words ? 'grid-cols-3' : 'grid-cols-[minmax(0,2fr)_minmax(0,3fr)_4.5rem]')}>
+    <li className={cn('grid min-h-9 break-inside-avoid items-center gap-3 py-1', words ? 'grid-cols-3' : 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_4rem] sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_4.5rem]')}>
       <span className="flex min-w-0 items-center gap-2 text-text leading-tight">
         {color && <Swatch color={color} />}
-        <span className="min-w-0 break-words">{label}</span>
+        <span className="min-w-0 hyphens-auto break-words">{label}</span>
       </span>
       <span aria-hidden="true">
         <span className="block h-1.5 bg-input" style={{ width: percent(share) }}>
