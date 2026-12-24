@@ -68,7 +68,7 @@ async def test_a_new_outfit_takes_the_cleaned_headline(
 
 @pytest.mark.parametrize("empty", [None, ""], ids=["null", "blank"])
 @pytest.mark.parametrize("origin", ORIGINS)
-async def test_an_unnamed_outfit_is_filled(
+async def test_an_existing_unnamed_outfit_stays_unnamed(
     db_session, test_user, items, session_maker, origin, empty
 ):
     outfit = await unnamed_outfit(db_session, test_user, items, empty)
@@ -76,8 +76,7 @@ async def test_an_unnamed_outfit_is_filled(
     view = await suggest(db_session, test_user, items, origin, headline="Navy layers")
 
     assert view.id == outfit.id
-    assert (view.name, outfit.name) == ("Navy layers", "Navy layers")
-    assert await stored_name(session_maker, outfit.id) == "Navy layers"
+    assert await stored_name(session_maker, outfit.id) == empty
 
 
 @pytest.mark.parametrize("origin", ORIGINS)
@@ -90,26 +89,9 @@ async def test_an_existing_name_is_kept(db_session, test_user, items, session_ma
     assert await stored_name(session_maker, outfit.id) == "Mine"
 
 
-async def test_a_rename_saved_after_the_outfit_was_loaded_wins(
-    db_session, test_user, items, session_maker
-):
-    outfit = await unnamed_outfit(db_session, test_user, items)
-    async with session_maker() as other:
-        (await other.get(Outfit, outfit.id)).name = "Renamed"
-        await other.commit()
-    assert outfit.name is None
-
-    await record(db_session, test_user, items, suggested_name="Navy layers")
-
-    assert outfit.name == "Renamed"
-    assert await stored_name(session_maker, outfit.id) == "Renamed"
-
-
-@pytest.mark.parametrize(
-    ("kept", "expected"), [(None, "Navy layers"), ("Theirs", "Theirs")], ids=["unnamed", "named"]
-)
-async def test_the_outfit_that_won_the_race_is_named_only_if_unnamed(
-    db_session, test_user, items, session_maker, kept, expected
+@pytest.mark.parametrize("kept", [None, "Theirs"], ids=["unnamed", "named"])
+async def test_the_outfit_that_won_the_race_keeps_its_name(
+    db_session, test_user, items, session_maker, kept
 ):
     winner = await unnamed_outfit(db_session, test_user, items, kept)
     missed_then_found = AsyncMock(side_effect=[None, winner])
@@ -119,8 +101,7 @@ async def test_the_outfit_that_won_the_race_is_named_only_if_unnamed(
 
     assert missed_then_found.await_count == 2
     assert suggestion.outfit_id == winner.id
-    assert winner.name == expected
-    assert await stored_name(session_maker, winner.id) == expected
+    assert await stored_name(session_maker, winner.id) == kept
 
 
 @pytest.mark.parametrize(

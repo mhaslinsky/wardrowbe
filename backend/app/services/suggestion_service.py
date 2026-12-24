@@ -4,7 +4,7 @@ from typing import Literal
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException
-from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import set_committed_value
@@ -201,6 +201,7 @@ class SuggestionService:
                     user_id=user.id,
                     identity_key=identity_key,
                     occasion=occasion,
+                    name=clean_name(suggested_name) if isinstance(suggested_name, str) else None,
                     items=[
                         OutfitItem(
                             item_id=UUID(item["item_id"]),
@@ -221,10 +222,6 @@ class SuggestionService:
                     raise
                 matching_outfit_id = winner.id
 
-        name = clean_name(suggested_name) if isinstance(suggested_name, str) else None
-        if name:
-            await self._fill_name(matching_outfit_id, name)
-
         suggestion = OutfitSuggestion(
             id=suggestion_id,
             user_id=user.id,
@@ -241,25 +238,6 @@ class SuggestionService:
         self.db.add(suggestion)
         await self.db.flush()
         return suggestion
-
-    async def _fill_name(self, outfit_id: UUID, name: str) -> None:
-        """Name an unnamed outfit; a name it has stays, even one saved a moment ago."""
-        result = await self.db.execute(
-            update(Outfit)
-            .where(Outfit.id == outfit_id, func.coalesce(Outfit.name, "") == "")
-            .values(name=name)
-            .returning(Outfit.name, Outfit.updated_at)
-            .execution_options(synchronize_session=False)
-        )
-        filled = result.one_or_none()
-        loaded = self.db.identity_map.get(self.db.identity_key(Outfit, outfit_id))
-        if loaded is None:
-            return
-        if filled is None:
-            await self.db.refresh(loaded, ["name"])
-        else:
-            set_committed_value(loaded, "name", filled.name)
-            set_committed_value(loaded, "updated_at", filled.updated_at)
 
     def _open(self, user: User, day: date):
         return select(OutfitSuggestion).where(
