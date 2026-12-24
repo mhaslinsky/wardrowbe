@@ -86,7 +86,7 @@
     "colorsToAvoid": "Colors to Avoid",
     "favoriteColors": "Favorite Colors"
   },
-  "confirmReset": "Reset color picks, washing, suggestions, preview preferences and AI endpoints?",
+  "confirmReset": "Reset color picks, wash intervals, laundry modes, suggestions, excluded items and combinations, preview preferences and AI endpoints?",
   "location": {
     "approximateDetected": "Approximate location detected",
     "approximateDetectedWithReason": "Approximate location detected ({reason})",
@@ -129,7 +129,7 @@
     }
   },
   "reset": "Reset preferences",
-  "resetScope": "Color picks, washing, suggestions, preview preferences and AI endpoints return to defaults.",
+  "resetScope": "Color picks, wash intervals, laundry modes, suggestions, preview preferences and AI endpoints return to defaults. Excluded items and combinations are cleared.",
   "styleProfile": {
     "title": "Style Profile"
   },

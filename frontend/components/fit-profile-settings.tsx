@@ -6,13 +6,16 @@ import { useFitProfile, useUpdateFitProfile, type FitProfile } from '@/lib/hooks
 import { FIELD, HEADING, SettingsRow, WIDE_FIELD, WORD_BUTTON } from '@/components/settings/rows';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import type { Saves } from '@/components/settings/settings-screen';
+import { useScrollToHash } from '@/lib/hooks/use-scroll-to-hash';
 import { cn } from '@/lib/utils';
 
 const LEGEND = 'text-text font-semibold';
 const ENTRY = 'grid gap-x-4 sm:grid-cols-2';
 const ENTRY_FIELD = 'block border-b pt-2';
 
-export function FitProfileSettings() {
+export function FitProfileSettings({ onSaves }: { onSaves?: (saves: Saves) => void }) {
+  const part = useScrollToHash<HTMLElement>('fit-profile');
   const t = useTranslations('settings.fitProfile');
   const common = useTranslations('common');
   const [draft, setDraft] = useState<FitProfile | null>(null);
@@ -24,6 +27,9 @@ export function FitProfileSettings() {
   useEffect(() => {
     if (query.data && !dirty) setDraft(query.data);
   }, [query.data, dirty]);
+  const busy = update.isPending;
+  const failed = error !== null;
+  useEffect(() => { onSaves?.({ busy, failed, unsaved: dirty }); }, [onSaves, busy, failed, dirty]);
   const load = async () => {
     const result = await query.refetch();
     if (result.isSuccess) {
@@ -32,7 +38,7 @@ export function FitProfileSettings() {
   };
   const notice = error ?? (query.isError ? 'failed' : null);
   function edit(profile: FitProfile) { setDraft(profile); setDirty(true); setError(null); }
-  return <section aria-labelledby="fit-profile-heading" data-posthog-measurements>
+  return <section id="fit-profile" ref={part} aria-labelledby="fit-profile-heading" className="scroll-mt-16 lg:scroll-mt-32" data-posthog-measurements>
     <h2 id="fit-profile-heading" className={cn(HEADING, 'pb-3')}>{t('title')}</h2>
       <form className="space-y-4" onSubmit={async (event) => {
         event.preventDefault();

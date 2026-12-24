@@ -86,7 +86,7 @@
     "colorsToAvoid": "Farben, die du vermeiden möchtest",
     "favoriteColors": "Lieblingsfarben"
   },
-  "confirmReset": "Farbauswahl, Waschen, Vorschläge, Vorschaueinstellungen und KI-Endpunkte zurücksetzen?",
+  "confirmReset": "Farbauswahl, Waschintervalle, Wäschemodi, Vorschläge, ausgeschlossene Teile und Kombinationen, Vorschaueinstellungen und KI-Endpunkte zurücksetzen?",
   "location": {
     "approximateDetected": "Ungefährer Standort erkannt",
     "approximateDetectedWithReason": "Ungefährer Standort erkannt ({reason})",
@@ -129,7 +129,7 @@
     }
   },
   "reset": "Vorlieben zurücksetzen",
-  "resetScope": "Farbauswahl, Waschen, Vorschläge, Vorschaueinstellungen und KI-Endpunkte werden auf die Standardwerte gesetzt.",
+  "resetScope": "Farbauswahl, Waschintervalle, Wäschemodi, Vorschläge, Vorschaueinstellungen und KI-Endpunkte werden auf die Standardwerte gesetzt. Ausgeschlossene Teile und Kombinationen werden gelöscht.",
   "styleProfile": {
     "title": "Stilprofil"
   },

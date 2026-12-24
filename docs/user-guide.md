@@ -19,7 +19,7 @@ Sources: [sign-in page](../frontend/app/login/page.tsx), [onboarding page](../fr
 
 On a phone, the bar at the bottom has **Today**, **Closet**, **Build**, **History** and **More**. On a computer, the bar at the top has **Today**, **Closet**, **Wishlist**, **Build**, **History**, **Inspiration**, **More** and **Search**. The current place is marked; the page of one outfit marks **History**. **Search** opens **Closet** with the cursor in the search box.
 
-**More** has two parts. **Places** lists every other page: **Suggest Outfit**, **Outfits**, **Trips**, **AI Learning**, **Analytics** and **Outfit selfie**. It also lists **Wishlist** and **Inspiration**, on a computer too. **Settings** has a page each for **Look**, **Colors**, **Fit**, **Washing**, **Suggestions**, **Preview photo**, **Account** and **Notifications**. This guide writes them as **Settings > Colors** and so on. The arrow beside a settings page's title goes back to **More**. At the bottom, use **Language** to change the language and **Sign out** to leave.
+**More** has two parts. **Places** lists every other page: **Suggest Outfit**, **Outfits**, **Trips**, **AI Learning**, **Analytics** and **Outfit selfie**. It also lists **Wishlist** and **Inspiration**, on a computer too. **Settings** has a page each for **Look**, **Colors**, **Fit**, **Washing**, **Suggestions**, **Preview photo**, **Account** and **Notifications**. This guide writes them as **Settings > Colors** and so on. The arrow beside the title goes back to **More**, except on **Notifications**, which has no arrow. At the bottom, use **Language** to change the language and **Sign out** to leave.
 
 ## Choose how the app looks
 
@@ -164,7 +164,7 @@ Integrations that write their own suggestions use `POST /api/v1/outfits/suggesti
 
 An inspiration photo that matches such an outfit is saved and linked to it, with no suggestion.
 
-You can use **Override weather** to try a different temperature or condition. **Reset** clears that override.
+You can use **Override weather** to try a different temperature or condition. New suggestions then follow it instead of the forecast, and need no location. Suggestions already listed stay as they are. **Reset** clears that override.
 
 Pieces marked **Indoor only** are suggested only for the **Lounge** occasion, which the web app shows only when it's your saved default. A piece you choose under **Build around a specific piece (optional)** is still used for any occasion.
 
@@ -194,7 +194,7 @@ Sources: [suggest page](../frontend/app/dashboard/suggest/page.tsx), [inspiratio
 1. Choose **Build**. The outfit lies in four rows: layer, top, bottom and shoes. Each row starts with the piece you have worn most.
 2. Swipe a row to change its piece. On a computer, use the arrows. Swipe back past the first piece to leave the row empty. Pieces that need washing say **Needs washing**; archived pieces are not listed. If a chosen piece is archived or deleted, it leaves the outfit and **No longer in your closet** names it; while **Save** is open, nothing takes its place until you close it. **Could not check** names a piece the app could not look up, and the line goes once it can.
 3. Choose the pin on a row to keep its piece where it is. A one-piece such as a dress takes the place of top and bottom. A suit goes in the layer row and takes the place of the bottom, so the top row stays. Neither is offered while the bottom is pinned. A bottom you add afterwards, such as tights under a dress, is kept and gets its row back.
-4. Choose **+ Belt**, **+ Socks** or **+ Watch band** to open the typing screen on that kind; the piece you pick is listed below the rows. **+ Watch band** lists watches and watch bands; an outfit holds one. Tap a piece below the rows to take it off.
+4. Choose **+ Belt**, **+ Socks** or **+ Watch band** to open the typing screen on that kind; picking a piece takes you back to the rows, with the piece listed below them. **+ Watch band** lists watches and watch bands; an outfit holds one. Tap a piece below the rows to take it off.
 5. Choose **Type a piece** to build by typing instead. The outfit is on top, and the next missing kind is marked; tap another empty kind, or **Extras**, to choose from it. Type words such as "blue t-shirt", then tap a match or press Enter to take the first one. A piece of a kind you already have, such as a second t-shirt, replaces it: choose **Undo** to put the old one back. A pinned piece is not replaced. Tap a piece on top to take it out. **Swipe instead** goes back to the rows with the same outfit and pins.
 6. Choose **Save**, then pick an occasion. **Name** fills in by itself with a short name made from the pieces (from their colors and types if AI is off or slow); change it if you like. You can also **Plan for a day**, or select **I wore this** to log it as worn. With an occasion and at least one piece other than underwear, **Let AI finish this** can suggest additions.
 
@@ -375,7 +375,7 @@ When the outfit has a real photo and an AI preview, select **Compare with my pho
 
 Use **Comment** and the **Comments** field to say what worked and what did not, then press **Save**. The comment appears below the preview controls. Clear the field and save to remove it. Use **Redraw** and **What should change?** to request a correction, such as a longer hem or a different shade. If the interface says **Preview is out of date**, your clothes, photos, measurements, or preferences have changed since it was made. Generate a current preview before judging the result.
 
-Under **Preview preferences**, save up to 10 lines of 120 characters each, such as “show the whole shoe.” Set **Shirts** separately to **Tucked**, **Untucked**, or **Let each outfit decide**, then choose **Save preview preferences**.
+Under **Preview preferences**, save up to 10 lines of 120 characters each, such as “show the whole shoe.” Set **Shirts** separately to **Tucked**, **Untucked**, or **Let each outfit decide**, then choose **Save preview preferences**. Twill asks the image model to follow your lines for pose, expression, framing and how clothes are worn, such as “stand in a power stance.” They cannot change your clothes, sizes or the **Shirts** choice, and your note on **Redraw** wins over them. Select **Redraw** to apply them to a picture you already have.
 
 Sources: [photo and preference settings](../frontend/components/preview-photo-settings.tsx), [outfit preview](../frontend/components/outfit-preview.tsx), [preview service](../backend/app/services/preview_service.py), [image instructions](../backend/app/prompts/outfit_preview.txt).
 
@@ -442,9 +442,9 @@ Feel and quality reasons use Fabric detail and Warmth notes. Pluses cite liked o
 
 ### Preferences and fit information
 
-On every settings page, choices and color picks save immediately, sliders save when released, and text and number fields save when you leave the field. **Saved** confirms a save. If a save fails, **Could not save** appears. The field returns to its last saved value unless you edited it again; the error message gives the reason. Leaving a page saves valid text drafts. Invalid standing rules trigger a warning on navigation links and stay in the editor when you return. Saves continue in the same queue when you go to another page. Reloading or closing the tab warns while edits remain; confirming can discard unsaved edits. Preview preferences and the fit profile have their own save buttons.
+On **Colors**, **Fit**, **Washing**, **Suggestions** and **Account**, choices and color picks save immediately, sliders save when released, and text and number fields save when you leave the field. Beside the title, **Saved** confirms a save. If a save fails, **Could not save** appears. The field returns to its last saved value unless you edited it again; the error message gives the reason. Leaving a page saves valid text drafts. Invalid standing rules trigger a warning on navigation links. Invalid rules, coordinates and measurements are still there when you return, with the reason. Saves continue in the same queue when you go to another page. Reloading or closing the tab warns while edits remain; confirming can discard unsaved edits. Preview preferences and the fit profile have their own save buttons. **Saved** disappears while the fit profile has unsaved edits.
 
-**Reset preferences**, on **Settings > Account**, asks first. It restores the defaults for your color picks, **Washing**, **Suggestions**, preview preferences and **AI Endpoints**. Your color season, the **Outfit** switches, location, measurements, fit profile, photos and look stay.
+**Reset preferences**, on **Settings > Account**, asks first. It restores the defaults for your color picks, **Washing**, **Suggestions**, preview preferences and **AI Endpoints**, and clears your excluded items and combinations. If it fails, **Could not save** stays on **Account** when you return. Your color season, the **Outfit** switches, location, measurements, fit profile, photos and look stay.
 
 **Settings > Account** has your name, email and:
 
@@ -513,6 +513,8 @@ Operator note: graceful shutdown allows five seconds for writes and one for clea
 ### Review AI Learning
 
 Open **AI Learning** after logging wears, rating outfits, or choosing **Not today** or **Never**. A wear counts in favor, **Not today** counts slightly against, and **Never** counts as a rejection. **Not today** stops counting once you wear that outfit or mark it **Never**. Suggestions you ignore or replace by wearing something else change nothing. The acceptance rate is the share of wears among your wears, **Not today** answers and **Never** marks. Twill tells the AI to keep two pieces apart only after two different outfits you marked **Never** contain both and you have never worn them together. The **Great match!** and **Help us learn your style** insights need at least five of those answers. The dismissal note does not change these figures. A rating counts once toward the average rating. It shows feedback totals, acceptance rate, style ratings, learned color and style preferences, occasion patterns, weather preferences, and combinations you tend to like.
+
+Outfit suggestions use what this page shows, including your active style insights and the weather pattern that fits the day's temperature. Your own choices win: the AI is not told that you favor a learned color if it is on your avoid list or if your color season avoids it, unless you chose that color as a favorite. **Should I buy this?** follows the same color rule and also uses your active style insights.
 
 If there is no learning data yet, rate an outfit, log a wear, or choose **Not today** or **Never** first, then use **Compute Now** to process it. **Recompute** refreshes an existing profile. When existing insights are shown, **New Insights** requests fresh style insights; **Dismiss** hides an insight. Review **Suggested Preference Updates**, then choose **Update Preferences** to open **Settings > Colors** and make the changes you want.
 

@@ -133,11 +133,20 @@ it('lists the places and then the settings on More', () => {
   expect(document.getElementById('settings')).toBe(screen.getByRole('region', { name: 'settings' }));
 });
 
+it.each([['#settings', 1], ['', 0]])('opens More at Settings only when the address names it (%s)', (hash, times) => {
+  const scroll = vi.fn();
+  Element.prototype.scrollIntoView = scroll;
+  window.history.replaceState(null, '', `/dashboard/more${hash}`);
+  render(<MorePage />);
+  expect(scroll).toHaveBeenCalledTimes(times);
+  if (times) expect(scroll.mock.instances[0]).toBe(document.getElementById('settings'));
+});
+
 describe('an old link', () => {
   it.each([
     ['', '/dashboard/more#settings'],
     ['#preview-photo', '/dashboard/settings/preview#preview-photo'],
-    ['#fit-profile', '/dashboard/fit-profile'],
+    ['#fit-profile', '/dashboard/fit-profile#fit-profile'],
     ['#other', '/dashboard/more#settings'],
   ])('to /dashboard/settings%s leads to %s', (hash, target) => {
     window.history.replaceState(null, '', `/dashboard/settings${hash}`);
@@ -260,6 +269,42 @@ describe('two pages of one account', () => {
     second.unmount();
     render(<SuggestionsPage />);
     expect(screen.getByRole('alert')).toHaveTextContent('autosave.error');
+  });
+
+  it('keep a failed Reset on Account until the person edits there', async () => {
+    state.preferences.color_season = 'cool-winter';
+    vi.stubGlobal('confirm', vi.fn(() => true));
+    state.reset.mockRejectedValueOnce(new Error('offline'));
+    const first = render(<AccountPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'reset' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('autosave.error');
+    first.unmount();
+    const second = render(<ColorsPage />);
+    CASES.colors.edit();
+    await waitFor(() => expect(state.save).toHaveBeenCalledOnce());
+    expect(screen.getByRole('status')).toHaveTextContent('autosave.saved');
+    second.unmount();
+    render(<AccountPage />);
+    expect(screen.getByRole('alert')).toHaveTextContent('autosave.error');
+    fireEvent.click(screen.getByRole('switch'));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('autosave.saved'));
+  });
+
+  it.each([
+    ['suggestions', () => type(screen.getByLabelText('standingRules.label'), 'x'.repeat(301)), 'standingRules.limit'],
+    ['account', () => type(inputFor('location.latitude'), '91'), 'location.errors.latitudeRange'],
+    ['fit', () => type(inputFor('body.fields.chest'), '-1'), 'body.errors.positiveNumber'],
+  ] as const)('say again what is wrong with a draft kept on the %s page', async (name, edit, message) => {
+    const Page = PAGES[name];
+    const first = render(<Page />);
+    edit();
+    first.unmount();
+    render(<Page />);
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(screen.getByText('autosave.error')).toBeInTheDocument();
+    expect(screen.queryByText('autosave.saved')).not.toBeInTheDocument();
+    expect(state.save).not.toHaveBeenCalled();
+    expect(state.profileSave).not.toHaveBeenCalled();
   });
 
   it('keep invalid rules on their own page', async () => {

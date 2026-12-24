@@ -490,7 +490,6 @@ it('offers the watch bands, drops the button once one is on, and swaps it for th
   expect(offered('Diver')).toBe(true);
   expect(offered('Ring')).toBe(false);
   await tap('Strap');
-  fireEvent.click(screen.getByRole('button', { name: 'swipeInstead' }));
   expect(addBand()).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'typeAPiece' }));
   type('band');
@@ -506,6 +505,32 @@ it('offers the watch bands, drops the button once one is on, and swaps it for th
   expect(inTray()).not.toContain('Band');
   fireEvent.click(screen.getByRole('button', { name: 'swipeInstead' }));
   expect(addBand()).toBeNull();
+});
+
+it('goes back to the rows after one pick from a button below them, on Enter too', async () => {
+  bands();
+  render(<QueryClientProvider client={new QueryClient()}><StudioEditorPage /></QueryClientProvider>);
+  fireEvent.click(await screen.findByRole('button', { name: 'add.watch' }));
+  type('strap');
+  await waitFor(() => expect(state.answered).toContain('strap'));
+  enter();
+  await waitFor(() => expect(screen.queryByRole('textbox', { name: 'typeAPiece' })).toBeNull());
+  expect(stored().items).toContain('strap');
+});
+
+it('stays on the typing screen when a pick there takes out another piece, so Undo is in reach', async () => {
+  bands();
+  render(<QueryClientProvider client={new QueryClient()}><StudioEditorPage /></QueryClientProvider>);
+  fireEvent.click(await screen.findByRole('button', { name: 'add.watch' }));
+  await tap('Strap');
+  fireEvent.click(screen.getByRole('button', { name: 'add.belt' }));
+  fireEvent.click(gap('extras'));
+  type('diver');
+  await waitFor(() => expect(state.answered).toContain('diver'));
+  await tap('Diver');
+  expect(inTray()).toContain('Diver');
+  expect(inTray()).not.toContain('Strap');
+  expect(screen.getByRole('button', { name: 'undo' })).toBeInTheDocument();
 });
 
 it('still knows the band in a draft that was stored before', async () => {

@@ -86,7 +86,7 @@
     "colorsToAvoid": "想避免的颜色",
     "favoriteColors": "喜欢的颜色"
   },
-  "confirmReset": "确定要重置所选颜色、洗涤、推荐、预览偏好和 AI 端点吗？",
+  "confirmReset": "确定要重置所选颜色、洗涤间隔和模式、推荐、已排除的单品和组合、预览偏好和 AI 端点吗？",
   "location": {
     "approximateDetected": "已检测到大致位置",
     "approximateDetectedWithReason": "已检测到大致位置 ({reason})",
@@ -129,7 +129,7 @@
     }
   },
   "reset": "重置偏好",
-  "resetScope": "所选颜色、洗涤、推荐、预览偏好和 AI 端点将恢复为默认值。",
+  "resetScope": "所选颜色、洗涤间隔和模式、推荐、预览偏好和 AI 端点将恢复为默认值。已排除的单品和组合将被清除。",
   "styleProfile": {
     "title": "风格档案"
   },
