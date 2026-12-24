@@ -289,8 +289,8 @@
     "typeAPiece": "Teil eingeben",
     "seeOnMe": "An mir ansehen",
     "day": "Für einen Tag planen",
+    "dayTooFar": "Wähle einen Tag innerhalb eines Jahres",
     "wore": "Das habe ich getragen",
-    "futureWear": "Heute oder früher wählen",
     "rows": {
       "layer": "Schicht",
       "top": "Oberteil",
@@ -350,5 +350,21 @@
     "show": "{count} anzeigen",
     "fromAi": "Von der KI",
     "noMatch": "Keine passenden Outfits."
+  },
+  "plan": {
+    "plan": "Einplanen",
+    "planNamed": "Einplanen: {name}",
+    "planned": "Geplant",
+    "plannedNamed": "Geplant: {name}",
+    "nothing": "Nichts geplant",
+    "noSuggestions": "Noch keine Vorschläge",
+    "yours": "Deine Outfits",
+    "build": "Selbst bauen",
+    "removed": "Nicht mehr geplant",
+    "failed": "Planen fehlgeschlagen",
+    "removeFailed": "Entfernen fehlgeschlagen",
+    "never": "Dieses Outfit steht bei dir auf „Nie“",
+    "unavailable": "Ein Teil ist nicht bereit oder nicht in deinem Schrank",
+    "onDay": "{day}: {text}"
   }
 }
