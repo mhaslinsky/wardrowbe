@@ -321,6 +321,11 @@ function StudioEditor({ editId, planFor, owner }: { editId?: string; planFor: st
 
   // A late answer is checked against the outfit on screen now, which starting over also replaces.
   useEffect(() => () => { shownItems.current = []; }, []);
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => { here.current = false; };
+  }, []);
   const handleMerge = (merged: BuildPiece[], from: readonly BuildPiece[]) => {
     if (shownItems.current !== from) return false;
     dispatch({ type: 'MERGE', items: merged, from });
@@ -379,6 +384,7 @@ function StudioEditor({ editId, planFor, owner }: { editId?: string; planFor: st
       if (planned) {
         // The outfit is saved either way, so a refusal does not keep the person here.
         await planMutation.mutateAsync({ outfitId: saved.id, date: planned }).catch((error) => toast.error(planProblem(error)));
+        if (!here.current) return;
         // Never a second entry for one day, nor this page, which would come back empty.
         if (cameFromPlan(planned)) router.back();
         else router.replace(planPath(planned));

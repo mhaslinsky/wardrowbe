@@ -1,8 +1,9 @@
+import { LightboxProvider } from '@/lib/lightbox-context';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import OutfitPage from '@/app/dashboard/outfits/[id]/page';
-import SettingsPage from '@/app/dashboard/settings/page';
+import PreviewPhotoPage from '@/app/dashboard/settings/preview/page';
 import type { Outfit } from '@/lib/types';
 
 const preferences = { standing_rules: [] };
@@ -25,7 +26,7 @@ vi.mock('@/components/shared/lineage-card', () => ({ LineageCard: () => null }))
 vi.mock('@/components/shared/clone-to-lookbook-dialog', () => ({ CloneToLookbookDialog: () => null }));
 vi.mock('@/components/ui/select', async (original) => ({ ...await original<typeof import('@/components/ui/select')>(), Select: () => null }));
 function wrapper({ children }: { children: React.ReactNode }) {
-  return <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{children}</QueryClientProvider>;
+  return <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><LightboxProvider>{children}</LightboxProvider></QueryClientProvider>;
 }
 beforeEach(() => {
   vi.stubGlobal('localStorage', { getItem: vi.fn(), setItem: vi.fn() });
@@ -43,8 +44,8 @@ it('puts the AI picture beside the pieces once it loads', async () => {
   expect(screen.getByText('Shirt').closest('[data-layout="picture-beside"]')).toContainElement(picture);
 });
 
-it('wires preview photo controls into Settings', async () => {
-  render(<SettingsPage />, { wrapper });
+it('wires preview photo controls into their own page', async () => {
+  render(<PreviewPhotoPage />, { wrapper });
   const card = document.getElementById('preview-photo')!;
   expect(card.parentElement!.lastElementChild).toBe(card);
   expect(screen.queryByRole('img', { name: 'title' })).not.toBeInTheDocument();

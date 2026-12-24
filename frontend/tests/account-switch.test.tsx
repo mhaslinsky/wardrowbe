@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import DashboardLayout from '@/app/dashboard/layout';
 import { Providers } from '@/app/providers';
 import StudioEditorPage from '@/app/dashboard/outfits/new/page';
-import SettingsPage from '@/app/dashboard/settings/page';
+import AccountPage from '@/app/dashboard/settings/account/page';
+import SuggestionsPage from '@/app/dashboard/settings/suggestions/page';
 import WardrobePage from '@/app/dashboard/wardrobe/page';
 import { Today } from '@/components/look/today';
 import { api, getAccessToken, setAccessToken } from '@/lib/api';
@@ -216,7 +217,7 @@ describe('another account in the same tab', () => {
 describe('a save of a screen of the previous account', () => {
   const settings = (open: boolean) => (
     <Providers posthog={{}} replayAllowed={false}>
-      <DashboardLayout>{open ? <SettingsPage /> : <p>elsewhere</p>}</DashboardLayout>
+      <DashboardLayout>{open ? <><AccountPage /><SuggestionsPage /></> : <p>elsewhere</p>}</DashboardLayout>
     </Providers>
   );
   const typeTown = async (town: string) => {

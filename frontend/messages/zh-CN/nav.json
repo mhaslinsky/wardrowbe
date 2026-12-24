@@ -17,11 +17,19 @@
   "suggestOutfit": "推荐搭配",
   "userFallback": "用户",
   "considering": "心愿单",
-  "fitProfile": "合身档案",
   "today": "今天",
   "closet": "衣橱",
   "build": "搭配",
   "more": "更多",
   "main": "主导航",
-  "language": "语言"
+  "language": "语言",
+  "places": "页面",
+  "look": "外观",
+  "colors": "颜色",
+  "fit": "合身",
+  "washing": "洗涤",
+  "suggestions": "推荐",
+  "previewPhoto": "预览照片",
+  "account": "账号",
+  "backToMore": "返回更多"
 }

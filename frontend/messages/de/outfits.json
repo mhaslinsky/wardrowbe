@@ -290,6 +290,7 @@
     "typeAPiece": "Teil eingeben",
     "seeOnMe": "An mir ansehen",
     "day": "Für einen Tag planen",
+    "dayTooFar": "Wähle einen Tag innerhalb eines Jahres",
     "wore": "Das habe ich getragen",
     "rows": {
       "layer": "Schicht",

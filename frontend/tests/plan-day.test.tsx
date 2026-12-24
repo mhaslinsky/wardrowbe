@@ -8,12 +8,13 @@ import { queryKeys } from '@/lib/hooks/query-keys'
 import { createQueryClient } from '@/lib/query-client'
 import { sessionMock } from './setup'
 
-type Row = { id: string; origin: string; status: string; suggested_for: string; outfit: { id: string; name: string } }
+type Row = { id: string; origin: string; status: string; occasion?: string; suggested_for: string; outfit: { id: string; name: string } }
 
 const state = vi.hoisted(() => ({
   rows: [] as Row[],
   records: [] as Record<string, unknown>[],
   fail: [] as string[],
+  perDay: undefined as number | undefined,
   profile: null as Promise<void> | null,
   // Keeps the next read of a day waiting, with the rows of when it was asked.
   hold: null as Promise<void> | null,
@@ -59,7 +60,7 @@ vi.mock('@/lib/api', async (original) => {
           await state.profile
           return { timezone: 'America/New_York' }
         }
-        if (path === '/users/me/preferences') return { default_occasion: 'office' }
+        if (path === '/users/me/preferences') return { default_occasion: 'office', options_per_day: state.perDay }
         if (state.fail.includes(path)) throw new actual.ApiError('Down', 400, {})
         // The day alone names a planned outfit once, plans first; a range has every row, the oldest first.
         if (path === '/suggestions' && state.hold) {
@@ -151,6 +152,7 @@ beforeEach(() => {
   // 10 PM on Dec 22 in New York, already Dec 23 in UTC.
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-12-23T03:00:00Z'))
+  state.perDay = undefined
   sessionMock.status = 'authenticated'
   window.localStorage.clear()
   state.rows = [row('Idea', 'on_demand', TOMORROW)]
@@ -271,6 +273,29 @@ describe('planning', () => {
     fireEvent.click(await ready('Ready look'))
     await waitFor(() => expect(state.post).toHaveBeenCalled())
     expect(state.post.mock.calls).toEqual([['/suggestions/plan', { outfit_id: 'Ready look', date: TOMORROW }]])
+  })
+  it('takes a row left by a deleted pairing for no plan', async () => {
+    state.rows = [{ ...row('Pair', 'manual', TOMORROW), occasion: 'pairing' }, row('Blue day', 'manual', TOMORROW)]
+    show()
+    expect(await within(await planned()).findByRole('link')).toHaveTextContent('Blue day')
+    fireEvent.click(within(await planned()).getByRole('button', { name: 'remove' }))
+    expect(await within(await planned()).findByText('nothing')).toBeInTheDocument()
+    expect(posted()).toEqual(['/suggestions/s-Blue day/skip'])
+  })
+  it('forgets a pressed button once its request has settled on another outfit', async () => {
+    state.post.mockImplementationOnce(async (path, body) => answers(path, { ...body, outfit_id: 'Ready look' }))
+    const { client } = show()
+    const blue = await ready('Blue day')
+    blue.focus()
+    fireEvent.click(blue)
+    await within(await planned()).findByRole('heading', { name: 'Ready look' })
+    await ready('Blue day')
+    // The button goes away later, and the outfit it asked for is planned from elsewhere.
+    await search('Ready', () => expect(screen.queryByRole('link', { name: 'Blue day' })).not.toBeInTheDocument())
+    expect(document.body).toHaveFocus()
+    state.rows = [row('Blue day', 'manual', TOMORROW)]
+    await act(async () => { await client.invalidateQueries({ queryKey: queryKeys.daySuggestions.all }) })
+    expect(await within(await planned()).findByRole('heading', { name: 'Blue day' })).not.toHaveFocus()
   })
   it('drops a read from before the plan', async () => {
     const [read, answer] = [later(), later()]
@@ -407,6 +432,22 @@ describe('a full day', () => {
     expect(skips()).toEqual(['/suggestions/o-One/skip', '/suggestions/o-Three/skip', '/suggestions/o-Two/skip'])
     expect(within(await planned()).getByRole('link', { name: 'Two' })).toBeInTheDocument()
   })
+  it('asks for another when the only option of the day is also the plan', async () => {
+    state.perDay = 1
+    state.rows = [row('Two', 'manual', TOMORROW), { ...row('Two', 'on_demand', TOMORROW), id: 'hidden' }]
+    state.post.mockImplementation(async (path: string) => {
+      if (path !== '/outfits/suggest-options') return answers(path)
+      // As the server does: a day with its one option gets no other.
+      if (!state.rows.some((other) => other.id === 'hidden')) state.rows.push(row('Fresh', 'on_demand', TOMORROW))
+      return []
+    })
+    show()
+    await ask('options.generateNew')
+    expect(await tile('Fresh')).toBeInTheDocument()
+    expect(within(await planned()).getByRole('link', { name: 'Two' })).toBeInTheDocument()
+    expect(skips()).toEqual(['/suggestions/hidden/skip'])
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
   it('holds only the day that was asked about', async () => {
     let release = () => {}
     state.post.mockImplementationOnce(() => new Promise((resolve) => { release = () => resolve([]) }))
@@ -481,11 +522,27 @@ describe('your outfits', () => {
     expect(await within(await region('yours')).findByText('day.empty')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'build' })).toHaveAttribute('href', '/dashboard/outfits/new?day=2026-12-25')
   })
+  it('offers to build one only once the day has been read', async () => {
+    const read = later()
+    state.hold = read.wait
+    show()
+    const build = await screen.findByRole('link', { name: 'build' })
+    build.focus()
+    expect(build).toHaveAttribute('aria-disabled', 'true')
+    // False when the page kept the press from going anywhere.
+    expect(fireEvent.click(build)).toBe(false)
+    expect(build).toHaveFocus()
+    expect(window.location.pathname).toBe('/dashboard/plan')
+    await act(async () => read.open())
+    await waitFor(() => expect(build).not.toHaveAttribute('aria-disabled'))
+    expect(build).toHaveFocus()
+  })
   it('keeps the plan and the outfits apart when one of them cannot be read', async () => {
     state.fail = ['/suggestions']
     show()
     fireEvent.click(await planButton('Blue day'))
     expect(await planButton('Blue day')).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByRole('link', { name: 'build' })).toHaveAttribute('aria-disabled', 'true')
     state.fail = []
     fireEvent.click(await screen.findByRole('button', { name: 'tryAgain' }))
     expect(await tile('Idea')).toBeInTheDocument()

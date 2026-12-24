@@ -14,9 +14,11 @@ import { cn } from '@/lib/utils';
 import { PLAN_HEADING, PLAN_LINK } from './styles';
 
 /** The saved ones ready to wear, then the rest of the Outfits page. */
-export function YourOutfits({ day, across, tile, heading, short = false }: {
+export function YourOutfits({ day, waiting = false, across, tile, heading, short = false }: {
   /** The day being planned. Without it the list is for logging, where Never does not hold an outfit back. */
   day?: string;
+  /** The day's plan cannot be changed yet, so Build stays shut. */
+  waiting?: boolean;
   across: 2 | 3;
   tile: (outfit: ListedOutfit) => React.ReactNode;
   heading?: React.ReactNode;
@@ -52,7 +54,14 @@ export function YourOutfits({ day, across, tile, heading, short = false }: {
     <section aria-label={t('yours')} className="space-y-2">
       <div className="flex items-center justify-between gap-3">
         {heading ?? <h2 className={PLAN_HEADING}>{t('yours')}</h2>}
-        <Link href={`${OUTFITS_PATH}/new${day ? `?day=${day}` : ''}`} className={PLAN_LINK}>{t('build')}</Link>
+        <Link
+          href={`${OUTFITS_PATH}/new${day ? `?day=${day}` : ''}`}
+          className={PLAN_LINK}
+          aria-disabled={waiting || undefined}
+          onClick={(event) => { if (waiting) event.preventDefault(); }}
+        >
+          {t('build')}
+        </Link>
       </div>
       <Input
         type="search"

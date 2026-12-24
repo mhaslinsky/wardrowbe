@@ -75,7 +75,7 @@ export function DayScreen() {
   const dayOptions = useDayOptions(day, ready && day >= today);
   const { suggestions, planned, full, asking } = dayOptions;
   // An earlier plan left open by Build is no suggestion for a day ahead.
-  const looks = dayOptions.open.filter((look) => day === today || look.origin !== 'manual' || look === planned);
+  const looks = dayOptions.open.filter((look) => day === today || !look.isPlan || look === planned);
 
   const wear = useLogDayWear();
   const plan = usePlanOutfit();
@@ -270,7 +270,7 @@ export function DayScreen() {
               <GridLoading across={across} />
             ) : looks.length > 0 ? (
               <ul className={cn(listColumns(across), LIST_BLEED)}>
-                {looks.map(({ suggestionId, origin, outfit }) => tile({ key: suggestionId, suggestionId, outfit, rating: outfit.rating, planned: origin === 'manual' }))}
+                {looks.map(({ suggestionId, isPlan, outfit }) => tile({ key: suggestionId, suggestionId, outfit, rating: outfit.rating, planned: isPlan }))}
               </ul>
             ) : suggestions.data && (
               <p className="text-muted-foreground">{plans('noSuggestions')}</p>
@@ -289,6 +289,7 @@ export function DayScreen() {
           <YourOutfits
             short
             day={day > today ? day : undefined}
+            waiting={day > today && (busy || !suggestions.data)}
             across={across}
             heading={listWords}
             tile={(outfit) => tile({ key: outfit.id, outfit: { ...outfit, items: outfit.pieces } as unknown as Outfit, rating: outfit.rating })}

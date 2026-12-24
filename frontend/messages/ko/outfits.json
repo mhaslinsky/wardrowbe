@@ -290,6 +290,7 @@
     "typeAPiece": "옷 입력",
     "seeOnMe": "내게 입혀 보기",
     "day": "날짜에 계획",
+    "dayTooFar": "1년 이내의 날짜를 선택하세요",
     "wore": "이걸 입었어요",
     "rows": {
       "layer": "겉옷",

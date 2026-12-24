@@ -10,6 +10,7 @@ import { garmentImageUrl } from '@/lib/garment-image';
 import { usePreferences } from '@/lib/hooks/use-preferences';
 import { useOccasionOptions, useTypeLabel, useWeatherConditionLabel } from '@/lib/hooks/use-translated-constants';
 import { useWeather } from '@/lib/hooks/use-weather';
+import { LOCATION_ADDRESS } from '@/lib/places';
 import { displayValue, formatTemp, toCelsius, toF, type TempUnit } from '@/lib/temperature';
 import type { CurrentWeather, Item, SuggestRequest } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -147,7 +148,7 @@ function WeatherNow({ unit }: { unit: TempUnit }) {
   const conditionLabel = useWeatherConditionLabel();
   const { data: weather, isError } = useWeather();
   if (!weather) {
-    return isError ? <Link href="/dashboard/settings" className={cn(WORD, '-ml-2 flex w-fit items-center')}>{today('setLocation')}</Link> : null;
+    return isError ? <Link href={LOCATION_ADDRESS} className={cn(WORD, '-ml-2 flex w-fit items-center')}>{today('setLocation')}</Link> : null;
   }
   return (
     <div className="text-muted-foreground">

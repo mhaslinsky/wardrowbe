@@ -1,3 +1,4 @@
+import { LightboxProvider } from '@/lib/lightbox-context';
 import { sessionMock } from './setup';
 import { readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -823,7 +824,7 @@ it('keeps what was built before the account was known, over the stored draft', a
 
 it('takes the try of one account away when another signs in', async () => {
   const client = new QueryClient();
-  const page = () => <QueryClientProvider client={client}><StudioEditorPage /></QueryClientProvider>;
+  const page = () => <QueryClientProvider client={client}><LightboxProvider><StudioEditorPage /></LightboxProvider></QueryClientProvider>;
   const view = render(page());
   await ready();
   fireEvent.click(screen.getByRole('button', { name: 'seeOnMe' }));
@@ -920,7 +921,7 @@ it('links from the typing screen too, for an unchanged outfit with a wished-for 
 
 it('uncovers the header and the bar for a picture opened while typing on a phone', async () => {
   vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
-  render(<QueryClientProvider client={new QueryClient()}><nav>places</nav><StudioEditorPage /></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient()}><nav>places</nav><LightboxProvider><StudioEditorPage /></LightboxProvider></QueryClientProvider>);
   await ready();
   fireEvent.click(screen.getByRole('button', { name: 'typeAPiece' }));
   expect(screen.getByText('places')).toHaveAttribute('inert');
@@ -1065,6 +1066,32 @@ describe('opened to plan a day', () => {
     expect((await saved()).scheduled_for).toBeNull();
     await waitFor(() => expect(state.plan).toHaveBeenCalledWith({ outfit_id: 'saved', date: '2026-12-26' }));
     await waitFor(() => expect(state.went).toHaveBeenCalledWith('replace', '/dashboard/plan?date=2026-12-26'));
+  });
+  it('refuses a day too far ahead to plan', async () => {
+    open();
+    await ready();
+    const box = await dayBox();
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'casual' }));
+    expect(box).toHaveAttribute('max', '2027-12-24');
+    fireEvent.change(box, { target: { value: '2027-12-25' } });
+    expect(screen.getByText('dayTooFar')).toBeInTheDocument();
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'save' })).toBeDisabled();
+    fireEvent.change(box, { target: { value: '2027-12-24' } });
+    expect(screen.queryByText('dayTooFar')).not.toBeInTheDocument();
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'save' })).toBeEnabled();
+  });
+  it('goes nowhere when the plan is answered after Build was left', async () => {
+    let answer = () => {};
+    state.plan.mockImplementation(() => new Promise((resolve) => { answer = () => resolve({ id: 's-saved' }); }));
+    state.day = '2026-12-25';
+    const view = open();
+    await ready();
+    await openSheet();
+    saveFrom(screen.getByRole('dialog'));
+    await waitFor(() => expect(state.plan).toHaveBeenCalled());
+    view.unmount();
+    await act(async () => { answer(); await new Promise((resolve) => setImmediate(resolve)); });
+    expect(state.went).not.toHaveBeenCalled();
   });
   it('goes to Outfits as before when the day was cleared', async () => {
     state.day = '2026-12-25';

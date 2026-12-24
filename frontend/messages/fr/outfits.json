@@ -290,6 +290,7 @@
     "typeAPiece": "Saisir une pièce",
     "seeOnMe": "Voir sur moi",
     "day": "Prévoir pour un jour",
+    "dayTooFar": "Choisissez un jour dans l’année à venir",
     "wore": "Je l’ai portée",
     "rows": {
       "layer": "Couche",

@@ -34,14 +34,15 @@ export function cardOutfit({ outfit, outfit_rating }: SuggestionCard): Outfit & 
 export const asDayLook = (row: SuggestionCard) => ({
   suggestionId: row.id,
   origin: row.origin,
+  isPlan: isOpenPlan(row),
   outfit: cardOutfit(row),
   /** With any that were deleted since, which `outfit` leaves out. */
   proposed: row.proposed_items,
 });
 
-/** A plan for a day that is still open. Build can leave several on one day; the newest counts. */
-export const isOpenPlan = ({ origin, status }: Pick<DaySuggestion, 'origin' | 'status'>) =>
-  origin === 'manual' && (status === 'suggested' || status === 'viewed');
+/** A plan for a day that is still open. Build can leave several on one day; the newest counts. A deleted pairing leaves manual rows too. */
+export const isOpenPlan = ({ origin, occasion, status }: Pick<DaySuggestion, 'origin' | 'occasion' | 'status'>) =>
+  origin === 'manual' && occasion !== 'pairing' && (status === 'suggested' || status === 'viewed');
 
 interface SuggestionWear {
   outfit_id: string;

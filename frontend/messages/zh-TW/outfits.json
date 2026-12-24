@@ -290,6 +290,7 @@
     "typeAPiece": "輸入單品",
     "seeOnMe": "看我上身",
     "day": "安排到某一天",
+    "dayTooFar": "請選擇一年內的日期",
     "wore": "我穿過了",
     "rows": {
       "layer": "外層",

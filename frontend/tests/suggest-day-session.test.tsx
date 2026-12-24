@@ -12,6 +12,7 @@ const TODAY = '2026-10-24'
 const TOMORROW = '2026-10-25'
 const state = vi.hoisted(() => ({
   profileReady: true,
+  perDay: undefined as number | undefined,
   rows: [] as Row[],
   wears: [] as { wear_id: string; local_date: string; outfit: object }[],
   records: [] as { id: string; name: string; never_at?: string; ready?: boolean }[],
@@ -39,7 +40,7 @@ vi.mock('@/lib/hooks/use-user', () => ({
   useUserToday: () => () => '2026-10-24',
   useUserProfile: () => ({ data: state.profileReady ? { timezone: 'America/New_York' } : undefined }),
 }))
-vi.mock('@/lib/hooks/use-preferences', () => ({ usePreferences: () => ({ data: { default_occasion: 'casual' } }) }))
+vi.mock('@/lib/hooks/use-preferences', () => ({ usePreferences: () => ({ data: { default_occasion: 'casual', options_per_day: state.perDay } }) }))
 vi.mock('@/components/shared/item-picker', () => ({
   ItemPicker: ({ filterType, onToggle }: { filterType?: string; onToggle: (item: object) => void }) => {
     state.pickerFilter = filterType
@@ -75,7 +76,7 @@ const click = async (name: string) => {
 beforeEach(() => {
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   vi.clearAllMocks()
-  Object.assign(state, { profileReady: true, wears: [], records: [], fail: [], rows: [{ id: 'first', name: 'Look', date: TODAY }, { id: 'ahead', name: 'Later', date: TOMORROW }] })
+  Object.assign(state, { profileReady: true, perDay: undefined, wears: [], records: [], fail: [], rows: [{ id: 'first', name: 'Look', date: TODAY }, { id: 'ahead', name: 'Later', date: TOMORROW }] })
   vi.mocked(api.get).mockImplementation(async (path, options) => {
     const params = (options as { params?: Record<string, string> } | undefined)?.params ?? {}
     if (state.fail.includes(path)) throw new ApiError('Down', 400, {})
@@ -528,6 +529,29 @@ it.each([
   await tile('one')
   await waitFor(() => expect(button('options.generateNew')).toBeEnabled())
   expect(button('generate')).toBeEnabled()
+})
+
+it('asks for another once the only option of the day has been planned', async () => {
+  state.perDay = 1
+  const post = vi.mocked(api.post).getMockImplementation()!
+  vi.mocked(api.post).mockImplementation(async (path, body) => {
+    if (path === '/suggestions/plan') {
+      state.rows.push({ id: 'plan', name: 'Later', outfitId: 'outfit-ahead', date: TOMORROW, origin: 'manual' })
+      return {}
+    }
+    // As the server does: a day with its one option gets no other.
+    if (path === '/outfits/suggest-options' && state.rows.some((row) => row.id === 'ahead')) return []
+    return post(path, body)
+  })
+  show(`?date=${TOMORROW}`)
+  await press('Later', 'planNamed')
+  expect(await screen.findByRole('button', { name: 'plannedNamed' })).toBeVisible()
+  await click('options.generateNew')
+  expect(await tile('Fresh')).toBeVisible()
+  expect(await tile('Later')).toBeVisible()
+  expect(posts(/skip$/)).toEqual([['/suggestions/ahead/skip']])
+  expect(screen.queryByRole('button', { name: 'generate' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 })
 
 it.each(['generate', 'options.generateNew'])('says once that the server cannot be reached for %s', async (action) => {

@@ -54,7 +54,7 @@ export function useDayOptions(day: string, enabled: boolean) {
   }, [day]);
 
   const open = enabled ? suggestions.data ?? [] : [];
-  const plans = open.filter((look) => look.origin === 'manual');
+  const plans = open.filter((look) => look.isPlan);
   // The day's list leaves out an option that is also the plan, but the server still counts it.
   const everyRow = useSuggestionCards(day, plans.length > 0);
   const behindPlan = plans.length ? (everyRow.data ?? []).filter((row) =>

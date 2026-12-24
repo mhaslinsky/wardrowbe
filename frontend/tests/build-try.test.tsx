@@ -1,3 +1,4 @@
+import { LightboxProvider } from '@/lib/lightbox-context';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -136,7 +137,7 @@ function swipeTo(row: string, name: string) {
   });
 }
 async function open(client = new QueryClient()) {
-  render(<QueryClientProvider client={client}><StudioEditorPage /></QueryClientProvider>);
+  render(<QueryClientProvider client={client}><LightboxProvider><StudioEditorPage /></LightboxProvider></QueryClientProvider>);
   await waitFor(() => expect(shown('top')).toBe('Tee'));
   await waitFor(() => expect(shown('bottom')).toBe('Jeans'));
 }
@@ -235,7 +236,7 @@ it('leads to the body photo when there is none', async () => {
   server.noPhoto = true;
   await open();
   tap('seeOnMe');
-  expect(await screen.findByRole('link', { name: 'addPhoto' })).toHaveAttribute('href', '/dashboard/settings#preview-photo');
+  expect(await screen.findByRole('link', { name: 'addPhoto' })).toHaveAttribute('href', '/dashboard/settings/preview#preview-photo');
 });
 
 it('says a drawing failed and tries again', async () => {

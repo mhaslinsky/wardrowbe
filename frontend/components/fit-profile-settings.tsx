@@ -6,8 +6,11 @@ import { useFitProfile, useUpdateFitProfile, type FitProfile } from '@/lib/hooks
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import type { Saves } from '@/components/settings/settings-screen';
+import { useScrollToHash } from '@/lib/hooks/use-scroll-to-hash';
 
-export function FitProfileSettings() {
+export function FitProfileSettings({ onSaves }: { onSaves?: (saves: Saves) => void }) {
+  const part = useScrollToHash<HTMLDivElement>('fit-profile');
   const t = useTranslations('settings.fitProfile');
   const common = useTranslations('common');
   const [draft, setDraft] = useState<FitProfile | null>(null);
@@ -19,6 +22,9 @@ export function FitProfileSettings() {
   useEffect(() => {
     if (query.data && !dirty) setDraft(query.data);
   }, [query.data, dirty]);
+  const busy = update.isPending;
+  const failed = error !== null;
+  useEffect(() => { onSaves?.({ busy, failed, unsaved: dirty }); }, [onSaves, busy, failed, dirty]);
   const load = async () => {
     const result = await query.refetch();
     if (result.isSuccess) {
@@ -27,7 +33,7 @@ export function FitProfileSettings() {
   };
   const notice = error ?? (query.isError ? 'failed' : null);
   function edit(profile: FitProfile) { setDraft(profile); setDirty(true); setError(null); }
-  return <Card id="fit-profile" data-posthog-measurements>
+  return <Card id="fit-profile" ref={part} className="scroll-mt-4 lg:scroll-mt-20" data-posthog-measurements>
     <CardHeader><CardTitle>{t('title')}</CardTitle></CardHeader>
     <CardContent>
       <form className="space-y-4" onSubmit={async (event) => {
