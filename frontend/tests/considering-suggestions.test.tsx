@@ -8,7 +8,7 @@ import { sessionMock, translationMock } from './setup';
 
 vi.mock('@/lib/hooks/use-user', () => ({ useUserToday: () => () => '2026-10-27' }));
 vi.mock('@/lib/hooks/use-outfit-title', () => ({ useOutfitTitle: () => () => 'Look' }));
-vi.mock('@/lib/hooks/use-translated-constants', () => ({ useTypeLabel: () => (value: string) => value, useOccasionLabel: () => (value: string) => value }));
+vi.mock('@/lib/hooks/use-translated-constants', () => ({ useTypeLabel: () => (value: string) => value, useColorLabel: () => (value: string) => value, useOccasionLabel: () => (value: string) => value }));
 const client = createQueryClient();
 let status: number;
 let empty: boolean;
