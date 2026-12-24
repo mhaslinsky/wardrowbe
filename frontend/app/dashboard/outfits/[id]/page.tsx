@@ -116,7 +116,8 @@ export default function OutfitDetailPage() {
 
   const title = getTitle(outfit);
   // A suggested name is the reasoning line with its quotes and full stop trimmed.
-  const words = (line: string) => line.replace(new RegExp('[\\p{P}\\s`]+', 'gu'), '').toLowerCase();
+  const ends = new RegExp('^[\\p{P}\\s`]+|[\\p{P}\\s`]+$', 'gu');
+  const words = (line: string) => line.replace(ends, '').toLowerCase();
   const own = outfit.selfie_photo;
   // The person's own photo, then the AI picture, then the pieces alone.
   const picture = own ?? preview ?? null;

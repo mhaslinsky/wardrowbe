@@ -19,10 +19,10 @@ const messagesFor = (locale: string) =>
 
 function renderDialog(locale: string, occasion: string, name?: string | null) {
   const client = new QueryClient()
-  const tree = (open: boolean) => (
+  const tree = (open: boolean, sourceName = name) => (
     <QueryClientProvider client={client}>
       <NextIntlClientProvider locale={locale} messages={messagesFor(locale)}>
-        <CloneToLookbookDialog open={open} sourceOutfitId="o1" sourceOccasion={occasion} sourceName={name} onClose={() => {}} />
+        <CloneToLookbookDialog open={open} sourceOutfitId="o1" sourceOccasion={occasion} sourceName={sourceName} onClose={() => {}} />
       </NextIntlClientProvider>
     </QueryClientProvider>
   )
@@ -31,6 +31,7 @@ function renderDialog(locale: string, occasion: string, name?: string | null) {
     input: () =>
       screen.getByLabelText(messagesFor(locale).outfits.cloneToLookbook.name) as HTMLInputElement,
     setOpen: (open: boolean) => view.rerender(tree(open)),
+    refetch: (sourceName: string) => view.rerender(tree(true, sourceName)),
   }
 }
 
@@ -54,6 +55,14 @@ describe('CloneToLookbookDialog default name', () => {
 
   it('starts with the name the outfit already has', () => {
     expect(renderDialog('en', 'business-casual', 'Navy layers').input().value).toBe('Navy layers')
+  })
+
+  it('keeps what was typed when the outfit name is fetched again', () => {
+    const dialog = renderDialog('en', 'business-casual', 'Navy layers')
+    fireEvent.change(dialog.input(), { target: { value: 'My pick' } })
+    dialog.refetch('Renamed elsewhere')
+
+    expect(dialog.input().value).toBe('My pick')
   })
 
   it('falls back to a humanised occasion the catalog does not know', () => {

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
@@ -42,9 +42,16 @@ export function CloneToLookbookDialog({
   const tc = useTranslations('common');
   const occasionLabel = useOccasionLabel();
   const [name, setName] = useState('');
+  const filled = useRef(false);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      filled.current = false;
+      return;
+    }
+    // A refetched name must not replace what has been typed since the dialog opened.
+    if (filled.current) return;
+    filled.current = true;
     setName(
       sourceName || t('defaultName', {
         occasion: occasionLabel(sourceOccasion),
