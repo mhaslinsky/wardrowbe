@@ -3,11 +3,14 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import * as intl from 'next-intl';
 import tripMessages from '@/messages/en/trips.json';
+import navMessages from '@/messages/en/nav.json';
 import commonMessages from '@/messages/en/common.json';
 import constantMessages from '@/messages/en/constants.json';
 import TripsPage from '@/app/dashboard/trips/page';
 import { useTrips, type Trip } from '@/lib/hooks/use-trips';
+import { queryKeys } from '@/lib/hooks/query-keys';
 import { createQueryClient } from '@/lib/query-client';
+import { formatShortDate } from '@/lib/utils';
 import { sessionMock, translationMock } from './setup';
 
 const trip: Trip = {
@@ -73,8 +76,8 @@ it('shows a day without an outfit as text, not a link', async () => {
   saved = [{ ...trip, days: [{ ...trip.days[0], outfit_id: undefined }, trip.days[1]] }];
   await openPage();
   expect(await screen.findByText(/trips\.noOutfit/)).toBeVisible();
-  expect(screen.queryByRole('link', { name: '2026-11-01' })).toBeNull();
-  expect(screen.getByRole('link', { name: '2026-11-02' })).toBeVisible();
+  expect(screen.queryByRole('link', { name: formatShortDate('2026-11-01', 'en') })).toBeNull();
+  expect(screen.getByRole('link', { name: formatShortDate('2026-11-02', 'en') })).toBeVisible();
 });
 
 it('plans four days, links each outfit, lists each packing item once, and resets the form', async () => {
@@ -86,7 +89,7 @@ it('plans four days, links each outfit, lists each packing item once, and resets
   expect(JSON.parse(writes('POST')[0][1]!.body as string)).toEqual({
     destination: 'Paris', start_date: '2026-11-01', end_date: '2026-11-04', occasions: ['casual'],
   });
-  for (const day of trip.days) expect(screen.getByRole('link', { name: day.date })).toHaveAttribute('href', `/dashboard/outfits/${day.outfit_id}`);
+  for (const day of trip.days) expect(screen.getByRole('link', { name: formatShortDate(day.date, 'en') })).toHaveAttribute('href', `/dashboard/outfits/${day.outfit_id}`);
   expect(screen.getAllByRole('link', { name: 'Boots' })).toHaveLength(1);
   expect(screen.getByRole('link', { name: 'trips.unnamed' })).toHaveAttribute('href', '/dashboard/wardrobe?item=shirt');
   expect(screen.getAllByText(/trips.quantity/)).toHaveLength(2);
@@ -193,21 +196,35 @@ it('rejects a 15-day trip before POST', async () => {
   expect(writes('POST')).toHaveLength(0);
 });
 
-it('renders singular and plural packing quantities and days', async () => {
+async function withEnglish(check: () => Promise<void>) {
   const realIntl = await vi.importActual<typeof intl>('next-intl');
-  const messages = { trips: tripMessages, common: commonMessages, constants: constantMessages };
-  const translation = vi.spyOn(intl, 'useTranslations').mockImplementation(((namespace: 'trips' | 'common' | 'constants') =>
+  const messages = { trips: tripMessages, nav: navMessages, common: commonMessages, constants: constantMessages };
+  const translation = vi.spyOn(intl, 'useTranslations').mockImplementation(((namespace: 'trips' | 'nav' | 'common' | 'constants') =>
     realIntl.createTranslator({ locale: 'en', messages, namespace })) as typeof intl.useTranslations);
-  try {
-    saved = [{ ...trip, packing: [
-      { item_id: 'one', name: 'Shirt', count: 1, days_worn: 1 },
-      { item_id: 'two', name: 'Boots', count: 2, days_worn: 2 },
-    ] }];
-    await openPage();
-    expect(screen.getByText(/Pack 1 item; worn 1 day/)).toBeVisible();
-    expect(screen.getByText(/Pack 2 items; worn 2 days/)).toBeVisible();
-  } finally { translation.mockRestore(); }
-});
+  try { await check(); } finally { translation.mockRestore(); }
+}
+
+it('says how many to pack only when it is more than one', () => withEnglish(async () => {
+  saved = [{ ...trip, packing: [
+    { item_id: 'one', name: 'Shirt', count: 1, days_worn: 1 },
+    { item_id: 'two', name: 'Jeans', count: 1, days_worn: 2 },
+    { item_id: 'three', name: 'Boots', count: 2, days_worn: 3 },
+  ] }];
+  await openPage();
+  expect(screen.getByText('Worn 1 day')).toBeVisible();
+  expect(screen.getByText('Worn 2 days')).toBeVisible();
+  expect(screen.getByText('Pack 2 · worn 3 days')).toBeVisible();
+}));
+
+it.each([['fahrenheit', '50 to 64 °F'], ['celsius', '10 to 18 °C']])('shows trip temperatures in %s when that is the chosen unit', (unit, shown) => withEnglish(async () => {
+  saved = [trip];
+  const respond = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (url, options) =>
+    String(url).endsWith('/users/me/preferences') ? new Response(JSON.stringify({ temperature_unit: unit })) : respond(url, options));
+  await openPage();
+  await waitFor(() => expect(client.getQueryState(queryKeys.preferences)?.status).toBe('success'));
+  expect(await screen.findAllByText(shown)).toHaveLength(trip.days.length);
+}));
 
 it('shows a later planning error after a failed delete', async () => {
   saved = [trip]; await openPage();
@@ -220,3 +237,166 @@ it('shows a later planning error after a failed delete', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('trips.overlap');
   expect(screen.getByRole('alert')).not.toHaveTextContent('trips.deleteFailed');
 });
+
+it('repeats the chosen occasions in the order they are listed', async () => {
+  await openPage(); fill();
+  const occasion = (name: string) => screen.getByRole('button', { name: `constants.occasions.${name}` });
+  fireEvent.click(occasion('date'));
+  fireEvent.click(occasion('work'));
+  fireEvent.click(occasion('casual'));
+  expect(occasion('casual')).toHaveAttribute('aria-pressed', 'false');
+  submit();
+  await screen.findByRole('heading', { name: 'Paris' });
+  expect(JSON.parse(writes('POST')[0][1]!.body as string).occasions).toEqual(['work', 'date']);
+  expect(occasion('casual')).toHaveAttribute('aria-pressed', 'true');
+});
+
+it('rejects a trip without an occasion and clears that error on choosing one', async () => {
+  await openPage(); fill();
+  fireEvent.click(screen.getByRole('button', { name: 'constants.occasions.casual' }));
+  submit();
+  expect(screen.getByRole('alert')).toHaveTextContent('trips.validation');
+  expect(writes('POST')).toHaveLength(0);
+  fireEvent.click(screen.getByRole('button', { name: 'constants.occasions.work' }));
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+it('reads each outfit once, when its trip comes near the screen, and shows its pictures', async () => {
+  let arrive!: IntersectionObserverCallback;
+  vi.stubGlobal('IntersectionObserver', vi.fn(function (callback: IntersectionObserverCallback) {
+    return {
+      // Links watch for their own arrival too, to fetch their page early.
+      observe: (target: Element) => { if (target.tagName === 'SECTION') arrive = callback; },
+      unobserve: vi.fn(),
+      disconnect: vi.fn(),
+    };
+  }));
+  const outfitReads = () => vi.mocked(fetch).mock.calls.map(([url]) => String(url)).filter((url) => url.includes('/outfits/'));
+  saved = [{ ...trip, days: [trip.days[0], { ...trip.days[1], outfit_id: 'outfit1' }, trip.days[2]] }];
+  const respond = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (url, options) => {
+    if (String(url).endsWith('/outfits/outfit1')) {
+      return new Response(JSON.stringify({ id: 'outfit1', items: [{ id: 'shoes', type: 'boots', name: 'Boots', thumbnail_url: '/boots.png' }] }));
+    }
+    if (/\/(outfits|items)\//.test(String(url))) return new Response(JSON.stringify({ detail: 'Gone' }), { status: 404 });
+    return respond(url, options);
+  });
+  await openPage();
+  const boots = await screen.findByRole('link', { name: 'Boots' });
+  expect(outfitReads()).toHaveLength(0);
+  act(() => arrive([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver));
+  await waitFor(() => expect(boots.closest('li')!.querySelector('img')).not.toBeNull());
+  expect(outfitReads().sort()).toEqual(['/api/v1/outfits/outfit1', '/api/v1/outfits/outfit3']);
+  expect(screen.getByRole('link', { name: formatShortDate('2026-11-02', 'en') }).closest('li')!.querySelector('img')).not.toBeNull();
+  expect(screen.getByRole('link', { name: formatShortDate('2026-11-03', 'en') })).toHaveAttribute('href', '/dashboard/outfits/outfit3');
+});
+
+/** Answers chosen reads, and leaves the rest to the usual answers. */
+function answer(reply: (url: string) => object | number | undefined | Promise<object>) {
+  const respond = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (url, options) => {
+    const body = await reply(String(url));
+    if (typeof body === 'number') return new Response(JSON.stringify({ detail: 'Gone' }), { status: body });
+    return body ? new Response(JSON.stringify(body)) : respond(url, options);
+  });
+}
+/** Holds the screen's arrival until the returned function is called. */
+function screenArrival() {
+  let arrive!: IntersectionObserverCallback;
+  vi.stubGlobal('IntersectionObserver', vi.fn(function (callback: IntersectionObserverCallback) {
+    return {
+      observe: (target: Element) => { if (target.tagName === 'SECTION') arrive = callback; },
+      unobserve: vi.fn(),
+      disconnect: vi.fn(),
+    };
+  }));
+  return () => act(() => arrive([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver));
+}
+const piece = (id: string) => ({ id, type: id, name: id, thumbnail_url: `/${id}.png` });
+const dayOf = (name: string) => screen.getByRole('link', { name }).closest('li')!;
+/** The picture's own address, out of the optimizer's when the test renderer adds one. */
+function pictureOf(name: string) {
+  const source = dayOf(name).querySelector('img')?.getAttribute('src');
+  return source ? new URL(source, 'http://app').searchParams.get('url') ?? source : null;
+}
+const readsOf = (part: string) => vi.mocked(fetch).mock.calls.map(([url]) => String(url)).filter((url) => url.includes(part)).sort();
+const twoDayTrip: Trip = {
+  ...trip,
+  days: [trip.days[0], trip.days[1]],
+  packing: ['shoes', 'socks', 'coat'].map((id) => ({ item_id: id, name: id, count: 1, days_worn: 1 })),
+};
+const firstDay = formatShortDate('2026-11-01', 'en');
+
+it('pictures a packed piece that no day outfit holds from the piece itself', async () => {
+  const arrive = screenArrival();
+  saved = [twoDayTrip];
+  // The second day's outfit was deleted, and the first holds only the shoes.
+  answer((url) => {
+    if (url.endsWith('/outfits/outfit1')) return { id: 'outfit1', items: [piece('shoes')] };
+    if (url.includes('/outfits/')) return 404;
+    if (url.includes('/items/')) return piece(url.split('/').pop()!);
+    return undefined;
+  });
+  await openPage();
+  arrive();
+  await waitFor(() => expect(['shoes', 'socks', 'coat'].map(pictureOf)).toEqual(['/shoes.png', '/socks.png', '/coat.png']));
+  expect(readsOf('/items/')).toEqual(['/api/v1/items/coat', '/api/v1/items/socks']);
+});
+
+it('leaves a deleted piece without a picture, still named and linked', async () => {
+  const arrive = screenArrival();
+  saved = [twoDayTrip];
+  answer((url) => {
+    if (url.includes('/outfits/')) return { id: url.split('/').pop(), items: [piece('shoes')] };
+    return url.includes('/items/') ? 404 : undefined;
+  });
+  await openPage();
+  arrive();
+  await waitFor(() => expect(client.getQueryState(queryKeys.item('socks'))?.status).toBe('error'));
+  expect(pictureOf('socks')).toBeNull();
+  expect(screen.getByRole('link', { name: 'socks' })).toHaveAttribute('href', '/dashboard/wardrobe?item=socks');
+});
+
+it('drops the pictures of an outfit and a piece that have since been deleted', async () => {
+  const arrive = screenArrival();
+  saved = [twoDayTrip];
+  let deleted = false;
+  answer((url) => {
+    if (url.includes('/outfits/')) return deleted ? 404 : { id: url.split('/').pop(), items: [piece('shoes')] };
+    if (url.includes('/items/')) return deleted ? 404 : piece(url.split('/').pop()!);
+    return undefined;
+  });
+  await openPage();
+  arrive();
+  await waitFor(() => expect(['shoes', 'socks', firstDay].map(pictureOf)).toEqual(['/shoes.png', '/socks.png', '/shoes.png']));
+  deleted = true;
+  await act(async () => {
+    await client.refetchQueries({ queryKey: queryKeys.outfit('outfit1') });
+    await client.refetchQueries({ queryKey: queryKeys.outfit('outfit2') });
+    await client.refetchQueries({ queryKey: queryKeys.item('socks') });
+  });
+  await waitFor(() => expect(['shoes', 'socks', firstDay].map(pictureOf)).toEqual([null, null, null]));
+});
+
+it("shows a day's pieces, not a photo of the outfit from another date", async () => {
+  const arrive = screenArrival();
+  saved = [twoDayTrip];
+  answer((url) => url.includes('/outfits/')
+    ? { id: url.split('/').pop(), items: [piece('shoes')], card_image_url: '/another-day.jpg', selfie_photo: { image_url: '/selfie.jpg' } }
+    : url.includes('/items/') ? piece(url.split('/').pop()!) : undefined);
+  await openPage();
+  arrive();
+  await waitFor(() => expect(pictureOf(firstDay)).toBe('/shoes.png'));
+});
+
+it('shows no temperature until the unit is known', () => withEnglish(async () => {
+  saved = [twoDayTrip];
+  let load!: (preferences: object) => void;
+  const preferences = new Promise<object>((resolve) => { load = resolve; });
+  answer((url) => url.endsWith('/users/me/preferences') ? preferences : undefined);
+  await openPage();
+  expect(screen.getAllByText('Forecast')).not.toHaveLength(0);
+  expect(screen.queryByText(/°/)).not.toBeInTheDocument();
+  await act(async () => { load({ temperature_unit: 'fahrenheit' }); });
+  expect(await screen.findAllByText('50 to 64 °F')).toHaveLength(2);
+}));
