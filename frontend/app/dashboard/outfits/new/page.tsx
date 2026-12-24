@@ -280,6 +280,11 @@ function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
       setReplaced({ before: board, after: idsOf(after), names });
     }
     dispatch({ type: 'ADD', piece });
+    // One pick from a button below the rows is all it was opened for; a swapped piece keeps its Undo in reach.
+    if (typing?.start && out.length === 0) {
+      dispatch({ type: 'SETTLE' });
+      setTyping(null);
+    }
     return true;
   };
   const openTyping = (start: Kind | null) => {
