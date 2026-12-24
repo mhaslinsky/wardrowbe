@@ -35,7 +35,7 @@ export interface DayLook {
 export type Dismissal = 'not-today' | 'never';
 
 /** One outfit up close, with everything that can be done with it on the day. */
-export function LookSheet({ look, basePieceId, disabled, onSwap, onDismiss, onClose }: {
+export function LookSheet({ look, basePieceId, disabled, onSwap, onDismiss, onClose, onCloseAutoFocus }: {
   look: DayLook;
   basePieceId?: string;
   disabled: boolean;
@@ -43,6 +43,7 @@ export function LookSheet({ look, basePieceId, disabled, onSwap, onDismiss, onCl
   onSwap?: (itemIds: string[]) => void;
   onDismiss: (action: Dismissal) => void;
   onClose: () => void;
+  onCloseAutoFocus: (event: Event) => void;
 }) {
   const t = useTranslations('suggest');
   const day = useTranslations('outfits.day');
@@ -63,7 +64,7 @@ export function LookSheet({ look, basePieceId, disabled, onSwap, onDismiss, onCl
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent aria-describedby={undefined} className="max-h-[90dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto">
+      <DialogContent aria-describedby={undefined} onCloseAutoFocus={onCloseAutoFocus} className="max-h-[90dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="break-words px-6 leading-6 sm:px-0 sm:pr-6">{title}</DialogTitle>
         </DialogHeader>

@@ -15,6 +15,7 @@ interface RejectNoteDialogProps {
   confirmLabel?: string;
   onCancel: () => void;
   onConfirm: (note: string) => void;
+  onCloseAutoFocus?: (event: Event) => void;
 }
 
 export function RejectNoteDialog({
@@ -24,6 +25,7 @@ export function RejectNoteDialog({
   confirmLabel,
   onCancel,
   onConfirm,
+  onCloseAutoFocus,
 }: RejectNoteDialogProps) {
   const t = useTranslations('suggest.rejectNote');
   const tCommon = useTranslations('common');
@@ -44,7 +46,7 @@ export function RejectNoteDialog({
 
   return (
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && close()}>
-      <DialogContent className="sm:max-w-md" aria-describedby={undefined}>
+      <DialogContent className="sm:max-w-md" aria-describedby={undefined} onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>{t('title')}</DialogTitle>
         </DialogHeader>

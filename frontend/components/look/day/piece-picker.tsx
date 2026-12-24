@@ -22,8 +22,9 @@ function pickerTypes(owned: readonly string[]): string[] {
   )];
 }
 
-export function PiecePicker({ piece, onPick, onClose }: {
+export function PiecePicker({ piece, onPick, onClose, onCloseAutoFocus }: {
   onClose: () => void;
+  onCloseAutoFocus: (event: Event) => void;
   piece: Item | null;
   onPick: (piece: Item | null) => void;
 }) {
@@ -33,7 +34,7 @@ export function PiecePicker({ piece, onPick, onClose }: {
   const [type, setType] = useState('');
   return (
     <Dialog open onOpenChange={onClose}>
-      <DialogContent aria-describedby={undefined} className="max-h-[90dvh] grid-cols-[minmax(0,1fr)] sm:max-w-xl">
+      <DialogContent aria-describedby={undefined} onCloseAutoFocus={onCloseAutoFocus} className="max-h-[90dvh] grid-cols-[minmax(0,1fr)] sm:max-w-xl">
         <DialogHeader><DialogTitle>{t('dialogTitle')}</DialogTitle></DialogHeader>
         <WordRow
           label={t('dialogTitle')}

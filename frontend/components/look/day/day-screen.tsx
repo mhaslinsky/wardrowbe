@@ -101,6 +101,24 @@ export function DayScreen() {
 
   const dayName = day === today ? words('today') : day === tomorrow ? words('tomorrow') : formatShortDate(day, locale);
   const closeSheet = () => setSheet((now) => (now?.day === day ? null : now));
+  // The More button that opened the dialog, and where the focus goes once its tile has gone.
+  const opener = useRef<HTMLButtonElement | null>(null);
+  const lists = useRef<HTMLDivElement>(null);
+  const optionsBox = useRef<HTMLElement>(null);
+  const focusLists = () => (optionsBox.current ?? lists.current)?.focus({ preventScroll: true });
+  useEffect(() => {
+    if (!opener.current || opener.current.isConnected) return;
+    opener.current = null;
+    if (document.activeElement === document.body) focusLists();
+  });
+  const giveFocusBack = (event: Event) => {
+    event.preventDefault();
+    // Not today and Never go on to the note, which has the focus now.
+    if (document.querySelector('[role="dialog"]')) return;
+    if (opener.current?.isConnected) opener.current.focus();
+    else focusLists();
+  };
+
   const say = (text: string) => setNotice((now) => (shownDay.current === day ? { day, text } : now));
   // What went wrong is also said on another day, by the name of its own.
   const sayFailed = (text: string) => setNotice(shownDay.current === day ? { day, text } : { day: shownDay.current, text: plans('onDay', { day: dayName, text }) });
@@ -184,7 +202,10 @@ export function DayScreen() {
           >
             {ahead ? plans(isPlanned ? 'planned' : 'plan') : words('wore')}
           </Button>
-          <Button variant="outline" size="icon" className="h-11 w-11 shrink-0" aria-label={t('more', { name })} onClick={() => setSheet({ day, look })}>
+          <Button variant="outline" size="icon" className="h-11 w-11 shrink-0" aria-label={t('more', { name })} onClick={(event) => {
+            opener.current = event.currentTarget;
+            setSheet({ day, look });
+          }}>
             <MoreHorizontal aria-hidden="true" className="h-5 w-5" />
           </Button>
         </div>
@@ -192,7 +213,7 @@ export function DayScreen() {
     );
   };
 
-  const lists = day > today ? null : (
+  const listWords = day > today ? null : (
     <WordRow
       label={plans('yours')}
       words={[{ key: 'yours', name: plans('yours') }, { key: 'past', name: words('past') }]}
@@ -239,9 +260,9 @@ export function DayScreen() {
         <DayNotice>{line}</DayNotice>
       </div>
 
-      <div className={cn('mt-6 min-w-0 flex-1 space-y-6 lg:mt-0 lg:pb-0', line && 'pb-12')}>
+      <div ref={lists} tabIndex={-1} className={cn('mt-6 min-w-0 flex-1 space-y-6 outline-none lg:mt-0 lg:pb-0', line && 'pb-12')}>
         {day >= today && (!logged || looks.length > 0) && (
-          <section aria-label={words('options')} className="space-y-2">
+          <section ref={optionsBox} tabIndex={-1} aria-label={words('options')} className="space-y-2 outline-none">
             <h2 className={PLAN_HEADING}>{words('options')}</h2>
             {suggestions.isError ? (
               <ReadAgain message={to('calendar.suggestedError')} onRetry={() => void suggestions.refetch()} />
@@ -256,11 +277,11 @@ export function DayScreen() {
             )}
           </section>
         )}
-        {!logged && !wears.isLoading && (lists && list === 'past' ? (
+        {!logged && !wears.isLoading && (listWords && list === 'past' ? (
           <PastOutfits
             day={day}
             across={across}
-            heading={lists}
+            heading={listWords}
             tile={({ wear_id: wearId, local_date: wornOn, outfit }) =>
               tile({ key: wearId, outfit, rating: outfit.feedback?.rating ?? null, itemIds: outfit.items.map((item) => item.id), wornOn })}
           />
@@ -269,7 +290,7 @@ export function DayScreen() {
             short
             day={day > today ? day : undefined}
             across={across}
-            heading={lists}
+            heading={listWords}
             tile={(outfit) => tile({ key: outfit.id, outfit: { ...outfit, items: outfit.pieces } as unknown as Outfit, rating: outfit.rating })}
           />
         ))}
@@ -287,6 +308,7 @@ export function DayScreen() {
             setDismissing({ suggestionId: sheet.suggestionId!, action });
           }}
           onClose={() => setSheet(null)}
+          onCloseAutoFocus={giveFocusBack}
         />
       )}
       <RejectNoteDialog
@@ -296,6 +318,7 @@ export function DayScreen() {
         confirmLabel={words(dismissing?.action === 'never' ? 'never' : 'notToday')}
         onCancel={() => setDismissing(null)}
         onConfirm={(note) => void confirmDismissal(note)}
+        onCloseAutoFocus={giveFocusBack}
       />
     </div>
   );

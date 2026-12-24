@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { FilterWords } from '@/components/look/filter-words';
 import { clothesClass } from '@/components/look/tile';
@@ -58,6 +58,7 @@ export function Ask({ wish, onWish, current, children }: {
   const unit: TempUnit = preferences?.temperature_unit === 'fahrenheit' ? 'fahrenheit' : 'celsius';
   const occasions = useOccasionOptions([preferences?.default_occasion, wish.occasion]);
   const [picking, setPicking] = useState(false);
+  const pick = useRef<HTMLButtonElement>(null);
   const { piece, weather } = wish;
   const picture = piece && garmentImageUrl(piece, 'small');
   const shownDegrees = (celsius: number) => (unit === 'fahrenheit' ? Math.round(toF(celsius)) : celsius);
@@ -109,15 +110,25 @@ export function Ask({ wish, onWish, current, children }: {
           </span>
           <div className="min-w-0 flex-1">
             <p className="line-clamp-2 break-words px-2 font-semibold">{piece.name || typeLabel(piece.type)}</p>
-            <button type="button" className={WORD} onClick={() => setPicking(true)}>{t('baseItem.change')}</button>
+            <button ref={pick} type="button" className={WORD} onClick={() => setPicking(true)}>{t('baseItem.change')}</button>
             <button type="button" className={WORD} onClick={() => onWish({ piece: null })}>{t('baseItem.remove')}</button>
           </div>
         </div>
       ) : (
-        <button type="button" className={cn(WORD, '-ml-2 block text-left')} onClick={() => setPicking(true)}>{t('baseItem.chooseItem')}</button>
+        <button ref={pick} type="button" className={cn(WORD, '-ml-2 block text-left')} onClick={() => setPicking(true)}>{t('baseItem.chooseItem')}</button>
       )}
       <div className="flex gap-2 [&>*]:min-h-11 [&>*]:min-w-0 [&>*]:flex-1">{children}</div>
-      {picking && <PiecePicker onClose={() => setPicking(false)} piece={piece} onPick={(next) => onWish({ piece: next })} />}
+      {picking && (
+        <PiecePicker
+          onClose={() => setPicking(false)}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            pick.current?.focus();
+          }}
+          piece={piece}
+          onPick={(next) => onWish({ piece: next })}
+        />
+      )}
     </div>
   );
 }

@@ -571,6 +571,14 @@ it('gives the focus back to More when its dialog, or the note after it, closes',
   await waitFor(() => expect(more).toHaveFocus())
 })
 
+it('gives the focus back to the piece after choosing one', async () => {
+  show()
+  await tile('Look')
+  await click('baseItem.chooseItem')
+  await act(async () => { fireEvent.click(sheet().getByText('take boots')) })
+  await waitFor(() => expect(button('baseItem.change')).toHaveFocus())
+})
+
 it('moves the focus to the suggestions when the tile it was on has gone', async () => {
   show()
   await press('Look', 'more')
