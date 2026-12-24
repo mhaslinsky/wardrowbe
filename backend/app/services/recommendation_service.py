@@ -13,7 +13,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.data.color_seasons import COLOR_SEASONS, ruled_out_colors, stored_color_season
+from app.data.color_seasons import COLOR_SEASONS, stored_color_season
 from app.models.considering import owned_item, owned_outfit
 from app.models.item import ClothingItem, ItemHistory, ItemStatus
 from app.models.learning import ItemPairScore, UserLearningProfile
@@ -39,7 +39,7 @@ from app.services.item_scorer import (
     stays_above_hot_threshold,
     temperature_band,
 )
-from app.services.learning_service import LearningService, insight_message, learned_temp_bucket
+from app.services.learning_service import LearningService, learned_temp_bucket, own_color_choices
 from app.services.outfit_notes import authored_note_lines, split_note_date, wearer_lines
 from app.services.outfit_read_service import identity_pieces
 from app.services.preference_service import PreferenceService
@@ -68,7 +68,6 @@ from app.utils.garment_vocabulary import (
     ITEM_ROLE,
     NEAR_FACE_TYPES,
     canonical_color,
-    canonical_colors,
     is_suggestion_type,
     render_outfit_prompt,
     suggestion_rejection_message,
@@ -98,8 +97,6 @@ REJECTED_PAIR_MIN_REJECTIONS = 2
 INDOOR_OCCASIONS = frozenset({"lounge"})
 REJECTED_PAIR_PROMPT_LIMIT = 15
 NEVER_SUGGEST_PROMPT_LIMIT = 15
-INSIGHT_PROMPT_LIMIT = 5
-INSIGHT_PROMPT_LENGTH = 200
 # A casual coat over a dressier outfit is normal, so an outer layer counts only when it is the
 # dressier piece (a blazer over joggers). Legwear, socks and accessories never count.
 _DRESSINESS_ROLES = frozenset({"base_top", "mid_layer", "suit", "full_body", "bottom", "footwear"})
@@ -742,34 +739,6 @@ class RecommendationService:
             "<BEGIN_WEARER_PREFERENCES>\n" + data + "\n<END_WEARER_PREFERENCES>"
         )
 
-    async def _get_prompt_insights(
-        self, user_id: UUID, preferences: UserPreference | None
-    ) -> list[str]:
-        ruled_out, own_favorites = self._own_color_choices(preferences)
-        texts = []
-        for insight in await LearningService(self.db).get_active_insights(user_id):
-            # These report the acceptance rate and say nothing about taste.
-            if insight.category == "overall":
-                continue
-            if insight.category == "color":
-                named = insight_message(insight)[1].get("color")
-                contradicted = ruled_out if insight.insight_type == "positive" else own_favorites
-                if not named or canonical_color(str(named)) in contradicted:
-                    continue
-            texts.append(insight.description.strip()[:INSIGHT_PROMPT_LENGTH])
-        return list(dict.fromkeys(filter(None, texts)))[:INSIGHT_PROMPT_LIMIT]
-
-    @staticmethod
-    def _own_color_choices(preferences: UserPreference | None) -> tuple[set[str], set[str]]:
-        """The colors the person's settings rule out, and their own favorites."""
-        if not preferences:
-            return set(), set()
-        favorites = preferences.color_favorites
-        return (
-            ruled_out_colors(favorites, preferences.color_avoid, preferences.style_profile),
-            set(canonical_colors(favorites or [])),
-        )
-
     async def _get_recently_worn_dates(self, user: User) -> dict[UUID, date]:
         result = await self.db.execute(
             select(ClothingItem.id, ClothingItem.last_worn_at).where(
@@ -1089,7 +1058,7 @@ class RecommendationService:
                 )
 
         if learned_prefs:
-            ruled_out, own_favorites = self._own_color_choices(preferences)
+            ruled_out, own_favorites = own_color_choices(preferences)
 
             def colors_outside(colors: list[str] | None, excluded: set[str]) -> list[str]:
                 return [color for color in colors or [] if canonical_color(color) not in excluded]
@@ -1854,7 +1823,9 @@ class RecommendationService:
         )
 
         wearer_preferences = self._format_wearer_preferences(
-            preferences, outfit_notes, await self._get_prompt_insights(user.id, preferences)
+            preferences,
+            outfit_notes,
+            await LearningService(self.db).get_prompt_insights(user.id, preferences),
         )
         if wearer_preferences:
             preferences_text = "\n".join(filter(None, (preferences_text, wearer_preferences)))

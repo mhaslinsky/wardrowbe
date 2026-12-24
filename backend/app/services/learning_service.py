@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlalchemy.sql.elements import ColumnElement
 
+from app.data.color_seasons import ruled_out_colors
 from app.models.considering import owned_item, owned_outfit
 from app.models.item import ClothingItem, ItemHistory
 from app.models.learning import (
@@ -39,7 +40,7 @@ from app.services.outfit_rating_service import OutfitRatingService
 from app.services.outfit_text import own_text, rated_weather, suggestion_text, wear_text
 from app.services.wear_list_service import wear_occasions
 from app.utils.clothing import ITEM_ROLE
-from app.utils.garment_vocabulary import canonical_primary_color
+from app.utils.garment_vocabulary import canonical_color, canonical_colors, canonical_primary_color
 from app.utils.photo_urls import optional_image_url
 from app.utils.scales import rating_to_signed, rating_to_unit
 
@@ -51,6 +52,8 @@ NOT_TODAY_SIGNAL = 1.2 * NOT_TODAY_VERDICT - 0.6
 NEVER_SIGNAL = -0.5
 # The acceptance insights speak about habits, so a few answers are not enough for them.
 _MIN_VERDICTS_FOR_ACCEPTANCE_INSIGHT = 5
+INSIGHT_PROMPT_LIMIT = 5
+INSIGHT_PROMPT_LENGTH = 200
 
 # Stored rows predate item roles and use these names, so those roles keep them.
 _COMPOSITION_KEYS = {"base_top": "top", "footwear": "shoes", "outer_layer": "outerwear"}
@@ -192,6 +195,17 @@ class _PairTally:
     def rate(self, rating: int) -> None:
         self.total_rating_sum += rating
         self.rating_count += 1
+
+
+def own_color_choices(preferences: UserPreference | None) -> tuple[set[str], set[str]]:
+    """The colors the person's settings rule out, and their own favorites."""
+    if not preferences:
+        return set(), set()
+    favorites = preferences.color_favorites
+    return (
+        ruled_out_colors(favorites, preferences.color_avoid, preferences.style_profile),
+        set(canonical_colors(favorites or [])),
+    )
 
 
 def learned_temp_bucket(temp: float) -> str:
@@ -1118,6 +1132,24 @@ class LearningService:
         )
 
         return list(result.scalars().all())
+
+    async def get_prompt_insights(
+        self, user_id: UUID, preferences: UserPreference | None
+    ) -> list[str]:
+        """Active insights about taste that do not contradict the person's own colors."""
+        ruled_out, own_favorites = own_color_choices(preferences)
+        texts = []
+        for insight in await self.get_active_insights(user_id):
+            # These report the acceptance rate and say nothing about taste.
+            if insight.category == "overall":
+                continue
+            if insight.category == "color":
+                named = insight_message(insight)[1].get("color")
+                contradicted = ruled_out if insight.insight_type == "positive" else own_favorites
+                if not named or canonical_color(str(named)) in contradicted:
+                    continue
+            texts.append(insight.description.strip()[:INSIGHT_PROMPT_LENGTH])
+        return list(dict.fromkeys(filter(None, texts)))[:INSIGHT_PROMPT_LIMIT]
 
     async def acknowledge_insight(self, user_id: UUID, insight_id: UUID) -> bool:
         """Mark an insight as acknowledged by the user."""

@@ -10,6 +10,7 @@ from app.models.item import ClothingItem, ItemStatus
 from app.models.learning import StyleInsight, UserLearningProfile
 from app.models.preference import UserPreference
 from app.models.user import User
+from app.services.learning_service import LearningService
 from app.services.recommendation_service import AIRecommendationError, RecommendationService
 from tests.test_recommendation_service import _weather
 
@@ -136,7 +137,7 @@ async def test_insights_that_contradict_the_persons_colors_are_left_out(db_sessi
     )
     await db_session.commit()
 
-    sent = await RecommendationService(db_session)._get_prompt_insights(
+    sent = await LearningService(db_session).get_prompt_insights(
         test_user.id, preferences("warm-autumn", favorites=["navy"])
     )
 
@@ -154,7 +155,7 @@ async def test_insights_are_capped_deduplicated_and_newest_first(db_session, tes
             )
     await db_session.commit()
 
-    sent = await RecommendationService(db_session)._get_prompt_insights(test_user.id, None)
+    sent = await LearningService(db_session).get_prompt_insights(test_user.id, None)
 
     assert [text[0] for text in sent] == ["0", "1", "2", "3", "4"]
     assert {len(text) for text in sent} == {200}
