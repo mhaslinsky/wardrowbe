@@ -29,7 +29,9 @@ node scripts/deploy.mts live --tag v2026.12.23    # puts the tag on the main sit
 
 `live` dumps the database into `/opt/wardrowbe/backups`, switches the images and checks that the site answers and every app container runs the new images, twice in a row without a restart. When that fails, it puts the previous images back and exits with an error.
 
-A release that holds a migration stops unless `--allow-migration` is given. With it, `live` stops the backend and both workers, dumps, migrates and then switches. If the run fails once the database has moved to the new version, or its version cannot be read, the old images are not started. Going back then means restoring the dump by hand and starting `wardrowbe-home:backend-previous` and `frontend-previous`; the error names the dump from before the migration, which `/opt/wardrowbe-deploy/pre-migration-dump` holds until a release ends well.
+A release that holds a migration stops unless `--allow-migration` is given. With it, `live` stops the backend and both workers, dumps, migrates and then switches. If the run fails once the database has moved to the new version, or its version cannot be read, the old images are not started. Going back then means restoring the dump by hand and starting `wardrowbe-home:backend-previous` and `frontend-previous`. The error names the dump only if it fits those images, and says so when none is recorded. `/opt/wardrowbe-deploy/pre-migration-dump` holds its path until a release ends well.
+
+If the connection to the host is lost while the migration runs, the script cannot know whether it finished. It starts nothing, leaves the site down and keeps the deploy lock, which also blocks dev deploys. The error lists three steps: wait until no migration container runs, remove the lock, and run the same command again.
 
 ## Options and failures
 
@@ -37,4 +39,4 @@ A release that holds a migration stops unless `--allow-migration` is given. With
 - Deploys replace only the code layer of `wardrowbe-home:backend-full`. `--full-build` builds that image again, and is needed whenever `backend/Dockerfile`, the requirements files, the entrypoint or `.dockerignore` change.
 - A new host has no `backend-full` image. Either run the first deploy with `--full-build`, or label a backend image that is already there, naming the commit it was built from: `echo 'FROM <image>' | docker build --label wardrowbe.commit=<sha> -t wardrowbe-home:backend-full -`.
 - The script refuses to start when the host is low on disk. It removes only older images that it built, never the live ones or the ones before them.
-- One deploy runs at a time. If a run was killed and left its lock behind, remove it with `ssh wardrobe-ct rmdir /opt/wardrowbe-deploy/lock`.
+- One deploy runs at a time. If a run was killed and left its lock behind, first check that `ssh wardrobe-ct docker ps --filter label=com.docker.compose.oneoff=True` lists no migration, then remove the lock with `ssh wardrobe-ct rmdir /opt/wardrowbe-deploy/lock`.

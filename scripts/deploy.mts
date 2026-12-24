@@ -49,10 +49,14 @@ export function parseArgs([mode, ...args]: string[]): Options {
   return { mode, ...common, tag: tag!, allowMigration: flags.has("--allow-migration") };
 }
 
+// Thrown only when the command on the host is known to have ended.
+class StepFailed extends Error {}
+
 type Settings = { runner?: Runner; log?: (line: string) => void; devUrl?: string };
 
 export function deploy(args: string[], { runner = run, log = console.log, devUrl = "https://twill-dev.haslinsky.net" }: Settings = {}) {
   const options = parseArgs(args);
+  let keepLock = false;
 
   // `dry` is what a dry run pretends the command answered.
   function call(program: string, argv: string[], settings: RunOptions & { dry?: string } = {}) {
@@ -71,7 +75,11 @@ export function deploy(args: string[], { runner = run, log = console.log, devUrl
     const result = stdinFile
       ? runner("ssh", [host, script], { ...runOptions, stdinFile })
       : runner("ssh", [host, "sh -s"], { ...runOptions, input: `set -eu\n${script}\n` });
-    if (result.status !== 0) throw new Error(`${step} failed on ${host} (exit ${result.status}).`);
+    if (result.status !== 0) {
+      // ssh's own 255 means the connection broke, and the command may still be running there.
+      const Failure = result.status === 255 ? Error : StepFailed;
+      throw new Failure(`${step} failed on ${host} (exit ${result.status}).`);
+    }
     return result.stdout.trim();
   }
   const local = (argv: string[], settings: RunOptions) => {
@@ -268,9 +276,12 @@ ${devCompose} up -d --no-build --no-deps --force-recreate nginx`, { step: "dev s
     if (migrate && !allowMigration) {
       throw new Error(`${tag} holds a migration (${current} to ${target}). Run again with --allow-migration.`);
     }
-    // Names the dump from before a migration until a release ends well, so a retry cannot lose it.
+    // Names the dump that fits the previous images once a migration has moved the database past them.
     const record = `${state}/pre-migration-dump`;
     let dumped = "";
+    let migrationStarted = false;
+    // A migration left over from a lost connection may still commit until the version is read again after the dump.
+    let mayHaveMoved = migrate;
     const previous = { backend: "wardrowbe-home:backend-previous", frontend: "wardrowbe-home:frontend-previous" };
     // A retry finds the new images running; tagging those would lose the release before.
     remote(`backend=$(docker inspect -f '{{.Image}}' wardrobe_backend)
@@ -284,6 +295,7 @@ if [ "$backend" != "$new_backend" ] && [ "$frontend" != "$new_frontend" ]; then
   docker tag "$frontend" ${previous.frontend}
 fi
 docker image inspect ${previous.backend} ${previous.frontend} >/dev/null`, { step: "way back" });
+    let previousHead = migrate ? head(previous.backend, "head (head)") : undefined;
     const stamp = new Date().toISOString().replaceAll(/[-:]|\..*/g, "");
     const dump = `${liveDirectory}/backups/pre-${tag}-${stamp}Z.dump`;
     const counts = () => log(`migration and counts: ${[version(), ...["clothing_items", "outfits", "outfit_wears"]
@@ -301,28 +313,35 @@ docker restart wardrobe_nginx`;
       try {
         recorded = remote(`cat ${record} 2>/dev/null || true`);
       } catch {
-        recorded = `the path in ${record}`;
+        recorded = `the path in ${record}, if that file exists`;
       }
-      const images = `${previous.backend} and ${previous.frontend}`;
-      const byHand = `Dump: ${recorded || dumped || "none was completed"}. Previous images: ${images}. The old version was NOT started; going back means restoring the dump by hand.`;
       let database: string | undefined;
-      let fits = false;
       try {
+        previousHead ??= head(previous.backend, "head (head)");
         database = version();
-        fits = database === head(previous.backend, "head (head)");
       } catch {
         // Unconfirmed is treated as not fitting.
       }
+      const images = `${previous.backend} and ${previous.frontend}`;
+      if (previousHead === undefined) {
+        throw new Error(`${reason} The database could not be compared with the previous images (${images}), so the old version was NOT started. If ${record} exists, it names the dump that fits them.`);
+      }
+      // This run's dump fits the previous images only if the database still did when it was taken.
+      const fitted = current === previousHead && !mayHaveMoved;
+      const fitting = fitted ? dumped : recorded;
+      const byHand = fitting
+        ? `Dump: ${fitting}. Previous images: ${images}. The old version was NOT started; going back means restoring the dump by hand, which loses everything saved after it was taken.`
+        : `No recorded dump fits the previous images (${images}), so the old version was NOT started. Fix the release and deploy again; going back would mean finding a dump from before the migration by hand in ${liveDirectory}/backups.`;
       if (database === undefined) {
-        if (!migrate && !recorded) {
+        if (fitted && !migrationStarted) {
           throw new Error(`${reason} The database version could not be read. Nothing was migrated. Start ${images} by hand.`);
         }
         throw new Error(`${reason} The database version could not be read. ${byHand}`);
       }
-      if (!fits) throw new Error(`${reason} The database does not match the old version. ${byHand}`);
+      if (database !== previousHead) throw new Error(`${reason} The database does not match the old version. ${byHand}`);
       log(`NOT released: ${reason} Going back.`);
       remote(`${tagAs(previous)}\n${up}\n${answers("wardrobe_", previous, 8080, liveHost)}\nrm -f ${record}`,
-        { step: `going back (the site may be down; the dump is ${recorded || dumped || "not completed"})` });
+        { step: `going back (the site may be down; the dump is ${dumped || "not completed"})` });
       throw new Error(`${reason} The old version answers again.`);
     }
 
@@ -338,17 +357,33 @@ chmod 600 ${dump}.part
 docker exec wardrobe_postgres sh -c 'pg_dump -Fc -U $POSTGRES_USER -d $POSTGRES_DB' < /dev/null > ${dump}.part
 docker exec -i wardrobe_postgres pg_restore -l < ${dump}.part | grep -q 'TABLE DATA'
 mv ${dump}.part ${dump}`, { step: "database dump" });
+      if (migrate && version() !== current) {
+        throw new Error("An earlier migration changed the database during the dump. Run the same command again.");
+      }
+      mayHaveMoved = false;
       dumped = dump;
       log(`dumped to ${dump}`);
       counts();
       if (migrate) {
-        remote(`: >> ${record}; chmod 600 ${record}; [ -s ${record} ] || echo ${dump} > ${record}
-${tagAs(images)}
+        const keepDump = current === previousHead ? `: >> ${record}; chmod 600 ${record}; echo ${dump} > ${record}\n` : "";
+        migrationStarted = true;
+        try {
+          remote(`${keepDump}${tagAs(images)}
 cd ${liveDirectory} && ${compose} run --rm --no-deps backend alembic upgrade head < /dev/null`, { step: "migration" });
+        } catch (error) {
+          keepLock = !(error instanceof StepFailed);
+          throw error;
+        }
       }
       remote(`${tagAs(images)}\n${up}`, { step: "switch" });
       remote(answers("wardrobe_", images, 8080, liveHost), { step: "health check" });
     } catch (error) {
+      if (keepLock) {
+        throw new Error(`The connection to ${host} was lost during the migration, which may still be running. The site is down, nothing was started, and the deploy lock stays.
+1. Wait until this lists no container: ssh ${host} docker ps --filter label=com.docker.compose.oneoff=True
+2. Remove the lock: ssh ${host} rmdir ${state}/lock
+3. Run the same command again.`);
+      }
       goBack(error instanceof Error ? error.message : String(error));
     }
     remote(`rm -f ${record}`);
@@ -391,7 +426,7 @@ cd ${liveDirectory} && ${compose} run --rm --no-deps backend alembic upgrade hea
   }
   const done = withCleanup(locked, () => {
     rmSync(scratch, { recursive: true, force: true });
-    remote(`rmdir ${state}/lock`, { step: "lock removal" });
+    if (!keepLock) remote(`rmdir ${state}/lock`, { step: "lock removal" });
   });
   if (done) log(`${options.mode} ${options.dryRun ? "dry run for" : "deployed"} ${commit}`);
 }

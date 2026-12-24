@@ -16,6 +16,7 @@ type World = {
   free?: number; lockHeld?: boolean; heads?: string; wrongLabel?: boolean; noTag?: boolean;
   filesChanged?: boolean; baseImage?: boolean; healthFails?: number; liveChanges?: boolean; images?: string;
   migrationFails?: boolean; after?: string; previousHead?: string; uploads?: number; devUploads?: number; lockStuck?: boolean; recorded?: string;
+  migrationLost?: "exit 255" | "killed"; previousUnreadable?: boolean; movedDuringDump?: boolean;
 };
 
 function fake(world: World = {}) {
@@ -46,12 +47,18 @@ function fake(world: World = {}) {
     if (script.includes("du -sk")) {
       return ok(String((script.includes("wardrobe_dev_uploads") ? world.devUploads ?? 0 : world.uploads ?? 1) * 1024 ** 2));
     }
+    if (script.includes("pg_dump -Fc") && world.movedDuringDump) broken = true;
     if (script.includes("pg_database_size")) return ok(String(20 * 1024 ** 2));
     if (script.includes("rmdir /opt")) return world.lockStuck ? fail : ok();
+    if (script.includes("alembic upgrade head") && world.migrationLost) {
+      if (world.migrationLost === "killed") throw new Error("ssh did not complete (SIGTERM).");
+      return { status: 255, stdout: "" };
+    }
     if (script.includes("alembic upgrade head") && world.migrationFails) {
       broken = true;
       return fail;
     }
+    if (script.includes("backend-previous heads") && world.previousUnreadable) return fail;
     if (script.includes("backend-previous heads")) return ok(`${world.previousHead ?? "rev1"} (head)`);
     if (script.includes("mkdir /opt/wardrowbe-deploy/lock")) return world.lockHeld ? fail : ok();
     if (script.includes("df -Pk")) return ok(String((world.free ?? 20) * 1024 ** 2));
@@ -379,12 +386,6 @@ test("the dump named for a restore is the one from before the migration", () => 
   const directory = mkdtempSync(join(tmpdir(), "wardrowbe-dump-")).replaceAll("\\", "/");
   const local = (script: string) => script.replaceAll("/opt/wardrowbe-deploy", directory).replaceAll("/opt/wardrowbe/backups", directory);
   try {
-    // A second attempt at the migration keeps the first record.
-    const record = local(found(host.scripts, "> /opt/wardrowbe-deploy/pre-migration-dump"))
-      .split("\n").find(line => line.includes("> " + directory + "/pre-migration-dump"))!;
-    shell("", record);
-    shell("", record.replace(/pre-v2026\.12\.23-\w+/, "later"));
-    assert.match(readFileSync(directory + "/pre-migration-dump", "utf8"), /pre-v2026\.12\.23-/);
     // A dump that failed never gets the name of a dump.
     const failed = shell("docker() { return 1; }", local(found(host.scripts, "pg_restore -l")));
     assert.notEqual(failed.status, 0);
@@ -472,5 +473,81 @@ docker() { echo 'TABLE DATA'; }`;
     assert.match(readFileSync(`${directory}/modes`, "utf8"), /600 pre-migration-dump [1-9]\d*\n$/);
   } finally {
     rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("a connection lost during the migration starts nothing and keeps the lock", () => {
+  for (const migrationLost of ["exit 255", "killed"] as const) {
+    // The version still reads rev1, because the migration has not committed yet.
+    const host = start([...live, "--allow-migration"], { heads: "rev2", migrationLost });
+    assert.throws(host.go, /may still be running[\s\S]*docker ps --filter \S+\n[\s\S]*rmdir \/opt\/wardrowbe-deploy\/lock\n[\s\S]*same command again/);
+    assert.match(host.scripts.at(-1)!, /alembic upgrade head/, migrationLost);
+  }
+});
+
+test("a dump overtaken by an earlier migration never replaces the record", () => {
+  const first = "/opt/wardrowbe/backups/pre-v2026.12.22-first.dump";
+  const host = start([...live, "--allow-migration"], { heads: "rev2", movedDuringDump: true, after: "rev2", recorded: first });
+  assert.throws(host.go, /during the dump/);
+  for (const after of ["rev2", "unreadable"]) {
+    const again = start([...live, "--allow-migration"], { heads: "rev2", movedDuringDump: true, after, recorded: first });
+    assert.throws(again.go, error => {
+      assert.match(String(error), /Dump: \S+first\.dump\.[\s\S]*loses everything saved after/);
+      assert.doesNotMatch(String(error), /pre-v2026\.12\.23-|Nothing was migrated/);
+      return true;
+    });
+    assert.ok(!again.scripts.some(script => script.includes("alembic upgrade head")));
+  }
+});
+
+test("a migration from the version the previous images fit records its own dump", () => {
+  const first = "/opt/wardrowbe/backups/pre-v2026.12.22-first.dump";
+  const directory = mkdtempSync(join(tmpdir(), "wardrowbe-record-")).replaceAll("\\", "/");
+  const recordAfter = (world: World) => {
+    const host = start([...live, "--allow-migration"], { heads: "rev2", healthFails: 1, after: "rev2", recorded: first, ...world });
+    let message = "";
+    assert.throws(host.go, error => Boolean(message = String(error)));
+    writeFileSync(`${directory}/pre-migration-dump`, first);
+    const script = found(host.scripts, "alembic upgrade head").replaceAll("/opt/wardrowbe-deploy", directory);
+    const result = shell("cd() { :; }\ndocker() { :; }", script);
+    assert.equal(result.status, 0, result.stderr);
+    return { message, record: readFileSync(`${directory}/pre-migration-dump`, "utf8") };
+  };
+  try {
+    const anew = recordAfter({ previousHead: "rev1" });
+    assert.match(anew.record, /pre-v2026\.12\.23-/);
+    assert.match(anew.message, /Dump: \S+pre-v2026\.12\.23-\S+\.dump\./);
+    assert.ok(!anew.message.includes(first));
+    // A second migration on top of one that never went back: only the first dump fits the previous images.
+    const kept = recordAfter({ previousHead: "rev0" });
+    assert.equal(kept.record, first);
+    assert.match(kept.message, /Dump: \S+first\.dump\./);
+    assert.doesNotMatch(kept.message, /pre-v2026\.12\.23-/);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("a failed redeploy after the migration names no dump that does not fit", () => {
+  const host = start(live, { healthFails: 1, previousHead: "rev0" });
+  assert.throws(host.go, error => {
+    assert.match(String(error), /No recorded dump fits.*backend-previous.*frontend-previous/);
+    assert.doesNotMatch(String(error), /\.dump\b/);
+    return true;
+  });
+});
+
+test("no dump is named when the previous images' version cannot be read", () => {
+  assert.throws(start(live, { healthFails: 1, previousUnreadable: true }).go, error => {
+    assert.match(String(error), /could not be compared.*NOT started/);
+    assert.doesNotMatch(String(error), /\.dump\b/);
+    return true;
+  });
+});
+
+test("a leftover record is not named when the database still fits the previous images", () => {
+  const first = "/opt/wardrowbe/backups/pre-v2026.12.22-first.dump";
+  for (const world of [{ healthFails: 1, after: "unreadable" }, { healthFails: 2 }]) {
+    assert.throws(start(live, { recorded: first, ...world }).go, error => !String(error).includes(first));
   }
 });
