@@ -34,6 +34,7 @@ from app.services.suggestion_cache import clear_suggestions
 from app.services.suggestion_service import (
     OPEN_STATUSES,
     SuggestionClosedError,
+    SuggestionNotFoundError,
     SuggestionService,
 )
 from app.services.wear_service import (
@@ -151,7 +152,10 @@ async def plan_outfit(
     db: DbSession,
     user: Annotated[User, Depends(get_current_user)],
 ) -> SuggestionRead:
-    """Plan an existing outfit for a day; it replaces the day's other plan and edits no outfit."""
+    """Plan an existing outfit for a day; it replaces the day's other plan and edits no outfit.
+
+    A named suggestion lends the plan its pieces and is otherwise left alone.
+    """
     today = get_user_today(user)
     if not today <= request.date <= today + timedelta(days=PLAN_AHEAD_DAYS):
         raise HTTPException(422, "Choose a day from today to a year ahead")
@@ -167,14 +171,23 @@ async def plan_outfit(
     )
     if worn_ids := sorted(set(worn)):
         raise map_wear_error(DayLogged(worn_ids))
-    item_ids = [link.item_id for link in outfit.items]
+    service = SuggestionService(db)
+    if request.suggestion_id is None:
+        items = [
+            {"item_id": str(link.item_id), "layer_type": link.layer_type, "position": link.position}
+            for link in sorted(outfit.items, key=lambda link: link.position)
+        ]
+    else:
+        card = await service.card(user.id, request.suggestion_id)
+        if card is None or (card.outfit_id, card.suggested_for) != (outfit.id, request.date):
+            raise SuggestionNotFoundError()
+        items = card.proposed_items
+    item_ids = [UUID(item["item_id"]) for item in items]
     await wears._validate(user, outfit, item_ids, outfit_status=False)
     if outfit.never_at is not None:
         raise marked_never(outfit)
     await ExternalOutfitService(db).refuse_never(user, item_ids)
-    read = SuggestionRead.model_validate(
-        await SuggestionService(db).plan(user, outfit, request.date)
-    )
+    read = SuggestionRead.model_validate(await service.plan(user, outfit, request.date, items))
     await db.commit()
     return read
 
