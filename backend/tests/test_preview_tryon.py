@@ -401,7 +401,7 @@ async def test_unconfigured_requests_match_base_recording(
     await PreviewService(db_session).generate(preview_setup["outfit"], preview_setup["user"], False)
     assert fal_http.sequence == [("gemini", 2), ("gemini", 2), ("gemini", 2)]
     assert [hashlib.sha256(wire).hexdigest() for wire in fal_http.gemini_wire] == [
-        "caccadce4b5635c57159d67e11404b4897f00ccfb09446dd15e54558a626e988",
+        "272fa15f5f2872fc4e758ab3685aeb5d6de8c50674efb31a9b70e4a717b08a06",
         "ebc46b36139bac535a27ce4173c2075054e6e41c4e3ad56773e08ae42fc29e8f",
         "479f93a1ef7b310eac88ffd25a183b21972ce41a58bf538b5f61014e693a4488",
     ]

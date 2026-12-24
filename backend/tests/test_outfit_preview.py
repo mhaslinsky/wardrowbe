@@ -1367,7 +1367,7 @@ async def test_sizing_request_data(client, auth_headers, preview_setup, provider
     assert "roomier and longer" in prompt
     assert "slight break" in prompt
     assert "usual size" in prompt
-    assert "eyes, expression and gaze" in prompt
+    assert "the person's own eyes from the reference photos" in prompt
 
 
 async def test_sizing_absent_style_notes(client, auth_headers, preview_setup, provider, db_session):
@@ -1947,7 +1947,7 @@ async def test_empty_preferences_preserve_base_prompt(
 
     assert (
         hashlib.sha256(load_prompt("outfit_preview").encode()).hexdigest()
-        == "504e8b36f67077ee610329b31a98ef90a2554064b9a9617266232e5e2a0aca85"
+        == "2a562ac800b6e7aa39025819d61500253ef1cea049d7f7c1ca68bb7e6519c4b0"
     )
     style = "Tuck the shirt"
     outfit = await db_session.get(Outfit, preview_setup["outfit"])
