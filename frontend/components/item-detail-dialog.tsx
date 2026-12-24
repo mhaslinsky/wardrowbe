@@ -577,7 +577,7 @@ export function ItemDetailDialog({ item, open, onOpenChange, onItemLeft }: ItemD
                 </DropdownMenuTrigger>
                 <DropdownMenuContent
                   align="end"
-                  className="max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto"
+                  className="max-h-[var(--radix-dropdown-menu-content-available-height)] max-w-[calc(100vw-1rem)] overflow-y-auto"
                 >
                   {!isGlasses && ITEM_ROLE[normalizedItemType] !== 'underwear' && (
                     <>
