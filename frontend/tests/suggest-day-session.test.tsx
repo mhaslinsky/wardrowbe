@@ -138,7 +138,7 @@ it('asks for the day on screen, and plans a day ahead instead of logging it', as
   expect(api.post).toHaveBeenCalledWith('/outfits/suggest-options', expect.objectContaining({ date: TOMORROW }))
   expect(within(await tile('Later')).queryByRole('button', { name: 'wore' })).not.toBeInTheDocument()
   await press('Later', 'planNamed')
-  expect(posts(/plan$/)).toEqual([['/suggestions/plan', { outfit_id: 'outfit-ahead', date: TOMORROW }]])
+  expect(posts(/plan$/)).toEqual([['/suggestions/plan', { outfit_id: 'outfit-ahead', date: TOMORROW, suggestion_id: 'ahead' }]])
   expect(posts(/\/wear$|\/wore$/)).toEqual([])
   await click('previous')
   await press('Look', 'wore')
@@ -529,6 +529,15 @@ it.each([
   await tile('one')
   await waitFor(() => expect(button('options.generateNew')).toBeEnabled())
   expect(button('generate')).toBeEnabled()
+})
+
+it('names no suggestion when it plans one of the outfits', async () => {
+  state.records = [{ id: 'saved', name: 'Saved look', ready: true }]
+  show(`?date=${TOMORROW}`)
+  await tile('Later')
+  await waitFor(async () => expect(within(await tile('Saved look')).getByRole('button', { name: 'planNamed' })).not.toHaveAttribute('aria-disabled'))
+  await press('Saved look', 'planNamed')
+  expect(posts(/plan$/)).toEqual([['/suggestions/plan', { outfit_id: 'saved', date: TOMORROW }]])
 })
 
 it('asks for another once the only option of the day has been planned', async () => {

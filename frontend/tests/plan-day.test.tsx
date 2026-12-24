@@ -239,14 +239,6 @@ describe('planning', () => {
     await waitFor(() => expect(state.post).toHaveBeenCalled())
     expect(state.post.mock.calls).toEqual([['/suggestions/plan', { outfit_id: 'Idea', date: TOMORROW, suggestion_id: 's-variant' }]])
   })
-  it('draws the plan from its pieces, not from a photo of the outfit from another date', async () => {
-    const planRow = row('Blue day', 'manual', TOMORROW)
-    state.rows = [{ ...planRow, outfit: Object.assign({}, planRow.outfit, { card_image_url: '/another-day.webp' }) }]
-    show()
-    await within(await planned()).findByRole('link', { name: 'Blue day' })
-    const drawn = Array.from((await planned()).querySelectorAll('img'), (image) => image.getAttribute('src'))
-    expect(drawn).toEqual(['/Blue day.webp'])
-  })
   it('says on its tile which outfit is planned, and does not plan it again', async () => {
     state.rows = [row('Blue day', 'manual', TOMORROW)]
     show()

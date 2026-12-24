@@ -152,7 +152,7 @@ export function DayScreen() {
 
   const planIt = (look: DayLook, name: string) => send(async () => {
     try {
-      await plan.mutateAsync({ outfitId: look.outfit.id, date: day });
+      await plan.mutateAsync({ outfitId: look.outfit.id, date: day, suggestionId: look.suggestionId });
       await suggestions.refetch({ cancelRefetch: false });
       say(plans('plannedNamed', { name }));
     } catch (error) {
