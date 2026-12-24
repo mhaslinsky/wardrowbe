@@ -7,6 +7,7 @@ import { usePreferences, useUpdatePreferences } from '@/lib/hooks/use-preference
 import type { Preferences } from '@/lib/types';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Button } from '@/components/ui/button';
+import { PhotoButton } from '@/components/photo-button';
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/card';
 import { previewAngles, type PreviewAngle, usePreviewPhoto } from '@/lib/hooks/use-outfit-preview';
 
@@ -70,10 +71,10 @@ export function PreviewPhotoSettings() {
           const label = t(photo ? 'replaceAngle' : 'uploadAngle', { angle: t(angle) });
           return <fieldset key={angle} className="min-w-0 space-y-3">
             <legend className="font-medium">{t(angle)}</legend>
-            {photo && <a href={photo.image_url} target="_blank" rel="noopener noreferrer">
+            {photo && <PhotoButton src={photo.image_url} alt={t(angle === 'front' ? 'title' : angle)} className="!mt-0 block">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={photo.medium_url || photo.image_url} alt={t(angle === 'front' ? 'title' : angle)} className="max-h-64 rounded-lg object-contain" />
-            </a>}
+            </PhotoButton>}
             <label className="block space-y-2 text-sm font-medium">
               <span>{label}</span>
               <input type="file" accept={ACCEPTED_IMAGE_INPUT} disabled={loading || pending}

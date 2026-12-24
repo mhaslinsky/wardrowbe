@@ -1,6 +1,9 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { LightboxProvider } from '@/lib/lightbox-context';
+import { fireEvent, render as testingRender, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { OutfitPreview } from '@/components/outfit-preview';
+
+const render = (ui: Parameters<typeof testingRender>[0]) => testingRender(ui, { wrapper: LightboxProvider });
 
 const state = vi.hoisted(() => ({ locale: 'en', saveComment: vi.fn().mockResolvedValue(true), draw: vi.fn() }));
 const catalogs = import.meta.glob('../messages/*/outfits.json', { eager: true, import: 'default' }) as Record<string, { preview: Record<string, string> }>;

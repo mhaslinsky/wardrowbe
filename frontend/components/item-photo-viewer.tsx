@@ -6,6 +6,7 @@ import Lightbox, { ControllerRef, ZoomRef } from 'yet-another-react-lightbox';
 import Zoom from 'yet-another-react-lightbox/plugins/zoom';
 import { useTranslations } from 'next-intl';
 import 'yet-another-react-lightbox/styles.css';
+import { useBackToClose } from '@/lib/hooks/use-back-to-close';
 
 interface ItemPhotoViewerProps {
   images: { url: string; id: string; label?: string }[];
@@ -21,6 +22,7 @@ export function ItemPhotoViewer({ images, index, resetKey, alt, children }: Item
   const [currentIndex, setCurrentIndex] = useState(index);
   useEffect(() => { setCurrentIndex(index); }, [index, resetKey]);
   const [open, setOpen] = useState(false);
+  useBackToClose(open, () => setOpen(false));
   const [portal, setPortal] = useState<HTMLDivElement | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const zoom = useRef<ZoomRef>(null);

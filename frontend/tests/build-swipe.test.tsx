@@ -1,3 +1,4 @@
+import { LightboxProvider } from '@/lib/lightbox-context';
 import { sessionMock } from './setup';
 import { readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -823,7 +824,7 @@ it('keeps what was built before the account was known, over the stored draft', a
 
 it('takes the try of one account away when another signs in', async () => {
   const client = new QueryClient();
-  const page = () => <QueryClientProvider client={client}><StudioEditorPage /></QueryClientProvider>;
+  const page = () => <QueryClientProvider client={client}><LightboxProvider><StudioEditorPage /></LightboxProvider></QueryClientProvider>;
   const view = render(page());
   await ready();
   fireEvent.click(screen.getByRole('button', { name: 'seeOnMe' }));
@@ -920,7 +921,7 @@ it('links from the typing screen too, for an unchanged outfit with a wished-for 
 
 it('uncovers the header and the bar for a picture opened while typing on a phone', async () => {
   vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
-  render(<QueryClientProvider client={new QueryClient()}><nav>places</nav><StudioEditorPage /></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient()}><nav>places</nav><LightboxProvider><StudioEditorPage /></LightboxProvider></QueryClientProvider>);
   await ready();
   fireEvent.click(screen.getByRole('button', { name: 'typeAPiece' }));
   expect(screen.getByText('places')).toHaveAttribute('inert');
