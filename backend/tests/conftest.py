@@ -393,6 +393,15 @@ def _disable_ai_recording(monkeypatch):
 # configure_logging is a once-per-process startup call, so a test that runs worker startup or the
 # API lifespan would otherwise leave its handler and level on "app" for every later test.
 @pytest.fixture(autouse=True)
+def preview_note_queue(monkeypatch):
+    pool = AsyncMock()
+    monkeypatch.setattr(
+        "app.services.preview_learning_service.create_pool", AsyncMock(return_value=pool)
+    )
+    return pool
+
+
+@pytest.fixture(autouse=True)
 def _restore_app_logger():
     logger = logging.getLogger("app")
     saved_level, saved_handlers = logger.level, list(logger.handlers)

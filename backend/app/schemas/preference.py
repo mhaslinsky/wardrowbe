@@ -109,14 +109,30 @@ OutfitIdentityTypes = Annotated[
 ]
 
 
+PREVIEW_LINES_MAX = 10
+PREVIEW_LINE_LENGTH = 120
+
+
 class PreviewPreferences(BaseModel):
     lines: Annotated[
-        list[Annotated[str, Field(strict=True, max_length=120)]],
-        Field(max_length=10),
+        list[Annotated[str, Field(strict=True, max_length=PREVIEW_LINE_LENGTH)]],
+        Field(max_length=PREVIEW_LINES_MAX),
         AfterValidator(trim_standing_rules),
     ] = Field(default_factory=list)
     tuck: Literal["untucked", "tucked", "outfit"] = "outfit"
     rev: str = Field(min_length=1, max_length=64)
+
+
+class PreviewLearning(BaseModel):
+    added: int | None = Field(
+        default=None, description="Lines the last note added; 0 when it only reworded or removed"
+    )
+    failed: bool = False
+    waiting: bool = False
+
+
+class PreviewPreferencesRead(PreviewPreferences):
+    learning: PreviewLearning = Field(default_factory=PreviewLearning)
 
 
 class PreviewPreferenceReset(BaseModel):
@@ -303,7 +319,7 @@ class PreferenceResponse(PreferenceBase):
     wash_interval_defaults: dict[str, int] = Field(
         default_factory=lambda: dict(DEFAULT_WASH_INTERVALS)
     )
-    preview_preferences: PreviewPreferences
+    preview_preferences: PreviewPreferencesRead
     color_avoid_scopes: dict[str, AvoidScope]
 
     class Config:

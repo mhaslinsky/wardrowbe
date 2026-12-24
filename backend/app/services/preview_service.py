@@ -30,6 +30,7 @@ from app.services.photo_redraw_service import (
     response_parts,
 )
 from app.services.preview_face import face_reference, reference_hash
+from app.services.preview_learning_service import queue_note
 from app.services.tryon_service import TryOnError, TryOnService
 from app.utils.garment_vocabulary import CAN_BE_MID_LAYER_TYPES, ITEM_ROLE
 from app.utils.photo_urls import image_url
@@ -567,8 +568,11 @@ class PreviewService:
                 ai_call_id=linked_call_id(record.usage),
             )
             self.db.add(feedback)
+        changed = feedback.note != note
         feedback.note = note
         await self.db.commit()
+        if changed:
+            await queue_note(self.db, user_id, "comment", note)
         return await self.saved(outfit_id, user_id)
 
     async def delete(self, outfit_id, user_id):
@@ -602,6 +606,7 @@ class PreviewService:
     ):
         note = note.strip() if note else None
         paths, pending_store, claim_id = {}, None, None
+        learn = False
         try:
             await self.outfit(outfit_id, user_id)
             acquired = await self.db.scalar(
@@ -916,6 +921,17 @@ class PreviewService:
             )
             record.claim_id, record.started_at = None, None
             if regenerate and note:
+                last_note = await self.db.scalar(
+                    select(PreviewFeedback.note)
+                    .where(
+                        PreviewFeedback.user_id == user_id,
+                        PreviewFeedback.outfit_id == outfit_id,
+                        PreviewFeedback.kind == "fix",
+                    )
+                    .order_by(PreviewFeedback.created_at.desc())
+                    .limit(1)
+                )
+                learn = note != last_note
                 self.db.add(
                     PreviewFeedback(
                         user_id=user_id,
@@ -959,4 +975,6 @@ class PreviewService:
             )
             raise HTTPException(502, "PREVIEW_FAILED") from error
         delete_preview_files(old_paths)
+        if learn:
+            await queue_note(self.db, user_id, "redraw", note)
         return result

@@ -1,3 +1,4 @@
+import time
 import uuid
 
 from fastapi import HTTPException
@@ -22,6 +23,29 @@ from app.utils.scales import (
     DEFAULT_COLD_THRESHOLD,
     DEFAULT_HOT_THRESHOLD,
 )
+
+REMOVED_LINES_KEPT = 30
+
+
+def line_key(line: str) -> str:
+    return " ".join(line.casefold().split()).rstrip(".!")
+
+
+def learning_after_edit(stored: dict, lines: list[str], tuck: str) -> dict:
+    """Remember what the person removed, so a note about a picture cannot bring it back."""
+    learning = stored.get("learning", {})
+    kept = {line_key(line) for line in lines}
+    gone = [
+        line
+        for line in [*learning.get("removed", []), *stored["lines"]]
+        if line_key(line) not in kept
+    ]
+    changed = lines != stored["lines"] or tuck != stored["tuck"]
+    return {
+        "pending": learning.get("pending", []),
+        "removed": gone[-REMOVED_LINES_KEPT:],
+        "edited_at": time.time() if changed else learning.get("edited_at", 0),
+    }
 
 
 class PreferenceService:
@@ -178,17 +202,28 @@ class PreferenceService:
         )
 
     async def replace_preview_preferences(self, user_id, preview):
-        result = await self.db.execute(
-            update(UserPreference)
-            .where(
-                UserPreference.user_id == user_id,
-                UserPreference.preview_preferences["rev"].astext == preview["rev"],
-            )
-            .values(preview_preferences={**preview, "rev": uuid.uuid4().hex})
-        )
-        if result.rowcount != 1:
+        stored = await self.lock_preview_preferences(user_id)
+        if stored is None or stored["rev"] != preview["rev"]:
             await self.db.rollback()
             raise HTTPException(409, "Preferences changed")
+        learning = learning_after_edit(stored, preview["lines"], preview["tuck"])
+        await self.store_preview_preferences(
+            user_id, {**preview, "rev": uuid.uuid4().hex, "learning": learning}
+        )
+
+    async def lock_preview_preferences(self, user_id: uuid.UUID) -> dict | None:
+        return await self.db.scalar(
+            select(UserPreference.preview_preferences)
+            .where(UserPreference.user_id == user_id)
+            .with_for_update()
+        )
+
+    async def store_preview_preferences(self, user_id: uuid.UUID, value: dict) -> None:
+        await self.db.execute(
+            update(UserPreference)
+            .where(UserPreference.user_id == user_id)
+            .values(preview_preferences=value)
+        )
 
     async def reset_preferences(self, user_id: uuid.UUID, rev: str | None = None) -> UserPreference:
         from app.schemas.preference import PreferenceCreate

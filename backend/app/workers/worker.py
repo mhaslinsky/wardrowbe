@@ -1,5 +1,6 @@
 import logging
 from datetime import UTC, datetime, timedelta
+from uuid import UUID
 
 from arq import cron
 from arq.jobs import Job, JobStatus
@@ -14,6 +15,7 @@ from app.models.user import User
 from app.services.ai_service import AIService
 from app.services.ai_telemetry_service import drain_recordings
 from app.services.outfit_try_service import delete_abandoned_tries
+from app.services.preview_learning_service import merge_notes
 from app.services.suggestion_service import OPEN_STATUSES
 from app.utils.timezone import resolve_timezone
 from app.workers.db import close_db, get_db_session, init_db
@@ -165,6 +167,10 @@ async def delete_old_tries(ctx: dict) -> None:
     logger.info("Deleted %d abandoned tries", deleted)
 
 
+async def learn_preview_notes(ctx: dict, user_id: str) -> None:
+    await merge_notes(lambda: get_db_session(ctx), UUID(user_id))
+
+
 async def shutdown(ctx: dict) -> None:
     logger.info("Worker shutting down...")
     await drain_recordings()
@@ -180,6 +186,7 @@ class WorkerSettings:
         process_scheduled_notification,
         check_wash_reminders,
         update_learning_profiles,
+        learn_preview_notes,
     ]
 
     cron_jobs = [

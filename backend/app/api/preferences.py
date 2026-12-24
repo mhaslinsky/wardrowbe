@@ -33,6 +33,7 @@ from app.services.outfit_regroup_service import (
     apply_regroup,
 )
 from app.services.preference_service import PreferenceService
+from app.services.preview_learning_service import learning_status
 from app.utils.auth import get_current_user
 from app.utils.preference_defaults import (
     DEFAULT_LAYERING_PREFERENCE,
@@ -67,7 +68,10 @@ def _build_preference_response(preferences, preview_preferences) -> PreferenceRe
         laundry_modes=stored_laundry_modes(preferences.laundry_modes),
         outfit_identity_types=stored_outfit_identity_types(preferences.outfit_identity_types),
         color_season=stored_color_season(preferences.style_profile),
-        preview_preferences=preview_preferences,
+        preview_preferences={
+            **preview_preferences,
+            "learning": learning_status(preview_preferences),
+        },
         standing_rules=preferences.standing_rules if preferences.standing_rules is not None else [],
         color_favorites=preferences.color_favorites
         if preferences.color_favorites is not None
