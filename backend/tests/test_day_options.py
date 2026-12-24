@@ -921,3 +921,64 @@ async def test_scheduled_batch_failure_rolls_back_options(
             == []
         )
     send.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "sent,rain_chance",
+    [
+        ({"feels_like": 4, "precipitation_chance": 80, "condition": "rainy"}, 80),
+        ({"condition": "rainy"}, 80),
+        ({"condition": "rainy", "precipitation_chance": 30}, 30),
+        ({"condition": "sunny"}, 0),
+    ],
+)
+async def test_chosen_weather_replaces_the_forecast_for_a_day(
+    client, auth_headers, db_session, test_user, http_ai, openmeteo_http, sent, rain_chance
+):
+    test_user.location_lat = test_user.location_lon = test_user.location_name = None
+    await db_session.commit()
+    day = get_user_today(test_user) + timedelta(days=1)
+
+    response = await client.post(
+        "/api/v1/outfits/suggest-options",
+        json={
+            "date": day.isoformat(),
+            "occasion": "casual",
+            "weather_override": {"temperature": 4, **sent},
+        },
+        headers=auth_headers,
+    )
+
+    assert response.status_code == 200, response.text
+    assert openmeteo_http.requests == []
+    condition = sent["condition"]
+    (prompt,) = http_ai["prompts"]
+    assert f"4.0°C (feels like 4.0°C), {condition}, {rain_chance}% chance of rain" in prompt
+    stored = list(
+        await db_session.scalars(
+            select(OutfitSuggestion.weather_data).where(
+                OutfitSuggestion.user_id == test_user.id, OutfitSuggestion.suggested_for == day
+            )
+        )
+    )
+    assert len(stored) == 3
+    assert {
+        (weather["temperature"], weather["condition"], weather["precipitation_chance"])
+        for weather in stored
+    } == {(4, condition, rain_chance)}
+
+
+async def test_chosen_weather_does_not_add_to_a_full_day(
+    db_session, test_user, day_generation, forecast
+):
+    await prepare(db_session, test_user)
+    day = get_user_today(test_user) + timedelta(days=1)
+    service = RecommendationService(db_session)
+    forecast(service, day)
+    first = await service.top_up_day(test_user, day, "casual")
+    chosen = WeatherData(4, 4, 50, 80, 0, 0, "rainy", 0, True, 0, datetime.now(UTC))
+
+    again = await service.top_up_day(test_user, day, "casual", weather_override=chosen)
+
+    assert [option.suggestion_id for option in again] == [option.suggestion_id for option in first]
+    assert len(day_generation) == 1

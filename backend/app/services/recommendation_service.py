@@ -374,10 +374,12 @@ class RecommendationService:
         occasion: str,
         exclude_items: list[UUID] | None = None,
         include_items: list[UUID] | None = None,
+        weather_override: WeatherData | None = None,
     ) -> list[SuggestedOutfit]:
         """Top up a day to the preferred number of options, or return existing options on lock timeout.
 
         Past days are read-only; invalid dates or unavailable forecasts raise ValueError.
+        A weather override replaces the forecast, so it needs no location.
         """
         today = get_user_today(user)
         if day > today + timedelta(days=7):
@@ -419,32 +421,7 @@ class RecommendationService:
             if logged is not None or open_count >= target_count:
                 await self.db.commit()
                 return existing
-            lat, lon = user.location_lat, user.location_lon
-            if (lat is None or lon is None) and user.location_name:
-                try:
-                    location = await self.weather_service.geocode_location_name(user.location_name)
-                except GeocodingServiceError as error:
-                    raise ValueError("Could not resolve location") from error
-                if location:
-                    lat, lon, _ = location
-            if lat is None or lon is None:
-                raise ValueError("Set your location in settings")
-            try:
-                forecasts = await self.weather_service.get_daily_forecast(
-                    float(lat), float(lon), days=DAY_FORECAST_DAYS
-                )
-            except WeatherServiceError as error:
-                raise ValueError("Could not fetch weather data") from error
-            forecast = next((entry for entry in forecasts if entry.date == day.isoformat()), None)
-            if forecast is None:
-                raise ValueError("Forecast unavailable for this date")
-            # Pick-a-day outfits must exclude temperatures outside the user's active hours.
-            weather = await self.weather_service.get_forecast_weather(
-                float(lat),
-                float(lon),
-                forecast,
-                active_hours=wearing_hours(preferences),
-            )
+            weather = weather_override or await self._forecast_for_day(user, day, preferences)
             self._defer_commit = True
             await self.generate_recommendations(
                 user=user,
@@ -467,6 +444,36 @@ class RecommendationService:
         finally:
             self._defer_commit = False
             self.telemetry_feature = "outfit_suggestion"
+
+    async def _forecast_for_day(
+        self, user: User, day: date, preferences: UserPreference | None
+    ) -> WeatherData:
+        lat, lon = user.location_lat, user.location_lon
+        if (lat is None or lon is None) and user.location_name:
+            try:
+                location = await self.weather_service.geocode_location_name(user.location_name)
+            except GeocodingServiceError as error:
+                raise ValueError("Could not resolve location") from error
+            if location:
+                lat, lon, _ = location
+        if lat is None or lon is None:
+            raise ValueError("Set your location in settings")
+        try:
+            forecasts = await self.weather_service.get_daily_forecast(
+                float(lat), float(lon), days=DAY_FORECAST_DAYS
+            )
+        except WeatherServiceError as error:
+            raise ValueError("Could not fetch weather data") from error
+        forecast = next((entry for entry in forecasts if entry.date == day.isoformat()), None)
+        if forecast is None:
+            raise ValueError("Forecast unavailable for this date")
+        # Pick-a-day outfits must exclude temperatures outside the user's active hours.
+        return await self.weather_service.get_forecast_weather(
+            float(lat),
+            float(lon),
+            forecast,
+            active_hours=wearing_hours(preferences),
+        )
 
     async def get_candidate_items(
         self,
@@ -1890,7 +1897,7 @@ class RecommendationService:
             if not outfits and fallbacks:
                 if origin in ("on_demand", "scheduled") and any(
                     # A pairing or a person's own plan is not one of the day's options.
-                    suggestion.origin not in ("pairing", "manual")
+                    suggestion.origin != "pairing" and not suggestion.is_plan
                     for suggestion in await self._eligible_open_suggestions(
                         user, scheduled_date or get_user_today(user)
                     )

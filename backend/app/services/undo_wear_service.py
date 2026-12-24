@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models.item import ClothingItem, ItemHistory, WashHistory
-from app.models.outfit import PAIRING_OCCASION, Outfit, OutfitItem
+from app.models.outfit import Outfit, OutfitItem
 from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.models.preference import UserPreference
 from app.models.user import User
@@ -199,6 +199,19 @@ class UndoWearService:
         linked_ids = (wear.swapped_suggestion_id, wear.suggestion_id)
         await self.db.delete(wear)
         await self.db.flush()
+        # Every row the undo may write, taken in one go and oldest first.
+        await self.db.execute(
+            select(OutfitSuggestion.id)
+            .where(
+                OutfitSuggestion.user_id == user.id,
+                or_(
+                    OutfitSuggestion.suggested_for == undone_date,
+                    OutfitSuggestion.id.in_(suggestion_ids),
+                ),
+            )
+            .order_by(OutfitSuggestion.created_at, OutfitSuggestion.id)
+            .with_for_update()
+        )
         suggestions = SuggestionService(self.db)
         open_before = {row.id for row in await suggestions.open_plans(user, undone_date)}
         await self._restore_suggestions(user.id, suggestion_ids, undone_date)
@@ -243,10 +256,7 @@ class UndoWearService:
             .exists()
         )
         # A deleted pairing's kept suggestion must not come back open.
-        kept_pairing = and_(
-            OutfitSuggestion.origin == "manual",
-            OutfitSuggestion.occasion.is_not_distinct_from(PAIRING_OCCASION),
-        )
+        kept_pairing = and_(OutfitSuggestion.origin == "manual", ~OutfitSuggestion.is_plan)
         # One literal status per statement, so loaded rows are updated and not expired.
         for matches, status in ((kept_pairing, "expired"), (~kept_pairing, "suggested")):
             await self.db.execute(

@@ -262,7 +262,7 @@ class SuggestionService:
         rows = await self.open_for_day(user, day)
         plans: dict[UUID, OutfitSuggestion] = {}
         for row in sorted(rows, key=lambda row: (row.created_at, row.id), reverse=True):
-            if row.origin == "manual":
+            if row.is_plan:
                 plans.setdefault(row.outfit_id, row)
         return [*plans.values(), *(row for row in rows if row.outfit_id not in plans)]
 
@@ -276,7 +276,7 @@ class SuggestionService:
                 .where(
                     OutfitSuggestion.user_id == user.id,
                     OutfitSuggestion.suggested_for == day,
-                    OutfitSuggestion.origin == "manual",
+                    OutfitSuggestion.is_plan,
                     or_(OutfitSuggestion.status.in_(OPEN_STATUSES), OutfitSuggestion.id == also),
                 )
                 .order_by(OutfitSuggestion.created_at, OutfitSuggestion.id)
@@ -323,7 +323,7 @@ class SuggestionService:
             "manual",
             day,
             None,
-            # The pairing marker on a manual row means a deleted pairing, which cannot reopen.
+            # A row under the pairing occasion does not count as a plan.
             None if outfit.occasion == PAIRING_OCCASION else outfit.occasion,
             None,
             None,
@@ -347,13 +347,20 @@ class SuggestionService:
         if not ids:
             return
         now = datetime.now(UTC)
-        updated = await self.db.execute(
-            update(OutfitSuggestion)
+        # Waiting here while holding other rows could deadlock, so a taken row is left unstamped.
+        free = (
+            select(OutfitSuggestion.id)
             .where(
                 OutfitSuggestion.user_id == user_id,
                 OutfitSuggestion.id.in_(ids),
                 OutfitSuggestion.status == "suggested",
             )
+            .with_for_update(skip_locked=True)
+            .correlate(None)
+        )
+        updated = await self.db.execute(
+            update(OutfitSuggestion)
+            .where(OutfitSuggestion.id.in_(free))
             .values(status="viewed", viewed_at=now, updated_at=now)
             .returning(
                 OutfitSuggestion.id,
@@ -426,12 +433,12 @@ class SuggestionService:
         return suggestion
 
     async def card(self, user_id: UUID, suggestion_id: UUID):
-        """A row's outfit, day, and origin, read without locking it; None when not theirs."""
+        """A row's outfit, day, and whether it is a plan, unlocked; None when not theirs."""
         result = await self.db.execute(
             select(
                 OutfitSuggestion.outfit_id,
                 OutfitSuggestion.suggested_for,
-                OutfitSuggestion.origin,
+                OutfitSuggestion.is_plan.label("is_plan"),
             ).where(OutfitSuggestion.id == suggestion_id, OutfitSuggestion.user_id == user_id)
         )
         return result.first()
@@ -441,7 +448,7 @@ class SuggestionService:
     ) -> OutfitSuggestion:
         """Answer "Not today", or "Never" which also bans the outfit; the caller commits."""
         card = await self.card(user.id, suggestion_id)
-        planned = not never and card is not None and card.origin == "manual"
+        planned = not never and card is not None and card.is_plan
         if planned:
             # Oldest first, as the outfit page's answers lock them, and before the pressed row.
             outfit_rows = list(
@@ -484,7 +491,7 @@ class SuggestionService:
 
         card = await self.card(user.id, suggestion_id)
         open_before: set[UUID] = set()
-        if card is not None and card.origin == "manual":
+        if card is not None and card.is_plan:
             rows = await self.open_plans(user, card.suggested_for, suggestion_id)
             open_before = {row.id for row in rows if row.id != suggestion_id}
         suggestion = await self.owned(user.id, suggestion_id)
@@ -492,7 +499,7 @@ class SuggestionService:
             select(Outfit.never_at).where(Outfit.id == suggestion.outfit_id)
         )
         # Deleting a pairing keeps an answered card as manual, and it must not come back open.
-        deleted_pairing = suggestion.origin == "manual" and suggestion.occasion == PAIRING_OCCASION
+        deleted_pairing = suggestion.origin == "manual" and not suggestion.is_plan
         worn_that_day = await self.db.scalar(
             select(
                 select(OutfitWear.id)
@@ -524,7 +531,7 @@ class SuggestionService:
                 if name != REJECTED_MARK
             }
         suggestion.updated_at = datetime.now(UTC)
-        if suggestion.origin == "manual":
+        if suggestion.is_plan:
             await self.db.flush()
             await self.keep_one_plan(user, suggestion.suggested_for, open_before)
         return suggestion
