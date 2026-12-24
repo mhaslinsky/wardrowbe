@@ -7,8 +7,8 @@ This guide uses the English interface names. Open your Twill address in your pho
 ## Sign in and get started
 
 1. Your Twill address and the installed app open straight to **Today**, or to the sign-in screen when you are signed out. Follow the sign-in screen. Depending on the server, this opens a sign-in provider or continues through a sign-in proxy. Follow that provider's instructions; an email code is not required on every installation. A development installation instead asks for an email and display name.
-2. The setup runs in this order: Welcome, Family, Location, Style, First Item. Use **Skip for now** for optional steps you want to return to later.
-3. Set your location for weather-aware suggestions. Choose favorite colors, colors to avoid, and how strongly you prefer different styles. Family setup is optional.
+2. The setup runs in this order: Welcome, Location, Style, First Item. Use **Skip for now** for optional steps you want to return to later.
+3. Set your location for weather-aware suggestions. Choose favorite colors, colors to avoid, and how strongly you prefer different styles.
 4. Add a first item, then choose **Go to Dashboard** to reach **Today**. You can change your preferences in **Settings**.
 
 If the browser signs in as another account, for example in a second tab, an open tab starts over and shows only that account's wardrobe.
@@ -19,7 +19,7 @@ Sources: [sign-in page](../frontend/app/login/page.tsx), [onboarding page](../fr
 
 On a phone, the bar at the bottom has **Today**, **Closet**, **Build**, **History** and **More**. On a computer, the bar at the top has **Today**, **Closet**, **Wishlist**, **Build**, **History**, **Inspiration**, **More** and **Search**. The current place is marked; the page of one outfit marks **History**. **Search** opens **Closet** with the cursor in the search box.
 
-**More** lists every other page: **Suggest Outfit**, **Outfits**, **Trips**, **Family**, **Family Feed**, **Fit profile**, **AI Learning**, **Analytics**, **Outfit selfie**, **Notifications** and **Settings**. It also lists **Wishlist** and **Inspiration**, on a computer too. At the bottom of **More**, use **Language** to change the language and **Sign out** to leave.
+**More** lists every other page: **Suggest Outfit**, **Outfits**, **Trips**, **Fit profile**, **AI Learning**, **Analytics**, **Outfit selfie**, **Notifications** and **Settings**. It also lists **Wishlist** and **Inspiration**, on a computer too. At the bottom of **More**, use **Language** to change the language and **Sign out** to leave.
 
 ## Choose how the app looks
 
@@ -143,7 +143,7 @@ For the skill and JSON formats, clear **Include my style preferences and sizes**
 - Once you have logged an outfit, **Today** shows what you are wearing, with **Undo** on the picture. Right after **Wear this**, **Undo** is with the answer buttons instead. Any other outfit logged that day is named above the picture with its own **Undo**.
 - **Get another idea** opens **Suggest Outfit**, where you can ask for new suggestions, plan tomorrow, build around a piece, pick a saved or past outfit, or **Replace** what you logged.
 
-The strip on top shows the past six days, today and two days ahead. Select a past day's picture to open what you wore. Select an empty past day to log it under **Your day** on **Suggest Outfit**. Select a day ahead to plan it; a planned day shows its outfit. **Schedules**, notification channels, **Analytics** and **Family Feed** are under **More**.
+The strip on top shows the past six days, today and two days ahead. Select a past day's picture to open what you wore. Select an empty past day to log it under **Your day** on **Suggest Outfit**. Select a day ahead to plan it; a planned day shows its outfit. **Schedules**, notification channels and **Analytics** are under **More**.
 
 ### Plan a day ahead
 
@@ -238,6 +238,8 @@ On a saved outfit, choose **Wear today** to log it for today. For another day, o
 On the **Suggest Outfit** page, **Your day** shows open suggestions for today or tomorrow. Switch dates and choose **Get options** to generate suggestions for that date. To choose an outfit for a later day, see **Plan a day ahead**. **Saved outfits** and **Past outfits** give you more choices. **Worn** lists every wear of the day with the pieces worn, and **Past outfits** lists every earlier wear. **I wore this** on a past card logs the pieces that card shows.
 
 **Your day** refreshes automatically when you edit an outfit or item, change an item photo, log an item wear, or update an item's wash status elsewhere in Twill.
+
+An outfit you planned with **Plan for a day** is listed first, and only once. **Not today** on it also clears that outfit's other cards for that date.
 
 Choose **Not today** to pass on a suggestion for that date. **Never** also keeps that outfit out of future suggestions, even with different socks. Twill tells the AI to avoid combinations you've recently marked **Never** when it generates new options.
 
@@ -520,6 +522,8 @@ These summaries reflect recorded feedback. A blank section can mean there is not
 Sources: [settings page](../frontend/app/dashboard/settings/page.tsx), [fit profile page](../frontend/app/dashboard/fit-profile/page.tsx), [fit profile form](../frontend/components/fit-profile-settings.tsx), [access tokens](../frontend/components/access-token-settings.tsx), [learning page](../frontend/app/dashboard/learning/page.tsx), [English settings](../frontend/messages/en/settings.json).
 
 ## Share with a family
+
+**Family** and **Family Feed** are not available for now: no menu shows them, and an invite link opens **Today**. Nothing stored is removed. What follows describes them for when they return.
 
 Family membership is optional. It enables shared outfit browsing and ratings; consider that sharing before joining.
 

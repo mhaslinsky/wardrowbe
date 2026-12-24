@@ -7,6 +7,8 @@ import type { Family } from '@/lib/types';
 import { createQueryClient } from '@/lib/query-client';
 import { toast } from 'sonner';
 
+vi.mock('@/lib/feature-switches', () => ({ PAIRINGS_ENABLED: false, FAMILY_ENABLED: true }))
+
 vi.mock('@/lib/hooks/use-user', () => ({
   useUserProfile: () => ({ data: { id: 'viewer' }, isPending: false, isError: false }),
 }));
