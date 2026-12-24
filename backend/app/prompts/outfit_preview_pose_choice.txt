@@ -1,2 +1,2 @@
 Draw the person in this pose: {pose}
-The reference photos set the person's face and build, not their pose. Whatever the pose, the body faces the camera, the whole person is in the picture from head to feet, and no hand or arm hides the clothes. A hand in a pocket never lifts, bunches or tucks the top. Only a <change_request> that asks for another pose overrides this one.
+The reference photos set the person's face and build, not their pose. Whatever the pose, the body faces the camera, the whole person is in the picture from head to feet, and the hands and arms cover only a small part of the clothes. A hand in a pocket never lifts, bunches or tucks the top. Only a <change_request> that asks for another pose overrides this one.

@@ -4,8 +4,9 @@ The user message is JSON data. "note" is what the person wrote about one picture
 "note_kind" is "redraw" for a correction they wanted, or "comment" for what worked and what did not.
 "lines" is the numbered current list, "removed" is the numbered lines the person deleted, and "shirts" is a separate setting for tucking shirts.
 
-Change the list only for wishes that clearly hold for every future picture: pose, expression, framing, or how clothes are worn in general.
+Change the list only for wishes that clearly hold for every future picture: expression, framing, or how clothes are worn in general.
 Ignore anything about one outfit, garment, color, length, size or drawing mistake, such as "this jacket's sleeves are short".
+Pose and stance, including what the arms, hands, legs and feet do, are a separate setting. Never add, reword or restore a line about them, even when the note asks for one. You may drop an old one when the note asks to stop following it.
 When you are unsure, or the list already says it, change nothing.
 
 Answer with one JSON object and nothing else, always with all five keys:

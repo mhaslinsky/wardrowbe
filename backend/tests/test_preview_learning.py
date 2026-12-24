@@ -140,20 +140,20 @@ def closet(client, auth_headers, test_user, session_maker, model, clock):
 
 
 async def test_a_note_adds_rewords_and_drops_lines(closet, model):
-    await closet.save("Hands in pockets", "Stand  tall!", "Look away")
+    await closet.save("Eyes wide", "Look  happy!", "Look away")
     learned = await closet.learn(
         plan(
             add=["Keep the soft light"],
-            change=[{"line": 1, "text": "Arms relaxed"}],
+            change=[{"line": 1, "text": "Eyes relaxed"}],
             drop=[3],
         )
     )
-    assert learned["lines"] == ["Arms relaxed", "Stand  tall!", "Keep the soft light"]
+    assert learned["lines"] == ["Eyes relaxed", "Look  happy!", "Keep the soft light"]
     assert learned["learning"] == {"added": 1, "failed": False, "waiting": False}
     asked = model.calls[0]
     assert [line["text"] for line in asked["lines"]] == [
-        "Hands in pockets",
-        "Stand  tall!",
+        "Eyes wide",
+        "Look  happy!",
         "Look away",
     ]
     assert asked["note"] == "a note" and "a note" not in asked["system"]
@@ -165,30 +165,41 @@ async def test_a_note_about_every_shirt_sets_the_shirts_choice(closet):
     assert learned["learning"]["added"] == 0
 
 
+async def test_the_model_is_told_to_leave_pose_to_its_setting(closet, model):
+    await closet.save("Arms crossed", "Look happy")
+    learned = await closet.learn(plan(drop=[1]))
+    system = model.calls[0]["system"]
+    assert "every future picture: expression, framing, or how clothes are worn" in system
+    assert "Pose and stance, including what the arms, hands, legs and feet do" in system
+    assert "Never add, reword or restore a line about them" in system
+    assert "You may drop an old one when the note asks" in system
+    assert learned["lines"] == ["Look happy"]
+
+
 async def test_a_note_about_one_outfit_changes_nothing(closet):
-    before = await closet.save("Arms relaxed")
+    before = await closet.save("Eyes relaxed")
     after = await closet.learn(plan())
     assert after == before
 
 
 async def test_a_deleted_line_returns_only_when_asked_for(closet, model):
-    await closet.save("Arms relaxed", "Stand tall")
-    await closet.save("Stand tall")
+    await closet.save("Eyes relaxed", "Look happy")
+    await closet.save("Look happy")
 
-    unasked = await closet.learn(plan(add=["arms  relaxed."]))
-    assert unasked["lines"] == ["Stand tall"]
+    unasked = await closet.learn(plan(add=["eyes  relaxed."]))
+    assert unasked["lines"] == ["Look happy"]
     assert unasked["learning"]["failed"] is True
 
     asked = await closet.learn(plan(restore=[1]))
-    assert model.calls[-1]["removed"] == [{"line": 1, "text": "Arms relaxed"}]
-    assert asked["lines"] == ["Stand tall", "Arms relaxed"]
+    assert model.calls[-1]["removed"] == [{"line": 1, "text": "Eyes relaxed"}]
+    assert asked["lines"] == ["Look happy", "Eyes relaxed"]
     assert asked["learning"] == {"added": 1, "failed": False, "waiting": False}
 
 
 async def test_a_deleted_line_typed_again_is_no_longer_removed(closet, model):
-    await closet.save("Arms relaxed")
+    await closet.save("Eyes relaxed")
     await closet.save()
-    await closet.save("Arms relaxed")
+    await closet.save("Eyes relaxed")
     await closet.learn(plan())
     assert model.calls[0]["removed"] == []
 
@@ -196,24 +207,24 @@ async def test_a_deleted_line_typed_again_is_no_longer_removed(closet, model):
 @pytest.mark.parametrize(
     ("second_look", "expected"),
     [
-        (plan(add=["Stand tall"]), ["My own words", "Stand tall"]),
+        (plan(add=["Look happy"]), ["My own words", "Look happy"]),
         (plan(change=[{"line": 1, "text": "Not my words"}]), ["My own words"]),
         (
             plan(
-                add=["Stand tall", "arms relaxed!"],
+                add=["Look happy", "eyes relaxed!"],
                 change=[{"line": 1, "text": "Not my words"}],
                 drop=[1],
                 restore=[1],
                 shirts="tucked",
             ),
-            ["My own words", "Stand tall"],
+            ["My own words", "Look happy"],
         ),
-        (plan(add=["Arms relaxed"]), ["My own words"]),
+        (plan(add=["Eyes relaxed"]), ["My own words"]),
     ],
 )
 async def test_an_edit_during_a_merge_survives(closet, model, second_look, expected):
-    await closet.save("Arms relaxed")
-    entered, release = model.block(plan(change=[{"line": 1, "text": "Arms crossed"}]))
+    await closet.save("Eyes relaxed")
+    entered, release = model.block(plan(change=[{"line": 1, "text": "Look serious"}]))
     model.replies.append(second_look)
     await closet.note()
     merging = asyncio.create_task(closet.merge())
@@ -228,8 +239,8 @@ async def test_an_edit_during_a_merge_survives(closet, model, second_look, expec
 
 
 async def test_two_merges_finishing_in_reverse_order_keep_both_notes(closet, model):
-    entered, release = model.block(plan(add=["Arms relaxed"]))
-    model.replies += [plan(add=["Arms relaxed"]), plan(add=["Stand tall"])]
+    entered, release = model.block(plan(add=["Eyes relaxed"]))
+    model.replies += [plan(add=["Eyes relaxed"]), plan(add=["Look happy"])]
     await closet.note("first")
     slow = asyncio.create_task(closet.merge())
     await entered.wait()
@@ -237,12 +248,12 @@ async def test_two_merges_finishing_in_reverse_order_keep_both_notes(closet, mod
     await closet.merge()
     release.set()
     await slow
-    assert (await closet.read())["lines"] == ["Arms relaxed", "Stand tall"]
+    assert (await closet.read())["lines"] == ["Eyes relaxed", "Look happy"]
     assert [call["note"] for call in model.calls] == ["first", "first", "second"]
 
 
 async def test_a_note_another_merge_finished_is_not_used_again(closet, model):
-    entered, release = model.block(plan(add=["Arms relaxed"]))
+    entered, release = model.block(plan(add=["Eyes relaxed"]))
     model.replies.append(plan())
     await closet.note()
     slow = asyncio.create_task(closet.merge())
@@ -264,10 +275,10 @@ async def test_a_failed_note_is_retried_later_and_added_once(closet, model, cloc
 
     clock.offset += preview_learning_service.RETRY_SECONDS
     assert await closet.start_due() is True
-    model.replies += [plan(add=["Arms relaxed"])]
+    model.replies += [plan(add=["Eyes relaxed"])]
     await closet.merge()
     after = await closet.read()
-    assert after["lines"] == ["Arms relaxed"]
+    assert after["lines"] == ["Eyes relaxed"]
     assert after["learning"] == {"added": 1, "failed": False, "waiting": False}
     assert await closet.start_due() is False
 
@@ -315,25 +326,25 @@ async def test_an_older_note_failing_again_does_not_hide_a_newer_success(closet,
 @pytest.mark.parametrize(
     ("newer", "older", "expected"),
     [
-        (plan(shirts="untucked"), plan(shirts="tucked"), (["Arms relaxed"], "untucked")),
+        (plan(shirts="untucked"), plan(shirts="tucked"), (["Eyes relaxed"], "untucked")),
         (
-            plan(change=[{"line": 1, "text": "Arms crossed"}]),
-            plan(change=[{"line": 1, "text": "Arms relaxed"}]),
-            (["Arms crossed"], "outfit"),
+            plan(change=[{"line": 1, "text": "Look serious"}]),
+            plan(change=[{"line": 1, "text": "Eyes relaxed"}]),
+            (["Look serious"], "outfit"),
         ),
         (
-            plan(change=[{"line": 1, "text": "Arms crossed"}]),
-            plan(add=["Arms relaxed", "Stand tall"]),
-            (["Arms crossed", "Stand tall"], "outfit"),
+            plan(change=[{"line": 1, "text": "Look serious"}]),
+            plan(add=["Eyes relaxed", "Look happy"]),
+            (["Look serious", "Look happy"], "outfit"),
         ),
-        (plan(drop=[1]), plan(add=["arms relaxed.", "Stand tall"]), (["Stand tall"], "outfit")),
+        (plan(drop=[1]), plan(add=["eyes relaxed.", "Look happy"]), (["Look happy"], "outfit")),
     ],
     ids=["shirts", "reworded", "old wording added", "dropped"],
 )
 async def test_an_older_note_tried_again_does_not_reverse_a_newer_one(
     closet, model, clock, newer, older, expected, saved_between
 ):
-    await closet.save("Arms relaxed")
+    await closet.save("Eyes relaxed")
     model.replies += [RuntimeError("provider down"), newer, older]
     await closet.note("older")
     await closet.note("newer")
@@ -348,10 +359,10 @@ async def test_an_older_note_tried_again_does_not_reverse_a_newer_one(
 
 
 async def test_a_newer_note_can_return_to_an_old_wording(closet):
-    await closet.save("Arms relaxed")
-    await closet.learn(plan(change=[{"line": 1, "text": "Arms crossed"}]))
-    after = await closet.learn(plan(change=[{"line": 1, "text": "Arms relaxed"}]))
-    assert (after["lines"], after["learning"]["failed"]) == (["Arms relaxed"], False)
+    await closet.save("Eyes relaxed")
+    await closet.learn(plan(change=[{"line": 1, "text": "Look serious"}]))
+    after = await closet.learn(plan(change=[{"line": 1, "text": "Eyes relaxed"}]))
+    assert (after["lines"], after["learning"]["failed"]) == (["Eyes relaxed"], False)
 
 
 async def test_a_job_starts_no_note_it_has_no_time_for(closet, model, clock):
@@ -379,7 +390,7 @@ def test_a_second_endpoint_gets_its_turn_within_the_job():
 async def test_learning_and_the_list_leave_suggestions_cached(
     closet, client, auth_headers, session_maker
 ):
-    await closet.save("Arms relaxed")
+    await closet.save("Eyes relaxed")
 
     async def context():
         async with session_maker() as session:
@@ -389,8 +400,8 @@ async def test_learning_and_the_list_leave_suggestions_cached(
 
     before = await context()
     await closet.learn(plan())
-    await closet.learn(plan(add=["Stand tall"]))
-    await closet.save("Stand tall")
+    await closet.learn(plan(add=["Look happy"]))
+    await closet.save("Look happy")
     assert await context() == before
     await client.patch(URL, headers=auth_headers, json={"variety_level": "high"})
     assert await context() != before
@@ -399,8 +410,8 @@ async def test_learning_and_the_list_leave_suggestions_cached(
 async def test_a_stored_version_alone_is_an_empty_list(closet, client, auth_headers):
     await closet.read()
     await closet.stored({"rev": "old"})
-    learned = await closet.learn(plan(add=["Stand tall"]))
-    assert (learned["lines"], learned["tuck"]) == (["Stand tall"], "outfit")
+    learned = await closet.learn(plan(add=["Look happy"]))
+    assert (learned["lines"], learned["tuck"]) == (["Look happy"], "outfit")
     rev = {"rev": learned["rev"]}
     response = await client.patch(URL, headers=auth_headers, json={"preview_preferences": rev})
     assert response.status_code == 200
@@ -413,10 +424,10 @@ async def test_a_stored_version_alone_is_an_empty_list(closet, client, auth_head
         "",
         "Sure, I updated the list.",
         "{}",
-        plan(add=["Stand tall"])[:-12],
+        plan(add=["Look happy"])[:-12],
         plan(add=[7]),
         plan(add=["   "]),
-        plan(add=["Stand tall\nArms crossed"]),
+        plan(add=["Look happy\nLook serious"]),
         plan(add=["Stand\x00tall"]),
         plan(add=["Stand\ud800tall"]),
         plan(add=["x" * 121]),
@@ -429,20 +440,20 @@ async def test_a_stored_version_alone_is_an_empty_list(closet, client, auth_head
     ],
 )
 async def test_a_broken_answer_leaves_the_list(closet, broken):
-    before = await closet.save("Arms relaxed")
+    before = await closet.save("Eyes relaxed")
     after = await closet.learn(broken)
     assert {**after, "learning": None} == {**before, "learning": None}
     assert after["learning"]["failed"] is True
 
 
 async def test_a_fenced_answer_is_read(closet):
-    learned = await closet.learn(f"```json\n{plan(add=['Stand tall'])}\n```")
-    assert learned["lines"] == ["Stand tall"]
+    learned = await closet.learn(f"```json\n{plan(add=['Look happy'])}\n```")
+    assert learned["lines"] == ["Look happy"]
 
 
 async def test_a_reset_during_a_merge_stays_empty(closet, model, client, auth_headers):
-    await closet.save("Arms relaxed")
-    entered, release = model.block(plan(add=["Stand tall"]))
+    await closet.save("Eyes relaxed")
+    entered, release = model.block(plan(add=["Look happy"]))
     await closet.note()
     merging = asyncio.create_task(closet.merge())
     await entered.wait()
@@ -455,26 +466,26 @@ async def test_a_reset_during_a_merge_stays_empty(closet, model, client, auth_he
 
 
 async def test_saving_the_list_clears_the_notice(closet):
-    learned = await closet.learn(plan(add=["Stand tall"]))
+    learned = await closet.learn(plan(add=["Look happy"]))
     assert learned["learning"]["added"] == 1
-    assert (await closet.save("Stand tall"))["learning"]["added"] is None
+    assert (await closet.save("Look happy"))["learning"]["added"] is None
 
 
 async def test_a_note_changes_only_its_own_list(closet, session_maker, model):
-    await closet.save("Arms relaxed")
+    await closet.save("Eyes relaxed")
     async with session_maker() as session:
         other = User(id=uuid4(), email=f"{uuid4()}@test.invalid", display_name="Other")
         session.add(other)
         await session.commit()
         try:
-            model.replies.append(plan(add=["Stand tall"]))
+            model.replies.append(plan(add=["Look happy"]))
             await closet.note(user_id=other.id)
             await closet.merge()
             assert model.calls == []
             await closet.merge(other.id)
             theirs = await PreferenceService(session).preview_preferences(other.id)
-            assert theirs["lines"] == ["Stand tall"]
-            assert (await closet.read())["lines"] == ["Arms relaxed"]
+            assert theirs["lines"] == ["Look happy"]
+            assert (await closet.read())["lines"] == ["Eyes relaxed"]
         finally:
             await session.delete(other)
             await session.commit()
@@ -510,7 +521,7 @@ async def test_changed_notes_reach_the_worker_and_the_list(
 ):
     url = preview_setup["url"]
     await shared.upload(client, auth_headers)
-    for note in ("Arms relaxed", " Arms relaxed ", "  "):
+    for note in ("Eyes relaxed", " Eyes relaxed ", "  "):
         preview = await redraw(client, auth_headers, url, note)
     for note in ("Great light", "Great light", ""):
         await comment(client, auth_headers, url, preview, note)
@@ -523,13 +534,13 @@ async def test_changed_notes_reach_the_worker_and_the_list(
         )
     ] * 2
 
-    model.replies += [plan(add=["Arms relaxed"]), plan(add=["Keep the light"])]
+    model.replies += [plan(add=["Eyes relaxed"]), plan(add=["Keep the light"])]
     await learn_preview_notes({"db_session_factory": session_maker}, str(preview_setup["user"]))
     assert [(call["note_kind"], call["note"]) for call in model.calls] == [
-        ("redraw", "Arms relaxed"),
+        ("redraw", "Eyes relaxed"),
         ("comment", "Great light"),
     ]
-    assert (await closet.read())["lines"] == ["Arms relaxed", "Keep the light"]
+    assert (await closet.read())["lines"] == ["Eyes relaxed", "Keep the light"]
     assert (await client.get(url, headers=auth_headers)).json()["stale_reasons"] == ["preferences"]
 
 
@@ -537,7 +548,7 @@ async def test_a_merge_that_changes_nothing_keeps_pictures_current(
     client, auth_headers, preview_setup, provider, closet
 ):
     await shared.upload(client, auth_headers)
-    await closet.save("Arms relaxed")
+    await closet.save("Eyes relaxed")
     await client.post(preview_setup["url"], headers=auth_headers)
     await closet.learn(plan())
     saved = await client.get(preview_setup["url"], headers=auth_headers)
@@ -549,12 +560,12 @@ async def test_notes_save_when_the_queue_is_down(
 ):
     preview_note_queue.enqueue_job.side_effect = ConnectionError("redis down")
     await shared.upload(client, auth_headers)
-    preview = await redraw(client, auth_headers, preview_setup["url"], "Arms relaxed")
+    preview = await redraw(client, auth_headers, preview_setup["url"], "Eyes relaxed")
     saved = await comment(client, auth_headers, preview_setup["url"], preview, "Great light")
     assert saved["comment"] == "Great light"
-    model.replies += [plan(add=["Arms relaxed"]), plan()]
+    model.replies += [plan(add=["Eyes relaxed"]), plan()]
     await closet.merge()
-    assert (await closet.read())["lines"] == ["Arms relaxed"]
+    assert (await closet.read())["lines"] == ["Eyes relaxed"]
 
 
 async def test_internal_ai_off_learns_nothing(
@@ -564,7 +575,7 @@ async def test_internal_ai_off_learns_nothing(
     await closet.note()
     monkeypatch.setattr(get_settings(), "ai_internal_enabled", False)
     preview_note_queue.enqueue_job.reset_mock()
-    preview = await redraw(client, auth_headers, preview_setup["url"], "Arms relaxed")
+    preview = await redraw(client, auth_headers, preview_setup["url"], "Eyes relaxed")
     await comment(client, auth_headers, preview_setup["url"], preview, "Great light")
     await closet.merge()
     assert not preview_note_queue.enqueue_job.called and model.calls == []
@@ -577,7 +588,7 @@ async def test_a_change_made_while_drawing_is_newer_than_the_note(
 ):
     entered, release = provider_gate
     await shared.upload(client, auth_headers)
-    await closet.save("Arms relaxed")
+    await closet.save("Eyes relaxed")
     drawing = asyncio.create_task(redraw(client, auth_headers, preview_setup["url"], "Look away"))
     await entered.wait()
     if change == "edit":
