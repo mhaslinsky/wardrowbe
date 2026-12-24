@@ -867,7 +867,11 @@ async def test_jpeg_threads_and_prompt_fence(
     assert (await client.post(preview_setup["url"], headers=auth_headers)).status_code == 200
     assert provider.call_count == 2
     images, prompt, _ = provider.call_args_list[0].args
-    assert provider.call_args.kwargs == {"mime_type": "image/jpeg"}
+    assert provider.call_args.kwargs == {
+        "mime_type": "image/jpeg",
+        "model": "gemini-nano-banana-3",
+        "image_config": {"imageSize": "2K", "aspectRatio": "3:4"},
+    }
     garments = json.loads(prompt.split("<garment_data>\n", 1)[1].split("\n</garment_data>", 1)[0])
     assert all(
         set(garment) == {"type", "colors", "primary_color", "layer", "fit"} for garment in garments
