@@ -211,6 +211,7 @@
     "empty": "No outfits",
     "wore": "I wore this",
     "swap": "Swap a piece",
+    "fresh": "Fresh",
     "logged": "Logged",
     "alreadyLogged": "Already logged: {name}",
     "failed": "Could not save",

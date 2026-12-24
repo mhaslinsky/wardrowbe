@@ -211,6 +211,7 @@
     "empty": "コーデがありません",
     "wore": "これを着ました",
     "swap": "アイテムを交換",
+    "fresh": "きれい",
     "logged": "記録済み",
     "alreadyLogged": "記録済み: {name}",
     "failed": "保存できませんでした",

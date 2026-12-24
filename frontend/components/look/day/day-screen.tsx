@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { CalendarCheck, MoreHorizontal } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
+import { FreshOrWash } from '@/components/look/fresh-or-wash';
 import { GridLoading, LIST_BLEED, listColumns } from '@/components/look/list-grid';
 import { OutfitTile } from '@/components/look/outfits/outfit-tile';
 import { rememberedAcross } from '@/components/look/outfits/use-outfits-view';
@@ -22,6 +23,7 @@ import { RejectNoteDialog } from '@/components/reject-note-dialog';
 import { Button } from '@/components/ui/button';
 import { loggedOutfitName, useDismissDaySuggestion, useLogDayWear, usePlanOutfit } from '@/lib/hooks/use-day-outfits';
 import { useItem } from '@/lib/hooks/use-items';
+import { useLoggedWear } from '@/lib/hooks/use-logged-wear';
 import { useOutfitTitle } from '@/lib/hooks/use-outfit-title';
 import type { Outfit } from '@/lib/hooks/use-outfits';
 import { usePreferences } from '@/lib/hooks/use-preferences';
@@ -78,6 +80,8 @@ export function DayScreen() {
   const looks = dayOptions.open.filter((look) => day === today || !look.isPlan || look === planned);
 
   const wear = useLogDayWear();
+  const { wears: loggedWears, logged: wearLogged } = useLoggedWear('/dashboard/suggest');
+  const loggedWear = loggedWears.find((one) => one.day === day) ?? null;
   const plan = usePlanOutfit();
   const planProblem = usePlanProblem();
   const dismiss = useDismissDaySuggestion();
@@ -142,7 +146,10 @@ export function DayScreen() {
       const saved = await wear.mutateAsync({ outfitId: outfit.id, date: day, itemIds, ...(suggestionId ? { suggestionId } : {}) });
       closeSheet();
       say(words('logged'));
-      if (shownDay.current === day && itemIds && 'outfit_id' in saved && saved.outfit_id !== outfit.id) router.push(`/dashboard/outfits/${saved.outfit_id}`);
+      const elsewhere = shownDay.current === day && itemIds && 'outfit_id' in saved && saved.outfit_id !== outfit.id
+        ? `/dashboard/outfits/${saved.outfit_id}` : undefined;
+      wearLogged(saved, day, elsewhere);
+      if (elsewhere) router.push(elsewhere);
     } catch (error) {
       closeSheet();
       const name = await loggedOutfitName(error).catch(() => null);
@@ -248,7 +255,10 @@ export function DayScreen() {
         {wears.isLoading && <p>{common('loading')}</p>}
         {wears.isError && <ReadAgain message={to('calendar.wornError')} onRetry={() => void wears.refetch()} />}
         {logged ? (
-          <Worn key={day} day={day} wears={worn} disabled={!ready || busy} onNotice={say} />
+          <>
+            <Worn key={day} day={day} wears={worn} disabled={!ready || busy} onNotice={say} onLogged={(reply) => wearLogged(reply, day)} />
+            <FreshOrWash wear={loggedWear} />
+          </>
         ) : day >= today && (
           <Ask wish={wish} onWish={(change) => setChanged((before) => ({ ...before, ...change }))} current={day === today}>
             {!full && askButton('more', true)}

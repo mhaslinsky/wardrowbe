@@ -3,6 +3,7 @@
 import { OutfitPhoto } from '@/components/outfit-photo';
 import { OutfitPreview } from '@/components/outfit-preview';
 import { ActionBar, type BarAction } from '@/components/look/action-bar';
+import { FreshOrWash } from '@/components/look/fresh-or-wash';
 import { OutfitPicture } from '@/components/look/outfit/picture';
 import { OutfitPieces } from '@/components/look/outfit/pieces';
 import { OutfitStars } from '@/components/look/outfit/rating';
@@ -35,6 +36,7 @@ import { useOutfitRecord } from '@/lib/hooks/use-outfit-record';
 import { LineageCard } from '@/components/shared/lineage-card';
 import { CloneToLookbookDialog } from '@/components/shared/clone-to-lookbook-dialog';
 import { useDeleteOutfit, useOutfit } from '@/lib/hooks/use-outfits';
+import { useLoggedWear } from '@/lib/hooks/use-logged-wear';
 import { useWearToday } from '@/lib/hooks/use-studio';
 import { useOutfitPreview } from '@/lib/hooks/use-outfit-preview';
 import { useUserToday } from '@/lib/hooks/use-user';
@@ -62,6 +64,7 @@ export default function OutfitDetailPage() {
   const deleteMutation = useDeleteOutfit();
   const wearTodayMutation = useWearToday(outfitId ?? '');
   const getUserToday = useUserToday();
+  const { wear, logged } = useLoggedWear(`/dashboard/outfits/${addressId}`);
   // Reading only: a picture is drawn when the person asks for one.
   const { preview, pending: drawing, error: drawFailed, missingPhoto, draw } = useOutfitPreview(outfitId ?? '');
 
@@ -95,8 +98,8 @@ export default function OutfitDetailPage() {
     if (!date || date > getUserToday() || outfit?.unowned_item_ids?.length) return;
     try {
       const result = await wearTodayMutation.mutateAsync({ scheduled_for: date });
-      const alreadyLogged = (result as typeof result & { already_logged?: boolean }).already_logged;
-      toast.success(t(alreadyLogged ? 'detail.alreadyLogged' : 'detail.wearSaved'));
+      logged(result, date, result.id === addressId ? undefined : `/dashboard/outfits/${result.id}`);
+      toast.success(t(result.already_logged ? 'detail.alreadyLogged' : 'detail.wearSaved'));
       setWearOpen(false);
       router.push(`/dashboard/outfits/${result.id}`);
     } catch (error) {
@@ -173,6 +176,8 @@ export default function OutfitDetailPage() {
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+
+      <FreshOrWash wear={wear} />
 
       <div className={picture ? 'grid gap-4 lg:grid-cols-[auto_minmax(0,1fr)] lg:items-start lg:gap-8' : 'grid gap-4 lg:grid-cols-2 lg:items-start lg:gap-8'}>
         <div className="-mx-4 min-w-0 sm:mx-0">

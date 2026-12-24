@@ -6,6 +6,7 @@ import { API_BASE_PATH, ApiError, getAccessToken } from '@/lib/api';
 import { useSetTokenIfAvailable } from '@/lib/hooks/use-session-token';
 import { invalidateOutfitCaches, invalidateEveryItemWearCache } from '@/lib/hooks/cache-invalidation';
 import { queryKeys } from '@/lib/hooks/query-keys';
+import type { WearReply } from '@/lib/hooks/use-logged-wear';
 import type { Outfit } from '@/lib/hooks/use-outfits';
 import type { Item } from '@/lib/types';
 
@@ -63,7 +64,7 @@ export function useConfirmSelfie() {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (!response.ok) throw new ApiError('Photo confirmation failed', response.status, await response.json());
-      return response.json() as Promise<Outfit>;
+      return response.json() as Promise<Outfit & WearReply>;
     },
     onSuccess: () => {
       invalidateOutfitCaches(client);

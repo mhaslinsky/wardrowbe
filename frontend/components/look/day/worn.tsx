@@ -8,6 +8,7 @@ import { PLAN_HEADING } from '@/components/look/plan/styles';
 import { OutfitCardRating } from '@/components/outfits/outfit-card-rating';
 import { UndoWearActions } from '@/components/undo-wear-actions';
 import { cardOutfit } from '@/lib/hooks/use-day-outfits';
+import type { WearReply } from '@/lib/hooks/use-logged-wear';
 import { useOutfitTitle } from '@/lib/hooks/use-outfit-title';
 import { useInfiniteOutfits, type Outfit } from '@/lib/hooks/use-outfits';
 import { isWornSuggestion, useSuggestionCards, type WearEntry } from '@/lib/hooks/use-wears';
@@ -16,11 +17,12 @@ import { cn } from '@/lib/utils';
 
 const usable = (outfit: Outfit) => outfit.status !== 'rejected' && outfit.status !== 'expired';
 
-export function Worn({ day, wears, disabled, onNotice }: {
+export function Worn({ day, wears, disabled, onNotice, onLogged }: {
   day: string;
   wears: WearEntry[];
   disabled: boolean;
   onNotice: (message: string) => void;
+  onLogged: (reply: WearReply) => void;
 }) {
   const t = useTranslations('outfits.day');
   const titleOf = useOutfitTitle();
@@ -67,6 +69,7 @@ export function Worn({ day, wears, disabled, onNotice }: {
                   canReplace={only}
                   disabled={disabled}
                   onNotice={onNotice}
+                  onLogged={onLogged}
                 />
                 <OutfitCardRating outfitId={outfit.id} rating={outfit.feedback?.rating ?? null} />
               </div>

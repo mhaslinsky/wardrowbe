@@ -6,12 +6,14 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { Camera, Image as ImageIcon, Loader2, Plus } from 'lucide-react';
 import { TILE_BUTTON } from '@/components/look/closet/piece-tile';
+import { FreshOrWash } from '@/components/look/fresh-or-wash';
 import { LIST_BLEED, listColumns } from '@/components/look/list-grid';
 import { PlaceScreen } from '@/components/look/place-screen';
 import { clothesClass, CUT_OUT, PiecePlate, Tile } from '@/components/look/tile';
 import { HEADING, WORD_BUTTON } from '@/components/settings/rows';
 import { ACCEPTED_IMAGE_INPUT } from '@/lib/image-types';
 import { ApiError } from '@/lib/api';
+import { useLoggedWear } from '@/lib/hooks/use-logged-wear';
 import { useSelfieRecognition, useConfirmSelfie } from '@/lib/hooks/use-selfie';
 import { useItems } from '@/lib/hooks/use-items';
 import { ITEM_ROLE } from '@/lib/studio/canonical-order';
@@ -55,6 +57,7 @@ export default function SelfiePage() {
   const tc = useTranslations('common');
   const recognise = useSelfieRecognition();
   const confirm = useConfirmSelfie();
+  const { wear, logged } = useLoggedWear('/dashboard/selfie');
   const [selected, setSelected] = useState<Item[]>([]);
   const [requestId, setRequestId] = useState<string | null>(null);
   const [wardrobePage, setWardrobePage] = useState(1);
@@ -217,9 +220,10 @@ export default function SelfiePage() {
             </div>
           )}
           <Button className="mt-4 h-11 w-full lg:w-auto lg:px-10" disabled={locked || !selected.length || !requestId} onClick={() => {
-            if (requestId && photo) confirm.mutate({ request_id: requestId, item_ids: selected.map((item) => item.id), image: photo });
+            if (requestId && photo) confirm.mutate({ request_id: requestId, item_ids: selected.map((item) => item.id), image: photo }, { onSuccess: (saved) => { if (saved.feedback?.worn_at) logged(saved, saved.feedback.worn_at); } });
           }}>{confirm.isPending ? t('logging') : t('confirm')}</Button>
           {confirm.isSuccess && <p role="status" className="pt-3 text-sm">{t('logged')}</p>}
+          {confirm.isSuccess && <FreshOrWash wear={wear} className="pt-3" />}
           {confirm.isError && <p role="alert" className="pt-3 text-sm text-destructive">{t(confirmCode === 'DAY_LOGGED' ? 'dayLogged' : confirmCode === 'REQUEST_REUSED' ? 'requestReused' : confirmCode === 'CONFIRM_RESULT_DELETED' ? 'resultDeleted' : 'confirmError')}</p>}
           {loggedId && <Link href={`/dashboard/outfits/${loggedId}`} className={WORD_BUTTON}>{t('viewOutfit')}</Link>}
         </section>

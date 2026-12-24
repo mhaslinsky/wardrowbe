@@ -6,6 +6,7 @@ import { MoreHorizontal } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { BulkActionToolbar } from '@/components/bulk-action-toolbar';
 import { FilterWords } from '@/components/look/filter-words';
+import { FreshOrWash } from '@/components/look/fresh-or-wash';
 import { ListControls } from '@/components/look/list-controls';
 import { GridLoading, GridMore, GridProblem, LIST_BLEED, listColumns } from '@/components/look/list-grid';
 import { ScreenTitle } from '@/components/look/screen-title';
@@ -20,6 +21,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { useLoggedWear } from '@/lib/hooks/use-logged-wear';
 import { useInfiniteOutfitRecords, type OutfitRecordFilters } from '@/lib/hooks/use-outfits';
 import { useOccasionsMatching } from '@/lib/hooks/use-translated-constants';
 import { cn } from '@/lib/utils';
@@ -56,6 +58,7 @@ export function OutfitsScreen() {
   const tc = useTranslations('common');
   const tw = useTranslations('wardrobe');
   const view = useOutfitsView();
+  const { wear } = useLoggedWear(OUTFITS_PATH);
   const wide = useWide();
   const search = useRested(view.search);
   const occasionsMatching = useOccasionsMatching();
@@ -164,6 +167,7 @@ export function OutfitsScreen() {
           current={view.word}
           onChoose={view.chooseWord}
         />
+        <FreshOrWash wear={wear} className="pb-3" />
       </div>
 
       {selecting && (

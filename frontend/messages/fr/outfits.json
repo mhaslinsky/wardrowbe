@@ -211,6 +211,7 @@
     "empty": "Aucune tenue",
     "wore": "J’ai porté ça",
     "swap": "Changer une pièce",
+    "fresh": "Propre",
     "logged": "Enregistré",
     "alreadyLogged": "Déjà enregistré : {name}",
     "failed": "Échec de l’enregistrement",

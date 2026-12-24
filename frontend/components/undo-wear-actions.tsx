@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import type { Outfit } from '@/lib/hooks/use-outfits';
+import type { WearReply } from '@/lib/hooks/use-logged-wear';
 import { useLogDayWear, useUndoDayWear, type WashedItem } from '@/lib/hooks/use-day-outfits';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
@@ -102,8 +103,10 @@ function WashedDialog({ items, disabled, pending, onConfirm, onClose }: WashedPr
   </DialogContent></Dialog>;
 }
 
-export function UndoWearActions({ outfit, wearId, date, choices, choicesPending, choicesFailed, onReplaceOpen, canReplace = true, undoClassName, disabled, onNotice }: {
+export function UndoWearActions({ outfit, wearId, date, choices, choicesPending, choicesFailed, onReplaceOpen, canReplace = true, undoClassName, disabled, onNotice, onLogged }: {
   outfit: Outfit; wearId: string; date: string; choices: Choice[]; choicesPending?: boolean; choicesFailed?: boolean; onReplaceOpen?: (open: boolean) => void; canReplace?: boolean; disabled?: boolean; onNotice: (message: string) => void;
+  /** Called with the wear that Replace logs. */
+  onLogged?: (reply: WearReply) => void;
   /** Draws Undo as a plain word in this style. */
   undoClassName?: string;
 }) {
@@ -138,9 +141,10 @@ export function UndoWearActions({ outfit, wearId, date, choices, choicesPending,
       setItems([]);
       setReplaceOpen(false);
       if (chosen) {
-        await wear.mutateAsync(chosen.suggestionId
+        const saved = await wear.mutateAsync(chosen.suggestionId
           ? { outfitId: chosen.id, date, suggestionId: chosen.suggestionId }
           : { outfitId: chosen.id, date, itemIds: chosen.items.map((item) => item.id) });
+        onLogged?.(saved);
       }
       onNotice(stale ? t('learningStale') : chosen ? t('logged') : t('undone'));
     } catch {
