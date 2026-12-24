@@ -3,6 +3,8 @@
 import { Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
+import { PLAN_DAYS } from '@/components/look/plan/plan-day';
+import { shiftDay } from '@/components/look/week-strip';
 import { DetailsPanel } from '@/components/studio/details-panel';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -40,12 +42,13 @@ interface SaveSheetProps {
 export function SaveSheet(props: SaveSheetProps) {
   const t = useTranslations('outfits.build');
   const tn = useTranslations('outfits.new');
-  const { editing, items, name, occasion, day, worn, today, pending } = props;
+  const { editing, items, name, occasion, day, today, pending } = props;
+  const lastDay = shiftDay(today, PLAN_DAYS);
 
   let missing: string | null = null;
   if (items.length === 0) missing = tn('validation.needItem');
   else if (!editing && !occasion) missing = tn('validation.needOccasion');
-  else if (!editing && worn && day > today) missing = t('futureWear');
+  else if (!editing && day > lastDay) missing = t('dayTooFar');
 
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
@@ -70,12 +73,14 @@ export function SaveSheet(props: SaveSheetProps) {
           <div className="space-y-3">
             <div className="space-y-2">
               <Label htmlFor="build-day">{t('day')}</Label>
-              <Input id="build-day" type="date" value={day} onChange={(event) => props.onDayChange(event.target.value)} />
+              <Input id="build-day" type="date" max={lastDay} value={day} onChange={(event) => props.onDayChange(event.target.value)} />
             </div>
-            <Label className="flex min-h-11 items-center gap-3">
-              <Checkbox checked={worn} onCheckedChange={(checked) => props.onWornChange(checked === true)} />
-              {t('wore')}
-            </Label>
+            {day <= today && (
+              <Label className="flex min-h-11 items-center gap-3">
+                <Checkbox checked={props.worn} onCheckedChange={(checked) => props.onWornChange(checked === true)} />
+                {t('wore')}
+              </Label>
+            )}
           </div>
         )}
         <Button className="min-h-11 w-full" disabled={!!missing || pending || props.checking} onClick={props.onSave}>

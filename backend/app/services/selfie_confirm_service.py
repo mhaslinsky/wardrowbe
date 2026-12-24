@@ -3,7 +3,6 @@ from uuid import UUID
 
 from fastapi import HTTPException
 from sqlalchemy import select
-from sqlalchemy.exc import NoResultFound
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.considering import owned_item
@@ -44,20 +43,15 @@ class SelfieConfirmService:
         if previous is not None:
             if previous.payload_hash != payload_hash:
                 raise HTTPException(409, detail={"error_code": "REQUEST_REUSED"})
-            deleted_result = HTTPException(
-                410,
-                detail={
-                    "error_code": "CONFIRM_RESULT_DELETED",
-                    "worn_on": previous.worn_on.isoformat(),
-                },
-            )
             if previous.outfit_id is None:
-                raise deleted_result
-            try:
-                outfit = await load_full_outfit(self.db, previous.outfit_id)
-            except NoResultFound:
-                # Deletion can commit after the request lookup.
-                raise deleted_result from None
+                raise HTTPException(
+                    410,
+                    detail={
+                        "error_code": "CONFIRM_RESULT_DELETED",
+                        "worn_on": previous.worn_on.isoformat(),
+                    },
+                )
+            outfit = await load_full_outfit(self.db, previous.outfit_id)
             wear_id = await self.db.scalar(
                 select(OutfitWear.id).where(
                     OutfitWear.outfit_id == outfit.id, OutfitWear.local_date == previous.worn_on
@@ -77,6 +71,8 @@ class SelfieConfirmService:
         if set(available) != set(item_ids):
             raise ItemOwnershipError("Items are unavailable")
         worn_on = get_user_today(user)
+        # The day before the outfit, the order generating a day's options needs.
+        await WearService(self.db).lock_day(user.id, worn_on)
         source = await StudioService(self.db).create_from_scratch(
             user=user,
             item_ids=item_ids,

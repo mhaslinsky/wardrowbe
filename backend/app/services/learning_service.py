@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlalchemy.sql.elements import ColumnElement
 
+from app.data.color_seasons import ruled_out_colors
 from app.models.considering import owned_item, owned_outfit
 from app.models.item import ClothingItem, ItemHistory
 from app.models.learning import (
@@ -39,7 +40,7 @@ from app.services.outfit_rating_service import OutfitRatingService
 from app.services.outfit_text import own_text, rated_weather, suggestion_text, wear_text
 from app.services.wear_list_service import wear_occasions
 from app.utils.clothing import ITEM_ROLE
-from app.utils.garment_vocabulary import canonical_primary_color
+from app.utils.garment_vocabulary import canonical_color, canonical_colors, canonical_primary_color
 from app.utils.photo_urls import optional_image_url
 from app.utils.scales import rating_to_signed, rating_to_unit
 
@@ -51,6 +52,8 @@ NOT_TODAY_SIGNAL = 1.2 * NOT_TODAY_VERDICT - 0.6
 NEVER_SIGNAL = -0.5
 # The acceptance insights speak about habits, so a few answers are not enough for them.
 _MIN_VERDICTS_FOR_ACCEPTANCE_INSIGHT = 5
+INSIGHT_PROMPT_LIMIT = 5
+INSIGHT_PROMPT_LENGTH = 200
 
 # Stored rows predate item roles and use these names, so those roles keep them.
 _COMPOSITION_KEYS = {"base_top": "top", "footwear": "shoes", "outer_layer": "outerwear"}
@@ -192,6 +195,35 @@ class _PairTally:
     def rate(self, rating: int) -> None:
         self.total_rating_sum += rating
         self.rating_count += 1
+
+
+def own_color_choices(preferences: UserPreference | None) -> tuple[set[str], set[str]]:
+    """The colors the person's settings rule out, and their own favorites."""
+    if not preferences:
+        return set(), set()
+    favorites = preferences.color_favorites
+    return (
+        ruled_out_colors(favorites, preferences.color_avoid, preferences.style_profile),
+        set(canonical_colors(favorites or [])),
+    )
+
+
+def learned_weather_band(stored_weather: dict | None) -> str | None:
+    """The band an outfit is learned under, from the weather stored on it.
+
+    Prompts look a day's pattern up through this too, so both sides read the same temperature.
+    """
+    temp = (stored_weather or {}).get("temperature")
+    if temp is None:
+        return None
+    if temp < 5:
+        return "cold"
+    elif temp < 15:
+        return "cool"
+    elif temp < 25:
+        return "mild"
+    else:
+        return "hot"
 
 
 def score_interpretation(score: float) -> str:
@@ -602,8 +634,7 @@ class LearningService:
             rating = record.outfit.rating
             liked = rating is not None and rating_to_signed(rating) > 0
             for seen in record.observations:
-                temp = (seen.weather or {}).get("temperature")
-                bucket = self._get_temp_bucket(temp) if temp is not None else None
+                bucket = learned_weather_band(seen.weather)
                 positive = seen.kind == "wear" or (seen.kind == "rated" and liked)
                 for pair in _item_pairs(seen.item_ids) & tallies.keys():
                     tallies[pair].observe(seen, bucket, positive=positive)
@@ -680,16 +711,6 @@ class LearningService:
     ) -> None:
         current = _item_pairs(oi.item_id for oi in outfit.items)
         await self.rebuild_pair_scores(outfit.user_id, current | removed_pairs)
-
-    def _get_temp_bucket(self, temp: float) -> str:
-        if temp < 5:
-            return "cold"
-        elif temp < 15:
-            return "cool"
-        elif temp < 25:
-            return "mild"
-        else:
-            return "hot"
 
     def _compute_pair_compatibility(self, pair: _PairTally) -> Decimal:
         """Compute overall compatibility score for an item pair."""
@@ -788,18 +809,15 @@ class LearningService:
                         occasion_patterns[occasion]["colors"][color] += 1
 
             # Weather preferences
-            if seen.weather:
-                temp = seen.weather.get("temperature")
-                if temp is not None:
-                    bucket = self._get_temp_bucket(temp)
-                    if bucket not in weather_prefs:
-                        weather_prefs[bucket] = {"count": 0, "positive": 0, "layers": []}
-                    weather_prefs[bucket]["count"] += 1
-                    if signal > 0:
-                        weather_prefs[bucket]["positive"] += 1
-                    # A dismissed proposal says nothing about how many layers the user wears.
-                    if seen.kind in ("wear", "rated"):
-                        weather_prefs[bucket]["layers"].append(len(seen.items))
+            if bucket := learned_weather_band(seen.weather):
+                if bucket not in weather_prefs:
+                    weather_prefs[bucket] = {"count": 0, "positive": 0, "layers": []}
+                weather_prefs[bucket]["count"] += 1
+                if signal > 0:
+                    weather_prefs[bucket]["positive"] += 1
+                # A dismissed proposal says nothing about how many layers the user wears.
+                if seen.kind in ("wear", "rated"):
+                    weather_prefs[bucket]["layers"].append(len(seen.items))
 
         # Compute final scores
         # Lower threshold (1) to show data early; quality improves with more feedback
@@ -974,15 +992,14 @@ class LearningService:
             return []
 
         now = datetime.now(UTC)
-        showing = (
-            StyleInsight.user_id == user_id,
-            StyleInsight.is_acknowledged.is_(False),
-            (StyleInsight.expires_at.is_(None)) | (StyleInsight.expires_at > now),
-        )
-        # An acceptance insight that no longer holds goes even when nothing replaces it.
+        # An insight that no longer holds goes even when nothing replaces it.
         await self.db.execute(
             update(StyleInsight)
-            .where(*showing, StyleInsight.category == "overall")
+            .where(
+                StyleInsight.user_id == user_id,
+                StyleInsight.is_acknowledged.is_(False),
+                (StyleInsight.expires_at.is_(None)) | (StyleInsight.expires_at > now),
+            )
             .values(expires_at=now)
         )
         if profile.feedback_count < self.MIN_FEEDBACK_FOR_LEARNING:
@@ -1072,11 +1089,11 @@ class LearningService:
         # Style insights
         if profile.style_scores:
             top_styles = sorted(
-                profile.style_scores.items(),
+                [entry for entry in profile.style_scores.items() if entry[1] > 0.2],
                 key=lambda x: x[1],
                 reverse=True,
             )[:2]
-            if top_styles and top_styles[0][1] > 0.2:
+            if top_styles:
                 insights.append(
                     StyleInsight(
                         user_id=user_id,
@@ -1090,9 +1107,6 @@ class LearningService:
                     )
                 )
 
-        # A new set replaces the one still showing, so regenerating never stacks duplicates.
-        if insights:
-            await self.db.execute(update(StyleInsight).where(*showing).values(expires_at=now))
         for insight in insights:
             self.db.add(insight)
 
@@ -1117,6 +1131,24 @@ class LearningService:
         )
 
         return list(result.scalars().all())
+
+    async def get_prompt_insights(
+        self, user_id: UUID, preferences: UserPreference | None
+    ) -> list[str]:
+        """Active insights about taste that do not contradict the person's own colors."""
+        ruled_out, own_favorites = own_color_choices(preferences)
+        texts = []
+        for insight in await self.get_active_insights(user_id):
+            # These report the acceptance rate and say nothing about taste.
+            if insight.category == "overall":
+                continue
+            if insight.category == "color":
+                named = insight_message(insight)[1].get("color")
+                contradicted = ruled_out if insight.insight_type == "positive" else own_favorites
+                if not named or canonical_color(str(named)) in contradicted:
+                    continue
+            texts.append(insight.description.strip()[:INSIGHT_PROMPT_LENGTH])
+        return list(dict.fromkeys(filter(None, texts)))[:INSIGHT_PROMPT_LIMIT]
 
     async def acknowledge_insight(self, user_id: UUID, insight_id: UUID) -> bool:
         """Mark an insight as acknowledged by the user."""

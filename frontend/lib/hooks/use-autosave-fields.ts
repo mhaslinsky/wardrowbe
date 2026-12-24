@@ -59,7 +59,6 @@ function createResource<Fields extends object>(initial: Partial<Fields>, fallbac
     for (const key of fields(patch)) {
       if (sameValue(current.current[key], patch[key])) continue;
       failures.delete(key);
-      resetError = false;
       saved = false;
       if (sameValue(patch[key], base(key)) && !pending.has(key)) delete drafts[key];
       else drafts[key] = structuredClone(patch[key]);
@@ -159,7 +158,8 @@ function createResource<Fields extends object>(initial: Partial<Fields>, fallbac
     const result = new Promise<void>((resolve, reject) => { resets.push({ action, resolve, reject }); });
     send(); publish(); return result;
   };
-  return { current, stage, commit, replace, transform, reset, adopt, cancelPending,
+  const dismissResetError = () => { resetError = false; publish(); };
+  return { current, stage, commit, replace, transform, reset, dismissResetError, adopt, cancelPending,
     getSnapshot: () => view,
     subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
     attach: (binding: { current: Callbacks<Fields> }) => { bindings.add(binding); return () => { bindings.delete(binding); fallback = binding; }; },

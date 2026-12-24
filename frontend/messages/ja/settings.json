@@ -7,6 +7,7 @@
     "invalid": "終了は開始の2時間後以降にしてください"
   },
   "washing": {
+    "always": "常に",
     "countsTowardOutfitForType": "コーディネートの判定に含める：{type}",
     "laundryMode": "{type}の洗濯モード",
     "countWears": "数える",
@@ -86,7 +87,7 @@
     "colorsToAvoid": "避けたい色",
     "favoriteColors": "好きな色"
   },
-  "confirmReset": "選んだ色、洗濯、提案、プレビュー設定、AIエンドポイントをリセットしますか？",
+  "confirmReset": "選んだ色、洗濯間隔とモード、提案、除外したアイテムと組み合わせ、プレビュー設定、AIエンドポイントをリセットしますか？",
   "location": {
     "approximateDetected": "おおよその現在地を検出しました",
     "approximateDetectedWithReason": "おおよその現在地を検出しました ({reason})",
@@ -129,7 +130,7 @@
     }
   },
   "reset": "設定をリセット",
-  "resetScope": "選んだ色、洗濯、提案、プレビュー設定、AIエンドポイントがデフォルトに戻ります。",
+  "resetScope": "選んだ色、洗濯間隔とモード、提案、プレビュー設定、AIエンドポイントがデフォルトに戻ります。除外したアイテムと組み合わせは消去されます。",
   "styleProfile": {
     "title": "スタイルプロフィール"
   },
@@ -261,7 +262,6 @@
     "busy": "変更されていません。少し待って再試行してください。",
     "changed": "変更されていません。もう一度確認してください。",
     "failed": "変更されていません。保存できませんでした。",
-    "fixed": "灰色のスイッチは常に数えます。",
     "cannotRestore": "元に戻しても復元されないもの：",
     "lost": {
       "ratings": "一部の評価",

@@ -13,7 +13,7 @@ export interface Place {
 }
 
 const PLACES: Place[] = [
-  { id: 'today', href: '/dashboard', messageKey: 'today', group: 'main', claims: ['/dashboard/suggest'] },
+  { id: 'today', href: '/dashboard', messageKey: 'today', group: 'main', claims: ['/dashboard/suggest', '/dashboard/plan'] },
   { id: 'closet', href: '/dashboard/wardrobe', messageKey: 'closet', group: 'main', claims: ['/dashboard/wardrobe', '/dashboard/considering'] },
   { id: 'wishlist', href: '/dashboard/considering', messageKey: 'considering', group: 'top', claims: ['/dashboard/considering'] },
   { id: 'build', href: '/dashboard/outfits/new', messageKey: 'build', group: 'main', claims: ['/dashboard/outfits'] },
@@ -56,7 +56,7 @@ export const LOCATION_ADDRESS = '/dashboard/settings/account#location';
 
 /** Where a link to the old single settings page leads now. */
 export function oldSettingsAddress(hash: string): string {
-  if (hash === '#fit-profile') return '/dashboard/fit-profile';
+  if (hash === '#fit-profile') return '/dashboard/fit-profile#fit-profile';
   return hash === '#preview-photo' ? PREVIEW_PHOTO_ADDRESS : SETTINGS_ON_MORE;
 }
 

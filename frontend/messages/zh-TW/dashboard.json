@@ -36,6 +36,10 @@
     "undoGone": "現在無法復原了",
     "wear": "穿這套",
     "wearing": "今天穿著",
-    "week": "本週"
+    "week": "本週",
+    "dayPlan": "{date}:安排穿搭",
+    "dayPlanned": "{date}:已安排的穿搭",
+    "planned": "已安排",
+    "plannedOf": "已安排 · 1/{count}"
   }
 }

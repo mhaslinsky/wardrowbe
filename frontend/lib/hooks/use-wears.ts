@@ -100,7 +100,7 @@ export function useSuggestionsBetween(from: string, to: string, enabled = true) 
   return useSuggestionRange<CalendarSuggestion>(from, to, enabled, false);
 }
 
-/** One day's suggestions, each with the card it shows. */
-export function useSuggestionCards(date: string, enabled: boolean) {
-  return useSuggestionRange<SuggestionCard>(date, date, enabled, true);
+/** The suggestions of one day, or of the days up to another, each with the card it shows. */
+export function useSuggestionCards(date: string, enabled: boolean, to = date) {
+  return useSuggestionRange<SuggestionCard>(date, to, enabled, true);
 }

@@ -36,6 +36,10 @@
     "undoGone": "もう元に戻せません",
     "wear": "これを着る",
     "wearing": "今日のコーデ",
-    "week": "今週"
+    "week": "今週",
+    "dayPlan": "{date}:コーデを予定する",
+    "dayPlanned": "{date}:予定のコーデ",
+    "planned": "予定",
+    "plannedOf": "予定 · 1/{count}"
   }
 }

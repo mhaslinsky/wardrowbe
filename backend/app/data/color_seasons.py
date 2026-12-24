@@ -4,6 +4,8 @@
 # ColorWise Deep/Cool/Clear correspond to Dark/True/Bright in the source.
 from typing import Literal
 
+from app.utils.garment_vocabulary import canonical_colors
+
 ColorSeason = Literal[
     "deep-winter",
     "cool-winter",
@@ -74,3 +76,14 @@ COLOR_SEASONS = {
 def stored_color_season(style_profile: dict | None) -> str | None:
     season = (style_profile or {}).get("color_season")
     return season if isinstance(season, str) and season in COLOR_SEASONS else None
+
+
+def ruled_out_colors(
+    favorites: list[str] | None, avoided: list[str] | None, style_profile: dict | None
+) -> set[str]:
+    """The person's avoid list, plus what their season avoids unless they list it as a favorite."""
+    season = stored_color_season(style_profile)
+    season_avoids = set(COLOR_SEASONS[season]["avoid"]) if season else set()
+    return set(canonical_colors(avoided or [])) | (
+        season_avoids - set(canonical_colors(favorites or []))
+    )

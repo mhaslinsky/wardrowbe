@@ -84,7 +84,7 @@ export function AccessTokenSettings() {
       {(query.isError || mutation.isError || copyFailed) && <p role="alert" className="pt-2 text-sm text-destructive">{translate('failed')}</p>}
       {query.isPending && <p role="status" className="pt-2 text-sm text-muted-foreground">{translate('loading')}</p>}
       {query.data?.length === 0 && <p className="pt-2 text-sm text-muted-foreground">{translate('empty')}</p>}
-      {query.data && query.data.length > 0 && <ul>{query.data.map((token) => (
+      {query.data && query.data.length > 0 && <ul role="list">{query.data.map((token) => (
         <li key={token.id} aria-label={token.name} className="flex min-h-14 items-center justify-between gap-4 border-b py-2">
           <div className="min-w-0">
             <p className="break-words text-text">{token.name}</p>

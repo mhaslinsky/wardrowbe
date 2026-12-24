@@ -8,9 +8,11 @@ import { outfitPhoto, picturePieces } from './month-data';
 const ROWS = ['grid-rows-1', 'grid-rows-1', 'grid-rows-[46fr_54fr]', 'grid-rows-[46fr_54fr_24fr]'];
 
 /** Decorative: the control around it names the day or the outfit. */
-export function DayPicture({ outfit, piecesOnly, fit = 'cover', className }: {
+export function DayPicture({ outfit, piecesOnly, most, fit = 'cover', className }: {
   outfit: Outfit;
   piecesOnly?: boolean;
+  /** How many pieces there is room for. */
+  most?: number;
   /** `contain` shows the whole photo, on the plate where it does not fill the frame. */
   fit?: 'cover' | 'contain';
   className?: string;
@@ -23,7 +25,7 @@ export function DayPicture({ outfit, piecesOnly, fit = 'cover', className }: {
       </span>
     );
   }
-  const pieces = picturePieces(outfit);
+  const pieces = picturePieces(outfit, most);
   return (
     // Past three, one column would leave each piece too short to make out.
     <span className={cn('grid gap-px overflow-hidden bg-plate p-1', ROWS[pieces.length] ?? 'auto-rows-fr grid-cols-2', className)}>

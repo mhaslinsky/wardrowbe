@@ -1,9 +1,12 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { LightboxProvider } from '@/lib/lightbox-context';
+import { fireEvent, render as testingRender, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { OutfitCard } from '@/components/outfits/outfit-card';
 import { OutfitPreview } from '@/components/outfit-preview';
 import { outfitPreviewNetworkFake } from './outfit-preview-network-fake';
 import type { Outfit } from '@/lib/hooks/use-outfits';
+
+const render = (ui: Parameters<typeof testingRender>[0]) => testingRender(ui, { wrapper: LightboxProvider });
 
 vi.mock('@/lib/hooks/use-user', () => ({ useUserToday: () => () => '2026-10-28' }));
 vi.mock('@/lib/hooks/use-outfit-preview', async () => {

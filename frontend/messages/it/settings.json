@@ -7,6 +7,7 @@
     "invalid": "La fine deve essere almeno due ore dopo l’inizio"
   },
   "washing": {
+    "always": "Sempre",
     "countsTowardOutfitForType": "Conta per l’outfit: {type}",
     "laundryMode": "Modalità di lavaggio per {type}",
     "countWears": "Conta",
@@ -86,7 +87,7 @@
     "colorsToAvoid": "Colori da evitare",
     "favoriteColors": "Colori preferiti"
   },
-  "confirmReset": "Ripristinare colori scelti, lavaggio, suggerimenti, preferenze anteprima ed endpoint IA?",
+  "confirmReset": "Ripristinare colori scelti, intervalli e modalità di lavaggio, suggerimenti, capi e combinazioni esclusi, preferenze anteprima ed endpoint IA?",
   "location": {
     "approximateDetected": "Posizione approssimativa rilevata",
     "approximateDetectedWithReason": "Posizione approssimativa rilevata ({reason})",
@@ -129,7 +130,7 @@
     }
   },
   "reset": "Ripristina preferenze",
-  "resetScope": "Colori scelti, lavaggio, suggerimenti, preferenze anteprima ed endpoint IA tornano ai valori predefiniti.",
+  "resetScope": "Colori scelti, intervalli e modalità di lavaggio, suggerimenti, preferenze anteprima ed endpoint IA tornano ai valori predefiniti. I capi e le combinazioni esclusi vengono cancellati.",
   "styleProfile": {
     "title": "Profilo di stile"
   },
@@ -261,7 +262,6 @@
     "busy": "Nessuna modifica. Riprova tra poco.",
     "changed": "Nessuna modifica. Controlla di nuovo.",
     "failed": "Nessuna modifica. Salvataggio non riuscito.",
-    "fixed": "Gli interruttori in grigio contano sempre.",
     "cannotRestore": "Tornare indietro non ripristina:",
     "lost": {
       "ratings": "Alcune valutazioni",
