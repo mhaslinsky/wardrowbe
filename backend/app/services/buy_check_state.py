@@ -9,9 +9,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.considering import ItemPurchase, owned_item
 from app.models.item import ClothingItem, ItemHistory, ItemStatus
 from app.models.learning import UserLearningProfile
+from app.models.preference import UserPreference
 from app.schemas.fit_evidence import FitEvidence
 from app.services.fit_evidence_parser import EvidenceRecord, normalize, parse_item
 from app.services.fit_evidence_service import compare
+from app.services.learning_service import LearningService, own_color_choices
+from app.utils.garment_vocabulary import canonical_color
 
 DIMENSIONS = {
     "fit_and_cut": ("fit", "doesnt"),
@@ -30,6 +33,28 @@ def citation(record: EvidenceRecord, source_id: str) -> dict[str, Any]:
 
 def reason(kind: str, record: EvidenceRecord, source_ids: list[str]) -> dict[str, Any]:
     return {"kind": kind, "citations": [citation(record, source_id) for source_id in source_ids]}
+
+
+async def learned_state(db: AsyncSession, user_id: UUID) -> dict[str, Any]:
+    """What feedback has taught, without what contradicts the person's own color choices."""
+    profile = await db.get(UserLearningProfile, user_id)
+    preferences = await db.get(UserPreference, user_id)
+    ruled_out, own_favorites = own_color_choices(preferences)
+    learned = {
+        "color_scores": {
+            color: score
+            for color, score in profile.color_scores.items()
+            if canonical_color(color) not in (ruled_out if score > 0 else own_favorites)
+        }
+        if profile
+        else None,
+        "style_scores": profile.style_scores if profile else None,
+        "signal_counts": None,
+        "weight": "weaker than direct garment experience",
+    }
+    if insights := await LearningService(db).get_prompt_insights(user_id, preferences):
+        learned["insights"] = insights
+    return learned
 
 
 async def build_state(
@@ -115,7 +140,6 @@ async def build_state(
         )
     neighbours.sort(key=lambda row: (row["rank"], row["wear_count"], row["item_id"]), reverse=True)
     selected = neighbours[:15]
-    profile = await db.get(UserLearningProfile, user_id)
     type_ids = {item.id for item in garments if item.type == anchor.type}
     state = {
         "candidate": {
@@ -155,12 +179,7 @@ async def build_state(
             {key: value for key, value in row.items() if key not in {"record", "rank", "close"}}
             for row in selected
         ],
-        "learned": {
-            "color_scores": profile.color_scores if profile else None,
-            "style_scores": profile.style_scores if profile else None,
-            "signal_counts": None,
-            "weight": "weaker than direct garment experience",
-        },
+        "learned": await learned_state(db, user_id),
         "closet": {
             "owned_type_count": sum(item.type == anchor.type for item in garments),
             "owned_color_count": sum(
