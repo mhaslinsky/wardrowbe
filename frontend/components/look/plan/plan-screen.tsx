@@ -62,8 +62,7 @@ export function PlanScreen() {
   }, [known, asked, day, router]);
 
   const looks = suggestions.data ?? [];
-  // The server puts the plan first.
-  const planned = looks[0]?.origin === 'manual' ? looks[0] : undefined;
+  const planned = looks.find((look) => look.origin === 'manual');
   const options = looks.filter((look) => look !== planned);
 
   const send = async (request: () => Promise<unknown>, done: string, problem: (code?: string) => string) => {
@@ -116,7 +115,7 @@ export function PlanScreen() {
         {/* Not `disabled`, which would drop the focus out of the list. */}
         <Button
           variant={current ? 'secondary' : 'outline'}
-          className="mt-auto h-11 w-full px-1 aria-disabled:cursor-default aria-disabled:opacity-60"
+          className="h-11 w-full px-1 aria-disabled:cursor-default aria-disabled:opacity-60"
           aria-disabled={off || undefined}
           aria-label={t(current ? 'plannedNamed' : 'planNamed', { name })}
           onClick={() => { if (!off) void planIt(outfit.id, name); }}
@@ -163,7 +162,7 @@ export function PlanScreen() {
           ) : planned ? (
             <div className="mt-2 flex items-center gap-4 lg:block">
               <Link href={`/dashboard/outfits/${planned.outfit.id}`} tabIndex={-1} aria-hidden className="w-28 shrink-0 lg:block lg:w-full">
-                <DayPicture outfit={planned.outfit} fit="contain" className="aspect-[3/4] w-full" />
+                <DayPicture outfit={planned.outfit} fit="contain" className="aspect-[3/4] w-full lg:aspect-auto lg:h-[min(27rem,calc(100dvh-24rem))]" />
               </Link>
               <div className="min-w-0 flex-1 lg:flex lg:items-start lg:justify-between lg:gap-4 lg:pt-3">
                 <Link href={`/dashboard/outfits/${planned.outfit.id}`} className="block min-h-11 min-w-0 py-2 text-xl font-semibold leading-6">

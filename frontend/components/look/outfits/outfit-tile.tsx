@@ -67,7 +67,7 @@ export function OutfitTile({ outfit, across, selecting = false, selected = false
           {t('piecesInWash', { count: dirty })}
         </p>
       )}
-      {children}
+      {children && <div className="mt-auto pt-2">{children}</div>}
     </Tile>
   );
 }
