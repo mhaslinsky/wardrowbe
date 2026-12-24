@@ -6,6 +6,7 @@ import InspirationPage from '@/app/dashboard/inspiration/page';
 import type { InspirationLook } from '@/lib/hooks/use-inspiration';
 import { createQueryClient } from '@/lib/query-client';
 import inspiration from '@/messages/en/inspiration.json';
+import nav from '@/messages/en/nav.json';
 import common from '@/messages/en/common.json';
 import constants from '@/messages/en/constants.json';
 // Fixtures reuse CT107 slots; all-gap grouping, items and image URLs are schema-derived.
@@ -22,7 +23,7 @@ beforeEach(() => {
 afterEach(() => client.clear());
 function openPage(look: InspirationLook) {
   vi.mocked(fetch).mockImplementation(async () => new Response(JSON.stringify([look])));
-  render(<NextIntlClientProvider locale="en" messages={{ inspiration, common, constants }}>
+  render(<NextIntlClientProvider locale="en" messages={{ inspiration, nav, common, constants }}>
     <QueryClientProvider client={client}><InspirationPage /></QueryClientProvider>
   </NextIntlClientProvider>);
 }
