@@ -106,7 +106,7 @@ it('shows only the selected date’s open suggestions', async () => {
   // A day ahead is planned; it cannot be logged.
   expect(screen.queryByRole('button', { name: 'wore' })).not.toBeInTheDocument()
   await press('Tomorrow look', 'planNamed')
-  await waitFor(() => expect(api.post).toHaveBeenCalledExactlyOnceWith('/suggestions/plan', { outfit_id: 'next-outfit', date: tomorrow }))
+  await waitFor(() => expect(api.post).toHaveBeenCalledExactlyOnceWith('/suggestions/plan', { outfit_id: 'next-outfit', date: tomorrow, suggestion_id: 'tomorrow-row' }))
 })
 
 it.each([['notToday', 'not-today'], ['never', 'never']])('uses the suggestion’s %s action', async (label, route) => {

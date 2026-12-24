@@ -214,7 +214,7 @@ describe('planning', () => {
     expect(await within(await planned()).findByText('nothing')).toBeInTheDocument()
     fireEvent.click(await ready('Idea'))
     expect(await within(await planned()).findByRole('link', { name: 'Idea' })).toHaveAttribute('href', '/dashboard/outfits/Idea')
-    expect(state.post).toHaveBeenCalledWith('/suggestions/plan', { outfit_id: 'Idea', date: TOMORROW })
+    expect(state.post).toHaveBeenCalledWith('/suggestions/plan', { outfit_id: 'Idea', date: TOMORROW, suggestion_id: 's-Idea' })
     expect(screen.getByRole('status')).toHaveTextContent('plannedNamed Idea')
     fireEvent.click(await ready('Blue day'))
     expect(await within(await planned()).findByRole('link', { name: 'Blue day' })).toBeInTheDocument()
@@ -229,6 +229,15 @@ describe('planning', () => {
     expect(within(await region('options')).getAllByRole('link', { name: 'Idea' })).toHaveLength(2)
     expect(complaints.mock.calls.filter(([line]) => String(line).includes('same key'))).toEqual([])
     complaints.mockRestore()
+  })
+  it('names which of an outfit’s two suggestions it plans', async () => {
+    state.rows = [row('Idea', 'on_demand', TOMORROW), { ...row('Idea', 'on_demand', TOMORROW), id: 's-variant' }]
+    show()
+    const second = async () => within(await region('options')).getAllByRole('button', { name: 'planNamed Idea' })[1]
+    await waitFor(async () => expect(await second()).not.toHaveAttribute('aria-disabled'))
+    fireEvent.click(await second())
+    await waitFor(() => expect(state.post).toHaveBeenCalled())
+    expect(state.post.mock.calls).toEqual([['/suggestions/plan', { outfit_id: 'Idea', date: TOMORROW, suggestion_id: 's-variant' }]])
   })
   it('says on its tile which outfit is planned, and does not plan it again', async () => {
     state.rows = [row('Blue day', 'manual', TOMORROW)]

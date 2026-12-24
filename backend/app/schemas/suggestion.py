@@ -27,6 +27,8 @@ class PlanRequest(BaseModel):
 
     outfit_id: UUID
     date: Date
+    # The card being planned: the plan keeps its pieces, not the outfit's stored ones.
+    suggestion_id: UUID | None = None
 
 
 class DismissRequest(BaseModel):
