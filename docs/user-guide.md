@@ -9,7 +9,7 @@ This guide uses the English interface names. Open your Twill address in your pho
 1. Your Twill address and the installed app open straight to **Today**, or to the sign-in screen when you are signed out. Follow the sign-in screen. Depending on the server, this opens a sign-in provider or continues through a sign-in proxy. Follow that provider's instructions; an email code is not required on every installation. A development installation instead asks for an email and display name.
 2. The setup runs in this order: Welcome, Location, Style, First Item. Use **Skip for now** for optional steps you want to return to later.
 3. Set your location for weather-aware suggestions. Choose favorite colors, colors to avoid, and how strongly you prefer different styles.
-4. Add a first item, then choose **Go to Dashboard** to reach **Today**. You can change your preferences in **Settings**.
+4. Add a first item, then choose **Go to Dashboard** to reach **Today**. You can change your preferences later under **Settings** in **More**.
 
 If the browser signs in as another account, for example in a second tab, an open tab starts over and shows only that account's wardrobe.
 
@@ -19,11 +19,11 @@ Sources: [sign-in page](../frontend/app/login/page.tsx), [onboarding page](../fr
 
 On a phone, the bar at the bottom has **Today**, **Closet**, **Build**, **History** and **More**. On a computer, the bar at the top has **Today**, **Closet**, **Wishlist**, **Build**, **History**, **Inspiration**, **More** and **Search**. The current place is marked; the page of one outfit marks **History**. **Search** opens **Closet** with the cursor in the search box.
 
-**More** lists every other page: **Suggest Outfit**, **Outfits**, **Trips**, **Fit profile**, **AI Learning**, **Analytics**, **Outfit selfie**, **Notifications** and **Settings**. It also lists **Wishlist** and **Inspiration**, on a computer too. At the bottom of **More**, use **Language** to change the language and **Sign out** to leave.
+**More** has two parts. **Places** lists every other page: **Suggest Outfit**, **Outfits**, **Trips**, **AI Learning**, **Analytics** and **Outfit selfie**. It also lists **Wishlist** and **Inspiration**, on a computer too. **Settings** has a page each for **Look**, **Colors**, **Fit**, **Washing**, **Suggestions**, **Preview photo**, **Account** and **Notifications**. This guide writes them as **Settings > Colors** and so on. The arrow beside the title goes back to **More**, except on **Notifications**, which has no arrow. At the bottom, use **Language** to change the language and **Sign out** to leave.
 
 ## Choose how the app looks
 
-Open **Settings** and find **Look**.
+Open **Settings > Look**.
 
 1. Under **Mode**, choose **Light**, **Dark** or **System**. **System** follows your device.
 2. Under **Accent color**, choose **Orange**, **Gold**, **Green**, **Teal**, **Blue**, **Violet**, **Pink** or **Mono**.
@@ -104,7 +104,7 @@ Long bottoms have their own types: **Chinos**, **Trousers** (slacks and dress pa
 
 **Camisole**, **Bodysuit**, and **Sweatshirt** are tops, and an outfit gets only one of them or another top. **Heels** and **Flats** are footwear, **Poncho** is an outer layer for rain, and **Watch** is an accessory. Items you already own keep their type: a watch band saved as **Accessories** stays that way unless you change it in **Edit item** or run **Re-analyze and replace AI tags**.
 
-Choose **Robe** for loungewear. Robes stay out of outfit suggestions, pairings, and buying-check outfit ideas. You can add them to a manual outfit and its preview. The default wash interval is three wears, adjustable in **Settings**.
+Choose **Robe** for loungewear. Robes stay out of outfit suggestions, pairings, and buying-check outfit ideas. You can add them to a manual outfit and its preview. The default wash interval is three wears, adjustable in **Settings > Washing**.
 
 Sources: [upload form](../frontend/components/add-item-dialog.tsx), [accepted image types](../frontend/lib/image-types.ts), [closet screen](../frontend/components/look/closet/closet-screen.tsx), [item dialog](../frontend/components/item-detail-dialog.tsx), [outfit preview dialog](../frontend/components/outfit-preview-dialog.tsx), [English wardrobe labels](../frontend/messages/en/wardrobe.json), [redraw controls](../frontend/components/photo-redraw-controls.tsx), [redraw service](../backend/app/services/photo_redraw_service.py).
 
@@ -161,9 +161,9 @@ Sources: [plan screen](../frontend/components/look/plan/plan-screen.tsx), [Today
 
 ### Suggest an outfit
 
-In **Settings > Recommendation Settings > Outfit options per day**, choose 1 to 5. Changes save automatically. Scheduled runs generate that many options with one notification, and **Get options** fills the chosen day to that number. **Default (1 scheduled, 3 on request)** preserves the original counts. If the AI returns fewer options, those options are saved.
+In **Settings > Suggestions**, under **Outfit options per day**, choose 1 to 5. Changes save automatically. Scheduled runs generate that many options with one notification, and **Get options** fills the chosen day to that number. **Default (1 scheduled, 3 on request)** preserves the original counts. If the AI returns fewer options, those options are saved.
 
-1. Open **Suggest Outfit**. Set your location in Settings first if weather is missing.
+1. Open **Suggest Outfit**. Set your location in **Settings > Account** first if weather is missing.
 2. Choose the occasion. To include a particular piece, open **Build around a specific piece (optional)** and choose it from your wardrobe.
 3. Select **Get Suggestion**. Compare the options with **Compare All**, or look at one with **Focus View**. Read the weather information and styling advice before choosing.
 4. Use **Generate 3 New Looks** or **Try Another** when you want other options. Each option has **I wore this**, **Swap a piece**, **Not today**, **Never** and **Save**. **Save** keeps the outfit under **Saved** on the **Outfits** page. A new outfit from a suggestion or a schedule takes the AI's short title as its name; outfits you already have keep theirs, or stay unnamed. When outfits are combined, a name you typed is kept over the AI's title.
@@ -188,7 +188,7 @@ Pairings is not available for now.
 
 ### Recreate an inspiration photo
 
-1. Set your location in **Settings** first. Open **Inspiration** (on a phone, under **More**) and choose a **Photo or screenshot** of a look you like: JPEG, PNG, or WebP up to 10 MB.
+1. Set your location in **Settings > Account** first. Open **Inspiration** (on a phone, under **More**) and choose a **Photo or screenshot** of a look you like: JPEG, PNG, or WebP up to 10 MB.
 2. Select **Recreate and save**. This requires working vision AI and current weather at your location. Twill matches the look against your clothes and saves the result.
 3. Inspect the matched pieces and match percentages. **No match** means a part of the inspiration had no match; an **Added base layer** is shown separately.
 4. Use **Open outfit** to inspect the saved outfit. Inspiration looks that match the same pieces can open the same outfit. Confirm **Delete** to remove the inspiration look and its image. The saved outfit stays in your wardrobe.
@@ -210,7 +210,7 @@ Sources: [suggest page](../frontend/app/dashboard/suggest/page.tsx), [inspiratio
 
 An outfit you have not saved is kept in this browser for a day, so you can leave the page and come back to it. It is kept for your account only: someone who signs in after you does not see it. **Start fresh**, under **Save**, clears it.
 
-**See it on me** shows the pieces on screen on your photo before you save, while swiping or typing. It opens the picture you already have for these pieces, or draws one, which uses a paid AI call; swiping alone never does. You can keep changing pieces while it draws: a picture opens only for the pieces it was asked for. **Change pieces** goes back. An out-of-date picture says why and is drawn again only when you choose **Redraw**. **Shown with other small pieces** means the belt, socks or other small pieces in the picture differ from yours. Without a body photo, a link takes you to **Settings**. While you change an outfit that holds a piece you have not bought, the button is off and a line says **Includes unbought items**. Saving keeps the picture with the outfit, and an outfit you only tried on is not listed anywhere.
+**See it on me** shows the pieces on screen on your photo before you save, while swiping or typing. It opens the picture you already have for these pieces, or draws one, which uses a paid AI call; swiping alone never does. You can keep changing pieces while it draws: a picture opens only for the pieces it was asked for. **Change pieces** goes back. An out-of-date picture says why and is drawn again only when you choose **Redraw**. **Shown with other small pieces** means the belt, socks or other small pieces in the picture differ from yours. Without a body photo, a link takes you to **Settings > Preview photo**. While you change an outfit that holds a piece you have not bought, the button is off and a line says **Includes unbought items**. Saving keeps the picture with the outfit, and an outfit you only tried on is not listed anywhere.
 
 If the counting pieces match an outfit you already have, saving reuses that outfit instead of adding another. A name you type replaces the old one; a name that filled in by itself is used only if the outfit had none. New notes are added below the existing notes.
 
@@ -307,7 +307,7 @@ In **Count wears** mode, an item with a **Quantity** above 1 counts wears one co
 
 In **Settings > Washing**, choose a mode for each clothing type you own. Mode and wear interval changes save automatically for your wardrobe.
 
-Use **Counts toward the outfit** to save which clothing types should distinguish one outfit from another. By default, socks, neckwear, accessories and underwear ride along. The other clothing types count. Tops, bottoms, suits, dresses and other one-piece clothing, and footwear always count and cannot be switched off. These switches always show as on. To change other types, flip their switches, then choose **Review changes**. The preview shows each outfit that is **Combined** or **Split off**, which ones **Will be marked Never**, and what switching back can't restore. **Apply** saves the switches and lists what changed. **Cancel**, or a refused or busy save, leaves the switches as they were. If the server doesn't answer clearly, Settings says it couldn't tell and shows the switches as saved on the server. A change that regroups nothing saves without a preview. **Reset** in Settings keeps these switches.
+Use **Counts toward the outfit** to save which clothing types should distinguish one outfit from another. By default, socks, neckwear, accessories and underwear ride along. The other clothing types count. Tops, bottoms, suits, dresses and other one-piece clothing, and footwear always count and cannot be switched off. These switches always show as on. To change other types, flip their switches, then choose **Review changes**. The preview shows each outfit that is **Combined** or **Split off**, which ones **Will be marked Never**, and what switching back can't restore. **Apply** saves the switches and lists what changed. **Cancel**, or a refused or busy save, leaves the switches as they were. If the server doesn't answer clearly, the page says it couldn't tell and shows the switches as saved on the server. A change that regroups nothing saves without a preview. **Reset preferences** keeps these switches.
 
 - **Count wears** is the default. Choose 1 to 30 wears before washing, or **Never**. Select **Reset** to restore the built-in interval. If you switch back to this mode, the interval applies on the next wear or undo.
 - **I'll mark it** keeps counting wears. Logging a wear preserves the item's wash status and clean-copy count. **Edit item** disables the wash interval for these types. Trip planning can use clean pieces past their wear interval, with the usual single-wear limits for items like shirts and dresses. Use **Put in the wash** when the item needs washing.
@@ -343,7 +343,7 @@ Sources: [trip planning service](../backend/app/services/trip_service.py), [trip
 ### Set a schedule
 
 1. Open **Notifications** and choose **Add Schedule**.
-2. Pick **Day**, **Time**, and **Occasion**. Check your **Timezone** in Settings first.
+2. Pick **Day**, **Time**, and **Occasion**. Check your **Timezone** in **Settings > Account** first.
 3. **Send notification** defaults to on. If it is on and no enabled channel is available, the worker skips outfit generation entirely. Set up and enable a channel, or switch **Send notification** off to generate outfits without sending notifications.
 4. Enable **Notify day before** to deliver on the previous day at the configured **Time**, using tomorrow's forecast when available. Choose an evening time if you prefer. Review the displayed notification day and time.
 
@@ -369,7 +369,7 @@ Sources: [notifications page](../frontend/app/dashboard/notifications/page.tsx),
 
 ### Add reference photos
 
-In Settings, open **Preview photo** and **Show photos**. Start with **Front**, which is required for previews. You can also add **Quarter turn** and **Side**, for up to three full-length views in even light. Face the camera for the front view.
+Open **Settings > Preview photo** and choose **Show photos**. Start with **Front**, which is required for previews. You can also add **Quarter turn** and **Side**, for up to three full-length views in even light. Face the camera for the front view.
 
 Wear fitted clothes that show your shape clearly. A swimsuit or underwear is also an option if you are comfortable using those photos. Loose clothes hide your proportions and give the image generator less information. The generator uses the build and proportions visible in your photos, plus your height, inseam, and usual shirt, pants, and shoe sizes.
 
@@ -454,30 +454,41 @@ Feel and quality reasons use Fabric detail and Warmth notes. Pluses cite liked o
 
 ### Preferences and fit information
 
-In **Settings**, choices and color picks save immediately, sliders save when released, and text and number fields save when you leave the field. **Saved** confirms a save. If a save fails, **Could not save** appears. The field returns to its last saved value unless you edited it again; the error message gives the reason. **Reset** asks before restoring defaults. Leaving Settings saves valid text drafts. Invalid standing rules trigger a warning on navigation links and stay in the editor when you return. Saves continue in the same queue if you leave Settings and come back. Reloading or closing the tab warns while edits remain; confirming can discard unsaved edits. Preview preferences keep their **Save preview preferences** control.
+On **Colors**, **Fit**, **Washing**, **Suggestions** and **Account**, choices and color picks save immediately, sliders save when released, and text and number fields save when you leave the field. Beside the title, **Saved** confirms a save. If a save fails, **Could not save** appears. The field returns to its last saved value unless you edited it again; the error message gives the reason. Leaving a page saves valid text drafts. Invalid standing rules trigger a warning on navigation links. Invalid rules, coordinates and measurements are still there when you return, with the reason. Saves continue in the same queue when you go to another page. Reloading or closing the tab warns while edits remain; confirming can discard unsaved edits. Preview preferences and the fit profile have their own save buttons. **Saved** disappears while the fit profile has unsaved edits.
+
+**Reset preferences**, on **Settings > Account**, asks first. It restores the defaults for your color picks, **Washing**, **Suggestions**, preview preferences and **AI Endpoints**, and clears your excluded items and combinations. If it fails, **Could not save** stays on **Account** when you return. Your color season, **Counts toward the outfit** switches, location, measurements, fit profile, photos and look stay.
+
+**Settings > Account** has your name, email and:
 
 - **Location**: use **Use My Location** or enter both latitude and longitude and review the timezone. Coordinates save together. Browser permission can be denied; manual entry remains available.
-- **Style Profile**, **Favorite Colors**, and **Colors to Avoid**: describe the styles and colors you want.
+
+**Settings > Colors** has **Favorite Colors**, **Colors to Avoid** and your [color season](#choose-a-color-season).
+
+**Settings > Suggestions** has:
+
+- **Style Profile**: describe the styles you want.
 - **Temperature & Comfort**: choose temperature units, sensitivity, layering, and your hot and cold thresholds.
-- **Active hours**: choose **Start** and **End** in local time. The end must be at least two hours after the start. Changes save automatically. Outfit suggestions use the hourly weather within these hours (including the end hour) for scheduled outfits, a chosen date, and inspiration. Today uses only the remaining hours; the weather card shows the current reading. Trips use your hours when set; otherwise, they default to 10 AM to 6 PM. If the hourly forecast is unavailable, future dates use the whole-day forecast. **Reset** restores the server defaults.
-- **Washing** lets you set the laundry mode, wear interval and **Counts toward the outfit** switch by clothing type. See [laundry](#keep-laundry-up-to-date).
+- **Active hours**: choose **Start** and **End** in local time. The end must be at least two hours after the start. Changes save automatically. Outfit suggestions use the hourly weather within these hours (including the end hour) for scheduled outfits, a chosen date, and inspiration. Today uses only the remaining hours; the weather card shows the current reading. Trips use your hours when set; otherwise, they default to 10 AM to 6 PM. If the hourly forecast is unavailable, future dates use the whole-day forecast. **Reset preferences** restores the server defaults.
 - **Recommendation Settings**: choose a default occasion, outfit options per day, variety, repeat avoidance, and whether to prefer underused items. Turn on **Suggest underwear** to let daily outfit suggestions include at most one underwear piece; it is off by default.
 - **Standing rules**: add one instruction per line, up to 20 rules of 300 characters each.
-- **Body Measurements**: choose metric or imperial units, enter the measurements you know and usual clothing sizes. Unit changes wait for pending saves.
 
-Open **Fit profile** from **More** or the link in **Settings**. Use **Add brand size** under **Brand sizes** to record a brand, optional line, actual size, and note. Use **Add skip entry** under **Skip list** for brands or lines that do not work for you, with a reason. Add neck, sleeve, and thigh measurements in centimeters if useful. Describe a well-fitting piece under **Reference garment**, then save.
+**Settings > Washing** sets the laundry mode, wear interval and **Counts toward the outfit** switch by clothing type. See [laundry](#keep-laundry-up-to-date).
+
+**Settings > Fit** has your body measurements and the fit profile. Under **Body Measurements**, choose metric or imperial units, enter the measurements you know and usual clothing sizes. Unit changes wait for pending saves.
+
+Under **Fit profile**, use **Add brand size** under **Brand sizes** to record a brand, optional line, actual size, and note. Use **Add skip entry** under **Skip list** for brands or lines that do not work for you, with a reason. Add neck, sleeve, and thigh measurements in centimeters if useful. Describe a well-fitting piece under **Reference garment**, then save.
 
 Also correct individual clothing details and notes in Wardrobe. Personal measurements, brand sizes, and garment notes serve different purposes; a usual shirt size does not describe every brand's fit.
 
 If Fit profile reports **Profile changed**, another save has changed the stored profile. **Discard draft and reload** replaces your draft with the current version, so preserve any changes you need before choosing it.
 
-**AI Endpoints** is an advanced section for custom image-analysis endpoints. Without custom endpoints, the app uses server defaults. Ask the operator for a supported endpoint before changing it; **Test Connection** checks the selected endpoint.
+**AI Endpoints**, on **Settings > Account**, is an advanced section for custom image-analysis endpoints. Without custom endpoints, the app uses server defaults. Ask the operator for a supported endpoint before changing it; **Test Connection** checks the selected endpoint.
 
-**Access tokens** supports integrations that need account access. Create a named token only for an integration you intend to use, copy it when shown, and keep it private. It is shown only once. **Revoke** removes its access when you no longer need it.
+**Access tokens**, on **Settings > Account**, supports integrations that need account access. Create a named token only for an integration you intend to use, copy it when shown, and keep it private. It is shown only once. **Revoke** removes its access when you no longer need it.
 
 ### Choose a color season
 
-In **Settings**, find **Color season** beside **Favorite Colors** and **Colors to Avoid**. Use **Find your season on ColorWise.** to take the ColorWise analysis, then return, select the matching choice, such as **Cool Winter**. The choice saves immediately. Each person sets their own season.
+Open **Settings > Colors** and find **Color season**. Use **Find your season on ColorWise.** to take the ColorWise analysis, then return, select the matching choice, such as **Cool Winter**. The choice saves immediately. Each person sets their own season.
 
 Suggestions gently favor your season's colors for pieces worn near your face, such as tops, layers, coats, dresses, hats, and scarves. Bottoms and shoes are unaffected. Your explicit favorite and avoid colors take priority over the season; learned color preferences still contribute when scoring applies.
 
@@ -489,7 +500,7 @@ Changing style sliders keeps your saved color season. Only changing **Color seas
 
 The latest change saves after the current save finishes.
 
-Sources: [Settings](../frontend/app/dashboard/settings/page.tsx), [season palettes](../backend/app/data/color_seasons.py), [item scoring](../backend/app/services/item_scorer.py), [suggestion preferences](../backend/app/services/recommendation_service.py).
+Sources: [color settings](../frontend/components/settings/color-settings.tsx), [season palettes](../backend/app/data/color_seasons.py), [item scoring](../backend/app/services/item_scorer.py), [suggestion preferences](../backend/app/services/recommendation_service.py).
 
 ### AI call records
 
@@ -517,11 +528,11 @@ Open **AI Learning** after logging wears, rating outfits, or choosing **Not toda
 
 Outfit suggestions use what this page shows, including your active style insights and the weather pattern that fits the day's temperature. Your own choices win: the AI is not told that you favor a learned color if it is on your avoid list or if your color season avoids it, unless you chose that color as a favorite. **Should I buy this?** follows the same color rule and also uses your active style insights.
 
-If there is no learning data yet, rate an outfit, log a wear, or choose **Not today** or **Never** first, then use **Compute Now** to process it. **Recompute** refreshes an existing profile. When existing insights are shown, **New Insights** requests fresh style insights; **Dismiss** hides an insight. Review **Suggested Preference Updates**, then choose **Update Preferences** to open Settings and make the changes you want.
+If there is no learning data yet, rate an outfit, log a wear, or choose **Not today** or **Never** first, then use **Compute Now** to process it. **Recompute** refreshes an existing profile. When existing insights are shown, **New Insights** requests fresh style insights; **Dismiss** hides an insight. Review **Suggested Preference Updates**, then choose **Update Preferences** to open **Settings > Colors** and make the changes you want.
 
 These summaries reflect recorded feedback. A blank section can mean there is not enough feedback yet.
 
-Sources: [settings page](../frontend/app/dashboard/settings/page.tsx), [fit profile page](../frontend/app/dashboard/fit-profile/page.tsx), [fit profile form](../frontend/components/fit-profile-settings.tsx), [access tokens](../frontend/components/access-token-settings.tsx), [learning page](../frontend/app/dashboard/learning/page.tsx), [English settings](../frontend/messages/en/settings.json).
+Sources: [settings pages](../frontend/app/dashboard/settings), [shared saving](../frontend/lib/hooks/use-preference-fields.ts), [fit profile page](../frontend/app/dashboard/fit-profile/page.tsx), [fit profile form](../frontend/components/fit-profile-settings.tsx), [access tokens](../frontend/components/access-token-settings.tsx), [learning page](../frontend/app/dashboard/learning/page.tsx), [English settings](../frontend/messages/en/settings.json).
 
 ## Share with a family
 
@@ -548,7 +559,7 @@ Source: [analytics page](../frontend/app/dashboard/analytics/page.tsx).
 
 ## When something does not work
 
-- Missing weather: review your location and timezone in Settings.
+- Missing weather: review your location and timezone in **Settings > Account**.
 - Incomplete item details: check the analysis queue, then edit the item or retry analysis.
 - No useful outfit: add missing basics and footwear, correct tags, check laundry status, and review the occasion and preferences.
 - Missing notifications: check the channel, schedule, delivery switch, and timezone. Ask the operator to check SMTP, ntfy, or background jobs as appropriate.

@@ -17,11 +17,19 @@
   "suggestOutfit": "Suggérer une tenue",
   "userFallback": "Utilisateur",
   "considering": "Liste d’envies",
-  "fitProfile": "Profil de coupe",
   "today": "Aujourd’hui",
   "closet": "Dressing",
   "build": "Créer",
   "more": "Plus",
   "main": "Principal",
-  "language": "Langue"
+  "language": "Langue",
+  "places": "Rubriques",
+  "look": "Apparence",
+  "colors": "Couleurs",
+  "fit": "Coupe",
+  "washing": "Lavage",
+  "suggestions": "Suggestions",
+  "previewPhoto": "Photo d’aperçu",
+  "account": "Compte",
+  "backToMore": "Retour à Plus"
 }

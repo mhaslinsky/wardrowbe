@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useLocationDetection } from '@/lib/hooks/use-location-detection';
+import { useScrollToHash } from '@/lib/hooks/use-scroll-to-hash';
 import type { ProfileFieldsState } from '@/lib/hooks/use-profile-fields';
 import { LOCATION_NAME_MAX_LENGTH } from '@/lib/location';
 
@@ -33,11 +34,12 @@ export function LocationSettings({ profile }: { profile: ProfileFieldsState }) {
   const t = useTranslations('settings');
   const tc = useTranslations('common');
   const tConst = useTranslations('constants');
+  const part = useScrollToHash<HTMLDivElement>('location');
   const { isGettingLocation, detectLocation } = useLocationDetection(profile);
   const { location_name: locationName = '', location_lat: locationLat = '', location_lon: locationLon = '', timezone = 'UTC' } = profile.values;
 
   return (
-    <Card>
+    <Card id="location" ref={part} className="scroll-mt-4 lg:scroll-mt-20">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <MapPin className="h-5 w-5" />

@@ -31,6 +31,7 @@ import { useTypeLabel, useWeatherConditionLabel } from '@/lib/hooks/use-translat
 import { useUserProfile, useUserToday } from '@/lib/hooks/use-user';
 import { useSuggestionCards, useWearsBetween } from '@/lib/hooks/use-wears';
 import { useWeather } from '@/lib/hooks/use-weather';
+import { LOCATION_ADDRESS } from '@/lib/places';
 import { displayValue, type TempUnit } from '@/lib/temperature';
 import { cn } from '@/lib/utils';
 
@@ -84,7 +85,7 @@ function Degrees() {
           )}
         </>
       ) : isError ? (
-        <Link data-words="tl" href="/dashboard/settings" className={`pointer-events-auto ${LINK} ${PHOTO_TEXT.tl}`}>{t('setLocation')}</Link>
+        <Link data-words="tl" href={LOCATION_ADDRESS} className={`pointer-events-auto ${LINK} ${PHOTO_TEXT.tl}`}>{t('setLocation')}</Link>
       ) : null}
     </div>
   );

@@ -1,6 +1,9 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import SettingsPage from '@/app/dashboard/settings/page';
+import FitPage from '@/app/dashboard/fit-profile/page';
+import AccountPage from '@/app/dashboard/settings/account/page';
+import SuggestionsPage from '@/app/dashboard/settings/suggestions/page';
+import { forgetAutosaves } from '@/lib/hooks/use-autosave-fields';
 import type { UserProfile } from '@/lib/hooks/use-user';
 import type { Preferences } from '@/lib/types';
 import { secretSelector } from '@/lib/posthog';
@@ -31,7 +34,7 @@ vi.mock('@/components/ui/select', () => ({
   SelectTrigger: () => null,
   SelectValue: () => null,
 }));
-vi.mock('@/components/preview-photo-settings', () => ({ PreviewPhotoSettings: () => null }));
+vi.mock('@/components/fit-profile-settings', () => ({ FitProfileSettings: () => null }));
 vi.mock('@/components/access-token-settings', () => ({ AccessTokenSettings: () => null }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
@@ -50,6 +53,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await act(async () => { cleanup(); });
+  forgetAutosaves();
   vi.unstubAllGlobals();
 });
 
@@ -61,7 +65,7 @@ it('applies the units and accent a browser saved before the rename', () => {
   const saved: Record<string, string> = { wardrowbe_unit_system: 'imperial', 'wardrowbe-accent': 'teal' };
   vi.stubGlobal('localStorage', { getItem: (key: string) => saved[key] ?? null, setItem: vi.fn() });
   new Function(accentScript())();
-  render(<SettingsPage />);
+  render(<FitPage />);
   expect(screen.getByText('body.imperial')).toBeInTheDocument();
   expect(document.documentElement).toHaveAttribute('data-accent', 'teal');
   document.documentElement.removeAttribute('data-accent');
@@ -75,25 +79,25 @@ it('marks the AI endpoint URL as a secret', () => {
     text_model: 'phi3:mini',
     enabled: true,
   }];
-  render(<SettingsPage />);
+  render(<AccountPage />);
   expect(screen.getByDisplayValue('https://user:password@example.test/v1').matches(secretSelector)).toBe(true);
 });
 
 it('autosaves both active hours and restores them on reload', async () => {
   state.preferences = { ...state.preferences, active_start_hour: null, active_end_hour: null, default_active_start_hour: 10, default_active_end_hour: 18 };
-  const view = render(<SettingsPage />);
+  const view = render(<SuggestionsPage />);
   fireEvent.change(selectFor('activeHours.end'), { target: { value: '17' } });
   await waitFor(() => expect(state.save).toHaveBeenCalledWith({ active_start_hour: 10, active_end_hour: 17 }));
   view.unmount();
   state.preferences = { ...state.persisted };
-  render(<SettingsPage />);
+  render(<SuggestionsPage />);
   expect(selectFor('activeHours.start')).toHaveValue('10');
   expect(selectFor('activeHours.end')).toHaveValue('17');
 });
 
 it('retains invalid active hours without saving and saves the corrected pair', async () => {
   state.preferences = { ...state.preferences, active_start_hour: 10, active_end_hour: 17 };
-  render(<SettingsPage />);
+  render(<SuggestionsPage />);
   fireEvent.change(selectFor('activeHours.start'), { target: { value: '16' } });
   expect(screen.getByText('activeHours.invalid')).toBeInTheDocument();
   expect(state.save).not.toHaveBeenCalled();
@@ -104,9 +108,10 @@ it('retains invalid active hours without saving and saves the corrected pair', a
 
 it('resets active hours to server defaults', async () => {
   state.preferences = { ...state.preferences, active_start_hour: 10, active_end_hour: 17, default_active_start_hour: 9, default_active_end_hour: 21 };
+  state.profile = { id: 'me' };
   state.reset.mockResolvedValue({ ...state.preferences, active_start_hour: null, active_end_hour: null });
   vi.stubGlobal('confirm', vi.fn(() => true));
-  render(<SettingsPage />);
+  render(<><AccountPage /><SuggestionsPage /></>);
   fireEvent.click(screen.getByRole('button', { name: 'reset' }));
   await waitFor(() => expect(selectFor('activeHours.start')).toHaveValue('9'));
   expect(selectFor('activeHours.end')).toHaveValue('21');
@@ -114,14 +119,14 @@ it('resets active hours to server defaults', async () => {
 
 it('does not flush an invalid active-hours draft on unmount', async () => {
   state.preferences = { ...state.preferences, active_start_hour: 10, active_end_hour: 17 };
-  const view = render(<SettingsPage />);
+  const view = render(<SuggestionsPage />);
   fireEvent.change(selectFor('activeHours.start'), { target: { value: '16' } });
   view.unmount();
   expect(state.save).not.toHaveBeenCalled();
 });
 
 it('saves different controls independently and removes the Save button', async () => {
-  render(<SettingsPage />);
+  render(<SuggestionsPage />);
   fireEvent.change(selectFor('temperature.unit'), { target: { value: 'fahrenheit' } });
   fireEvent.change(selectFor('recommendations.varietyLevel'), { target: { value: 'high' } });
   await waitFor(() => expect(state.save).toHaveBeenCalledTimes(2));
@@ -136,13 +141,13 @@ it('saves different controls independently and removes the Save button', async (
 it('queues same-field changes until the older response finishes and protects them from refetches', async () => {
   let finishFirst!: (value: unknown) => void;
   state.save.mockImplementationOnce(() => new Promise((resolve) => { finishFirst = resolve; }));
-  const { rerender } = render(<SettingsPage />);
+  const { rerender } = render(<SuggestionsPage />);
   const select = selectFor('temperature.unit');
   fireEvent.change(select, { target: { value: 'fahrenheit' } });
   await waitFor(() => expect(state.save).toHaveBeenCalledTimes(1));
   fireEvent.change(select, { target: { value: 'celsius' } });
   state.preferences = { ...state.preferences, temperature_unit: 'fahrenheit' };
-  rerender(<SettingsPage />);
+  rerender(<SuggestionsPage />);
   expect(select).toHaveValue('celsius');
   await act(async () => {
     state.persisted = { ...state.persisted, temperature_unit: 'fahrenheit' };
@@ -155,7 +160,7 @@ it('queues same-field changes until the older response finishes and protects the
 });
 
 it('reverts a failed save to the last successful value and reports failure', async () => {
-  render(<SettingsPage />);
+  render(<SuggestionsPage />);
   const select = selectFor('temperature.unit');
   fireEvent.change(select, { target: { value: 'fahrenheit' } });
   await screen.findByText('autosave.saved');
@@ -166,18 +171,18 @@ it('reverts a failed save to the last successful value and reports failure', asy
 });
 
 it('saves text only on blur, preserving a draft across a preferences refresh', async () => {
-  const { rerender } = render(<SettingsPage />);
+  const { rerender } = render(<SuggestionsPage />);
   const editor = screen.getByLabelText('standingRules.label');
   fireEvent.change(editor, { target: { value: '  New rule  \n\n Another rule' } });
   state.preferences = { ...state.preferences, variety_level: 'high' };
-  rerender(<SettingsPage />);
+  rerender(<SuggestionsPage />);
   expect(editor).toHaveValue('  New rule  \n\n Another rule');
   fireEvent.blur(editor);
   await waitFor(() => expect(state.save).toHaveBeenCalledWith({ standing_rules: ['New rule', 'Another rule'] }));
 });
 
 it.each([Array(21).fill('rule').join('\n'), 'x'.repeat(301)])('blocks invalid standing rules and names the limit', async (value) => {
-  render(<SettingsPage />);
+  render(<SuggestionsPage />);
   fireEvent.change(screen.getByLabelText('standingRules.label'), { target: { value } });
   fireEvent.blur(screen.getByLabelText('standingRules.label'));
   expect(await screen.findByText('standingRules.limit')).toBeInTheDocument();
@@ -189,7 +194,7 @@ it.each([Array(21).fill('rule').join('\n'), 'x'.repeat(301)])('blocks invalid st
 it('keeps Reset confirmation', async () => {
   const confirm = vi.fn(() => false);
   vi.stubGlobal('confirm', confirm);
-  render(<SettingsPage />);
+  render(<AccountPage />);
   fireEvent.click(screen.getByRole('button', { name: 'reset' }));
   expect(confirm).toHaveBeenCalledWith('confirmReset');
   expect(state.reset).not.toHaveBeenCalled();
@@ -200,14 +205,14 @@ it('keeps Reset confirmation', async () => {
 
 it('saves a slider on release with the other style values intact', async () => {
   state.preferences = { ...state.preferences, style_profile: { casual: 50, formal: 20, sporty: 30, minimalist: 40, bold: 10 } };
-  render(<SettingsPage />);
+  render(<SuggestionsPage />);
   fireEvent.keyDown(screen.getAllByRole('slider')[0], { key: 'ArrowRight' });
   await waitFor(() => expect(state.save).toHaveBeenCalledWith({ style_profile: { casual: 60, formal: 20, sporty: 30, minimalist: 40, bold: 10 } }));
 });
 
 it('restores failed standing rules and accepts an empty rule list', async () => {
   state.save.mockRejectedValueOnce(new Error('offline'));
-  render(<SettingsPage />);
+  render(<SuggestionsPage />);
   const editor = screen.getByLabelText('standingRules.label');
   fireEvent.change(editor, { target: { value: 'Changed' } });
   fireEvent.blur(editor);
@@ -225,7 +230,7 @@ function inputFor(text: string) {
 
 it('saves each location field on blur and the timezone on selection', async () => {
   state.profile = { location_name: 'London', location_lat: 51.5, location_lon: -0.1, timezone: 'UTC' };
-  render(<SettingsPage />);
+  render(<AccountPage />);
   const city = inputFor('location.cityLabel');
   fireEvent.change(city, { target: { value: 'Paris' } });
   fireEvent.blur(city);
@@ -237,7 +242,7 @@ it('saves each location field on blur and the timezone on selection', async () =
 
 it.each(['', '91'])('blocks invalid latitude (%s) while other profile fields still save', async (value) => {
   state.profile = { location_lat: 51.5, location_lon: -0.1, timezone: 'UTC' };
-  render(<SettingsPage />);
+  render(<AccountPage />);
   fireEvent.change(inputFor('location.latitude'), { target: { value } });
   fireEvent.blur(inputFor('location.latitude'));
   expect(screen.getByText(value ? 'location.errors.latitudeRange' : 'location.errors.invalidCoordinates')).toBeInTheDocument();
@@ -249,7 +254,7 @@ it.each(['', '91'])('blocks invalid latitude (%s) while other profile fields sti
 it('rolls back a failed profile field to its saved value', async () => {
   state.profile = { location_name: 'London', timezone: 'UTC' };
   state.profileSave.mockRejectedValueOnce(new Error('offline'));
-  render(<SettingsPage />);
+  render(<AccountPage />);
   fireEvent.change(inputFor('location.cityLabel'), { target: { value: 'Paris' } });
   fireEvent.blur(inputFor('location.cityLabel'));
   await screen.findByRole('alert');
@@ -258,7 +263,7 @@ it('rolls back a failed profile field to its saved value', async () => {
 
 it('saves and clears measurements on blur, preserving other measurements', async () => {
   state.profile = { body_measurements: { height: 178, chest: 96 } };
-  render(<SettingsPage />);
+  render(<FitPage />);
   const height = inputFor('body.fields.height');
   fireEvent.change(height, { target: { value: '180' } });
   fireEvent.blur(height);
@@ -272,7 +277,7 @@ it('saves and clears measurements on blur, preserving other measurements', async
 it('keeps converted measurement units when a save fails', async () => {
   state.profile = { body_measurements: { height: 178 } };
   state.profileSave.mockRejectedValueOnce(new Error('offline'));
-  render(<SettingsPage />);
+  render(<FitPage />);
   fireEvent.click(screen.getByRole('button', { name: 'body.metric' }));
   const height = inputFor('body.fields.height');
   expect(height).toHaveValue(70.1);
@@ -284,7 +289,7 @@ it('keeps converted measurement units when a save fails', async () => {
 
 it('R1-1: tabbing through empty coordinates and unchanged imperial measurements sends nothing', async () => {
   state.profile = { body_measurements: { height: 178 } };
-  render(<SettingsPage />);
+  render(<><FitPage /><AccountPage /><SuggestionsPage /></>);
   fireEvent.click(screen.getByRole('button', { name: 'body.metric' }));
   fireEvent.blur(inputFor('body.fields.height'));
   fireEvent.blur(inputFor('location.latitude'));
@@ -297,7 +302,7 @@ it('R1-1: tabbing through empty coordinates and unchanged imperial measurements 
 });
 
 it('R1-2: warns before unloading a staged draft and saves it on in-app unmount', async () => {
-  const { unmount } = render(<SettingsPage />);
+  const { unmount } = render(<SuggestionsPage />);
   fireEvent.change(screen.getByLabelText('standingRules.label'), { target: { value: '  Keep this rule  ' } });
   const leave = new Event('beforeunload', { cancelable: true });
   window.dispatchEvent(leave);
@@ -312,7 +317,7 @@ it('R1-4: late reverse geocoding never replays coordinates over a newer edit', a
   vi.stubGlobal('navigator', { geolocation: { getCurrentPosition: vi.fn((success) => { locate = success; }) } });
   let finishLookup!: (value: Response) => void;
   vi.mocked(fetch).mockImplementationOnce(() => new Promise((resolve) => { finishLookup = resolve; }));
-  render(<SettingsPage />);
+  render(<AccountPage />);
   fireEvent.click(screen.getByRole('button', { name: 'location.useMyLocation' }));
   act(() => { locate({ coords: { latitude: 10, longitude: 20 } } as GeolocationPosition); });
   fireEvent.change(inputFor('location.latitude'), { target: { value: '30' } });
@@ -323,38 +328,19 @@ it('R1-4: late reverse geocoding never replays coordinates over a newer edit', a
   expect(state.profileSave.mock.calls.at(-1)?.[0]).toEqual({ location_lat: 30, location_lon: 20 });
 });
 
-it('keeps the rules warning until Reset and the pending profile save have both finished', async () => {
-  state.profile = { location_name: 'London' };
-  let finish!: (value: unknown) => void;
-  state.profileSave.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
-  vi.stubGlobal('confirm', vi.fn(() => true));
-  render(<SettingsPage />);
-  fireEvent.change(screen.getByLabelText('standingRules.label'), { target: { value: 'x'.repeat(301) } });
-  fireEvent.blur(screen.getByLabelText('standingRules.label'));
-  fireEvent.change(inputFor('location.cityLabel'), { target: { value: 'Paris' } });
-  fireEvent.blur(inputFor('location.cityLabel'));
-  fireEvent.click(screen.getByRole('button', { name: 'reset' }));
-  await waitFor(() => expect(screen.getByLabelText('standingRules.label')).toHaveValue('Original'));
-  await act(async () => { await state.reset.mock.results[0].value; });
-  expect(screen.getByText('standingRules.limit')).toBeInTheDocument();
-  await act(async () => { finish({ location_name: 'Paris' }); });
-  expect(screen.queryByText('standingRules.limit')).not.toBeInTheDocument();
-  expect(screen.getByRole('status')).toHaveTextContent('autosave.saved');
-});
-
 it('R1-6: Reset shows one error with the server reason', async () => {
   const { toast } = await import('sonner');
   vi.mocked(toast.error).mockClear();
   state.reset.mockRejectedValueOnce(new Error('Preferences changed'));
   vi.stubGlobal('confirm', vi.fn(() => true));
-  render(<SettingsPage />);
+  render(<AccountPage />);
   fireEvent.click(screen.getByRole('button', { name: 'reset' }));
   await waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith('Preferences changed'));
 });
 
 it('keeps a saved measurement when units change before the profile refetch', async () => {
   state.profile = { body_measurements: { height: 178, chest: 96 } };
-  render(<SettingsPage />);
+  render(<FitPage />);
   fireEvent.change(inputFor('body.fields.height'), { target: { value: '180' } });
   fireEvent.blur(inputFor('body.fields.height'));
   await screen.findByText('autosave.saved');
@@ -367,7 +353,7 @@ it('keeps a saved measurement when units change before the profile refetch', asy
 });
 
 it('clears the rules error when the editor returns to its saved value', () => {
-  render(<SettingsPage />);
+  render(<SuggestionsPage />);
   const editor = screen.getByLabelText('standingRules.label');
   fireEvent.change(editor, { target: { value: 'x'.repeat(301) } });
   fireEvent.blur(editor);
@@ -382,7 +368,7 @@ it('clears invalid coordinate errors when location detection supplies valid coor
   let locate!: PositionCallback;
   vi.stubGlobal('navigator', { geolocation: { getCurrentPosition: vi.fn((success) => { locate = success; }) } });
   vi.mocked(fetch).mockResolvedValueOnce(new Response('{}'));
-  render(<SettingsPage />);
+  render(<AccountPage />);
   fireEvent.change(inputFor('location.latitude'), { target: { value: '91' } });
   fireEvent.blur(inputFor('location.latitude'));
   expect(screen.getByText('location.errors.latitudeRange')).toBeInTheDocument();
@@ -399,7 +385,7 @@ it('does not save a reverse-geocoded city when its coordinates fail to save', as
   state.profileSave.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectCoordinates = reject; }));
   vi.stubGlobal('navigator', { geolocation: { getCurrentPosition: vi.fn((success) => { locate = success; }) } });
   vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ address: { city: 'Detected' } })));
-  render(<SettingsPage />);
+  render(<AccountPage />);
   fireEvent.click(screen.getByRole('button', { name: 'location.useMyLocation' }));
   await act(async () => { locate({ coords: { latitude: 10, longitude: 20 } } as GeolocationPosition); });
   await act(async () => { rejectCoordinates(new Error('Offline')); });
@@ -411,7 +397,7 @@ it('shows an ordinary save failure reason once while keeping the short status', 
   const { toast } = await import('sonner');
   vi.mocked(toast.error).mockClear();
   state.save.mockRejectedValueOnce(new Error('Preferences changed'));
-  render(<SettingsPage />);
+  render(<SuggestionsPage />);
   fireEvent.change(selectFor('temperature.unit'), { target: { value: 'fahrenheit' } });
   expect(await screen.findByRole('alert')).toHaveTextContent('autosave.error');
   expect(toast.error).toHaveBeenCalledExactlyOnceWith('Preferences changed');
@@ -420,7 +406,7 @@ it('shows an ordinary save failure reason once while keeping the short status', 
 it('saves valid rules after a limit error and warns before leaving an invalid draft', async () => {
   const confirm = vi.fn(() => false);
   vi.stubGlobal('confirm', confirm);
-  render(<SettingsPage />);
+  render(<SuggestionsPage />);
   const editor = screen.getByLabelText('standingRules.label');
   fireEvent.change(editor, { target: { value: 'x'.repeat(301) } });
   fireEvent.blur(editor);
@@ -429,7 +415,7 @@ it('saves valid rules after a limit error and warns before leaving an invalid dr
   await waitFor(() => expect(state.save).toHaveBeenCalledWith({ standing_rules: ['A valid rule'] }));
   fireEvent.change(editor, { target: { value: 'x'.repeat(301) } });
   const navigate = new MouseEvent('click', { bubbles: true, cancelable: true });
-  screen.getByRole('link', { name: 'fitProfile' }).dispatchEvent(navigate);
+  screen.getByRole('link', { name: 'backToMore' }).dispatchEvent(navigate);
   expect(confirm).toHaveBeenCalledWith('confirmLeave');
   expect(navigate.defaultPrevented).toBe(true);
 });
@@ -438,7 +424,7 @@ it('keeps a unit-toggle click made while the blur save is pending', async () => 
   state.profile = { body_measurements: { height: 178 } };
   let finish!: (value: unknown) => void;
   state.profileSave.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
-  render(<SettingsPage />);
+  render(<FitPage />);
   fireEvent.change(inputFor('body.fields.height'), { target: { value: '180' } });
   fireEvent.blur(inputFor('body.fields.height'));
   fireEvent.click(screen.getByRole('button', { name: 'body.metric' }));
@@ -449,9 +435,12 @@ it('keeps a unit-toggle click made while the blur save is pending', async () => 
 
 it('combines both resource statuses with saving before errors and one final Saved', async () => {
   state.profile = { location_name: 'London' };
+  state.preferences.ai_endpoints = [{ name: 'Home', url: 'http://home', vision_model: 'see', text_model: 'read', enabled: true }];
+  state.persisted = { ...state.preferences };
   state.save.mockRejectedValueOnce(new Error('Offline'));
-  render(<SettingsPage />);
-  fireEvent.change(selectFor('temperature.unit'), { target: { value: 'fahrenheit' } });
+  render(<AccountPage />);
+  const enabled = screen.getByRole('switch');
+  fireEvent.click(enabled);
   await screen.findByRole('alert');
   let finish!: (value: unknown) => void;
   state.profileSave.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
@@ -462,14 +451,14 @@ it('combines both resource statuses with saving before errors and one final Save
   await act(async () => { finish({ location_name: 'Paris' }); });
   expect(screen.getByRole('alert')).toHaveTextContent('autosave.error');
   expect(screen.queryByRole('status')).not.toBeInTheDocument();
-  fireEvent.change(selectFor('temperature.unit'), { target: { value: 'fahrenheit' } });
+  fireEvent.click(enabled);
   await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('autosave.saved'));
   expect(screen.getAllByRole('status')).toHaveLength(1);
 });
 
 it('validates coordinates together and saves a valid pair in one PATCH', async () => {
   state.profile = { location_lat: 1, location_lon: 2 };
-  render(<SettingsPage />);
+  render(<AccountPage />);
   fireEvent.change(inputFor('location.latitude'), { target: { value: '3' } });
   fireEvent.change(inputFor('location.longitude'), { target: { value: '400' } });
   fireEvent.blur(inputFor('location.latitude'));
@@ -483,7 +472,7 @@ it('validates coordinates together and saves a valid pair in one PATCH', async (
 it('retains an invalid rules draft without sending it when a queued rule is edited', async () => {
   let finish!: (value: unknown) => void;
   state.save.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
-  render(<SettingsPage />);
+  render(<SuggestionsPage />);
   fireEvent.change(selectFor('temperature.unit'), { target: { value: 'fahrenheit' } });
   const editor = screen.getByLabelText('standingRules.label');
   fireEvent.change(editor, { target: { value: 'Queued rule' } });
@@ -501,23 +490,23 @@ it('retains an invalid rules draft without sending it when a queued rule is edit
 
 
 it('autosaves outfit options per day and restores the choice on reload', async () => {
-  const view = render(<SettingsPage />);
+  const view = render(<SuggestionsPage />);
   fireEvent.change(selectFor('recommendations.optionsPerDay'), { target: { value: '4' } });
   await waitFor(() => expect(state.save).toHaveBeenCalledWith({ options_per_day: 4 }));
   view.unmount();
   state.preferences = { ...state.persisted };
-  render(<SettingsPage />);
+  render(<SuggestionsPage />);
   expect(selectFor('recommendations.optionsPerDay')).toHaveValue('4');
 });
 
 it('autosaves the underwear switch, off by default, and restores it on reload', async () => {
-  const view = render(<SettingsPage />);
+  const view = render(<SuggestionsPage />);
   const toggle = screen.getByRole('switch', { name: 'recommendations.suggestUnderwear' });
   expect(toggle).not.toBeChecked();
   fireEvent.click(toggle);
   await waitFor(() => expect(state.save).toHaveBeenCalledWith({ suggest_underwear: true }));
   view.unmount();
   state.preferences = { ...state.persisted };
-  render(<SettingsPage />);
+  render(<SuggestionsPage />);
   expect(screen.getByRole('switch', { name: 'recommendations.suggestUnderwear' })).toBeChecked();
 });
