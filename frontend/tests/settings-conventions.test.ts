@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import ts from 'typescript';
 import { expect, it } from 'vitest';
 
@@ -8,14 +8,17 @@ it.each(['en', 'de', 'fr', 'it', 'ja', 'ko', 'zh-CN', 'zh-TW'])('R1-7: %s approx
 });
 
 it('R1-9: changed event handlers use descriptive parameter names', () => {
-  const source = ts.createSourceFile('settings.tsx', readFileSync('app/dashboard/settings/page.tsx', 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const parameters: string[] = [];
-  const visit = (node: ts.Node) => {
+  const visit = (node: ts.Node, source: ts.SourceFile) => {
     if (ts.isJsxAttribute(node) && node.name.getText(source) === 'onChange' && node.initializer && ts.isJsxExpression(node.initializer) && node.initializer.expression && ts.isArrowFunction(node.initializer.expression)) {
       parameters.push(...node.initializer.expression.parameters.map((parameter) => parameter.name.getText(source)));
     }
-    ts.forEachChild(node, visit);
+    ts.forEachChild(node, (child) => visit(child, source));
   };
-  visit(source);
+  for (const file of readdirSync('components/settings')) {
+    const source = ts.createSourceFile(file, readFileSync(`components/settings/${file}`, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    visit(source, source);
+  }
+  expect(parameters).toContain('event');
   expect(parameters).not.toContain('e');
 });

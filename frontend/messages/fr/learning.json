@@ -84,7 +84,7 @@
   "title": "Apprentissage IA",
   "weatherPreferences": {
     "description": "Comment vous vous habillez selon les conditions",
-    "layers": "~{count} couches",
+    "layers": "~{count} pièces",
     "title": "Préférences météo"
   },
   "weatherTypeCold": "Froid",

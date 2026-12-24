@@ -84,7 +84,7 @@
   "title": "KI-Lernprofil",
   "weatherPreferences": {
     "description": "Wie du dich bei verschiedenen Bedingungen kleidest",
-    "layers": "~{count} Schichten",
+    "layers": "~{count} Teile",
     "title": "Wetter-Vorlieben"
   },
   "weatherTypeCold": "Kalt",

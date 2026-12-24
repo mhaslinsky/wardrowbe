@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import SettingsPage from '@/app/dashboard/settings/page'
+import SuggestionsPage from '@/app/dashboard/settings/suggestions/page'
 
 const state = vi.hoisted(() => ({
   preferences: { standing_rules: ['Never a polo under an overshirt'] } as { standing_rules: string[] } | undefined,
@@ -30,7 +30,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 describe('standing rules settings', () => {
   it('loads, trims and saves rules, skipping blank lines', async () => {
-    render(<SettingsPage />)
+    render(<SuggestionsPage />)
     const editor = screen.getByLabelText('standingRules.label')
     expect(editor).toHaveValue('Never a polo under an overshirt')
     fireEvent.change(editor, { target: { value: '  Add a base shirt  \n\n Never a polo ' } })
@@ -39,7 +39,7 @@ describe('standing rules settings', () => {
   })
 
   it.each(['', Array(21).fill('rule').join('\n'), 'x'.repeat(301)])('handles empty or over-limit input', async (value) => {
-    render(<SettingsPage />)
+    render(<SuggestionsPage />)
     fireEvent.change(screen.getByLabelText('standingRules.label'), { target: { value } })
     fireEvent.blur(screen.getByLabelText('standingRules.label'))
     if (value === '') {
@@ -51,17 +51,15 @@ describe('standing rules settings', () => {
   })
 })
 
-vi.mock('@/components/preview-photo-settings', () => ({ PreviewPhotoSettings: () => null }))
-
 it('keeps the main Settings draft when preview preferences refresh', async () => {
   const original = state.preferences;
   if (!original) throw new Error('Expected seeded preferences');
   try {
-    const { rerender } = render(<SettingsPage />);
+    const { rerender } = render(<SuggestionsPage />);
     const editor = screen.getByLabelText('standingRules.label');
     fireEvent.change(editor, { target: { value: 'Keep this unsaved rule' } });
     state.preferences = { ...original, standing_rules: [...original.standing_rules] };
-    rerender(<SettingsPage />);
+    rerender(<SuggestionsPage />);
     expect(editor).toHaveValue('Keep this unsaved rule');
     expect(screen.queryByRole('button', { name: 'save' })).not.toBeInTheDocument();
   } finally { state.preferences = original; }
@@ -72,12 +70,12 @@ it.each([false, true])('omits unseeded standing rules when saving another field 
   const original = state.preferences;
   try {
     state.preferences = undefined;
-    const { rerender } = render(<SettingsPage />);
+    const { rerender } = render(<SuggestionsPage />);
     const input = screen.getByText('recommendations.avoidRepeatDays').parentElement!.querySelector('input')!;
     fireEvent.change(input, { target: { value: '4' } });
     if (lateLoad) {
       state.preferences = original;
-      rerender(<SettingsPage />);
+      rerender(<SuggestionsPage />);
     }
     fireEvent.blur(input);
     await waitFor(() => expect(state.save).toHaveBeenCalledWith({ avoid_repeat_days: 4 }));
@@ -88,12 +86,9 @@ it('allows explicitly clearing rules before the server data arrives', async () =
   const original = state.preferences;
   try {
     state.preferences = undefined;
-    render(<SettingsPage />);
+    render(<SuggestionsPage />);
     fireEvent.change(screen.getByLabelText('standingRules.label'), { target: { value: '   ' } });
     fireEvent.blur(screen.getByLabelText('standingRules.label'));
     await waitFor(() => expect(state.save).toHaveBeenCalledWith({ standing_rules: [] }));
   } finally { state.preferences = original; }
 });
-
-vi.mock('@/components/fit-profile-settings', () => ({ FitProfileSettings: () => null }));
-vi.mock('@/components/access-token-settings', () => ({ AccessTokenSettings: () => null }));

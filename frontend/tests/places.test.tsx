@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PhoneNav } from '@/components/phone-nav';
 import { TopNav } from '@/components/top-nav';
-import { currentPlace, morePlaces, phonePlaces, places, topPlaces } from '@/lib/places';
+import { currentPlace, morePlaces, phonePlaces, places, settingsPlaces, topPlaces } from '@/lib/places';
 
 const state = vi.hoisted(() => ({ pairings: false, family: false }));
 vi.mock('@/lib/feature-switches', () => ({
@@ -22,7 +22,7 @@ afterEach(() => {
 // Every address the old side menus and phone bar linked to.
 const OLD_ADDRESSES = [
   '', '/wardrobe', '/considering', '/suggest', '/inspiration', '/outfits', '/history', '/family/feed',
-  '/analytics', '/learning', '/trips', '/fit-profile', '/selfie', '/family', '/notifications', '/settings',
+  '/analytics', '/learning', '/trips', '/fit-profile', '/selfie', '/family', '/notifications',
 ].map((path) => `/dashboard${path}`);
 
 it('lists every old menu address exactly once', () => {
@@ -34,7 +34,7 @@ it('lists every old menu address exactly once', () => {
 });
 
 it('reaches every place from the phone bar or More', () => {
-  const reachable = [...phonePlaces(), ...morePlaces()].map((place) => place.id);
+  const reachable = [...phonePlaces(), ...morePlaces(), ...settingsPlaces()].map((place) => place.id);
   expect(reachable.sort()).toEqual(places().map((place) => place.id).sort());
 });
 
@@ -60,6 +60,7 @@ describe.each([
   ['/dashboard/inspiration', 'more', 'inspiration'],
   ['/dashboard/more', 'more', 'more'],
   ['/dashboard/settings', 'more', 'more'],
+  ['/dashboard/settings/washing', 'more', 'more'],
   ['/dashboard/family/feed', 'more', 'more'],
   ['/dashboard/wardrobes', 'more', 'more'],
 ])('at %s', (address, phone, top) => {
