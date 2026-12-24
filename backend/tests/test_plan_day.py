@@ -2,12 +2,13 @@ import asyncio
 from contextlib import contextmanager
 from datetime import UTC, datetime, time, timedelta
 from unittest.mock import patch
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import func, select, text
+from sqlalchemy.exc import DBAPIError
 
 from app.database import get_db
 from app.main import app
@@ -602,26 +603,154 @@ async def test_two_plans_at_once_leave_one_open(api, session_maker, db_session, 
     ) == ["skipped", "suggested"]
 
 
-async def test_a_plan_waits_for_the_days_other_writers(
-    api, session_maker, db_session, test_user, closet
+async def while_blocked(session_maker, pid, call):
+    """Whether the call waited on the holder before finishing."""
+    while not call.done():
+        if await _blocked_by(session_maker, pid):
+            return True
+        await asyncio.sleep(0.01)
+    return False
+
+
+@pytest.mark.parametrize("writer", ["plan", "undo_not_today"])
+async def test_a_day_writer_waits_for_the_days_other_writers(
+    api, session_maker, db_session, test_user, closet, writer
 ):
     day = get_user_today(test_user) + timedelta(days=2)
     outfit = await make_outfit(db_session, test_user, closet, ["shirt", "jeans"])
+    if writer == "undo_not_today":
+        row = await planned(api, outfit, day)
+        assert (await api.post(f"{SUGGESTIONS}/{row['id']}/not-today")).status_code == 200
 
     async with asyncio.timeout(TEST_HANG_CEILING_SECONDS):
         async with session_maker() as holder:
             pid = await holder.scalar(text("SELECT pg_backend_pid()"))
             await WearService(holder).lock_day(test_user.id, day)
-            call = asyncio.create_task(plan(api, outfit, day))
-            blocked = False
-            while not blocked and not call.done():
-                blocked = await _blocked_by(session_maker, pid)
-                await asyncio.sleep(0.01)
+            call = asyncio.create_task(
+                plan(api, outfit, day)
+                if writer == "plan"
+                else api.post(f"{SUGGESTIONS}/{row['id']}/not-today/undo")
+            )
+            blocked = await while_blocked(session_maker, pid, call)
             await holder.commit()
         response = await call
 
     assert blocked
+    assert response.status_code == (201 if writer == "plan" else 200), response.text
+
+
+async def test_not_today_on_a_plan_locks_rows_oldest_first(
+    api, session_maker, db_session, test_user, closet
+):
+    day = get_user_today(test_user) + timedelta(days=1)
+    outfit = await make_outfit(db_session, test_user, closet, ["shirt", "jeans"])
+    made = datetime(2026, 1, 1, tzinfo=UTC)
+    older = await add_row(db_session, outfit, day, created_at=made)
+    pressed = await add_row(
+        db_session, outfit, day, origin="manual", created_at=made + timedelta(minutes=1)
+    )
+
+    def lock(row):
+        return select(OutfitSuggestion.id).where(OutfitSuggestion.id == row.id)
+
+    async with asyncio.timeout(TEST_HANG_CEILING_SECONDS):
+        async with session_maker() as holder:
+            pid = await holder.scalar(text("SELECT pg_backend_pid()"))
+            await holder.execute(lock(older).with_for_update())
+            call = asyncio.create_task(api.post(f"{SUGGESTIONS}/{pressed.id}/not-today"))
+            blocked = await while_blocked(session_maker, pid, call)
+            # A writer going oldest first asks for the newer row next.
+            try:
+                await holder.execute(lock(pressed).with_for_update(nowait=True))
+                newer_row_free = True
+            except DBAPIError:
+                newer_row_free = False
+            await holder.rollback()
+        response = await call
+
+    assert blocked and newer_row_free
+    assert response.status_code == 200, response.text
+
+
+async def open_plan_ids(db, user_id, day) -> list[str]:
+    return [
+        str(row.id)
+        for row in (await rows_for(db, user_id, day)).values()
+        if row.origin == "manual" and row.status in ("suggested", "viewed")
+    ]
+
+
+async def test_undoing_a_not_today_leaves_one_plan(api, db_session, test_user, closet):
+    day = get_user_today(test_user) + timedelta(days=2)
+    first = await make_outfit(db_session, test_user, closet, ["shirt", "jeans"])
+    second = await make_outfit(db_session, test_user, closet, ["sweater", "jeans"])
+    old = await planned(api, first, day)
+    assert (await api.post(f"{SUGGESTIONS}/{old['id']}/not-today")).status_code == 200
+    new = await planned(api, second, day)
+
+    undone = await api.post(f"{SUGGESTIONS}/{old['id']}/not-today/undo")
+
+    assert undone.status_code == 200, undone.text
+    assert await open_plan_ids(db_session, test_user.id, day) == [old["id"]]
+    passed = (await rows_for(db_session, test_user.id))[UUID(new["id"])]
+    assert (passed.status, passed.responded_at) == ("skipped", None)
+
+
+async def undo_wear(api, outfit_id):
+    response = await api.post(f"/api/v1/outfits/{outfit_id}/undo-wear", json={})
+    assert response.status_code == 200, response.text
+
+
+async def wear(api, outfit, day):
+    response = await api.post(f"/api/v1/outfits/{outfit.id}/wore", json={"date": str(day)})
+    assert response.status_code == 200, response.text
+
+
+async def test_undoing_a_wear_leaves_the_worn_plan(api, db_session, test_user, closet):
+    today = get_user_today(test_user)
+    first = await make_outfit(db_session, test_user, closet, ["shirt", "jeans"])
+    second = await make_outfit(db_session, test_user, closet, ["sweater", "jeans"])
+    old = await planned(api, first, today)
+    await planned(api, second, today)
+    await wear(api, first, today)
+
+    await undo_wear(api, first.id)
+
+    assert await open_plan_ids(db_session, test_user.id, today) == [old["id"]]
+
+
+async def build_plan(api, db, user, closet, names, day) -> str:
+    """A plan as Build's "Plan for a day" writes it; it leaves the day's other plans open."""
+    before = await open_plan_ids(db, user.id, day)
+    response = await api.post(
+        "/api/v1/outfits/studio",
+        json={
+            "items": [str(closet[name].id) for name in names],
+            "occasion": "casual",
+            "scheduled_for": str(day),
+        },
+    )
     assert response.status_code == 201, response.text
+    (added,) = set(await open_plan_ids(db, user.id, day)) - set(before)
+    return added
+
+
+@pytest.mark.parametrize("built", ["before_the_wear", "after_the_wear"])
+async def test_undoing_a_wear_and_builds_plans(api, db_session, test_user, closet, built):
+    today = get_user_today(test_user)
+    worn = await make_outfit(db_session, test_user, closet, ["sweater", "boots"])
+    if built == "after_the_wear":
+        await wear(api, worn, today)
+    older = await build_plan(api, db_session, test_user, closet, ["shirt", "jeans"], today)
+    newer = await build_plan(api, db_session, test_user, closet, ["shirt", "boots"], today)
+    if built == "before_the_wear":
+        await wear(api, worn, today)
+
+    await undo_wear(api, worn.id)
+
+    # Only plans the undo itself reopens are cut down to one.
+    expected = [newer] if built == "before_the_wear" else [older, newer]
+    assert sorted(await open_plan_ids(db_session, test_user.id, today)) == sorted(expected)
 
 
 async def test_an_outfit_deleted_during_its_plan_stays_deleted(

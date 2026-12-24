@@ -225,8 +225,13 @@ async def undo_not_today(
     db: DbSession,
     user: Annotated[User, Depends(get_current_user)],
 ) -> SuggestionRead:
-    await WearService(db).begin(user)
-    suggestion = await SuggestionService(db).undo_dismiss(user, suggestion_id)
+    wears = WearService(db)
+    await wears.begin(user)
+    service = SuggestionService(db)
+    card = await service.card(user.id, suggestion_id)
+    if card is not None and card.origin == "manual":
+        await wears.lock_day(user.id, card.suggested_for)
+    suggestion = await service.undo_dismiss(user, suggestion_id)
     return await _commit_and_relearn(db, user, suggestion)
 
 

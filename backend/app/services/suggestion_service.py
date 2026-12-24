@@ -266,21 +266,45 @@ class SuggestionService:
                 plans.setdefault(row.outfit_id, row)
         return [*plans.values(), *(row for row in rows if row.outfit_id not in plans)]
 
+    async def open_plans(
+        self, user: User, day: date, also: UUID | None = None
+    ) -> list[OutfitSuggestion]:
+        """The day's open plans, and `also` in any status, locked oldest first."""
+        return list(
+            await self.db.scalars(
+                select(OutfitSuggestion)
+                .where(
+                    OutfitSuggestion.user_id == user.id,
+                    OutfitSuggestion.suggested_for == day,
+                    OutfitSuggestion.origin == "manual",
+                    or_(OutfitSuggestion.status.in_(OPEN_STATUSES), OutfitSuggestion.id == also),
+                )
+                .order_by(OutfitSuggestion.created_at, OutfitSuggestion.id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        )
+
+    async def keep_one_plan(
+        self, user: User, day: date, open_before: set[UUID], *preferred: UUID | None
+    ) -> None:
+        """If an undo reopened a plan, leave one open: a preferred one, else the newest."""
+        plans = await self.open_plans(user, day)
+        reopened = [row for row in plans if row.id not in open_before]
+        if not reopened:
+            return
+        kept = next(
+            (row for wanted in preferred for row in reopened if row.id == wanted), reopened[-1]
+        )
+        self.mark_skipped([row for row in plans if row is not kept])
+
     async def plan(self, user: User, outfit: Outfit, day: date) -> OutfitSuggestion:
         """Make the outfit the day's one plan; the caller holds the day's locks and commits."""
         items: list[ProposedItem] = [
             {"item_id": str(link.item_id), "layer_type": link.layer_type, "position": link.position}
             for link in sorted(outfit.items, key=lambda link: link.position)
         ]
-        plans = list(
-            await self.db.scalars(
-                self._open(user, day)
-                .where(OutfitSuggestion.origin == "manual")
-                .order_by(OutfitSuggestion.created_at, OutfitSuggestion.id)
-                .with_for_update()
-                .execution_options(populate_existing=True)
-            )
-        )
+        plans = await self.open_plans(user, day)
         pieces = {item["item_id"] for item in items}
         kept = next(
             (
@@ -401,10 +425,34 @@ class SuggestionService:
             raise SuggestionNotFoundError()
         return suggestion
 
+    async def card(self, user_id: UUID, suggestion_id: UUID):
+        """A row's outfit, day, and origin, read without locking it; None when not theirs."""
+        result = await self.db.execute(
+            select(
+                OutfitSuggestion.outfit_id,
+                OutfitSuggestion.suggested_for,
+                OutfitSuggestion.origin,
+            ).where(OutfitSuggestion.id == suggestion_id, OutfitSuggestion.user_id == user_id)
+        )
+        return result.first()
+
     async def dismiss(
         self, user: User, suggestion_id: UUID, *, never: bool, comment: str | None
     ) -> OutfitSuggestion:
         """Answer "Not today", or "Never" which also bans the outfit; the caller commits."""
+        card = await self.card(user.id, suggestion_id)
+        planned = not never and card is not None and card.origin == "manual"
+        if planned:
+            # Oldest first, as the outfit page's answers lock them, and before the pressed row.
+            outfit_rows = list(
+                await self.db.scalars(
+                    self._open(user, card.suggested_for)
+                    .where(OutfitSuggestion.outfit_id == card.outfit_id)
+                    .order_by(OutfitSuggestion.created_at, OutfitSuggestion.id)
+                    .with_for_update()
+                    .execution_options(populate_existing=True)
+                )
+            )
         suggestion = await self.owned(user.id, suggestion_id)
         expired = suggestion.suggested_for < get_user_today(user)
         if suggestion.status not in OPEN_STATUSES or expired:
@@ -422,25 +470,23 @@ class SuggestionService:
             await clear_try_mark(self.db, outfit)
             outfit.never_at = now
             await self.withdraw(user.id, outfit.id, get_user_today(user), suggestion.id)
-        elif suggestion.origin == "manual":
+        elif planned:
             # The plan hid the outfit's other rows, which would otherwise come back as new cards.
-            others = await self.db.scalars(
-                self._open(user, suggestion.suggested_for)
-                .where(
-                    OutfitSuggestion.outfit_id == suggestion.outfit_id,
-                    OutfitSuggestion.id != suggestion.id,
-                )
-                .order_by(OutfitSuggestion.created_at, OutfitSuggestion.id)
-                .with_for_update()
-                .execution_options(populate_existing=True)
-            )
-            self.mark_skipped(list(others))
+            self.mark_skipped([row for row in outfit_rows if row is not suggestion])
         return suggestion
 
     async def undo_dismiss(self, user: User, suggestion_id: UUID) -> OutfitSuggestion:
-        """Reopen a "Not today"; the caller holds the wear-entry lock and commits."""
+        """Reopen a "Not today"; the caller holds the locks and commits.
+
+        The locks are the wear-entry one, and for a plan, its day's too.
+        """
         from app.services.recommendation_service import REJECTED_MARK
 
+        card = await self.card(user.id, suggestion_id)
+        open_before: set[UUID] = set()
+        if card is not None and card.origin == "manual":
+            rows = await self.open_plans(user, card.suggested_for, suggestion_id)
+            open_before = {row.id for row in rows if row.id != suggestion_id}
         suggestion = await self.owned(user.id, suggestion_id)
         never_at = await self.db.scalar(
             select(Outfit.never_at).where(Outfit.id == suggestion.outfit_id)
@@ -478,6 +524,9 @@ class SuggestionService:
                 if name != REJECTED_MARK
             }
         suggestion.updated_at = datetime.now(UTC)
+        if suggestion.origin == "manual":
+            await self.db.flush()
+            await self.keep_one_plan(user, suggestion.suggested_for, open_before)
         return suggestion
 
     async def withdraw(
