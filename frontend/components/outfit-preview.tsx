@@ -7,6 +7,7 @@ import { Textarea } from '@/components/ui/textarea';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
+import { PhotoButton } from '@/components/photo-button';
 import { StaleLines } from '@/components/outfit-preview-stale';
 import { RedrawConfirmation } from '@/components/photo-redraw-controls';
 import { useOutfitPreview } from '@/lib/hooks/use-outfit-preview';
@@ -46,10 +47,10 @@ function PreviewContent({ outfitId, children, detail, autoDraw, cardImageUrl, ca
     {missingPhoto && <Link className="block text-sm underline" href={PREVIEW_PHOTO_ADDRESS}>{t('addPhoto')}</Link>}
     {error && <p role="alert" className="text-sm text-destructive">{t('failed')}</p>}
     {preview && <>
-      {!selectedPreview && <a href={preview.image_url} target="_blank" rel="noopener noreferrer">
+      {!selectedPreview && <PhotoButton src={preview.image_url} alt={t('see')} className="!mt-0 block w-full">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={preview.medium_url || preview.image_url} alt={t('see')} className="max-h-96 w-full rounded-lg object-contain bg-muted" />
-      </a>}
+      </PhotoButton>}
       <StaleLines preview={preview} />
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <Button size="sm" variant="outline" disabled={pending} onClick={() => { setNote(''); setComparisonCallId(undefined); setComparisonNotice(false); setAction('redraw'); }}>{t('redraw')}</Button>

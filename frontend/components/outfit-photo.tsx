@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useSession } from 'next-auth/react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
+import { PhotoButton } from '@/components/photo-button';
 import { api, API_BASE_PATH, getAccessToken } from '@/lib/api';
 import { ACCEPTED_IMAGE_INPUT } from '@/lib/image-types';
 import { invalidateOutfitCaches } from '@/lib/hooks/cache-invalidation';
@@ -38,10 +39,10 @@ export function OutfitPhoto({ outfit }: { outfit: Outfit }) {
   };
   return <section className="min-w-0 space-y-3">
     <h2 className="font-medium">{translate('title')}</h2>
-    {photo && <a href={photo.image_url} target="_blank" rel="noopener noreferrer">
+    {photo && <PhotoButton src={photo.image_url} alt={translate('title')} className="!mt-0 block w-full">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={photo.medium_url || photo.image_url} alt={translate('title')} className="max-h-96 w-full rounded-lg bg-muted object-contain" />
-    </a>}
+    </PhotoButton>}
     <label className="block text-sm">
       {translate('add')}
       <input type="file" aria-label={translate('add')} accept={ACCEPTED_IMAGE_INPUT} disabled={pending} onChange={(event) => {
