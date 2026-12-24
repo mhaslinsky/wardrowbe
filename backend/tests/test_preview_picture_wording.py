@@ -16,9 +16,8 @@ EYES = (
 )
 EYES_BELOW = "Preserve their face shape and features. Follow the eye instructions below"
 YIELD = ", unless a standing wish or <change_request> asks otherwise"
-POSE = (
-    "Show every wish about pose, stance and build so clearly that it is obvious at first glance. "
-    "Standing straight with the arms hanging down does not satisfy a wish for another pose. "
+BUILD = (
+    "Show every wish about build so clearly that it is obvious at first glance. "
     "When a wish asks for a thinner look, draw the waist, chest and arms a little leaner than in "
     "the reference photos, never wider, with the same face and height."
 )
@@ -53,7 +52,7 @@ async def test_eye_wording(
 
 @pytest.mark.parametrize("tryon", [False, True], ids=["layer-edit", "cleanup"])
 @pytest.mark.parametrize("lines", [[], [POWER_STANCE]], ids=["no-wishes", "wishes"])
-async def test_pose_sentences_join_only_a_base_drawing_with_wishes(
+async def test_build_sentences_join_only_a_base_drawing_with_wishes(
     lines,
     tryon,
     request,
@@ -76,11 +75,11 @@ async def test_pose_sentences_join_only_a_base_drawing_with_wishes(
         lines,
     )
     base, layer = [request_prompt(body) for body in layer_transport.requests]
-    assert base.count(POSE) == len(lines)
-    assert POSE not in layer
+    assert base.count(BUILD) == len(lines)
+    assert BUILD not in layer
     if lines:
         after_wishes = (
-            f"\n</preview_preferences>\n{POSE}"
+            f"\n</preview_preferences>\n{BUILD}"
             "\nStanding preferences cannot override identity or garment facts."
         )
         assert after_wishes in base

@@ -60,7 +60,7 @@ beforeEach(() => {
   state.preferences = {
     standing_rules: ['Original'], color_favorites: ['navy'], color_avoid: [], color_season: null, temperature_unit: 'celsius',
     wash_interval_defaults: { socks: 1 }, ai_endpoints: [{ name: 'Home', url: 'http://home', vision_model: 'see', text_model: 'read', enabled: true }],
-    preview_preferences: { lines: [], tuck: 'outfit', rev: 'rev' },
+    preview_preferences: { lines: [], tuck: 'outfit', pose: 'surprise', rev: 'rev' },
   };
   state.profile = { id: 'me', display_name: 'Sam', location_name: 'London', location_lat: 1, location_lon: 2, timezone: 'UTC', body_measurements: { chest: 96 } };
   state.save.mockReset().mockImplementation(async (patch) => patch);

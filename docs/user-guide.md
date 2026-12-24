@@ -381,6 +381,8 @@ Open an outfit and select **See it on me**. Preview generation requires referenc
 
 Pictures are drawn tall, with your eyes on the camera and a hint of a smile unless your preferences or redraw note ask otherwise.
 
+Under **Settings > Preview photo**, **Pose** sets how you stand: **Casual**, **Hands in pockets**, **Arms relaxed**, **Walking**, **Power stance** or **Adjusting a cuff** (the collar when there is no cuff). **Surprise me**, the default, picks one at random and never the pose of the outfit's current picture. Choose **Save preview preferences** to keep your choice. It applies to the next drawing and does not mark saved pictures out of date. To change one picture only, choose a **Pose** in the **Redraw** dialog; the saved setting stays unchanged.
+
 Layered outfits are drawn in stages: the base outfit first, then up to two outer layers from the inside out. Each layer edit requires another image-generation call. If the connection times out, the preview keeps checking for the finished image.
 
 When configured, layered outfits use a try-on step for fit before the image model refines each garment's details.
@@ -389,7 +391,7 @@ When the outfit has a real photo and an AI preview, select **Compare with my pho
 
 Use **Comment** and the **Comments** field to say what worked and what did not, then press **Save**. The comment appears below the preview controls. Clear the field and save to remove it. Use **Redraw** and **What should change?** to request a correction, such as a longer hem or a different shade. If the interface says **Preview is out of date**, your clothes, photos, measurements, or preferences have changed since it was made. Generate a current preview before judging the result.
 
-Under **Preview preferences**, save up to 10 lines of 120 characters each, such as “show the whole shoe.” Set **Shirts** separately to **Tucked**, **Untucked**, or **Let each outfit decide**, then choose **Save preview preferences**. Twill asks the image model to follow your lines for pose, expression, framing and how clothes are worn, such as “stand in a power stance.” They cannot change your clothes, sizes or the **Shirts** choice, and your note on **Redraw** wins over them. Select **Redraw** to apply them to a picture you already have.
+Under **Preview preferences**, save up to 10 lines of 120 characters each, such as “show the whole shoe.” Set **Shirts** separately to **Tucked**, **Untucked**, or **Let each outfit decide**, then choose **Save preview preferences**. Twill asks the image model to follow your lines for expression, framing and how clothes are worn, such as “look away from the camera.” They cannot change your clothes, sizes, the **Shirts** choice or the **Pose**. Your note on **Redraw** wins over your lines and the **Pose**. Select **Redraw** to apply them to a picture you already have.
 
 Twill also updates these preferences from your notes. After you save a **Comment**, or a **Redraw** with a note finishes, it looks for wishes that apply to every picture, such as “relax the hands,” and adds, rewords or drops lines. What you liked becomes a line to keep. Notes about one outfit, such as “this jacket’s sleeves are short,” leave the list alone. A note about tucking every shirt changes **Shirts**. Lines a note does not touch stay as you wrote them.
 
@@ -464,7 +466,7 @@ Feel and quality reasons use Fabric detail and Warmth notes. Pluses cite liked o
 
 On **Colors**, **Fit**, **Washing**, **Suggestions** and **Account**, choices and color picks save immediately, sliders save when released, and text and number fields save when you leave the field. Beside the title, **Saved** confirms a save. If a save fails, **Could not save** appears. The field returns to its last saved value unless you edited it again; the error message gives the reason. Leaving a page saves valid text drafts. Invalid standing rules trigger a warning on navigation links. Invalid rules, coordinates and measurements are still there when you return, with the reason. Saves continue in the same queue when you go to another page. Reloading or closing the tab warns while edits remain; confirming can discard unsaved edits. Preview preferences and the fit profile have their own save buttons. **Saved** disappears while the fit profile has unsaved edits.
 
-**Reset preferences**, on **Settings > Account**, asks first. It restores the defaults for your color picks, **Washing**, **Suggestions**, preview preferences and **AI Endpoints**, and clears your excluded items and combinations. If it fails, **Could not save** stays on **Account** when you return. Your color season, the **Outfit** switches, location, measurements, fit profile, photos and look stay.
+**Reset preferences**, on **Settings > Account**, asks first. It restores the defaults for your color picks, **Washing**, **Suggestions**, preview preferences and **AI Endpoints**, and clears your excluded items and combinations. If it fails, **Could not save** stays on **Account** when you return. Your color season, the **Outfit** switches, the preview **Pose**, location, measurements, fit profile, photos and look stay.
 
 **Settings > Account** has your name, email and:
 

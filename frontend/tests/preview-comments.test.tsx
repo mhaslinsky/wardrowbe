@@ -12,6 +12,7 @@ vi.mock('@/lib/hooks/use-outfit-preview', () => ({ useOutfitPreview: () => ({
   preview: { image_url: '/preview.jpg', created_at: '2026-10-28', comment: 'Good color, wrong fit' },
   pending: false, saveComment: state.saveComment, draw: state.draw,
 }) }));
+vi.mock('@/lib/hooks/use-preferences', () => ({ usePreferences: () => ({ data: undefined }) }));
 
 beforeEach(() => { state.locale = 'en'; state.saveComment.mockClear(); state.draw.mockClear(); });
 

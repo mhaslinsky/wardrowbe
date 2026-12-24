@@ -33,6 +33,7 @@ from tests.test_outfit_preview import (
     configure_layers,
     request_images,
     request_prompt,
+    request_without_pose,
     upload,
 )
 from tests.test_outfit_preview import layer_transport as layer_transport
@@ -84,7 +85,8 @@ async def test_base_request_matches_recording(
     await db_session.commit()
     await upload(client, auth_headers)
     await PreviewService(db_session).generate(preview_setup["outfit"], test_user.id, False)
-    recorded = json.dumps(layer_transport.requests[0], sort_keys=True).encode()
+    request = request_without_pose(layer_transport.requests[0])
+    recorded = json.dumps(request, sort_keys=True).encode()
     assert recorded == BASE_REQUEST.read_bytes()
 
 
@@ -140,7 +142,7 @@ async def test_preview_adds_glasses_and_invalidates_cache(
     item.always_in_preview = False
     await db_session.commit()
     await service.generate(preview_setup["outfit"], test_user.id, False)
-    assert layer_transport.requests[-1] == off_request
+    assert request_without_pose(layer_transport.requests[-1]) == request_without_pose(off_request)
     print(
         "SMOKE",
         json.dumps(

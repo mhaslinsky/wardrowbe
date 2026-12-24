@@ -36,6 +36,10 @@ def with_preview_defaults(stored: dict | None) -> dict:
     return {"lines": [], "tuck": "outfit", **(stored or {})}
 
 
+def saved_pose(stored: dict | None) -> dict:
+    return {"pose": stored["pose"]} if stored and "pose" in stored else {}
+
+
 def learning_after_edit(stored: dict, lines: list[str], tuck: str) -> dict:
     """Remember what the person removed, so a note about a picture cannot bring it back."""
     learning = stored.get("learning", {})
@@ -215,8 +219,10 @@ class PreferenceService:
             await self.db.rollback()
             raise HTTPException(409, "Preferences changed")
         learning = learning_after_edit(stored, preview["lines"], preview["tuck"])
+        # A client that does not know the pose setting leaves it out, and it stays.
         await self.store_preview_preferences(
-            user_id, {**preview, "rev": uuid.uuid4().hex, "learning": learning}
+            user_id,
+            {**saved_pose(stored), **preview, "rev": uuid.uuid4().hex, "learning": learning},
         )
 
     async def lock_preview_preferences(self, user_id: uuid.UUID) -> dict | None:
@@ -238,6 +244,7 @@ class PreferenceService:
         from app.schemas.preference import PreferenceCreate
 
         await self.get_or_create_preferences(user_id)
+        stored = await self.lock_preview_preferences(user_id)
         statement = update(UserPreference).where(UserPreference.user_id == user_id)
         now = time.time()
         if rev is not None:
@@ -249,6 +256,7 @@ class PreferenceService:
                 excluded_combinations=[],
                 preview_preferences={
                     **with_preview_defaults(None),
+                    **saved_pose(stored),
                     "rev": uuid.uuid4().hex,
                     "learning": {"edited_at": now, "reset_at": now},
                 },

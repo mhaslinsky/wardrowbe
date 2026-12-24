@@ -7,6 +7,7 @@ import type { ComponentType, ReactElement, ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useOutfitPreview } from '@/lib/hooks/use-outfit-preview';
 import { createQueryClient } from '@/lib/query-client';
+import { queryKeys } from '@/lib/hooks/query-keys';
 import { toast } from 'sonner';
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
 const translation = vi.hoisted(() => ({ locale: null as 'ja' | 'zh-CN' | 'zh-TW' | null }));
@@ -45,6 +46,12 @@ const saved = { image_url: '/full.jpg', medium_url: '/medium.jpg', stale: false,
 const response = (data: unknown, status = 200) => ({ ok: status < 400, status, json: async () => data });
 beforeEach(() => { translation.locale = null; vi.mocked(toast.error).mockClear(); vi.mocked(fetch).mockReset(); client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } }); });
 afterEach(() => { client.clear(); vi.useRealTimers(); window.history.replaceState(null, '', window.location.pathname); });
+
+/** The Redraw dialog reads the pose setting; this answers it without a request. */
+function knowPoseSetting() {
+  client.setQueryDefaults(queryKeys.preferences, { staleTime: Infinity });
+  client.setQueryData(queryKeys.preferences, { preview_preferences: { lines: [], tuck: 'outfit', pose: 'casual', rev: 'one' } });
+}
 
 it.each([false, true])('loads a saved preview on mount with stale=%s without drawing', async (stale) => {
   vi.mocked(fetch).mockResolvedValue(response({ ...saved, stale }) as Response);
@@ -348,6 +355,7 @@ it('guards two draw calls before React renders', async () => {
 });
 
 it('waits for a new created_at when another regenerate is in progress', async () => {
+  knowPoseSetting();
   vi.mocked(fetch).mockResolvedValueOnce(response({ ...saved, stale: true }) as Response)
     .mockResolvedValueOnce(response({ detail: 'PREVIEW_IN_PROGRESS' }, 409) as Response)
     .mockResolvedValueOnce(response(saved) as Response)
@@ -470,6 +478,7 @@ it.each([
 
 
 it('sends the optional redraw note and resets it after cancel', async () => {
+  knowPoseSetting();
   vi.mocked(fetch).mockResolvedValue(response(saved) as Response);
   render(<OutfitPreview outfitId="one" />);
   fireEvent.click(await screen.findByRole('button', { name: 'redraw' }));
@@ -482,7 +491,7 @@ it('sends the optional redraw note and resets it after cancel', async () => {
   expect(screen.getByRole('textbox')).toHaveValue('');
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Looser sleeves' } });
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'redraw' }));
-  await waitFor(() => expect(fetch).toHaveBeenLastCalledWith('/api/v1/outfits/one/preview?regenerate=true', expect.objectContaining({ method: 'POST', body: JSON.stringify({ note: 'Looser sleeves' }) })));
+  await waitFor(() => expect(fetch).toHaveBeenLastCalledWith('/api/v1/outfits/one/preview?regenerate=true', expect.objectContaining({ method: 'POST', body: JSON.stringify({ note: 'Looser sleeves', pose: 'casual' }) })));
 });
 
 it('confirms deletion and returns to See it on me', async () => {
@@ -525,6 +534,7 @@ it('rejects a noted redraw conflict instead of adopting another draw', async () 
 });
 
 it('restores the note dialog after a conflict and retries the same note', async () => {
+  knowPoseSetting();
   vi.mocked(fetch).mockResolvedValueOnce(response(saved) as Response)
     .mockResolvedValueOnce(response({ detail: 'PREVIEW_IN_PROGRESS' }, 409) as Response)
     .mockResolvedValue(response({ ...saved, created_at: 'another-draw', medium_url: '/another.jpg' }) as Response);
@@ -544,7 +554,9 @@ it('restores the note dialog after a conflict and retries the same note', async 
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'redraw' }));
     await vi.advanceTimersByTimeAsync(0);
   });
-  expect(fetch).toHaveBeenLastCalledWith('/api/v1/outfits/one/preview?regenerate=true', expect.objectContaining({ method: 'POST', body: JSON.stringify({ note: 'Looser sleeves' }) }));
+  const draws = vi.mocked(fetch).mock.calls.filter(([, options]) => options?.method === 'POST');
+  expect(draws).toHaveLength(2);
+  expect(draws[1]).toEqual(['/api/v1/outfits/one/preview?regenerate=true', expect.objectContaining({ body: JSON.stringify({ note: 'Looser sleeves', pose: 'casual' }) })]);
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   expect(screen.getByRole('img')).toHaveAttribute('src', '/another.jpg');
 });

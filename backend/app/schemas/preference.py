@@ -1,6 +1,6 @@
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, Field, model_validator
+from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, model_validator
 
 from app.config import get_settings
 from app.data.color_seasons import ColorSeason
@@ -16,6 +16,7 @@ from app.utils.preference_defaults import (
     DEFAULT_TEMPERATURE_UNIT,
     DEFAULT_VARIETY_LEVEL,
 )
+from app.utils.preview_poses import SURPRISE, PoseSetting, stored_pose
 from app.utils.scales import (
     AVOID_REPEAT_DAYS_MAX,
     AVOID_REPEAT_DAYS_MIN,
@@ -120,6 +121,7 @@ class PreviewPreferences(BaseModel):
         AfterValidator(trim_standing_rules),
     ] = Field(default_factory=list)
     tuck: Literal["untucked", "tucked", "outfit"] = "outfit"
+    pose: PoseSetting = SURPRISE
     rev: str = Field(min_length=1, max_length=64)
 
 
@@ -132,6 +134,7 @@ class PreviewLearning(BaseModel):
 
 
 class PreviewPreferencesRead(PreviewPreferences):
+    pose: Annotated[PoseSetting, BeforeValidator(stored_pose)] = SURPRISE
     learning: PreviewLearning = Field(default_factory=PreviewLearning)
 
 

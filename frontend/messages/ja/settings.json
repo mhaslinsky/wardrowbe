@@ -186,6 +186,16 @@
     "tucked": "裾を入れる",
     "preferences": "プレビュー設定",
     "limits": "最大10行、各120文字。裾は上のシャツ設定で指定してください。",
+    "pose": "ポーズ",
+    "poses": {
+      "surprise": "おまかせ",
+      "casual": "カジュアル",
+      "pockets": "両手をポケットに",
+      "relaxed": "腕を自然に下ろす",
+      "walking": "歩く",
+      "power": "堂々と立つ",
+      "adjusting": "袖口を直す"
+    },
     "savePreferences": "プレビュー設定を保存",
     "saveConflict": "保存できませんでした。下書きは保持されています。",
     "learned": "{count, plural, =0 {メモから更新しました} other {メモから#行追加しました}}",

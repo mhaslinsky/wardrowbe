@@ -186,6 +186,16 @@
     "tucked": "밑단 넣기",
     "preferences": "미리보기 설정",
     "limits": "최대 10줄, 줄당 120자. 밑단은 위의 셔츠 설정에서 선택하세요.",
+    "pose": "포즈",
+    "poses": {
+      "surprise": "랜덤",
+      "casual": "캐주얼",
+      "pockets": "주머니에 양손",
+      "relaxed": "팔을 편하게",
+      "walking": "걷기",
+      "power": "당당한 자세",
+      "adjusting": "소매 만지기"
+    },
     "savePreferences": "미리보기 설정 저장",
     "saveConflict": "저장 실패. 초안이 유지됩니다.",
     "learned": "{count, plural, =0 {메모로 업데이트됨} other {메모에서 #줄 추가됨}}",

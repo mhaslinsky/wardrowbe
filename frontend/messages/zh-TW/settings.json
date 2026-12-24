@@ -186,6 +186,16 @@
     "tucked": "衣襬塞進去",
     "preferences": "預覽偏好",
     "limits": "最多10行，每行120字。請用上方的襯衫選項設定衣襬。",
+    "pose": "姿勢",
+    "poses": {
+      "surprise": "隨機",
+      "casual": "隨意",
+      "pockets": "雙手插口袋",
+      "relaxed": "雙臂自然下垂",
+      "walking": "行走",
+      "power": "自信站姿",
+      "adjusting": "整理袖口"
+    },
     "savePreferences": "儲存預覽偏好",
     "saveConflict": "儲存失敗，草稿已保留。",
     "learned": "{count, plural, =0 {已依備註更新} other {已依備註新增#行}}",

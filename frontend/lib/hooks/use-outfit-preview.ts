@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSession } from 'next-auth/react';
 import { api, ApiError, NetworkError, API_BASE_PATH, getAccessToken } from '@/lib/api';
 import { useSetTokenIfAvailable } from '@/lib/hooks/use-session-token';
+import type { PreviewPose } from '@/lib/generated/preview-poses';
 import { queryKeys } from '@/lib/hooks/query-keys';
 import { invalidateOutfitCaches } from '@/lib/hooks/cache-invalidation';
 
@@ -138,7 +139,7 @@ export function useOutfitPreview(outfitId: string, itemIds?: string[]) {
   });
   const mutation = useMutation({
     meta: { toastsOwnErrors: true },
-    mutationFn: async ({ regenerate, signal, note, comparisonCallId }: { regenerate: boolean; signal: AbortSignal; note?: string; comparisonCallId?: string }) => {
+    mutationFn: async ({ regenerate, signal, note, comparisonCallId, pose }: { regenerate: boolean; signal: AbortSignal; note?: string; comparisonCallId?: string; pose?: PreviewPose }) => {
       const previousCreatedAt = client.getQueryData<OutfitPreview>(key)?.created_at;
       if (!regenerate) {
         const saved = await client.fetchQuery({ queryKey: key, queryFn: ({ signal: querySignal }) => read(querySignal), staleTime: 0, retry: false, meta: { toastsOwnErrors: true } });
@@ -146,7 +147,7 @@ export function useOutfitPreview(outfitId: string, itemIds?: string[]) {
       }
       if (signal.aborted) throw new Error('Preview cancelled');
       const request = previewDeadline(signal);
-      try { return checkedPhoto(await api.post<OutfitPreview>(`/outfits/${outfitId}/preview${regenerate ? '?regenerate=true' : ''}`, regenerate ? { ...sent, note: note ?? '', ...(comparisonCallId ? { comparison_call_id: comparisonCallId } : {}) } : sent, { signal: request.signal })); }
+      try { return checkedPhoto(await api.post<OutfitPreview>(`/outfits/${outfitId}/preview${regenerate ? '?regenerate=true' : ''}`, regenerate ? { ...sent, note: note ?? '', ...(comparisonCallId ? { comparison_call_id: comparisonCallId } : {}), ...(pose ? { pose } : {}) } : sent, { signal: request.signal })); }
       catch (error) {
         if (signal.aborted) throw error;
         const inProgress = error instanceof ApiError && error.status === 409 && previewErrorCode(error) === 'PREVIEW_IN_PROGRESS';
@@ -205,14 +206,14 @@ export function useOutfitPreview(outfitId: string, itemIds?: string[]) {
     try { return await comparison.mutateAsync(); }
     catch { return null; }
   };
-  const draw = async (regenerate = false, note?: string, comparisonCallId?: string) => {
+  const draw = async (regenerate = false, note?: string, comparisonCallId?: string, pose?: PreviewPose) => {
     if (active.current || removal.isPending) return false;
     removal.reset(); comparison.reset();
     const controller = new AbortController();
     active.current = controller;
     const cancelRead = () => { void client.cancelQueries({ queryKey: key }); };
     controller.signal.addEventListener('abort', cancelRead, { once: true });
-    try { await mutation.mutateAsync({ regenerate, signal: controller.signal, note, comparisonCallId }); return true; }
+    try { await mutation.mutateAsync({ regenerate, signal: controller.signal, note, comparisonCallId, pose }); return true; }
     catch { return false; }
     finally { controller.signal.removeEventListener('abort', cancelRead); if (active.current === controller) active.current = null; }
   };
