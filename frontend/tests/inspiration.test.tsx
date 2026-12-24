@@ -78,6 +78,15 @@ it('uploads once, renders saved slots through translated labels, and clears the 
   expect(uploads()).toHaveLength(1);
 });
 
+it('names a missing part by its type and gives the whole description', async () => {
+  const slot = savedLook.slots.find((candidate) => candidate.no_match)!;
+  looks = [{ ...savedLook, slots: [slot], items: [] }];
+  await openPage();
+  const description = await screen.findByText(`constants.colors.${slot.color}, constants.types.${slot.type}, constants.fits.${slot.fit}, constants.patterns.${slot.pattern}`);
+  expect(description.closest('.line-clamp-2')).toBeNull();
+  expect(screen.getAllByText(`constants.types.${slot.type}`).length).toBeGreaterThan(0);
+});
+
 it.each([[413, 'photoTooLarge'], [415, 'invalidPhoto'], [422, 'checkPhotoAndLocation'], [429, 'rateLimit'], [503, 'unavailable']])('shows translated %s recovery without a server toast', async (status, key) => {
   uploadStatus = status as number;
   await openPage(); choose(); submit();

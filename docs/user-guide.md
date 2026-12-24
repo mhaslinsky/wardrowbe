@@ -19,7 +19,7 @@ Sources: [sign-in page](../frontend/app/login/page.tsx), [onboarding page](../fr
 
 On a phone, the bar at the bottom has **Today**, **Closet**, **Build**, **History** and **More**. On a computer, the bar at the top has **Today**, **Closet**, **Wishlist**, **Build**, **History**, **Inspiration**, **More** and **Search**. The current place is marked; the page of one outfit marks **History**. **Search** opens **Closet** with the cursor in the search box.
 
-**More** has two parts. **Places** lists every other page: **Suggest Outfit**, **Outfits**, **Trips**, **AI Learning**, **Analytics** and **Outfit selfie**. It also lists **Wishlist** and **Inspiration**, on a computer too. **Settings** has a page each for **Look**, **Colors**, **Fit**, **Washing**, **Suggestions**, **Preview photo**, **Account** and **Notifications**. This guide writes them as **Settings > Colors** and so on. The arrow beside the title goes back to **More**, except on **Notifications**, which has no arrow. At the bottom, use **Language** to change the language and **Sign out** to leave.
+**More** has two parts. **Places** lists every other page: **Suggest Outfit**, **Outfits**, **Trips**, **AI Learning**, **Analytics** and **Outfit selfie**. It also lists **Wishlist** and **Inspiration**, on a computer too. **Settings** has a page each for **Look**, **Colors**, **Fit**, **Washing**, **Suggestions**, **Preview photo**, **Account** and **Notifications**. This guide writes them as **Settings > Colors** and so on. The arrow beside the title of a settings page or **Outfit selfie** goes back to **More**, except on **Notifications**, which has no arrow; on a phone, **Inspiration** has it too. At the bottom, use **Language** to change the language and **Sign out** to leave.
 
 ## Choose how the app looks
 
@@ -278,7 +278,7 @@ To remove a wear, choose **Undo** on its row. If **Washed since?** appears, leav
 ### Log from an outfit selfie
 
 1. Open **Outfit selfie** and tap **Take photo** to use the camera, or **Choose photo** to pick one you already took. A full-length mirror photo works best.
-2. Review the wardrobe pieces the AI recognized. Remove an incorrect match, use **Swap** to replace it, or **Add item** to include a missing piece.
+2. Review the wardrobe pieces the AI recognized. Remove an incorrect match, use **Swap** to replace it, or **Add item** to include a missing piece. Both show pictures of your wardrobe to choose from.
 3. Choose **Log outfit** only after the selection is right. This saves the photo with the wear. If you already have an outfit with these pieces, the wear is logged on it. **View outfit** opens the logged result and its saved photo.
 
 The selfie matches existing wardrobe items. If nothing matches, add or correct your wardrobe photos first. If you confirm the same pieces already logged today, Twill returns the existing wear and keeps its photo. To confirm different pieces, undo today's wear first.
