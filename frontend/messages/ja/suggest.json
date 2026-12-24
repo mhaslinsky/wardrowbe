@@ -63,7 +63,16 @@
   "tip": "ヒント：",
   "weather": {
     "feelsLikeInline": "（体感 {temp}°）",
-    "rainChance": "降水確率 {chance}%"
+    "rainChance": "降水確率 {chance}%",
+    "windSpeed": "{speed} km/h"
+  },
+  "weatherHints": {
+    "cold": "かなり冷えます。重ね着をしましょう",
+    "hot": "軽くて通気性のよい服がおすすめ",
+    "mild": "薄手のジャケットがぴったり",
+    "nice": "どんなスタイルにも最適な天気",
+    "rainy": "傘かレインジャケットをお忘れなく",
+    "windy": "防風アウターを検討してみてください"
   },
   "weatherOverride": {
     "forecast": "予報",

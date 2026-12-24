@@ -202,6 +202,7 @@
     "title": "今日の服装",
     "previous": "前の日",
     "next": "次の日",
+    "showToday": "今日を表示",
     "today": "今日",
     "generate": "候補を取得",
     "options": "提案",

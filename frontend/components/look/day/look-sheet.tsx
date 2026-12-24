@@ -16,7 +16,7 @@ import { useOutfitRecord } from '@/lib/hooks/use-outfit-record';
 import { useOutfitTitle } from '@/lib/hooks/use-outfit-title';
 import { useSaveOutfit, type Outfit } from '@/lib/hooks/use-outfits';
 import { usePreferences } from '@/lib/hooks/use-preferences';
-import { useTypeLabel, useWeatherConditionLabel } from '@/lib/hooks/use-translated-constants';
+import { useRoleLabel, useTypeLabel, useWeatherConditionLabel } from '@/lib/hooks/use-translated-constants';
 import { displayValue, formatTemp } from '@/lib/temperature';
 import { cn } from '@/lib/utils';
 
@@ -31,6 +31,9 @@ export interface DayLook {
   /** The day of that wear. */
   wornOn?: string;
 }
+
+// The AI's short names for the layers.
+const LAYER_ROLES: Record<string, string> = { base: 'base_top', mid: 'mid_layer', outer: 'outer_layer' };
 
 export type Dismissal = 'not-today' | 'never';
 
@@ -50,6 +53,7 @@ export function LookSheet({ look, basePieceId, disabled, onSwap, onDismiss, onCl
   const cards = useTranslations('outfits.cards');
   const common = useTranslations('common');
   const typeLabel = useTypeLabel();
+  const roleLabel = useRoleLabel();
   const conditionLabel = useWeatherConditionLabel();
   const { data: preferences } = usePreferences();
   const unit = preferences?.temperature_unit === 'fahrenheit' ? 'fahrenheit' : 'celsius';
@@ -108,6 +112,7 @@ export function LookSheet({ look, basePieceId, disabled, onSwap, onDismiss, onCl
                         )}
                       </span>
                       <PieceCaption className="px-1 pt-1" name={item.name || typeLabel(item.type)} brand={item.id === basePieceId ? t('baseItem.basePiece') : item.needs_wash ? cards('wash') : null} />
+                      {item.layer_type && <p className="px-1 text-label font-normal tracking-normal text-muted-foreground">{roleLabel(LAYER_ROLES[item.layer_type] ?? item.layer_type)}</p>}
                     </Link>
                   </li>
                 );

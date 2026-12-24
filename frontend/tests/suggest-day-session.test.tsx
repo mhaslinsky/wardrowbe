@@ -159,7 +159,7 @@ it('steps between days, never past tomorrow, keeps the day in the address and go
   await click('next')
   expect(window.location.search).toBe(`?date=${TOMORROW}`)
   expect(button('next')).toBeDisabled()
-  await click('today')
+  await click('showToday')
   expect(window.location.search).toBe('')
   await click('previous')
   expect(screen.getByRole('heading', { level: 1, name: 'Fri, Oct 23' })).toBeVisible()

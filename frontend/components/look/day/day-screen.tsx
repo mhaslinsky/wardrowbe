@@ -239,7 +239,7 @@ export function DayScreen() {
             onStep={(days) => goTo(shiftDay(day, days))}
           >
             {day !== today && (
-              <button type="button" className={DAY_BUTTON} aria-label={words('today')} onClick={() => goTo(today)}>
+              <button type="button" className={DAY_BUTTON} aria-label={words('showToday')} onClick={() => goTo(today)}>
                 <CalendarCheck aria-hidden="true" className="h-5 w-5" />
               </button>
             )}

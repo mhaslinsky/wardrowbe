@@ -11,7 +11,7 @@ import { usePreferences } from '@/lib/hooks/use-preferences';
 import { useOccasionOptions, useTypeLabel, useWeatherConditionLabel } from '@/lib/hooks/use-translated-constants';
 import { useWeather } from '@/lib/hooks/use-weather';
 import { displayValue, formatTemp, toCelsius, toF, type TempUnit } from '@/lib/temperature';
-import type { Item, SuggestRequest } from '@/lib/types';
+import type { CurrentWeather, Item, SuggestRequest } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { PiecePicker } from './piece-picker';
 
@@ -133,8 +133,16 @@ export function Ask({ wish, onWish, current, children }: {
   );
 }
 
+function hintFor({ temperature, precipitation_chance: rainChance, condition }: CurrentWeather) {
+  if (rainChance > 50) return 'rainy';
+  if (temperature < 10) return 'cold';
+  if (temperature < 18) return 'mild';
+  if (temperature > 28) return 'hot';
+  return condition.toLowerCase().includes('wind') ? 'windy' : 'nice';
+}
+
 function WeatherNow({ unit }: { unit: TempUnit }) {
-  const t = useTranslations('suggest.weather');
+  const t = useTranslations('suggest');
   const today = useTranslations('dashboard.today');
   const conditionLabel = useWeatherConditionLabel();
   const { data: weather, isError } = useWeather();
@@ -142,8 +150,9 @@ function WeatherNow({ unit }: { unit: TempUnit }) {
     return isError ? <Link href="/dashboard/settings" className={cn(WORD, '-ml-2 flex w-fit items-center')}>{today('setLocation')}</Link> : null;
   }
   return (
-    <p className="text-muted-foreground">
-      {`${formatTemp(weather.temperature, unit)} ${t('feelsLikeInline', { temp: displayValue(weather.feels_like, unit) })} · ${conditionLabel(weather.condition)} · ${t('rainChance', { chance: weather.precipitation_chance })}`}
-    </p>
+    <div className="text-muted-foreground">
+      <p>{`${formatTemp(weather.temperature, unit)} ${t('weather.feelsLikeInline', { temp: displayValue(weather.feels_like, unit) })} · ${conditionLabel(weather.condition)} · ${t('weather.rainChance', { chance: weather.precipitation_chance })} · ${t('weather.windSpeed', { speed: Math.round(weather.wind_speed) })}`}</p>
+      <p>{t(`weatherHints.${hintFor(weather)}`)}</p>
+    </div>
   );
 }

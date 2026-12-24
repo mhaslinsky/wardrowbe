@@ -169,7 +169,7 @@ it('does not pair a row with the same pieces open on another date', async () => 
   await waitFor(() => expect(queryClient.isFetching()).toBe(0))
   expect(screen.queryByText('red')).toBeNull()
   expect(posted()).toEqual([])
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'today' })) })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'showToday' })) })
   expect(await screen.findByText('blue')).toBeVisible()
 })
 

@@ -63,7 +63,16 @@
   "tip": "Tip:",
   "weather": {
     "feelsLikeInline": "(feels {temp}°)",
-    "rainChance": "{chance}% rain"
+    "rainChance": "{chance}% rain",
+    "windSpeed": "{speed} km/h"
+  },
+  "weatherHints": {
+    "cold": "Layer up - it's quite cold",
+    "hot": "Keep it light and breathable",
+    "mild": "A light jacket would be perfect",
+    "nice": "Great weather for any style",
+    "rainy": "Bring an umbrella or rain jacket",
+    "windy": "Consider something windproof"
   },
   "weatherOverride": {
     "forecast": "Forecast",

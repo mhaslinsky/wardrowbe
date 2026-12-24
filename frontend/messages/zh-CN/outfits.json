@@ -202,6 +202,7 @@
     "title": "每日穿搭",
     "previous": "前一天",
     "next": "后一天",
+    "showToday": "查看今天",
     "today": "今天",
     "generate": "获取选项",
     "options": "推荐",

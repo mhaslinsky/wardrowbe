@@ -202,6 +202,7 @@
     "title": "Votre journée",
     "previous": "Jour précédent",
     "next": "Jour suivant",
+    "showToday": "Afficher aujourd’hui",
     "today": "Aujourd’hui",
     "generate": "Voir les options",
     "options": "Suggestions",

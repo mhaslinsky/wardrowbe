@@ -63,7 +63,16 @@
   "tip": "提示：",
   "weather": {
     "feelsLikeInline": "（體感 {temp}°）",
-    "rainChance": "{chance}% 降雨機率"
+    "rainChance": "{chance}% 降雨機率",
+    "windSpeed": "{speed} km/h"
+  },
+  "weatherHints": {
+    "cold": "注意保暖 - 天氣很冷",
+    "hot": "穿輕薄透氣的吧",
+    "mild": "一件薄外套剛剛好",
+    "nice": "什麼風格都適合的好天氣",
+    "rainy": "帶把傘或雨衣吧",
+    "windy": "考慮穿防風的衣服"
   },
   "weatherOverride": {
     "forecast": "預報",

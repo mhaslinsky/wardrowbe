@@ -63,7 +63,16 @@
   "tip": "Suggerimento:",
   "weather": {
     "feelsLikeInline": "(percepita {temp}°)",
-    "rainChance": "{chance}% pioggia"
+    "rainChance": "{chance}% pioggia",
+    "windSpeed": "{speed} km/h"
+  },
+  "weatherHints": {
+    "cold": "Vestiti a strati - fa piuttosto freddo",
+    "hot": "Mantieniti leggero e traspirante",
+    "mild": "Una giacca leggera sarebbe perfetta",
+    "nice": "Ottimo meteo per qualsiasi stile",
+    "rainy": "Porta un ombrello o un impermeabile",
+    "windy": "Considera qualcosa di antivento"
   },
   "weatherOverride": {
     "forecast": "Previsioni",
