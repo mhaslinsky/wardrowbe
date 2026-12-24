@@ -488,12 +488,16 @@ test("a connection lost during the migration starts nothing and keeps the lock",
 test("a dump overtaken by an earlier migration never replaces the record", () => {
   const first = "/opt/wardrowbe/backups/pre-v2026.12.22-first.dump";
   const host = start([...live, "--allow-migration"], { heads: "rev2", movedDuringDump: true, after: "rev2", recorded: first });
-  assert.throws(host.go, error => {
-    assert.match(String(error), /during the dump[\s\S]*Dump: \S+first\.dump\.[\s\S]*loses everything saved after/);
-    assert.doesNotMatch(String(error), /pre-v2026\.12\.23-/);
-    return true;
-  });
-  assert.ok(!host.scripts.some(script => script.includes("alembic upgrade head")));
+  assert.throws(host.go, /during the dump/);
+  for (const after of ["rev2", "unreadable"]) {
+    const again = start([...live, "--allow-migration"], { heads: "rev2", movedDuringDump: true, after, recorded: first });
+    assert.throws(again.go, error => {
+      assert.match(String(error), /Dump: \S+first\.dump\.[\s\S]*loses everything saved after/);
+      assert.doesNotMatch(String(error), /pre-v2026\.12\.23-|Nothing was migrated/);
+      return true;
+    });
+    assert.ok(!again.scripts.some(script => script.includes("alembic upgrade head")));
+  }
 });
 
 test("a migration from the version the previous images fit records its own dump", () => {
