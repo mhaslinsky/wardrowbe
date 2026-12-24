@@ -1246,7 +1246,6 @@ async def test_crop_timeout_skips_face_and_keeps_preview_fresh(
     assert 0 < preview_service.FACE_REFERENCE_TIMEOUT <= 5
     entered, release, finished = asyncio.Event(), threading.Event(), asyncio.Event()
     loop = asyncio.get_running_loop()
-    first = True
     deadlines = []
     real_wait_for = asyncio.wait_for
 
@@ -1256,13 +1255,11 @@ async def test_crop_timeout_skips_face_and_keeps_preview_fresh(
         loop.call_soon_threadsafe(finished.set)
         return b"available-crop", "source-hash"
 
-    async def first_timeout(awaitable, timeout):
-        nonlocal first
-        if timeout == preview_service.FACE_REFERENCE_TIMEOUT:
-            deadlines.append(timeout)
-        if timeout != preview_service.FACE_REFERENCE_TIMEOUT or not first:
+    async def timed_out(awaitable, timeout):
+        face_waits = (preview_service.FACE_WARM_TIMEOUT, preview_service.FACE_REFERENCE_TIMEOUT)
+        if timeout not in face_waits or release.is_set():
             return await real_wait_for(awaitable, timeout)
-        first = False
+        deadlines.append(timeout)
         task = asyncio.create_task(awaitable)
         await entered.wait()
         task.cancel()
@@ -1271,7 +1268,7 @@ async def test_crop_timeout_skips_face_and_keeps_preview_fresh(
         raise TimeoutError
 
     monkeypatch.setattr(preview_service, "face_reference", face)
-    monkeypatch.setattr(preview_service.asyncio, "wait_for", first_timeout)
+    monkeypatch.setattr(preview_service.asyncio, "wait_for", timed_out)
     try:
         response = await client.post(preview_setup["url"], headers=auth_headers)
         assert response.status_code == 200, response.text
@@ -1282,7 +1279,10 @@ async def test_crop_timeout_skips_face_and_keeps_preview_fresh(
         saved = await client.get(preview_setup["url"], headers=auth_headers)
         assert saved.status_code == 200 and saved.json()["stale"] is False
         assert not release.is_set()
-        assert deadlines == [preview_service.FACE_REFERENCE_TIMEOUT]
+        assert deadlines == [
+            preview_service.FACE_WARM_TIMEOUT,
+            preview_service.FACE_REFERENCE_TIMEOUT,
+        ]
         release.set()
         await finished.wait()
         reference = await db_session.get(PreviewPhoto, preview_setup["user"])

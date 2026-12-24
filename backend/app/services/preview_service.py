@@ -42,8 +42,9 @@ from app.utils.rate_limit import rate_limit_by_user
 logger = logging.getLogger(__name__)
 ANGLES = ("front", "quarter", "side")
 PREVIEW_IMAGE_CONFIG = {"imageSize": "2K", "aspectRatio": "3:4"}
-# The first face cut after a restart loads the model and took 5.2 s on the server.
-FACE_REFERENCE_TIMEOUT = 15.0
+# The first face cut after a restart took 5.2 s, so it is made before any row is locked.
+FACE_WARM_TIMEOUT = 15.0
+FACE_REFERENCE_TIMEOUT = 3.0
 # A drawing still claimed after this has crashed.
 CLAIM_LIFETIME = timedelta(minutes=15)
 DRAWING_MEASUREMENT_FIELDS = frozenset(
@@ -517,6 +518,22 @@ class PreviewService:
             crop = None
         return measurements or None, crop, face_hash
 
+    async def warm_face(self, user_id):
+        """Cut the face while no row is locked, so the locked read finds it cached."""
+        paths = await self.db.scalar(
+            select(PreviewPhoto.paths).where(PreviewPhoto.user_id == user_id)
+        )
+        # Ends the transaction: sign-in may hold a token row lock in it.
+        await self.db.commit()
+        if not paths:
+            return
+        try:
+            await asyncio.wait_for(
+                asyncio.to_thread(face_reference, paths), timeout=FACE_WARM_TIMEOUT
+            )
+        except Exception as error:
+            logger.warning("Early preview face crop failed: %s", type(error).__name__)
+
     async def saved(self, outfit_id, user_id, item_ids=None):
         outfit = await self.outfit(outfit_id, user_id)
         self.require_pieces(outfit, item_ids)
@@ -625,6 +642,8 @@ class PreviewService:
         sent_at, learn = time.time(), False
         try:
             await self.outfit(outfit_id, user_id)
+            if photo_redraw_enabled():
+                await self.warm_face(user_id)
             acquired = await self.db.scalar(
                 text("SELECT pg_try_advisory_xact_lock(:key)"),
                 {"key": int.from_bytes(hashlib.sha256(outfit_id.bytes).digest()[:8], signed=True)},
