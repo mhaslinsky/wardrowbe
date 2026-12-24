@@ -140,7 +140,7 @@ For the skill and JSON formats, clear **Include my style preferences and sizes**
 - The large picture is your own photo of the outfit where there is one, even a photo from another day, unless you chose the AI picture under **Show on card**. The strip on top never shows a photo from another day.
 - An outfit without a picture shows its pieces and **See it on me**. A picture is drawn only when you choose it, because each drawing uses your AI service. **See clothes on yourself** explains the reference photos it needs.
 - With no open suggestion, choose **Get options**.
-- Once you have logged an outfit, **Today** shows what you are wearing, with **Undo**.
+- Once you have logged an outfit, **Today** shows what you are wearing, with **Undo** on the picture. Right after **Wear this**, **Undo** is with the answer buttons instead. Any other outfit logged that day is named above the picture with its own **Undo**.
 - **Get another idea** opens **Suggest Outfit**, where you can ask for new suggestions, plan tomorrow, build around a piece, pick a saved or past outfit, or **Replace** what you logged.
 
 The strip on top shows the past six days, today and two days ahead. Select a past day's picture to open what you wore. Select an empty past day to log it under **Your day** on **Suggest Outfit**. **Schedules**, notification channels, **Analytics** and **Family Feed** are under **More**.

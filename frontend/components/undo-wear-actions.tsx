@@ -99,8 +99,10 @@ function WashedDialog({ items, disabled, pending, onConfirm, onClose }: WashedPr
   </DialogContent></Dialog>;
 }
 
-export function UndoWearActions({ outfit, wearId, date, choices, choicesPending, choicesFailed, onReplaceOpen, canReplace = true, disabled, onNotice }: {
+export function UndoWearActions({ outfit, wearId, date, choices, choicesPending, choicesFailed, onReplaceOpen, canReplace = true, undoClassName, disabled, onNotice }: {
   outfit: Outfit; wearId: string; date: string; choices: Choice[]; choicesPending?: boolean; choicesFailed?: boolean; onReplaceOpen?: (open: boolean) => void; canReplace?: boolean; disabled?: boolean; onNotice: (message: string) => void;
+  /** Draws Undo as a plain word in this style. */
+  undoClassName?: string;
 }) {
   const t = useTranslations('outfits.day');
   const undo = useUndoDayWear();
@@ -150,7 +152,9 @@ export function UndoWearActions({ outfit, wearId, date, choices, choicesPending,
 
   return <>
     <div className="flex items-center gap-1">
-      <Button size="sm" className="px-2 text-xs" disabled={unavailable} onClick={() => run()}>{t('undo')}</Button>
+      {undoClassName
+        ? <button type="button" className={undoClassName} disabled={unavailable} onClick={() => run()}>{t('undo')}</button>
+        : <Button size="sm" className="px-2 text-xs" disabled={unavailable} onClick={() => run()}>{t('undo')}</Button>}
       {canReplace && <Button size="sm" className="px-2 text-xs" variant="outline" disabled={unavailable} onClick={() => setReplaceOpen(true)}>{t('replace')}</Button>}
     </div>
     <Dialog open={replaceOpen} onOpenChange={(open) => { if (!pending) setReplaceOpen(open); }}><DialogContent>
