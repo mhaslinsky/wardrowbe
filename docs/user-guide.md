@@ -150,7 +150,7 @@ The strip on top shows the past six days, today and two days ahead. Select a pas
 Select tomorrow or the day after in the strip on **Today**. The arrows beside the day go further, up to 366 days ahead, and **Today** goes back.
 
 - **Planned** shows the outfit for that day. Select it to open it, or choose **Remove**.
-- **Suggestions** lists the open suggestions for that day. **Get options** asks for new ones, up to 7 days ahead.
+- **Suggestions** lists the open suggestions for that day. **Get options** asks for new ones, up to 7 days ahead. Once the day has all its options, **New suggestions** takes its place: it passes on the open ones, then asks for others. The planned outfit stays.
 - **Your outfits** starts with saved outfits that are ready to wear, then lists the rest of **Outfits**. Search by name or occasion. Outfits with a piece you do not own, or marked **Never**, are left out.
 - **Plan this** puts an outfit on the day, replacing the one planned before.
 - **Build one** opens **Build** with the day filled in, and saving brings you back to the day.

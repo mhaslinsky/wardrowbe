@@ -4,29 +4,29 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { CalendarCheck, MoreHorizontal } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
-import { toast } from 'sonner';
 import { GridLoading, LIST_BLEED, listColumns } from '@/components/look/list-grid';
 import { OutfitTile } from '@/components/look/outfits/outfit-tile';
 import { rememberedAcross } from '@/components/look/outfits/use-outfits-view';
 import { DAY_BUTTON, DayHeading, DayNotice } from '@/components/look/plan/day-heading';
 import { isDay } from '@/components/look/plan/plan-day';
 import { PLAN_HEADING } from '@/components/look/plan/styles';
+import { useDayOptions, type Asking } from '@/components/look/plan/use-day-options';
 import { usePlanProblem } from '@/components/look/plan/use-plan-problem';
 import { YourOutfits } from '@/components/look/plan/your-outfits';
+import { ReadAgain } from '@/components/look/read-again';
 import { useAddressQuery } from '@/components/look/use-address-query';
 import { useLookedAtAgain } from '@/components/look/use-looked-at-again';
 import { shiftDay } from '@/components/look/week-strip';
 import { WordRow } from '@/components/look/word-row';
 import { RejectNoteDialog } from '@/components/reject-note-dialog';
 import { Button } from '@/components/ui/button';
-import { api, ApiError } from '@/lib/api';
-import { loggedOutfitName, useDaySuggestions, useDismissDaySuggestion, useGenerateDayOptions, useLogDayWear, usePlanOutfit } from '@/lib/hooks/use-day-outfits';
+import { loggedOutfitName, useDismissDaySuggestion, useLogDayWear, usePlanOutfit } from '@/lib/hooks/use-day-outfits';
 import { useItem } from '@/lib/hooks/use-items';
 import { useOutfitTitle } from '@/lib/hooks/use-outfit-title';
 import type { Outfit } from '@/lib/hooks/use-outfits';
 import { usePreferences } from '@/lib/hooks/use-preferences';
 import { useUserProfile, useUserToday } from '@/lib/hooks/use-user';
-import { useSuggestionsBetween, useWearsBetween } from '@/lib/hooks/use-wears';
+import { useWearsBetween } from '@/lib/hooks/use-wears';
 import { cn, formatShortDate } from '@/lib/utils';
 import { Ask, requestFor, type Wish } from './ask';
 import { LookSheet, type DayLook, type Dismissal } from './look-sheet';
@@ -34,21 +34,6 @@ import { PastOutfits } from './past-outfits';
 import { Worn } from './worn';
 
 const asWritten = (query: string) => query;
-
-// What the server counts towards the day's options, and so what a new request has to pass over first.
-const isOption = ({ origin }: { origin: string }) => ['scheduled', 'on_demand', 'external'].includes(origin);
-const isPoorlyRated = (rating: number | null) => rating !== null && rating < 3;
-
-async function passOver(suggestionIds: string[]) {
-  await Promise.all(suggestionIds.map(async (id) => {
-    try {
-      await api.post(`/suggestions/${id}/skip`);
-    } catch (error) {
-      // Worn or dismissed in the meantime, so there is nothing left to pass over.
-      if (!(error instanceof ApiError) || error.status !== 409) throw error;
-    }
-  }));
-}
 
 export function DayScreen() {
   useLookedAtAgain();
@@ -87,30 +72,18 @@ export function DayScreen() {
   const wears = useWearsBetween(day, day);
   const worn = wears.data ?? [];
   const logged = worn.length > 0;
-  const suggestions = useDaySuggestions(day, ready && day >= today);
-  const open = day >= today ? suggestions.data ?? [] : [];
-  const planned = open.find((look) => look.origin === 'manual');
+  const dayOptions = useDayOptions(day, ready && day >= today);
+  const { suggestions, planned, full, asking } = dayOptions;
   // An earlier plan left open by Build is no suggestion for a day ahead.
-  const looks = open.filter((look) => day === today || look.origin !== 'manual' || look === planned);
-  // The day's list leaves out an option that is also the plan, but the server still counts it.
-  const everyRow = useSuggestionsBetween(day, day, !!planned);
-  const behindPlan = planned ? (everyRow.data ?? []).filter((row) =>
-    isOption(row) && (row.status === 'suggested' || row.status === 'viewed')
-    && open.some((look) => look.origin === 'manual' && look.outfit.id === row.outfit_id)) : [];
-  const options = looks.filter(isOption);
-  const counted = options.filter((look) => !isPoorlyRated(look.outfit.rating)).length + behindPlan.length;
-  const enough = counted >= (preferences?.options_per_day ?? 3);
+  const looks = dayOptions.open.filter((look) => day === today || look.origin !== 'manual' || look === planned);
 
   const wear = useLogDayWear();
   const plan = usePlanOutfit();
   const planProblem = usePlanProblem();
   const dismiss = useDismissDaySuggestion();
-  const generate = useGenerateDayOptions({ toastsOwnErrors: true });
   const [across] = useState(rememberedAcross);
   const [notice, setNotice] = useState({ day, text: '' });
-  const [problem, setProblem] = useState({ day, text: '' });
   const [busy, setBusy] = useState(false);
-  const [asking, setAsking] = useState<'more' | 'new' | null>(null);
   const [sheet, setSheet] = useState<DayLook | null>(null);
   const [dismissing, setDismissing] = useState<{ suggestionId: string; action: Dismissal; error?: string } | null>(null);
   const [list, setList] = useState('yours');
@@ -163,41 +136,9 @@ export function DayScreen() {
     }
   });
 
-  const canAsk = ready && !logged && !wears.isLoading && !wears.isError && !suggestions.isLoading && !suggestions.isError
-    && !everyRow.isLoading && !everyRow.isError;
-  // Each request is a paid AI call.
-  const ask = (kind: 'more' | 'new') => send(async () => {
-    const before = new Set(looks.map((look) => look.suggestionId));
-    let failure = words('failed');
-    setAsking(kind);
-    setProblem({ day, text: '' });
-    try {
-      if (kind === 'new') await passOver([...options.map((look) => look.suggestionId), ...behindPlan.map((row) => row.id)]);
-      failure = words('generateFailed');
-      try {
-        await generate.mutateAsync({ date: day, ...requestFor(wish) });
-      } catch (error) {
-        // The line on the page says it all for AI that is off; other reasons, such as no location, come from the server.
-        if (error instanceof Error && !(error instanceof ApiError && [401, 503].includes(error.status))) toast.error(error.message);
-        throw error;
-      }
-      askedFor.current = day;
-      if (shownDay.current !== day) return;
-      // The answer has marked the day stale; this joins that read.
-      const read = await suggestions.refetch({ cancelRefetch: false });
-      if (read.isError) throw read.error;
-      const listed = read.data ?? [];
-      setProblem({ day, text: !listed.length ? t('noOpenSuggestions') : listed.every((look) => before.has(look.suggestionId)) ? t('nothingNew') : '' });
-    } catch (error) {
-      setProblem({ day, text: error instanceof ApiError && error.status === 503 ? t('aiOff') : failure });
-      // Some may have been passed over already.
-      if (shownDay.current === day) {
-        void suggestions.refetch();
-        if (planned) void everyRow.refetch();
-      }
-    } finally {
-      setAsking(null);
-    }
+  const canAsk = dayOptions.canAsk && !logged && !wears.isLoading && !wears.isError;
+  const ask = (kind: Asking) => send(async () => {
+    if (await dayOptions.ask(kind, requestFor(wish))) askedFor.current = day;
   });
 
   const confirmDismissal = async (note: string) => {
@@ -253,8 +194,7 @@ export function DayScreen() {
     />
   );
   const line = notice.day === day ? notice.text : '';
-  const trouble = problem.day === day ? problem.text : '';
-  const askButton = (kind: 'more' | 'new', main: boolean) => (
+  const askButton = (kind: Asking, main: boolean) => (
     <Button variant={main ? 'default' : 'outline'} disabled={!canAsk || busy} onClick={() => void ask(kind)}>
       {asking === kind ? t('generating') : kind === 'new' ? t('options.generateNew') : words('generate')}
     </Button>
@@ -283,12 +223,12 @@ export function DayScreen() {
           <Worn key={day} day={day} wears={worn} disabled={!ready || busy} onNotice={say} />
         ) : day >= today && (
           <Ask wish={wish} onWish={(change) => setChanged((before) => ({ ...before, ...change }))} current={day === today}>
-            {!enough && askButton('more', true)}
-            {options.length > 0 && askButton('new', enough)}
+            {!full && askButton('more', true)}
+            {dayOptions.hasOptions && askButton('new', full)}
           </Ask>
         )}
-        {everyRow.isError && !logged && <ReadAgain message={to('calendar.suggestedError')} onRetry={() => void everyRow.refetch()} />}
-        {trouble && !logged && <p role="alert">{trouble}</p>}
+        {dayOptions.countFailed && !logged && <ReadAgain message={to('calendar.suggestedError')} onRetry={dayOptions.countAgain} />}
+        {dayOptions.problem && !logged && <p role="alert">{dayOptions.problem}</p>}
         <DayNotice>{line}</DayNotice>
       </div>
 
@@ -350,16 +290,6 @@ export function DayScreen() {
         onCancel={() => setDismissing(null)}
         onConfirm={(note) => void confirmDismissal(note)}
       />
-    </div>
-  );
-}
-
-function ReadAgain({ message, onRetry }: { message: string; onRetry: () => void }) {
-  const common = useTranslations('common');
-  return (
-    <div role="alert" className="flex flex-wrap items-center gap-3 py-2">
-      <p>{message}</p>
-      <Button variant="outline" className="h-11" onClick={onRetry}>{common('tryAgain')}</Button>
     </div>
   );
 }

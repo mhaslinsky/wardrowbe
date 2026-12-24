@@ -83,7 +83,7 @@ vi.mock('@/lib/api', async (original) => {
 const piece = (id: string, needsWash = false) => ({ id: `${id}-shirt`, name: `${id} shirt`, type: 'shirt', thumbnail_url: `/${id}.webp`, needs_wash: needsWash })
 const row = (id: string, origin: string, date: string): Row => {
   const outfit = { id, name: id, occasion: 'casual', items: [piece(id)] }
-  return { id: `s-${id}`, origin, status: 'suggested', suggested_for: date, outfit, outfit_rating: null } as Row
+  return { id: `s-${id}`, outfit_id: id, origin, status: 'suggested', suggested_for: date, outfit, outfit_rating: null } as Row
 }
 const record = (name: string, extra: object = {}) => ({
   id: name, name, occasion: 'casual', card_image_url: null, pieces: [piece(name)], rating: null, wears: [], unowned_item_ids: [], never_at: null, ready: false, ...extra,
@@ -260,6 +260,48 @@ describe('planning', () => {
       await waitFor(() => expect(stale()).toEqual([true, true, true, true]))
       await waitFor(async () => expect(await planButton('Ready look')).not.toHaveAttribute('aria-disabled', 'true'))
     }
+  })
+})
+
+describe('a full day', () => {
+  const skips = () => posted().filter((path) => path.endsWith('/skip')).sort()
+  const ask = async (name: string) => {
+    await waitFor(() => expect(screen.getByRole('button', { name })).toBeEnabled())
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name })) })
+  }
+
+  it('offers New suggestions in place of Get options, and passes over the open ones first', async () => {
+    state.rows = ['One', 'Two', 'Three'].map((id) => row(id, 'on_demand', TOMORROW))
+    state.post.mockImplementation(async (path: string) => {
+      if (path !== '/outfits/suggest-options') return answers(path)
+      state.rows.push(row('Fresh', 'on_demand', TOMORROW))
+      return []
+    })
+    show()
+    await tile('One')
+    expect(screen.queryByRole('button', { name: 'generate' })).not.toBeInTheDocument()
+    await ask('options.generateNew')
+    expect(skips()).toEqual(['/suggestions/s-One/skip', '/suggestions/s-Three/skip', '/suggestions/s-Two/skip'])
+    expect(state.post).toHaveBeenLastCalledWith('/outfits/suggest-options', { date: TOMORROW, occasion: 'office' })
+    expect(await tile('Fresh')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'One' })).not.toBeInTheDocument()
+  })
+  it('counts an option hidden by the plan, passes over it and keeps the plan', async () => {
+    state.rows = [row('Two', 'manual', TOMORROW), ...['One', 'Two', 'Three'].map((id) => ({ ...row(id, 'on_demand', TOMORROW), id: `o-${id}` }))]
+    show()
+    await within(await planned()).findByRole('link', { name: 'Two' })
+    await screen.findByRole('button', { name: 'options.generateNew' })
+    expect(screen.queryByRole('button', { name: 'generate' })).toBeNull()
+    await ask('options.generateNew')
+    expect(skips()).toEqual(['/suggestions/o-One/skip', '/suggestions/o-Three/skip', '/suggestions/o-Two/skip'])
+    expect(within(await planned()).getByRole('link', { name: 'Two' })).toBeInTheDocument()
+  })
+  it('says when asking brought nothing', async () => {
+    state.post.mockImplementation(async (path: string) => (path === '/outfits/suggest-options' ? [] : answers(path)))
+    show()
+    await tile('Idea')
+    await ask('generate')
+    expect(await screen.findByRole('alert')).toHaveTextContent('nothingNew')
   })
 })
 

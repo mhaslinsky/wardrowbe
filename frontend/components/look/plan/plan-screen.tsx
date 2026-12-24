@@ -8,10 +8,11 @@ import { LIST_BLEED, listColumns } from '@/components/look/list-grid';
 import { DayPicture } from '@/components/look/month/day-picture';
 import { OutfitTile, type ListedOutfit } from '@/components/look/outfits/outfit-tile';
 import { rememberedAcross } from '@/components/look/outfits/use-outfits-view';
+import { ReadAgain } from '@/components/look/read-again';
 import { useLookedAtAgain } from '@/components/look/use-looked-at-again';
 import { shiftDay } from '@/components/look/week-strip';
 import { Button } from '@/components/ui/button';
-import { useDaySuggestions, useGenerateDayOptions, usePlanOutfit, useRemovePlans } from '@/lib/hooks/use-day-outfits';
+import { usePlanOutfit, useRemovePlans } from '@/lib/hooks/use-day-outfits';
 import { useOutfitTitle } from '@/lib/hooks/use-outfit-title';
 import type { Outfit } from '@/lib/hooks/use-outfits';
 import { usePreferences } from '@/lib/hooks/use-preferences';
@@ -20,6 +21,7 @@ import { cn, formatShortDate } from '@/lib/utils';
 import { DayHeading, DayNotice } from './day-heading';
 import { OPTION_DAYS, PLAN_DAYS, planDay, planPath } from './plan-day';
 import { PLAN_HEADING, PLAN_LINK } from './styles';
+import { useDayOptions } from './use-day-options';
 import { usePlanProblem } from './use-plan-problem';
 import { YourOutfits } from './your-outfits';
 
@@ -30,6 +32,7 @@ export function PlanScreen() {
   const t = useTranslations('outfits.plan');
   const to = useTranslations('outfits');
   const words = useTranslations('outfits.day');
+  const ask = useTranslations('suggest');
   const common = useTranslations('common');
   const locale = useLocale();
   const titleOf = useOutfitTitle();
@@ -42,27 +45,24 @@ export function PlanScreen() {
   const tomorrow = shiftDay(today, 1);
   const day = planDay(asked, today) ?? tomorrow;
   const { data: preferences } = usePreferences();
-  const suggestions = useDaySuggestions(day, known);
+  const dayOptions = useDayOptions(day, known);
+  const { suggestions, planned, full, asking } = dayOptions;
   const plan = usePlanOutfit();
   const planProblem = usePlanProblem();
   const remove = useRemovePlans();
-  const generate = useGenerateDayOptions();
   const [across] = useState(rememberedAcross);
   const [notice, setNotice] = useState({ day: '', text: '' });
   const [busy, setBusy] = useState(false);
   // A second tap lands before the buttons have been drawn again.
   const sending = useRef(false);
-  const asking = useRef(false);
   const planBox = useRef<HTMLElement>(null);
 
   useEffect(() => {
     if (known && asked !== day) router.replace(planPath(day));
   }, [known, asked, day, router]);
 
-  const looks = suggestions.data ?? [];
-  const planned = looks.find((look) => look.origin === 'manual');
   // An earlier plan left open by Build is no suggestion.
-  const options = looks.filter((look) => look.origin !== 'manual');
+  const options = dayOptions.open.filter((look) => look.origin !== 'manual');
 
   const send = async (request: () => Promise<unknown>, done: string, problem: (error: unknown) => string) => {
     if (sending.current) return false;
@@ -95,16 +95,6 @@ export function PlanScreen() {
     if (await send(() => remove.mutateAsync(day), t('removed'), () => t('removeFailed'))) planBox.current?.focus();
   };
 
-  // Each request is a paid AI call.
-  const getOptions = () => {
-    if (asking.current) return;
-    asking.current = true;
-    generate.mutate(
-      { date: day, occasion: preferences?.default_occasion || 'casual' },
-      { onSettled: () => { asking.current = false; } },
-    );
-  };
-
   // Two suggestions can be one outfit with other small pieces, so those go by their own id.
   const tile = (outfit: ListedOutfit, key = outfit.id) => {
     const name = titleOf(outfit as unknown as Outfit);
@@ -128,7 +118,6 @@ export function PlanScreen() {
 
   if (!known) return <p role="status">{common('loading')}</p>;
 
-  const generating = generate.isPending;
   const canGenerate = day <= shiftDay(today, OPTION_DAYS);
   const line = notice.day === day ? notice.text : '';
 
@@ -165,12 +154,7 @@ export function PlanScreen() {
           ) : !suggestions.isError && (
             <p className="py-3 text-xl font-semibold">{t('nothing')}</p>
           )}
-          {suggestions.isError && (
-            <div role="alert" className="flex flex-wrap items-center gap-3 py-2">
-              <p>{to('calendar.suggestedError')}</p>
-              <Button variant="outline" className="h-11" onClick={() => void suggestions.refetch()}>{common('tryAgain')}</Button>
-            </div>
-          )}
+          {suggestions.isError && <ReadAgain message={to('calendar.suggestedError')} onRetry={() => void suggestions.refetch()} />}
         </section>
 
         <DayNotice>{line}</DayNotice>
@@ -182,12 +166,13 @@ export function PlanScreen() {
             <div className="mb-1 flex items-center justify-between gap-3">
               <h2 className={PLAN_HEADING}>{words('options')}</h2>
               {canGenerate && (
-                <button type="button" className={PLAN_LINK} disabled={generating} onClick={getOptions}>
-                  {generating ? common('loading') : words('generate')}
+                <button type="button" className={PLAN_LINK} disabled={!dayOptions.canAsk || busy} onClick={() => void dayOptions.ask(full ? 'new' : 'more', { occasion: preferences?.default_occasion || 'casual' })}>
+                  {asking ? common('loading') : full ? ask('options.generateNew') : words('generate')}
                 </button>
               )}
             </div>
-            {generate.isError && generate.variables?.date === day && <p role="alert">{words('generateFailed')}</p>}
+            {canGenerate && dayOptions.countFailed && <ReadAgain message={to('calendar.suggestedError')} onRetry={dayOptions.countAgain} />}
+            {dayOptions.problem && <p role="alert">{dayOptions.problem}</p>}
             {options.length > 0 ? (
               <ul className={cn(listColumns(across), LIST_BLEED)}>{options.map((look) => tile(listed(look.outfit), look.suggestionId))}</ul>
             ) : suggestions.data && (
