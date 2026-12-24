@@ -12,7 +12,7 @@ export const CUT_OUT = 'object-contain px-3.5 py-3 mix-blend-multiply lg:p-3';
 
 export function PiecePlate({ picture, fallback, paper, className, onClick, children }: {
   picture: React.ReactNode;
-  fallback?: string | null;
+  fallback?: React.ReactNode;
   /** A shop photo keeps its own white behind it. */
   paper?: boolean;
   className?: string;

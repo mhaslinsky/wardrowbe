@@ -7,9 +7,9 @@ import { useTranslations, useFormatter } from 'next-intl';
 import { z } from 'zod';
 import { api } from '@/lib/api';
 import { applySessionToken, useSetTokenIfAvailable } from '@/lib/hooks/use-session-token';
-import { Button } from '@/components/ui/button';
+import { SettingsPart, WIDE_FIELD, WORD_BUTTON } from '@/components/settings/rows';
 import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { cn } from '@/lib/utils';
 
 const tokenInfo = z.object({
   id: z.string().uuid(), name: z.string(),
@@ -59,38 +59,43 @@ export function AccessTokenSettings() {
   });
   const secret = status === 'authenticated' && revealed?.owner === owner ? revealed : null;
   const date = (value: string) => format.dateTime(new Date(value), { dateStyle: 'medium', timeStyle: 'short', timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
-  return <Card>
-    <CardHeader><CardTitle>{translate('title')}</CardTitle></CardHeader>
-    <CardContent className="space-y-4">
-      <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
+  return (
+    <SettingsPart title={translate('title')}>
+      <form className="flex items-end gap-4 border-b pt-2" onSubmit={(event) => {
         event.preventDefault();
         if (name.trim()) mutation.mutate({ name: name.trim() });
       }}>
-        <label><span className="block text-sm">{translate('name')}</span>
-          <Input required maxLength={100} value={name} onChange={(event) => setName(event.target.value)} />
+        <label className="min-w-0 flex-1"><span className="block text-sm text-muted-foreground">{translate('name')}</span>
+          <Input required maxLength={100} className={WIDE_FIELD} value={name} onChange={(event) => setName(event.target.value)} />
         </label>
-        <Button disabled={mutation.isPending || !name.trim()}>{translate('create')}</Button>
+        <button className={WORD_BUTTON} disabled={mutation.isPending || !name.trim()}>{translate('create')}</button>
       </form>
-      {secret && <div className="space-y-2 rounded border p-3">
-        <p>{translate('warning')}</p>
-        <Input readOnly aria-label={translate('token')} value={secret.token} autoComplete="off" data-posthog-secret />
-        <Button variant="outline" onClick={async () => {
-          try { await navigator.clipboard.writeText(secret.token); setCopied(true); setCopyFailed(false); }
-          catch { setCopyFailed(true); }
-        }}>{translate(copied ? 'copied' : 'copy')}</Button>
-        <Button variant="ghost" onClick={() => setRevealed(null)}>{translate('dismiss')}</Button>
+      {secret && <div className="border-b bg-highlight-soft px-3 pt-3">
+        <p className="text-sm">{translate('warning')}</p>
+        <Input readOnly aria-label={translate('token')} className={WIDE_FIELD} value={secret.token} autoComplete="off" data-posthog-secret />
+        <div className="flex gap-6">
+          <button type="button" className={WORD_BUTTON} onClick={async () => {
+            try { await navigator.clipboard.writeText(secret.token); setCopied(true); setCopyFailed(false); }
+            catch { setCopyFailed(true); }
+          }}>{translate(copied ? 'copied' : 'copy')}</button>
+          <button type="button" className={cn(WORD_BUTTON, 'text-foreground')} onClick={() => setRevealed(null)}>{translate('dismiss')}</button>
+        </div>
       </div>}
-      {(query.isError || mutation.isError || copyFailed) && <p role="alert">{translate('failed')}</p>}
-      {query.isPending && <p role="status">{translate('loading')}</p>}
-      {query.data?.length === 0 && <p>{translate('empty')}</p>}
-      {query.data && query.data.length > 0 && <div className="overflow-x-auto"><table className="w-full text-left text-sm">
-        <thead><tr>{(['name', 'created', 'lastUsed', 'actions'] as const).map((field) => <th className="p-2" key={field}>{translate(field)}</th>)}</tr></thead>
-        <tbody>{query.data.map((token) => <tr key={token.id}>
-          <td className="p-2">{token.name}</td><td className="p-2">{date(token.created_at)}</td>
-          <td className="p-2">{token.last_used_at ? date(token.last_used_at) : translate('never')}</td>
-          <td className="p-2"><Button variant="outline" disabled={mutation.isPending} onClick={() => mutation.mutate({ id: token.id })}>{translate('revoke')}</Button></td>
-        </tr>)}</tbody>
-      </table></div>}
-    </CardContent>
-  </Card>;
+      {(query.isError || mutation.isError || copyFailed) && <p role="alert" className="pt-2 text-sm text-destructive">{translate('failed')}</p>}
+      {query.isPending && <p role="status" className="pt-2 text-sm text-muted-foreground">{translate('loading')}</p>}
+      {query.data?.length === 0 && <p className="pt-2 text-sm text-muted-foreground">{translate('empty')}</p>}
+      {query.data && query.data.length > 0 && <ul role="list">{query.data.map((token) => (
+        <li key={token.id} aria-label={token.name} className="flex min-h-14 items-center justify-between gap-4 border-b py-2">
+          <div className="min-w-0">
+            <p className="break-words text-text">{token.name}</p>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-2 text-sm text-muted-foreground">
+              <dt>{translate('created')}</dt><dd>{date(token.created_at)}</dd>
+              <dt>{translate('lastUsed')}</dt><dd>{token.last_used_at ? date(token.last_used_at) : translate('never')}</dd>
+            </dl>
+          </div>
+          <button type="button" className={cn(WORD_BUTTON, 'text-destructive')} disabled={mutation.isPending} onClick={() => mutation.mutate({ id: token.id })}>{translate('revoke')}</button>
+        </li>
+      ))}</ul>}
+    </SettingsPart>
+  );
 }

@@ -45,6 +45,44 @@ it('adds, edits and deletes brand sizes and skip rows', async () => {
   await waitFor(() => expect(state.patch).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ neck: null, brand_sizes: [], skip_list: [] })));
 });
 
+const row = (name: string) => screen.getByRole('button', { name });
+const entries = {
+  ...initial,
+  brand_sizes: [{ brand: 'Uniqlo', line: 'Utility', size: 'XL', note: '' }, { brand: 'FLX', line: '', size: 'L', note: '' }],
+  skip_list: [{ brand: 'Zara', line: '', reason: 'Too narrow' }],
+};
+
+it('shows saved entries as closed rows that open to their fields', async () => {
+  state.get.mockResolvedValue(structuredClone(entries));
+  render(<FitProfileSettings />, { wrapper });
+  expect(await screen.findByRole('button', { name: 'Uniqlo Utility XL' })).toHaveAttribute('aria-expanded', 'false');
+  expect(row('Zara Too narrow')).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(row('FLX L'));
+  expect(row('FLX L')).toHaveAttribute('aria-expanded', 'true');
+  expect(document.getElementById(row('FLX L').getAttribute('aria-controls')!)).not.toHaveClass('hidden');
+  expect(document.getElementById(row('Uniqlo Utility XL').getAttribute('aria-controls')!)).toHaveClass('hidden');
+});
+
+it('opens a new entry, and keeps the right one open when another is removed', async () => {
+  state.get.mockResolvedValue(structuredClone(entries));
+  render(<FitProfileSettings />, { wrapper });
+  fireEvent.click(await screen.findByRole('button', { name: 'addBrand' }));
+  expect(row('brand')).toHaveAttribute('aria-expanded', 'true');
+  fireEvent.click(screen.getAllByRole('button', { name: 'remove', hidden: true })[0]);
+  expect(row('FLX L')).toHaveAttribute('aria-expanded', 'false');
+  expect(row('brand')).toHaveAttribute('aria-expanded', 'true');
+});
+
+it('opens a closed row whose field the browser refuses on Save', async () => {
+  state.get.mockResolvedValue({ ...entries, brand_sizes: [{ brand: 'Uniqlo', line: '', size: '', note: '' }] });
+  render(<FitProfileSettings />, { wrapper });
+  await screen.findByRole('button', { name: 'Uniqlo' });
+  fireEvent.change(screen.getByLabelText('referenceGarment'), { target: { value: 'Edited' } });
+  fireEvent.click(screen.getByRole('button', { name: 'save' }));
+  expect(row('Uniqlo')).toHaveAttribute('aria-expanded', 'true');
+  expect(state.patch).not.toHaveBeenCalled();
+});
+
 it('keeps the draft after a conflict and reloads only on request', async () => {
   state.patch.mockRejectedValue({ status: 409 });
   render(<FitProfileSettings />, { wrapper });

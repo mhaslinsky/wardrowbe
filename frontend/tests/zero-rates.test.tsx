@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import type { ComponentType } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import AnalyticsPage from '@/app/dashboard/analytics/page'
@@ -149,7 +149,8 @@ it('learning pair links open each item through the wardrobe query', () => {
   } as unknown as ReturnType<typeof useLearning>)
   render(<LearningPage />)
 
-  expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
+  const pairs = within(screen.getByRole('region', { name: 'bestCombinations.title' }))
+  expect(pairs.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
     '/dashboard/wardrobe?item=first-item',
     '/dashboard/wardrobe?item=second-item',
   ])

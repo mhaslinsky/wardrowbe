@@ -118,8 +118,8 @@ async function renderSettings(
   vi.mocked(api.get).mockImplementation(lookUp)
   render(<Harness />, { wrapper })
   await waitFor(() => expect(client.getQueryData(queryKeys.preferences)).toBeDefined())
-  const [socks, hat, shirt] = screen.getAllByRole('switch')
-  return { socks, hat, shirt }
+  const [socks, hat] = screen.getAllByRole('switch')
+  return { socks, hat }
 }
 
 async function tapApply() {
@@ -408,10 +408,9 @@ describe('counting switches', () => {
     expect(screen.queryByRole('button', { name: 'counting.review' })).not.toBeInTheDocument()
   })
 
-  it('shows a type that always counts as on and fixed', async () => {
-    const { shirt } = await renderSettings()
-    expect(shirt).toBeChecked()
-    expect(shirt).toBeDisabled()
-    expect(screen.getByText('counting.fixed')).toBeInTheDocument()
+  it('says Always for a type that always counts', async () => {
+    await renderSettings()
+    expect(screen.getAllByRole('switch')).toHaveLength(2)
+    expect(screen.getByText('washing.always')).toBeInTheDocument()
   })
 })

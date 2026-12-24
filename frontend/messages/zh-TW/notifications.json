@@ -8,12 +8,10 @@
     "channelEnabled": "頻道已啟用",
     "channelType": "頻道類型",
     "deleteConfirm": {
-      "description": "這將移除此通知管道，並停止透過它傳送的所有通知。",
+      "description": "將不再透過此頻道傳送通知。",
       "title": "刪除通知頻道？"
     },
-    "description": "新增管道以接收每日穿搭推薦",
     "dialog": {
-      "description": "設定接收穿搭推薦的新方式。",
       "title": "通知管道"
     },
     "fields": {
@@ -30,10 +28,9 @@
       "topicSubscribe": "在你的 ntfy 應用程式中訂閱此主題"
     },
     "invalidConfig": "設定無效",
-    "invalidConfigHint": "這些設定已不再被接受，因此不會透過此頻道傳送任何內容。請刪除後重新新增。",
+    "invalidConfigHint": "不會傳送任何內容。請刪除後重新新增。",
     "mobileAppRegistered": "已從行動應用程式註冊",
     "noChannels": "尚未設定通知頻道",
-    "noChannelsDesc": "新增頻道以開始接收穿搭建議",
     "placeholders": {
       "accessToken": "tk_...",
       "emailAddress": "you@example.com"
@@ -75,10 +72,7 @@
       "description": "這將移除此傳送排程。",
       "title": "刪除排程？"
     },
-    "description": "設定每天何時接收穿搭推薦",
-    "dialogDescription": "設定你想收到穿搭推薦的時間。",
     "noSchedules": "尚未設定排程",
-    "noSchedulesDesc": "新增排程以接收每日穿搭建議",
     "notifyDayBefore": "前一天通知",
     "notifyDayBeforeDesc": "在前一天晚上收到明日天氣預報通知",
     "notifyDayBeforeInfo": "你將於 {notifyDay} {time} 收到 {outfitDay} 穿搭的通知。",
@@ -94,7 +88,5 @@
     "willNotifyDayBefore": "將於前一天通知",
     "willNotifySameDay": "將於當天通知"
   },
-  "subtitle": "設定接收穿搭推薦的方式和時間",
-  "title": "通知",
   "updateFailed": "更新失敗"
 }

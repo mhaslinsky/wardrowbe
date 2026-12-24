@@ -21,7 +21,8 @@ export interface PieceActions {
   isRestoring?: boolean;
 }
 
-const WORD_BUTTON = 'min-h-11 min-w-11 text-left font-title text-label uppercase underline underline-offset-4 disabled:text-muted-foreground';
+/** A small action under a tile's name. */
+export const TILE_BUTTON = 'min-h-11 min-w-11 text-left font-title text-label uppercase underline underline-offset-4 disabled:text-muted-foreground';
 
 export function PieceTile({ item, across, selecting, selected, errorDismissed, actions }: {
   item: Item;
@@ -69,7 +70,7 @@ export function PieceTile({ item, across, selecting, selected, errorDismissed, a
       {actions.onRestore && (
         <button
           type="button"
-          className={WORD_BUTTON}
+          className={TILE_BUTTON}
           disabled={actions.isRestoring}
           aria-label={t('archive.restoreNamed', { name })}
           onClick={() => actions.onRestore?.(item.id)}
@@ -112,7 +113,7 @@ function PieceStates({ item: piece, errorDismissed: dismissed, actions: act }: {
             <Loader2 aria-hidden className="h-3 w-3 animate-spin" />
             {processingText(piece, t)}
           </p>
-          <button type="button" className={WORD_BUTTON} onClick={() => act.onCancelAnalysis(piece.id)}>
+          <button type="button" className={TILE_BUTTON} onClick={() => act.onCancelAnalysis(piece.id)}>
             {tc('cancel')}
           </button>
         </div>
@@ -134,13 +135,13 @@ function PieceStates({ item: piece, errorDismissed: dismissed, actions: act }: {
             {kind !== 'rotate' && (
               <button
                 type="button"
-                className={WORD_BUTTON}
+                className={TILE_BUTTON}
                 onClick={() => (kind === 'background_removal' ? act.onRetryBackgroundRemoval : act.onRetry)(piece.id)}
               >
                 {tc('retry')}
               </button>
             )}
-            <button type="button" className={WORD_BUTTON} onClick={() => act.onDismissError(piece.id)}>
+            <button type="button" className={TILE_BUTTON} onClick={() => act.onDismissError(piece.id)}>
               {t('ai.dismiss')}
             </button>
           </div>

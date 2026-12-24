@@ -7,31 +7,31 @@
     "invalid": "La fine deve essere almeno due ore dopo l’inizio"
   },
   "washing": {
-    "countsTowardOutfit": "Conta per l’outfit",
+    "always": "Sempre",
     "countsTowardOutfitForType": "Conta per l’outfit: {type}",
     "laundryMode": "Modalità di lavaggio per {type}",
-    "countWears": "Conta gli utilizzi",
-    "markManually": "Lo segno io",
-    "title": "Lavaggio",
-    "description": "Modalità e intervalli di lavaggio",
+    "countWears": "Conta",
+    "markManually": "Manuale",
     "never": "Mai",
     "reset": "Ripristina",
     "empty": "Aggiungi vestiti per impostare gli intervalli di lavaggio.",
     "loading": "Caricamento dei tipi di abbigliamento",
-    "error": "Impossibile caricare i tipi di abbigliamento"
+    "error": "Impossibile caricare i tipi di abbigliamento",
+    "columns": {
+      "mode": "Lavaggio",
+      "wears": "Usi",
+      "outfit": "Outfit"
+    },
+    "outfitHint": "Outfit: questo tipo distingue un outfit da un altro."
   },
   "account": {
-    "description": "Le informazioni del tuo profilo",
     "email": "Email",
-    "name": "Nome",
-    "title": "Account"
+    "name": "Nome"
   },
   "aiEndpoints": {
     "active": "Attivo",
     "addEndpoint": "Aggiungi endpoint",
     "connected": "Connesso",
-    "description": "Configura gli endpoint IA per l'analisi delle immagini. Gli endpoint vengono provati in ordine dall'alto verso il basso.",
-    "disabled": "Disattivato",
     "error": "Errore",
     "fields": {
       "name": "Nome",
@@ -48,11 +48,12 @@
     "testFailed": "Test dell'endpoint fallito",
     "textModels": "Testo: {models}",
     "title": "Endpoint IA",
-    "visionModels": "Visione: {models}"
+    "visionModels": "Visione: {models}",
+    "order": "Provati dall’alto in basso.",
+    "moveUp": "Sposta su",
+    "moveDown": "Sposta giù"
   },
   "body": {
-    "bodyLabel": "Corpo",
-    "description": "Aiuta l'IA a consigliare outfit con una vestibilità migliore",
     "errors": {
       "positiveNumber": "{field} deve essere un numero positivo"
     },
@@ -84,7 +85,6 @@
   },
   "colors": {
     "colorsToAvoid": "Colori da evitare",
-    "description": "Seleziona i colori che ami e quelli da evitare nei suggerimenti",
     "favoriteColors": "Colori preferiti"
   },
   "confirmReset": "Ripristinare colori scelti, intervalli e modalità di lavaggio, suggerimenti, capi e combinazioni esclusi, preferenze anteprima ed endpoint IA?",
@@ -93,7 +93,6 @@
     "approximateDetectedWithReason": "Posizione approssimativa rilevata ({reason})",
     "cityLabel": "Città / Nome località (opzionale)",
     "cityPlaceholder": "es., Roma, Italia",
-    "description": "Imposta la tua posizione per raccomandazioni di outfit basate sul meteo",
     "detected": "Posizione rilevata",
     "errors": {
       "geolocationDenied": "Accesso alla posizione negato.",
@@ -111,20 +110,16 @@
     "latitude": "Latitudine",
     "longitude": "Longitudine",
     "required": "La posizione è necessaria per le raccomandazioni di outfit basate sul meteo.",
-    "selectTimezone": "Seleziona fuso orario",
     "timezone": "Fuso orario",
     "title": "Posizione",
     "useMyLocation": "Usa la mia posizione"
   },
   "recommendations": {
     "suggestUnderwear": "Suggerisci intimo",
-    "suggestUnderwearHint": "I suggerimenti di outfit possono includere un capo di intimo.",
     "optionsPerDay": "Opzioni di outfit al giorno",
     "optionsPerDayDefault": "Predefinito (1 programmata, 3 su richiesta)",
     "avoidRepeatDays": "Evita ripetizioni capi entro (giorni)",
     "defaultOccasion": "Occasione predefinita",
-    "description": "Personalizza come vengono generati i suggerimenti di outfit",
-    "no": "No",
     "preferUnderused": "Preferisci capi poco usati",
     "title": "Impostazioni suggerimenti",
     "varietyLevel": "Livello di varietà",
@@ -132,19 +127,16 @@
       "high": "Alto (prova nuove combinazioni)",
       "low": "Basso (resta sui preferiti)",
       "moderate": "Moderato"
-    },
-    "yes": "Sì"
+    }
   },
   "reset": "Ripristina preferenze",
   "resetScope": "Colori scelti, intervalli e modalità di lavaggio, suggerimenti, preferenze anteprima ed endpoint IA tornano ai valori predefiniti. I capi e le combinazioni esclusi vengono cancellati.",
   "styleProfile": {
-    "description": "Regola quanto preferisci ogni stile nei suggerimenti di outfit",
     "title": "Profilo di stile"
   },
   "temperature": {
     "celsius": "Celsius",
     "coldThreshold": "Soglia freddo ({unit})",
-    "description": "Regola come i suggerimenti si adattano al meteo",
     "fahrenheit": "Fahrenheit",
     "hotThreshold": "Soglia caldo ({unit})",
     "layering": "Preferenza di strati",
@@ -227,7 +219,6 @@
     "empty": "Nessun token di accesso",
     "created": "Creato",
     "lastUsed": "Ultimo utilizzo",
-    "actions": "Azioni",
     "never": "Mai",
     "revoke": "Revoca"
   },
@@ -271,7 +262,6 @@
     "busy": "Nessuna modifica. Riprova tra poco.",
     "changed": "Nessuna modifica. Controlla di nuovo.",
     "failed": "Nessuna modifica. Salvataggio non riuscito.",
-    "fixed": "Conta sempre: è la base del completo",
     "cannotRestore": "Tornare indietro non ripristina:",
     "lost": {
       "ratings": "Alcune valutazioni",
@@ -288,7 +278,6 @@
     "markedNever": "Segnato come «Mai»"
   },
   "look": {
-    "title": "Aspetto",
     "description": "Salvato su questo dispositivo.",
     "mode": "Modalità",
     "accent": "Colore in evidenza",

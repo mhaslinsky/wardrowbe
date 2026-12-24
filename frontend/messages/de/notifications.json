@@ -8,12 +8,10 @@
     "channelEnabled": "Kanal aktiviert",
     "channelType": "Kanaltyp",
     "deleteConfirm": {
-      "description": "Dieser Benachrichtigungskanal wird entfernt und es werden keine Benachrichtigungen mehr darüber gesendet.",
+      "description": "Über diesen Kanal kommen keine Benachrichtigungen mehr.",
       "title": "Benachrichtigungskanal löschen?"
     },
-    "description": "Füge Kanäle hinzu, um deine täglichen Outfit-Empfehlungen zu erhalten",
     "dialog": {
-      "description": "Konfiguriere einen neuen Weg, um Outfit-Empfehlungen zu erhalten.",
       "title": "Benachrichtigungskanal"
     },
     "fields": {
@@ -30,10 +28,9 @@
       "topicSubscribe": "Abonniere dieses Thema in deiner ntfy-App"
     },
     "invalidConfig": "Ungültige Einstellungen",
-    "invalidConfigHint": "Diese Einstellungen werden nicht mehr akzeptiert, daher wird über diesen Kanal nichts gesendet. Lösche ihn und füge ihn erneut hinzu.",
+    "invalidConfigHint": "Hierüber wird nichts gesendet. Lösche den Kanal und füge ihn neu hinzu.",
     "mobileAppRegistered": "Über die Mobil-App registriert",
     "noChannels": "Keine Benachrichtigungskanäle konfiguriert",
-    "noChannelsDesc": "Füge einen Kanal hinzu, um Outfit-Vorschläge zu erhalten",
     "placeholders": {
       "accessToken": "tk_...",
       "emailAddress": "du@example.com"
@@ -75,10 +72,7 @@
       "description": "Dieser Zustellungszeitplan wird entfernt.",
       "title": "Zeitplan löschen?"
     },
-    "description": "Lege fest, wann du jeden Tag Outfit-Empfehlungen erhalten möchtest",
-    "dialogDescription": "Lege fest, wann du Outfit-Empfehlungen erhalten möchtest.",
     "noSchedules": "Keine Zeitpläne konfiguriert",
-    "noSchedulesDesc": "Füge einen Zeitplan hinzu, um tägliche Outfit-Vorschläge zu erhalten",
     "notifyDayBefore": "Am Vortag benachrichtigen",
     "notifyDayBeforeDesc": "Erhalte die Benachrichtigung am Vorabend mit der Wettervorhersage für morgen",
     "notifyDayBeforeInfo": "Du erhältst die Benachrichtigung am {notifyDay} um {time} für dein Outfit am {outfitDay}.",
@@ -94,7 +88,5 @@
     "willNotifyDayBefore": "Benachrichtigung am Vortag",
     "willNotifySameDay": "Benachrichtigung am selben Tag"
   },
-  "subtitle": "Konfiguriere, wie und wann du Outfit-Empfehlungen erhältst",
-  "title": "Benachrichtigungen",
   "updateFailed": "Aktualisierung fehlgeschlagen"
 }
