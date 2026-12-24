@@ -91,8 +91,7 @@ export function useProfileFields(page: keyof typeof PROFILE_PAGES) {
     })) autosave.cancelPending(...COORDINATES);
   };
 
-  const saveCoordinates = () => {
-    if (!COORDINATES.some((coordinate) => autosave.isStaged(coordinate))) return;
+  const checkCoordinates = () => {
     const current = autosave.current.current;
     const found: typeof errors = {};
     for (const coordinate of COORDINATES) {
@@ -104,7 +103,14 @@ export function useProfileFields(page: keyof typeof PROFILE_PAGES) {
       const next = { ...previous }; delete next.location_lat; delete next.location_lon;
       return { ...next, ...found };
     });
-    if (Object.keys(found).length) { autosave.cancelPending(...COORDINATES); return; }
+    if (!Object.keys(found).length) return true;
+    autosave.cancelPending(...COORDINATES);
+    return false;
+  };
+
+  const saveCoordinates = () => {
+    if (!COORDINATES.some((coordinate) => autosave.isStaged(coordinate)) || !checkCoordinates()) return;
+    const current = autosave.current.current;
     void autosave.commit({ location_lat: current.location_lat!, location_lon: current.location_lon! }, { atomic: true });
   };
 
@@ -128,17 +134,31 @@ export function useProfileFields(page: keyof typeof PROFILE_PAGES) {
     if (invalidMeasurement()) autosave.cancelPending('body_measurements');
   };
 
-  const saveMeasurements = () => {
-    if (!autosave.isStaged('body_measurements')) return;
+  const checkMeasurements = () => {
     const invalid = invalidMeasurement();
     if (invalid) {
       autosave.cancelPending('body_measurements');
       setErrors((previous) => ({ ...previous, body_measurements: t('body.errors.positiveNumber', { field: t(`body.fields.${invalid}`) }) }));
-      return;
+      return false;
     }
     clearError('body_measurements');
+    return true;
+  };
+
+  const saveMeasurements = () => {
+    if (!autosave.isStaged('body_measurements') || !checkMeasurements()) return;
     void autosave.commit({ body_measurements: autosave.current.current.body_measurements || {} });
   };
+
+  // An invalid draft is still in its field when the person comes back.
+  const checkedDrafts = useRef<unknown>(null);
+  useEffect(() => {
+    if (checkedDrafts.current === autosave.draftKeys) return;
+    checkedDrafts.current = autosave.draftKeys;
+    const drafts = autosave.draftKeys().filter(isShown);
+    if (drafts.includes('body_measurements')) checkMeasurements();
+    if (COORDINATES.some((coordinate) => drafts.includes(coordinate))) checkCoordinates();
+  });
 
   useSaveOnLeave(autosave, () => {
     for (const key of autosave.draftKeys().filter(isShown)) {

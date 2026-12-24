@@ -87,7 +87,7 @@
     "description": "Seleziona i colori che ami e quelli da evitare nei suggerimenti",
     "favoriteColors": "Colori preferiti"
   },
-  "confirmReset": "Ripristinare colori scelti, lavaggio, suggerimenti, preferenze anteprima ed endpoint IA?",
+  "confirmReset": "Ripristinare colori scelti, intervalli e modalità di lavaggio, suggerimenti, capi e combinazioni esclusi, preferenze anteprima ed endpoint IA?",
   "location": {
     "approximateDetected": "Posizione approssimativa rilevata",
     "approximateDetectedWithReason": "Posizione approssimativa rilevata ({reason})",
@@ -136,7 +136,7 @@
     "yes": "Sì"
   },
   "reset": "Ripristina preferenze",
-  "resetScope": "Colori scelti, lavaggio, suggerimenti, preferenze anteprima ed endpoint IA tornano ai valori predefiniti.",
+  "resetScope": "Colori scelti, intervalli e modalità di lavaggio, suggerimenti, preferenze anteprima ed endpoint IA tornano ai valori predefiniti. I capi e le combinazioni esclusi vengono cancellati.",
   "styleProfile": {
     "description": "Regola quanto preferisci ogni stile nei suggerimenti di outfit",
     "title": "Profilo di stile"

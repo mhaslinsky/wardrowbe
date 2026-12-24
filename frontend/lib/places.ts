@@ -56,7 +56,7 @@ export const LOCATION_ADDRESS = '/dashboard/settings/account#location';
 
 /** Where a link to the old single settings page leads now. */
 export function oldSettingsAddress(hash: string): string {
-  if (hash === '#fit-profile') return '/dashboard/fit-profile';
+  if (hash === '#fit-profile') return '/dashboard/fit-profile#fit-profile';
   return hash === '#preview-photo' ? PREVIEW_PHOTO_ADDRESS : SETTINGS_ON_MORE;
 }
 

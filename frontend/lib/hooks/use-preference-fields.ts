@@ -23,13 +23,14 @@ export function usePreferenceFields(page: keyof typeof PREFERENCE_PAGES) {
   const resetPreferences = useResetPreferences({ toastsOwnErrors: true });
   const reportSaveError = useSaveErrorToast();
   const autosave = useAutosaveFields<Preferences>(saved, updatePreferences.mutateAsync, reportSaveError, owner ? { resource: 'preferences', user: owner } : undefined);
-  const { values } = autosave;
+  const { values, isStaged, current: latest } = autosave;
   const [standingRulesError, setStandingRulesError] = useState(false);
   const activeStart = values.active_start_hour ?? saved?.default_active_start_hour ?? 0;
   const activeEnd = values.active_end_hour ?? saved?.default_active_end_hour ?? 21;
   const activeHoursInvalid = isShown('active_start_hour') && activeEnd - activeStart < 2;
 
   const updateField = <Key extends keyof Preferences>(key: Key, value: Preferences[Key], save = true) => {
+    if (page === 'account') autosave.dismissResetError();
     const patch: Partial<Preferences> = { [key]: value };
     const current = autosave.current.current;
     if (key === 'color_favorites' && Array.isArray(value) && current.color_avoid?.some((color) => (value as string[]).includes(color))) {
@@ -95,6 +96,11 @@ export function usePreferenceFields(page: keyof typeof PREFERENCE_PAGES) {
       else saveStagedField(key);
     }
   });
+
+  // An invalid draft is still in the editor when the person comes back.
+  useEffect(() => {
+    if (editsRules && isStaged('standing_rules') && !withinLimits(toRules(latest.current.standing_rules || []))) setStandingRulesError(true);
+  }, [editsRules, isStaged, latest]);
 
   useEffect(() => {
     if (!editsRules) return;

@@ -87,7 +87,7 @@
     "description": "選擇你喜愛的顏色，以及推薦中要避免的顏色",
     "favoriteColors": "喜愛的顏色"
   },
-  "confirmReset": "確定要重設所選顏色、洗滌、推薦、預覽偏好和 AI 端點嗎？",
+  "confirmReset": "確定要重設所選顏色、洗滌間隔和模式、推薦、已排除的單品和組合、預覽偏好和 AI 端點嗎？",
   "location": {
     "approximateDetected": "已偵測到大致位置",
     "approximateDetectedWithReason": "已偵測到大致位置 ({reason})",
@@ -136,7 +136,7 @@
     "yes": "是"
   },
   "reset": "重設偏好",
-  "resetScope": "所選顏色、洗滌、推薦、預覽偏好和 AI 端點將恢復為預設值。",
+  "resetScope": "所選顏色、洗滌間隔和模式、推薦、預覽偏好和 AI 端點將恢復為預設值。已排除的單品和組合將被清除。",
   "styleProfile": {
     "description": "調整穿搭推薦中每種風格的偏好程度",
     "title": "風格檔案"

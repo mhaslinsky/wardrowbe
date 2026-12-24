@@ -7,6 +7,7 @@ import { LocaleSwitcher } from '@/components/locale-switcher';
 import { ScreenTitle } from '@/components/look/screen-title';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { useAuth } from '@/lib/hooks/use-auth';
+import { useScrollToHash } from '@/lib/hooks/use-scroll-to-hash';
 import { useSignOut } from '@/lib/hooks/use-sign-out';
 import { morePlaces, settingsPlaces, type Place } from '@/lib/places';
 
@@ -33,6 +34,7 @@ export default function MorePage() {
   const t = useTranslations('nav');
   const { user } = useAuth();
   const signOut = useSignOut();
+  const settings = useScrollToHash<HTMLElement>('settings');
   const name = user?.display_name || t('userFallback');
 
   return (
@@ -54,7 +56,7 @@ export default function MorePage() {
         </ul>
       </section>
 
-      <section id="settings" aria-labelledby="settings-heading" className="scroll-mt-4 pt-2 lg:scroll-mt-20">
+      <section id="settings" ref={settings} aria-labelledby="settings-heading" className="scroll-mt-4 pt-2 lg:scroll-mt-20">
         <h2 id="settings-heading" className={HEADING}>{t('settings')}</h2>
         <ul className="border-t">
           {settingsPlaces().map((place) => <PlaceRow key={place.id} place={place} />)}

@@ -7,10 +7,12 @@ import { ScreenTitle } from '@/components/look/screen-title';
 import { SETTINGS_ON_MORE } from '@/lib/places';
 import { cn } from '@/lib/utils';
 
-interface Saves {
-  isLoading: boolean;
+export interface Saves {
+  isLoading?: boolean;
   busy: boolean;
   failed: boolean;
+  /** Edits that wait for a save button. */
+  unsaved?: boolean;
 }
 
 /** One settings page: the way back to More, the title, what became of the last save, and the parts. */
@@ -25,7 +27,7 @@ export function SettingsScreen({ place, saves = [], errors = {}, disabled = fals
   const t = useTranslations('settings');
   const nav = useTranslations('nav');
   const common = useTranslations('common');
-  const status = disabled || saves.some((save) => save.busy) ? 'saving' : saves.some((save) => save.failed) ? 'error' : 'saved';
+  const status = disabled || saves.some((save) => save.busy) ? 'saving' : saves.some((save) => save.failed) ? 'error' : saves.some((save) => save.unsaved) ? null : 'saved';
   const loading = saves.some((save) => save.isLoading);
 
   return (
@@ -36,7 +38,7 @@ export function SettingsScreen({ place, saves = [], errors = {}, disabled = fals
             <ArrowLeft aria-hidden="true" className="h-5 w-5" />
           </Link>
           <ScreenTitle titles={[{ label: nav(place) }]} />
-          {saves.length > 0 && !loading && (
+          {saves.length > 0 && !loading && status && (
             <p role={status === 'error' ? 'alert' : 'status'} className={cn('ml-auto pl-3 text-label uppercase', status === 'error' ? 'text-destructive' : 'text-muted-foreground')}>
               {t(`autosave.${status}`)}
             </p>

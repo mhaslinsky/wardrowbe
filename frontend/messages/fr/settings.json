@@ -87,7 +87,7 @@
     "description": "Sélectionnez les couleurs que vous aimez et celles à éviter dans les recommandations",
     "favoriteColors": "Couleurs préférées"
   },
-  "confirmReset": "Réinitialiser les choix de couleurs, le lavage, les suggestions, les préférences des aperçus et les points de terminaison IA ?",
+  "confirmReset": "Réinitialiser les choix de couleurs, les intervalles et modes de lavage, les suggestions, les articles et combinaisons exclus, les préférences des aperçus et les points de terminaison IA ?",
   "location": {
     "approximateDetected": "Position approximative détectée",
     "approximateDetectedWithReason": "Position approximative détectée ({reason})",
@@ -136,7 +136,7 @@
     "yes": "Oui"
   },
   "reset": "Réinitialiser les préférences",
-  "resetScope": "Les choix de couleurs, le lavage, les suggestions, les préférences des aperçus et les points de terminaison IA reviennent aux valeurs par défaut.",
+  "resetScope": "Les choix de couleurs, les intervalles et modes de lavage, les suggestions, les préférences des aperçus et les points de terminaison IA reviennent aux valeurs par défaut. Les articles et combinaisons exclus sont effacés.",
   "styleProfile": {
     "description": "Ajustez votre préférence pour chaque style dans les recommandations de tenues",
     "title": "Profil de style"
