@@ -110,10 +110,7 @@ export function usePreferenceFields(page: keyof typeof PREFERENCE_PAGES) {
     return () => document.removeEventListener('click', warnBeforeLeaving, true);
   }, [autosave, editsRules, t]);
 
-  const reset = async () => {
-    await autosave.reset(() => resetPreferences.mutateAsync(autosave.confirmed().preview_preferences!.rev));
-    setStandingRulesError(false);
-  };
+  const reset = () => autosave.reset(() => resetPreferences.mutateAsync(autosave.confirmed().preview_preferences!.rev));
 
   return {
     saved, values, isLoading: isLoading || isLoadingOwner,
