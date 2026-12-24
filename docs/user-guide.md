@@ -164,7 +164,7 @@ Integrations that write their own suggestions use `POST /api/v1/outfits/suggesti
 
 An inspiration photo that matches such an outfit is saved and linked to it, with no suggestion.
 
-You can use **Override weather** to try a different temperature or condition. **Reset** clears that override.
+You can use **Override weather** to try a different temperature or condition. New suggestions then follow it instead of the forecast, and need no location. Suggestions already listed stay as they are. **Reset** clears that override.
 
 Pieces marked **Indoor only** are suggested only for the **Lounge** occasion, which the web app shows only when it's your saved default. A piece you choose under **Build around a specific piece (optional)** is still used for any occasion.
 

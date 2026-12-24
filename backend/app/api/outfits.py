@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, status
-from pydantic import BaseModel, ConfigDict, Field, computed_field
+from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
 from sqlalchemy import and_, select
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -93,8 +93,17 @@ class WeatherOverrideRequest(BaseModel):
     temperature: float = Field(description="Temperature in Celsius")
     feels_like: float | None = Field(None, description="Feels like temperature")
     condition: str = Field(default="unknown", description="Weather condition")
-    precipitation_chance: int = Field(default=0, ge=0, le=100)
+    precipitation_chance: int = Field(
+        default=0, ge=0, le=100, description="Defaults to 80 when the condition is rain"
+    )
     humidity: int = Field(default=50, ge=0, le=100)
+
+    # Otherwise the AI would read "rainy, 0% chance of rain".
+    @model_validator(mode="after")
+    def _rain_is_likely_when_it_rains(self) -> "WeatherOverrideRequest":
+        if "precipitation_chance" not in self.model_fields_set and "rain" in self.condition.lower():
+            self.precipitation_chance = 80
+        return self
 
 
 def _default_occasion(user: User) -> str:
@@ -728,6 +737,7 @@ async def suggest_outfit_options(
                 occasion=occasion,
                 exclude_items=request.exclude_items,
                 include_items=request.include_items,
+                weather_override=weather_override,
             )
         else:
             outfits = await service.generate_recommendations(
