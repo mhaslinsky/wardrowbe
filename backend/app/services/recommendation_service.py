@@ -1939,7 +1939,8 @@ class RecommendationService:
                     outfits.append(outfit)
             if not outfits and fallbacks:
                 if origin in ("on_demand", "scheduled") and any(
-                    suggestion.origin != "pairing"
+                    # A pairing or a person's own plan is not one of the day's options.
+                    suggestion.origin != "pairing" and not suggestion.is_plan
                     for suggestion in await self._eligible_open_suggestions(
                         user, scheduled_date or get_user_today(user)
                     )

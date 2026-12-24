@@ -58,7 +58,7 @@ async def test_day_read_marks_only_selected_open_suggestions(
     past = await client.get(SUGGESTIONS, params={"date": yesterday.isoformat()})
     assert past.status_code == 200 and past.json() == []
     future = await client.get(
-        SUGGESTIONS, params={"date": (tomorrow + timedelta(days=1)).isoformat()}
+        SUGGESTIONS, params={"date": (today + timedelta(days=367)).isoformat()}
     )
     assert future.status_code == 422
 

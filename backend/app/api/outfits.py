@@ -1017,6 +1017,7 @@ async def bulk_delete_outfits(
                 detail=f"Maximum {limit} outfits per bulk action",
             )
 
+    await WearService(db).begin(current_user)
     for outfit_id in outfit_ids:
         try:
             result = await db.execute(
@@ -1163,6 +1164,7 @@ async def accept_outfit(
     db: DbSession,
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> OutfitResponse:
+    await WearService(db).begin(current_user)
     existing = await _own_outfit(db, current_user.id, outfit_id)
     # A keyed outfit is shared by its suggestions, so accepting only saves it.
     legacy = existing.identity_key is None
@@ -1202,6 +1204,7 @@ async def reject_outfit(
     request: RejectRequest | None = None,
 ) -> OutfitResponse:
     comment = (request.comment or "").strip() if request else ""
+    await WearService(db).begin(current_user)
     existing = await _own_outfit(db, current_user.id, outfit_id)
     if existing.identity_key is not None:
         await OutfitService(db).require_owned(outfit_id, current_user.id)
@@ -1252,6 +1255,7 @@ async def skip_outfit(
     db: DbSession,
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> OutfitResponse:
+    await WearService(db).begin(current_user)
     service = OutfitService(db)
     existing = await _own_outfit(db, current_user.id, outfit_id)
     if existing.identity_key is None:
@@ -1280,6 +1284,7 @@ async def delete_outfit(
     db: DbSession,
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> None:
+    await WearService(db).begin(current_user)
     query = (
         select(Outfit)
         .where(and_(Outfit.id == outfit_id, Outfit.user_id == current_user.id))
