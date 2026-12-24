@@ -8,26 +8,60 @@ type View = { current: { open: boolean; close: () => void } };
 
 // There is one history, so every view shares one record of it and one popstate listener.
 const views = new Set<View>();
-// The view whose entry is ours to remove, and the address that entry was added on.
+// The view on the current entry, and the address of the entry underneath.
 let holder: View | null = null;
 let address = '';
 // history.back() has been asked for and has not landed yet.
 let leaving = false;
 let restoration: ScrollRestoration | null = null;
 let listening = false;
+let watching = false;
 
 const marked = () => Boolean(window.history.state?.[MARK]);
 
+// Every write passes through here, so a held entry stays ours through the router's rewrites
+// and is given up only when the address changes.
+function watchWrites() {
+  if (watching) return;
+  watching = true;
+  const push = window.history.pushState.bind(window.history);
+  const replace = window.history.replaceState.bind(window.history);
+  window.history.pushState = (data, unused, url) => {
+    if (!holder) return push(data, unused, url);
+    // A page arriving under an open view takes the view's entry, leaving none behind it.
+    replace(data, unused, url);
+    disown(holder);
+  };
+  window.history.replaceState = (data, unused, url) => {
+    const view = holder;
+    if (!view) return replace(data, unused, url);
+    const moved = url != null && new URL(url, window.location.href).href !== window.location.href;
+    const kept = !moved && marked();
+    replace(kept ? { ...data, [MARK]: window.history.state[MARK] } : data, unused, url);
+    if (moved) disown(view);
+  };
+}
+
+function disown(view: View) {
+  holder = null;
+  restoreScrolling();
+  // The router writes from an insertion effect, where React takes no updates.
+  queueMicrotask(() => view.current.close());
+}
+
 // The router's own state is carried over, so going back restores this page without loading it.
 function add(view: View) {
-  holder = view;
+  watchWrites();
   address = window.location.href;
+  // The mark holds the scroll mode to put back, which a reload would otherwise forget.
+  const mode = restoration ?? window.history.scrollRestoration ?? 'auto';
   // Going back to an address with a #part, Chrome jumps to that part and loses the place.
   if (window.location.hash) {
-    restoration ??= window.history.scrollRestoration;
+    restoration = mode;
     window.history.scrollRestoration = 'manual';
   }
-  window.history.pushState({ ...window.history.state, [MARK]: true }, '');
+  window.history.pushState({ ...window.history.state, [MARK]: mode }, '');
+  holder = view;
 }
 
 function goBack() {
@@ -36,19 +70,19 @@ function goBack() {
 }
 
 // Chrome reads the mode after popstate has run, so it goes back once that task is done.
+// Each entry has its own mode, so it is kept until the entry underneath has had it.
 function restoreScrolling() {
   setTimeout(() => {
     if (holder !== null || restoration === null) return;
     window.history.scrollRestoration = restoration;
-    restoration = null;
+    if (!marked() && window.location.href === address) restoration = null;
   });
 }
 
 function release(view: View) {
   if (holder !== view) return;
   holder = null;
-  // The router can rewrite the state and drop the mark; a new address means it has moved on.
-  if (marked() || window.location.href === address) goBack();
+  goBack();
 }
 
 function moved() {
@@ -83,7 +117,11 @@ export function useBackToClose(open: boolean, close: () => void) {
     }
     views.add(view);
     // A reload keeps the entry but not the view.
-    if (!leaving && !holder && marked()) goBack();
+    if (!leaving && !holder && marked()) {
+      restoration ??= window.history.state[MARK] as ScrollRestoration;
+      address = window.location.href;
+      goBack();
+    }
     return () => {
       views.delete(view);
       release(view);

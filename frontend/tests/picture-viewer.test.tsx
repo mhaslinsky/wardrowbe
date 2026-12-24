@@ -212,14 +212,76 @@ describe('back closes the viewer', () => {
     expect(window.history.state).toEqual(PAGE);
   });
 
-  it('does not undo a navigation made while it was open', async () => {
+  it('gives its entry to a page that arrives while it is open', async () => {
+    render(<Viewer><Page /></Viewer>);
+    const length = window.history.length;
+    await openViewer();
+    const went = vi.spyOn(window.history, 'back');
+
+    act(() => window.history.pushState({}, '', '/dashboard/outfits/new'));
+
+    await closed();
+    expect(window.history.length).toBe(length + 1);
+    expect(window.history.state?.photoViewer).toBeUndefined();
+    expect(went).not.toHaveBeenCalled();
+    const back = popped();
+    window.history.go(-1);
+    await back;
+    expect(window.history.state).toEqual(PAGE);
+    const there = popped();
+    window.history.forward();
+    await there;
+    expect(window.location.pathname).toBe('/dashboard/outfits/new');
+    expect(went).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['with no address', undefined],
+    ['with the same address', '/dashboard/outfits/look'],
+  ])('keeps its mark when the router rewrites the entry %s', async (_name, url) => {
     render(<Viewer><Page /></Viewer>);
     await openViewer();
-    window.history.pushState({}, '', '/dashboard/history');
-    const went = vi.spyOn(window.history, 'back');
-    await act(async () => closers.button());
+    window.history.replaceState({ refreshed: true }, '', url);
+    expect(window.history.state.photoViewer).toBeTruthy();
+    expect(viewer()).not.toBeNull();
+
+    const back = popped();
+    window.history.go(-1);
+    await back;
     await closed();
-    expect(went).not.toHaveBeenCalled();
+    // The entry left ahead is still known as the viewer's, so it is stepped back over.
+    const there = popped(2);
+    window.history.forward();
+    await there;
+    expect(window.history.state).toEqual(PAGE);
+  });
+
+  it('puts scroll restoration back after a reload on a #part address', async () => {
+    window.history.pushState(PAGE, '', '/dashboard/settings#preview-photo');
+    window.history.pushState({ ...PAGE, photoViewer: 'auto' }, '');
+    window.history.scrollRestoration = 'manual';
+    const back = popped();
+    render(<Viewer><Page /></Viewer>);
+    await back;
+    await waitFor(() => expect(window.history.scrollRestoration).toBe('auto'));
+  });
+
+  it('puts scroll restoration back when the address moves on under it', async () => {
+    window.history.pushState(PAGE, '', '/dashboard/settings#preview-photo');
+    window.history.scrollRestoration = 'auto';
+    render(<Viewer><Page /></Viewer>);
+    await openViewer();
+
+    act(() => window.history.replaceState({}, '', '/dashboard/wardrobe'));
+
+    await closed();
+    await waitFor(() => expect(window.history.scrollRestoration).toBe('auto'));
+    // The mode belongs to each entry, and the one underneath still holds it.
+    window.history.scrollRestoration = 'manual';
+    const back = popped();
+    window.history.go(-1);
+    await back;
+    await waitFor(() => expect(window.history.scrollRestoration).toBe('auto'));
   });
 
   // Chrome jumps to the #part on the way back and loses the place, so it must not restore here.
