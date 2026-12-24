@@ -14,7 +14,6 @@ const WEATHER_TYPE_KEYS: Record<string, string> = {
   hot: 'weatherTypeHot',
 };
 
-/** What it is about, how often it went well, and a line below. */
 function PatternRow({ name, raw, success, children }: {
   name: string;
   /** The name comes from the server as it is stored. */
