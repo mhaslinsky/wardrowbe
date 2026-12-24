@@ -29,10 +29,16 @@ def clean_name(answer: str | None) -> str | None:
     text = (answer or "").strip()
     if len(text.splitlines()) != 1:
         return None
-    text = text.strip(_QUOTES + " ").rstrip(".。").strip(_QUOTES + " ")
+    text = text.strip(_QUOTES + " ").rstrip(".。").strip(_QUOTES + " ").strip()
     if not text or len(text) > NAME_MAX_LENGTH:
         return None
     return text
+
+
+def headline_name(reply: object) -> str | None:
+    """The outfit name an AI reply's headline gives; None when it gives none."""
+    headline = reply.get("headline") if isinstance(reply, dict) else None
+    return clean_name(headline) if isinstance(headline, str) else None
 
 
 def _describe(item: ClothingItem) -> dict:

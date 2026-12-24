@@ -115,6 +115,9 @@ export default function OutfitDetailPage() {
   };
 
   const title = getTitle(outfit);
+  // A suggested name is the reasoning line with its quotes and full stop trimmed.
+  const ends = /^[\s"'`“”„‘’‚«»‹›「」『』]+|[\s"'`“”„‘’‚«»‹›「」『』.!。]+$/g;
+  const words = (line: string) => line.replace(ends, '').toLowerCase();
   const own = outfit.selfie_photo;
   // The person's own photo, then the AI picture, then the pieces alone.
   const picture = own ?? preview ?? null;
@@ -219,7 +222,7 @@ export default function OutfitDetailPage() {
             {outfit.scheduled_for && !lastWorn && ` · ${formatRelativeDate(outfit.scheduled_for, locale, today)}`}
           </p>
 
-          {outfit.name && outfit.reasoning && <p className="break-words text-sm font-medium">{outfit.reasoning}</p>}
+          {outfit.name && outfit.reasoning && words(outfit.name) !== words(outfit.reasoning) && <p className="break-words text-sm font-medium">{outfit.reasoning}</p>}
           {outfit.highlights && outfit.highlights.length > 0 && (
             <ul className="list-disc space-y-0.5 pl-4 text-sm text-muted-foreground">
               {outfit.highlights.slice(0, 3).map((highlight, index) => <li key={index}>{highlight}</li>)}
@@ -283,6 +286,7 @@ export default function OutfitDetailPage() {
           open={cloneDialogOpen}
           sourceOutfitId={outfit.id}
           sourceOccasion={outfit.occasion}
+          sourceName={outfit.name}
           onClose={() => setCloneDialogOpen(false)}
           onSuccess={(newId) => router.push(`/dashboard/outfits/${newId}`)}
         />

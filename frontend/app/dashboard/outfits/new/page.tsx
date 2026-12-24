@@ -612,6 +612,7 @@ function StudioEditor({ editId, owner }: { editId?: string; owner?: string }) {
           open={cloneDialogOpen}
           sourceOutfitId={editOutfit.id}
           sourceOccasion={editOutfit.occasion}
+          sourceName={name}
           onClose={() => setCloneDialogOpen(false)}
           onSuccess={(newId) => router.push(`/dashboard/outfits/${newId}`)}
         />

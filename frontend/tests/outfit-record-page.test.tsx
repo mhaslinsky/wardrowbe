@@ -285,3 +285,17 @@ it('uses the returned outfit ID for actions reached from a merged ID', async () 
   expect(replace).toHaveBeenCalledWith('/dashboard/outfits/o1')
   view.unmount()
 })
+
+it.each([
+  ['the same words as the name', 'Relaxed navy layers', '"Relaxed navy layers."', 0],
+  ['the name in other letter case', 'Relaxed navy layers', '  “relaxed Navy Layers!” ', 0],
+  ['words of its own', 'Relaxed navy layers', 'Navy keeps it calm', 1],
+  ['a sign in front that the name lacks', '5 degree layers', '-5 degree layers', 1],
+  ['a mark inside that the name lacks', 'Layer 15', 'Layer 1.5', 1],
+])('shows a reasoning line with %s the right number of times', async (_case, name, reasoning, lines) => {
+  get.mockImplementation(async (path: string) =>
+    path === '/outfits/o1' ? { ...outfit, name, reasoning } : record)
+  renderPage()
+  expect(await screen.findByRole('heading', { name })).toBeInTheDocument()
+  expect(screen.queryAllByText(reasoning.trim(), { selector: 'p' })).toHaveLength(lines)
+})

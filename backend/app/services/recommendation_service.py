@@ -1477,6 +1477,7 @@ class RecommendationService:
                 reasoning,
                 outfit_data,
                 identity_key=identity_key,
+                name_from_headline=True,
             )
         except DBAPIError:
             logger.exception("Could not write a suggestion for user %s", user.id)

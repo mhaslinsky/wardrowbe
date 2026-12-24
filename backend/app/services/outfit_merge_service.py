@@ -1,7 +1,7 @@
 """Merges outfits that have ended up with the same main pieces."""
 
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
@@ -36,6 +36,7 @@ from app.services.outfit_migration.fields import (
 from app.services.outfit_migration.merged_payloads import kept_payload
 from app.services.outfit_migration.notes import joined_lines
 from app.services.outfit_migration.wears import chosen_links, joined_text, newest_valid_rating
+from app.services.outfit_name_service import headline_name
 from app.services.outfit_rating_service import never_after_combining
 from app.services.outfit_repoint import delete_merged_outfits, repoint_outfits
 from app.services.outfit_tries import TRY_KEY, tries_among
@@ -84,18 +85,34 @@ class _Wear:
     values: dict
 
 
+async def ai_titled_outfits(session: AsyncSession, outfit_ids: Collection[UUID]) -> set[UUID]:
+    """The outfits whose name is the title one of their own suggestions gave them."""
+    rows = await session.execute(
+        select(Outfit.id, Outfit.name, OutfitSuggestion.ai_raw_response)
+        .join(OutfitSuggestion, OutfitSuggestion.outfit_id == Outfit.id)
+        .where(
+            Outfit.id.in_(outfit_ids),
+            Outfit.name.is_not(None),
+            OutfitSuggestion.origin.in_(("scheduled", "on_demand")),
+        )
+    )
+    return {row.id for row in rows if row.name == headline_name(row.ai_raw_response)}
+
+
 async def merge_outfits(
     session: AsyncSession,
     user_id: UUID,
     groups: Sequence[MergeGroup],
     *,
     storage_root: Path | None = None,
+    ai_titled: set[UUID] | None = None,
 ) -> MergeReport:
     """Merge one user's groups of outfits.
 
     The caller holds the wear-entry lock, commits and removes the returned files. The call
     flushes earlier writes before it reads. Loaded objects are stale afterwards. A group is all
     tries or all real outfits; a caller removes a try that would meet a real one.
+    A caller that moves suggestions first passes ai_titled as it was before the moves.
     """
     root = Path(storage_root or get_settings().storage_path)
     await session.flush()
@@ -113,8 +130,12 @@ async def merge_outfits(
     # Everything is read and computed before the first write.
     wears = await _combine_wears(session, merges, groups, losses)
     family_drops = await _combine_family_ratings(session, groups, losses)
+    if ai_titled is None:
+        ai_titled = await ai_titled_outfits(session, list(outfits))
     values = {
-        group.survivor_id: await _combine_fields(session, group, outfits, zone, root, losses)
+        group.survivor_id: await _combine_fields(
+            session, group, outfits, zone, root, losses, ai_titled
+        )
         for group in groups
     }
     await _combine_try_marks(session, groups, outfits, values)
@@ -364,7 +385,7 @@ async def _combine_family_ratings(session, groups, losses) -> list[UUID]:
     return dropped
 
 
-async def _combine_fields(session, group, outfits, zone, root: Path, losses) -> dict:
+async def _combine_fields(session, group, outfits, zone, root: Path, losses, ai_titled) -> dict:
     ids = (group.survivor_id, *group.merged_ids)
     survivor = outfits[group.survivor_id]
     newest = sorted(
@@ -390,7 +411,7 @@ async def _combine_fields(session, group, outfits, zone, root: Path, losses) -> 
         .tuples()
         .all()
     )
-    values, lost = pick_display(newest, survivor, has_preview, held_sources)
+    values, lost = pick_display(newest, survivor, has_preview, held_sources, ai_titled)
     for row, name, value in lost:
         losses[row.id].values.append((name, value))
 

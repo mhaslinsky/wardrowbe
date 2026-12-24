@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
@@ -24,6 +24,7 @@ interface CloneToLookbookDialogProps {
   open: boolean;
   sourceOutfitId: string;
   sourceOccasion: string;
+  sourceName: string | null | undefined;
   onClose: () => void;
   onSuccess?: (newOutfitId: string) => void;
 }
@@ -32,6 +33,7 @@ export function CloneToLookbookDialog({
   open,
   sourceOutfitId,
   sourceOccasion,
+  sourceName,
   onClose,
   onSuccess,
 }: CloneToLookbookDialogProps) {
@@ -40,16 +42,23 @@ export function CloneToLookbookDialog({
   const tc = useTranslations('common');
   const occasionLabel = useOccasionLabel();
   const [name, setName] = useState('');
+  const filled = useRef(false);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      filled.current = false;
+      return;
+    }
+    // A refetched name must not replace what has been typed since the dialog opened.
+    if (filled.current) return;
+    filled.current = true;
     setName(
-      t('defaultName', {
+      sourceName?.trim() || t('defaultName', {
         occasion: occasionLabel(sourceOccasion),
         date: formatDate(new Date(), locale, { month: 'short', day: 'numeric' }),
       })
     );
-  }, [open, sourceOccasion, occasionLabel, locale, t]);
+  }, [open, sourceName, sourceOccasion, occasionLabel, locale, t]);
   const clone = useCloneToLookbook(sourceOutfitId);
 
   const handleConfirm = async () => {
