@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { MoreHorizontal } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -10,6 +10,7 @@ import { ListControls } from '@/components/look/list-controls';
 import { GridLoading, GridMore, GridProblem, LIST_BLEED, listColumns } from '@/components/look/list-grid';
 import { ScreenTitle } from '@/components/look/screen-title';
 import { useListPlace } from '@/components/look/use-list-place';
+import { useRested } from '@/components/look/use-rested';
 import { useWide } from '@/components/look/use-wide';
 import { WordRow } from '@/components/look/word-row';
 import { Button } from '@/components/ui/button';
@@ -24,10 +25,8 @@ import { useOccasionsMatching } from '@/lib/hooks/use-translated-constants';
 import { cn } from '@/lib/utils';
 import { OutfitTile } from './outfit-tile';
 import { useOutfitSelection } from './use-outfit-selection';
-import { OUTFITS_PATH, useOutfitsView, WORDS, type Word } from './use-outfits-view';
+import { OUTFITS_PAGE_SIZE, OUTFITS_PATH, useOutfitsView, WORDS, type Word } from './use-outfits-view';
 
-// Divides by two, three and five, so that a full page ends on a full row.
-const PAGE_SIZE = 30;
 const PLACES = { path: OUTFITS_PATH, key: 'outfits-places' };
 
 const EMPTY: Record<Word, string> = {
@@ -52,16 +51,6 @@ const NARROW_NAMES = {
 } as const;
 const NARROW_EMPTY = { replacements: 'empty.replacements', ai: 'empty.ai', pairings: 'empty.pairings' } as const;
 
-/** The search words, once typing rests. */
-function useRested(words: string) {
-  const [rested, setRested] = useState(words);
-  useEffect(() => {
-    const timer = setTimeout(() => setRested(words), 300);
-    return () => clearTimeout(timer);
-  }, [words]);
-  return rested;
-}
-
 export function OutfitsScreen() {
   const t = useTranslations('outfits');
   const tc = useTranslations('common');
@@ -75,9 +64,9 @@ export function OutfitsScreen() {
     // The key stands for the filters, which are a new object on every render.
     [view.key, search, occasionsMatching], // eslint-disable-line react-hooks/exhaustive-deps
   );
-  const query = useInfiniteOutfitRecords(filters, PAGE_SIZE, true);
+  const query = useInfiniteOutfitRecords(filters, OUTFITS_PAGE_SIZE, true);
   // Every outfit, whatever the list below is narrowed to.
-  const everything = useInfiniteOutfitRecords({ view: 'collection' }, PAGE_SIZE, true);
+  const everything = useInfiniteOutfitRecords({ view: 'collection' }, OUTFITS_PAGE_SIZE, true);
   const outfits = useMemo(() => query.data?.pages.flatMap((page) => page.outfits) ?? [], [query.data]);
   const total = query.data?.pages[0]?.total ?? 0;
   const pages = query.data?.pages.length ?? 0;
