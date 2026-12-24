@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, NetworkError } from '@/lib/api';
 import { asDayLook, useDaySuggestions, useGenerateDayOptions } from '@/lib/hooks/use-day-outfits';
+import { queryKeys } from '@/lib/hooks/query-keys';
 import { usePreferences } from '@/lib/hooks/use-preferences';
 import { useSuggestionCards } from '@/lib/hooks/use-wears';
 import { ITEM_ROLE } from '@/lib/studio/canonical-order';
@@ -37,6 +39,7 @@ async function passOver(suggestionIds: string[]) {
 export function useDayOptions(day: string, enabled: boolean) {
   const t = useTranslations('suggest');
   const words = useTranslations('outfits.day');
+  const queryClient = useQueryClient();
   const { data: preferences } = usePreferences();
   const suggestions = useDaySuggestions(day, enabled);
   const generate = useGenerateDayOptions({ toastsOwnErrors: true });
@@ -76,7 +79,7 @@ export function useDayOptions(day: string, enabled: boolean) {
         await generate.mutateAsync({ date: day, ...request });
       } catch (error) {
         // The line on the page says it all for AI that is off; other reasons, such as no location, come from the server.
-        if (error instanceof Error && !(error instanceof ApiError && [401, 503].includes(error.status))) toast.error(error.message);
+        if (error instanceof ApiError && ![401, 503].includes(error.status)) toast.error(error.message);
         throw error;
       }
       taken = true;
@@ -89,11 +92,11 @@ export function useDayOptions(day: string, enabled: boolean) {
       else if (listed.every((look) => before.has(look.suggestionId))) said = t('nothingNew');
     } catch (error) {
       said = error instanceof ApiError && error.status === 503 ? t('aiOff') : failure;
-      // Some may have been passed over already.
-      if (shownDay.current === day) {
-        void suggestions.refetch();
-        if (plans.length) void everyRow.refetch();
-      }
+      // A read that failed has said so itself.
+      const unreachable = error instanceof NetworkError;
+      if (unreachable && !taken) toast.error(error.message);
+      // Some may have been passed over already. Reading at once would only fail again while the server is out of reach.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.daySuggestions.all, refetchType: unreachable ? 'none' : 'active' });
     } finally {
       sending.current.delete(day);
       setAsked((days) => ({ ...days, [day]: { asking: null, problem: said } }));

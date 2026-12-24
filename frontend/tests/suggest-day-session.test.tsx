@@ -533,6 +533,9 @@ it.each(['generate', 'options.generateNew'])('says once that the server cannot b
   queryClient = createQueryClient()
   show()
   await tile('Look')
+  // The saved outfits, then the others.
+  await waitFor(() => expect(vi.mocked(api.get).mock.calls.filter(([path]) => path === '/outfit-records')).toHaveLength(2))
+  await waitFor(() => expect(queryClient.isFetching()).toBe(0))
   vi.mocked(api.post).mockRejectedValue(new NetworkError('Unreachable'))
   vi.mocked(api.get).mockRejectedValue(new NetworkError('Unreachable'))
   await click(action)
