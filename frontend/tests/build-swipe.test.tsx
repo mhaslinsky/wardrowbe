@@ -23,6 +23,9 @@ const state = vi.hoisted(() => ({
   /** The day in the address, and where the page went. */
   day: null as string | null,
   went: vi.fn(),
+  /** The answer to a plan, and what the person was told. */
+  plan: vi.fn(),
+  told: vi.fn(),
   outfit: undefined as unknown,
   asked: [] as string[],
   wait: {} as Record<string, Promise<void>>,
@@ -38,16 +41,17 @@ const state = vi.hoisted(() => ({
   single: {} as Record<string, { id: string; type: string; name: string }>,
 }));
 
-vi.mock('sonner', () => ({ toast: { error: state.toast, success: vi.fn(), info: vi.fn() } }));
+vi.mock('sonner', () => ({ toast: { error: state.toast, success: state.told, info: vi.fn() } }));
 vi.mock('next/image', () => ({ default: ({ fill, ...props }: any) => <img {...props} /> }));
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: (to: string) => state.went('push', to), replace: (to: string) => state.went('replace', to) }),
+  useRouter: () => ({ push: (to: string) => state.went('push', to), replace: (to: string) => state.went('replace', to), back: () => state.went('back') }),
   useSearchParams: () => new URLSearchParams(state.edit ? `edit=${state.edit}` : state.day ? `day=${state.day}` : ''),
 }));
 vi.mock('@/lib/api', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/lib/api')>(),
   api: {
     post: async (url: string, body?: { items: string[] }) => {
+      if (url === '/suggestions/plan') return state.plan(body);
       if (url === '/outfits/suggest-name') {
         state.named.push(body!.items);
         return state.naming();
@@ -130,6 +134,8 @@ beforeEach(() => {
   state.edit = null;
   state.day = null;
   state.went.mockReset();
+  state.plan.mockReset().mockResolvedValue({ id: 's-saved' });
+  state.told.mockReset();
   state.outfit = undefined;
   state.asked = [];
   state.answered = [];
@@ -1001,9 +1007,54 @@ describe('opened to plan a day', () => {
     expect(box.value).toBe('2026-12-25');
     saveFrom(screen.getByRole('dialog'));
     const sent = await saved();
-    expect(sent.scheduled_for).toBe('2026-12-25');
+    // Saved without the day, which the plan route then gives it under its own rules.
+    expect(sent.scheduled_for).toBeNull();
+    expect(sent.mark_worn).toBe(false);
     expect(sent.items).toEqual(expect.arrayContaining(['polo', 'jeans']));
     await waitFor(() => expect(state.went.mock.calls).toEqual([['replace', '/dashboard/plan?date=2026-12-25']]));
+    expect(state.plan.mock.calls).toEqual([[{ outfit_id: 'saved', date: '2026-12-25' }]]);
+    expect(state.toast).not.toHaveBeenCalled();
+  });
+  it.each([
+    [409, 'OUTFIT_MARKED_NEVER', 'never'],
+    [403, 'OUTFIT_ITEM_OWNERSHIP', 'unavailable'],
+    [500, undefined, 'failed'],
+  ])('keeps the saved outfit and says why when the plan is refused with %s %s', async (status, code, line) => {
+    state.day = '2026-12-25';
+    state.plan.mockRejectedValue(new ApiError('raw server words', status, { detail: { error_code: code } }));
+    open();
+    await ready();
+    await openSheet();
+    saveFrom(screen.getByRole('dialog'));
+    await waitFor(() => expect(state.went.mock.calls).toEqual([['replace', '/dashboard/plan?date=2026-12-25']]));
+    expect(state.toast.mock.calls).toEqual([[line]]);
+    expect(state.told).toHaveBeenCalledWith('savedToLookbook');
+    expect(state.create).toHaveBeenCalledTimes(1);
+    expect(window.localStorage.getItem('studio_draft_v2:me')).toBeNull();
+  });
+  it('steps back to the day it was opened from, so that Back leaves it', async () => {
+    const entries = [{ url: 'http://localhost/dashboard' }, { url: 'http://localhost/dashboard/plan?date=2026-12-25' }, { url: 'http://localhost/dashboard/outfits/new?day=2026-12-25' }];
+    vi.stubGlobal('navigation', { entries: () => entries, currentEntry: { index: 2 } });
+    state.day = '2026-12-25';
+    open();
+    await ready();
+    await openSheet();
+    saveFrom(screen.getByRole('dialog'));
+    await waitFor(() => expect(state.went.mock.calls).toEqual([['back']]));
+    vi.unstubAllGlobals();
+  });
+  it('offers I wore this only for today or a past day', async () => {
+    state.day = '2026-12-25';
+    open();
+    await ready();
+    const box = await dayBox();
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    fireEvent.change(box, { target: { value: '2026-12-23' } });
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.change(box, { target: { value: '2026-12-26' } });
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    saveFrom(screen.getByRole('dialog'));
+    expect((await saved()).mark_worn).toBe(false);
   });
   it('returns to the day chosen in its place', async () => {
     state.day = '2026-12-25';
@@ -1011,7 +1062,8 @@ describe('opened to plan a day', () => {
     await ready();
     fireEvent.change(await dayBox(), { target: { value: '2026-12-26' } });
     saveFrom(screen.getByRole('dialog'));
-    expect((await saved()).scheduled_for).toBe('2026-12-26');
+    expect((await saved()).scheduled_for).toBeNull();
+    await waitFor(() => expect(state.plan).toHaveBeenCalledWith({ outfit_id: 'saved', date: '2026-12-26' }));
     await waitFor(() => expect(state.went).toHaveBeenCalledWith('replace', '/dashboard/plan?date=2026-12-26'));
   });
   it('goes to Outfits as before when the day was cleared', async () => {
@@ -1024,6 +1076,7 @@ describe('opened to plan a day', () => {
     saveFrom(screen.getByRole('dialog'));
     expect((await saved()).scheduled_for).toBeNull();
     await waitFor(() => expect(state.went.mock.calls).toEqual([['push', '/dashboard/outfits?filter=my-looks']]));
+    expect(state.plan).not.toHaveBeenCalled();
   });
   it.each(['soon', '2026-02-30', '2026-12-23', '2026-12-01', '2027-12-25'])('ignores "%s" as a day', async (day) => {
     state.day = day;

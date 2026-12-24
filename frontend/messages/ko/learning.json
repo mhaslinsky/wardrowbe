@@ -84,7 +84,7 @@
   "title": "AI 학습",
   "weatherPreferences": {
     "description": "날씨별 옷차림 경향",
-    "layers": "약 {count}겹",
+    "layers": "약 {count}개",
     "title": "날씨 선호도"
   },
   "weatherTypeCold": "추움",

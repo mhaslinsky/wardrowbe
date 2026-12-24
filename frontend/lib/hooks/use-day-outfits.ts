@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useUserProfile, useUserToday } from '@/lib/hooks/use-user';
 import type { SuggestRequest } from '@/lib/types';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/api';
 import type { Outfit } from '@/lib/hooks/use-outfits';
 import { useSetTokenIfAvailable } from '@/lib/hooks/use-session-token';
@@ -71,6 +71,12 @@ export function useDismissDaySuggestion() {
   });
 }
 
+/** Reads the days again. A first read still running is dropped, as the new one would join it and show the old plan. */
+async function readDaysAgain(queryClient: QueryClient) {
+  await queryClient.cancelQueries({ queryKey: queryKeys.daySuggestions.all });
+  invalidateOutfitViews(queryClient);
+}
+
 /** Puts an outfit on a day ahead, in place of what was planned for it. */
 export function usePlanOutfit() {
   useSetTokenIfAvailable();
@@ -79,7 +85,7 @@ export function usePlanOutfit() {
     meta: { toastsOwnErrors: true },
     mutationFn: ({ outfitId, date }: { outfitId: string; date: string }) =>
       api.post<DaySuggestion>('/suggestions/plan', { outfit_id: outfitId, date }),
-    onSettled: () => { invalidateOutfitViews(queryClient); },
+    onSettled: () => readDaysAgain(queryClient),
   });
 }
 
@@ -94,7 +100,7 @@ export function useRemovePlans() {
       // Oldest first, so that the plan on screen stays until the others are gone.
       for (const { id } of rows.filter(isOpenPlan)) await api.post<DaySuggestion>(`/suggestions/${id}/skip`);
     },
-    onSettled: () => { invalidateOutfitViews(queryClient); },
+    onSettled: () => readDaysAgain(queryClient),
   });
 }
 

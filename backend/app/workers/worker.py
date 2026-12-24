@@ -139,13 +139,20 @@ async def expire_old_suggestions(ctx: dict) -> None:
         expired = 0
         for timezone in timezones:
             local_today = now.astimezone(resolve_timezone(timezone)).date()
-            result = await db.execute(
-                update(OutfitSuggestion)
+            # A row someone is writing waits for tomorrow's run: waiting here can deadlock.
+            free = (
+                select(OutfitSuggestion.id)
                 .where(
                     OutfitSuggestion.user_id.in_(select(User.id).where(User.timezone == timezone)),
                     OutfitSuggestion.status.in_(OPEN_STATUSES),
                     OutfitSuggestion.suggested_for < local_today,
                 )
+                .with_for_update(skip_locked=True)
+                .correlate(None)
+            )
+            result = await db.execute(
+                update(OutfitSuggestion)
+                .where(OutfitSuggestion.id.in_(free))
                 .values(status="expired", updated_at=now)
             )
             expired += result.rowcount

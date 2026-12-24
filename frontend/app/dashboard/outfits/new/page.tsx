@@ -26,7 +26,8 @@ import { ActionBar, type BarAction } from '@/components/look/action-bar';
 import { ScreenTitle } from '@/components/look/screen-title';
 import { boardReducer, blockedByPin, EMPTY_BOARD, pinnedTwin, rowPiece, extrasOf, owedBottom, visibleRows, type Board } from '@/components/look/build/board';
 import { ADD_BELOW, coversBottom, isBelowKind, toPiece, type BuildPiece, type Row } from '@/components/look/build/pieces';
-import { planDay, planPath } from '@/components/look/plan/plan-day';
+import { cameFromPlan, planDay, planPath } from '@/components/look/plan/plan-day';
+import { usePlanProblem } from '@/components/look/plan/use-plan-problem';
 import { SaveSheet } from '@/components/look/build/save-sheet';
 import { SwipeRow } from '@/components/look/build/swipe-row';
 import { TryLines, TryPicture } from '@/components/look/build/try-view';
@@ -38,6 +39,7 @@ import { CloneToLookbookDialog } from '@/components/shared/clone-to-lookbook-dia
 import { api, ApiError, getErrorMessage } from '@/lib/api';
 import { garmentImageUrl } from '@/lib/garment-image';
 import { queryKeys } from '@/lib/hooks/query-keys';
+import { usePlanOutfit } from '@/lib/hooks/use-day-outfits';
 import { useOutfit } from '@/lib/hooks/use-outfits';
 import { useOutfitName } from '@/lib/hooks/use-outfit-name';
 import { useSetTokenIfAvailable } from '@/lib/hooks/use-session-token';
@@ -99,7 +101,7 @@ function StudioEditor({ editId, planFor, owner }: { editId?: string; planFor: st
   const short = covering && !!viewport && viewport.height < 300;
   // Null until the person chooses one or clears it.
   const [chosenDay, setDay] = useState<string | null>(null);
-  const [worn, setWorn] = useState(false);
+  const [ticked, setTicked] = useState(false);
   // Starting over remounts the rows, so none of them keeps a piece from the old outfit.
   const [round, setRound] = useState(0);
   const [wornConflictOpen, setWornConflictOpen] = useState(false);
@@ -109,9 +111,13 @@ function StudioEditor({ editId, planFor, owner }: { editId?: string; planFor: st
 
   const createMutation = useCreateStudioOutfit();
   const patchMutation = usePatchOutfit();
+  const planMutation = usePlanOutfit();
+  const planProblem = usePlanProblem();
   const getUserToday = useUserToday();
   const askedDay = planDay(planFor, getUserToday());
   const day = chosenDay ?? askedDay ?? '';
+  // Nothing has been worn yet on a day to come.
+  const worn = ticked && day <= getUserToday();
   const { status } = useSession();
   useSetTokenIfAvailable();
   const outfitName = useOutfitName({ open: saveOpen && !isEditMode, owner, items, name });
@@ -328,7 +334,7 @@ function StudioEditor({ editId, planFor, owner }: { editId?: string; planFor: st
     setGone({});
     setReplaced(null);
     setDay(null);
-    setWorn(false);
+    setTicked(false);
     outfitName.reset();
     setSaveOpen(false);
     tryOn.reset();
@@ -357,20 +363,25 @@ function StudioEditor({ editId, planFor, owner }: { editId?: string; planFor: st
       return;
     }
     if (!occasion) return;
+    const planned = askedDay && !worn ? planDay(day, getUserToday()) : null;
     try {
-      await createMutation.mutateAsync({
+      const saved = await createMutation.mutateAsync({
         items: itemIds,
         occasion,
         name: outfitName.forSave,
         name_is_suggestion: outfitName.isSuggestion,
-        scheduled_for: day || (worn ? getUserToday() : null),
+        // The plan below takes its place under its own rules, such as for an outfit marked Never.
+        scheduled_for: planned ? null : day || (worn ? getUserToday() : null),
         mark_worn: worn,
       });
       if (owner) clearDraft(owner);
       toast.success(worn ? t('savedAndMarkedWorn') : t('savedToLookbook'));
-      if (askedDay && !worn && planDay(day, getUserToday())) {
-        // In place of this page, which would come back empty.
-        router.replace(planPath(day));
+      if (planned) {
+        // The outfit is saved either way, so a refusal does not keep the person here.
+        await planMutation.mutateAsync({ outfitId: saved.id, date: planned }).catch((error) => toast.error(planProblem(error)));
+        // Never a second entry for one day, nor this page, which would come back empty.
+        if (cameFromPlan(planned)) router.back();
+        else router.replace(planPath(planned));
         return;
       }
       router.push(worn ? '/dashboard/outfits?filter=worn' : '/dashboard/outfits?filter=my-looks');
@@ -381,7 +392,7 @@ function StudioEditor({ editId, planFor, owner }: { editId?: string; planFor: st
 
   const lostLine = namesOf('gone') ? tb('gone', { names: namesOf('gone') }) : null;
   const uncheckedLine = namesOf('unchecked') ? tb('unchecked', { names: namesOf('unchecked') }) : null;
-  const pending = isEditMode ? patchMutation.isPending : createMutation.isPending;
+  const pending = isEditMode ? patchMutation.isPending : createMutation.isPending || planMutation.isPending;
   const editPhase = isEditMode
     ? computeEditLoadPhase({
         isLoading: editLoading,
@@ -597,7 +608,7 @@ function StudioEditor({ editId, planFor, owner }: { editId?: string; planFor: st
         onOccasionChange={(value) => dispatch({ type: 'OCCASION', occasion: value })}
         onAiMerge={handleMerge}
         onDayChange={setDay}
-        onWornChange={setWorn}
+        onWornChange={setTicked}
         onSave={handleSave}
         onStartOver={handleStartOver}
       />

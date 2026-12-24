@@ -84,7 +84,7 @@
   "title": "AI学習",
   "weatherPreferences": {
     "description": "異なる天候での着こなし傾向",
-    "layers": "約{count}枚重ね",
+    "layers": "約{count}点",
     "title": "天気の好み"
   },
   "weatherTypeCold": "寒い",

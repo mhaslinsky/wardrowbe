@@ -40,12 +40,11 @@ interface SaveSheetProps {
 export function SaveSheet(props: SaveSheetProps) {
   const t = useTranslations('outfits.build');
   const tn = useTranslations('outfits.new');
-  const { editing, items, name, occasion, day, worn, today, pending } = props;
+  const { editing, items, name, occasion, day, today, pending } = props;
 
   let missing: string | null = null;
   if (items.length === 0) missing = tn('validation.needItem');
   else if (!editing && !occasion) missing = tn('validation.needOccasion');
-  else if (!editing && worn && day > today) missing = t('futureWear');
 
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
@@ -72,10 +71,12 @@ export function SaveSheet(props: SaveSheetProps) {
               <Label htmlFor="build-day">{t('day')}</Label>
               <Input id="build-day" type="date" value={day} onChange={(event) => props.onDayChange(event.target.value)} />
             </div>
-            <Label className="flex min-h-11 items-center gap-3">
-              <Checkbox checked={worn} onCheckedChange={(checked) => props.onWornChange(checked === true)} />
-              {t('wore')}
-            </Label>
+            {day <= today && (
+              <Label className="flex min-h-11 items-center gap-3">
+                <Checkbox checked={props.worn} onCheckedChange={(checked) => props.onWornChange(checked === true)} />
+                {t('wore')}
+              </Label>
+            )}
           </div>
         )}
         <Button className="min-h-11 w-full" disabled={!!missing || pending || props.checking} onClick={props.onSave}>

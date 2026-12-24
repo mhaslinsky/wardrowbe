@@ -290,7 +290,6 @@
     "seeOnMe": "Voir sur moi",
     "day": "Prévoir pour un jour",
     "wore": "Je l’ai portée",
-    "futureWear": "Choisissez aujourd’hui ou avant",
     "rows": {
       "layer": "Couche",
       "top": "Haut",
@@ -364,6 +363,7 @@
     "failed": "Impossible de prévoir cette tenue",
     "removeFailed": "Impossible de retirer cette tenue",
     "never": "Vous avez marqué cette tenue « Jamais »",
-    "unavailable": "Une pièce n’est plus dans votre dressing"
+    "unavailable": "Une pièce n’est pas prête ou pas dans votre dressing",
+    "onDay": "{day} : {text}"
   }
 }

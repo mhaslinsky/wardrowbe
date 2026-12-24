@@ -156,7 +156,11 @@ class WearService:
         ha_email: str | None = None,
         authorized: bool = True,
     ) -> None:
-        """Lock writer entry before account/date discovery; the caller commits."""
+        """Lock writer entry before account/date discovery; the caller commits.
+
+        A writer that locks several of a person's suggestion rows takes this first, so its lock
+        order cannot deadlock with another of their writers.
+        """
         if not authorized:
             raise HTTPException(401, detail="unauthorized")
         # HA and feedback must discover their account or wear date after locking writer entry.

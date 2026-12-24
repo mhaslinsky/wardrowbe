@@ -290,7 +290,6 @@
     "seeOnMe": "Vedilo su di me",
     "day": "Pianifica per un giorno",
     "wore": "L’ho indossato",
-    "futureWear": "Scegli oggi o un giorno passato",
     "rows": {
       "layer": "Strato",
       "top": "Sopra",
@@ -364,6 +363,7 @@
     "failed": "Pianificazione non riuscita",
     "removeFailed": "Rimozione non riuscita",
     "never": "Hai segnato questo outfit come Mai",
-    "unavailable": "Un capo non è più nel tuo armadio"
+    "unavailable": "Un capo non è pronto o non è nel tuo armadio",
+    "onDay": "{day}: {text}"
   }
 }
