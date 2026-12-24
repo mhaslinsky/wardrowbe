@@ -397,13 +397,12 @@ class TestTempRangeText:
         assert format_temp_range_text(weather) == ""
 
 
-def _fit_prefs(updated_at=datetime(2026, 3, 8, 9, 0), **kwargs) -> UserPreference:
+def _fit_prefs(**kwargs) -> UserPreference:
     return UserPreference(
         user_id=uuid4(),
         cold_threshold=10,
         hot_threshold=25,
         temperature_sensitivity="normal",
-        updated_at=updated_at,
         **kwargs,
     )
 
@@ -440,7 +439,7 @@ def _ctx(weather=None, time="morning", prefs=_FIT_PREFS, measurements=None) -> d
             True,
         ),
         (_ctx(prefs=None), _ctx(), False),
-        (_ctx(prefs=_fit_prefs(updated_at=datetime(2026, 3, 8, 8, 0))), _ctx(), False),
+        (_ctx(prefs=_fit_prefs(variety_level="high")), _ctx(), False),
         (_ctx(measurements={"height": 170}), _ctx(measurements={"height": 170}), True),
         (_ctx(measurements={"height": 170}), _ctx(measurements={"height": 180}), False),
     ],
