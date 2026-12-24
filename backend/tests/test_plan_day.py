@@ -13,7 +13,7 @@ from sqlalchemy.exc import DBAPIError
 from app.database import get_db
 from app.main import app
 from app.models.considering import ItemPurchase
-from app.models.item import ClothingItem, ItemStatus
+from app.models.item import ClothingItem, ItemHistory, ItemStatus
 from app.models.learning import ItemPairScore, OutfitPerformance
 from app.models.outfit import Outfit, OutfitItem, OutfitSource, OutfitStatus, UserFeedback
 from app.models.outfit_record import OutfitIdMap, OutfitSuggestion
@@ -117,11 +117,19 @@ async def add_row(db, outfit, day, origin="on_demand", **fields) -> OutfitSugges
         outfit_id=outfit.id,
         suggested_for=day,
         origin=origin,
-        proposed_items=[
-            {"item_id": str(link.item_id), "layer_type": link.layer_type, "position": link.position}
-            for link in outfit.items
-        ],
-        **{"occasion": outfit.occasion, **fields},
+        **{
+            "occasion": outfit.occasion,
+            "proposed_items": fields.get("proposed_items")
+            or [
+                {
+                    "item_id": str(link.item_id),
+                    "layer_type": link.layer_type,
+                    "position": link.position,
+                }
+                for link in outfit.items
+            ],
+            **fields,
+        },
     )
     db.add(row)
     await db.commit()
@@ -1015,3 +1023,184 @@ async def test_the_nightly_suggestion_still_runs_and_notifies_on_a_planned_day(
     cards = await listed(api, tomorrow)
     assert [card["origin"] for card in cards] == ["manual", "scheduled"]
     assert cards[0]["id"] == body["id"]
+
+
+async def other_socks(db, user, closet) -> None:
+    closet["other_socks"] = ClothingItem(
+        id=uuid4(),
+        user_id=user.id,
+        type="socks",
+        image_path="test/other_socks.jpg",
+        status=ItemStatus.ready,
+        primary_color="red",
+    )
+    db.add(closet["other_socks"])
+    await db.commit()
+
+
+async def plan_card(api, outfit, day, card_id):
+    return await api.post(
+        PLAN,
+        json={"outfit_id": str(outfit.id), "date": day.isoformat(), "suggestion_id": str(card_id)},
+    )
+
+
+def ids(closet, *names) -> set[str]:
+    return {str(closet[name].id) for name in names}
+
+
+def pieces_of(row) -> set[str]:
+    return {piece["item_id"] for piece in row.proposed_items}
+
+
+async def test_planning_a_suggestion_keeps_its_pieces(api, db_session, test_user, closet):
+    today = get_user_today(test_user)
+    outfit = await make_outfit(db_session, test_user, closet, ["shirt", "jeans"])
+    offered = await add_row(
+        db_session, outfit, today, proposed_items=proposal(closet, ["shirt", "jeans", "socks"])
+    )
+
+    first = await plan_card(api, outfit, today, offered.id)
+    again = await plan_card(api, outfit, today, offered.id)
+
+    assert first.status_code == 201, first.text
+    assert again.json()["id"] == first.json()["id"]
+    rows = await rows_for(db_session, test_user.id)
+    assert set(rows) == {offered.id, UUID(first.json()["id"])}
+    assert pieces_of(rows[UUID(first.json()["id"])]) == ids(closet, "shirt", "jeans", "socks")
+    # The card stays open behind the plan, and comes back when the plan is removed.
+    assert rows[offered.id].status in ("suggested", "viewed")
+    shown = await api.get(SUGGESTIONS, params={"date": str(today), "with_outfits": "true"})
+    assert [row["id"] for row in shown.json()] == [first.json()["id"]]
+    assert {item["id"] for item in shown.json()[0]["outfit"]["items"]} == ids(
+        closet, "shirt", "jeans", "socks"
+    )
+
+    worn = await api.post(f"{SUGGESTIONS}/{first.json()['id']}/wear")
+
+    assert worn.status_code == 200, worn.text
+    logged = await db_session.scalars(
+        select(ItemHistory.item_id).where(ItemHistory.outfit_id == outfit.id)
+    )
+    assert {str(item_id) for item_id in logged} == ids(closet, "shirt", "jeans", "socks")
+
+
+async def test_another_card_of_the_outfit_replaces_the_plans_pieces(
+    api, db_session, test_user, closet
+):
+    today = get_user_today(test_user)
+    await other_socks(db_session, test_user, closet)
+    outfit = await make_outfit(db_session, test_user, closet, ["shirt", "jeans"])
+    grey, red = [
+        await add_row(
+            db_session, outfit, today, proposed_items=proposal(closet, ["shirt", "jeans", socks])
+        )
+        for socks in ("socks", "other_socks")
+    ]
+    first = await plan_card(api, outfit, today, grey.id)
+
+    second = await plan_card(api, outfit, today, red.id)
+
+    assert second.status_code == 201, second.text
+    rows = await rows_for(db_session, test_user.id)
+    assert rows[UUID(first.json()["id"])].status == "skipped"
+    assert await open_plan_ids(db_session, test_user.id, today) == [second.json()["id"]]
+    assert pieces_of(rows[UUID(second.json()["id"])]) == ids(
+        closet, "shirt", "jeans", "other_socks"
+    )
+
+    # Without a card the plan takes the outfit's own pieces, as from Your outfits.
+    stored = await planned(api, outfit, today)
+
+    rows = await rows_for(db_session, test_user.id)
+    assert pieces_of(rows[UUID(stored["id"])]) == ids(closet, "shirt", "jeans")
+
+
+@pytest.mark.parametrize("wrong", ["missing", "someone_elses", "another_outfit", "another_day"])
+async def test_plan_refuses_a_card_that_is_not_this_outfits_and_days(
+    api, db_session, test_user, closet, wrong
+):
+    today = get_user_today(test_user)
+    outfit = await make_outfit(db_session, test_user, closet, ["shirt", "jeans"])
+    card_id = uuid4()
+    if wrong == "someone_elses":
+        other = User(external_id=str(uuid4()), email=f"{uuid4()}@example.com", display_name="Other")
+        db_session.add(other)
+        await db_session.flush()
+        db_session.add(
+            OutfitSuggestion(
+                id=card_id,
+                user_id=other.id,
+                outfit_id=outfit.id,
+                suggested_for=today,
+                origin="on_demand",
+                proposed_items=proposal(closet, ["shirt", "jeans"]),
+            )
+        )
+        await db_session.commit()
+    elif wrong == "another_outfit":
+        second = await make_outfit(db_session, test_user, closet, ["sweater", "jeans"])
+        card_id = (await add_row(db_session, second, today)).id
+    elif wrong == "another_day":
+        card_id = (await add_row(db_session, outfit, today + timedelta(days=1))).id
+    before = set(await rows_for(db_session, test_user.id))
+
+    response = await plan_card(api, outfit, today, card_id)
+
+    assert response.status_code == 404, response.text
+    assert response.json()["detail"]["error_code"] == "SUGGESTION_NOT_FOUND"
+    assert set(await rows_for(db_session, test_user.id)) == before
+
+
+@pytest.mark.parametrize(
+    ("reason", "status", "error_code"),
+    [
+        ("unowned", 403, "OUTFIT_ITEM_OWNERSHIP"),
+        ("archived", 403, "OUTFIT_ITEM_OWNERSHIP"),
+        ("never", 409, "OUTFIT_MARKED_NEVER"),
+    ],
+)
+async def test_a_cards_own_pieces_are_checked(
+    api, db_session, test_user, closet, reason, status, error_code
+):
+    today = get_user_today(test_user)
+    outfit = await make_outfit(db_session, test_user, closet, ["shirt", "jeans"])
+    # A card from before the outfit was edited, so its pieces are not the stored ones.
+    offered = await add_row(
+        db_session, outfit, today, proposed_items=proposal(closet, ["sweater", "jeans"])
+    )
+    if reason == "unowned":
+        db_session.add(ItemPurchase(item_id=closet["sweater"].id))
+    elif reason == "archived":
+        closet["sweater"].is_archived = True
+    else:
+        await make_outfit(
+            db_session, test_user, closet, ["sweater", "jeans"], never_at=datetime.now(UTC)
+        )
+    await db_session.commit()
+
+    response = await plan_card(api, outfit, today, offered.id)
+
+    assert response.status_code == status, response.text
+    assert response.json()["detail"]["error_code"] == error_code
+    assert set(await rows_for(db_session, test_user.id)) == {offered.id}
+
+
+async def test_an_archived_stored_piece_does_not_hold_back_a_card_without_it(
+    api, db_session, test_user, closet
+):
+    today = get_user_today(test_user)
+    await other_socks(db_session, test_user, closet)
+    outfit = await make_outfit(db_session, test_user, closet, ["shirt", "jeans", "socks"])
+    offered = await add_row(
+        db_session,
+        outfit,
+        today,
+        proposed_items=proposal(closet, ["shirt", "jeans", "other_socks"]),
+    )
+    closet["socks"].is_archived = True
+    await db_session.commit()
+
+    response = await plan_card(api, outfit, today, offered.id)
+
+    assert response.status_code == 201, response.text

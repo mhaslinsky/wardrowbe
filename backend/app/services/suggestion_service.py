@@ -298,12 +298,13 @@ class SuggestionService:
         )
         self.mark_skipped([row for row in plans if row is not kept])
 
-    async def plan(self, user: User, outfit: Outfit, day: date) -> OutfitSuggestion:
-        """Make the outfit the day's one plan; the caller holds the day's locks and commits."""
-        items: list[ProposedItem] = [
-            {"item_id": str(link.item_id), "layer_type": link.layer_type, "position": link.position}
-            for link in sorted(outfit.items, key=lambda link: link.position)
-        ]
+    async def plan(
+        self, user: User, outfit: Outfit, day: date, items: list[ProposedItem]
+    ) -> OutfitSuggestion:
+        """Make these pieces of the outfit the day's one plan.
+
+        The caller holds the day's locks and commits.
+        """
         plans = await self.open_plans(user, day)
         pieces = {item["item_id"] for item in items}
         kept = next(
@@ -433,11 +434,12 @@ class SuggestionService:
         return suggestion
 
     async def card(self, user_id: UUID, suggestion_id: UUID):
-        """A row's outfit, day, and whether it is a plan, unlocked; None when not theirs."""
+        """A row's outfit, day, pieces and plan mark, unlocked; None when not theirs."""
         result = await self.db.execute(
             select(
                 OutfitSuggestion.outfit_id,
                 OutfitSuggestion.suggested_for,
+                OutfitSuggestion.proposed_items,
                 OutfitSuggestion.is_plan.label("is_plan"),
             ).where(OutfitSuggestion.id == suggestion_id, OutfitSuggestion.user_id == user_id)
         )
