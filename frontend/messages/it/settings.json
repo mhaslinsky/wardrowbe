@@ -187,7 +187,11 @@
     "preferences": "Preferenze anteprima",
     "limits": "Massimo 10 righe di 120 caratteri. Imposta come infilare le camicie con l’opzione sopra.",
     "savePreferences": "Salva preferenze anteprima",
-    "saveConflict": "Salvataggio non riuscito. Bozza conservata."
+    "saveConflict": "Salvataggio non riuscito. Bozza conservata.",
+    "learned": "{count, plural, =0 {Aggiornato dalla tua nota} one {# riga aggiunta dalla tua nota} other {# righe aggiunte dalla tua nota}}",
+    "learnFailed": "Ultima nota non applicata",
+    "listChanged": "Elenco modificato. Controlla e salva di nuovo.",
+    "overLimit": "Massimo 10 righe di 120 caratteri"
   },
   "fitProfile": {
     "title": "Profilo vestibilità",

@@ -8,7 +8,9 @@ import { Preferences } from '@/lib/types';
 import { queryKeys } from '@/lib/hooks/query-keys';
 import { invalidateOutfitViews } from '@/lib/hooks/cache-invalidation';
 
-export function usePreferences() {
+const LEARNING_POLL_MS = 3000;
+
+export function usePreferences({ followLearning = false } = {}) {
   const { status } = useSession();
   useSetTokenIfAvailable();
 
@@ -16,6 +18,8 @@ export function usePreferences() {
     queryKey: queryKeys.preferences,
     queryFn: () => api.get<Preferences>('/users/me/preferences'),
     enabled: status !== 'loading',
+    refetchInterval: ({ state }) =>
+      followLearning && state.status === 'success' && state.data?.preview_preferences?.learning?.waiting ? LEARNING_POLL_MS : false,
   });
 }
 

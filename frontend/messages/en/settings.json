@@ -187,7 +187,11 @@
     "preferences": "Preview preferences",
     "limits": "Up to 10 lines, 120 characters each. Set tucking with the Shirts option above.",
     "savePreferences": "Save preview preferences",
-    "saveConflict": "Save failed. Your draft is kept."
+    "saveConflict": "Save failed. Your draft is kept.",
+    "learned": "{count, plural, =0 {Updated from your note} one {# line added from your note} other {# lines added from your note}}",
+    "learnFailed": "Could not learn from your last note",
+    "listChanged": "List changed. Check it and save again.",
+    "overLimit": "Use up to 10 lines, 120 characters each"
   },
   "fitProfile": {
     "title": "Fit profile",

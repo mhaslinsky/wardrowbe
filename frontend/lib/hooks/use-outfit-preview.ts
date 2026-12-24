@@ -128,6 +128,8 @@ export function useOutfitPreview(outfitId: string, itemIds?: string[]) {
       throw error;
     }
   };
+  // A saved note can change the preview preferences.
+  const refreshPreferences = () => { void client.invalidateQueries({ queryKey: queryKeys.preferences }); };
   const query = useQuery({
     queryKey: key, queryFn: ({ signal }) => read(signal),
     enabled: Boolean(outfitId),
@@ -165,12 +167,12 @@ export function useOutfitPreview(outfitId: string, itemIds?: string[]) {
       }
       finally { polling.clear(); }
     },
-    onSuccess: (preview, { signal }) => { if (!signal.aborted) { client.setQueryData(key, preview); invalidateOutfitCaches(client, outfitId); } },
+    onSuccess: (preview, { signal, note }) => { if (note?.trim()) refreshPreferences(); if (!signal.aborted) { client.setQueryData(key, preview); invalidateOutfitCaches(client, outfitId); } },
   });
   const feedback = useMutation({
     meta: { toastsOwnErrors: true },
     mutationFn: ({ note, previewCreatedAt }: { note: string; previewCreatedAt: string }) => api.post<OutfitPreview>(`/outfits/${outfitId}/preview/feedback`, { kind: 'comment', note, preview_created_at: previewCreatedAt }),
-    onSuccess: async () => { await client.invalidateQueries({ queryKey: key }); },
+    onSuccess: async () => { refreshPreferences(); await client.invalidateQueries({ queryKey: key }); },
   });
   const saveComment = async (note: string, previewCreatedAt: string) => {
     if (active.current || removal.isPending || feedback.isPending) return false;

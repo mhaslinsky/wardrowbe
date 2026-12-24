@@ -193,7 +193,12 @@ export interface Preferences {
     | 'deep-autumn' | 'warm-autumn' | 'soft-autumn'
     | 'light-spring' | 'warm-spring' | 'clear-spring'
     | 'light-summer' | 'cool-summer' | 'soft-summer' | null;
-  preview_preferences: { lines: string[]; tuck: 'untucked' | 'tucked' | 'outfit'; rev: string };
+  preview_preferences: {
+    lines: string[];
+    tuck: 'untucked' | 'tucked' | 'outfit';
+    rev: string;
+    learning?: { added: number | null; failed: boolean; waiting: boolean };
+  };
   standing_rules: string[];
   color_favorites: string[];
   color_avoid: string[];

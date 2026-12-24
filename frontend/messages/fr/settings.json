@@ -187,7 +187,11 @@
     "preferences": "Préférences des aperçus",
     "limits": "10 lignes maximum, 120 caractères chacune. Choisissez le rentré avec l’option Chemises ci-dessus.",
     "savePreferences": "Enregistrer les préférences",
-    "saveConflict": "Échec de l’enregistrement. Brouillon conservé."
+    "saveConflict": "Échec de l’enregistrement. Brouillon conservé.",
+    "learned": "{count, plural, =0 {Mis à jour d’après votre note} one {# ligne ajoutée d’après votre note} other {# lignes ajoutées d’après votre note}}",
+    "learnFailed": "Votre dernière note n’a pas été prise en compte",
+    "listChanged": "Liste modifiée. Vérifiez, puis enregistrez à nouveau.",
+    "overLimit": "10 lignes maximum, 120 caractères chacune"
   },
   "fitProfile": {
     "title": "Profil de coupe",

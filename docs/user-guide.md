@@ -393,6 +393,8 @@ Twill also updates these preferences from your notes. After you save a **Comment
 
 A line you delete stays gone unless you type it again or a later note asks for it. A note you sent before your last edit, or before a newer note that changed the list, can only add lines. It cannot bring back a dropped line or old wording. A reset discards it. If a note could not be used, Twill tries again about every 15 minutes, up to three times in all. A changed list marks older pictures out of date. When the operator turns off the built-in text AI, notes do not change the list.
 
+The list shows **1 line added from your note**, or **Updated from your note** when the last note only reworded or dropped lines. If the last note could not be used, it shows **Could not learn from your last note**. If a note changed the list while you were editing it, choosing **Save preview preferences** adds its changes to your draft and shows **List changed. Check it and save again.** If the note reworded a line you had deleted, the new wording appears; delete it again to drop it. Past the limit, **Use up to 10 lines, 120 characters each** appears instead and nothing is saved.
+
 Sources: [photo and preference settings](../frontend/components/preview-photo-settings.tsx), [outfit preview](../frontend/components/outfit-preview.tsx), [preview service](../backend/app/services/preview_service.py), [learning from notes](../backend/app/services/preview_learning_service.py), [image instructions](../backend/app/prompts/outfit_preview.txt).
 
 ## Try before buying

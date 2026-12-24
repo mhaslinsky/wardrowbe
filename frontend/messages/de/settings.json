@@ -187,7 +187,11 @@
     "preferences": "Vorschaueinstellungen",
     "limits": "Bis zu 10 Zeilen mit je 120 Zeichen. Das Einstecken mit der Hemdoption oben festlegen.",
     "savePreferences": "Vorschaueinstellungen speichern",
-    "saveConflict": "Speichern fehlgeschlagen. Entwurf bleibt erhalten."
+    "saveConflict": "Speichern fehlgeschlagen. Entwurf bleibt erhalten.",
+    "learned": "{count, plural, =0 {Aus deiner Notiz aktualisiert} one {# Zeile aus deiner Notiz ergänzt} other {# Zeilen aus deiner Notiz ergänzt}}",
+    "learnFailed": "Letzte Notiz konnte nicht übernommen werden",
+    "listChanged": "Liste geändert. Prüfen und erneut speichern.",
+    "overLimit": "Höchstens 10 Zeilen mit je 120 Zeichen"
   },
   "fitProfile": {
     "title": "Passformprofil",
