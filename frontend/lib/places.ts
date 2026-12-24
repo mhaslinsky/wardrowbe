@@ -1,4 +1,4 @@
-import { PAIRINGS_ENABLED } from '@/lib/feature-switches';
+import { FAMILY_ENABLED, PAIRINGS_ENABLED } from '@/lib/feature-switches';
 
 export interface Place {
   id: string;
@@ -9,7 +9,7 @@ export interface Place {
   group: 'main' | 'top' | 'more' | 'settings';
   /** Addresses, and everything under them, that mark this place as the current one. */
   claims?: string[];
-  feature?: 'pairings';
+  feature?: 'pairings' | 'family';
 }
 
 const PLACES: Place[] = [
@@ -24,8 +24,8 @@ const PLACES: Place[] = [
   { id: 'outfits', href: '/dashboard/outfits', messageKey: 'outfits', group: 'more' },
   { id: 'pairings', href: '/dashboard/pairings', messageKey: 'pairings', group: 'more', feature: 'pairings' },
   { id: 'trips', href: '/dashboard/trips', messageKey: 'trips', group: 'more' },
-  { id: 'family', href: '/dashboard/family', messageKey: 'family', group: 'more' },
-  { id: 'familyFeed', href: '/dashboard/family/feed', messageKey: 'familyFeed', group: 'more' },
+  { id: 'family', href: '/dashboard/family', messageKey: 'family', group: 'more', feature: 'family' },
+  { id: 'familyFeed', href: '/dashboard/family/feed', messageKey: 'familyFeed', group: 'more', feature: 'family' },
   { id: 'aiLearning', href: '/dashboard/learning', messageKey: 'aiLearning', group: 'more' },
   { id: 'analytics', href: '/dashboard/analytics', messageKey: 'analytics', group: 'more' },
   { id: 'selfie', href: '/dashboard/selfie', messageKey: 'selfie', group: 'more' },
@@ -41,7 +41,8 @@ const PLACES: Place[] = [
 
 // Read on each call so that the feature switches are never captured at import.
 export function places(): Place[] {
-  return PLACES.filter((place) => place.feature !== 'pairings' || PAIRINGS_ENABLED);
+  const on = { pairings: PAIRINGS_ENABLED, family: FAMILY_ENABLED };
+  return PLACES.filter((place) => !place.feature || on[place.feature]);
 }
 
 export const phonePlaces = () => places().filter((place) => place.group === 'main');
