@@ -30,6 +30,10 @@ export function cardOutfit({ outfit, outfit_rating }: SuggestionCard): Outfit & 
   return { ...outfit, feedback: null, rating: outfit_rating };
 }
 
+/** A plan for a day that is still open. Build can leave several on one day; the newest counts. */
+export const isOpenPlan = ({ origin, status }: Pick<DaySuggestion, 'origin' | 'status'>) =>
+  origin === 'manual' && (status === 'suggested' || status === 'viewed');
+
 interface SuggestionWear {
   outfit_id: string;
 }
@@ -64,6 +68,33 @@ export function useDismissDaySuggestion() {
       // Never empties trip days and reworks the packing list.
       if (action === 'never') queryClient.invalidateQueries({ queryKey: queryKeys.trips.all });
     },
+  });
+}
+
+/** Puts an outfit on a day ahead, in place of what was planned for it. */
+export function usePlanOutfit() {
+  useSetTokenIfAvailable();
+  const queryClient = useQueryClient();
+  return useMutation({
+    meta: { toastsOwnErrors: true },
+    mutationFn: ({ outfitId, date }: { outfitId: string; date: string }) =>
+      api.post<DaySuggestion>('/suggestions/plan', { outfit_id: outfitId, date }),
+    onSettled: () => { invalidateOutfitViews(queryClient); },
+  });
+}
+
+/** Takes every plan off a day, as the one under the newest would otherwise take its place. */
+export function useRemovePlans() {
+  useSetTokenIfAvailable();
+  const queryClient = useQueryClient();
+  return useMutation({
+    meta: { toastsOwnErrors: true },
+    mutationFn: async (date: string) => {
+      const rows = await api.get<DaySuggestion[]>('/suggestions', { params: { date_from: date, date_to: date } });
+      // Oldest first, so that the plan on screen stays until the others are gone.
+      for (const { id } of rows.filter(isOpenPlan)) await api.post<DaySuggestion>(`/suggestions/${id}/skip`);
+    },
+    onSettled: () => { invalidateOutfitViews(queryClient); },
   });
 }
 

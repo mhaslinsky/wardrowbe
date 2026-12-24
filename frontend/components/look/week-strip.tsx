@@ -3,6 +3,8 @@
 import Link from 'next/link';
 import { Plus } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
+import { isOpenPlan, type SuggestionCard } from '@/lib/hooks/use-day-outfits';
+import type { Outfit } from '@/lib/hooks/use-outfits';
 import type { WearEntry } from '@/lib/hooks/use-wears';
 import { cn } from '@/lib/utils';
 import silhouettes from './silhouettes.json';
@@ -22,7 +24,14 @@ function Silhouette({ className }: { className: string }) {
   );
 }
 
-export function WeekStrip({ today, wears }: { today: string; wears: WearEntry[] }) {
+const pictureOf = (outfit: Outfit) => outfit.card_image_url || outfit.items[0]?.thumbnail_url || outfit.items[0]?.image_url;
+
+export function WeekStrip({ today, wears, ahead }: {
+  today: string;
+  wears: WearEntry[];
+  /** Every suggestion of the days ahead, oldest first. */
+  ahead: SuggestionCard[];
+}) {
   const t = useTranslations('dashboard.today');
   const locale = useLocale();
   const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' });
@@ -35,21 +44,27 @@ export function WeekStrip({ today, wears }: { today: string; wears: WearEntry[] 
           const date = shiftDay(today, offset);
           const noon = new Date(`${date}T12:00:00Z`);
           const worn = wears.find((wear) => wear.local_date === date)?.outfit;
-          const picture = worn && (worn.card_image_url || worn.items[0]?.thumbnail_url || worn.items[0]?.image_url);
-          const href = worn ? `/dashboard/outfits/${worn.id}` : offset < 0 ? `/dashboard/suggest?date=${date}` : null;
-          const label = t(worn ? 'dayWorn' : offset < 0 ? 'dayLog' : 'dayAhead', { date: spoken.format(noon) });
+          // The newest plan of the day counts.
+          const planned = offset <= 0 ? undefined : ahead.filter((row) => row.suggested_for === date && isOpenPlan(row)).at(-1)?.outfit;
+          const shown = offset > 0 ? planned : worn;
+          const picture = shown && pictureOf(shown);
+          const href = offset > 0 ? `/dashboard/plan?date=${date}` : worn ? `/dashboard/outfits/${worn.id}` : offset < 0 ? `/dashboard/suggest?date=${date}` : null;
+          const label = t(offset > 0 ? (planned ? 'dayPlanned' : 'dayPlan') : worn ? 'dayWorn' : offset < 0 ? 'dayLog' : 'dayAhead', { date: spoken.format(noon) });
           const content = (
             <>
               <span className="text-label uppercase">{weekday.format(noon)}</span>
               <span className={cn('text-label', offset === 0 && 'font-bold')}>{noon.getUTCDate()}</span>
-              <span className="mt-1 grid h-[67px] w-9 place-items-center">
+              <span className="relative mt-1 grid h-[67px] w-9 place-items-center">
                 {picture ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={picture} alt="" className="h-[67px] w-9 object-cover" />
                 ) : offset < 0 ? (
                   <Plus aria-hidden="true" className="h-3.5 w-3.5 text-muted-foreground" />
                 ) : (
-                  <Silhouette className={offset === 0 ? 'text-foreground' : 'text-muted-foreground opacity-60'} />
+                  <>
+                    <Silhouette className={offset === 0 ? 'text-foreground' : 'text-muted-foreground opacity-60'} />
+                    {offset > 0 && <Plus aria-hidden="true" className="absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full bg-background text-foreground" />}
+                  </>
                 )}
               </span>
             </>

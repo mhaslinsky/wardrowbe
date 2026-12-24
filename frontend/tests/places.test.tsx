@@ -44,6 +44,7 @@ it('leaves a switched off feature out of every list', () => {
 describe.each([
   ['/dashboard', 'today', 'today'],
   ['/dashboard/suggest', 'today', 'today'],
+  ['/dashboard/plan', 'today', 'today'],
   ['/dashboard/wardrobe', 'closet', 'closet'],
   ['/dashboard/considering', 'closet', 'wishlist'],
   ['/dashboard/considering/import', 'closet', 'wishlist'],
