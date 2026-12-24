@@ -1,12 +1,10 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { DayOutfits } from '@/components/day-outfits';
 import OutfitPage from '@/app/dashboard/outfits/[id]/page';
 import SettingsPage from '@/app/dashboard/settings/page';
 import type { Outfit } from '@/lib/types';
 
-const state = vi.hoisted(() => ({ worn: false }));
 const preferences = { standing_rules: [] };
 const profile = { timezone: 'America/New_York' };
 const outfit = { id: 'one', name: 'Layers', source: 'manual', status: 'pending', occasion: 'casual', scheduled_for: '2026-10-24', items: [{ id: 'shirt', name: 'Shirt', type: 'shirt', needs_wash: false }], feedback: null } as unknown as Outfit;
@@ -16,18 +14,9 @@ vi.mock('@/lib/hooks/use-user', () => ({ useUserToday: () => () => '2026-10-24',
 vi.mock('@/lib/hooks/use-preferences', () => ({ usePreferences: () => ({ data: preferences }), useUpdatePreferences: () => ({ mutateAsync: vi.fn() }), useResetPreferences: () => ({}), useTestAIEndpoint: () => ({}) }));
 vi.mock('@/lib/hooks/use-day-outfits', async (original) => ({
   ...await original<typeof import('@/lib/hooks/use-day-outfits')>(),
-  useDaySelection: () => ({ today: '2026-10-24', date: '2026-10-24', ready: true, setDate: vi.fn() }),
-  useGenerateDayOptions: () => ({}), useLogDayWear: () => ({}),
-}));
-vi.mock('@/lib/hooks/use-wears', () => ({
-  useWearsBetween: () => ({ data: state.worn ? [{ wear_id: 'wear', local_date: '2026-10-24', outfit }] : [] }),
-  useWearsBefore: () => ({ data: { pages: [{ total: 0, wears: [] }] } }),
-  useSuggestionsBetween: () => ({ data: [] }),
-  useSuggestionCards: () => ({}),
-  isWornSuggestion: () => false,
+  useLogDayWear: () => ({}),
 }));
 vi.mock('@/lib/hooks/use-outfits', () => ({
-  useInfiniteOutfits: () => ({ data: { pages: [{ total: 0, outfits: [] }] } }),
   useRejectOutfit: () => ({}), useOutfit: () => ({ data: outfit }), useOutfits: () => ({}), useDeleteOutfit: () => ({}),
 }));
 vi.mock('@/lib/hooks/use-studio', () => ({ useWearToday: () => ({}) }));
@@ -40,26 +29,10 @@ function wrapper({ children }: { children: React.ReactNode }) {
 }
 beforeEach(() => {
   vi.stubGlobal('localStorage', { getItem: vi.fn(), setItem: vi.fn() });
-  state.worn = false;
   vi.mocked(fetch).mockReset().mockImplementation(async (input) => {
-    const payload = String(input).startsWith('/api/v1/suggestions?')
-      ? state.worn ? [] : [{ id: 'suggestion', outfit_id: outfit.id, status: 'viewed', suggested_for: '2026-10-24', occasion: 'casual', proposed_items: [{ item_id: 'shirt', position: 0, layer_type: null }], outfit, outfit_rating: null }]
-      : input === '/api/v1/outfits/one' ? outfit : { image_url: '/preview', medium_url: '/medium', stale: false };
+    const payload = input === '/api/v1/outfits/one' ? outfit : { image_url: '/preview', medium_url: '/medium', stale: false };
     return { ok: true, status: 200, json: async () => payload } as Response;
   });
-});
-
-it.each([false, true])('wires the preview on a day card with worn=%s', async (worn) => {
-  state.worn = worn;
-  render(<DayOutfits />, { wrapper });
-  fireEvent.click(await screen.findByRole('button', { name: 'see' }));
-  const image = await screen.findByRole('img', { name: 'see' });
-  const preview = image.parentElement!.parentElement!.parentElement!;
-  expect(preview).toHaveClass('space-y-3');
-  expect(image.closest('.grid-cols-2')).toBeNull();
-  expect(preview.firstElementChild).toContainElement(screen.getByText('Layers'));
-  expect(preview.children[1]).toContainElement(image);
-  expect(fetch).toHaveBeenCalledWith('/api/v1/outfits/one/preview', expect.objectContaining({ method: 'GET' }));
 });
 
 it('puts the AI picture beside the pieces once it loads', async () => {

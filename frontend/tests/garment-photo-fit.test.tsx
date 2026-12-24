@@ -1,4 +1,4 @@
-import { render, screen, cleanup, fireEvent } from '@testing-library/react'
+import { render, screen, cleanup, fireEvent, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ItemDetailDialog } from '@/components/item-detail-dialog'
@@ -48,17 +48,18 @@ vi.mock('@/lib/hooks/use-outfits', async (importOriginal) => {
   ]))
   return { ...original, ...hooks, useOutfit: () => ({ data: outfit, isLoading: false }) }
 })
-// The suggest page lists a generated outfit only while its suggestion record is open.
-vi.mock('@/components/day-outfits', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@/components/day-outfits')>(),
-  DayOutfits: () => null,
+// The day page shows the pieces of an open suggestion up close.
+vi.mock('@/lib/hooks/use-wears', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/lib/hooks/use-wears')>(),
+  useWearsBetween: () => ({ data: [] }),
 }))
+vi.mock('@/components/look/plan/your-outfits', () => ({ YourOutfits: () => null }))
 vi.mock('@/lib/hooks/use-day-outfits', async (importOriginal) => {
   const records = () => [{ suggestionId: 'suggestion', outfit }]
   Object.assign(outfit, { suggestion_id: 'suggestion' })
   return {
     ...await importOriginal<typeof import('@/lib/hooks/use-day-outfits')>(),
-    useDaySuggestions: () => ({ data: records(), refetch: async () => ({ data: records(), isError: false }) }),
+    useDaySuggestions: () => ({ data: records() }),
   }
 })
 vi.mock('@/lib/hooks/use-studio', () => ({ useWearToday: () => ({ mutateAsync: vi.fn() }) }))
@@ -140,10 +141,10 @@ describe('whole garment photos', () => {
     const photo = screen.getByRole('img', { name: 'Whole garment' })
     expect(photo).toHaveAttribute('src', '/thumb')
   })
-  it('renders suggest result tiles without cropping at medium resolution', async () => {
+  it('renders the pieces of a suggestion without cropping at medium resolution', () => {
     mount(<SuggestPage />)
-    fireEvent.click(screen.getByRole('button', { name: 'getSuggestion' }))
-    const photo = await screen.findByRole('img', { name: 'Whole garment' })
+    fireEvent.click(screen.getByRole('button', { name: 'more' }))
+    const photo = within(screen.getByRole('dialog')).getByRole('link', { name: 'Whole garment' }).querySelector('img')!
     expect(photo).toHaveClass('object-contain')
     expect(photo).not.toHaveClass('object-cover')
     expect(photo).toHaveAttribute('src', '/medium')

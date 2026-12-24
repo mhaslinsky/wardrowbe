@@ -165,7 +165,8 @@ export function DayScreen() {
       await generate.mutateAsync({ date: day, ...requestFor(wish) });
       askedFor.current = day;
       if (shownDay.current !== day) return;
-      const read = await suggestions.refetch();
+      // The answer has marked the day stale; this joins that read.
+      const read = await suggestions.refetch({ cancelRefetch: false });
       if (read.isError) throw read.error;
       const open = read.data ?? [];
       setProblem({ day, text: !open.length ? t('noOpenSuggestions') : open.every((look) => before.has(look.suggestionId)) ? t('nothingNew') : '' });
@@ -206,7 +207,7 @@ export function DayScreen() {
           <Button
             variant={ahead && look.planned ? 'secondary' : 'outline'}
             className="h-auto min-h-11 min-w-0 flex-1 whitespace-normal px-1 py-1 aria-disabled:cursor-default aria-disabled:opacity-60"
-            disabled={!ready || !look.outfit.items.length}
+            disabled={!ready || logged || !look.outfit.items.length}
             aria-disabled={off || undefined}
             onClick={() => { if (!off) void (ahead ? planIt(look, name) : log(look)); }}
           >
@@ -309,7 +310,7 @@ export function DayScreen() {
           look={sheet}
           basePieceId={wish.piece?.id}
           disabled={!ready || busy}
-          onSwap={day > today ? undefined : (itemIds) => void log(sheet, itemIds)}
+          onSwap={day > today || logged ? undefined : (itemIds) => void log(sheet, itemIds)}
           onDismiss={(action) => {
             setSheet(null);
             setDismissing({ suggestionId: sheet.suggestionId!, action });

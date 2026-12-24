@@ -22,9 +22,8 @@ function pickerTypes(owned: readonly string[]): string[] {
   )];
 }
 
-export function PiecePicker({ open, onOpenChange, piece, onPick }: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+export function PiecePicker({ piece, onPick, onClose }: {
+  onClose: () => void;
   piece: Item | null;
   onPick: (piece: Item | null) => void;
 }) {
@@ -33,7 +32,7 @@ export function PiecePicker({ open, onOpenChange, piece, onPick }: {
   const { data: owned = [] } = useItemTypes();
   const [type, setType] = useState('');
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open onOpenChange={onClose}>
       <DialogContent aria-describedby={undefined} className="max-h-[90dvh] grid-cols-[minmax(0,1fr)] sm:max-w-xl">
         <DialogHeader><DialogTitle>{t('dialogTitle')}</DialogTitle></DialogHeader>
         <WordRow
@@ -47,7 +46,7 @@ export function PiecePicker({ open, onOpenChange, piece, onPick }: {
           selectedIds={new Set(piece ? [piece.id] : [])}
           onToggle={(item) => {
             onPick(item.id === piece?.id ? null : item);
-            onOpenChange(false);
+            onClose();
           }}
           filterType={type || undefined}
           outfitTypesOnly

@@ -1,13 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { DayOutfits } from '@/components/day-outfits'
+import { DayScreen } from '@/components/look/day/day-screen'
 import { FeedbackDialog } from '@/components/feedback-dialog'
 import { api } from '@/lib/api'
 import { invalidateOutfitCaches } from '@/lib/hooks/cache-invalidation'
 import { queryKeys } from '@/lib/hooks/query-keys'
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), useSearchParams: () => new URLSearchParams() }))
 vi.mock('@/lib/api', async (original) => ({
   ...await original<typeof import('@/lib/api')>(),
   api: { get: vi.fn(), post: vi.fn() },
@@ -17,13 +17,8 @@ vi.mock('@/lib/hooks/use-user', () => ({
   useUserProfile: () => ({ data: { timezone: 'America/New_York' } }),
 }))
 vi.mock('@/lib/hooks/use-preferences', () => ({ usePreferences: () => ({ data: { default_occasion: 'casual' } }) }))
-vi.mock('@/components/outfits/outfit-card', () => ({
-  OutfitCard: ({ outfit }: { outfit: { name: string; items: { name: string }[] } }) => (
-    <p>{outfit.name}: {outfit.items.map((item) => item.name).join(', ')}</p>
-  ),
-}))
 
-const piece = (id: string) => ({ id, name: id, type: 'shirt', status: 'ready' })
+const piece = (id: string) => ({ id, name: id, type: 'shirt', status: 'ready', thumbnail_url: `/${id}.webp` })
 const entry = (wear: string, day: string, pieces: string[], outfit = 'look') => ({
   wear_id: wear,
   local_date: day,
@@ -41,6 +36,7 @@ beforeEach(() => {
       return { wears: found, total: found.length, page: 1, has_more: false }
     }
     if (path === '/suggestions') return []
+    if (path === '/weather/current') throw new Error('No location')
     return { outfits: [], total: 0, page: 1, has_more: false }
   })
   vi.mocked(api.post).mockResolvedValue({ id: 'look', learning_stale: false })
@@ -50,30 +46,33 @@ function show(element: React.ReactElement) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(<QueryClientProvider client={client}>{element}</QueryClientProvider>)
 }
-const section = async (name: string) => (await screen.findByRole('heading', { name })).parentElement!
+const section = (name: string) => screen.findByRole('region', { name })
+const row = (name: string) => screen.getByRole('link', { name }).closest('li')!
+const pictures = (name: string) => Array.from(row(name).querySelectorAll('img'), (image) => image.getAttribute('src'))
 
 it('shows both wears of a day, each with its own pieces and undo', async () => {
   wears = [entry('morning', '2026-10-24', ['shirt']), entry('evening', '2026-10-24', ['coat'], 'other')]
-  show(<DayOutfits />)
+  show(<DayScreen />)
   const worn = await section('worn')
-  expect(within(worn).getByText('morning: shirt')).toBeVisible()
-  expect(within(worn).getByText('evening: coat')).toBeVisible()
+  expect(pictures('morning')).toEqual(['/shirt.webp'])
+  expect(pictures('evening')).toEqual(['/coat.webp'])
   fireEvent.click(within(worn).getAllByRole('button', { name: 'undo' })[1])
   await waitFor(() => expect(api.post).toHaveBeenCalledWith('/wears/evening/undo', {}))
 })
 
 it('still shows a past day of an outfit worn again later', async () => {
   wears = [entry('later', '2026-10-24', ['shirt']), entry('earlier', '2026-10-23', ['shirt', 'socks'])]
-  show(<DayOutfits />)
+  show(<DayScreen />)
   await section('worn')
   fireEvent.click(screen.getByRole('button', { name: 'previous' }))
-  expect(await screen.findByText('earlier: shirt, socks')).toBeVisible()
-  expect(screen.queryByText('later: shirt')).not.toBeInTheDocument()
+  expect(await within(await section('worn')).findByRole('link', { name: 'earlier' })).toBeVisible()
+  expect(screen.queryByText('later')).not.toBeInTheDocument()
 })
 
 it('logs a past card again with the pieces it shows', async () => {
   wears = [entry('earlier', '2026-10-20', ['shirt', 'socks'])]
-  show(<DayOutfits />)
+  show(<DayScreen />)
+  fireEvent.click(await screen.findByRole('button', { name: 'past' }))
   const past = await section('past')
   fireEvent.click(await within(past).findByRole('button', { name: 'wore' }))
   await waitFor(() => expect(api.post).toHaveBeenCalledWith('/outfits/look/wore', { date: '2026-10-24', item_ids: ['shirt', 'socks'] }))
@@ -108,7 +107,7 @@ it('replaces with the pieces that were suggested, which the outfit itself may no
     if (path === '/items') return { items: [piece('shirt'), piece('grey-socks'), piece('socks')], total: 3, page: 1, has_more: false }
     return get(path, options)
   })
-  show(<DayOutfits />)
+  show(<DayScreen />)
   fireEvent.click(await screen.findByRole('button', { name: 'replace' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Other look' }))
   // Through the suggestion, so a look worn as shown is not marked as modified.
@@ -125,7 +124,7 @@ it('does not offer a suggestion that was swapped away', async () => {
     if (path === '/items') return { items: [piece('shirt')], total: 1, page: 1, has_more: false }
     return get(path, options)
   })
-  show(<DayOutfits />)
+  show(<DayScreen />)
   fireEvent.click(await screen.findByRole('button', { name: 'replace' }))
   const picker = await screen.findByRole('dialog')
   expect(await within(picker).findByText('empty')).toBeVisible()

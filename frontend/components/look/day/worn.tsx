@@ -54,20 +54,22 @@ export function Worn({ day, wears, disabled, onNotice }: {
               <Link href={`/dashboard/outfits/${outfit.id}`} className="block min-h-11 py-2 text-xl font-semibold leading-6">
                 <span className="line-clamp-3 break-words">{titleOf(outfit)}</span>
               </Link>
-              {/* Replacing needs a free day, so it is offered only when this undo leaves none. */}
-              <UndoWearActions
-                outfit={outfit}
-                wearId={wearId}
-                date={day}
-                choices={choices}
-                choicesPending={suggested.isLoading || saved.isLoading}
-                choicesFailed={suggested.isError || saved.isError}
-                onReplaceOpen={setReplacing}
-                canReplace={only}
-                disabled={disabled}
-                onNotice={onNotice}
-              />
-              <OutfitCardRating outfitId={outfit.id} rating={outfit.feedback?.rating ?? null} />
+              <div className="flex flex-wrap gap-1">
+                {/* Replacing needs a free day, so it is offered only when this undo leaves none. */}
+                <UndoWearActions
+                  outfit={outfit}
+                  wearId={wearId}
+                  date={day}
+                  choices={choices}
+                  choicesPending={suggested.isLoading || saved.isLoading}
+                  choicesFailed={suggested.isError || saved.isError}
+                  onReplaceOpen={setReplacing}
+                  canReplace={only}
+                  disabled={disabled}
+                  onNotice={onNotice}
+                />
+                <OutfitCardRating outfitId={outfit.id} rating={outfit.feedback?.rating ?? null} />
+              </div>
             </div>
           </li>
         ))}

@@ -117,7 +117,7 @@ export function Ask({ wish, onWish, current, children }: {
         <button type="button" className={cn(WORD, '-ml-2 block text-left')} onClick={() => setPicking(true)}>{t('baseItem.chooseItem')}</button>
       )}
       <div className="flex gap-2 [&>*]:min-h-11 [&>*]:min-w-0 [&>*]:flex-1">{children}</div>
-      <PiecePicker open={picking} onOpenChange={setPicking} piece={piece} onPick={(next) => onWish({ piece: next })} />
+      {picking && <PiecePicker onClose={() => setPicking(false)} piece={piece} onPick={(next) => onWish({ piece: next })} />}
     </div>
   );
 }

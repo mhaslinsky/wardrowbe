@@ -72,6 +72,18 @@ export function LookSheet({ look, basePieceId, disabled, onSwap, onDismiss, onCl
         ) : (
           <>
             <DayPicture outfit={outfit} fit="contain" className="h-64 w-full" />
+            <div className="flex flex-wrap gap-2 [&_button]:min-h-11">
+              {onSwap && <Button variant="outline" disabled={disabled || !outfit.items.length} onClick={() => setSwapping(true)}>{day('swap')}</Button>}
+              <OutfitCardRating outfitId={outfit.id} rating={record ? record.rating : look.rating} />
+              {suggestionId && (
+                <>
+                  <Button variant="outline" disabled={save.isPending || saved} onClick={() => save.mutate(outfit.id)}>{saved ? t('saved') : common('save')}</Button>
+                  <Button variant="outline" disabled={disabled} onClick={() => onDismiss('not-today')}>{day('notToday')}</Button>
+                  <Button variant="ghost" className="text-muted-foreground" disabled={disabled} onClick={() => onDismiss('never')}>{day('never')}</Button>
+                </>
+              )}
+            </div>
+            {save.isError && <p role="alert" className="text-danger">{t('saveFailed')}</p>}
             {weather && (
               <p className="text-muted-foreground">
                 {`${formatTemp(weather.temperature, unit)} ${t('weather.feelsLikeInline', { temp: displayValue(weather.feels_like, unit) })} · ${conditionLabel(weather.condition)} · ${t('weather.rainChance', { chance: weather.precipitation_chance })}`}
@@ -100,18 +112,6 @@ export function LookSheet({ look, basePieceId, disabled, onSwap, onDismiss, onCl
                 );
               })}
             </ul>
-            <div className="flex flex-wrap gap-2 [&_button]:min-h-11">
-              {onSwap && <Button variant="outline" disabled={disabled || !outfit.items.length} onClick={() => setSwapping(true)}>{day('swap')}</Button>}
-              <OutfitCardRating outfitId={outfit.id} rating={record ? record.rating : look.rating} />
-              {suggestionId && (
-                <>
-                  <Button variant="outline" disabled={save.isPending || saved} onClick={() => save.mutate(outfit.id)}>{saved ? t('saved') : common('save')}</Button>
-                  <Button variant="outline" disabled={disabled} onClick={() => onDismiss('not-today')}>{day('notToday')}</Button>
-                  <Button variant="ghost" className="text-muted-foreground" disabled={disabled} onClick={() => onDismiss('never')}>{day('never')}</Button>
-                </>
-              )}
-            </div>
-            {save.isError && <p role="alert" className="text-danger">{t('saveFailed')}</p>}
           </>
         )}
       </DialogContent>

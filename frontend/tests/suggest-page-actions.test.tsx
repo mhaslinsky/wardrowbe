@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import SuggestPage from '@/app/dashboard/suggest/page'
-import { api } from '@/lib/api'
+import { api, ApiError } from '@/lib/api'
 import type { Outfit } from '@/lib/types'
 
 vi.mock('@/lib/api', async (original) => ({
@@ -15,27 +15,14 @@ vi.mock('@/lib/hooks/use-user', () => ({
 }))
 vi.mock('@/lib/hooks/use-weather', () => ({ useWeather: () => ({ data: undefined }) }))
 vi.mock('@/lib/hooks/use-preferences', () => ({ usePreferences: () => ({ data: { default_occasion: 'casual' } }) }))
-// The day view shows the same suggestions; leaving it out keeps every control here unambiguous.
-vi.mock('@/components/day-outfits', async (original) => ({
-  ...await original<typeof import('@/components/day-outfits')>(),
-  DayOutfits: ({ date, onDateChange }: { date: string; onDateChange: (date: string) => void }) => (
-    <>
-      <span onClick={() => onDateChange('2026-10-24')}>today</span>
-      <span onClick={() => onDateChange('2026-10-25')}>tomorrow</span>
-      <span>{date}</span>
-    </>
-  ),
-}))
 vi.mock('@/components/shared/item-picker', () => ({ ItemPicker: () => null }))
-vi.mock('@/components/shared/occasion-chips', () => ({ OccasionChips: () => null }))
 vi.mock('next/image', () => ({ default: () => null }))
 
 const piece = (id: string) => ({ id, type: 'shirt', name: id })
 const look = (id: string, pieceId: string) => ({
   id, occasion: 'casual', status: 'pending', source: 'on_demand', scheduled_for: '2026-10-24',
-  items: [piece(pieceId)], feedback: null,
+  name: pieceId, items: [piece(pieceId)], feedback: null,
 }) as unknown as Outfit
-// Generated rows and suggestion records carry different outfit ids; only the pieces match.
 const generated = [
   { ...look('row-1', 'blue'), suggestion_id: 'first' },
   { ...look('row-2', 'red'), suggestion_id: 'second' },
@@ -75,19 +62,26 @@ afterEach(() => {
 })
 
 async function click(name: string) {
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name })) })
+  await waitFor(() => expect(screen.getAllByRole('button', { name })[0]).toBeEnabled())
+  await act(async () => { fireEvent.click(screen.getAllByRole('button', { name })[0]) })
+}
+
+// Everything but wearing it is behind the first tile's More button.
+async function openMore() {
+  await click('more')
+  return within(screen.getByRole('dialog'))
 }
 
 async function generate() {
   render(<SuggestPage />, { wrapper })
-  await click('getSuggestion')
-  await screen.findByRole('button', { name: 'wore' })
+  await click('generate')
+  await screen.findAllByRole('button', { name: 'wore' })
 }
 
 const posted = () => vi.mocked(api.post).mock.calls.filter(([path]) => path !== '/outfits/suggest-options')
 
 async function dismiss(action: 'notToday' | 'never', note?: string) {
-  await click(action)
+  fireEvent.click((await openMore()).getByRole('button', { name: action }))
   if (note) fireEvent.change(screen.getByRole('textbox'), { target: { value: note } })
   await act(async () => {
     const confirm = screen.getAllByRole('button', { name: action }).at(-1)!
@@ -109,7 +103,9 @@ it('Not today never answers a pairing with the same date and pieces', async () =
   })
 
   await generate()
-  await dismiss('notToday')
+  fireEvent.click(screen.getAllByRole('button', { name: 'more' })[1])
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'notToday' }))
+  await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: 'notToday' }).at(-1)!) })
 
   expect(posted()).toEqual([['/suggestions/first/not-today']])
 })
@@ -122,8 +118,9 @@ it('Never posts to the suggestion with the typed note', async () => {
 
 it('Save saves the generated outfit', async () => {
   await generate()
-  await click('save')
-  expect(posted()).toEqual([['/outfits/row-1/save']])
+  const sheet = await openMore()
+  await act(async () => { fireEvent.click(sheet.getByRole('button', { name: 'save' })) })
+  expect(posted()).toEqual([['/outfits/record-blue/save']])
   expect(await screen.findByRole('button', { name: 'saved' })).toBeDisabled()
 })
 
@@ -131,7 +128,7 @@ it('I wore this logs a wear on the suggestion and closes the results the day no 
   await generate()
   await click('wore')
   expect(posted()).toEqual([['/suggestions/first/wear', undefined]])
-  await waitFor(() => expect(screen.getByRole('button', { name: 'getSuggestion' })).toBeVisible())
+  await waitFor(() => expect(screen.getByRole('button', { name: 'generate' })).toBeVisible())
   expect(screen.queryByRole('button', { name: 'wore' })).toBeNull()
 })
 
@@ -150,13 +147,13 @@ it('hides a generated outfit that has no open suggestion', async () => {
 it('says so when no generated outfit is still open', async () => {
   vi.mocked(api.post).mockImplementation(async () => generated)
   render(<SuggestPage />, { wrapper })
-  await click('getSuggestion')
+  await click('generate')
   expect(await screen.findByText('noOpenSuggestions')).toBeVisible()
 })
 
 it.each(['de', 'en', 'fr', 'it', 'ja', 'ko', 'zh-CN', 'zh-TW'])('%s carries the new strings', async (locale) => {
   const messages = (await import(`../messages/${locale}/suggest.json`)).default
-  for (const key of ['saved', 'saveFailed', 'noOpenSuggestions']) expect(messages[key]).toBeTruthy()
+  for (const key of ['saved', 'saveFailed', 'noOpenSuggestions', 'nothingNew', 'aiOff', 'more']) expect(messages[key]).toBeTruthy()
 })
 
 it('does not pair a row with the same pieces open on another date', async () => {
@@ -167,12 +164,12 @@ it('does not pair a row with the same pieces open on another date', async () => 
     return get(path, options)
   })
   await generate()
-  await act(async () => { fireEvent.click(screen.getByText('tomorrow')) })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'next' })) })
   await waitFor(() => expect(api.get).toHaveBeenCalledWith('/suggestions', expect.objectContaining({ params: { date: '2026-10-25', with_outfits: 'true' } })))
   await waitFor(() => expect(queryClient.isFetching()).toBe(0))
-  expect(screen.queryByRole('button', { name: 'notToday' })).toBeNull()
+  expect(screen.queryByText('red')).toBeNull()
   expect(posted()).toEqual([])
-  await act(async () => { fireEvent.click(screen.getByText('today')) })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'today' })) })
   expect(await screen.findByText('blue')).toBeVisible()
 })
 
@@ -195,23 +192,63 @@ it('generates again after the last open option is dismissed', async () => {
   await waitFor(() => expect(vi.mocked(api.post).mock.calls.filter(([path]) => path === '/outfits/suggest-options')).toHaveLength(2))
 })
 
-it('keeps two sock variants of one outfit apart: shown, compared, picked and skipped', async () => {
-  const variants = ['blue', 'red'].map((sock, index) => ({ ...look('one-outfit', sock), suggestion_id: index ? 'second' : 'first' }))
-  vi.mocked(api.post).mockImplementation(async (path) => {
-    if (path === '/outfits/suggest-options') { open = ['blue', 'red']; return variants }
-    return {}
+it('keeps two sock variants of one outfit apart: shown, opened and passed over', async () => {
+  const fallback = vi.mocked(api.get).getMockImplementation()!
+  vi.mocked(api.get).mockImplementation(async (path, options) => {
+    if (path !== '/suggestions') return fallback(path, options)
+    return open.map((sock) => ({ ...record(sock === 'blue' ? 'first' : 'second', sock), outfit_id: 'one-outfit', outfit: look('one-outfit', sock) }))
   })
   const errors = vi.spyOn(console, 'error')
   await generate()
-  await click('options.allOptions')
   expect(screen.getByText('blue')).toBeVisible()
   expect(screen.getByText('red')).toBeVisible()
-  await click('options.singleView')
-  await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: /options\.optionNumber/ })[1]) })
-  expect(screen.getByText('red')).toBeVisible()
-  expect(screen.queryByText('blue')).toBeNull()
+  fireEvent.click(screen.getAllByRole('button', { name: 'more' })[1])
+  expect(within(screen.getByRole('dialog')).getByRole('link', { name: 'red' })).toBeVisible()
+  expect(within(screen.getByRole('dialog')).queryByRole('link', { name: 'blue' })).toBeNull()
+  await click('Close')
   await click('options.generateNew')
   expect(posted()).toEqual([['/suggestions/first/skip'], ['/suggestions/second/skip']])
   expect(errors.mock.calls.filter((call) => String(call[0]).includes('same key'))).toEqual([])
   errors.mockRestore()
+})
+
+const refuse = (status: number) => vi.mocked(api.post).mockImplementation(async (path) => {
+  if (path === '/outfits/suggest-options') throw new ApiError('Refused', status, {})
+  open = []
+  return {}
+})
+
+it.each([[503, 'aiOff'], [400, 'generateFailed']])('says why no options came after a %s and keeps the outfits below', async (status, words) => {
+  refuse(status)
+  render(<SuggestPage />, { wrapper })
+  await click('generate')
+  expect(await screen.findByRole('alert')).toHaveTextContent(words)
+  expect(screen.getByRole('region', { name: 'yours' })).toBeVisible()
+})
+
+it('drops what it passed over even when no new options come', async () => {
+  await generate()
+  refuse(503)
+  await click('options.generateNew')
+  await waitFor(() => expect(screen.queryByText('blue')).toBeNull())
+  expect(screen.getByRole('alert')).toHaveTextContent('aiOff')
+})
+
+it('says when a request brought nothing new', async () => {
+  open = ['blue']
+  vi.mocked(api.post).mockResolvedValue([])
+  render(<SuggestPage />, { wrapper })
+  await screen.findByText('blue')
+  await click('generate')
+  expect(await screen.findByRole('alert')).toHaveTextContent('nothingNew')
+})
+
+it('never passes over a planned outfit', async () => {
+  const fallback = vi.mocked(api.get).getMockImplementation()!
+  vi.mocked(api.get).mockImplementation(async (path, options) =>
+    path === '/suggestions' ? [{ ...record('plan', 'coat'), origin: 'manual' }, record('first', 'blue')] : fallback(path, options))
+  render(<SuggestPage />, { wrapper })
+  await screen.findByText('coat')
+  await click('options.generateNew')
+  expect(posted()).toEqual([['/suggestions/first/skip']])
 })
