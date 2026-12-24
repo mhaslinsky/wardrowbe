@@ -9,7 +9,7 @@ import { sessionMock, translationMock } from './setup';
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock('next/navigation', () => ({ useParams: () => ({ id: 'belt' }) }));
 vi.mock('@/lib/hooks/use-outfit-title', () => ({ useOutfitTitle: () => () => 'Look' }));
-vi.mock('@/lib/hooks/use-translated-constants', () => ({ useTypeLabel: () => (value: string) => value, useOccasionLabel: () => (value: string) => value }));
+vi.mock('@/lib/hooks/use-translated-constants', () => ({ useTypeLabel: () => (value: string) => value, useColorLabel: () => (value: string) => value, useOccasionLabel: () => (value: string) => value }));
 
 const full = {
   state: 'considering', passed_reason: null as string | null, source_url: 'https://www.shop.example/belt' as string | null,

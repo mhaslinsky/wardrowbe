@@ -13,6 +13,7 @@ from app.models.item import ClothingItem
 from app.models.preference import UserPreference
 from app.models.user import User
 from app.schemas.item import ItemFilter
+from app.services.color_preferences import avoid_scopes
 from app.services.item_service import ItemService
 from app.utils.garment_vocabulary import ITEM_ROLE
 from app.utils.locale import language_name
@@ -172,7 +173,11 @@ def _profile_lines(user: User, preference: UserPreference | None) -> list[str]:
         if preference.color_favorites:
             lines.append(f"- Favorite colors: {', '.join(preference.color_favorites)}")
         if preference.color_avoid:
-            lines.append(f"- Colors to avoid: {', '.join(preference.color_avoid)}")
+            colors = ", ".join(
+                f"{color} (near the face only)" if scope == "near_face" else color
+                for color, scope in avoid_scopes(preference).items()
+            )
+            lines.append(f"- Colors to avoid: {colors}")
         styles = [
             style
             for style, weight in (preference.style_profile or {}).items()
@@ -220,7 +225,9 @@ wardrobe has a real gap for the occasion.
 - Mix textures (smooth cotton with knit, linen with denim) and match fabric weight to the weather.
 - Match formality across the pieces; one piece far more formal or casual than the rest reads as
   a mistake.
-- Respect the profile below when it is present: favorite colors first, avoided colors never.
+- Respect the profile below when it is present: favorite colors first. Never use an avoided
+  color, except that one marked "near the face only" is one to avoid only on pieces worn near the
+  face, such as tops, layers, hats and scarves.
 {profile_section}
 ## How to answer
 
@@ -280,6 +287,7 @@ def render_json(
         payload["profile"] = {
             "color_favorites": list(preference.color_favorites or []) if preference else [],
             "color_avoid": list(preference.color_avoid or []) if preference else [],
+            "color_avoid_scopes": avoid_scopes(preference),
             "style_profile": dict(preference.style_profile or {}) if preference else {},
             "measurements": _measurements(user),
         }

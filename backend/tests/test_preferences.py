@@ -22,6 +22,7 @@ DEFAULT_PREFERENCES_RESPONSE = {
     "standing_rules": [],
     "color_favorites": [],
     "color_avoid": [],
+    "color_avoid_scopes": {},
     "style_profile": {"casual": 50, "formal": 50, "sporty": 50, "minimalist": 50, "bold": 50},
     "default_occasion": "casual",
     "temperature_unit": "celsius",

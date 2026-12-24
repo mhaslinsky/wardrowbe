@@ -85,6 +85,10 @@
   },
   "colors": {
     "colorsToAvoid": "Farben, die du vermeiden möchtest",
+    "scope": {
+      "near_face": "Nah am Gesicht",
+      "everywhere": "Überall"
+    },
     "favoriteColors": "Lieblingsfarben"
   },
   "confirmReset": "Farbauswahl, Waschintervalle, Wäschemodi, Vorschläge, ausgeschlossene Teile und Kombinationen, Vorschaueinstellungen und KI-Endpunkte zurücksetzen?",

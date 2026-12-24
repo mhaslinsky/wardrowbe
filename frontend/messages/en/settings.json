@@ -85,6 +85,10 @@
   },
   "colors": {
     "colorsToAvoid": "Colors to Avoid",
+    "scope": {
+      "near_face": "Near the face",
+      "everywhere": "Everywhere"
+    },
     "favoriteColors": "Favorite Colors"
   },
   "confirmReset": "Reset color picks, wash intervals, laundry modes, suggestions, excluded items and combinations, preview preferences and AI endpoints?",

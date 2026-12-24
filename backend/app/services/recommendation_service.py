@@ -13,7 +13,6 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.data.color_seasons import COLOR_SEASONS, stored_color_season
 from app.models.considering import owned_item, owned_outfit
 from app.models.item import ClothingItem, ItemHistory, ItemStatus
 from app.models.learning import ItemPairScore, UserLearningProfile
@@ -30,6 +29,13 @@ from app.models.preference import UserPreference
 from app.models.user import User
 from app.services.ai_service import AIResponseTruncatedError, AIService, require_internal_ai
 from app.services.ai_telemetry_service import CallContext
+from app.services.color_preferences import (
+    SOFT_SEASON_RULE,
+    avoid_color_line,
+    color_season_line,
+    is_soft_season,
+    near_face_color_is_liked,
+)
 from app.services.item_scorer import (
     MIN_CANDIDATES_PER_ESSENTIAL_ROLE,
     get_season,
@@ -66,7 +72,6 @@ from app.utils.garment_vocabulary import (
     DEFAULT_FORMALITY,
     FORMALITY,
     ITEM_ROLE,
-    NEAR_FACE_TYPES,
     canonical_color,
     is_suggestion_type,
     render_outfit_prompt,
@@ -833,6 +838,7 @@ class RecommendationService:
         good_pairs: dict[UUID, list[UUID]],
         user_today: date,
         weekly_wear_counts: dict[UUID, int] | None = None,
+        preferences: UserPreference | None = None,
     ) -> tuple[str, dict[int, UUID]]:
         lines = []
         number_map: dict[int, UUID] = {}
@@ -858,6 +864,9 @@ class RecommendationService:
                 parts.append(f"colors: {', '.join(item.colors)}")
             elif item.primary_color:
                 parts.append(item.primary_color)
+
+            if near_face_color_is_liked(item, preferences):
+                parts.append("liked in its color")
 
             if item.pattern and item.pattern != "solid":
                 parts.append(item.pattern)
@@ -1012,25 +1021,11 @@ class RecommendationService:
         if preferences:
             if preferences.color_favorites:
                 lines.append(f"- Favorite colors: {', '.join(preferences.color_favorites)}")
-            if preferences.color_avoid:
-                lines.append(f"- Colors to avoid: {', '.join(preferences.color_avoid)}")
-            season = stored_color_season(preferences.style_profile)
-            if season:
-                palette = COLOR_SEASONS[season]
-                explicit_colors = {
-                    color.lower()
-                    for color in (preferences.color_favorites or [])
-                    + (preferences.color_avoid or [])
-                }
-                best = [color for color in palette["best"] if color not in explicit_colors]
-                avoid = [color for color in palette["avoid"] if color not in explicit_colors]
-                lines.append(
-                    f"- Color season: {season}; near-face items only ({', '.join(sorted(NEAR_FACE_TYPES))}). "
-                    f"Favor: {', '.join(best) or 'none'}; avoid: {', '.join(avoid) or 'none'}. "
-                    "Do not apply to bottoms and shoes or other items. "
-                    "Explicit favorite and avoid colors take priority. "
-                    "Learned color adjustments combine with the season (+0.05 best, -0.05 avoid)."
-                )
+            for color_line in (avoid_color_line(preferences), color_season_line(preferences)):
+                if color_line:
+                    lines.append(color_line)
+            if is_soft_season(preferences):
+                lines.append(SOFT_SEASON_RULE)
             if preferences.style_profile:
                 profile = {
                     key: value
@@ -1807,7 +1802,11 @@ class RecommendationService:
 
         # Format enriched prompt
         items_text, number_map = self._format_items_for_prompt(
-            scored, good_pairs, user_today, weekly_wear_counts=weekly_wear_counts
+            scored,
+            good_pairs,
+            user_today,
+            weekly_wear_counts=weekly_wear_counts,
+            preferences=preferences,
         )
         mandatory_items_section = self._format_mandatory_items_section(include_items, number_map)
 

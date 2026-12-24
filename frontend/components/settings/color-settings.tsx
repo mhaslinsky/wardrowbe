@@ -4,6 +4,7 @@ import { useId, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { ColorSeasonDialog } from '@/components/color-season-dialog';
 import { ColorChart } from '@/components/look/color-chart';
+import { AvoidScopes } from '@/components/settings/avoid-scopes';
 import { HEADING } from '@/components/settings/rows';
 import type { PreferenceFields } from '@/lib/hooks/use-preference-fields';
 import type { Preferences } from '@/lib/types';
@@ -33,6 +34,14 @@ export function ColorSettings({ preferences }: { preferences: PreferenceFields }
               selected={chosen}
               onToggle={(color) => updateField(field, chosen.includes(color) ? chosen.filter((one) => one !== color) : [...chosen, color])}
             />
+            {field === 'color_avoid' && (
+              <AvoidScopes
+                labelledBy={`${headings}-${field}`}
+                colors={chosen}
+                scopes={values.color_avoid_scopes}
+                onChange={(scopes) => updateField('color_avoid_scopes', scopes)}
+              />
+            )}
           </section>
         );
       })}

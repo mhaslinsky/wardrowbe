@@ -11,6 +11,7 @@ from app.models.item import ClothingItem, ItemHistory, ItemStatus
 from app.models.learning import UserLearningProfile
 from app.models.preference import UserPreference
 from app.schemas.fit_evidence import FitEvidence
+from app.services.color_preferences import buy_check_colors
 from app.services.fit_evidence_parser import EvidenceRecord, normalize, parse_item
 from app.services.fit_evidence_service import compare
 from app.services.learning_service import LearningService, own_color_choices
@@ -192,6 +193,9 @@ async def build_state(
         },
         "evidence": evidence.model_dump(),
     }
+    preferences = await db.get(UserPreference, user_id)
+    if colors := buy_check_colors(anchor, candidate.values("color"), preferences):
+        state["color_preferences"] = colors
     return state, candidate, selected
 
 

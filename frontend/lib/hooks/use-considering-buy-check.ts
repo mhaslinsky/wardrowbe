@@ -13,7 +13,7 @@ const citationSchema = z.object({
   row_key: z.string().nullish(), field: z.string(), quote: z.string().nullish(), value: z.number().nullish(),
 });
 const reasonSchema = z.object({
-  kind: z.enum(['fit_and_cut', 'feel_and_quality', 'style_and_look', 'few_outfits', 'skip', 'wrong_size', 'duplicate']),
+  kind: z.enum(['fit_and_cut', 'feel_and_quality', 'style_and_look', 'few_outfits', 'avoid_color', 'skip', 'wrong_size', 'duplicate']),
   citations: z.array(citationSchema).min(1),
 });
 const resultSchema = z.object({

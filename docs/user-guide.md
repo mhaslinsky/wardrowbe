@@ -464,6 +464,13 @@ On **Colors**, **Fit**, **Washing**, **Suggestions** and **Account**, choices an
 
 **Settings > Colors** has **Favorite Colors**, **Colors to Avoid** and your [color season](#choose-a-color-season).
 
+Each color you avoid is listed under the chart with where it counts. Tap it to switch:
+
+- **Near the face**: only pieces worn near your face, such as tops, layers, coats, hats and scarves. Black jeans and shoes are still fine, and so is a black tee you marked as a favorite or noted as `Rating: love` or `Rating: like`. New colors start here.
+- **Everywhere**: every piece, including ones you like. Colors you chose before this setting existed stay here until you change them.
+
+**Should I buy this?** uses the same setting, but a favorite mark does not excuse a new purchase. Under **Against** it names **A color you avoid**.
+
 **Settings > Suggestions** has:
 
 - **Style Profile**: describe the styles you want.
@@ -490,9 +497,9 @@ If Fit profile reports **Profile changed**, another save has changed the stored 
 
 Open **Settings > Colors** and find **Color season**. Use **Find your season on ColorWise.** to take the ColorWise analysis, then return, select the matching choice, such as **Cool Winter**. The choice saves immediately. Each person sets their own season.
 
-Suggestions gently favor your season's colors for pieces worn near your face, such as tops, layers, coats, dresses, hats, and scarves. Bottoms and shoes are unaffected. Your explicit favorite and avoid colors take priority over the season; learned color preferences still contribute when scoring applies.
+Suggestions gently favor your season's colors for pieces worn near your face, such as tops, layers, coats, dresses, hats, and scarves. Bottoms and shoes are unaffected. For **Soft Summer** and **Soft Autumn**, suggestions also keep an outfit's colors close in depth and do not put black next to stark white. Your explicit favorite and avoid colors take priority over the season; learned color preferences still contribute when scoring applies.
 
-Selecting a season opens a preview of its favorite and avoid colors. Choose **Use these colors** to replace and save both lists immediately, or **Not now** to keep your current picks.
+Selecting a season opens a preview of its favorite and avoid colors. Choose **Use these colors** to replace and save both lists immediately (new colors to avoid start as **Near the face**), or **Not now** to keep your current picks.
 
 Choose **Not set** to stop applying a color season.
 
@@ -526,7 +533,7 @@ Operator note: graceful shutdown allows five seconds for writes and one for clea
 
 Open **AI Learning** after logging wears, rating outfits, or choosing **Not today** or **Never**. A wear counts in favor, **Not today** counts slightly against, and **Never** counts as a rejection. **Not today** stops counting once you wear that outfit or mark it **Never**. Suggestions you ignore or replace by wearing something else change nothing. The acceptance rate is the share of wears among your wears, **Not today** answers and **Never** marks. Twill tells the AI to keep two pieces apart only after two different outfits you marked **Never** contain both and you have never worn them together. The **Great match!** and **Help us learn your style** insights need at least five of those answers. The dismissal note does not change these figures. A rating counts once toward the average rating. It shows feedback totals, acceptance rate, style ratings, learned color and style preferences, occasion patterns, weather preferences with the average number of pieces, and combinations you tend to like. Red bars mark colors and styles you dislike.
 
-Outfit suggestions use what this page shows, including your active style insights and the weather pattern that fits the day's temperature. Your own choices win: the AI is not told that you favor a learned color if it is on your avoid list or if your color season avoids it, unless you chose that color as a favorite. **Should I buy this?** follows the same color rule and also uses your active style insights.
+Outfit suggestions use what this page shows, including your active style insights and the weather pattern that fits the day's temperature. Your own choices win: the AI is not told that you favor a learned color if it is on your avoid list or if your color season avoids it, unless you chose that color as a favorite. **Should I buy this?** follows the same color rule. It also uses your colors to avoid, your color season and your active style insights.
 
 If there is no learning data yet, rate an outfit, log a wear, or choose **Not today** or **Never** first, then use **Compute Now** to process it. **Recompute** refreshes an existing profile. When existing insights are shown, **New Insights** requests fresh style insights; **Dismiss** hides an insight. Review **Suggested Preference Updates**, then choose **Update Preferences** to open **Settings > Colors** and make the changes you want.
 

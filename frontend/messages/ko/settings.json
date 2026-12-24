@@ -85,6 +85,10 @@
   },
   "colors": {
     "colorsToAvoid": "피하고 싶은 색상",
+    "scope": {
+      "near_face": "얼굴 가까이",
+      "everywhere": "전체"
+    },
     "favoriteColors": "좋아하는 색상"
   },
   "confirmReset": "선택한 색상, 세탁 주기와 모드, 추천, 제외한 아이템과 조합, 미리보기 설정, AI 엔드포인트를 초기화하시겠어요?",

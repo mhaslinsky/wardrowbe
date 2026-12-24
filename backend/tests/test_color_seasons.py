@@ -106,7 +106,7 @@ def test_learned_colors_combine_with_season():
 def test_unset_or_malformed_stored_season_preserves_base_bytes_and_scores(season):
     prefs = preferences(season, ["navy"], ["orange"])
     assert prompt(prefs) == (
-        "\nUSER PREFERENCES:\n- Favorite colors: navy\n- Colors to avoid: orange"
+        "\nUSER PREFERENCES:\n- Favorite colors: navy\n- Colors to avoid: orange (everywhere)"
         "\n- Preferred styles: casual (70%)"
     )
     for item_type in TYPES:

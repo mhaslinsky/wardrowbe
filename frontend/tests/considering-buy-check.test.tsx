@@ -7,8 +7,8 @@ import { sessionMock, translationMock } from './setup';
 
 vi.mock('next-intl', () => ({
   useLocale: () => 'en',
-  useTranslations: (namespace: string) => (name: string, values?: { item?: string }) =>
-    name === 'checkItem' ? `Check: ${values?.item}` : `${namespace}.${name}`,
+  useTranslations: (namespace: string) => Object.assign((name: string, values?: { item?: string }) =>
+    name === 'checkItem' ? `Check: ${values?.item}` : `${namespace}.${name}`, { has: () => true }),
 }));
 
 const original = { state: 'considering', source_url: null, passed_reason: null, price: null, currency: 'USD', planned_size: 'M', item: { id: 'candidate', name: 'Linen shirt', status: 'ready', brand: 'Acme' } };
@@ -141,6 +141,12 @@ it('sends one paid request for two clicks before a render and aborts it on unmou
   expect(signals).toHaveLength(1);
   expect(signals.every(signal => signal.aborted)).toBe(true);
   finish?.();
+});
+it.each(['scored', 'skip'])('names a color you avoid under Against (%s)', async (status) => {
+  result.status = status; if (status === 'skip') result.percentage = null;
+  result.minuses = [{ kind: 'avoid_color', citations: [{ source_id: 'item:candidate:color:black', item_id: 'candidate', field: 'color', quote: 'black' }] }];
+  await open(); await check(); await screen.findByText(key('avoid_color'));
+  expect(screen.getByText((_, element) => element?.tagName === 'SPAN' && element.textContent === 'Linen shirt: “constants.colors.black”')).toBeInTheDocument();
 });
 it('renders anchor citations as plain item names and outfit entries as owned-item links', async () => {
   result.minuses = [{ kind: 'few_outfits', citations: [{ source_id: 'closet:outfits', item_id: 'candidate', field: 'closet.outfits_completed.count', value: 1 }] }];
