@@ -162,7 +162,7 @@ it('gives up on a drawing when every read fails', async () => {
   await wait();
   answer = () => response({}, 503);
   await wait(30_000);
-  expect(result.current).toMatchObject({ drawing: false, pending: false, error: true });
+  expect(result.current).toMatchObject({ drawing: false, drawingFailed: false, pending: false, error: true });
   expect(result.current.preview?.created_at).toBe('first');
   const reads = vi.mocked(fetch).mock.calls.length;
   await wait(10_000);

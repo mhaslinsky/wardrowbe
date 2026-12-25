@@ -53,14 +53,15 @@ describe('measuring the words', () => {
     Range.prototype.getClientRects = () => [box] as unknown as DOMRectList
     const read = vi.fn((_left: number, _top: number, width: number, height: number) => ({ data: new Uint8ClampedArray(width * height * 4).fill(230) }))
     const draw = vi.fn()
-    const fill = vi.fn()
+    const fill = vi.fn(() => canvas.style)
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
       get canvas() { return canvas },
       drawImage: draw,
       fillRect: fill,
+      set fillStyle(color: string) { canvas.style = color },
       getImageData: read,
     } as unknown as CanvasRenderingContext2D)
-    const canvas = { width: 0, height: 0 }
+    const canvas = { width: 0, height: 0, style: '' }
     return { stage, image, read, box, draw, fill }
   }
 
@@ -72,8 +73,10 @@ describe('measuring the words', () => {
   it('reads the picture where it stands beside empty room, over the color of that room', () => {
     // The picture is 400 wide in a box of 500, so it starts 50 from the edge.
     const { stage, image, draw, fill } = page(500)
+    image.style.backgroundColor = 'rgb(244, 244, 241)'
     measureWords(stage, image, SHADE, {})
     expect(draw.mock.calls[0].slice(1, 5)).toEqual([-80, 20, 600, 80])
+    expect(fill).toHaveReturnedWith('rgb(244, 244, 241)')
     expect(fill.mock.invocationCallOrder[0]).toBeLessThan(draw.mock.invocationCallOrder[0])
   })
   it('reads again only when something it depends on has moved', () => {

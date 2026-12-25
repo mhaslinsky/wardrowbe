@@ -178,6 +178,8 @@ export function OutfitStage({ current, next, weather, undo, onSwap, disabled, cl
     // The weather's words arrive on their own time, and the fonts move the lines.
     const changed = new MutationObserver(measure);
     changed.observe(section, { childList: true, subtree: true, characterData: true });
+    // Dark mode changes the plate beside a picture.
+    changed.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     let live = true;
     void document.fonts?.ready.then(() => { if (live) measure(); });
     return () => {

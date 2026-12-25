@@ -400,7 +400,7 @@ export function Today() {
           {outfit ? (
             <OutfitStage
               className={cn(
-                'mx-auto h-[min(var(--room),calc(100vw/var(--picture,0.01)))] min-h-[26rem] w-[min(100%,calc(max(26rem,var(--room))*var(--picture,100)))] lg:mx-0 lg:h-[calc(100dvh-14rem)] lg:w-[calc(max(26rem,100dvh-14rem)*var(--picture,0.667))] lg:max-w-[60%] lg:shrink-0',
+                'mx-auto h-[min(var(--room),calc(100vw/var(--picture,0.01)))] min-h-[26rem] w-[min(100%,max(17rem,calc(max(26rem,var(--room))*var(--picture,100))))] lg:mx-0 lg:h-[calc(100dvh-14rem)] lg:w-[calc(max(26rem,100dvh-14rem)*var(--picture,0.667))] lg:max-w-[60%] lg:shrink-0',
                 // The box takes the picture's shape, so none of it is cut off; pieces fill the room there is.
                 // The line above takes its height from the picture, so the name stays above the action bar.
                 topLine ? '[--room:calc(100dvh-var(--dock)-9.75rem)]' : '[--room:calc(100dvh-var(--dock)-7rem)]',

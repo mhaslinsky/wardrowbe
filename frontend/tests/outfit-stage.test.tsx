@@ -118,6 +118,23 @@ it.each([
   if (said) expect(screen.getByRole('link', { name: 'failed' })).toHaveAttribute('href', '/dashboard/outfits/a')
 })
 
+it('keeps quiet about a failed drawing of the next picture behind', () => {
+  drawn.failed = true
+  const look = (id: string, choice: string) => ({ id, label: id, outfit: { id, name: id, occasion: 'casual', items: [], card_image_url: `/${id}.webp`, card_image_choice: choice } as unknown as Outfit })
+  const { container } = render(<OutfitStage current={look('own', 'automatic')} next={look('drawn', 'preview')} />)
+  expect(container.querySelector('[role="alert"]')).toBeNull()
+})
+
+it('measures again when dark mode is switched', async () => {
+  render(stage('/one.webp'))
+  fireEvent.load(screen.getByRole('img'))
+  await waitFor(() => expect(measure).toHaveBeenCalled())
+  measure.mockClear()
+  document.documentElement.classList.add('dark')
+  try { await waitFor(() => expect(measure).toHaveBeenCalled()) }
+  finally { document.documentElement.classList.remove('dark') }
+})
+
 it('does not call an unread picture a failed drawing', () => {
   drawn.unread = true
   render(pictured({ card_image_url: '/ai.webp', card_image_choice: 'preview' }))
