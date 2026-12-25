@@ -56,7 +56,11 @@ class TestHints:
     ):
         tee, jeans, chinos = await _save(db_session, test_user, TEE, JEANS, {"type": "chinos"})
         await add(tee, "with", jeans)
-        assert await self._codes(client, auth_headers, tee) == [("wear_with", str(tee.id), None)]
+        (hint,) = await _hints(client, auth_headers, [tee.id])
+        assert (hint["code"], [piece["id"] for piece in hint["fixes"]]) == (
+            "wear_with",
+            [str(jeans.id)],
+        )
         if gone == "archived":
             jeans.is_archived = True
             await db_session.commit()
