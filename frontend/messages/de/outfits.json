@@ -344,6 +344,10 @@
       "boots": "Zu Stiefeln passen längere Socken.",
       "dressShoes": "Zu eleganten Schuhen passen längere Socken.",
       "lowSneakers": "Zu flachen Sneakern passen kürzere Socken.",
+      "neverWith": "Nie mit {name}.",
+      "wearWith": "Tragen mit {name}.",
+      "wearWithAny": "{name}: mit einem davon tragen.",
+      "wearWithNone": "Nichts Passendes bereit für {name}.",
       "swapIn": "{name} einsetzen",
       "hide": "Hinweis ausblenden"
     },

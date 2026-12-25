@@ -344,6 +344,10 @@
       "boots": "Boots want longer socks.",
       "dressShoes": "Dress shoes want longer socks.",
       "lowSneakers": "Low sneakers want shorter socks.",
+      "neverWith": "Never with {name}.",
+      "wearWith": "Wear with {name}.",
+      "wearWithAny": "{name}: wear with one of these.",
+      "wearWithNone": "Nothing ready to wear with {name}.",
       "swapIn": "Swap in {name}",
       "hide": "Hide hint"
     },

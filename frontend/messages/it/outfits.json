@@ -344,6 +344,10 @@
       "boots": "Con gli stivali servono calzini più lunghi.",
       "dressShoes": "Con le scarpe eleganti servono calzini più lunghi.",
       "lowSneakers": "Con le sneakers basse servono calzini più corti.",
+      "neverWith": "Mai con {name}.",
+      "wearWith": "Da indossare con {name}.",
+      "wearWithAny": "{name}: indossa con uno di questi.",
+      "wearWithNone": "Niente di pronto da indossare con {name}.",
       "swapIn": "Metti {name}",
       "hide": "Nascondi suggerimento"
     },

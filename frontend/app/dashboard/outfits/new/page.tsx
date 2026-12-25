@@ -24,12 +24,12 @@ import {
 } from '@/components/ui/alert-dialog';
 import { ActionBar, type BarAction } from '@/components/look/action-bar';
 import { ScreenTitle } from '@/components/look/screen-title';
-import { boardReducer, blockedByPin, EMPTY_BOARD, pinnedTwin, rowPiece, extrasOf, owedBottom, visibleRows, type Board } from '@/components/look/build/board';
+import { boardReducer, blockedByPin, EMPTY_BOARD, pinnedTwin, pinOf, rowPiece, extrasOf, owedBottom, visibleRows, type Board, type BoardAction } from '@/components/look/build/board';
 import { ADD_BELOW, coversBottom, isBelowKind, toPiece, type BuildPiece, type Row } from '@/components/look/build/pieces';
 import { cameFromPlan, planDay, planPath } from '@/components/look/plan/plan-day';
 import { usePlanProblem } from '@/components/look/plan/use-plan-problem';
 import { HintPlace } from '@/components/look/build/hint-place';
-import { useHint } from '@/components/look/build/use-hint';
+import { useHint, type Hint } from '@/components/look/build/use-hint';
 import { SaveSheet } from '@/components/look/build/save-sheet';
 import { SwipeRow } from '@/components/look/build/swipe-row';
 import { TryLines, TryPicture } from '@/components/look/build/try-view';
@@ -96,7 +96,7 @@ function StudioEditor({ editId, planFor, owner }: { editId?: string; planFor: st
   // Null while the rows are shown.
   const [typing, setTyping] = useState<{ start: Kind | null } | null>(null);
   const [replaced, setReplaced] = useState<{ before: Board; after: string; names: string } | null>(null);
-  const [refused, setRefused] = useState<string | null>(null);
+  const [refused, setRefused] = useState<{ words: string; pieces: string } | null>(null);
   const viewport = useVisualViewport();
   const screen = useRef<HTMLDivElement>(null);
   const tryOn = useTryOn(items.map((item) => item.id), occasion);
@@ -272,11 +272,31 @@ function StudioEditor({ editId, planFor, owner }: { editId?: string; planFor: st
   );
   const fill = useCallback((row: Row, piece: BuildPiece) => dispatch({ type: 'FILL', row, piece }), []);
   const swipe = useCallback((row: Row, piece: BuildPiece | null) => dispatch({ type: 'SWIPE', row, piece }), []);
-  const pin = useCallback((row: Row) => dispatch({ type: 'PIN', row }), []);
+  const pin = useCallback((row: Row) => {
+    setRefused(null);
+    dispatch({ type: 'PIN', row });
+  }, []);
 
   const extras = extrasOf(board);
 
   const idsOf = (pieces: readonly BuildPiece[]) => pieces.map((piece) => piece.id).sort().join();
+  /** Puts a piece on and returns what it replaced, or null if a pin blocks it. */
+  const wear = (piece: BuildPiece, action: BoardAction): BuildPiece[] | null => {
+    const twin = pinnedTwin(board, piece);
+    const stopped = twin ? tb('pinnedFirst', { name: twin.name || typeLabel(twin.type) })
+      : blockedByPin(board, piece) ? tb('bottomPinned') : null;
+    setReplaced(null);
+    setRefused(stopped ? { words: stopped, pieces: idsOf(items) } : null);
+    if (stopped) return null;
+    const after = boardReducer(board, action).studio.items;
+    const out = items.filter((kept) => !after.some((next) => next.id === kept.id));
+    if (out.length > 0) {
+      const names = out.map((kept) => kept.name || typeLabel(kept.type)).join(', ');
+      setReplaced({ before: board, after: idsOf(after), names });
+    }
+    dispatch(action);
+    return out;
+  };
   const handleAdd = (item: Item) => {
     const piece = toPiece(item);
     const cached = queryClient.getQueryData<Item>(queryKeys.item(item.id));
@@ -288,18 +308,8 @@ function StudioEditor({ editId, planFor, owner }: { editId?: string; planFor: st
       });
       return false;
     }
-    const twin = pinnedTwin(board, piece);
-    setReplaced(null);
-    setRefused(twin ? tb('pinnedFirst', { name: twin.name || typeLabel(twin.type) })
-      : blockedByPin(board, piece) ? tb('bottomPinned') : null);
-    if (twin || blockedByPin(board, piece)) return false;
-    const after = boardReducer(board, { type: 'ADD', piece }).studio.items;
-    const out = board.studio.items.filter((kept) => !after.some((next) => next.id === kept.id));
-    if (out.length > 0) {
-      const names = out.map((kept) => kept.name || typeLabel(kept.type)).join(', ');
-      setReplaced({ before: board, after: idsOf(after), names });
-    }
-    dispatch({ type: 'ADD', piece });
+    const out = wear(piece, { type: 'ADD', piece });
+    if (!out) return false;
     // One pick from a button below the rows is all it was opened for; a swapped piece keeps its Undo in reach.
     if (typing?.start && out.length === 0) {
       dispatch({ type: 'SETTLE' });
@@ -307,10 +317,15 @@ function StudioEditor({ editId, planFor, owner }: { editId?: string; planFor: st
     }
     return true;
   };
-  const handleSwap = (out: string, piece: BuildPiece) => {
+  const handleHint = ({ askedBy, brokenBy }: Hint, piece: BuildPiece) => {
+    if (!brokenBy) {
+      wear(piece, { type: 'WEAR', piece, askedBy });
+      return;
+    }
+    const kept = pinOf(board, brokenBy) && items.find((item) => item.id === brokenBy);
     setReplaced(null);
-    setRefused(null);
-    dispatch({ type: 'SWAP', out, piece });
+    setRefused(kept ? { words: tb('pinnedFirst', { name: kept.name || typeLabel(kept.type) }), pieces: idsOf(items) } : null);
+    dispatch({ type: 'SWAP', out: brokenBy, piece });
   };
   const openTyping = (start: Kind | null) => {
     setReplaced(null);
@@ -320,11 +335,14 @@ function StudioEditor({ editId, planFor, owner }: { editId?: string; planFor: st
   const leaveTyping = () => {
     // An outfit typed this far is kept as it is; an empty one gets the rows' first pieces.
     if (items.length > 0) dispatch({ type: 'SETTLE' });
+    setReplaced(null);
+    setRefused(null);
     setTyping(null);
   };
-  const notice = refused ? (
-    <p role="status" className="px-4 pt-2 text-label">{refused}</p>
-  ) : replaced && replaced.after === idsOf(items) ? (
+  const refusal = refused?.pieces === idsOf(items) && (
+    <p role="status" className="px-4 text-label">{refused.words}</p>
+  );
+  const undoLine = replaced && replaced.after === idsOf(items) ? (
     <p role="status" className="flex min-h-11 items-center gap-3 px-4 text-label text-muted-foreground">
       {tb('replaced', { names: replaced.names })}
       <button type="button" className="min-h-11 min-w-11 uppercase text-foreground underline" onClick={() => { dispatch({ type: 'UNDO', before: replaced.before }); setReplaced(null); }}>
@@ -543,7 +561,7 @@ function StudioEditor({ editId, planFor, owner }: { editId?: string; planFor: st
             pinnedRows={board.pins}
             pinnedIds={new Set(board.pins.map((row) => board.held[row] ?? ''))}
             start={typing.start}
-            notice={<>{hintFits && <HintPlace hints={hints} onSwap={handleSwap} />}{notice}</>}
+            notice={<>{hintFits && <HintPlace hints={hints} items={items} onPick={handleHint} />}{refusal ? <div className="pt-2">{refusal}</div> : undoLine}</>}
             paused={saveOpen}
             short={short}
             onAdd={handleAdd}
@@ -582,7 +600,7 @@ function StudioEditor({ editId, planFor, owner }: { editId?: string; planFor: st
       <TryLines tryOn={tryOn} className="bg-plate text-plate-foreground" />
       {wished && <p role="status" className="shrink-0 bg-plate px-4 text-center text-label text-plate-foreground">{to('cards.unbought')}</p>}
 
-      <HintPlace hints={hints} onSwap={handleSwap} className="bg-plate text-plate-foreground" />
+      <HintPlace hints={hints} items={items} onPick={handleHint} refusal={refusal} notice={undoLine} className="bg-plate text-plate-foreground" />
 
       <div className="flex min-h-12 shrink-0 flex-wrap items-center justify-center gap-1 bg-plate px-2 text-label uppercase text-plate-foreground">
         {extras.map((item) => {
