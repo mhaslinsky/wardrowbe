@@ -6,6 +6,7 @@ from app.api.access_tokens import router as access_tokens_router
 from app.api.ai_calls import router as ai_calls_router
 from app.api.analytics import router as analytics_router
 from app.api.auth import router as auth_router
+from app.api.clear_out import router as clear_out_router
 from app.api.considering import router as considering_router
 from app.api.families import router as families_router
 from app.api.ha import router as ha_router
@@ -37,6 +38,7 @@ api_router.include_router(auth_router)
 api_router.include_router(users_router)
 api_router.include_router(items_router)
 api_router.include_router(considering_router)
+api_router.include_router(clear_out_router)
 api_router.include_router(split_router)
 api_router.include_router(images_router)
 api_router.include_router(inspiration_router)

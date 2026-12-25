@@ -4,7 +4,7 @@ from datetime import UTC, date, datetime, timedelta
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException
-from sqlalchemy import and_, case, func, literal, not_, or_, select, text, update
+from sqlalchemy import and_, case, delete, func, literal, not_, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import attributes, selectinload
 
@@ -18,6 +18,7 @@ from app.models.item import (
     TaggingStatus,
     WashHistory,
 )
+from app.models.item_review import ARCHIVING_OUTCOMES, ItemReview
 from app.models.outfit import Outfit
 from app.models.outfit_record import OutfitWear
 from app.models.preference import UserPreference
@@ -739,6 +740,12 @@ class ItemService:
         item.archive_reason = None
         item.status = ItemStatus.ready
         await self.db.flush()
+        # A restored piece must not keep an answer that says it was sold or donated.
+        await self.db.execute(
+            delete(ItemReview).where(
+                ItemReview.item_id == item.id, ItemReview.outcome.in_(ARCHIVING_OUTCOMES)
+            )
+        )
         # Re-fetch with eager loading to ensure relationships are properly loaded
         result = await self.get_by_id(item.id, item.user_id)
         return result  # type: ignore[return-value]
