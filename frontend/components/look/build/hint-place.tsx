@@ -21,7 +21,7 @@ const byKeyboard = (event: React.MouseEvent) => event.detail === 0;
 const LONGEST_NAME = 18;
 // Chinese, Japanese and Korean letters are twice as wide.
 const widthOf = (letter: string) => (/[\u1100-\u11ff\u2e80-\ud7ff\uf900-\ufaff\uff00-\uff60]/.test(letter) ? 2 : 1);
-function cutShort(name: string): string {
+export function cutShort(name: string): string {
   let room = LONGEST_NAME;
   const letters = Array.from(name);
   const end = letters.findIndex((letter) => (room -= widthOf(letter)) < 0);
@@ -130,28 +130,32 @@ export function HintPlace({ hints, items, onPick, refusal, notice, className }: 
   const place = useRef<HTMLDivElement>(null);
   const { hint, hasPlace, pieces, hide } = hints;
   const words = useHintWords(hint, items);
-  if (!hasPlace) return null;
   const leave = (event: React.MouseEvent) => {
     if (byKeyboard(event)) place.current?.focus();
   };
+  // Words are only spoken in a region that was there before them, so it is outside the line.
+  const spoken = <p role="status" className="sr-only">{!refusal && words.whole}</p>;
+  if (!hasPlace) return spoken;
   return (
-    <div ref={place} tabIndex={-1} data-hint-place className={cn('flex h-14 shrink-0 items-center justify-center px-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring', className)}>
-      <p role="status" className="sr-only">{!refusal && words.whole}</p>
-      {refusal || (hint ? (
-        <Bubble
-          key={pieces}
-          hint={hint}
-          words={words}
-          onPick={(piece, event) => {
-            leave(event);
-            onPick(hint, piece);
-          }}
-          onHide={(event) => {
-            leave(event);
-            hide();
-          }}
-        />
-      ) : notice)}
-    </div>
+    <>
+      {spoken}
+      <div ref={place} tabIndex={-1} data-hint-place className={cn('flex h-14 shrink-0 items-center justify-center px-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring', className)}>
+        {refusal || (hint ? (
+          <Bubble
+            key={pieces}
+            hint={hint}
+            words={words}
+            onPick={(piece, event) => {
+              leave(event);
+              onPick(hint, piece);
+            }}
+            onHide={(event) => {
+              leave(event);
+              hide();
+            }}
+          />
+        ) : notice)}
+      </div>
+    </>
   );
 }

@@ -66,6 +66,8 @@ const rideUp = (...socks: BuildPiece[]): Answer => ({ hints: [{ code: 'cropped_b
 const BELT = piece('belt', 'belt'), TIE = piece('tie', 'tie');
 const never = (asked_by: string, broken_by: string, ...fixes: BuildPiece[]): Answer => ({ hints: [{ code: 'never_with', asked_by, broken_by, fixes }] });
 const wearWith = (asked_by: string, ...fixes: BuildPiece[]): Answer => ({ hints: [{ code: 'wear_with', asked_by, broken_by: null, fixes }] });
+// Only the longest a broken run may hang.
+const HANG = { timeout: 5000 };
 const pageClient = { current: createQueryClient() };
 const wrapper = ({ children }: { children: React.ReactNode }) => (
   <QueryClientProvider client={pageClient.current}>{children}</QueryClientProvider>
@@ -166,13 +168,6 @@ describe('asking for a hint', () => {
     expect(result.current.hasPlace).toBe(false);
   });
 
-  it('offers for a banned piece only what its own row can show', async () => {
-    state.answer = async () => never('pants', 'tee', piece('polo', 'polo'), piece('knit', 'sweater'));
-    const { result } = ask([PANTS, TEE]);
-    await pass(500);
-    expect(result.current.hint?.fitting.map((fix) => fix.id)).toEqual(['polo']);
-  });
-
   it('passes over a code it has no words for', async () => {
     const unknown = { code: 'from_later', asked_by: 'pants', broken_by: 'low', fixes: [CREW] };
     state.answer = async () => ({ hints: [unknown] });
@@ -204,8 +199,6 @@ describe('asking for a hint', () => {
 });
 
 describe('the bubble in Build', () => {
-  // Only the longest a broken run may hang.
-  const HANG = { timeout: 5000 };
   const WORDS = 'hints.croppedBottom';
   const bubble = () => screen.findByRole('group', { name: WORDS }, HANG);
   const place = () => document.querySelector('[data-hint-place]');
@@ -328,7 +321,6 @@ describe('the bubble in Build', () => {
 });
 
 describe("a person's own rules in Build", () => {
-  const HANG = { timeout: 5000 };
   const bubble = (name: string) => screen.findByRole('group', { name }, HANG);
   const names = () => screen.getAllByRole('button', { name: /^remove / }).map((button) => button.getAttribute('aria-label')!.slice(7));
   async function pick(words: string, button: string) {
@@ -368,6 +360,57 @@ describe("a person's own rules in Build", () => {
     expect(screen.getByText('replaced red')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'undo' }));
     expect(names()).toEqual(['red']);
+  });
+
+  it('takes Undo away once a row is pinned, so the pin stays on the piece the person sees', async () => {
+    state.outfit = { ...state.outfit, items: [TEE, PANTS] };
+    const chinos = piece('chinos', 'chinos');
+    state.answer = async (pieces) => (pieces.includes('pants') ? wearWith('tee', chinos) : { hints: [] });
+    render(<StudioEditorPage />, { wrapper });
+    await pick('hints.wearWith tee chinos', 'addPiece chinos');
+    expect(screen.getByRole('button', { name: 'undo' })).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole('button', { name: /^pin/ })[2]);
+    expect(screen.queryByRole('button', { name: 'undo' })).toBeNull();
+  });
+
+  it('forgets a refused pick when the outfit changes, also when it changes back', async () => {
+    state.outfit = { ...state.outfit, items: [TEE, PANTS] };
+    state.answer = async () => never('tee', 'pants', piece('chinos', 'chinos'));
+    render(<StudioEditorPage />, { wrapper });
+    fireEvent.click((await screen.findAllByRole('button', { name: /^pin/ }))[2]);
+    await pick('hints.neverWith tee pants', 'hints.swapIn chinos');
+    expect(screen.getByText('pinnedFirst pants')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'previous rows.top' }));
+    fireEvent.click(screen.getByRole('button', { name: 'next rows.top' }));
+    await bubble('hints.neverWith tee pants');
+    expect(screen.queryByText('pinnedFirst pants')).toBeNull();
+  });
+
+  it('speaks the first hint in a region that was there before it', async () => {
+    let answer = (_hints: Answer) => {};
+    state.outfit = { ...state.outfit, items: [TEE, PANTS] };
+    state.answer = () => new Promise((resolve) => { answer = resolve; });
+    render(<StudioEditorPage />, { wrapper });
+    await waitFor(() => expect(state.asked).toHaveLength(1), HANG);
+    const before = screen.getAllByRole('status');
+    await act(async () => answer(never('tee', 'pants')));
+    await bubble('hints.neverWith tee pants');
+    expect(before.map((region) => region.isConnected && region.textContent)).toContain('hints.neverWith tee pants');
+  });
+
+  it('cuts long names in the lines about a pin and Undo, and says them whole', async () => {
+    const long = 'Grandfather’s hand-stitched navy silk tie from Como';
+    const chinos = { ...piece('chinos', 'chinos'), name: `${long} 2` };
+    state.outfit = { ...state.outfit, items: [TEE, { ...PANTS, name: long }] };
+    state.answer = async (pieces) => (pieces.includes('pants') ? wearWith('tee', chinos) : never('tee', 'chinos', piece('jeans', 'jeans')));
+    render(<StudioEditorPage />, { wrapper });
+    await pick(`hints.wearWith tee ${long} 2`, `addPiece ${long} 2`);
+    expect(screen.getByText('replaced Grandfather’s…')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByText(`replaced ${long}`)).toHaveClass('sr-only');
+    fireEvent.click(screen.getAllByRole('button', { name: /^pin/ })[2]);
+    await pick(`hints.neverWith tee ${long} 2`, 'hints.swapIn jeans');
+    expect(screen.getByText('pinnedFirst Grandfather’s…')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByText(`pinnedFirst ${long} 2`)).toHaveClass('sr-only');
   });
 
   it('names the piece that asks when there are several to choose from, or none', async () => {
@@ -412,6 +455,12 @@ describe('wearing a piece that a rule asks for', () => {
     const board = wear(load(...worn), wanted, askedBy);
     expect(ids(board)).toEqual(left);
     expect(board.touched).toBe(true);
+  });
+
+  it('does not keep the piece that asks to put back later', () => {
+    const board = wear(load(TEE, PANTS), piece('dress', 'dress'), 'pants');
+    expect(ids(board)).toContain('pants');
+    expect(board.stash).toBeNull();
   });
 
   it('swaps a piece in its row, but not a pinned one', () => {

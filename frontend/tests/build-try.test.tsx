@@ -212,7 +212,7 @@ it('shows the drawing that lands after its pieces are back', async () => {
   await waitFor(() => expect(shown('top')).toBe('Tee'));
   swipeTo('top', 'Polo');
   swipeTo('top', 'Tee');
-  expect(screen.getByRole('status')).toHaveTextContent('drawing');
+  expect(screen.getAllByRole('status').map((region) => region.textContent)).toContain('drawing');
   await release();
   await pictured('/try-1-1.jpg');
 });
@@ -226,7 +226,7 @@ it('holds the picture’s place while it is drawn, and gives the rows back on re
   await waitFor(() => expect(screen.getByRole('link', { name: /Jeans/ })).toBeInTheDocument());
   tap('changePieces');
   await waitFor(() => expect(shown('top')).toBe('Tee'));
-  expect(screen.getByRole('status')).toHaveTextContent('drawing');
+  expect(screen.getAllByRole('status').map((region) => region.textContent)).toContain('drawing');
   tap('drawing');
   expect(screen.getByRole('status')).toHaveTextContent('drawingTime');
   tap('changePieces');

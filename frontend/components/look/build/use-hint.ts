@@ -6,7 +6,7 @@ import { api } from '@/lib/api';
 import { queryKeys } from '@/lib/hooks/query-keys';
 import { ITEM_ROLE } from '@/lib/studio/canonical-order';
 import { HINT_TEXT } from './hint-text';
-import { rowOfType, toPiece, type BuildPiece } from './pieces';
+import { toPiece, type BuildPiece } from './pieces';
 
 const ASK_AFTER_MS = 400;
 // The codes for a rule the person set on a piece.
@@ -63,13 +63,11 @@ export function useHint(items: readonly BuildPiece[]) {
   const hasPlace = items.some((item) => ITEM_ROLE[item.type] === 'socks' || ruled.includes(item.id));
   const found = asking && isSuccess && hiddenFor === null
     ? data.hints.find((hint) => hint.code in HINT_TEXT) : undefined;
-  const broken = items.find((item) => item.id === found?.broken_by);
   const hint: Hint | null = found ? {
     text: HINT_TEXT[found.code],
     askedBy: found.asked_by,
     brokenBy: found.broken_by,
-    // A swap stays in its own row.
-    fitting: found.fixes.map(toPiece).filter((piece) => !broken || rowOfType(piece.type) === rowOfType(broken.type)),
+    fitting: found.fixes.map(toPiece),
   } : null;
 
   return { hint, hasPlace, pieces, hide: () => setHiddenFor(pieces) };
