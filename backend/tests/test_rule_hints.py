@@ -70,6 +70,19 @@ class TestHints:
         (hint,) = await _hints(client, auth_headers, [tee.id, jeans.id])
         assert [piece["id"] for piece in hint["fixes"]] == [str(chinos.id)]
 
+    @pytest.mark.parametrize(
+        ("breaking", "other"), [("sweater", "t-shirt"), ("t-shirt", "sweater")]
+    )
+    async def test_a_sweater_and_a_tee_do_not_stand_in_for_each_other(
+        self, client, db_session, test_user, auth_headers, add, breaking, other
+    ):
+        jeans, worn, same, _ = await _save(
+            db_session, test_user, JEANS, *({"type": kind} for kind in (breaking, breaking, other))
+        )
+        await add(jeans, "never", worn)
+        (hint,) = await _hints(client, auth_headers, [jeans.id, worn.id])
+        assert [piece["id"] for piece in hint["fixes"]] == [str(same.id)]
+
     async def test_a_named_piece_without_a_known_type_is_offered_while_it_is_clean(
         self, client, db_session, test_user, auth_headers, add
     ):
