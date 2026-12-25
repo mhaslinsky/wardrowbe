@@ -78,7 +78,7 @@ Under **AI tags** in **Edit item**, you can fix the pattern, material, formality
 
 Bottoms show a **Leg length** (short, cropped or full length) and socks a **Sock height** (no-show, ankle, crew or long). Skirts show no leg length. Twill guesses both and marks a guess with **Automatic**. The guess comes from the name, type, subtype and notes, and for bottoms also from the **Fit** tag (**Cropped** counts as cropped) and a size such as "Size: 38x30" or "feels like 38x30": when its second number is at least 1 inch shorter than the inseam in your measurements, the piece counts as cropped. To correct a guess, choose **Edit item** and pick another value; it stays if the item is analyzed again. Pick **Automatic** to go back to the guess.
 
-Suggestions match socks to the rest of the outfit. Cropped bottoms, boots and dress shoes get crew or long socks. Shorts with low sneakers get no-show or ankle socks. If the AI picks a pair that doesn't fit, Twill swaps in a clean pair you own that does. A pair you asked for always stays, and so does the outfit when you have no pair that fits. When Twill can't tell a length, it changes nothing.
+Suggestions match socks to the rest of the outfit. Cropped bottoms, boots and dress shoes get crew or long socks. Shorts with low sneakers get no-show or ankle socks. If the AI picks a pair that doesn't fit, Twill swaps in a pair that does and can be worn that day. A pair you asked for always stays, and so does the outfit when you have no pair that fits. When Twill can't tell a length, it changes nothing.
 
 **Re-analyze with AI** in the item dialog only fills empty tags. To let the AI redo its earlier guesses (for example, after adding a better photo), choose **Re-analyze and replace AI tags** and confirm with **Re-analyze and replace**. Tags you edited yourself are kept, as are the type and primary color you picked when adding the item. Edits and picks made before Twill began recording them can still be replaced. If AI analysis is disabled, a message says **AI analysis is turned off** and nothing changes. Archived items can't be analyzed again.
 
@@ -200,7 +200,7 @@ Pieces marked **Indoor only** are suggested only for the **Lounge** occasion, wh
 
 Suggestions skip shoes and bottoms worn twice in seven days, except for pieces you include and those needed to keep at least four choices per category.
 
-New suggestions follow the [rules you set on your pieces](#find-and-correct-an-item). Two pieces with a **Never with** rule are not suggested together: one of them is replaced or left out, and an option that cannot be fixed is dropped, so you may get fewer. A **Wear with** piece is added when it is clean and fits the other limits; otherwise the outfit comes without it. Pieces you asked for always stay. Suggestions made before you set a rule do not change, and an inspiration photo is matched without rules.
+New suggestions follow the [rules you set on your pieces](#find-and-correct-an-item). Two pieces with a **Never with** rule are not suggested together: one of them is replaced or left out, and an option that cannot be fixed is dropped, so you may get fewer. A **Wear with** piece is added when it can be worn that day; otherwise the outfit comes without it. Pieces you asked for always stay. Suggestions made before you set a rule do not change, and an inspiration photo is matched without rules.
 
 Suggestions aim for pieces at about the same level of dressiness, and options that mix very casual pieces with dressy ones are listed last.
 

@@ -5,11 +5,12 @@ from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import event
+from sqlalchemy import event, select, update
 
 from app.models.item import ItemHistory
 from app.models.item_rule import ItemRule
 from app.models.outfit import Outfit
+from app.models.outfit_record import OutfitSuggestion
 from app.services.recommendation_service import (
     AIRecommendationError,
     RecommendationService,
@@ -90,6 +91,69 @@ async def test_a_repaired_option_marked_never_gives_way_to_the_next(suggest, db_
     _, second = await _run(db_session, test_user, suggest.harness.items[:3])
     assert second != {link.item_id for link in outfit.items}
     assert not {suggest.harness.items[1].id} & second
+
+
+async def _refuse(db_session, outfit, **values):
+    stored = await db_session.get(Outfit, outfit.id)
+    for name, value in values.items():
+        setattr(stored, name, value)
+    # Closed, so that only the outfit's own mark can refuse it.
+    await db_session.execute(
+        update(OutfitSuggestion)
+        .where(OutfitSuggestion.outfit_id == outfit.id)
+        .values(status="skipped")
+    )
+    await db_session.commit()
+
+
+@pytest.mark.parametrize("refusal", ["open", "never", "low", "three"])
+async def test_a_refused_repair_never_drops_the_with_it_kept(
+    suggest, db_session, test_user, refusal
+):
+    rules = [(1, "with", 4), (1, "with", 5)]
+    outfit, _ = await suggest([*OUTFIT, PANTS, PANTS], [1, 2, 3], rules)
+    tee, _, sneakers, *_ = suggest.harness.items
+    base = {tee.id, sneakers.id}
+    pants = {item.id for item in suggest.harness.items[3:]}
+    marks = {"never": {"never_at": datetime.now(UTC)}, "low": {"rating": 1}, "three": {"rating": 3}}
+    seen = {link.item_id for link in outfit.items} - base
+    if refusal in marks:
+        await _refuse(db_session, outfit, **marks[refusal])
+    _, second = await _run(db_session, test_user, suggest.harness.items[:3])
+    assert second == base | (pants - seen)
+    assert len(seen) == 1
+
+
+async def test_a_repair_is_refused_when_only_dropping_a_with_is_left(
+    suggest, db_session, test_user
+):
+    outfit, worn = await suggest([*OUTFIT, HAT], [1, 2, 3], [(1, "with", 4)])
+    assert worn == {1, 2, 3, 4}
+    with pytest.raises(AssertionError, match="no option"):
+        await _run(db_session, test_user, suggest.harness.items[:3])
+    await _refuse(db_session, outfit, never_at=datetime.now(UTC))
+    with pytest.raises(AIRecommendationError, match="No eligible outfit"):
+        await _run(db_session, test_user, suggest.harness.items[:3])
+    stored = select(OutfitSuggestion.proposed_items).where(OutfitSuggestion.user_id == test_user.id)
+    assert len(list(await db_session.scalars(stored))) == 1
+
+
+@pytest.mark.parametrize("three_star_first", [True, False])
+async def test_a_three_star_repair_is_still_the_fallback_when_the_others_are_never(
+    suggest, db_session, test_user, three_star_first
+):
+    specs = [*OUTFIT, PANTS, PANTS]
+    marks = [{"rating": 3}, {"never_at": datetime.now(UTC)}]
+    first, _ = await suggest(specs, [1, 2, 3], [NEVER])
+    picked = suggest.harness.items[:3]
+    await _refuse(db_session, first, **marks[not three_star_first])
+    _, second = await _run(db_session, test_user, picked)
+    other = await db_session.scalar(
+        select(Outfit).where(Outfit.user_id == test_user.id, Outfit.id != first.id)
+    )
+    await _refuse(db_session, other, **marks[three_star_first])
+    _, third = await _run(db_session, test_user, picked)
+    assert third == ({link.item_id for link in first.items} if three_star_first else second)
 
 
 async def test_options_kept_for_later_keep_the_order_of_the_spares(suggest):
