@@ -22,7 +22,7 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace, push: (path: string) => { route.id = path.split('/').pop()! } }),
   useParams: () => ({ id: route.id }),
 }))
-const ai = vi.hoisted(() => ({ preview: null as null | { image_url: string; medium_url: string }, draw: vi.fn() }))
+const ai = vi.hoisted(() => ({ preview: null as null | { image_url: string; medium_url: string }, drawing: false, draw: vi.fn() }))
 vi.mock('@/lib/hooks/use-outfit-preview', () => ({ useOutfitPreview: () => ai }))
 vi.mock('@/components/outfit-photo', () => ({ OutfitPhoto: () => null }))
 vi.mock('@/components/outfit-preview', () => ({ OutfitPreview: () => null }))
@@ -74,6 +74,7 @@ beforeEach(() => {
   outfit = base
   clock.today = '2026-10-05'
   ai.preview = null
+  ai.drawing = false
   ai.draw.mockReset()
   route.id = 'o1'
   remove.mockReset().mockResolvedValue({})
@@ -87,7 +88,7 @@ beforeEach(() => {
 
 const photo = { image_url: '/photos/own.jpg', medium_url: '/photos/own_medium.jpg' }
 const generated = { image_url: '/photos/ai.jpg', medium_url: '/photos/ai_medium.jpg' }
-const hero = () => document.querySelector('[data-layout="picture-beside"] > button img')
+const hero = () => document.querySelector('[data-layout="picture-beside"] button img')
 const piece = () => screen.getByRole('link', { name: /Wool socks/ })
 
 it.each([
@@ -112,6 +113,34 @@ it('shows only the pieces with neither picture, and draws when asked', async () 
   expect(ai.draw).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: 'See it on me' }))
   expect(ai.draw).toHaveBeenCalledTimes(1)
+})
+
+it('holds an empty frame beside the pieces while the first picture is drawn', async () => {
+  ai.drawing = true
+  renderPage()
+  await screen.findByText('Not worn yet')
+  expect(hero()).toBeNull()
+  const beside = document.querySelector('[data-layout="picture-beside"]')
+  expect(beside).toContainElement(screen.getByRole('status'))
+  expect(beside).toContainElement(piece())
+  expect(screen.getByRole('status')).toHaveTextContent('Drawing your pictureAbout a minute')
+})
+
+it('says over the AI picture that a new one is being drawn', async () => {
+  ai.preview = generated
+  ai.drawing = true
+  renderPage()
+  await screen.findByText('Not worn yet')
+  expect(hero()).toHaveAttribute('src', '/photos/ai_medium.jpg')
+  expect(document.querySelector('[data-layout="picture-beside"]')).toContainElement(screen.getByRole('status'))
+})
+
+it('leaves the own photo clear and gives the drawing a place of its own', async () => {
+  outfit = { ...base, selfie_photo: photo }
+  ai.drawing = true
+  renderPage()
+  await screen.findByText('Not worn yet')
+  expect(document.querySelector('[data-layout="picture-beside"]')).not.toContainElement(screen.getByRole('status'))
 })
 
 it('still offers to draw from the menu when only the own photo exists', async () => {

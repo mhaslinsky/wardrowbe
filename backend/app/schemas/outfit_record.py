@@ -122,6 +122,7 @@ class OutfitRecordResponse(BaseModel):
     reasoning: str | None = None
     highlights: list[str] | None = None
     is_replacement: bool
+    card_image_choice: str
     card_image_url: str | None = None
     unowned_item_ids: list[UUID]
     feedback: OutfitCardFeedback | None = None

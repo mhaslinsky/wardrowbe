@@ -103,6 +103,16 @@ def reference_key(
     ).hexdigest()
 
 
+def is_drawing(record: OutfitPreview | None) -> bool:
+    """Whether a drawing holds the row. A claim left by a stopped server ends by itself."""
+    return bool(
+        record
+        and record.claim_id
+        and record.started_at
+        and record.started_at > datetime.now(UTC) - CLAIM_LIFETIME
+    )
+
+
 def urls(paths):
     return {
         name.replace("_path", "_url"): image_url(path).replace(
@@ -492,6 +502,7 @@ class PreviewService:
         return {
             **urls(record.paths),
             "created_at": record.created_at,
+            "drawing": is_drawing(record),
             "stale": bool(reasons),
             "stale_reasons": reasons,
             "comment": feedback.note if feedback else "",
@@ -549,7 +560,8 @@ class PreviewService:
             ],
         )
         if record is None or not record.paths:
-            raise HTTPException(404, "NO_PREVIEW")
+            detail = {"code": "NO_PREVIEW", "drawing": True} if is_drawing(record) else "NO_PREVIEW"
+            raise HTTPException(404, detail)
         key = (await self.snapshot(outfit, user_id))[0]
         reference = await self.db.get(PreviewPhoto, user_id, populate_existing=True)
         paths = reference.paths if reference else {}
@@ -623,12 +635,7 @@ class PreviewService:
                 undefer(OutfitPreview.preferences_key),
             ],
         )
-        if (
-            record
-            and record.claim_id
-            and record.started_at
-            and record.started_at > datetime.now(UTC) - CLAIM_LIFETIME
-        ):
+        if is_drawing(record):
             raise HTTPException(409, "PREVIEW_IN_PROGRESS")
         if record is None or not record.paths:
             raise HTTPException(404, "NO_PREVIEW")
@@ -678,12 +685,7 @@ class PreviewService:
                 if not regenerate or not note:
                     raise HTTPException(422, "COMPARISON_NOTE_REQUIRED")
                 await validate_comparison(self.db, outfit_id, user_id, record, comparison_call_id)
-            if (
-                record
-                and record.claim_id
-                and record.started_at
-                and record.started_at > datetime.now(UTC) - CLAIM_LIFETIME
-            ):
+            if is_drawing(record):
                 raise HTTPException(409, "PREVIEW_IN_PROGRESS")
             try:
                 reference = await self.reference(user_id)

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { LIST_BLEED, listColumns } from '@/components/look/list-grid';
 import { DayPicture } from '@/components/look/month/day-picture';
+import { PICTURE_ASPECT } from '@/components/look/outfit/picture-frame';
 import { OutfitTile, type ListedOutfit } from '@/components/look/outfits/outfit-tile';
 import { rememberedAcross } from '@/components/look/outfits/use-outfits-view';
 import { ReadAgain } from '@/components/look/read-again';
@@ -159,7 +160,7 @@ export function PlanScreen() {
           ) : planned ? (
             <div className="mt-2 flex items-center gap-4 lg:block">
               <Link href={`/dashboard/outfits/${planned.outfit.id}`} tabIndex={-1} aria-hidden className="w-28 shrink-0 lg:block lg:w-full">
-                <DayPicture outfit={planned.outfit} fit="contain" className="aspect-[3/4] w-full lg:aspect-auto lg:h-[min(27rem,calc(100dvh-24rem))]" />
+                <DayPicture outfit={planned.outfit} fit="contain" className={`${PICTURE_ASPECT} w-full lg:aspect-auto lg:h-[min(27rem,calc(100dvh-24rem))]`} />
               </Link>
               <div className="min-w-0 flex-1 lg:flex lg:items-start lg:justify-between lg:gap-4 lg:pt-3">
                 <h3 ref={planName} tabIndex={-1} className="min-w-0 font-sans">

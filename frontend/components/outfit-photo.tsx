@@ -39,9 +39,9 @@ export function OutfitPhoto({ outfit }: { outfit: Outfit }) {
   };
   return <section className="min-w-0 space-y-3">
     <h2 className="font-medium">{translate('title')}</h2>
-    {photo && <PhotoButton src={photo.image_url} alt={translate('title')} className="!mt-0 block w-full">
+    {photo && <PhotoButton src={photo.image_url} alt={translate('title')} className="!mt-0 block max-w-full">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={photo.medium_url || photo.image_url} alt={translate('title')} className="max-h-96 w-full rounded-lg bg-muted object-contain" />
+      <img src={photo.medium_url || photo.image_url} alt={translate('title')} className="max-h-96 max-w-full rounded-lg" />
     </PhotoButton>}
     <label className="block text-sm">
       {translate('add')}

@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { DrawingState } from '@/components/look/outfit/picture-frame';
 import { clothesClass } from '@/components/look/tile';
 import { measureWords, PHOTO_TEXT, SHADE_AT_WORDS_END, SHADE_WORDS_END, type Edge, type Measured, type Measurement } from '@/components/look/photo-tone';
 import { useFlick, type Side } from '@/components/look/use-flick';
@@ -44,21 +45,26 @@ function Picture({ outfit, front, onImage }: { outfit: Outfit; front: boolean; o
   const preview = useTranslations('outfits.preview');
   const title = useOutfitTitle()(outfit);
   const typeLabel = useTypeLabel();
-  const { preview: saved, pending, error, missingPhoto, draw } = useOutfitPreview(outfit.id);
+  const { preview: saved, drawing, pending, error, missingPhoto, draw } = useOutfitPreview(outfit.id);
   // The card's chosen picture, then the person's photo from another day, before a drawn one.
   const source = outfit.card_image_url || outfit.other_day_photo_url || (saved ? saved.medium_url || saved.image_url : null);
+  // A drawing never replaces the person's own photo.
+  const own = outfit.card_image_url ? outfit.card_image_choice !== 'preview' : !!outfit.other_day_photo_url;
   const [loaded, setLoaded] = useState<HTMLImageElement | null>(null);
   useEffect(() => { onImage?.(loaded && loaded.getAttribute('src') === source ? loaded : null); }, [source, loaded, onImage]);
 
   if (source) {
     return (
-      // eslint-disable-next-line @next/next/no-img-element
+      <>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
       <img key={source} src={source} alt={t('pictureOf', { name: title })} draggable={false} onLoad={(event) => setLoaded(event.currentTarget)} className="h-full w-full object-cover object-top" />
+      {drawing && !own && <DrawingState />}
+      </>
     );
   }
   return (
-    <div className="flex h-full w-full flex-col items-center gap-1 bg-plate px-3 pb-28 pt-24 text-plate-foreground">
-      <ul className={`grid min-h-0 w-full flex-1 auto-rows-fr gap-2 ${outfit.items.length > 4 ? 'grid-cols-3' : 'grid-cols-2'}`}>
+    <div className="relative flex h-full w-full flex-col items-center gap-1 bg-plate px-3 pb-28 pt-24 text-plate-foreground">
+      <ul className={cn('grid min-h-0 w-full flex-1 auto-rows-fr gap-2', outfit.items.length > 4 ? 'grid-cols-3' : 'grid-cols-2', drawing && 'opacity-40')}>
         {outfit.items.map((item) => {
           const piece = item.medium_url || item.image_url || item.thumbnail_url;
           return (
@@ -75,14 +81,14 @@ function Picture({ outfit, front, onImage }: { outfit: Outfit; front: boolean; o
       </ul>
       {front && (
         <div className="flex flex-col items-center text-center">
-          <button type="button" className={TEXT_BUTTON} disabled={pending} onClick={() => draw()}>
-            {pending ? preview('drawing') : preview('see')}
+          <button type="button" className={cn(TEXT_BUTTON, drawing && 'invisible')} disabled={pending} onClick={() => draw()}>
+            {preview('see')}
           </button>
-          {pending && <p role="status" className="sr-only">{preview('drawing')}</p>}
           {missingPhoto && <Link className={TEXT_BUTTON} href={PREVIEW_PHOTO_ADDRESS}>{preview('addPhoto')}</Link>}
           {error && <p role="alert" className="text-text">{preview('failed')}</p>}
         </div>
       )}
+      {drawing && <DrawingState />}
     </div>
   );
 }

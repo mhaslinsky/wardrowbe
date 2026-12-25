@@ -5,6 +5,7 @@ import { OutfitPreview } from '@/components/outfit-preview';
 import { ActionBar, type BarAction } from '@/components/look/action-bar';
 import { FreshOrWash } from '@/components/look/fresh-or-wash';
 import { OutfitPicture } from '@/components/look/outfit/picture';
+import { FramedPicture } from '@/components/look/outfit/picture-frame';
 import { OutfitPieces } from '@/components/look/outfit/pieces';
 import { OutfitStars } from '@/components/look/outfit/rating';
 import { useLatestRating } from '@/lib/hooks/use-latest-rating';
@@ -66,7 +67,7 @@ export default function OutfitDetailPage() {
   const getUserToday = useUserToday();
   const { wear, logged } = useLoggedWear(`/dashboard/outfits/${addressId}`);
   // Reading only: a picture is drawn when the person asks for one.
-  const { preview, pending: drawing, error: drawFailed, missingPhoto, draw } = useOutfitPreview(outfitId ?? '');
+  const { preview, drawing, pending, error: drawFailed, missingPhoto, draw } = useOutfitPreview(outfitId ?? '');
 
   const saved = record ? record.rating : outfit?.feedback?.rating ?? null;
   const { rating, save: saveRating } = useLatestRating(outfitId ?? '', saved, () => toast.error(t('cards.ratingError')));
@@ -125,6 +126,8 @@ export default function OutfitDetailPage() {
   const own = outfit.selfie_photo;
   // The person's own photo, then the AI picture, then the pieces alone.
   const picture = own ?? preview ?? null;
+  // The empty frame stands beside the pieces while the first picture is drawn.
+  const beside = !!picture || drawing;
   const unbought = !!outfit.unowned_item_ids?.length;
   const canWear = isTemplate || !!outfit.saved_at;
   const rideAlongIds = record?.ride_along_item_ids ?? [];
@@ -139,7 +142,7 @@ export default function OutfitDetailPage() {
     });
   const [lastWorn, ...earlier] = Array.from(new Set((record?.wears ?? []).map((wear) => wear.local_date)));
 
-  const seeItOnMe: BarAction = { label: tp(drawing ? 'drawing' : 'see'), onClick: () => void draw(), disabled: drawing };
+  const seeItOnMe: BarAction = { label: tp(drawing ? 'drawing' : 'see'), onClick: () => void draw(), disabled: pending };
   const edit = `/dashboard/outfits/new?edit=${outfit.id}`;
   const openWearOn = () => { setWearDate(getUserToday()); setWearOpen(true); };
 
@@ -161,7 +164,7 @@ export default function OutfitDetailPage() {
               <DropdownMenuItem disabled={unbought || wearTodayMutation.isPending} onSelect={openWearOn}>{t('detail.wearOn')}</DropdownMenuItem>
             )}
             {picture && !preview && (
-              <DropdownMenuItem disabled={drawing} onSelect={() => void draw()}>{tp('see')}</DropdownMenuItem>
+              <DropdownMenuItem disabled={pending} onSelect={() => void draw()}>{tp('see')}</DropdownMenuItem>
             )}
             {!picture && <DropdownMenuItem asChild><Link href={edit}>{tc('edit')}</Link></DropdownMenuItem>}
             {rating !== null && (
@@ -179,13 +182,15 @@ export default function OutfitDetailPage() {
 
       <FreshOrWash wear={wear} />
 
-      <div className={picture ? 'grid gap-4 lg:grid-cols-[auto_minmax(0,1fr)] lg:items-start lg:gap-8' : 'grid gap-4 lg:grid-cols-2 lg:items-start lg:gap-8'}>
+      <div className={beside ? 'grid gap-4 lg:grid-cols-[auto_minmax(0,1fr)] lg:items-start lg:gap-8' : 'grid gap-4 lg:grid-cols-2 lg:items-start lg:gap-8'}>
         <div className="-mx-4 min-w-0 sm:mx-0">
-          {picture ? (
+          {beside ? (
             <OutfitPicture
-              src={picture.medium_url || picture.image_url}
-              full={picture.image_url}
+              src={picture?.medium_url || picture?.image_url}
+              full={picture?.image_url}
               alt={own ? t('photo.title') : t('photo.preview')}
+              drawn={!own}
+              drawing={drawing && !own}
             >
               <OutfitPieces items={outfit.items} rideAlongIds={rideAlongIds} layout="column" />
             </OutfitPicture>
@@ -201,6 +206,7 @@ export default function OutfitDetailPage() {
             first={canWear ? { label: t('detail.wearToday'), onClick: () => void logWear(getUserToday()), disabled: unbought || wearTodayMutation.isPending, main: true } : undefined}
             second={picture ? { label: tc('edit'), href: edit } : seeItOnMe}
           />
+          {own && drawing && <FramedPicture src={preview?.medium_url || preview?.image_url} alt={t('photo.preview')} drawn drawing className="[--tall:18rem]" />}
           <div className="space-y-2">
             <h1 className="break-words text-title uppercase">{title}</h1>
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -219,7 +225,6 @@ export default function OutfitDetailPage() {
           </div>
 
           {unbought && <p role="status" className="rounded-lg border p-3">{t('cards.unbought')}</p>}
-          {drawing && <p role="status" className="text-sm text-muted-foreground">{tp('drawing')}</p>}
           {!preview && missingPhoto && <Link className="block text-sm underline" href={PREVIEW_PHOTO_ADDRESS}>{tp('addPhoto')}</Link>}
           {!preview && drawFailed && <p role="alert" className="text-sm text-destructive">{tp('failed')}</p>}
 

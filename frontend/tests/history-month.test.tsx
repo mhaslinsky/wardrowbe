@@ -234,6 +234,15 @@ it.each(['automatic', 'preview'])('shows a planned day as its pieces, not the ou
   expect(Array.from(link.querySelectorAll('img'), (image) => image.getAttribute('src'))).toEqual(['/photos/red.jpg']);
 });
 
+it('keeps head and feet of a drawn picture in the small tiles', async () => {
+  wears = [worn('one', '2026-10-15', outfit('a', 'Drawn look', [], { card_image_choice: 'preview', card_image_url: '/ai.jpg' }))];
+  mount();
+  await waitFor(() => expect(dayButton(15).querySelector('img')).toHaveAttribute('src', '/ai.jpg'));
+  const picture = dayButton(15).querySelector('img')!;
+  expect(picture).not.toHaveClass('object-top');
+  expect(Number(picture.parentElement!.style.aspectRatio)).toBeCloseTo(2 / 3);
+});
+
 it('shows an error when the wears cannot be loaded', async () => {
   wearsFail = true;
   mount();

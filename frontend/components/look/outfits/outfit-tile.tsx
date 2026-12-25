@@ -4,13 +4,14 @@ import Link from 'next/link';
 import { Droplets } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { DayPicture } from '@/components/look/month/day-picture';
+import { PICTURE_ASPECT } from '@/components/look/outfit/picture-frame';
 import { Tile } from '@/components/look/tile';
 import { StarRatingDisplay } from '@/components/shared/star-rating';
 import type { Outfit } from '@/lib/hooks/use-outfits';
 import { useOutfitTitle } from '@/lib/hooks/use-outfit-title';
 import { cn } from '@/lib/utils';
 
-export type ListedOutfit = Pick<Outfit, 'id' | 'name' | 'occasion' | 'card_image_url'> & {
+export type ListedOutfit = Pick<Outfit, 'id' | 'name' | 'occasion' | 'card_image_choice' | 'card_image_url'> & {
   pieces: Outfit['items'];
   rating: number | null;
   /** Left out where the count is not known. */
@@ -33,7 +34,7 @@ export function OutfitTile({ outfit, across, selecting = false, selected = false
     <DayPicture
       outfit={{ ...outfit, items: outfit.pieces } as unknown as Outfit}
       fit="contain"
-      className="aspect-[3/4] w-full"
+      className={cn(PICTURE_ASPECT, 'w-full')}
     />
   );
   const href = `/dashboard/outfits/${outfit.id}`;

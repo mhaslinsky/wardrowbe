@@ -7,7 +7,7 @@ import StudioEditorPage from '@/app/dashboard/outfits/new/page';
 import { ApiError } from '@/lib/api';
 
 type Fake = { id: string; type: string; name: string };
-type Record_ = { id: string; items: string[]; saved: boolean; picture?: { image_url: string; medium_url: string; created_at: string; stale: boolean; stale_reasons?: string[]; comment: string } };
+type Record_ = { id: string; items: string[]; saved: boolean; drawing?: boolean; picture?: { image_url: string; medium_url: string; created_at: string; stale: boolean; stale_reasons?: string[]; comment: string } };
 
 const server = vi.hoisted(() => ({
   records: [] as any[],
@@ -65,7 +65,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
         server.calls.push(`GET ${url}`);
         const record = recordOf(url)!;
         checkPieces(record, new URLSearchParams(url.split('?')[1]).getAll('item_ids'));
-        if (!record.picture) throw fail(404, 'NO_PREVIEW');
+        if (!record.picture) throw new real.ApiError('none', 404, { detail: record.drawing ? { code: 'NO_PREVIEW', drawing: true } : 'NO_PREVIEW' });
         return record.picture;
       },
       post: async (url: string, body?: any) => {
@@ -97,7 +97,9 @@ vi.mock('@/lib/api', async (importOriginal) => {
         const record = recordOf(url)!;
         checkPieces(record, body.item_ids);
         if (server.noPhoto) throw fail(409, 'NO_PREVIEW_PHOTO');
+        record.drawing = true;
         await server.hold;
+        record.drawing = false;
         if (server.failDraw) throw fail(500, 'BROKEN');
         server.drawn += 1;
         record.picture = { image_url: `/${record.id}-${server.drawn}.jpg`, medium_url: `/${record.id}-${server.drawn}.jpg`, created_at: `${server.drawn}`, stale: false, comment: '' };
@@ -118,6 +120,7 @@ beforeEach(() => {
     set(value: number) { scrolled.set(this, value); },
   });
   window.localStorage.clear();
+  window.sessionStorage.clear();
   Object.assign(server, { records: [], calls: [], drawn: 0, failDraw: false, noPhoto: false, differ: false, drift: false, refusal: undefined, hold: undefined });
 });
 afterEach(() => {
@@ -184,6 +187,8 @@ it('keeps a picture drawn for other pieces off the screen, and finds it again', 
   await open();
   tap('seeOnMe');
   await waitFor(() => expect(draws()).toHaveLength(1));
+  tap('changePieces');
+  await waitFor(() => expect(shown('top')).toBe('Tee'));
   swipeTo('top', 'Polo');
   expect(button('seeOnMe')).toBeEnabled();
   await release();
@@ -203,11 +208,90 @@ it('shows the drawing that lands after its pieces are back', async () => {
   await open();
   tap('seeOnMe');
   await waitFor(() => expect(draws()).toHaveLength(1));
+  tap('changePieces');
+  await waitFor(() => expect(shown('top')).toBe('Tee'));
   swipeTo('top', 'Polo');
   swipeTo('top', 'Tee');
   expect(screen.getByRole('status')).toHaveTextContent('drawing');
   await release();
   await pictured('/try-1-1.jpg');
+});
+
+it('holds the picture’s place while it is drawn, and gives the rows back on request', async () => {
+  const release = gate();
+  await open();
+  tap('seeOnMe');
+  expect(lane('top')).toBeNull();
+  expect(screen.getByRole('status')).toHaveTextContent('drawingTime');
+  await waitFor(() => expect(screen.getByRole('link', { name: /Jeans/ })).toBeInTheDocument());
+  tap('changePieces');
+  await waitFor(() => expect(shown('top')).toBe('Tee'));
+  expect(screen.getByRole('status')).toHaveTextContent('drawing');
+  tap('drawing');
+  expect(screen.getByRole('status')).toHaveTextContent('drawingTime');
+  tap('changePieces');
+  await release();
+  await pictured('/try-1-1.jpg');
+  expect(draws()).toHaveLength(1);
+});
+
+it('finds the drawing again after the page was left, without asking for another', async () => {
+  const release = gate();
+  await open();
+  tap('seeOnMe');
+  await waitFor(() => expect(draws()).toHaveLength(1));
+  cleanup();
+  render(<QueryClientProvider client={new QueryClient()}><LightboxProvider><StudioEditorPage /></LightboxProvider></QueryClientProvider>);
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('drawingTime'));
+  await waitFor(() => expect(server.calls.filter((call) => call.startsWith('GET '))).toHaveLength(2));
+  await release();
+  await waitFor(() => expect(picture()).toBe('/try-1-1.jpg'), { timeout: 4000 });
+  expect(draws()).toHaveLength(1);
+});
+
+it('shows a redraw again over the old picture after the page was left', async () => {
+  server.records.push({ id: 'try-1', items: ['tee', 'jeans'], saved: true, picture: { image_url: '/old.jpg', medium_url: '/old.jpg', created_at: '0', stale: true, stale_reasons: ['person'], comment: '' } });
+  const release = gate();
+  await open();
+  tap('seeOnMe');
+  await pictured('/old.jpg');
+  tap('redraw');
+  await waitFor(() => expect(draws()).toHaveLength(1));
+  // The server answers a read with its picture and says that it is drawing.
+  server.records[0].picture.drawing = true;
+  cleanup();
+  render(<QueryClientProvider client={new QueryClient()}><LightboxProvider><StudioEditorPage /></LightboxProvider></QueryClientProvider>);
+  await pictured('/old.jpg');
+  expect(screen.getByRole('status')).toHaveTextContent('drawingTime');
+  await release();
+  await waitFor(() => expect(picture()).toBe('/try-1-1.jpg'), { timeout: 4000 });
+  expect(draws()).toHaveLength(1);
+});
+
+it('follows a redraw that was started on the outfit page', async () => {
+  server.records.push({ id: 'try-1', items: ['tee', 'jeans'], saved: true, picture: { image_url: '/old.jpg', medium_url: '/old.jpg', created_at: '0', stale: false, comment: '', drawing: true } as any });
+  await open();
+  tap('seeOnMe');
+  await pictured('/old.jpg');
+  expect(await screen.findByRole('status')).toHaveTextContent('drawingTime');
+  server.records[0].picture = { image_url: '/new.jpg', medium_url: '/new.jpg', created_at: '1', stale: false, comment: '' };
+  await waitFor(() => expect(picture()).toBe('/new.jpg'), { timeout: 4000 });
+  expect(screen.queryByRole('status')).toBeNull();
+  expect(draws()).toEqual([]);
+});
+
+it('draws nothing by itself when the drawing had failed by the return', async () => {
+  const release = gate();
+  server.failDraw = true;
+  await open();
+  tap('seeOnMe');
+  await waitFor(() => expect(draws()).toHaveLength(1));
+  cleanup();
+  await release();
+  await open();
+  await waitFor(() => expect(button('seeOnMe')).toBeEnabled());
+  expect(draws()).toHaveLength(1);
+  expect(window.sessionStorage.getItem('try_on_waiting_v1')).toBe('[]');
 });
 
 it('shows a picture that exists without drawing, and redraws an old one only on Redraw', async () => {
@@ -322,6 +406,8 @@ it('drops a refusal that arrives after the pieces changed', async () => {
   server.refusal = new Promise<void>((resolve) => { release = resolve; });
   await open();
   tap('seeOnMe');
+  tap('changePieces');
+  await waitFor(() => expect(shown('top')).toBe('Tee'));
   swipeTo('top', 'Polo');
   await act(async () => release());
   swipeTo('top', 'Tee');

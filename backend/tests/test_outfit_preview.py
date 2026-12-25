@@ -573,6 +573,7 @@ async def test_cache_regenerate_stale_and_prompt(
         "image_url",
         "medium_url",
         "created_at",
+        "drawing",
         "stale",
         "stale_reasons",
         "comment",
@@ -1577,6 +1578,79 @@ async def test_delete_preview_in_progress(
         await db_session.get(OutfitPreview, preview_setup["outfit"], populate_existing=True)
         is not None
     )
+
+
+async def test_read_tells_a_first_drawing_apart_from_none(
+    client, auth_headers, preview_setup, provider_gate, session_maker
+):
+    entered, release = provider_gate
+    url = preview_setup["url"]
+    await upload(client, auth_headers)
+    before = await client.get(url, headers=auth_headers)
+    assert (before.status_code, before.json()["detail"]) == (404, "NO_PREVIEW")
+    async with session_maker() as other:
+        task = asyncio.create_task(
+            PreviewService(other).generate(preview_setup["outfit"], preview_setup["user"], False)
+        )
+        try:
+            await entered.wait()
+            during = await client.get(url, headers=auth_headers)
+        finally:
+            release.set()
+            drawn = await task
+    assert during.status_code == 404
+    assert during.json()["detail"] == {"code": "NO_PREVIEW", "drawing": True}
+    assert drawn["drawing"] is False
+    after = await client.get(url, headers=auth_headers)
+    assert after.status_code == 200 and after.json()["drawing"] is False
+
+
+@pytest.mark.parametrize("minutes, drawing", [(1, True), (16, False)])
+async def test_read_keeps_the_picture_during_a_redraw_and_drops_an_old_claim(
+    minutes, drawing, client, auth_headers, preview_setup, provider, db_session
+):
+    from datetime import UTC, datetime, timedelta
+
+    url = preview_setup["url"]
+    await upload(client, auth_headers)
+    first = (await client.post(url, headers=auth_headers)).json()
+    record = await db_session.get(OutfitPreview, preview_setup["outfit"], populate_existing=True)
+    record.claim_id = "drawing"
+    record.started_at = datetime.now(UTC) - timedelta(minutes=minutes)
+    await db_session.commit()
+    during = await client.get(url, headers=auth_headers)
+    assert during.status_code == 200
+    assert during.json()["drawing"] is drawing
+    assert during.json()["created_at"] == first["created_at"]
+    assert provider.call_count == 1
+
+
+async def test_the_outfit_list_says_which_card_picture_is_drawn(
+    client, auth_headers, preview_setup, provider, db_session
+):
+    from datetime import UTC, datetime
+
+    outfit = await db_session.get(Outfit, preview_setup["outfit"])
+    outfit.saved_at = datetime.now(UTC)
+    await db_session.commit()
+    url = preview_setup["url"]
+    await upload(client, auth_headers)
+    drawn = (await client.post(url, headers=auth_headers)).json()
+
+    async def listed():
+        records = await client.get("/api/v1/outfit-records", headers=auth_headers)
+        assert records.status_code == 200, records.text
+        [record] = records.json()["outfits"]
+        return record["card_image_choice"], record["card_image_url"]
+
+    assert await listed() == ("automatic", None)
+    chosen = await client.patch(
+        url.removesuffix("preview") + "photo-choice",
+        headers=auth_headers,
+        json={"choice": "preview"},
+    )
+    assert chosen.status_code == 200, chosen.text
+    assert await listed() == ("preview", drawn["medium_url"])
 
 
 async def test_delete_preview_other_user_untouched(client, auth_headers, db_session):

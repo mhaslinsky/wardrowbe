@@ -466,6 +466,7 @@ class OutfitReadService:
             reasoning=text.reasoning,
             highlights=text.highlights,
             is_replacement=is_replacement,
+            card_image_choice=outfit.card_image_choice,
             card_image_url=card_image_url,
             unowned_item_ids=[link.item_id for link in outfit.items if link.item_id in unowned_ids],
             feedback=OutfitCardFeedback(

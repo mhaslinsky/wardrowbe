@@ -13,6 +13,7 @@ import { useOutfitTitle } from '@/lib/hooks/use-outfit-title';
 import { useInfiniteOutfits, type Outfit } from '@/lib/hooks/use-outfits';
 import { isWornSuggestion, useSuggestionCards, type WearEntry } from '@/lib/hooks/use-wears';
 import { isPairingSuggestion } from '@/lib/outfits/calendar-indicators';
+import { PICTURE_ASPECT } from '@/components/look/outfit/picture-frame';
 import { cn } from '@/lib/utils';
 
 const usable = (outfit: Outfit) => outfit.status !== 'rejected' && outfit.status !== 'expired';
@@ -50,7 +51,7 @@ export function Worn({ day, wears, disabled, onNotice, onLogged }: {
         {wears.map(({ wear_id: wearId, outfit }) => (
           <li key={wearId} className={cn('mt-2 flex items-center gap-4', only && 'lg:block')}>
             <Link href={`/dashboard/outfits/${outfit.id}`} tabIndex={-1} aria-hidden className={cn('w-28 shrink-0', only && 'lg:block lg:w-full')}>
-              <DayPicture outfit={outfit} fit="contain" className={cn('aspect-[3/4] w-full', only && 'lg:aspect-auto lg:h-[min(27rem,calc(100dvh-24rem))]')} />
+              <DayPicture outfit={outfit} fit="contain" className={cn(PICTURE_ASPECT, 'w-full', only && 'lg:aspect-auto lg:h-[min(27rem,calc(100dvh-24rem))]')} />
             </Link>
             <div className="min-w-0 flex-1 space-y-2 [&_button]:min-h-11">
               <Link href={`/dashboard/outfits/${outfit.id}`} className="block min-h-11 py-2 text-xl font-semibold leading-6">
