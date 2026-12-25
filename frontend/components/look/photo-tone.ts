@@ -100,13 +100,15 @@ export interface Measurement {
 
 /**
  * The words are the text inside the stage's `data-words` corners; the picture is shown
- * `object-cover object-top`. Undefined when the picture cannot be read.
+ * `object-contain`, on its own background. Undefined when the picture cannot be read.
  */
 export function measureWords(stage: HTMLElement, image: HTMLImageElement, shade: Rgb, last: { current?: Measurement }): Measured | undefined {
   const { naturalWidth, naturalHeight, clientWidth, clientHeight } = image;
   if (!naturalWidth || !naturalHeight || !clientWidth || !clientHeight) return;
-  const scale = Math.max(clientWidth / naturalWidth, clientHeight / naturalHeight);
-  const offset = (clientWidth - naturalWidth * scale) / 2;
+  const scale = Math.min(clientWidth / naturalWidth, clientHeight / naturalHeight);
+  const left = (clientWidth - naturalWidth * scale) / 2;
+  const top = (clientHeight - naturalHeight * scale) / 2;
+  const { backgroundColor } = getComputedStyle(image);
   try {
     const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
     if (!context) return;
@@ -122,7 +124,7 @@ export function measureWords(stage: HTMLElement, image: HTMLImageElement, shade:
         for (const box of Array.from(range.getClientRects())) lines.push({ corner: holder.dataset.words as Corner, large, box });
       }
     }
-    const key = JSON.stringify([image.src, clientWidth, clientHeight, shade, lines.map(({ corner, large, box }) =>
+    const key = JSON.stringify([image.src, backgroundColor, clientWidth, clientHeight, shade, lines.map(({ corner, large, box }) =>
       [corner, large, box.left - frame.left, box.top - frame.top, box.width, box.height].map((part) => (typeof part === 'number' ? Math.round(part) : part)))]);
     if (last.current?.key === key) return last.current.result;
     const fromEdge = (corner: Corner, position: number) => (corner.startsWith('t') ? position - frame.top : frame.bottom - position);
@@ -137,7 +139,9 @@ export function measureWords(stage: HTMLElement, image: HTMLImageElement, shade:
       context.canvas.height = height;
       // Averaging neighbors would hide the worst pixels, so each sample is one of them.
       context.imageSmoothingEnabled = false;
-      context.drawImage(image, (box.left - frame.left - offset) / scale, (box.top - frame.top) / scale, box.width / scale, box.height / scale, 0, 0, width, height);
+      context.fillStyle = backgroundColor;
+      context.fillRect(0, 0, width, height);
+      context.drawImage(image, (box.left - frame.left - left) / scale, (box.top - frame.top - top) / scale, box.width / scale, box.height / scale, 0, 0, width, height);
       const { data } = context.getImageData(0, 0, width, height);
       const edgeHeight = corner.startsWith('t') ? topHeight : bottomHeight;
       const pixels = Array.from({ length: data.length / 4 }, (_, index) => ({

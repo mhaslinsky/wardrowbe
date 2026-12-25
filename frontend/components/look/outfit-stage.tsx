@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { DrawingState } from '@/components/look/outfit/picture-frame';
+import { DrawingState, PICTURE_RATIO } from '@/components/look/outfit/picture-frame';
 import { clothesClass } from '@/components/look/tile';
 import { measureWords, PHOTO_TEXT, SHADE_AT_WORDS_END, SHADE_WORDS_END, type Edge, type Measured, type Measurement } from '@/components/look/photo-tone';
 import { useFlick, type Side } from '@/components/look/use-flick';
@@ -45,7 +45,7 @@ function Picture({ outfit, front, onImage }: { outfit: Outfit; front: boolean; o
   const preview = useTranslations('outfits.preview');
   const title = useOutfitTitle()(outfit);
   const typeLabel = useTypeLabel();
-  const { preview: saved, drawing, pending, error, missingPhoto, draw } = useOutfitPreview(outfit.id);
+  const { preview: saved, drawing, drawingFailed, pending, error, missingPhoto, draw } = useOutfitPreview(outfit.id);
   // The card's chosen picture, then the person's photo from another day, before a drawn one.
   const source = outfit.card_image_url || outfit.other_day_photo_url || (saved ? saved.medium_url || saved.image_url : null);
   // A drawing never replaces the person's own photo.
@@ -57,8 +57,13 @@ function Picture({ outfit, front, onImage }: { outfit: Outfit; front: boolean; o
     return (
       <>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img key={source} src={source} alt={t('pictureOf', { name: title })} draggable={false} onLoad={(event) => setLoaded(event.currentTarget)} className="h-full w-full object-cover object-top" />
+      <img key={source} src={source} alt={t('pictureOf', { name: title })} draggable={false} onLoad={(event) => setLoaded(event.currentTarget)} className="h-full w-full bg-plate object-contain" />
       {drawing && !own && <DrawingState />}
+      {front && drawingFailed && !own && (
+        <div role="alert" className="absolute inset-x-0 top-1/2 flex -translate-y-1/2 justify-center p-2">
+          <Link href={`/dashboard/outfits/${outfit.id}`} className="flex min-h-11 items-center bg-foreground px-4 text-text font-semibold text-background underline underline-offset-4 shadow-lg">{preview('failed')}</Link>
+        </div>
+      )}
       </>
     );
   }
@@ -149,7 +154,9 @@ export function OutfitStage({ current, next, weather, undo, onSwap, disabled, cl
   const { moved, lean, handlers } = useFlick({ target: front?.id, enabled: !!onFlick && (away ? nextInFront : !disabled), onFlick, onLean });
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const [tone, setTone] = useState<Measured | undefined>(PLATE);
-  const [ratio, setRatio] = useState<number>();
+  // The likely shape until the picture has loaded, so that the page moves little.
+  const photo = !!(outfit.card_image_url || outfit.other_day_photo_url);
+  const [ratio, setRatio] = useState<number | undefined>(photo ? PICTURE_RATIO : undefined);
   const stage = useRef<HTMLElement>(null);
   // Carries the shade's color token to the measurement.
   const ink = useRef<HTMLSpanElement>(null);
@@ -160,8 +167,8 @@ export function OutfitStage({ current, next, weather, undo, onSwap, disabled, cl
       ? measureWords(stage.current, image, color as [number, number, number], measured)
       : undefined;
     setTone((previous) => (JSON.stringify(previous) === JSON.stringify(found) ? previous : found));
-    setRatio(image?.naturalHeight ? image.naturalWidth / image.naturalHeight : undefined);
-  }, [image]);
+    setRatio(image?.naturalHeight ? image.naturalWidth / image.naturalHeight : photo ? PICTURE_RATIO : undefined);
+  }, [image, photo]);
   useEffect(() => {
     measure();
     const section = stage.current;
@@ -171,6 +178,8 @@ export function OutfitStage({ current, next, weather, undo, onSwap, disabled, cl
     // The weather's words arrive on their own time, and the fonts move the lines.
     const changed = new MutationObserver(measure);
     changed.observe(section, { childList: true, subtree: true, characterData: true });
+    // Dark mode changes the plate beside a picture.
+    changed.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     let live = true;
     void document.fonts?.ready.then(() => { if (live) measure(); });
     return () => {

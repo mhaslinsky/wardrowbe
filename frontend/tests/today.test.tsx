@@ -321,6 +321,7 @@ describe('a day without a picture of its own', () => {
     ]
     const { container } = show()
     await waitFor(() => expect(drawn(container, '2026-12-18')).toEqual(['/me.webp']))
+    expect(container.querySelector('[data-date="2026-12-18"] img')).toHaveClass('object-contain')
     expect(container.querySelector('[data-date="2026-12-19"] .lucide-plus')).toBeInTheDocument()
   })
 })

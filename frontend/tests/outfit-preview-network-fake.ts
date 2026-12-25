@@ -6,7 +6,7 @@ function previewNetworkState(): ReturnType<typeof useOutfitPreview> {
     preview: { image_url: '/photos/users/me/preview-photo/files/11111111-1111-4111-8111-111111111111/previews/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.jpg', medium_url: '/photos/users/me/preview-photo/files/11111111-1111-4111-8111-111111111111/previews/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_medium.jpg', created_at: '2026-10-28', stale: false, comment: '' },
     drawing: false,
     pending: false,
-    error: false,
+    error: false, drawingFailed: false,
     conflict: false,
     comparisonPending: false,
     comparisonError: false,
