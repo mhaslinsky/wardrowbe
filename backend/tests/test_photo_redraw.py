@@ -1,5 +1,6 @@
 import base64
 import json
+import shutil
 import threading
 from contextlib import nullcontext
 from io import BytesIO
@@ -12,7 +13,7 @@ from PIL import Image
 from sqlalchemy.ext.asyncio import async_object_session
 
 from app.config import get_settings
-from app.services.image_service import ImageService
+from app.services.image_service import ImageService, backup_path_for
 from app.utils.garment_vocabulary import types_for_role
 from app.utils.prompts import load_prompt
 from tests.image_job_helpers import remove_background_on_worker
@@ -730,9 +731,9 @@ async def test_failed_photo_edits_remove_uncommitted_copies(
         await PhotoRedrawService().redraw(db_session, photo_item)
     assert (await image_action(client, auth_headers, photo_item, "replace")).status_code == 200
     if operation == "restore-original":
-        photo_item.original_image_path = service.copy_photo({"image_path": photo_item.image_path})[
-            "image_path"
-        ]
+        backup = backup_path_for(photo_item.image_path)
+        shutil.copy2(service.get_image_path(photo_item.image_path), service.get_image_path(backup))
+        photo_item.original_image_path = backup
         set_active_photo(
             photo_item, {field: getattr(photo_item, field) for field in PHOTO_FIELDS}, "custom"
         )
