@@ -283,7 +283,7 @@ The outfit page also shows:
 
 - the outfit's photos, each photo with **Delete photo**
 - the pieces, with **Rides along** on pieces such as socks that do not make it a different outfit
-- every wear date with the pieces, photos and notes of that day, or **Not worn yet**. **Undo wear** takes that day back and keeps the outfit; **Undo a wear** under **More actions** brings you to this list
+- every wear date with the pieces, photos and notes of that day, or **Not worn yet**. **Undo wear** takes that day back and keeps the outfit, and may ask **Washed since?** first, as in **History**; **Undo a wear** under **More actions** brings you to this list
 - **Suggested on**, the dates the outfit was suggested and what happened to each
 - **Similar outfits**, which differ by one counting piece swapped, added or removed. Outfits holding a piece you do not own are left out. Select one to open it.
 
@@ -317,7 +317,7 @@ Use **Show on card** to choose the picture shown in **Outfits** and on outfit ca
 - **My photo** uses the attached outfit photo.
 - **AI preview** uses the saved generated preview.
 
-If the selected picture is unavailable, the card shows garment thumbnails. **Delete photo** removes the attached photo while keeping the outfit and its AI preview. The card then shows the outfit's newest remaining photo, unless you chose to show the AI preview. Deleting the outfit also deletes its attached photo. Deleting an unworn copy keeps a photo its outfit still shows. An outfit with a wear can't be deleted: undo its wears first. When you delete several outfits at once, the unworn ones are deleted and the worn ones stay. Deleting an outfit also removes the dates it was suggested. Family outfit cards show garment thumbnails; they do not show your attached photo or AI preview.
+If the selected picture is unavailable, the card shows garment thumbnails. **Delete photo** removes the attached photo while keeping the outfit and its AI preview. The card then shows the outfit's newest remaining photo, unless you chose to show the AI preview. Deleting the outfit also deletes its attached photo. Deleting an unworn copy keeps a photo its outfit still shows. Deleting an outfit you wore from its own page also undoes its wears. When you delete several outfits at once, the unworn ones are deleted and the worn ones stay. Deleting an outfit also removes the dates it was suggested. Family outfit cards show garment thumbnails; they do not show your attached photo or AI preview.
 
 Sources: [outfit builder](../frontend/app/dashboard/outfits/new/page.tsx), [outfits page](../frontend/components/look/outfits/outfits-screen.tsx), [outfit detail](../frontend/app/dashboard/outfits/[id]/page.tsx), [daily view](../frontend/components/day-outfits.tsx), [wear corrections](../frontend/components/undo-wear-actions.tsx), [history](../frontend/app/dashboard/history/page.tsx), [selfie page](../frontend/app/dashboard/selfie/page.tsx), [outfit photo controls](../frontend/components/outfit-photo.tsx), [outfit photo storage](../backend/app/services/outfit_photo_service.py), [feedback dialog](../frontend/components/feedback-dialog.tsx), [History rating action](../frontend/components/outfit-history-card.tsx), [card rating](../frontend/components/outfits/outfit-card-rating.tsx).
 

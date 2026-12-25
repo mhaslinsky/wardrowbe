@@ -36,8 +36,12 @@ export function DeleteOutfitDialog({ outfitId, wears, open, onOpenChange, onDele
       onOpenChange(false);
       onDeleted();
     } catch (error) {
-      // Worn since this page read its wears: the box stays open and asks again with the new count.
-      if (!isHasWearsError(error)) onOpenChange(false);
+      // Worn since this page read its wears: the box stays open, and its text changes to the new count.
+      if (isHasWearsError(error)) {
+        toast.error(t('deleteError'));
+        return;
+      }
+      onOpenChange(false);
       toast.error(getErrorMessage(error, t('deleteError')));
     }
   };

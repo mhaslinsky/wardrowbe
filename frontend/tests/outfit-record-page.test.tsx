@@ -264,6 +264,7 @@ it('undoes one wear from its row after asking about the laundry', async () => {
   })
   fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
   await waitFor(() => expect(screen.queryByText('Shirt w1')).not.toBeInTheDocument())
+  expect(screen.queryByRole('checkbox', { name: 'Blue shirt' })).not.toBeInTheDocument()
   expect(screen.getByText('Shirt w2')).toBeInTheDocument()
   expect(post).toHaveBeenLastCalledWith('/wears/w1/undo', { washed_item_ids: ['shirt'] })
 })
@@ -275,6 +276,8 @@ it('leads from the menu to the wears, only when there are some', async () => {
   renderPage()
   await screen.findByText('Shirt w1')
   choose('Undo a wear')
+  await waitFor(() => expect(scroll).toHaveBeenCalled())
+  expect(document.activeElement).toBe(scroll.mock.contexts[0])
   expect((scroll.mock.contexts[0] as Element)).toContainElement(screen.getByRole('button', { name: 'Undo wear on Oct 1, 2026' }))
   record = emptyRecord
   fireEvent.click(screen.getByRole('button', { name: 'Undo wear on Oct 1, 2026' }))

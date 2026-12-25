@@ -262,6 +262,7 @@ export function useDeleteOutfit() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    meta: { toastsOwnErrors: true },
     mutationFn: ({ outfitId, undoWears }: { outfitId: string; undoWears: boolean }) =>
       api.delete<void>(`/outfits/${outfitId}${undoWears ? '?undo_wears=true' : ''}`),
     onSuccess: (_, { undoWears }) => {
@@ -269,6 +270,8 @@ export function useDeleteOutfit() {
       if (!undoWears) return;
       invalidateEveryItemWearCache(queryClient);
       void queryClient.invalidateQueries({ queryKey: queryKeys.learning.all });
+      // The page of the deleted outfit is still open, and must not ask for it again.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.everyOutfit, refetchType: 'none' });
     },
     onError: (error, { outfitId }) => {
       if (isHasWearsError(error)) void queryClient.invalidateQueries({ queryKey: queryKeys.outfitRecord(outfitId) });
