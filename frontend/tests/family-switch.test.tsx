@@ -10,7 +10,6 @@ import OnboardingPage from '@/app/onboarding/page'
 const state = vi.hoisted(() => ({ family: false, redirect: vi.fn(), replace: vi.fn() }))
 
 vi.mock('@/lib/feature-switches', () => ({
-  PAIRINGS_ENABLED: false,
   get FAMILY_ENABLED() {
     return state.family
   },

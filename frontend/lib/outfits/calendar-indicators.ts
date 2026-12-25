@@ -1,20 +1,13 @@
 const ON_DEMAND_ORIGINS = ['on_demand', 'manual', 'external', 'inspiration'];
 
-/** A pairing's suggestion belongs to its source item, not to a day. */
-export function isPairingSuggestion(suggestion: { occasion: string | null; origin?: string }) {
-  return suggestion.occasion === 'pairing' || suggestion.origin === 'pairing';
-}
-
 export interface DayIndicators {
   scheduled: boolean;
   onDemand: boolean;
   worn: boolean;
 }
 
-// Pairings are anchored to a source item, not to a day, so a suggested one marks no day; a worn
-// one does.
 export function buildCalendarIndicators(
-  suggestions: { suggested_for: string; occasion: string | null; origin?: string }[],
+  suggestions: { suggested_for: string; origin?: string }[],
   wornDates: string[],
 ): Map<string, DayIndicators> {
   const map = new Map<string, DayIndicators>();
@@ -24,7 +17,6 @@ export function buildCalendarIndicators(
     return entry;
   };
   for (const suggestion of suggestions) {
-    if (isPairingSuggestion(suggestion)) continue;
     const entry = day(suggestion.suggested_for);
     // An origin this page does not know still marks the day, with the first dot.
     if (ON_DEMAND_ORIGINS.includes(suggestion.origin ?? '')) entry.onDemand = true;

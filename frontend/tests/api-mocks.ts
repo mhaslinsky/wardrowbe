@@ -1,4 +1,4 @@
-const LIST_KEYS: Record<string, string> = { '/outfits': 'outfits', '/pairings': 'pairings' }
+const LIST_KEYS: Record<string, string> = { '/outfits': 'outfits' }
 
 export async function emptyApiGet(url: string): Promise<unknown> {
   const key = LIST_KEYS[url]

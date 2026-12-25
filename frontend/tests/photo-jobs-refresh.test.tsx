@@ -39,7 +39,6 @@ const listResponse = (...items: ReturnType<typeof listItem>[]) => ({
 
 const PHOTO_VIEW_KEYS = [
   queryKeys.outfits.all,
-  queryKeys.pairings.all,
   queryKeys.pendingOutfits.all,
 ]
 
@@ -69,7 +68,7 @@ describe('refreshing photo views when a listed photo job finishes', () => {
   })
 
   it.each(['background_removal', 'rotate'])(
-    'invalidates the outfit and pairing views once when a %s item becomes ready',
+    'invalidates the outfit views once when a %s item becomes ready',
     async (kind) => {
       vi.mocked(api.get)
         .mockResolvedValueOnce(listResponse(listItem('processing', kind)))

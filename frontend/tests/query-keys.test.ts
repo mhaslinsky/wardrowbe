@@ -56,28 +56,6 @@ describe('queryKeys equal the literal keys they replaced', () => {
       queryKeys.learning.itemPairs('i1', 5),
       ['learning', 'item-pairs', 'i1', 5],
     ],
-    ['pairings.all', queryKeys.pairings.all, ['pairings']],
-    [
-      'pairings.list',
-      queryKeys.pairings.list(20, { sourceType: 'ai' }),
-      ['pairings', 'list', 20, { sourceType: 'ai' }],
-    ],
-    [
-      'pairings.list (no source)',
-      queryKeys.pairings.list(20, { sourceType: undefined }),
-      ['pairings', 'list', 20, { sourceType: undefined }],
-    ],
-    [
-      'pairings.list (by item)',
-      queryKeys.pairings.list(20, { itemId: 'i1' }),
-      ['pairings', 'list', 20, { itemId: 'i1' }],
-    ],
-    ['pairings.forItem', queryKeys.pairings.forItem('i1'), ['pairings', 'item', 'i1']],
-    [
-      'pairings.forItemPage',
-      queryKeys.pairings.forItemPage('i1', 1, 20),
-      ['pairings', 'item', 'i1', 1, 20],
-    ],
     ['notificationSettings', queryKeys.notificationSettings, ['notification-settings']],
     ['schedules', queryKeys.schedules, ['schedules']],
     ['notificationHistory', queryKeys.notificationHistory(20), ['notification-history', 20]],

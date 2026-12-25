@@ -31,11 +31,6 @@ type ItemLike = ImageLike & {
 
 type OutfitLike = { id: string; items?: ItemLike[] };
 
-type PairingLike = {
-  source_item: ItemLike;
-  paired_items?: ItemLike[];
-};
-
 function pickUri(img: ImageLike | null | undefined): string | null {
   if (!img) return null;
   return img.image_url || img.medium_url || img.thumbnail_url || null;
@@ -100,10 +95,4 @@ export function outfitToLightboxImages(outfit: OutfitLike): AdapterResult {
 export function localUrisToLightboxImages(uris: string[]): AdapterResult {
   const images: LightboxImage[] = uris.map((uri) => ({ uri }));
   return { images, indexOf: () => -1 };
-}
-
-export function pairingToLightboxImages(pairing: PairingLike): AdapterResult {
-  const items: ItemLike[] = [pairing.source_item, ...(pairing.paired_items ?? [])];
-  const fauxOutfit: OutfitLike = { id: 'pairing', items };
-  return outfitToLightboxImages(fauxOutfit);
 }

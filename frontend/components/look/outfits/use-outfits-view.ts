@@ -3,18 +3,17 @@
 import { useState } from 'react';
 import { useAddressQuery } from '@/components/look/use-address-query';
 import type { OutfitRecordFilters } from '@/lib/hooks/use-outfits';
-import { PAIRINGS_ENABLED } from '@/lib/feature-switches';
 
 export const OUTFITS_PATH = '/dashboard/outfits';
 export const WORDS = ['all', 'ready', 'to-rate', 'my-looks', 'worn'] as const;
 export type Word = (typeof WORDS)[number];
 /** What Filter narrows by, on top of the word. */
-const narrows = (): Narrow[] => ['ready', 'replacements', 'ai', ...(PAIRINGS_ENABLED ? (['pairings'] as const) : [])];
+const NARROWS = ['ready', 'replacements', 'ai'] as const;
+export type Narrow = (typeof NARROWS)[number];
 // Divides by two, three and five, so that a full page ends on a full row.
 export const OUTFITS_PAGE_SIZE = 30;
 // The server refuses a longer search.
 export const SEARCH_LENGTH = 50;
-export type Narrow = 'ready' | 'replacements' | 'ai' | 'pairings';
 
 const ACROSS_KEY = 'outfits-across';
 
@@ -24,7 +23,7 @@ function upToDate(query: string): string {
   const filter = params.get('filter');
   if (filter === null || (WORDS as readonly string[]).includes(filter)) return query;
   params.delete('filter');
-  if ((narrows() as string[]).includes(filter)) params.set(filter, 'true');
+  if ((NARROWS as readonly string[]).includes(filter)) params.set(filter, 'true');
   return params.toString();
 }
 
@@ -42,7 +41,7 @@ export function useOutfitsView() {
   const params = new URLSearchParams(query);
   const word: Word = WORDS.find((one) => one === params.get('filter')) ?? 'all';
   const search = params.get('search') ?? '';
-  const offered = narrows().filter((name) => !(name === 'ready' && word === 'ready'));
+  const offered = NARROWS.filter((name) => !(name === 'ready' && word === 'ready'));
   const narrowed = offered.filter(
     (name) => params.get(name) === 'true',
   );
@@ -56,7 +55,7 @@ export function useOutfitsView() {
       }
     });
 
-  const fromSuggestions = has('replacements') || has('ai') || has('pairings');
+  const fromSuggestions = has('replacements') || has('ai');
 
   /** The list's query, but for the search words. */
   const filters: OutfitRecordFilters = {
@@ -71,7 +70,6 @@ export function useOutfitsView() {
     ...((word === 'ready' || has('ready')) && { ready_to_wear: true }),
     ...(has('replacements') && { is_replacement: true }),
     ...(has('ai') && { source: 'scheduled,on_demand' }),
-    ...(has('pairings') && { is_pairing: true }),
   };
 
   return {
@@ -85,7 +83,7 @@ export function useOutfitsView() {
     filters,
     filterCount: narrowed.length,
     clearable: Boolean(search) || narrowed.length > 0,
-    clear: () => set({ search: false, ready: false, replacements: false, ai: false, pairings: false }),
+    clear: () => set({ search: false, ready: false, replacements: false, ai: false }),
     /** Selecting to delete is offered everywhere but the plain list of everything. */
     canSelect: word === 'to-rate' || word === 'my-looks' || word === 'worn' || fromSuggestions,
     across,
