@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.outfit import Outfit, OutfitItem, OutfitSource, OutfitStatus
 from app.models.outfit_record import ProposedItem
 from app.models.user import User
+from app.services.item_rule_service import first_clash
 from app.services.studio_service import load_full_outfit, validate_item_ownership
 from app.services.suggested_outfit import SuggestedOutfit, suggested_outfits
 from app.services.suggestion_service import SuggestionService
@@ -40,6 +41,20 @@ class ExternalOutfitService:
         outfit = await SuggestionService(self.db).never_outfit(user.id, item_ids)
         if outfit is not None:
             raise marked_never(outfit)
+
+    async def refuse_clash(self, user: User, item_ids: list[UUID]) -> None:
+        """Raise 409 when a "never with" rule keeps two of these pieces apart."""
+        clash = await first_clash(self.db, user.id, item_ids)
+        if clash:
+            one, other = (f'"{piece.name}"' if piece.name else piece.type for piece in clash)
+            raise HTTPException(
+                409,
+                detail={
+                    "error_code": "OUTFIT_BREAKS_RULE",
+                    "message": f"{one} is never worn with {other}",
+                    "item_ids": [str(piece.id) for piece in clash],
+                },
+            )
 
     async def _prepare_outfit(
         self,
@@ -128,6 +143,7 @@ class ExternalOutfitService:
         ]
         await WearService(self.db).begin(user)
         await self.refuse_never(user, [link.item_id for link in authored.items])
+        await self.refuse_clash(user, [link.item_id for link in authored.items])
         suggestion = await SuggestionService(self.db).record(
             user,
             proposed,
