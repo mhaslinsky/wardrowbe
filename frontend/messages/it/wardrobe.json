@@ -331,6 +331,27 @@
     },
     "type": "Tipo",
     "unrecognizedType": "L’IA ha rilevato “{value}”, che non è un tipo supportato. Scegli il tipo più vicino qui sotto; puoi mantenere “{value}” come sottotipo.",
+    "rules": {
+      "add": "Aggiungi regola",
+      "anyOne": "Ne basta uno",
+      "anyType": "{type} (qualsiasi)",
+      "archived": "Archiviato",
+      "loadError": "Impossibile caricare le regole.",
+      "never": "Mai con",
+      "refusals": {
+        "conflict": "Un’altra regola dice il contrario.",
+        "exists": "Questa regola esiste già.",
+        "notOwned": "Scegli un capo che possiedi."
+      },
+      "remove": "Rimuovi regola: {name}",
+      "removed": "Rimossa: {name}",
+      "saveError": "Salvataggio non riuscito. Riprova.",
+      "start": "Indossa con o mai con",
+      "theirs": "Impostata su quel capo",
+      "theirsForType": "Impostata su quel capo per {type}",
+      "title": "Regole",
+      "with": "Indossa con"
+    },
     "usage": {
       "empty": "Non ancora in nessun outfit.",
       "loadFailed": "Impossibile caricare tutti i punti in cui è usato questo capo.",

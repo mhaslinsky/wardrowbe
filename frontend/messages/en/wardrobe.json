@@ -331,6 +331,27 @@
     },
     "type": "Type",
     "unrecognizedType": "AI detected “{value}”, which isn't a supported type. Pick the closest type below; you can keep “{value}” as the subtype.",
+    "rules": {
+      "add": "Add a rule",
+      "anyOne": "Any one of these",
+      "anyType": "{type} (any)",
+      "archived": "Archived",
+      "loadError": "Could not load the rules.",
+      "never": "Never with",
+      "refusals": {
+        "conflict": "Another rule says the opposite.",
+        "exists": "You already have this rule.",
+        "notOwned": "Choose a piece you own."
+      },
+      "remove": "Remove rule: {name}",
+      "removed": "Removed: {name}",
+      "saveError": "Could not save. Try again.",
+      "start": "Wear with or never with",
+      "theirs": "Set on that piece",
+      "theirsForType": "Set on that piece for {type}",
+      "title": "Rules",
+      "with": "Wear with"
+    },
     "usage": {
       "empty": "Not in any outfit yet.",
       "loadFailed": "Couldn't load everywhere this item is used.",

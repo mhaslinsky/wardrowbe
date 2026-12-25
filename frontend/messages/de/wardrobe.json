@@ -331,6 +331,27 @@
     },
     "type": "Typ",
     "unrecognizedType": "Die KI hat „{value}“ erkannt, das ist kein unterstützter Typ. Wähle unten den passendsten Typ; „{value}“ kannst du als Untertyp behalten.",
+    "rules": {
+      "add": "Regel hinzufügen",
+      "anyOne": "Eines davon genügt",
+      "anyType": "{type} (beliebig)",
+      "archived": "Archiviert",
+      "loadError": "Regeln konnten nicht geladen werden.",
+      "never": "Nie mit",
+      "refusals": {
+        "conflict": "Eine andere Regel sagt das Gegenteil.",
+        "exists": "Diese Regel gibt es schon.",
+        "notOwned": "Wähle ein Teil, das dir gehört."
+      },
+      "remove": "Regel entfernen: {name}",
+      "removed": "Entfernt: {name}",
+      "saveError": "Nicht gespeichert. Versuche es noch einmal.",
+      "start": "Tragen mit oder nie mit",
+      "theirs": "Dort festgelegt",
+      "theirsForType": "Dort festgelegt für {type}",
+      "title": "Regeln",
+      "with": "Tragen mit"
+    },
     "usage": {
       "empty": "Noch in keinem Outfit.",
       "loadFailed": "Nicht alle Stellen, an denen dieses Teil verwendet wird, konnten geladen werden.",

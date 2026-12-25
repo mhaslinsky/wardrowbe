@@ -331,6 +331,27 @@
     },
     "type": "Type",
     "unrecognizedType": "L’IA a détecté « {value} », qui n’est pas un type pris en charge. Choisissez le type le plus proche ci-dessous ; vous pouvez garder « {value} » comme sous-type.",
+    "rules": {
+      "add": "Ajouter une règle",
+      "anyOne": "Une seule suffit",
+      "anyType": "{type} (au choix)",
+      "archived": "Archivée",
+      "loadError": "Impossible de charger les règles.",
+      "never": "Jamais avec",
+      "refusals": {
+        "conflict": "Une autre règle dit le contraire.",
+        "exists": "Cette règle existe déjà.",
+        "notOwned": "Choisissez une pièce que vous possédez."
+      },
+      "remove": "Supprimer la règle : {name}",
+      "removed": "Supprimée : {name}",
+      "saveError": "Échec de l’enregistrement. Réessayez.",
+      "start": "Porter avec ou jamais avec",
+      "theirs": "Définie sur cette pièce",
+      "theirsForType": "Définie sur cette pièce pour {type}",
+      "title": "Règles",
+      "with": "Porter avec"
+    },
     "usage": {
       "empty": "Dans aucune tenue pour l'instant.",
       "loadFailed": "Impossible de charger tous les endroits où cet article est utilisé.",

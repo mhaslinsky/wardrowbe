@@ -41,6 +41,8 @@ interface ItemPickerProps {
   heightClass?: string;
   outfitTypesOnly?: boolean;
   slotFilters?: boolean;
+  /** A piece that cannot be picked, such as the one a rule is for. */
+  withoutId?: string;
 }
 
 export function ItemPicker({
@@ -52,6 +54,7 @@ export function ItemPicker({
   heightClass = 'h-[360px]',
   outfitTypesOnly = false,
   slotFilters = false,
+  withoutId,
 }: ItemPickerProps) {
   const typeLabel = useTypeLabel();
   const t = useTranslations('outfits.itemPicker');
@@ -110,8 +113,8 @@ export function ItemPicker({
     const role = ITEM_ROLE[itemType];
     const itemSlot = TYPE_SLOT[itemType];
     const inSlot = itemSlot ? itemSlot === slot : (SLOT_ROLES[slot] as string[]).includes(role);
-    return (!outfitTypesOnly || role !== 'underwear') && (!slotFilters || slot === 'all' || inSlot);
-  }, [outfitTypesOnly, slotFilters, slot]);
+    return item.id !== withoutId && (!outfitTypesOnly || role !== 'underwear') && (!slotFilters || slot === 'all' || inSlot);
+  }, [outfitTypesOnly, slotFilters, slot, withoutId]);
   const items = (accumulatedItems.length > 0 ? accumulatedItems : itemsData?.items ?? [])
     .filter(matchesSlot);
 

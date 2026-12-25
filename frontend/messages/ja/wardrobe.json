@@ -331,6 +331,27 @@
     },
     "type": "タイプ",
     "unrecognizedType": "AIは「{value}」と判定しましたが、対応していない種類です。下から最も近い種類を選んでください。「{value}」はサブタイプとして残せます。",
+    "rules": {
+      "add": "ルールを追加",
+      "anyOne": "どれか1つでOK",
+      "anyType": "{type}（どれでも）",
+      "archived": "アーカイブ済み",
+      "loadError": "ルールを読み込めませんでした。",
+      "never": "合わせない",
+      "refusals": {
+        "conflict": "逆のルールがあります。",
+        "exists": "このルールはすでにあります。",
+        "notOwned": "持っているアイテムを選んでください。"
+      },
+      "remove": "ルールを削除：{name}",
+      "removed": "削除しました：{name}",
+      "saveError": "保存できませんでした。もう一度お試しください。",
+      "start": "合わせる・合わせない",
+      "theirs": "相手側で設定",
+      "theirsForType": "相手側で設定：{type}",
+      "title": "ルール",
+      "with": "合わせる"
+    },
     "usage": {
       "empty": "まだどのコーデにも含まれていません。",
       "loadFailed": "このアイテムの使用先をすべて読み込めませんでした。",
