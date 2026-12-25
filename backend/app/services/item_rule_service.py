@@ -1,5 +1,6 @@
 """The "wear with" and "never with" rules a person sets on their pieces."""
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -13,7 +14,7 @@ from app.models.considering import owned_item
 from app.models.item import ClothingItem
 from app.models.item_rule import ItemRule
 from app.schemas.item_rule import ItemRuleCreate
-from app.utils.piece_rules import NEVER, PieceRule, rules_conflict
+from app.utils.piece_rules import NEVER, NEVER_WITH, PieceRule, broken_rules, rules_conflict
 
 Target = aliased(ClothingItem)
 
@@ -52,6 +53,42 @@ async def _piece_rules(
         .order_by(ItemRule.created_at, ItemRule.id)
     )
     return [(PieceRule(*rule), holder_type) for *rule, holder_type in rows]
+
+
+async def rules_in_force(db: AsyncSession, owner_id: UUID) -> list[PieceRule]:
+    """A person's rules, without each "with" whose piece is archived or not owned."""
+    rows = await _piece_rules(
+        db,
+        owner_id,
+        or_(
+            ItemRule.kind == NEVER,
+            ItemRule.target_item_id.is_(None),
+            and_(Target.is_archived.is_(False), owned_item(Target.id)),
+        ),
+    )
+    return [rule for rule, _ in rows]
+
+
+async def first_clash(
+    db: AsyncSession, owner_id: UUID, item_ids: Collection[UUID]
+) -> list[ClothingItem]:
+    """The first two of these pieces that a "never" keeps apart, read as they are now."""
+    rows = await _piece_rules(
+        db, owner_id, and_(ItemRule.kind == NEVER, ItemRule.item_id.in_(item_ids))
+    )
+    if not rows:
+        return []
+    found = await db.scalars(
+        select(ClothingItem)
+        .where(ClothingItem.id.in_(item_ids), ClothingItem.user_id == owner_id)
+        .execution_options(populate_existing=True)
+    )
+    by_id = {piece.id: piece for piece in found}
+    worn = [by_id[item_id] for item_id in item_ids if item_id in by_id]
+    for broken in broken_rules(worn, None, [rule for rule, _ in rows]):
+        if broken.code == NEVER_WITH:
+            return [by_id[broken.asked_by], by_id[broken.broken_by]]
+    return []
 
 
 class ItemRuleService:

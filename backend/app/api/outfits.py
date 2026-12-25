@@ -817,6 +817,8 @@ async def create_external_suggestion(
 
     Answers 409 OUTFIT_MARKED_NEVER, storing nothing, when the counting pieces are an outfit
     marked Never. Logging a wear of that outfit, or rating it 4 or 5 stars, clears the mark.
+    Answers 409 OUTFIT_BREAKS_RULE, naming two pieces in item_ids, when a "never with" rule
+    keeps them apart. A missing "wear with" piece is not refused.
     """
     await rate_limit_by_user(
         str(current_user.id), "external_suggestion", max_requests=20, window_seconds=60
