@@ -52,7 +52,7 @@ import { useTypeLabel } from '@/lib/hooks/use-translated-constants';
 import { useUserToday } from '@/lib/hooks/use-user';
 import { clearDraft, loadDraft, saveDraft, type StudioDraft } from '@/lib/studio/draft-storage';
 import { computeEditLoadPhase } from '@/lib/studio/edit-load';
-import { isWornImmutableError } from '@/lib/studio/errors';
+import { isSameOutfitError, isWornImmutableError } from '@/lib/studio/errors';
 import type { Item } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -429,6 +429,7 @@ function StudioEditor({ editId, fromId, planFor, owner }: { editId?: string; fro
         // The plan below takes its place under its own rules, such as for an outfit marked Never.
         scheduled_for: planned ? null : day || (worn ? getUserToday() : null),
         mark_worn: worn,
+        ...(fromId ? { starts_from: editOutfit?.id ?? fromId } : {}),
       });
       if (owner && !sourceId) clearDraft(owner);
       if (worn) logged(saved, day || getUserToday(), '/dashboard/outfits');
@@ -444,7 +445,8 @@ function StudioEditor({ editId, fromId, planFor, owner }: { editId?: string; fro
       }
       router.push(worn ? '/dashboard/outfits?filter=worn' : '/dashboard/outfits?filter=my-looks');
     } catch (error) {
-      toast.error(getErrorMessage(error, t('saveError')));
+      const words = getErrorMessage(error, t('saveError'));
+      toast.error(isSameOutfitError(error) ? tb('sameMain') : words);
     }
   };
 
@@ -461,8 +463,10 @@ function StudioEditor({ editId, fromId, planFor, owner }: { editId?: string; fro
       })
     : 'ready';
   const restoring = !sourceId && draft !== null;
-  // Worn or rated pieces are kept as they were, so the save lands on another outfit.
-  const separates = !!record && (record.wears.length > 0 || record.rating !== null)
+  // Worn or rated pieces are kept as they were, so the save lands on another outfit. With an
+  // unbought piece the server refuses it instead.
+  const separates = !!record && !items.some((item) => editOutfit?.unowned_item_ids?.includes(item.id))
+    && (record.wears.length > 0 || record.rating !== null)
     && record.pieces.some((piece) => piece.counts && !items.some((item) => item.id === piece.id));
 
   if (editPhase === 'missing') {

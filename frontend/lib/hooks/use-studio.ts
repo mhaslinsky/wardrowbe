@@ -16,6 +16,8 @@ export interface StudioCreatePayload {
   scheduled_for?: string | null;
   mark_worn?: boolean;
   source_item_id?: string | null;
+  /** The outfit these pieces came from, which the save must not change. */
+  starts_from?: string;
 }
 
 export function useCreateStudioOutfit() {

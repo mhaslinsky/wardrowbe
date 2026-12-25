@@ -579,13 +579,31 @@ it('starts a new outfit from another one and leaves the stored draft alone', asy
   fireEvent.change(box, { target: { value: 'With runners' } });
   saveFrom(sheet);
   const sent = await saved();
-  expect(sent).toMatchObject({ name: 'With runners', occasion: 'casual' });
+  expect(sent).toMatchObject({ name: 'With runners', occasion: 'casual', starts_from: 'worn' });
   expect([...sent.items].sort()).toEqual(['jeans', 'runners', 'tee']);
   expect(state.patch).not.toHaveBeenCalled();
   expect(window.localStorage.getItem('studio_draft_v2:me')).toBe(before);
 });
 
+it('says why a new outfit with the same main pieces is not saved, and keeps the draft on Start fresh', async () => {
+  draftOf(['jeans']);
+  const before = window.localStorage.getItem('studio_draft_v2:me');
+  state.from = 'worn';
+  state.outfit = { id: 'worn', name: 'Look', occasion: 'casual', items: [state.wardrobe.tops[0], state.wardrobe.shoes[0]] };
+  state.create.mockRejectedValueOnce(new ApiError('Refused', 409, { detail: { error_code: 'SAME_OUTFIT' } }));
+  open();
+  await waitFor(() => expect(shown('shoes')).toBe('Boots'));
+  const { sheet } = await openSheet();
+  saveFrom(sheet);
+  await waitFor(() => expect(state.toast).toHaveBeenCalledWith('sameMain'));
+  expect(state.went).not.toHaveBeenCalled();
+  fireEvent.click(within(sheet).getByRole('button', { name: 'draft.startFresh' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(window.localStorage.getItem('studio_draft_v2:me')).toBe(before);
+});
+
 it.each([
+  ['rated', { rating: 4, wears: [] }, 'other', 'savedSeparately'],
   ['worn', { rating: null, wears: [{ id: 'w1' }] }, 'other', 'savedSeparately'],
   ['neither worn nor rated', { rating: null, wears: [] }, 'saved', 'outfitUpdated'],
 ])('says where an edit of an outfit that is %s ends up', async (_case, history, id, words) => {

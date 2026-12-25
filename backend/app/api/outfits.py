@@ -1711,6 +1711,9 @@ class StudioCreateRequest(OutfitAttributeFields):
     scheduled_for: date | None = None
     mark_worn: bool = False
     source_item_id: UUID | None = None
+    starts_from: UUID | None = Field(
+        None, description="The outfit these pieces came from, which this must not change"
+    )
 
 
 class WoreInsteadRequest(BaseModel):
@@ -1877,6 +1880,7 @@ async def create_studio_outfit(
         scheduled_for=request.scheduled_for,
         mark_worn=request.mark_worn,
         source_item_id=request.source_item_id,
+        starts_from=request.starts_from,
         season=request.season,
         formality=request.formality,
         palette=request.palette,
