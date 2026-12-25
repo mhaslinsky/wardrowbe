@@ -302,6 +302,19 @@ def rules_conflict(one: PieceRule, other: PieceRule, types: Mapping[UUID, str]) 
     )
 
 
+def joined_pairs(pieces: Iterable[Any], rules: Iterable[PieceRule]) -> set[frozenset[UUID]]:
+    """Every two of these pieces that a "with" puts together."""
+    pieces = list(pieces)
+    known = {piece.id for piece in pieces}
+    return {
+        frozenset((rule.asked_by, piece.id))
+        for rule in rules
+        if rule.kind == WITH and rule.asked_by in known
+        for piece in pieces
+        if rule.covers(piece.id, piece.type)
+    }
+
+
 def _broken_person_rules(pieces: Sequence[Any], rules: Sequence[PieceRule]) -> list[BrokenRule]:
     clashes: dict[frozenset[UUID], BrokenRule] = {}
     wanted: dict[tuple[UUID, str], list[PieceRule]] = defaultdict(list)
@@ -375,21 +388,37 @@ def swap_socks(
     pieces: Mapping[UUID, Any],
     inseam_cm: object,
     asked_for: Collection[UUID],
+    rules: Sequence[PieceRule] = (),
 ) -> list[UUID]:
-    """Replace socks that break a rule with the best ranked pair that fits, when there is one."""
+    """Replace socks that break a sock rule with the best ranked pair that fits, if there is one.
+
+    Never with a pair that would break one more of the person's own rules.
+    """
     outfit = [pieces[item_id] for item_id in item_ids if item_id in pieces]
     allowed: dict[UUID, tuple[str, ...]] = {
         rule.broken_by: rule.allowed
-        for rule in broken_rules(outfit, inseam_cm)
-        if rule.broken_by is not None and rule.broken_by not in asked_for
+        for rule in broken_rules(outfit, inseam_cm, rules)
+        if rule.allowed and rule.broken_by is not None and rule.broken_by not in asked_for
     }
+
+    def own_broken(ids: Iterable[UUID]) -> set[BrokenRule]:
+        worn = [pieces[item_id] for item_id in ids if item_id in pieces]
+        return {rule for rule in broken_rules(worn, inseam_cm, rules) if not rule.allowed}
+
+    def keeps_own_rules(worn: UUID, ranked: UUID) -> bool:
+        swapped = [ranked if item_id == worn else item_id for item_id in fixed]
+        return not rules or own_broken(swapped) <= own_broken(fixed)
+
     fixed = list(item_ids)
     for worn, heights in allowed.items():
         fitting = next(
             (
                 ranked
                 for ranked in ranked_ids
-                if ranked in pieces and ranked not in fixed and socks_fit(pieces[ranked], heights)
+                if ranked in pieces
+                and ranked not in fixed
+                and socks_fit(pieces[ranked], heights)
+                and keeps_own_rules(worn, ranked)
             ),
             None,
         )
@@ -410,4 +439,28 @@ def mentions_socks(text: str, names: Iterable[str | None] = ()) -> bool:
         re.search(r"(?<!\w)" + r"\s+".join(map(re.escape, words)) + r"(?!\w)", lowered)
         for words in named
         if len(words) > 1
+    )
+
+
+def mentions_piece(text: str, piece: Any) -> bool:
+    """Whether a text names this piece, or any garment worn in its place.
+
+    "The pants ground it" is about the jeans, so every type worn there counts.
+    """
+    if is_socks(piece):
+        return mentions_socks(text, [piece.name])
+    where = place(piece.type)
+    kinds = [kind for kind in ITEM_ROLE if place(kind) == where]
+    words = {kind.replace("-", " ") for kind in kinds}
+    words |= {_text(piece.subtype).replace("-", " ").strip()}
+    if where == "base_top":
+        words.add("tee")
+    if where == "footwear":
+        words |= {word.removesuffix("s") for word in words}
+    words |= {name for name in [" ".join(_text(piece.name).split())] if " " in name}
+    lowered = " ".join(text.lower().replace("-", " ").split())
+    return any(
+        re.search(rf"(?<!\w){re.escape(word.replace('-', ' '))}s?(?!\w)", lowered)
+        for word in words
+        if word
     )

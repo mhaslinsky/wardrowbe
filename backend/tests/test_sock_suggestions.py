@@ -8,6 +8,7 @@ import pytest
 from sqlalchemy import update
 
 from app.models.item import ClothingItem, ItemStatus
+from app.models.item_rule import ItemRule
 from app.models.outfit import TimeOfDay
 from app.services.recommendation_service import (
     RECOMMENDATION_PROMPT,
@@ -67,11 +68,21 @@ class TestSuggestionSwap:
         sock_ids=None,
         while_running=None,
         more_picks=(),
+        rules=(),
+        offered=None,
     ):
         user.preferences = None
         user.body_measurements = {"inseam": 81.3}
         items = await _save(db_session, user, *specs)
-        number_map = {number: item.id for number, item in enumerate(items, 1)}
+        for holder, kind, target in rules:
+            named = (
+                {"target_type": target}
+                if isinstance(target, str)
+                else {"target_item_id": items[target - 1].id}
+            )
+            db_session.add(ItemRule(item_id=items[holder - 1].id, kind=kind, **named))
+        await db_session.commit()
+        number_map = {number: item.id for number, item in enumerate(items[:offered], 1)}
         option = {"items": picked, **(text or {})}
         cached_option = None
         if cached:

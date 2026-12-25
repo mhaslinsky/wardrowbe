@@ -2,6 +2,8 @@ import hashlib
 import json
 import logging
 import re
+from collections import defaultdict
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from functools import partial
@@ -36,10 +38,12 @@ from app.services.color_preferences import (
     is_soft_season,
     near_face_color_is_liked,
 )
+from app.services.item_rule_service import rules_in_force
 from app.services.item_scorer import (
     MIN_CANDIDATES_PER_ESSENTIAL_ROLE,
     TOP_N,
     get_season,
+    needs_outerwear,
     rain_likely,
     score_items,
     scoring_temp_range,
@@ -79,9 +83,14 @@ from app.utils.garment_vocabulary import (
     suggestion_rejection_message,
 )
 from app.utils.piece_rules import (
+    WITH,
+    PieceRule,
     is_socks,
     item_length,
+    joined_pairs,
+    mentions_piece,
     mentions_socks,
+    place,
     swap_socks,
     wearer_inseam_cm,
 )
@@ -90,6 +99,7 @@ from app.utils.preference_defaults import (
     DEFAULT_TEMPERATURE_SENSITIVITY,
 )
 from app.utils.prompts import load_prompt
+from app.utils.rule_repair import follow_rules
 from app.utils.timezone import get_user_now, get_user_timezone, get_user_today
 
 logger = logging.getLogger(__name__)
@@ -110,6 +120,7 @@ REJECTED_PAIR_MIN_REJECTIONS = 2
 INDOOR_OCCASIONS = frozenset({"lounge"})
 REJECTED_PAIR_PROMPT_LIMIT = 15
 NEVER_SUGGEST_PROMPT_LIMIT = 15
+REPAIRS_TRIED = 4
 # A casual coat over a dressier outfit is normal, so an outer layer counts only when it is the
 # dressier piece (a blazer over joggers). Legwear, socks and accessories never count.
 _DRESSINESS_ROLES = frozenset({"base_top", "mid_layer", "suit", "full_body", "bottom", "footwear"})
@@ -240,21 +251,49 @@ def picked_item_ids(outfit_data: dict, number_map: dict[int, UUID]) -> list[UUID
 
 def without_sock_text(outfit_data: dict, names: list[str | None]) -> dict:
     """The AI's answer without the text about socks that were swapped out."""
+    return _without_text(outfit_data, lambda text: mentions_socks(text, names))
 
-    def about_socks(text: object) -> bool:
-        return isinstance(text, str) and mentions_socks(text, names)
+
+def _without_text(outfit_data: dict, about: Callable[[str], bool]) -> dict:
+    def is_stale(text: object) -> bool:
+        return isinstance(text, str) and about(text)
 
     cleaned = dict(outfit_data)
     for key in ("headline", "reasoning"):
-        if about_socks(cleaned.get(key)):
+        if is_stale(cleaned.get(key)):
             cleaned[key] = None
     for key in ("styling_tip", "style_notes"):
-        if about_socks(cleaned.get(key)):
+        if is_stale(cleaned.get(key)):
             sentences = re.split(r"(?<=[.!?;])\s+", cleaned[key])
-            cleaned[key] = " ".join(text for text in sentences if not about_socks(text)) or None
+            cleaned[key] = " ".join(text for text in sentences if not is_stale(text)) or None
     if isinstance(cleaned.get("highlights"), list):
-        cleaned["highlights"] = [text for text in cleaned["highlights"] if not about_socks(text)]
+        cleaned["highlights"] = [text for text in cleaned["highlights"] if not is_stale(text)]
     return cleaned
+
+
+def own_rules_line(
+    rules: Sequence[PieceRule], number_map: Mapping[int, UUID], types: Mapping[UUID, str]
+) -> str | None:
+    """The person's rules between pieces the AI can choose, or None when there are none."""
+    numbers = {item_id: number for number, item_id in number_map.items()}
+    named: dict[tuple, list[str]] = defaultdict(list)
+    for rule in rules:
+        if rule.asked_by not in numbers or not any(
+            rule.covers(item_id, types.get(item_id)) for item_id in numbers
+        ):
+            continue
+        target = f"[{numbers[rule.target_id]}]" if rule.target_id else f"any {rule.target_type}"
+        # Targets of a "with" that are worn in one place are alternatives.
+        named[rule.asked_by, rule.kind, rule.kind == WITH and place(rule.target_type)].append(
+            target
+        )
+    if not named:
+        return None
+    told = "; ".join(
+        f"[{numbers[asked_by]}] {kind} {'with ' if kind != WITH else ''}{' or '.join(targets)}"
+        for (asked_by, kind, _), targets in named.items()
+    )
+    return f"- The user's own rules, which win over all others: {told}"
 
 
 def has_dressiness_clash(item_ids: list[UUID], items_by_id: dict[UUID, ClothingItem]) -> bool:
@@ -1033,6 +1072,7 @@ class RecommendationService:
         body_measurements: dict | None = None,
         rejected_pairs: list[frozenset[UUID]] | None = None,
         never_suggest_sets: list[list[int]] | None = None,
+        own_rules: str | None = None,
     ) -> str:
         lines = []
         uuid_to_number = {uuid: num for num, uuid in (number_map or {}).items()}
@@ -1170,6 +1210,9 @@ class RecommendationService:
                 "- Outfits the user marked Never (avoid these exact combinations of defining "
                 f"pieces, even with different ride-along pieces): {', '.join(map(str, never_suggest_sets))}"
             )
+
+        if own_rules:
+            lines.append(own_rules)
 
         if lines:
             return "\nUSER PREFERENCES:\n" + "\n".join(lines)
@@ -1371,6 +1414,10 @@ class RecommendationService:
         check_eligibility: bool = False,
         written: dict[frozenset[UUID], SuggestedOutfit] | None = None,
         sock_ids: list[UUID] | None = None,
+        rules: Sequence[PieceRule] = (),
+        spare_ids: Collection[UUID] = (),
+        refused: Collection[frozenset[UUID]] = (),
+        needs_coat: bool = False,
     ) -> Outfit | SuggestedOutfit:
         # Checked before anything is written: every reply that shows these expects text.
         for value in (
@@ -1415,6 +1462,8 @@ class RecommendationService:
         # Deduplicate by body slot (e.g. prevent shorts + pants). Every candidate's type is read,
         # not only the chosen ones, so a missing top can be filled from the ranked list below.
         ranked_ids = [number_map[number] for number in sorted(number_map)]
+        # A piece that a rule asks for can rank below the prompt's cut.
+        spare_ids = [*dict.fromkeys([*ranked_ids, *spare_ids])] if rules else []
         items_result = (
             await self.db.execute(
                 select(
@@ -1432,7 +1481,9 @@ class RecommendationService:
                         ClothingItem.needs_wash.is_(False),
                         owned_item(),
                     ).label("usable"),
-                ).where(ClothingItem.id.in_({*valid_ids, *ranked_ids, *(sock_ids or [])}))
+                ).where(
+                    ClothingItem.id.in_({*valid_ids, *ranked_ids, *spare_ids, *(sock_ids or [])})
+                )
             )
         ).all()
         item_type_map = {row.id: (row.type or "").strip().lower() for row in items_result}
@@ -1451,7 +1502,13 @@ class RecommendationService:
         valid_ids = deduplicate_by_body_slot(
             valid_ids, item_type_map, mandatory_item_ids=mandatory_item_ids
         )
-        valid_ids = keep_one_underwear(valid_ids, item_type_map, mandatory_item_ids or set())
+        pieces = {row.id: row for row in items_result}
+        valid_ids = keep_one_underwear(
+            valid_ids,
+            item_type_map,
+            mandatory_item_ids or set(),
+            joined_pairs(pieces.values(), rules),
+        )
         # Prompt wording alone does not keep small models from adding tights on a hot
         # day; tights the user asked for stay.
         if drop_legwear:
@@ -1464,7 +1521,37 @@ class RecommendationService:
         )
         if not valid_ids:
             raise EmptyOutfitError("No wearable items remain after layering repair")
+        repaired: frozenset[UUID] | None = None
         usable_ids = {row.id for row in items_result if row.usable}
+        if rules:
+            spare_ids = [
+                item_id
+                for item_id in spare_ids
+                if item_id in usable_ids
+                and is_suggestion_type(item_type_map[item_id], include_underwear=include_underwear)
+            ]
+            if drop_legwear:
+                spare_ids = remove_legwear(spare_ids, item_type_map, set())
+            kept = follow_rules(
+                valid_ids,
+                spare_ids,
+                pieces,
+                rules,
+                mandatory_item_ids or set(),
+                needs_coat=needs_coat,
+                clashes=lambda item_ids: has_dressiness_clash(item_ids, pieces),
+                refused=refused,
+            )
+            if kept is None:
+                raise EmptyOutfitError("No outfit keeps the wearer's rules")
+            gone = [pieces[item_id] for item_id in valid_ids if item_id not in kept]
+            if gone:
+                outfit_data = _without_text(
+                    outfit_data, lambda text: any(mentions_piece(text, piece) for piece in gone)
+                )
+            if refused or frozenset(kept) != frozenset(valid_ids):
+                repaired = frozenset(kept)
+            valid_ids = kept
         with_socks = swap_socks(
             valid_ids,
             [
@@ -1472,9 +1559,10 @@ class RecommendationService:
                 for item_id in (sock_ids if sock_ids is not None else ranked_ids)
                 if item_id in usable_ids
             ],
-            {row.id: row for row in items_result},
+            pieces,
             wearer_inseam_cm(getattr(user, "body_measurements", None)),
             mandatory_item_ids or set(),
+            rules,
         )
         if with_socks != valid_ids:
             outfit_data = without_sock_text(
@@ -1482,6 +1570,17 @@ class RecommendationService:
                 [row.name for row in items_result if row.id in set(valid_ids) - set(with_socks)],
             )
             valid_ids = with_socks
+        # The AI was told what is open that day, but a repair can end on one of those.
+        if (
+            repaired is not None
+            and origin in ("on_demand", "scheduled")
+            and not allow_three_stars
+            and (
+                frozenset(valid_ids) in (written or {})
+                or await self._is_open(user, scheduled_date or get_user_today(user), valid_ids)
+            )
+        ):
+            raise OpenOutfitError("These pieces are already suggested", repaired)
         # A reply can name one set of pieces twice, which is still one suggestion.
         if written is not None and (earlier := written.get(frozenset(valid_ids))) is not None:
             return earlier
@@ -1529,9 +1628,9 @@ class RecommendationService:
             resolved = await suggestion_service.find_keyed_outfit(user.id, identity_key)
             if resolved is not None:
                 if not self._outfit_is_eligible(resolved.never_at, resolved.rating):
-                    raise IneligibleOutfitError("Outfit is excluded from suggestions")
+                    raise IneligibleOutfitError("Outfit is excluded from suggestions", repaired)
                 if resolved.rating == 3 and not allow_three_stars:
-                    raise ThreeStarOutfitError("Outfit is available as a fallback")
+                    raise ThreeStarOutfitError("Outfit is available as a fallback", repaired)
         if preview:
             match = await suggestion_service.find_keyed_outfit(user.id, identity_key)
             if match is not None:
@@ -1606,6 +1705,33 @@ class RecommendationService:
 
         logger.info(f"Suggested outfit {view.id} with {len(valid_ids)} items")
         return view
+
+    async def _materialize_option(self, outfit_data: dict, **options) -> Outfit | SuggestedOutfit:
+        """Materialize an option, repairing it another way when a repair ends on a refused outfit."""
+        refused: list[frozenset[UUID]] = []
+        refusal: RefusedOutfitError | None = None
+        for _ in range(REPAIRS_TRIED):
+            try:
+                return await self._materialize_outfit(outfit_data, **options, refused=refused)
+            except EmptyOutfitError:
+                if refusal is None:
+                    raise
+                break
+            except RefusedOutfitError as error:
+                # A three-star one can still be the fallback, so a later refusal does not hide it.
+                if not isinstance(refusal, ThreeStarOutfitError):
+                    refusal = error
+                if error.repaired is None:
+                    break
+                refused.append(error.repaired)
+        raise refusal
+
+    async def _is_open(self, user: User, day: date, item_ids: list[UUID]) -> bool:
+        pieces = {str(item_id) for item_id in item_ids}
+        return any(
+            {entry["item_id"] for entry in suggestion.proposed_items} == pieces
+            for suggestion in await SuggestionService(self.db).open_for_day(user, day)
+        )
 
     async def _save(self) -> None:
         if self._defer_commit:
@@ -1781,8 +1907,9 @@ class RecommendationService:
                 "Please add more items or adjust filters."
             )
 
+        rules = await rules_in_force(self.db, user.id)
         materialize = partial(
-            self._materialize_outfit,
+            self._materialize_option,
             user=user,
             weather=weather,
             occasion=occasion,
@@ -1795,6 +1922,9 @@ class RecommendationService:
             origin=origin,
             written={},
             check_eligibility=check_eligibility,
+            rules=rules,
+            spare_ids=[item.id for item in candidates],
+            needs_coat=needs_outerwear(weather, preferences),
         )
         fallbacks: list[tuple[dict, dict[int, UUID], list[UUID] | None]] = []
         rejected_ineligible = False
@@ -1812,6 +1942,15 @@ class RecommendationService:
                     continue
                 cached_number_map = cached.pop("_number_map", {})
                 cached_sock_ids = cached.pop("_sock_ids", None)
+                # Best first as they were scored; pieces that are new since then come last.
+                spare_ids = [
+                    *(
+                        one
+                        for one in map(UUID, cached.pop("_spare_ids", []))
+                        if one in candidate_ids
+                    ),
+                    *(item.id for item in candidates),
+                ]
                 sock_ids = (
                     None
                     if cached_sock_ids is None
@@ -1845,7 +1984,9 @@ class RecommendationService:
 
                 logger.info(f"Using cached suggestion for user {user.id}, occasion: {occasion}")
                 try:
-                    outfit = await materialize(cached, number_map=number_map, sock_ids=sock_ids)
+                    outfit = await materialize(
+                        cached, number_map=number_map, sock_ids=sock_ids, spare_ids=spare_ids
+                    )
                 except ThreeStarOutfitError:
                     fallbacks.append((cached, number_map, sock_ids))
                     continue
@@ -1891,6 +2032,7 @@ class RecommendationService:
         # The prompt's list is cut short, but the only pair that fits can rank below the cut.
         ranked = score(limit=len(candidates)) if len(candidates) > TOP_N else scored
         sock_ids = [entry.item.id for entry in ranked if is_socks(entry.item)]
+        materialize = partial(materialize, spare_ids=[entry.item.id for entry in ranked])
 
         # Format enriched prompt
         items_text, number_map = self._format_items_for_prompt(
@@ -1919,6 +2061,9 @@ class RecommendationService:
             body_measurements=getattr(user, "body_measurements", None),
             rejected_pairs=await self._get_rejected_item_pairs(user.id),
             never_suggest_sets=await self._never_suggest_prompt_sets(user.id, number_map),
+            own_rules=own_rules_line(
+                rules, number_map, {item.id: item.type for item in candidates}
+            ),
         )
 
         wearer_preferences = self._format_wearer_preferences(
@@ -2068,6 +2213,8 @@ class RecommendationService:
                 for od in outfit_list[consumed:]:
                     od["_number_map"] = serializable_map
                     od["_sock_ids"] = [str(sock_id) for sock_id in sock_ids]
+                    if rules:
+                        od["_spare_ids"] = [str(entry.item.id) for entry in ranked]
                     od["_context"] = context
                     od["_ai_model"] = result.model
                     od["_ai_endpoint"] = result.endpoint
@@ -2144,7 +2291,14 @@ class EmptyOutfitError(AIRecommendationError):
     pass
 
 
-class IneligibleOutfitError(AIRecommendationError):
+class RefusedOutfitError(AIRecommendationError):
+    def __init__(self, message: str, repaired: frozenset[UUID] | None = None) -> None:
+        super().__init__(message)
+        # The outfit as a person's rules left it, when they changed it: another way may do.
+        self.repaired = repaired
+
+
+class IneligibleOutfitError(RefusedOutfitError):
     pass
 
 
@@ -2152,5 +2306,10 @@ class ThreeStarFallbackBlockedError(AIRecommendationError):
     pass
 
 
-class ThreeStarOutfitError(AIRecommendationError):
+class ThreeStarOutfitError(RefusedOutfitError):
+    pass
+
+
+# Like a three-star outfit, it is only offered when the day has nothing else.
+class OpenOutfitError(ThreeStarOutfitError):
     pass

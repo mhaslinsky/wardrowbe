@@ -211,6 +211,12 @@ def rain_likely(weather: WeatherData) -> bool:
     return weather.precipitation_chance > RAIN_LIKELY_CHANCE
 
 
+def needs_outerwear(weather: WeatherData, preferences: UserPreference | None) -> bool:
+    """Cold or rainy, which is when the prompt asks for a jacket or coat."""
+    coolest = weather.window_min if weather.window_min is not None else weather.temperature
+    return rain_likely(weather) or temperature_band(coolest, preferences) == "cold"
+
+
 def _weather_score(
     item: ClothingItem,
     weather: WeatherData,

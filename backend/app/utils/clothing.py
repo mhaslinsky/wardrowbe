@@ -1,4 +1,5 @@
 import logging
+from collections.abc import Collection
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -64,6 +65,22 @@ def covered_body_slots(item_ids: list[UUID], item_type_map: dict[UUID, str]) -> 
         for slot in _slots_for_type(item_type_map.get(iid, ""))
         if slot in BODY_SLOTS
     }
+
+
+def worn_parts(
+    item_ids: list[UUID], item_type_map: dict[UUID, str], item_subtype_map: dict[UUID, str]
+) -> set[str]:
+    """What the outfit has that it cannot lose: top, bottom, shoes, and a base under its layers."""
+    parts = covered_body_slots(item_ids, item_type_map)
+    if any(_item_role(item_id, item_type_map) == "footwear" for item_id in item_ids):
+        parts.add("footwear")
+    layers = _LayerRepair(item_ids, [], item_type_map, item_subtype_map, set())
+    if not any(map(layers.needs_base, item_ids)) or any(
+        layers.is_base(item_id) or _item_role(item_id, item_type_map) == "full_body"
+        for item_id in item_ids
+    ):
+        parts.add("base")
+    return parts
 
 
 def top_to_wear_under(
@@ -393,9 +410,14 @@ def remove_legwear(
 
 
 def keep_one_underwear(
-    item_ids: list[UUID], item_type_map: dict[UUID, str], mandatory: set[UUID]
+    item_ids: list[UUID],
+    item_type_map: dict[UUID, str],
+    mandatory: set[UUID],
+    joined: Collection[frozenset[UUID]] = (),
 ) -> list[UUID]:
     """Keep the first underwear piece, or the first mandatory one, and drop the rest.
+
+    Two that a person's "with" joins, such as a bra and panties, stay together and go first.
 
     Underwear has no body slot, so slot deduplication cannot catch a second piece.
     """
@@ -406,8 +428,17 @@ def keep_one_underwear(
     ]
     if len(underwear) < 2:
         return list(item_ids)
-    keep = next((item_id for item_id in underwear if item_id in mandatory), underwear[0])
-    return [item_id for item_id in item_ids if item_id == keep or item_id not in underwear]
+
+    def partners_of(piece: UUID) -> list[UUID]:
+        return [item_id for item_id in underwear if frozenset((piece, item_id)) in joined]
+
+    keep = next((item_id for item_id in underwear if item_id in mandatory), None) or next(
+        filter(partners_of, underwear), underwear[0]
+    )
+    partners = partners_of(keep)
+    partner = next((item_id for item_id in partners if item_id in mandatory), None)
+    kept = {keep, partner or next(iter(partners), None)}
+    return [item_id for item_id in item_ids if item_id in kept or item_id not in underwear]
 
 
 def canonical_item_order(item_ids: list[UUID], item_type_map: dict[UUID, str]) -> list[UUID]:
