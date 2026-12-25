@@ -259,6 +259,12 @@ def broken_rules(pieces: Iterable[Any], inseam_cm: object) -> list[BrokenRule]:
     ]
 
 
+def socks_fit(piece: Any, allowed: Collection[str]) -> bool:
+    """Whether a pair is known to have one of the allowed heights."""
+    height = sock_height(piece)
+    return height is not None and height.value in allowed
+
+
 def swap_socks(
     item_ids: list[UUID],
     ranked_ids: Sequence[UUID],
@@ -279,10 +285,7 @@ def swap_socks(
             (
                 ranked
                 for ranked in ranked_ids
-                if ranked in pieces
-                and ranked not in fixed
-                and (height := sock_height(pieces[ranked]))
-                and height.value in heights
+                if ranked in pieces and ranked not in fixed and socks_fit(pieces[ranked], heights)
             ),
             None,
         )

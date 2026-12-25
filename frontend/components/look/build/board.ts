@@ -39,6 +39,8 @@ export type BoardAction =
   | { type: 'RETURN' }
   /** A typed match: unlike PICK it never takes a piece off, and it replaces its own kind. */
   | { type: 'ADD'; piece: BuildPiece }
+  /** Puts a piece where a listed one was, such as other socks; the rows stay as they are. */
+  | { type: 'SWAP'; out: string; piece: BuildPiece }
   | { type: 'UNDO'; before: Board }
   /** Leaves empty rows empty from here on. */
   | { type: 'SETTLE' }
@@ -220,6 +222,11 @@ export function boardReducer(board: Board, action: BoardAction): Board {
       const twin = looseTwin(board, action.piece);
       const cleared = twin ? boardReducer(board, { type: 'REMOVE', id: twin.id }) : board;
       return boardReducer(cleared, { type: 'PICK', piece: action.piece });
+    }
+    case 'SWAP': {
+      const { items } = board.studio;
+      if (!extrasOf(board).some((item) => item.id === action.out) || items.some((item) => item.id === action.piece.id)) return board;
+      return { ...withItems(board, items.map((item) => (item.id === action.out ? action.piece : item)), board.held), touched: true };
     }
     case 'UNDO':
       return {

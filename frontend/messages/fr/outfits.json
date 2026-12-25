@@ -339,6 +339,14 @@
     "unchecked": "Impossible de vérifier : {names}",
     "changePieces": "Changer les pièces",
     "otherSmallPieces": "Montré avec d’autres petits accessoires",
+    "hints": {
+      "croppedBottom": "Ce bas remonte. Essayez des chaussettes plus hautes.",
+      "boots": "Avec des bottes, prenez des chaussettes plus hautes.",
+      "dressShoes": "Avec des souliers, prenez des chaussettes plus hautes.",
+      "lowSneakers": "Avec des baskets basses, prenez des chaussettes plus courtes.",
+      "swapIn": "Mettre {name}",
+      "hide": "Masquer le conseil"
+    },
     "piecesChanged": "Les pièces ont changé. Touchez pour réessayer."
   },
   "list": {

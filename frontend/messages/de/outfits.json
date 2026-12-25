@@ -339,6 +339,14 @@
     "unchecked": "{names} konnte nicht geprüft werden",
     "changePieces": "Teile ändern",
     "otherSmallPieces": "Mit anderen Kleinteilen abgebildet",
+    "hints": {
+      "croppedBottom": "Die Hose rutscht hoch. Nimm längere Socken.",
+      "boots": "Zu Stiefeln passen längere Socken.",
+      "dressShoes": "Zu eleganten Schuhen passen längere Socken.",
+      "lowSneakers": "Zu flachen Sneakern passen kürzere Socken.",
+      "swapIn": "{name} einsetzen",
+      "hide": "Hinweis ausblenden"
+    },
     "piecesChanged": "Die Teile haben sich geändert. Tippe, um es erneut zu versuchen."
   },
   "list": {
