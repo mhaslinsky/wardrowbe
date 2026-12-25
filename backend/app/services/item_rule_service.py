@@ -54,6 +54,20 @@ async def _piece_rules(
     return [(PieceRule(*rule), holder_type) for *rule, holder_type in rows]
 
 
+async def rules_in_force(db: AsyncSession, owner_id: UUID) -> list[PieceRule]:
+    """A person's rules, without each "with" whose piece is archived or not owned."""
+    rows = await _piece_rules(
+        db,
+        owner_id,
+        or_(
+            ItemRule.kind == NEVER,
+            ItemRule.target_item_id.is_(None),
+            and_(Target.is_archived.is_(False), owned_item(Target.id)),
+        ),
+    )
+    return [rule for rule, _ in rows]
+
+
 class ItemRuleService:
     def __init__(self, db: AsyncSession):
         self.db = db

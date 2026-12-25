@@ -1,5 +1,6 @@
-"""Hints for an outfit being built: the piece rules it breaks and the socks that would mend it."""
+"""Hints for an outfit being built: the rules it breaks and the pieces that would mend it."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -10,35 +11,90 @@ from app.models.considering import owned_item
 from app.models.item import ClothingItem, ItemStatus
 from app.models.preference import UserPreference
 from app.models.user import User
+from app.services.item_rule_service import rules_in_force
 from app.services.outfit_name_service import own_pieces
-from app.utils.garment_vocabulary import DEFAULT_FORMALITY, FORMALITY, ITEM_ROLE
-from app.utils.piece_rules import BrokenRule, broken_rules, socks_fit, wearer_inseam_cm
+from app.utils.garment_vocabulary import DEFAULT_FORMALITY, FORMALITY, TYPES
+from app.utils.piece_rules import (
+    BrokenRule,
+    PieceRule,
+    broken_rules,
+    place,
+    socks_fit,
+    wearer_inseam_cm,
+)
 
-MAX_FITTING_SOCKS = 6
-SOCK_TYPES = [kind for kind, role in ITEM_ROLE.items() if role == "socks"]
+MAX_FIXES = 6
 
 
 @dataclass(frozen=True)
 class OutfitHint:
     rule: BrokenRule
-    socks: list[ClothingItem]
+    fixes: list[ClothingItem]
 
 
 async def outfit_hints(db: AsyncSession, owner: User, item_ids: list[UUID]) -> list[OutfitHint]:
     """What the owner's pieces ask of each other. Ids that are not theirs are left out."""
     pieces = await own_pieces(db, owner.id, item_ids)
-    rules = broken_rules(pieces, wearer_inseam_cm(owner.body_measurements))
-    if not rules:
+    if not pieces:
+        return []
+    rules = await rules_in_force(db, owner.id)
+    broken = broken_rules(pieces, wearer_inseam_cm(owner.body_measurements), rules)
+    if not broken:
         return []
     by_id = {piece.id: piece for piece in pieces}
-    wearable = [pair for pair in await _wearable_socks(db, owner.id) if pair.id not in by_id]
+    places = {rule: _places_to_fill(rule, by_id) for rule in broken}
+    wearable = [
+        piece
+        for piece in await _wearable(db, owner.id, set().union(*places.values()))
+        if piece.id not in by_id
+    ]
     return [
-        OutfitHint(rule, _best_first(wearable, by_id[rule.asked_by], rule.allowed))
-        for rule in rules
+        OutfitHint(
+            rule,
+            _best_first(
+                [
+                    piece
+                    for piece in wearable
+                    if place(piece.type) in places[rule] and _mends(piece, rule, pieces, rules)
+                ],
+                by_id[rule.asked_by],
+            ),
+        )
+        for rule in broken
     ]
 
 
-async def _wearable_socks(db: AsyncSession, owner_id: UUID) -> list[ClothingItem]:
+def _places_to_fill(rule: BrokenRule, by_id: dict[UUID, ClothingItem]) -> set[str]:
+    if rule.broken_by is not None:
+        return {place(by_id[rule.broken_by].type)}
+    return {place(option.target_type) for option in rule.wanted}
+
+
+def _mends(
+    piece: ClothingItem,
+    rule: BrokenRule,
+    pieces: Sequence[ClothingItem],
+    rules: Sequence[PieceRule],
+) -> bool:
+    if rule.allowed and not socks_fit(piece, rule.allowed):
+        return False
+    if rule.wanted and not any(option.covers(piece.id, piece.type) for option in rule.wanted):
+        return False
+    # It takes the place of what breaks the rule, or of what is worn there now.
+    kept = [
+        worn
+        for worn in pieces
+        if worn.id != rule.broken_by
+        and (not rule.wanted or worn.id == rule.asked_by or place(worn.type) != place(piece.type))
+    ]
+    return not any(
+        piece.id in (clash.asked_by, clash.broken_by)
+        for clash in broken_rules([*kept, piece], None, rules)
+        if clash.broken_by is not None and not clash.allowed
+    )
+
+
+async def _wearable(db: AsyncSession, owner_id: UUID, places: set[str]) -> list[ClothingItem]:
     excluded = await db.scalar(
         select(UserPreference.excluded_item_ids).where(UserPreference.user_id == owner_id)
     )
@@ -46,7 +102,7 @@ async def _wearable_socks(db: AsyncSession, owner_id: UUID) -> list[ClothingItem
         await db.scalars(
             select(ClothingItem).where(
                 ClothingItem.user_id == owner_id,
-                ClothingItem.type.in_(SOCK_TYPES),
+                ClothingItem.type.in_([kind for kind in TYPES if place(kind) in places]),
                 ClothingItem.status == ItemStatus.ready,
                 ClothingItem.is_archived.is_(False),
                 ClothingItem.needs_wash.is_(False),
@@ -63,17 +119,13 @@ def _formality(piece: ClothingItem) -> int | None:
     return FORMALITY.index(formality) if formality in FORMALITY else None
 
 
-def _best_first(
-    wearable: list[ClothingItem], asking: ClothingItem, allowed: tuple[str, ...]
-) -> list[ClothingItem]:
+def _best_first(fitting: list[ClothingItem], asking: ClothingItem) -> list[ClothingItem]:
     """As dressy as the piece that asks, then the most worn, which is how Build orders its rows."""
     wanted = _formality(asking)
 
-    def rank(pair: ClothingItem) -> tuple[int, int, str]:
-        dressy = _formality(pair)
+    def rank(piece: ClothingItem) -> tuple[int, int, str]:
+        dressy = _formality(piece)
         apart = len(FORMALITY) if wanted is None or dressy is None else abs(wanted - dressy)
-        return (apart, -(pair.wear_count or 0), str(pair.id))
+        return (apart, -(piece.wear_count or 0), str(piece.id))
 
-    return sorted((pair for pair in wearable if socks_fit(pair, allowed)), key=rank)[
-        :MAX_FITTING_SOCKS
-    ]
+    return sorted(fitting, key=rank)[:MAX_FIXES]
