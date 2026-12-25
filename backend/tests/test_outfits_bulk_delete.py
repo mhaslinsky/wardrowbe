@@ -392,7 +392,9 @@ async def test_select_all_matches_chip_list(
     assert {str(outfit_id) for outfit_id in remaining.scalars()} == all_ids - expected_ids
 
 
-@pytest.mark.parametrize("filters", [{"statuz": "accepted"}, {"ready_to_wear": "invalid"}])
+@pytest.mark.parametrize(
+    "filters", [{"statuz": "accepted"}, {"ready_to_wear": "invalid"}, {"is_pairing": True}]
+)
 async def test_select_all_rejects_invalid_filters_without_deleting(
     client, test_user, auth_headers, db_session, filters
 ):
