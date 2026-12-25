@@ -13,6 +13,7 @@ from app.api.ha import router as ha_router
 from app.api.health import router as health_router
 from app.api.images import router as images_router
 from app.api.inspiration import router as inspiration_router
+from app.api.item_rules import router as item_rules_router
 from app.api.items import router as items_router
 from app.api.learning import router as learning_router
 from app.api.notifications import router as notifications_router
@@ -37,6 +38,7 @@ api_router.include_router(health_router, tags=["health"])
 api_router.include_router(auth_router)
 api_router.include_router(users_router)
 api_router.include_router(items_router)
+api_router.include_router(item_rules_router)
 api_router.include_router(considering_router)
 api_router.include_router(clear_out_router)
 api_router.include_router(split_router)

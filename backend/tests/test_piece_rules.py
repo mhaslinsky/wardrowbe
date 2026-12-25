@@ -7,6 +7,7 @@ import pytest
 
 from app.utils.piece_rules import (
     PieceLength,
+    PieceRule,
     broken_rules,
     item_length,
     leg_length,
@@ -269,3 +270,73 @@ def test_swap_never_touches_a_pair_the_person_asked_for():
 def test_mentions_socks(text, about):
     names = ["Sunny stripes", "Red", "White Crew Socks", "Black No-Show Socks", None, ""]
     assert mentions_socks(text, names) is about
+
+
+def rule(asked_by, kind, target):
+    if isinstance(target, str):
+        return PieceRule(asked_by.id, kind, target)
+    return PieceRule(asked_by.id, kind, target.type, target.id)
+
+
+def person_codes(outfit, rules):
+    return [
+        (broken.code, broken.asked_by, broken.broken_by)
+        for broken in broken_rules(outfit, None, rules)
+    ]
+
+
+SHIRT, SECOND_SHIRT, JEANS, HAT = map(piece, ("shirt", "shirt", "jeans", "hat"))
+
+
+@pytest.mark.parametrize("target", [JEANS, "jeans"], ids=["piece", "type"])
+def test_never_is_broken_by_the_two_together_whichever_holds_the_rule(target):
+    never = [rule(SHIRT, "never", target)]
+    clash = [("never_with", SHIRT.id, JEANS.id)]
+    assert person_codes([SHIRT, JEANS], never) == person_codes([JEANS, SHIRT], never) == clash
+    assert person_codes([SHIRT, HAT], never) == person_codes([JEANS, HAT], never) == []
+
+
+def test_never_with_its_own_type_means_the_other_pieces_of_it():
+    never = [rule(SHIRT, "never", "shirt")]
+    assert person_codes([SHIRT, JEANS], never) == []
+    assert person_codes([SHIRT, SECOND_SHIRT], never) == [("never_with", SHIRT.id, SECOND_SHIRT.id)]
+
+
+def test_one_clash_is_told_once_however_many_rules_say_it():
+    never = [rule(SHIRT, "never", JEANS), rule(JEANS, "never", "shirt")]
+    assert person_codes([SHIRT, JEANS], never) == [("never_with", SHIRT.id, JEANS.id)]
+
+
+@pytest.mark.parametrize("target", [JEANS, "jeans"], ids=["piece", "type"])
+def test_with_is_broken_by_a_missing_target_and_holds_one_way(target):
+    wanted = [rule(SHIRT, "with", target)]
+    assert person_codes([SHIRT, HAT], wanted) == [("wear_with", SHIRT.id, None)]
+    assert person_codes([SHIRT, JEANS], wanted) == person_codes([JEANS, HAT], wanted) == []
+
+
+def test_targets_worn_in_one_place_are_alternatives_and_the_others_are_all_wanted():
+    chinos, belt = piece("chinos"), piece("belt")
+    wanted = [rule(SHIRT, "with", target) for target in (JEANS, chinos, HAT, belt)]
+    assert person_codes([SHIRT, chinos, HAT, belt], wanted) == []
+    assert person_codes([SHIRT, HAT, belt], wanted) == [("wear_with", SHIRT.id, None)]
+    # A belt does not stand in for a hat, though both are accessories.
+    (broken,) = broken_rules([SHIRT, JEANS, belt], None, wanted)
+    assert [option.target_id for option in broken.wanted] == [HAT.id]
+
+
+def test_a_persons_with_wins_over_a_sock_rule():
+    low, crew = socks("no-show"), socks("crew")
+    assert [broken.code for broken in broken_rules([CROPPED, low], None)] == ["cropped_bottom"]
+    for kept in (
+        rule(CROPPED, "with", low),
+        rule(low, "with", CROPPED),
+        rule(low, "with", "pants"),
+    ):
+        assert broken_rules([CROPPED, low], None, [kept]) == []
+    # Asking for socks of any kind says nothing of their height.
+    (broken,) = broken_rules([CROPPED, low], None, [rule(CROPPED, "with", "socks")])
+    assert broken.code == "cropped_bottom"
+    codes = [
+        broken.code for broken in broken_rules([CROPPED, low], None, [rule(CROPPED, "with", crew)])
+    ]
+    assert codes == ["wear_with", "cropped_bottom"]

@@ -5,6 +5,7 @@ with ``type``, ``subtype``, ``name``, ``notes`` and ``tags`` (``id`` and ``forma
 """
 
 import re
+from collections import defaultdict
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -25,6 +26,10 @@ CROPPED_BY_INCHES = 1
 LOW_SOCKS = ("no-show", "ankle")
 TALL_SOCKS = ("crew", "long")
 
+# The two kinds of rule a person can set, and the codes for breaking them.
+WITH, NEVER = "with", "never"
+WEAR_WITH, NEVER_WITH = "wear_with", "never_with"
+
 
 @dataclass(frozen=True)
 class PieceLength:
@@ -33,12 +38,30 @@ class PieceLength:
 
 
 @dataclass(frozen=True)
+class PieceRule:
+    """A person's rule on a piece. Without a target id it means any piece of the target type."""
+
+    asked_by: UUID
+    kind: str
+    target_type: str
+    target_id: UUID | None = None
+
+    def covers(self, piece_id: UUID, piece_type: object) -> bool:
+        if self.target_id is not None:
+            return piece_id == self.target_id
+        return piece_id != self.asked_by and _type(piece_type) == self.target_type
+
+
+@dataclass(frozen=True)
 class BrokenRule:
     code: str
     asked_by: UUID
     # None when the rule is broken by something missing rather than by a piece.
     broken_by: UUID | None
-    allowed: tuple[str, ...]
+    # The sock heights that would keep a sock rule; empty for a person's rule.
+    allowed: tuple[str, ...] = ()
+    # The "with" rules of which one is enough; empty for every other rule.
+    wanted: tuple[PieceRule, ...] = ()
 
 
 # "38x30", "W38 L30" and "38/30": the second number is the inseam in inches.
@@ -106,8 +129,19 @@ def _text(value: object) -> str:
     return re.sub(r"\bj\.?\s?crew\b", " ", text).replace("_", " ")
 
 
+def _type(value: object) -> str:
+    return _text(value).strip()
+
+
 def _role(piece: Any) -> str | None:
-    return ITEM_ROLE.get(_text(piece.type).strip())
+    return ITEM_ROLE.get(_type(piece.type))
+
+
+def place(piece_type: object) -> str:
+    """What a piece is worn as. Accessories share a role, but a belt does not stand in for a hat."""
+    kind = _type(piece_type)
+    role = ITEM_ROLE.get(kind)
+    return kind if role in (None, "accessory") else role
 
 
 def _own_words(notes: object) -> str:
@@ -246,16 +280,78 @@ def _sock_demands(pieces: Sequence[Any], inseam_cm: object) -> list[tuple[str, A
     return demands
 
 
-def broken_rules(pieces: Iterable[Any], inseam_cm: object) -> list[BrokenRule]:
-    """Every rule the outfit breaks. A length nobody knows, or no socks at all, breaks none."""
-    pieces = list(pieces)
-    demands = _sock_demands(pieces, inseam_cm)
+def rules_conflict(one: PieceRule, other: PieceRule, types: Mapping[UUID, str]) -> bool:
+    """Whether a "with" and a "never" cannot both be kept, given the types of the pieces they name."""
+    if one.kind == other.kind:
+        return False
+    wanted, banned = (one, other) if one.kind == WITH else (other, one)
+    if wanted.target_id is None:
+        return banned.asked_by == wanted.asked_by and (banned.target_id, banned.target_type) == (
+            None,
+            wanted.target_type,
+        )
+    ends = (wanted.asked_by, wanted.target_id)
+    return any(
+        banned.asked_by == holder and banned.covers(across, types[across])
+        for holder, across in (ends, ends[::-1])
+    )
+
+
+def _broken_person_rules(pieces: Sequence[Any], rules: Sequence[PieceRule]) -> list[BrokenRule]:
+    clashes: dict[frozenset[UUID], BrokenRule] = {}
+    wanted: dict[tuple[UUID, str], list[PieceRule]] = defaultdict(list)
+    for rule in rules:
+        if rule.kind == WITH:
+            # Targets worn in the same place are alternatives.
+            wanted[rule.asked_by, place(rule.target_type)].append(rule)
+            continue
+        for piece in pieces:
+            if rule.covers(piece.id, piece.type):
+                clashes.setdefault(
+                    frozenset((rule.asked_by, piece.id)),
+                    BrokenRule(NEVER_WITH, asked_by=rule.asked_by, broken_by=piece.id),
+                )
     return [
+        *clashes.values(),
+        *(
+            BrokenRule(WEAR_WITH, asked_by=asked_by, broken_by=None, wanted=tuple(options))
+            for (asked_by, _), options in wanted.items()
+            if not any(
+                option.covers(piece.id, piece.type) for option in options for piece in pieces
+            )
+        ),
+    ]
+
+
+def _person_chose(socks: Any, asking: Any, rules: Sequence[PieceRule]) -> bool:
+    """Whether a person's "with" asks for exactly these socks, or puts them with this piece."""
+    return any(
+        rule.kind == WITH
+        and (
+            rule.target_id == socks.id
+            or (rule.asked_by == socks.id and rule.covers(asking.id, asking.type))
+        )
+        for rule in rules
+    )
+
+
+def broken_rules(
+    pieces: Iterable[Any], inseam_cm: object, rules: Iterable[PieceRule] = ()
+) -> list[BrokenRule]:
+    """Every rule the outfit breaks, the person's own first, which win over the sock rules.
+
+    A length nobody knows, or no socks at all, breaks no sock rule.
+    """
+    pieces = list(pieces)
+    worn = {piece.id for piece in pieces}
+    held = [rule for rule in rules if rule.asked_by in worn]
+    demands = _sock_demands(pieces, inseam_cm)
+    return _broken_person_rules(pieces, held) + [
         BrokenRule(code, asked_by=asking.id, broken_by=socks.id, allowed=allowed)
         for socks in pieces
         if (height := sock_height(socks)) and height.value
         for code, asking, allowed in demands
-        if height.value not in allowed
+        if height.value not in allowed and not _person_chose(socks, asking, held)
     ]
 
 

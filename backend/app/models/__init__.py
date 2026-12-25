@@ -6,6 +6,7 @@ from app.models.fit_profile import UserFitProfile
 from app.models.identity import UserIdentity
 from app.models.item import ClothingItem, ItemHistory, ItemImage, WashHistory
 from app.models.item_review import ItemReview
+from app.models.item_rule import ItemRule
 from app.models.learning import (
     ItemPairScore,
     OutfitPerformance,
@@ -53,6 +54,7 @@ __all__ = [
     "ItemHistory",
     "ItemImage",
     "ItemReview",
+    "ItemRule",
     "WashHistory",
     "FamilyOutfitRating",
     "Outfit",
