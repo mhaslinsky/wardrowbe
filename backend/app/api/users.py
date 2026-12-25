@@ -164,7 +164,7 @@ async def put_preview_photo(
     db: DbSession,
     current_user: Annotated[User, Depends(get_current_user)],
     image: UploadFile,
-    angle: Literal["front", "quarter", "side"] = "front",
+    angle: Literal["front", "quarter", "side", "dressed"] = "front",
 ):
     from app.services.image_service import ALLOWED_EXTENSIONS, ImageService
     from app.services.preview_service import PreviewService
@@ -189,7 +189,7 @@ async def put_preview_photo(
 async def delete_preview_photo(
     db: DbSession,
     current_user: Annotated[User, Depends(get_current_user)],
-    angle: Literal["front", "quarter", "side"] = "front",
+    angle: Literal["front", "quarter", "side", "dressed"] = "front",
 ):
     from app.services.preview_service import PreviewService
 

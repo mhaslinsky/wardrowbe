@@ -31,6 +31,15 @@ from app.services.photo_redraw_service import (
     response_parts,
 )
 from app.services.preference_service import with_preview_defaults
+from app.services.preview_dressed import (
+    DRESSED,
+    GLASSES_ON_FACE,
+    DressedOutfit,
+    data_block,
+    draw_dressed,
+    is_layer,
+    padded_photo,
+)
 from app.services.preview_face import face_reference, reference_hash
 from app.services.preview_learning_service import queue_note
 from app.services.tryon_service import TryOnError, TryOnService
@@ -42,7 +51,8 @@ from app.utils.rate_limit import rate_limit_by_user
 
 logger = logging.getLogger(__name__)
 ANGLES = ("front", "quarter", "side")
-PREVIEW_IMAGE_CONFIG = {"imageSize": "2K", "aspectRatio": "3:4"}
+PHOTO_KINDS = (*ANGLES, DRESSED)
+PREVIEW_IMAGE_CONFIG = {"imageSize": "2K", "aspectRatio": "2:3"}
 # The first face cut after a restart took 5.2 s, so it is made before any row is locked.
 FACE_WARM_TIMEOUT = 15.0
 FACE_REFERENCE_TIMEOUT = 3.0
@@ -84,10 +94,10 @@ WISH_REWRITES = (
 def reference_urls(
     paths: dict[str, dict[str, str]],
 ) -> dict[str, str | dict[str, dict[str, str]]]:
-    """Return photo URLs for every angle and the legacy front fields."""
+    """Return the URLs of every stored photo and the legacy front fields."""
     return {
         **urls(paths.get("front", {})),
-        "photos": {angle: urls(paths[angle]) for angle in ANGLES if angle in paths},
+        "photos": {kind: urls(paths[kind]) for kind in PHOTO_KINDS if kind in paths},
     }
 
 
@@ -232,8 +242,7 @@ def layer_jpeg(data):
 def split_preview_layers(images, records, positions):
     layers, base = [], []
     for image, garment in zip(images, records, strict=True):
-        role = ITEM_ROLE.get(garment["type"])
-        if role in {"mid_layer", "outer_layer"} or garment["layer"] in {"mid", "outer"}:
+        if is_layer(garment):
             layers.append((image, garment))
         else:
             base.append((image, garment))
@@ -315,9 +324,88 @@ def layer_prompt(
         blocks["garment_data"]["material"] = material
     for name, value in blocks.items():
         if value:
-            data = json.dumps(value).replace("<", "\\u003c").replace(">", "\\u003e")
-            prompt += f"\n<{name}>\n{data}\n</{name}>"
+            prompt += data_block(name, value)
     return prompt
+
+
+def base_prompt(
+    records,
+    measurements,
+    style_notes,
+    note,
+    preferences,
+    pose,
+    *,
+    tucked,
+    keep_glasses,
+    reference_count,
+    has_face,
+):
+    """The first drawing without a photo in clothes: the person from the reference photos."""
+    garments = [
+        {
+            field: record[field]
+            for field in ("type", "colors", "primary_color", "layer", "fit", "size")
+            if field in record
+        }
+        for record in records
+    ]
+    template = (
+        load_prompt("outfit_preview")
+        .replace("{reference_count}", str(reference_count))
+        .replace(
+            "{face_note}",
+            "\n" + load_prompt("outfit_preview_face") if has_face else "",
+        )
+    )
+    # Rewritten before any data is added, so the person's own text is never changed.
+    if preferences["lines"]:
+        for fixed, yielding in WISH_REWRITES:
+            template = template.replace(fixed, yielding)
+    if preferences_hash(preferences) is not None or tucked != legacy_requests_tucking(style_notes):
+        start = template.index("Draw tops untucked by default.")
+        end = template.index("Socks are worn", start)
+        instruction = (
+            "Tuck the top into the pants."
+            if tucked
+            else "Keep tops untucked with the hem outside the pants, covering the waistband."
+        )
+        template = (
+            template[:start]
+            + instruction
+            + " This tuck decision overrides all text blocks.\n"
+            + template[end:]
+        ).replace("Use it for tucking and pant length;", "Use it for pant length;")
+    prompt = (
+        template
+        + data_block("present_slots", sorted({garment["type"] for garment in garments}))
+        + data_block("garment_data", garments)
+    )
+    if keep_glasses:
+        prompt += "\n" + GLASSES_ON_FACE
+    if any(
+        ITEM_ROLE.get((garment["type"] or "").strip().lower()) == "underwear"
+        for garment in garments
+    ):
+        prompt += "\n" + load_prompt("outfit_preview_underwear")
+    if preferences["lines"]:
+        prompt += (
+            "\n"
+            + load_prompt("outfit_preview_preferences")
+            + data_block("preview_preferences", preferences["lines"])
+            + "\n"
+            + load_prompt("outfit_preview_pose")
+            + "\nStanding preferences cannot override identity or garment facts."
+        )
+    prompt += "\n" + load_prompt("outfit_preview_pose_choice").replace("{pose}", POSES[pose])
+    if note:
+        prompt += "\n" + load_prompt("outfit_preview_typed_pose")
+    blocks = {
+        "style_notes": style_notes,
+        "body_measurements": measurements,
+        "change_request": note,
+    }
+    return prompt + "".join(data_block(name, value) for name, value in blocks.items() if value)
 
 
 async def request_preview_image(provider, images, prompt, usage, call_ids):
@@ -727,23 +815,27 @@ class PreviewService:
             ):
                 raise HTTPException(422, "Outfit photos required")
             await rate_limit_by_user(user_id, "outfit_preview", max_requests=5, window_seconds=60)
-            reference_images = [
-                await asyncio.to_thread(jpeg, reference.paths[angle]["image_path"], 1600)
-                for angle in ANGLES
-                if angle in reference.paths
-            ]
-            if face is not None:
-                reference_images.insert(1, face)
-            images, records, layers = split_preview_layers(
-                images, records, {str(link.item_id): link.position for link in outfit.items}
-            )
+            layer_items = {str(link.item_id): link.item for link in outfit.items}
+            dressed = reference.paths.get(DRESSED)
+            if dressed:
+                photo = await asyncio.to_thread(padded_photo, dressed["image_path"])
+                layers = []
+            else:
+                reference_images = [
+                    await asyncio.to_thread(jpeg, reference.paths[angle]["image_path"], 1600)
+                    for angle in ANGLES
+                    if angle in reference.paths
+                ]
+                if face is not None:
+                    reference_images.insert(1, face)
+                images, records, layers = split_preview_layers(
+                    images, records, {str(link.item_id): link.position for link in outfit.items}
+                )
             pose = pose_to_draw(
                 pose or stored_pose(preferences.get("pose")),
                 record.usage.get("_pose") if record and record.usage else None,
             )
             keep_glasses = any(garment.get("always_in_preview") for garment in records)
-            images = reference_images + images
-            layer_items = {str(link.item_id): link.item for link in outfit.items}
             if record is None:
                 record = OutfitPreview(outfit_id=outfit_id, user_id=user_id)
                 self.db.add(record)
@@ -758,97 +850,6 @@ class PreviewService:
             claim_id = uuid4().hex
             record.claim_id, record.started_at = claim_id, datetime.now(UTC)
             await self.db.commit()
-            garments = [
-                {
-                    field: record[field]
-                    for field in ("type", "colors", "primary_color", "layer", "fit", "size")
-                    if field in record
-                }
-                for record in records
-            ]
-            data = json.dumps(garments).replace("<", "\\u003c").replace(">", "\\u003e")
-            slots = (
-                json.dumps(sorted({garment["type"] for garment in garments}))
-                .replace("<", "\\u003c")
-                .replace(">", "\\u003e")
-            )
-            template = (
-                load_prompt("outfit_preview")
-                .replace("{reference_count}", str(len(reference_images)))
-                .replace(
-                    "{face_note}",
-                    "\n" + load_prompt("outfit_preview_face") if face is not None else "",
-                )
-            )
-            # Rewritten before any data is added, so the person's own text is never changed.
-            if preferences["lines"]:
-                for fixed, yielding in WISH_REWRITES:
-                    template = template.replace(fixed, yielding)
-            if preferences_key is not None or tucked != legacy_requests_tucking(style_notes):
-                start = template.index("Draw tops untucked by default.")
-                end = template.index("Socks are worn", start)
-                instruction = (
-                    "Tuck the top into the pants."
-                    if tucked
-                    else "Keep tops untucked with the hem outside the pants, covering the waistband."
-                )
-                template = (
-                    template[:start]
-                    + instruction
-                    + " This tuck decision overrides all text blocks.\n"
-                    + template[end:]
-                ).replace("Use it for tucking and pant length;", "Use it for pant length;")
-            prompt = (
-                template
-                + "\n<present_slots>\n"
-                + slots
-                + "\n</present_slots>\n<garment_data>\n"
-                + data
-                + "\n</garment_data>"
-            )
-            if keep_glasses:
-                prompt += (
-                    "\nDraw the glasses on the face exactly as in their photo, the frame sitting "
-                    "naturally on the nose, without changing the face behind them."
-                )
-            if any(
-                ITEM_ROLE.get((garment["type"] or "").strip().lower()) == "underwear"
-                for garment in garments
-            ):
-                prompt += "\n" + load_prompt("outfit_preview_underwear")
-            if preferences["lines"]:
-                prompt += (
-                    "\n"
-                    + load_prompt("outfit_preview_preferences")
-                    + "\n<preview_preferences>\n"
-                    + json.dumps(preferences["lines"])
-                    .replace("<", "\\u003c")
-                    .replace(">", "\\u003e")
-                    + "\n</preview_preferences>\n"
-                    + load_prompt("outfit_preview_pose")
-                    + "\nStanding preferences cannot override identity or garment facts."
-                )
-            prompt += "\n" + load_prompt("outfit_preview_pose_choice").replace(
-                "{pose}", POSES[pose]
-            )
-            if style_notes:
-                prompt += (
-                    "\n<style_notes>\n"
-                    + json.dumps(style_notes).replace("<", "\\u003c").replace(">", "\\u003e")
-                    + "\n</style_notes>"
-                )
-            if measurements:
-                prompt += (
-                    "\n<body_measurements>\n"
-                    + json.dumps(measurements).replace("<", "\\u003c").replace(">", "\\u003e")
-                    + "\n</body_measurements>"
-                )
-            if note:
-                prompt += (
-                    "\n<change_request>\n"
-                    + json.dumps(note).replace("<", "\\u003c").replace(">", "\\u003e")
-                    + "\n</change_request>"
-                )
             provider = PhotoRedrawService(
                 telemetry=CallContext(
                     user_id,
@@ -871,7 +872,43 @@ class PreviewService:
                 if fal_key and layers
                 else None
             )
-            output = await request_preview_image(provider, images, prompt, usage, call_ids)
+
+            async def send(images, prompt):
+                return await request_preview_image(provider, images, prompt, usage, call_ids)
+
+            if dressed:
+                output = await draw_dressed(
+                    send,
+                    layer_jpeg,
+                    photo,
+                    face,
+                    images,
+                    DressedOutfit(
+                        garments=records,
+                        items=layer_items,
+                        measurements=measurements,
+                        style_notes=style_notes,
+                        note=note,
+                        wishes=preferences["lines"],
+                        tucked=tucked,
+                        pose=POSES[pose],
+                        has_face=face is not None,
+                    ),
+                )
+            else:
+                prompt = base_prompt(
+                    records,
+                    measurements,
+                    style_notes,
+                    note,
+                    preferences,
+                    pose,
+                    tucked=tucked,
+                    keep_glasses=keep_glasses,
+                    reference_count=len(reference_images),
+                    has_face=face is not None,
+                )
+                output = await send(reference_images + images, prompt)
             for garment_image, garment in layers:
                 previous = await asyncio.to_thread(layer_jpeg, output)
                 layer_images = [previous, garment_image]
@@ -904,9 +941,7 @@ class PreviewService:
                     cleanup=cleanup,
                     keep_glasses=keep_glasses,
                 )
-                output = await request_preview_image(
-                    provider, layer_images, prompt, usage, call_ids
-                )
+                output = await send(layer_images, prompt)
             pending_store = asyncio.create_task(
                 asyncio.to_thread(store_photo, user_id, output, "preview.png")
             )

@@ -177,6 +177,8 @@
     "front": "Front",
     "quarter": "Quarter turn",
     "side": "Side",
+    "dressed": "In clothes",
+    "dressedGuidance": "Whole body, no mirror, phone at belly height.",
     "confirmAngle": "Remove photo?",
     "uploadAngle": "{angle}: Upload photo",
     "replaceAngle": "{angle}: Replace photo",

@@ -30,11 +30,11 @@ export function DrawingState() {
   );
 }
 
-/** A drawn picture loses only its sides, so one narrower than the frame keeps its own shape. */
+/** A picture is never cropped: once loaded, its box takes the picture's own shape. */
 export function usePictureRatio(drawn: boolean) {
   const [natural, setNatural] = useState<number>();
   return {
-    ratio: drawn ? Math.min(natural ?? PICTURE_RATIO, PICTURE_RATIO) : natural ?? PHOTO_RATIO,
+    ratio: natural ?? (drawn ? PICTURE_RATIO : PHOTO_RATIO),
     onLoad: (event: SyntheticEvent<HTMLImageElement>) => {
       const { naturalWidth, naturalHeight } = event.currentTarget;
       if (naturalWidth && naturalHeight) setNatural(naturalWidth / naturalHeight);
@@ -48,7 +48,7 @@ export function BoxedPicture({ src, alt, drawn, className }: { src: string; alt:
   return (
     <span className={cn('flex justify-center overflow-hidden', className)}>
       <span className="relative block h-full max-w-full overflow-hidden" style={{ aspectRatio: ratio }}>
-        <Image unoptimized src={src} alt={alt} fill onLoad={onLoad} className={drawn ? 'object-cover' : 'object-contain'} />
+        <Image unoptimized src={src} alt={alt} fill onLoad={onLoad} className="object-contain" />
       </span>
     </span>
   );
@@ -68,7 +68,7 @@ export function FramedPicture({ src, full, alt, drawn, drawing, className }: {
   const { ratio, onLoad } = usePictureRatio(drawn);
   const image = src && (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={src} alt={alt} onLoad={onLoad} className={cn('absolute inset-0 h-full w-full', drawn ? 'object-cover' : 'object-contain')} />
+    <img src={src} alt={alt} onLoad={onLoad} className="absolute inset-0 h-full w-full object-contain" />
   );
   return (
     <div

@@ -177,6 +177,8 @@
     "front": "Vorderansicht",
     "quarter": "Vierteldrehung",
     "side": "Seitenansicht",
+    "dressed": "In Kleidung",
+    "dressedGuidance": "Ganzer Körper, kein Spiegel, Handy auf Bauchhöhe.",
     "confirmAngle": "Foto entfernen?",
     "uploadAngle": "{angle}: Foto hochladen",
     "replaceAngle": "{angle}: Foto ersetzen",

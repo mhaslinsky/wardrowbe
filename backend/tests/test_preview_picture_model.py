@@ -16,7 +16,7 @@ from tests.test_photo_redraw import garment, reply
 from tests.test_preview_tryon import fal_http as fal_http
 
 MODELS_URL = "https://generativelanguage.googleapis.com/v1beta/models/"
-SHAPE = {"imageSize": "2K", "aspectRatio": "3:4"}
+SHAPE = {"imageSize": "2K", "aspectRatio": "2:3"}
 
 
 @pytest.mark.parametrize("tryon", [False, True], ids=["layer-edit", "cleanup"])

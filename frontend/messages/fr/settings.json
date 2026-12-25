@@ -177,6 +177,8 @@
     "front": "De face",
     "quarter": "De trois quarts",
     "side": "De profil",
+    "dressed": "En tenue",
+    "dressedGuidance": "En pied, sans miroir, téléphone à hauteur du ventre.",
     "confirmAngle": "Supprimer la photo ?",
     "uploadAngle": "{angle} : Importer une photo",
     "replaceAngle": "{angle} : Remplacer la photo",

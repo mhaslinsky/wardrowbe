@@ -177,6 +177,8 @@
     "front": "正面",
     "quarter": "四分之三側面",
     "side": "側面",
+    "dressed": "著裝",
+    "dressedGuidance": "全身、不用鏡子、手機與腹部同高。",
     "confirmAngle": "刪除照片？",
     "uploadAngle": "{angle}：上傳照片",
     "replaceAngle": "{angle}：更換照片",

@@ -177,6 +177,8 @@
     "front": "正面",
     "quarter": "斜め",
     "side": "側面",
+    "dressed": "着衣",
+    "dressedGuidance": "全身、鏡は使わず、スマホはお腹の高さで。",
     "confirmAngle": "写真を削除しますか？",
     "uploadAngle": "{angle}：写真をアップロード",
     "replaceAngle": "{angle}：写真を変更",

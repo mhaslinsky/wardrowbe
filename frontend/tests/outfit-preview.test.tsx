@@ -411,7 +411,7 @@ it('keeps stable photo URLs without an expiry refresh', async () => {
   expect(vi.mocked(fetch).mock.calls.every(([, options]) => options?.method === 'GET')).toBe(true);
 });
 
-it('shows three angle slots with independent upload and removal', async () => {
+it('shows three angles and the photo in clothes, each with its own upload and removal', async () => {
   const photos: Record<string, typeof saved> = { front: saved };
   vi.mocked(fetch).mockImplementation(async (url, options) => {
     const angle = new URL(String(url), 'https://test.local').searchParams.get('angle') ?? 'front';
@@ -422,8 +422,9 @@ it('shows three angle slots with independent upload and removal', async () => {
   render(<PreviewPhotoSettings />);
   fireEvent.click(screen.getByRole('button', { expanded: false }));
   await screen.findByRole('img', { name: 'title' });
-  expect(screen.getAllByRole('group')).toHaveLength(3);
-  for (const angle of ['quarter', 'side']) {
+  expect(screen.getAllByRole('group')).toHaveLength(4);
+  expect(within(screen.getByRole('group', { name: 'dressed' })).getByText('dressedGuidance')).toBeVisible();
+  for (const angle of ['quarter', 'side', 'dressed']) {
     const input = within(screen.getByRole('group', { name: angle })).getByLabelText('uploadAngle');
     fireEvent.change(input, { target: { files: [new File(['photo'], `${angle}.jpg`)] } });
     expect(await screen.findByRole('img', { name: angle })).toHaveAttribute('src', `/${angle}-medium`);
@@ -439,6 +440,13 @@ it('shows three angle slots with independent upload and removal', async () => {
   expect(screen.getByRole('img', { name: 'quarter' })).toBeVisible();
   expect(screen.getByRole('img', { name: 'title' })).toBeVisible();
   expect(fetch).toHaveBeenCalledWith('/api/v1/users/me/preview-photo?angle=side', expect.objectContaining({ method: 'DELETE' }));
+});
+
+it('leaves the photo in clothes out of the count of angles', async () => {
+  translation.locale = 'ja';
+  vi.mocked(fetch).mockResolvedValue(response({ photos: { front: saved, dressed: saved } }) as Response);
+  render(<PreviewPhotoSettings />);
+  expect(await screen.findByText('3方向中1方向を設定済み')).toBeVisible();
 });
 
 it('shows optional photos without a front photo', async () => {
