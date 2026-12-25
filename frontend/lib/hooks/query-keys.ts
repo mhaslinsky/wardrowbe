@@ -13,6 +13,7 @@ const FAMILY_OUTFITS = ['familyOutfits'] as const;
 const ANALYTICS = ['analytics'] as const;
 const LEARNING = ['learning'] as const;
 const ITEM = ['item'] as const;
+const ITEM_RULES = ['item-rules'] as const;
 const WEAR_STATS = ['wear-stats'] as const;
 const WEAR_HISTORY = ['wear-history'] as const;
 
@@ -54,6 +55,10 @@ export const queryKeys = {
   },
   item: (itemId: string) => [...ITEM, itemId] as const,
   everyItem: ITEM,
+  itemRules: {
+    all: ITEM_RULES,
+    item: (itemId: string) => [...ITEM_RULES, itemId] as const,
+  },
   itemTypes: ['item-types'] as const,
   colorDistribution: ['color-distribution'] as const,
   taggingProgress: ['tagging-progress'] as const,

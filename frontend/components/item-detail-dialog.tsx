@@ -97,6 +97,7 @@ import {
 } from '@/lib/hooks/use-translated-constants';
 import { ColorEyedropper } from '@/components/color-eyedropper';
 import { ACCEPTED_IMAGE_INPUT } from '@/lib/image-types';
+import { ItemRules } from '@/components/item-rules';
 import { ItemUsage } from '@/components/item-usage';
 import { PhotoRedrawControls } from '@/components/photo-redraw-controls';
 import { ItemTagsEditor, PieceLengthSelect } from '@/components/item-tags-editor';
@@ -1273,6 +1274,8 @@ export function ItemDetailDialog({ item, open, onOpenChange, onItemLeft }: ItemD
                   )}
 
                   <ItemUsage itemId={item.id} />
+
+                  <ItemRules key={item.id} itemId={item.id} />
 
                   {/* AI Analysis */}
                   {(hasAiTags || item.ai_description) && item.status === 'ready' && (

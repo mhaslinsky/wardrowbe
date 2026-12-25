@@ -349,6 +349,27 @@
     },
     "type": "类型",
     "unrecognizedType": "AI 识别为“{value}”，但这不是支持的类型。请在下方选择最接近的类型；可以将“{value}”保留为子类型。",
+    "rules": {
+      "add": "添加规则",
+      "anyOne": "任选其一",
+      "anyType": "{type}（任意）",
+      "archived": "已归档",
+      "loadError": "无法加载规则。",
+      "never": "不搭配",
+      "refusals": {
+        "conflict": "请先移除相反的规则。",
+        "exists": "已有此规则。",
+        "notOwned": "请选择你拥有的单品。"
+      },
+      "remove": "移除规则：{name}",
+      "removed": "已移除：{name}",
+      "saveError": "保存失败，请重试。",
+      "start": "搭配或不搭配",
+      "theirs": "在对方单品上设置",
+      "theirsForType": "在对方单品上设置：{type}",
+      "title": "规则",
+      "with": "搭配"
+    },
     "usage": {
       "empty": "尚未出现在任何穿搭中。",
       "loadFailed": "无法完整加载此单品的使用情况。",

@@ -16,6 +16,12 @@ export function slotsForType(type: string): readonly string[] {
   return ROLE_SLOTS[role] ?? [role];
 }
 
+/** What a piece is worn as; mirrors `place` in the backend's piece_rules.py. */
+export function placeOf(type: string): string {
+  const role = ITEM_ROLE[type];
+  return !role || role === 'accessory' ? type : role;
+}
+
 const ROLE_SORT_INDEX: Record<string, number> = Object.fromEntries(
   CANONICAL_ROLE_ORDER.map((role, idx) => [role, idx])
 );

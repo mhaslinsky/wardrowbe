@@ -349,6 +349,27 @@
     },
     "type": "類型",
     "unrecognizedType": "AI 辨識為「{value}」，但這不是支援的類型。請在下方選擇最接近的類型；可以將「{value}」保留為子類型。",
+    "rules": {
+      "add": "新增規則",
+      "anyOne": "任選其一",
+      "anyType": "{type}（任意）",
+      "archived": "已封存",
+      "loadError": "無法載入規則。",
+      "never": "不搭配",
+      "refusals": {
+        "conflict": "請先移除相反的規則。",
+        "exists": "已有此規則。",
+        "notOwned": "請選擇你擁有的單品。"
+      },
+      "remove": "移除規則：{name}",
+      "removed": "已移除：{name}",
+      "saveError": "儲存失敗，請再試一次。",
+      "start": "搭配或不搭配",
+      "theirs": "在對方單品上設定",
+      "theirsForType": "在對方單品上設定：{type}",
+      "title": "規則",
+      "with": "搭配"
+    },
     "usage": {
       "empty": "尚未出現在任何穿搭中。",
       "loadFailed": "無法完整載入此單品的使用情況。",
