@@ -79,6 +79,7 @@
     "addNote": "Ajouter une note",
     "history": "Historique",
     "more": "Autres actions",
+    "newFromThis": "Nouvelle tenue à partir de celle-ci",
     "alsoWorn": "Aussi porté : {dates}",
     "yourRating": "Votre note",
     "band": "Bracelet"
@@ -167,6 +168,7 @@
       "notFoundDesc": "Cette tenue n'existe plus. Elle a peut-être été supprimée depuis un autre onglet ou appareil."
     },
     "outfitUpdated": "Tenue mise à jour",
+    "savedSeparately": "Enregistrée comme une autre tenue. La première est toujours là.",
     "saveChanges": "Enregistrer les modifications",
     "saveError": "Échec de la sauvegarde de la tenue",
     "saveToLookbook": "Sauvegarder dans les tenues",
@@ -293,6 +295,8 @@
     "outfits": "Tenues",
     "save": "Enregistrer",
     "saveTitle": "Enregistrer la tenue",
+    "separates": "Sera enregistrée comme une autre tenue. Celle-ci reste.",
+    "sameMain": "Mêmes pièces principales. Changez-en une d’abord.",
     "typeAPiece": "Saisir une pièce",
     "seeOnMe": "Voir sur moi",
     "day": "Prévoir pour un jour",

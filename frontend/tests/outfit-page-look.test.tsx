@@ -167,7 +167,7 @@ it('keeps every action of the page within reach', async () => {
   expect(screen.getByRole('button', { name: 'Wear today' })).toBeEnabled()
   fireEvent.keyDown(screen.getByRole('button', { name: 'More actions' }), { key: 'Enter' })
   expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(
-    ['Wear on…', 'Edit', 'Add note', 'Save to Outfits', 'Back to Outfits', 'Delete'],
+    ['Wear on…', 'Edit', 'New outfit from this', 'Add note', 'Save to Outfits', 'Back to Outfits', 'Delete'],
   )
 })
 
@@ -198,6 +198,19 @@ it('logs today from Wear today', async () => {
   renderPage()
   fireEvent.click(await screen.findByRole('button', { name: 'Wear today' }))
   await waitFor(() => expect(post).toHaveBeenCalledWith('/outfits/o1/wear-today', { scheduled_for: '2026-10-05' }))
+})
+
+it('offers a new outfit from this one, unless a piece is not bought', async () => {
+  const view = renderPage()
+  await screen.findByText('Not worn yet')
+  fireEvent.keyDown(screen.getByRole('button', { name: 'More actions' }), { key: 'Enter' })
+  expect(screen.getByRole('menuitem', { name: 'New outfit from this' })).toHaveAttribute('href', '/dashboard/outfits/new?from=o1')
+  view.unmount()
+  outfit = { ...base, unowned_item_ids: ['socks'] }
+  renderPage()
+  await screen.findByText('Not worn yet')
+  fireEvent.keyDown(screen.getByRole('button', { name: 'More actions' }), { key: 'Enter' })
+  expect(screen.getByRole('menuitem', { name: 'New outfit from this' })).toHaveAttribute('aria-disabled', 'true')
 })
 
 it('puts small pieces together after the main ones', async () => {

@@ -57,6 +57,33 @@ async def test_saving_a_matching_look_reuses_the_outfit(
     assert await outfit_count(db_session, test_user.id) == 1
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fields", [{}, {"mark_worn": True}, {"scheduled_for": "tomorrow"}])
+async def test_a_new_outfit_never_changes_the_one_it_starts_from(
+    client, auth_headers, db_session, test_user, wardrobe, fields
+):
+    if "scheduled_for" in fields:
+        fields = {"scheduled_for": str(get_user_today(test_user) + timedelta(days=1))}
+    main = [wardrobe["t-shirt"], wardrobe["jeans"]]
+    first = await save_look(client, auth_headers, [*main, wardrobe["sneakers"]])
+    body = {"occasion": "casual", "name": "Second", "starts_from": first["id"], **fields}
+
+    refused = await client.post(
+        "/api/v1/outfits/studio",
+        json={"items": [*main, wardrobe["sneakers"], wardrobe["socks"]], **body},
+        headers=auth_headers,
+    )
+
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["detail"]["error_code"] == "SAME_OUTFIT"
+    second = await save_look(client, auth_headers, [*main, wardrobe["boots"]], **body)
+    assert second["id"] != first["id"]
+    kept = (await client.get(f"/api/v1/outfits/{first['id']}", headers=auth_headers)).json()
+    assert kept["name"] == "Look"
+    assert {item["id"] for item in kept["items"]} == {*main, wardrobe["sneakers"]}
+    assert await wear_dates(db_session, first["id"]) == []
+
+
 async def wear_dates(db_session, outfit_id):
     rows = await db_session.scalars(
         select(OutfitWear.local_date)

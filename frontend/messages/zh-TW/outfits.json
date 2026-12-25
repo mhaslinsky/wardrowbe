@@ -79,6 +79,7 @@
     "addNote": "新增備註",
     "history": "歷史",
     "more": "更多操作",
+    "newFromThis": "以此新建穿搭",
     "alsoWorn": "也穿過：{dates}",
     "yourRating": "你的評分",
     "band": "錶帶"
@@ -167,6 +168,7 @@
       "notFoundDesc": "這套穿搭已不存在，可能已在其他分頁或裝置上被刪除。"
     },
     "outfitUpdated": "穿搭已更新",
+    "savedSeparately": "已另存為一套穿搭，原來那套還在。",
     "saveChanges": "儲存變更",
     "saveError": "儲存穿搭失敗",
     "saveToLookbook": "儲存至穿搭",
@@ -293,6 +295,8 @@
     "outfits": "穿搭",
     "save": "儲存",
     "saveTitle": "儲存穿搭",
+    "separates": "將另存為一套穿搭，這套會保留。",
+    "sameMain": "主要單品相同，請先換一件。",
     "typeAPiece": "輸入單品",
     "seeOnMe": "看我上身",
     "day": "安排到某一天",

@@ -1,6 +1,7 @@
 from datetime import UTC, date, datetime
 from uuid import UUID, uuid4
 
+from fastapi import HTTPException
 from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -113,11 +114,13 @@ class StudioService:
         save: bool = False,
         keyed: bool = False,
         name_is_suggestion: bool = False,
+        starts_from: UUID | None = None,
     ) -> Outfit:
         """Create an outfit; with save it reuses the one with these pieces and marks it saved.
 
         With keyed it returns the one with these pieces unchanged, or creates it with their key.
         A suggested name only fills in for a reused outfit that has none.
+        With starts_from it refuses pieces that would only change the outfit they came from.
         """
         if mark_worn:
             await WearService(self.db).begin(user, scheduled_for)
@@ -144,6 +147,8 @@ class StudioService:
         suggestions = SuggestionService(self.db)
         new_id = outfit_id or uuid4()
         key = await suggestions.identity_key_for_items(user.id, item_ids, new_id)
+        if starts_from is not None:
+            await self._refuse_same_outfit(user.id, starts_from, key)
         display = {
             "name": name,
             "season": season,
@@ -252,6 +257,29 @@ class StudioService:
             self._mark_saved(record, display, name_is_suggestion)
         await self.db.flush()
         return await self._reload_outfit(outfit.id)
+
+    async def _refuse_same_outfit(self, user_id: UUID, source_id: UUID, key: str) -> None:
+        """Compare keys and not ids: an old copy shares its key with the outfit a save reuses."""
+        source_items = list(
+            await self.db.scalars(
+                select(OutfitItem.item_id)
+                .join(Outfit, Outfit.id == OutfitItem.outfit_id)
+                .where(Outfit.id == source_id, Outfit.user_id == user_id)
+            )
+        )
+        if not source_items:
+            return
+        source_key = await SuggestionService(self.db).identity_key_for_items(
+            user_id, source_items, source_id
+        )
+        if source_key == key:
+            raise HTTPException(
+                409,
+                detail={
+                    "error_code": "SAME_OUTFIT",
+                    "message": "Change a main piece to make a new outfit",
+                },
+            )
 
     @staticmethod
     def _mark_saved(

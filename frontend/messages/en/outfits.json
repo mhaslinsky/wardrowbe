@@ -79,6 +79,7 @@
     "addNote": "Add note",
     "history": "History",
     "more": "More actions",
+    "newFromThis": "New outfit from this",
     "alsoWorn": "Also worn {dates}",
     "yourRating": "Your rating",
     "band": "Band"
@@ -167,6 +168,7 @@
       "notFoundDesc": "This outfit no longer exists. It may have been deleted from another tab or device."
     },
     "outfitUpdated": "Outfit updated",
+    "savedSeparately": "Saved as another outfit. The first one is still there.",
     "saveChanges": "Save Changes",
     "saveError": "Failed to save outfit",
     "saveToLookbook": "Save to Outfits",
@@ -293,6 +295,8 @@
     "outfits": "Outfits",
     "save": "Save",
     "saveTitle": "Save outfit",
+    "separates": "Saves as another outfit. This one stays.",
+    "sameMain": "Same main pieces. Change one first.",
     "typeAPiece": "Type a piece",
     "seeOnMe": "See it on me",
     "day": "Plan for a day",
