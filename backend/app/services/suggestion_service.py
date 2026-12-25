@@ -11,7 +11,7 @@ from sqlalchemy.orm.attributes import set_committed_value
 
 from app.models.considering import owned_item
 from app.models.item import ClothingItem, ItemHistory, ItemImage
-from app.models.outfit import PAIRING_OCCASION, Outfit, OutfitItem, UserFeedback
+from app.models.outfit import Outfit, OutfitItem, UserFeedback
 from app.models.outfit_record import (
     InspirationImport,
     OutfitIdMap,
@@ -32,6 +32,7 @@ from app.services.outfit_tries import TRY_KEY, clear_try_mark, lock_user_and_out
 from app.services.photo_redraw_service import retained_paths
 from app.utils.timezone import get_user_today
 
+# Every stored origin. "pairing" is no longer written, and old rows still hold it.
 SuggestionOrigin = Literal["scheduled", "on_demand", "pairing", "external", "inspiration", "manual"]
 OPEN_STATUSES = ("suggested", "viewed")
 
@@ -174,7 +175,6 @@ class SuggestionService:
         adopt_outfit: Outfit | None = None,
         *,
         identity_key: str | None = None,
-        suggestion_id: UUID | None = None,
         name_from_headline: bool = False,
     ) -> OutfitSuggestion:
         outfit_id = adopt_outfit.id if adopt_outfit is not None else uuid4()
@@ -223,7 +223,6 @@ class SuggestionService:
                 matching_outfit_id = winner.id
 
         suggestion = OutfitSuggestion(
-            id=suggestion_id,
             user_id=user.id,
             outfit_id=matching_outfit_id,
             origin=origin,
@@ -324,8 +323,7 @@ class SuggestionService:
             "manual",
             day,
             None,
-            # A row under the pairing occasion does not count as a plan.
-            None if outfit.occasion == PAIRING_OCCASION else outfit.occasion,
+            outfit.occasion,
             None,
             None,
             identity_key=outfit.identity_key,
@@ -500,8 +498,6 @@ class SuggestionService:
         never_at = await self.db.scalar(
             select(Outfit.never_at).where(Outfit.id == suggestion.outfit_id)
         )
-        # Deleting a pairing keeps an answered card as manual, and it must not come back open.
-        deleted_pairing = suggestion.origin == "manual" and not suggestion.is_plan
         worn_that_day = await self.db.scalar(
             select(
                 select(OutfitWear.id)
@@ -518,7 +514,6 @@ class SuggestionService:
             or worn_that_day
             or suggestion.suggested_for < get_user_today(user)
             or never_at is not None
-            or deleted_pairing
             # Every proposed piece has been deleted since.
             or not suggestion.proposed_items
         ):

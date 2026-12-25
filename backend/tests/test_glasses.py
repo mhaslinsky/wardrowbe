@@ -218,8 +218,7 @@ async def test_switch_api_default_update_reset_and_null(
 
 
 def test_glasses_are_not_outfit_prompt_types():
-    for name in ("recommendation", "item_pairing"):
-        assert "glasses" not in render_outfit_prompt(load_prompt(name))
+    assert "glasses" not in render_outfit_prompt(load_prompt("recommendation"))
     assert ITEM_ROLE["glasses"] == "accessory"
     assert "glasses" in NEAR_FACE_TYPES
 

@@ -44,11 +44,6 @@ function outfit(id: string, name: string | null, scheduled_for: string | null) {
   }
 }
 
-// A pairing that matched an existing outfit: its own ID differs from the outfit's.
-function pairing(id: string, name: string | null, scheduled_for: string | null) {
-  return { ...outfit(id, name, scheduled_for), outfit_id: `matched-${id}` }
-}
-
 function page<Entry>(key: string, entries: Entry[], pageNumber: number, total: number) {
   return {
     [key]: entries,
@@ -62,14 +57,12 @@ function page<Entry>(key: string, entries: Entry[], pageNumber: number, total: n
 type Params = Record<string, string>
 type Responses = {
   outfits: (params: Params) => unknown
-  pairings: (params: Params) => unknown
 }
 
 function mockApi(responses: Responses) {
   vi.mocked(api.get).mockImplementation(async (url: string, options?: { params?: Params }) => {
     const params = options?.params ?? {}
     if (url === '/outfits') return responses.outfits(params)
-    if (url === '/pairings') return responses.pairings(params)
     throw new Error(`unexpected GET ${url}`)
   })
 }
@@ -105,24 +98,21 @@ describe('ItemUsage', () => {
     vi.mocked(api.get).mockReset()
   })
 
-  it('asks only for owned outfits without pairings, and for pairings, both filtered by the item', async () => {
+  it('asks only for owned outfits that hold the item', async () => {
     mockApi({
       outfits: () => page('outfits', [], 1, 0),
-      pairings: () => page('pairings', [], 1, 0),
     })
 
     renderUsage()
 
-    await waitFor(() => expect(callsTo('/pairings')).toHaveLength(1))
+    await waitFor(() => expect(callsTo('/outfits')).toHaveLength(1))
     expect(callsTo('/outfits')[0]).toMatchObject({
       item_id: 'i1',
-      is_pairing: 'false',
       owned_only: 'true',
     })
-    expect(callsTo('/pairings')[0]).toMatchObject({ item_id: 'i1' })
   })
 
-  it('lists each outfit and pairing with a link to its page', async () => {
+  it('lists each outfit with a link to its page', async () => {
     mockApi({
       outfits: () =>
         page(
@@ -136,7 +126,6 @@ describe('ItemUsage', () => {
           1,
           3,
         ),
-      pairings: () => page('pairings', [pairing('p1', null, '2026-12-02')], 1, 1),
     })
 
     renderUsage()
@@ -156,13 +145,7 @@ describe('ItemUsage', () => {
     const errands = within(outfits).getByRole('link', { name: /Errands/ })
     expect(errands).toHaveTextContent(/Sep 14, 2026|9\/14\/2026/)
     expect(errands).not.toHaveTextContent(usage.lookbook)
-    const pairings = screen.getByRole('list', {
-      name: 'Pairings (1)',
-    })
-    expect(within(pairings).getAllByRole('link')).toHaveLength(1)
-    expect(within(pairings).getByRole('link')).toHaveAttribute('href', '/dashboard/outfits/matched-p1')
     expect(screen.getByText('Outfits (3)')).toBeInTheDocument()
-    expect(screen.getByText('Pairings (1)')).toBeInTheDocument()
   })
 
   it('says Lookbook for an undated outfit only when it was saved', async () => {
@@ -172,19 +155,18 @@ describe('ItemUsage', () => {
           'outfits',
           [
             { ...outfit('o1', 'Saved look', null), saved_at: '2026-12-01T00:00:00Z' },
-            outfit('o2', 'Matched by a pairing', null),
+            outfit('o2', 'Never saved', null),
           ],
           1,
           2,
         ),
-      pairings: () => page('pairings', [], 1, 0),
     })
 
     renderUsage()
 
     const saved = await screen.findByRole('link', { name: /Saved look/ })
     expect(within(saved).getByText(usage.lookbook)).toBeInTheDocument()
-    const unsaved = screen.getByRole('link', { name: /Matched by a pairing/ })
+    const unsaved = screen.getByRole('link', { name: /Never saved/ })
     expect(within(unsaved).queryByText(usage.lookbook)).not.toBeInTheDocument()
   })
 
@@ -197,7 +179,6 @@ describe('ItemUsage', () => {
         params.page === '2'
           ? page('outfits', [outfit('o5', 'Look 5', '2026-12-01')], 2, 6)
           : page('outfits', first, 1, 6),
-      pairings: () => page('pairings', [], 1, 0),
     })
 
     renderUsage()
@@ -209,10 +190,9 @@ describe('ItemUsage', () => {
     expect(screen.queryByRole('button', { name: loadMore })).not.toBeInTheDocument()
   })
 
-  it('says the item is in no outfit or pairing when both lists are empty', async () => {
+  it('says the item is in no outfit when the list is empty', async () => {
     mockApi({
       outfits: () => page('outfits', [], 1, 0),
-      pairings: () => page('pairings', [], 1, 0),
     })
 
     renderUsage()
@@ -221,48 +201,16 @@ describe('ItemUsage', () => {
     expect(screen.queryByRole('list')).not.toBeInTheDocument()
   })
 
-  it('shows one list when the item is only in pairings', async () => {
-    mockApi({
-      outfits: () => page('outfits', [], 1, 0),
-      pairings: () => page('pairings', [pairing('p1', 'Pair', '2026-12-02')], 1, 1),
-    })
-
-    renderUsage()
-
-    expect(await screen.findByText('Pairings (1)')).toBeInTheDocument()
-    expect(screen.queryByText(/Outfits \(/)).not.toBeInTheDocument()
-    expect(screen.queryByText(usage.empty)).not.toBeInTheDocument()
-  })
-
   it('reports a failed load instead of claiming the item is unused', async () => {
     mockApi({
       outfits: () => {
         throw new Error('boom')
       },
-      pairings: () => page('pairings', [], 1, 0),
     })
 
     renderUsage()
 
     expect(await screen.findByText(usage.loadFailed)).toBeInTheDocument()
     expect(screen.queryByText(usage.empty)).not.toBeInTheDocument()
-  })
-
-  it('keeps the list that loaded when the other one fails', async () => {
-    mockApi({
-      outfits: () => {
-        throw new Error('boom')
-      },
-      pairings: () => page('pairings', [pairing('p1', 'Pair', '2026-12-02')], 1, 1),
-    })
-
-    renderUsage()
-
-    expect(await screen.findByText(usage.loadFailed)).toBeInTheDocument()
-    expect(await screen.findByText('Pairings (1)')).toBeInTheDocument()
-    expect(screen.getByRole('link')).toHaveAttribute(
-      'href',
-      '/dashboard/outfits/matched-p1',
-    )
   })
 })

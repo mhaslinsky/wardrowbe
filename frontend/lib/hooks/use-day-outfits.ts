@@ -14,7 +14,7 @@ interface DaySuggestion {
   id: string;
   outfit_id: string;
   status: string;
-  origin: 'scheduled' | 'on_demand' | 'pairing' | 'external' | 'inspiration' | 'manual';
+  origin: 'scheduled' | 'on_demand' | 'external' | 'inspiration' | 'manual';
   occasion: string | null;
   suggested_for: string;
   proposed_items: { item_id: string; layer_type: string | null; position: number }[];
@@ -41,9 +41,9 @@ export const asDayLook = (row: SuggestionCard) => ({
   proposed: row.proposed_items,
 });
 
-/** A plan for a day that is still open. Build can leave several on one day; the newest counts. A deleted pairing leaves manual rows too. */
-export const isOpenPlan = ({ origin, occasion, status }: Pick<DaySuggestion, 'origin' | 'occasion' | 'status'>) =>
-  origin === 'manual' && occasion !== 'pairing' && (status === 'suggested' || status === 'viewed');
+/** A plan for a day that is still open. Build can leave several on one day; the newest counts. */
+export const isOpenPlan = ({ origin, status }: Pick<DaySuggestion, 'origin' | 'status'>) =>
+  origin === 'manual' && (status === 'suggested' || status === 'viewed');
 
 interface SuggestionWear extends WearReply {
   outfit_id: string;

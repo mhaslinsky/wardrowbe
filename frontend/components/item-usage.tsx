@@ -7,7 +7,6 @@ import { Shirt } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { useInfiniteOutfits } from '@/lib/hooks/use-outfits';
-import { usePairings } from '@/lib/hooks/use-pairings';
 import { useOutfitTitle } from '@/lib/hooks/use-outfit-title';
 import { useTypeLabel } from '@/lib/hooks/use-translated-constants';
 import type { Outfit, OutfitItem } from '@/lib/types';
@@ -17,7 +16,6 @@ const PAGE_SIZE = 5;
 
 interface UsageEntry {
   id: string;
-  key?: string;
   title: string;
   date: string | null | undefined;
   saved: boolean;
@@ -46,7 +44,7 @@ function UsageList({ label, entries, hasMore, loadingMore, onLoadMore }: UsageLi
       </p>
       <ul aria-labelledby={labelId} className="space-y-0.5">
         {entries.map((entry) => (
-          <li key={entry.key ?? entry.id}>
+          <li key={entry.id}>
             <Link
               href={`/dashboard/outfits/${entry.id}`}
               className="-mx-1.5 flex items-center gap-2 rounded-md px-1.5 py-1 text-xs transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -100,15 +98,12 @@ export function ItemUsage({ itemId }: { itemId: string }) {
   const t = useTranslations('wardrobe.itemDetail.usage');
   const getTitle = useOutfitTitle();
   const outfits = useInfiniteOutfits(
-    { item_id: itemId, is_pairing: false, owned_only: true },
+    { item_id: itemId, owned_only: true },
     PAGE_SIZE,
   );
-  const pairings = usePairings(PAGE_SIZE, { itemId });
 
   const outfitPages = outfits.data?.pages ?? [];
-  const pairingPages = pairings.data?.pages ?? [];
   const outfitTotal = outfitPages[0]?.total ?? 0;
-  const pairingTotal = pairingPages[0]?.total ?? 0;
 
   const outfitEntries: UsageEntry[] = outfitPages
     .flatMap((page) => page.outfits)
@@ -119,33 +114,21 @@ export function ItemUsage({ itemId }: { itemId: string }) {
       saved: !!outfit.saved_at,
       items: outfit.items,
     }));
-  const pairingEntries: UsageEntry[] = pairingPages
-    .flatMap((page) => page.pairings)
-    .map((pairing) => ({
-      // Two pairings can match one outfit, so the row is keyed by the pairing.
-      key: pairing.id,
-      id: pairing.outfit_id,
-      title: getTitle({ ...pairing, name: null }),
-      date: pairing.feedback?.worn_at ?? pairing.scheduled_for,
-      saved: false,
-      items: pairing.items,
-    }));
 
-  const failed = outfits.isError || pairings.isError;
   let body;
-  if (outfits.isPending || pairings.isPending) {
+  if (outfits.isPending) {
     body = (
       <div className="space-y-1.5" aria-hidden="true">
         <div className="h-6 animate-pulse rounded-md bg-muted" />
         <div className="h-6 w-2/3 animate-pulse rounded-md bg-muted" />
       </div>
     );
-  } else if (!failed && outfitTotal === 0 && pairingTotal === 0) {
+  } else if (!outfits.isError && outfitTotal === 0) {
     body = <p className="text-xs text-muted-foreground">{t('empty')}</p>;
   } else {
     body = (
       <div className="space-y-3">
-        {failed && <p className="text-xs text-muted-foreground">{t('loadFailed')}</p>}
+        {outfits.isError && <p className="text-xs text-muted-foreground">{t('loadFailed')}</p>}
         {outfitTotal > 0 && (
           <UsageList
             label={t('outfits', { count: outfitTotal })}
@@ -153,15 +136,6 @@ export function ItemUsage({ itemId }: { itemId: string }) {
             hasMore={!!outfits.hasNextPage}
             loadingMore={outfits.isFetchingNextPage}
             onLoadMore={() => outfits.fetchNextPage()}
-          />
-        )}
-        {pairingTotal > 0 && (
-          <UsageList
-            label={t('pairings', { count: pairingTotal })}
-            entries={pairingEntries}
-            hasMore={!!pairings.hasNextPage}
-            loadingMore={pairings.isFetchingNextPage}
-            onLoadMore={() => pairings.fetchNextPage()}
           />
         )}
       </div>

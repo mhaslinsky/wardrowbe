@@ -33,7 +33,6 @@
     "external": "Extern",
     "lookbookTemplate": "Gespeichertes Outfit",
     "outfitFallback": "{occasion}-Outfit",
-    "pairing": "Kombination",
     "replacement": "Ersatz",
     "studio": "Studio",
     "woreInsteadFallback": "{occasion} (stattdessen getragen)",
@@ -108,7 +107,6 @@
     "ai": "Noch keine KI-Vorschläge.",
     "all": "Noch keine Outfits. Erstelle deinen ersten Look!",
     "myLooks": "Noch keine gespeicherten Outfits.",
-    "pairings": "Noch keine Kombinationen.",
     "replacements": "Noch keine Ersatz-Outfits.",
     "worn": "Noch keine getragenen Outfits.",
     "ready": "Nichts ist tragebereit."
@@ -118,7 +116,6 @@
     "ai": "KI",
     "all": "Alle",
     "lookbook": "Gespeichert",
-    "pairings": "Kombinationen",
     "replacements": "Ersatz",
     "worn": "Getragen",
     "readyToWear": "Tragebereit"

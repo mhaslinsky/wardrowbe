@@ -18,7 +18,6 @@ from app.models.outfit import Outfit
 from app.models.preview import OutfitPreview
 from app.services.ai_service import AIService
 from app.services.ai_telemetry_service import _enqueue
-from app.services.pairing_service import PairingService
 from app.services.recommendation_service import RecommendationService
 from app.services.selfie_service import match_selfie
 from tests.conftest import TEST_DATABASE_URL
@@ -338,7 +337,7 @@ async def test_pending_recordings_leave_request_pool_capacity(telemetry, test_us
             await telemetry.record_ai_call(
                 client,
                 "https://stub.test",
-                context=telemetry.CallContext(test_user.id, "pairing"),
+                context=telemetry.CallContext(test_user.id, "trip_suggestion"),
                 model="model",
                 body={},
             )
@@ -370,7 +369,7 @@ async def test_write_deadline_cleans_up_held_write(telemetry, test_user, monkeyp
     await telemetry.record_ai_call(
         client,
         "https://stub.test",
-        context=telemetry.CallContext(test_user.id, "pairing"),
+        context=telemetry.CallContext(test_user.id, "trip_suggestion"),
         model="model",
         body={},
     )
@@ -382,7 +381,7 @@ async def test_write_deadline_cleans_up_held_write(telemetry, test_user, monkeyp
 
 
 async def test_plain_text_privacy_and_fractional_cost_round_trip(telemetry, db_session, test_user):
-    context = telemetry.CallContext(test_user.id, "pairing")
+    context = telemetry.CallContext(test_user.id, "trip_suggestion")
     client = AsyncMock()
     client.post.return_value = httpx.Response(
         200, json=chat_reply("plain private text", usage={"cost": 0.0123456789, "currency": "USD"})
@@ -411,7 +410,7 @@ async def test_nonfinite_cost_is_absent(telemetry, test_user):
         await telemetry.record_ai_call(
             client,
             "https://stub.test",
-            context=telemetry.CallContext(test_user.id, "pairing"),
+            context=telemetry.CallContext(test_user.id, "trip_suggestion"),
             model="model",
             body={},
         )
@@ -440,7 +439,7 @@ async def test_hash_covers_exact_unicode_transport_bytes(telemetry, test_user):
             await telemetry.record_ai_call(
                 client,
                 "https://stub.test",
-                context=telemetry.CallContext(test_user.id, "pairing"),
+                context=telemetry.CallContext(test_user.id, "trip_suggestion"),
                 model="model",
                 body=body,
             )
@@ -453,7 +452,7 @@ async def test_hash_covers_exact_unicode_transport_bytes(telemetry, test_user):
 
 async def test_text_call_starts_new_chain(telemetry, test_user):
     context = telemetry.CallContext(
-        test_user.id, "pairing", last_call_id=uuid4(), failure_reason="http_error"
+        test_user.id, "trip_suggestion", last_call_id=uuid4(), failure_reason="http_error"
     )
     service = AIService(telemetry=context)
     saved = []
@@ -558,7 +557,7 @@ async def test_usage_numeric_leaves_and_metadata_bounds(telemetry, test_user):
         await telemetry.record_ai_call(
             client,
             "https://stub.test",
-            context=telemetry.CallContext(test_user.id, "pairing"),
+            context=telemetry.CallContext(test_user.id, "trip_suggestion"),
             model="model",
             body={},
         )
@@ -644,8 +643,7 @@ async def test_preview_caller_keeps_exact_call_id(
     assert preview.usage["_ai_call_id"] == str(recorded[0].id)
 
 
-@pytest.mark.parametrize("feature", ["trip_suggestion", "pairing"])
-async def test_outfit_callers_keep_call_id(telemetry, db_session, test_user, feature):
+async def test_outfit_callers_keep_call_id(telemetry, db_session, test_user):
     items = [await _make_item(db_session, test_user) for _ in range(3)]
     items[0].type, items[1].type, items[2].type = "shirt", "pants", "sneakers"
     await db_session.commit()
@@ -654,27 +652,19 @@ async def test_outfit_callers_keep_call_id(telemetry, db_session, test_user, fea
     answer = {"items": [1, 2, 3], "headline": "Look", "highlights": [], "styling_tip": ""}
     response = httpx.Response(
         200,
-        json=chat_reply(json.dumps([answer] if feature == "pairing" else answer)),
+        json=chat_reply(json.dumps(answer)),
         request=httpx.Request("POST", "https://stub.test"),
     )
     with patch("httpx.AsyncClient.post", AsyncMock(return_value=response)):
-        if feature == "pairing":
-            service = PairingService(db_session)
-            with patch.object(
-                service, "_format_items_for_prompt", return_value=("source", "", 1, number_map)
-            ):
-                outfits = await service.generate_pairings(test_user, items[0].id, 1)
-        else:
-            service = RecommendationService(db_session)
-            service.telemetry_feature = feature
-            with patch.object(service, "_format_items_for_prompt", return_value=("", number_map)):
-                outfits = await service.generate_recommendations(
-                    test_user, "casual", weather_override=_weather(temp=18), single_outfit=True
-                )
+        service = RecommendationService(db_session)
+        service.telemetry_feature = "trip_suggestion"
+        with patch.object(service, "_format_items_for_prompt", return_value=("", number_map)):
+            (outfit,) = await service.generate_recommendations(
+                test_user, "casual", weather_override=_weather(temp=18), single_outfit=True
+            )
     recorded = await rows(db_session, telemetry, test_user)
-    assert len(recorded) == 1 and recorded[0].feature == feature
-    result = outfits[0].suggestion if feature == "pairing" else outfits[0]
-    assert result.ai_raw_response["_ai_call_id"] == str(recorded[0].id)
+    assert len(recorded) == 1 and recorded[0].feature == "trip_suggestion"
+    assert outfit.ai_raw_response["_ai_call_id"] == str(recorded[0].id)
 
 
 async def test_selfie_request_does_not_mutate_shared_client(

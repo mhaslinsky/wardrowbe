@@ -27,7 +27,6 @@ import {
   useSubmitFeedback,
 } from '@/lib/hooks/use-outfits'
 import { useDismissDaySuggestion } from '@/lib/hooks/use-day-outfits'
-import { useDeletePairing } from '@/lib/hooks/use-pairings'
 import {
   useCreateStudioOutfit,
   useCreateWoreInstead,
@@ -71,7 +70,6 @@ const VIEWS = [
   ['outfit'],
   queryKeys.daySuggestions.all,
   ['pendingOutfits'],
-  ['pairings'],
 ]
 const PHOTO_CHANGE = [...ITEM_ONLY, ...VIEWS, ['familyOutfits'], ['learning'], ['analytics'], ['wear-history']]
 
@@ -83,7 +81,6 @@ const OUTFIT_LISTS = [
   ['day-suggestions'],
   ['pendingOutfits'],
   ['analytics'],
-  ['pairings'],
 ]
 const ITEM_WEAR = [['items'], ['item', 'i1'], ['wear-stats', 'i1'], ['wear-history', 'i1']]
 const EVERY_ITEM_WEAR = [['items'], ['item'], ['wear-stats'], ['wear-history']]
@@ -208,7 +205,6 @@ describe('mutation cache invalidation', () => {
       [...VIEWS, ['learning'], queryKeys.trips.all],
     ],
     ['useDeleteOutfit', () => invalidatedKeys(useDeleteOutfit, 'o1'), OUTFIT_LISTS],
-    ['useDeletePairing', () => invalidatedKeys(useDeletePairing, 'o1'), OUTFIT_AND_LISTS],
     [
       'useBulkCancelAnalysis',
       () => invalidatedKeys(useBulkCancelAnalysis, { item_ids: ['i1'] }),

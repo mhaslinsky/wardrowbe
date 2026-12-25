@@ -50,7 +50,7 @@ Removing or replacing a wear SHALL remove its item records and restore each item
 
 ### Requirement: Undo keeps the outfit's rating and photos
 
-Undoing a wear SHALL keep the outfit's rating and SHALL keep the wear's photos on the outfit, no longer tied to a wear. The suggestion the wear came from SHALL return to suggested, except one whose pairing was deleted, which SHALL become expired.
+Undoing a wear SHALL keep the outfit's rating and SHALL keep the wear's photos on the outfit, no longer tied to a wear. The suggestion the wear came from SHALL return to suggested.
 
 #### Scenario: Undo a rated wear with a photo
 

@@ -29,7 +29,6 @@ export function invalidateOutfitViews(queryClient: QueryClient) {
   queryClient.invalidateQueries({ queryKey: queryKeys.everyOutfit });
   queryClient.invalidateQueries({ queryKey: queryKeys.daySuggestions.all });
   queryClient.invalidateQueries({ queryKey: queryKeys.pendingOutfits.all });
-  queryClient.invalidateQueries({ queryKey: queryKeys.pairings.all });
   return historyRefresh;
 }
 
@@ -57,6 +56,5 @@ export function invalidateOutfitCaches(queryClient: QueryClient, outfitId?: stri
   }
   queryClient.invalidateQueries({ queryKey: queryKeys.pendingOutfits.all });
   queryClient.invalidateQueries({ queryKey: queryKeys.analytics.all });
-  queryClient.invalidateQueries({ queryKey: queryKeys.pairings.all });
   return historyRefresh;
 }

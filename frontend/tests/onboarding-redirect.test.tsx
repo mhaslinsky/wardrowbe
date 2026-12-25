@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import OnboardingPage from '@/app/onboarding/page'
 import { secretSelector } from '@/lib/posthog'
 
-vi.mock('@/lib/feature-switches', () => ({ PAIRINGS_ENABLED: false, FAMILY_ENABLED: true }))
+vi.mock('@/lib/feature-switches', () => ({ FAMILY_ENABLED: true }))
 
 const auth = vi.hoisted(() => ({
   current: { user: null as unknown, isAuthenticated: false, isLoading: false, session: null },

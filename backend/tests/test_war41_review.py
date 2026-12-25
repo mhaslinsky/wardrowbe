@@ -5,31 +5,15 @@ import pytest
 from sqlalchemy import select
 
 from app.models.outfit import Outfit, OutfitItem, OutfitSource, OutfitStatus
-from app.models.outfit_record import OutfitSuggestion, OutfitWear
-from app.utils.timezone import get_user_today
 from tests.test_considering_preview import PATH, fixture_items
-from tests.test_pairing_identity import create_pairing, pairing_suggestions
-from tests.test_pairing_identity import pieces as pieces
 from tests.test_studio_identity import save_look
 from tests.test_studio_identity import wardrobe as wardrobe
-from tests.test_suggestion_eligibility import generate, previous_outfit
-from tests.test_suggestion_eligibility import items as items
 
 
 async def outfit_row(db_session, outfit_id):
     return await db_session.scalar(
         select(Outfit).where(Outfit.id == UUID(outfit_id)).execution_options(populate_existing=True)
     )
-
-
-async def listed_pairings(client, auth_headers):
-    response = await client.get("/api/v1/pairings", headers=auth_headers)
-    return [row["id"] for row in response.json()["pairings"]]
-
-
-async def delete_pairing(client, auth_headers, pairing_id):
-    response = await client.delete(f"/api/v1/pairings/{pairing_id}", headers=auth_headers)
-    assert response.status_code == 204, response.text
 
 
 @pytest.mark.asyncio
@@ -101,84 +85,6 @@ async def test_selfie_confirm_saves_nothing(client, auth_headers, db_session, te
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("deleted", [0, 1])
-async def test_deleting_one_identical_pairing_takes_its_own_suggestion(
-    client, auth_headers, db_session, test_user, pieces, deleted
-):
-    await save_look(client, auth_headers, pieces)
-    made, owned = [], []
-    for _ in range(2):
-        made.append(await create_pairing(client, auth_headers, pieces))
-        rows = await pairing_suggestions(db_session, test_user.id)
-        owned.append(next(row.id for row in rows if row.id not in owned))
-
-    await delete_pairing(client, auth_headers, made[deleted]["id"])
-
-    (kept,) = await pairing_suggestions(db_session, test_user.id)
-    assert kept.id == owned[1 - deleted]
-
-
-@pytest.mark.asyncio
-async def test_a_swapped_suggestion_a_wear_points_at_survives(
-    client, auth_headers, db_session, test_user, pieces
-):
-    pairing = await create_pairing(client, auth_headers, pieces)
-    (suggestion,) = await pairing_suggestions(db_session, test_user.id)
-    suggestion.status = "swapped"
-    other = await save_look(client, auth_headers, pieces[:2])
-    db_session.add(
-        OutfitWear(
-            outfit_id=UUID(other["id"]),
-            user_id=test_user.id,
-            local_date=get_user_today(test_user),
-            swapped_suggestion_id=suggestion.id,
-        )
-    )
-    await db_session.commit()
-
-    await delete_pairing(client, auth_headers, pairing["id"])
-
-    kept = await db_session.get(OutfitSuggestion, UUID(pairing["id"]), populate_existing=True)
-    assert (kept.origin, kept.source_item_id) == ("manual", None)
-    assert await outfit_row(db_session, pairing["id"]) is not None
-    assert await listed_pairings(client, auth_headers) == []
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("use", ["saved", "worn", "rated"])
-async def test_a_used_pairing_survives_deletion_and_leaves_the_pairings_page(
-    client, auth_headers, db_session, test_user, pieces, use
-):
-    pairing = await create_pairing(client, auth_headers, pieces)
-    url = f"/api/v1/outfits/{pairing['id']}"
-    if use == "saved":
-        await client.post(f"{url}/clone-to-lookbook", headers=auth_headers, json={"name": "Keep"})
-    elif use == "worn":
-        await client.post(
-            f"{url}/wore",
-            headers=auth_headers,
-            json={"date": str(get_user_today(test_user))},
-        )
-    else:
-        await client.put(f"{url}/rating", headers=auth_headers, json={"rating": 4})
-
-    await delete_pairing(client, auth_headers, pairing["id"])
-
-    assert await outfit_row(db_session, pairing["id"]) is not None
-    assert await listed_pairings(client, auth_headers) == []
-
-
-@pytest.mark.asyncio
-async def test_an_unused_pairing_is_removed(client, auth_headers, db_session, test_user, pieces):
-    pairing = await create_pairing(client, auth_headers, pieces)
-
-    await delete_pairing(client, auth_headers, pairing["id"])
-
-    assert await outfit_row(db_session, pairing["id"]) is None
-    assert await pairing_suggestions(db_session, test_user.id) == []
-
-
-@pytest.mark.asyncio
 @pytest.mark.parametrize("status", ["rejected", "skipped", "expired"])
 @pytest.mark.parametrize("action", ["studio", "lookbook"])
 async def test_saving_a_dismissed_outfit_makes_it_wearable(
@@ -202,38 +108,6 @@ async def test_saving_a_dismissed_outfit_makes_it_wearable(
 
     stored = await outfit_row(db_session, look["id"])
     assert (stored.status, stored.never_at) == (OutfitStatus.pending, never)
-
-
-@pytest.mark.asyncio
-async def test_a_never_outfit_gets_no_pairing_suggestion(
-    client, auth_headers, db_session, test_user, pieces
-):
-    look = await save_look(client, auth_headers, pieces)
-    stored = await outfit_row(db_session, look["id"])
-    stored.never_at = datetime.now(UTC)
-    await db_session.commit()
-
-    response = await client.post(
-        f"/api/v1/pairings/item/{pieces[0]}", json={"items": pieces[1:]}, headers=auth_headers
-    )
-
-    assert response.status_code == 409, response.text
-    assert await pairing_suggestions(db_session, test_user.id) == []
-    assert await listed_pairings(client, auth_headers) == []
-
-
-@pytest.mark.asyncio
-async def test_an_open_pairing_does_not_suppress_the_three_star_fallback(
-    client, auth_headers, db_session, test_user, items
-):
-    fallback = await previous_outfit(db_session, test_user, items, [1, 2, 3])
-    fallback.rating = 3
-    await db_session.commit()
-    await create_pairing(client, auth_headers, [str(items[number].id) for number in (6, 2, 3)])
-
-    (result,) = await generate(db_session, test_user, items, [[1, 2, 3]])
-
-    assert items[1].id in {link.item_id for link in result.items}
 
 
 @pytest.mark.asyncio

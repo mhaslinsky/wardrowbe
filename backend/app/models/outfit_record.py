@@ -9,7 +9,6 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from typing_extensions import TypedDict
 
 from app.database import Base
-from app.models.outfit import PAIRING_OCCASION
 
 if TYPE_CHECKING:
     from app.models.outfit import Outfit
@@ -97,15 +96,15 @@ class OutfitSuggestion(Base):
 
     outfit: Mapped["Outfit"] = relationship(back_populates="suggestions")
 
-    # A day's plan. A deleted pairing also leaves "manual" rows under the pairing occasion.
+    # A day's plan.
     @hybrid_property
     def is_plan(self) -> bool:
-        return self.origin == "manual" and self.occasion != PAIRING_OCCASION
+        return self.origin == "manual"
 
     @is_plan.inplace.expression
     @classmethod
     def _is_plan_expression(cls) -> sa.ColumnElement[bool]:
-        return sa.and_(cls.origin == "manual", cls.occasion.is_distinct_from(PAIRING_OCCASION))
+        return cls.origin == "manual"
 
 
 class OutfitWear(Base):

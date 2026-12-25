@@ -12,7 +12,6 @@ import type { WearReply } from '@/lib/hooks/use-logged-wear';
 import { useOutfitTitle } from '@/lib/hooks/use-outfit-title';
 import { useInfiniteOutfits, type Outfit } from '@/lib/hooks/use-outfits';
 import { isWornSuggestion, useSuggestionCards, type WearEntry } from '@/lib/hooks/use-wears';
-import { isPairingSuggestion } from '@/lib/outfits/calendar-indicators';
 import { PICTURE_ASPECT } from '@/components/look/outfit/picture-frame';
 import { cn } from '@/lib/utils';
 
@@ -36,7 +35,7 @@ export function Worn({ day, wears, disabled, onNotice, onLogged }: {
   useEffect(() => { if (moreSaved) void fetchNextPage(); }, [moreSaved, fetchNextPage]);
 
   const offered = (replacing ? suggested.data ?? [] : []).filter((row) =>
-    row.status !== 'not_today' && row.status !== 'swapped' && !isPairingSuggestion(row) && !isWornSuggestion(row, wears));
+    row.status !== 'not_today' && row.status !== 'swapped' && !isWornSuggestion(row, wears));
   const taken = new Set([...wears.map(({ outfit }) => outfit.id), ...offered.map((row) => row.outfit_id)]);
   const choices = [
     ...offered.map((row) => ({ ...cardOutfit(row), choiceKey: row.id, suggestionId: row.id })).filter(usable),

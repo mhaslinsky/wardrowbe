@@ -4,18 +4,14 @@ import { PhoneNav } from '@/components/phone-nav';
 import { TopNav } from '@/components/top-nav';
 import { currentPlace, morePlaces, phonePlaces, places, settingsPlaces, topPlaces } from '@/lib/places';
 
-const state = vi.hoisted(() => ({ pairings: false, family: false }));
+const state = vi.hoisted(() => ({ family: false }));
 vi.mock('@/lib/feature-switches', () => ({
-  get PAIRINGS_ENABLED() {
-    return state.pairings;
-  },
   get FAMILY_ENABLED() {
     return state.family;
   },
 }));
 
 afterEach(() => {
-  state.pairings = false;
   state.family = false;
 });
 
@@ -40,11 +36,10 @@ it('reaches every place from the phone bar or More', () => {
 
 it('leaves a switched off feature out of every list', () => {
   for (const list of [places(), phonePlaces(), topPlaces(), morePlaces()]) {
-    expect(list.map((place) => place.id)).not.toContain('pairings');
     expect(list.map((place) => place.id).join()).not.toMatch(/family/i);
   }
-  state.pairings = true;
-  expect(morePlaces().map((place) => place.id)).toContain('pairings');
+  state.family = true;
+  expect(morePlaces().map((place) => place.id)).toContain('family');
 });
 
 describe.each([

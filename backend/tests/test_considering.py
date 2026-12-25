@@ -18,8 +18,6 @@ from app.services.external_outfit_service import ExternalOutfitService
 from app.services.item_service import ItemService
 from app.services.learning_service import LearningService
 from app.services.outfit_service import OutfitListFilters, OutfitService
-from app.services.pairing_service import PairingService
-from app.services.preview_service import PreviewService
 from app.services.recommendation_service import RecommendationService
 from app.services.weather_service import DailyForecast
 from app.utils.timezone import get_user_today
@@ -83,7 +81,6 @@ async def test_shelf_lifecycle_and_worker_completion(client, auth_headers, db_se
     assert not await RecommendationService(db_session).get_candidate_items(
         test_user, None, "casual", None, []
     )
-    assert await PairingService(db_session).get_source_item(test_user.id, item.id) is None
     assert await ItemService(db_session).get_ready_item_count(test_user.id) == 0
     assert (await client.get("/api/v1/analytics", headers=auth_headers)).json()["wardrobe"][
         "total_items"
@@ -380,24 +377,6 @@ async def test_shelf_options_do_not_fill_daily_quota(db_session, test_user):
     assert generate.await_args.kwargs["count"] == 3
 
 
-@pytest.mark.parametrize("state", ["considering", "passed"])
-async def test_external_pairing_accepts_shelf_source(
-    client, auth_headers, db_session, test_user, state
-):
-    item, _ = await purchase(db_session, test_user, state)
-    partner = ClothingItem(
-        user_id=test_user.id, type="pants", image_path="partner.jpg", status=ItemStatus.ready
-    )
-    db_session.add(partner)
-    await db_session.commit()
-    response = await client.post(
-        f"/api/v1/pairings/item/{item.id}", headers=auth_headers, json={"items": [str(partner.id)]}
-    )
-    assert response.status_code == 201, response.text
-    assert response.json()["source_item"]["id"] == str(item.id)
-    assert await PairingService(db_session).get_source_item(test_user.id, item.id) is None
-
-
 @pytest.mark.parametrize(
     "state,action",
     [
@@ -490,41 +469,6 @@ async def authored(db, user, item, *, feedback=False):
         )
     await db.commit()
     return outfit
-
-
-@pytest.mark.parametrize("state", ["considering", "passed"])
-@pytest.mark.parametrize("shelf_source", [True, False])
-async def test_pairing_lists_hide_shelf_members_and_counts(
-    client, auth_headers, db_session, test_user, state, shelf_source
-):
-    shelf, _ = await purchase(db_session, test_user, state)
-    owned = ClothingItem(
-        user_id=test_user.id, type="pants", image_path="owned.jpg", status=ItemStatus.ready
-    )
-    db_session.add(owned)
-    await db_session.commit()
-    source, partner = (shelf, owned) if shelf_source else (owned, shelf)
-    saved = await client.post(
-        f"/api/v1/pairings/item/{source.id}",
-        headers=auth_headers,
-        json={"items": [str(partner.id)]},
-    )
-    assert saved.status_code == 201, saved.text
-    for route in ["/api/v1/pairings", f"/api/v1/pairings/item/{source.id}"]:
-        response = await client.get(route, headers=auth_headers)
-        assert response.status_code == 200
-        assert response.json()["total"] == 0
-        assert response.json()["pairings"] == []
-    assert (
-        await client.get(f"/api/v1/outfits/{saved.json()['id']}", headers=auth_headers)
-    ).status_code == 200
-    assert (await PreviewService(db_session).outfit(UUID(saved.json()["id"]), test_user.id)).id
-    if state == "passed":
-        assert (
-            await client.post(f"{PATH}/{shelf.id}/restore", headers=auth_headers)
-        ).status_code == 200
-    assert (await client.post(f"{PATH}/{shelf.id}/bought", headers=auth_headers)).status_code == 200
-    assert (await client.get("/api/v1/pairings", headers=auth_headers)).json()["total"] == 1
 
 
 # Every progress query shares one shelf filter, so each status needs one case and each

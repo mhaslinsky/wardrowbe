@@ -4,7 +4,7 @@ import { ApiError } from '@/lib/api'
 import { useJoinFamilyByToken } from '@/lib/hooks/use-family'
 import InvitePage from '@/app/invite/page'
 
-vi.mock('@/lib/feature-switches', () => ({ PAIRINGS_ENABLED: false, FAMILY_ENABLED: true }))
+vi.mock('@/lib/feature-switches', () => ({ FAMILY_ENABLED: true }))
 
 vi.mock('next-auth/react', () => ({
   useSession: () => ({ data: { accessToken: 'token' }, status: 'authenticated' }),

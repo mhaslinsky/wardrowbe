@@ -24,11 +24,6 @@ export function SourceBadge({ source }: { source: OutfitSource }) {
       label: t('manual'),
       className: 'bg-muted text-foreground border-border',
     },
-    pairing: {
-      icon: Zap,
-      label: t('pairing'),
-      className: 'bg-muted text-foreground border-border',
-    },
     external: {
       icon: Bot,
       label: t('external'),

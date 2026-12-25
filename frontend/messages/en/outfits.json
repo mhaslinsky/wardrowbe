@@ -33,7 +33,6 @@
     "external": "External",
     "lookbookTemplate": "Saved outfit",
     "outfitFallback": "{occasion} outfit",
-    "pairing": "Pairing",
     "replacement": "Replacement",
     "studio": "Studio",
     "woreInsteadFallback": "{occasion} (wore instead)",
@@ -108,7 +107,6 @@
     "ai": "No AI suggestions yet.",
     "all": "No outfits yet. Create your first look!",
     "myLooks": "No saved outfits yet.",
-    "pairings": "No pairings yet.",
     "replacements": "No replacement outfits yet.",
     "worn": "No worn outfits yet.",
     "ready": "Nothing is ready to wear."
@@ -118,7 +116,6 @@
     "ai": "AI",
     "all": "All",
     "lookbook": "Saved",
-    "pairings": "Pairings",
     "replacements": "Replacements",
     "worn": "Worn",
     "readyToWear": "Ready to wear"

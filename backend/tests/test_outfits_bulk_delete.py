@@ -348,7 +348,7 @@ async def test_select_all_matches_ready_to_wear_list(
         ("all", {"group": True}, None),
         ("my-looks", {"is_lookbook": True}, {2}),
         ("worn", {"is_lookbook": False, "status": "accepted"}, {0}),
-        ("pairings", {"has_source_item": True}, {3}),
+        ("source-item", {"has_source_item": True}, {3}),
         ("replacements", {"is_replacement": True}, {4}),
         ("ai", {"source": "scheduled,on_demand"}, {0, 1}),
         ("status-by-name", {"status_filter": "accepted"}, {0}),
@@ -392,7 +392,9 @@ async def test_select_all_matches_chip_list(
     assert {str(outfit_id) for outfit_id in remaining.scalars()} == all_ids - expected_ids
 
 
-@pytest.mark.parametrize("filters", [{"statuz": "accepted"}, {"ready_to_wear": "invalid"}])
+@pytest.mark.parametrize(
+    "filters", [{"statuz": "accepted"}, {"ready_to_wear": "invalid"}, {"is_pairing": True}]
+)
 async def test_select_all_rejects_invalid_filters_without_deleting(
     client, test_user, auth_headers, db_session, filters
 ):

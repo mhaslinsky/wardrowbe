@@ -33,7 +33,6 @@
     "external": "Externe",
     "lookbookTemplate": "Tenue enregistrée",
     "outfitFallback": "Tenue {occasion}",
-    "pairing": "Association",
     "replacement": "Remplacement",
     "studio": "Studio",
     "woreInsteadFallback": "{occasion} (porté à la place)",
@@ -108,7 +107,6 @@
     "ai": "Pas encore de suggestions IA.",
     "all": "Pas encore de tenues. Créez votre premier look !",
     "myLooks": "Pas encore de tenues enregistrées.",
-    "pairings": "Pas encore d'associations.",
     "replacements": "Pas encore de tenues de remplacement.",
     "worn": "Pas encore de tenues portées.",
     "ready": "Rien n’est prêt à porter."
@@ -118,7 +116,6 @@
     "ai": "IA",
     "all": "Toutes",
     "lookbook": "Enregistrées",
-    "pairings": "Associations",
     "replacements": "Remplacements",
     "worn": "Portées",
     "readyToWear": "Prêt à porter"

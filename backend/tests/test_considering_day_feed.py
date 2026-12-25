@@ -20,13 +20,11 @@ pytestmark = pytest.mark.asyncio
         "day",
         "date_from",
         "date_to",
-        "pairing_chip",
-        "pairing_source",
-        "pairing_flag",
+        "source_item",
         "saved_chooser",
     ],
 )
-async def test_day_and_pairing_lists_exclude_shelf_without_ready_flag(
+async def test_day_and_source_item_lists_exclude_shelf_without_ready_flag(
     client, auth_headers, db_session, test_user, state, group, view
 ):
     shelf, _ = await purchase(db_session, test_user, state)
@@ -41,8 +39,6 @@ async def test_day_and_pairing_lists_exclude_shelf_without_ready_flag(
         test_user, item_ids=[shelf.id, owned.id], occasion="casual", scheduled_for=day
     )
     saved.source_item_id = owned.id
-    if view in {"pairing_source", "pairing_flag"}:
-        saved.source = OutfitSource.pairing
     if view == "saved_chooser":
         saved.source = OutfitSource.manual
         saved.scheduled_for = None
@@ -53,12 +49,8 @@ async def test_day_and_pairing_lists_exclude_shelf_without_ready_flag(
         filters["date_from"] = day.isoformat()
     if view in {"day", "date_to"}:
         filters["date_to"] = day.isoformat()
-    if view == "pairing_chip":
+    if view == "source_item":
         filters["has_source_item"] = True
-    if view == "pairing_source":
-        filters["source"] = "pairing"
-    if view == "pairing_flag":
-        filters["is_pairing"] = True
     if view == "saved_chooser":
         filters.update(source="manual", is_lookbook=True, owned_only=True)
     response = await client.get("/api/v1/outfits", params=filters, headers=auth_headers)
@@ -70,9 +62,7 @@ async def test_day_and_pairing_lists_exclude_shelf_without_ready_flag(
         group=group,
         date_from=day if view in {"day", "date_from"} else None,
         date_to=day if view in {"day", "date_to"} else None,
-        has_source_item=True if view == "pairing_chip" else None,
-        source="pairing" if view == "pairing_source" else None,
-        is_pairing=True if view == "pairing_flag" else None,
+        has_source_item=True if view == "source_item" else None,
     )
     if view == "saved_chooser":
         selection.source = "manual"

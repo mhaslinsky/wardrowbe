@@ -9,7 +9,6 @@ import { useDismissDaySuggestion, useGenerateDayOptions, useLogDayWear, useUndoD
 import { useRateHistoryOutfit, useUndoHistoryWear } from '@/lib/hooks/use-history'
 import * as items from '@/lib/hooks/use-items'
 import * as outfits from '@/lib/hooks/use-outfits'
-import { useDeletePairing, useGeneratePairings } from '@/lib/hooks/use-pairings'
 import { useResetPreferences, useUpdatePreferences } from '@/lib/hooks/use-preferences'
 import { useConfirmSelfie } from '@/lib/hooks/use-selfie'
 import { useSplitItem } from '@/lib/hooks/use-split'
@@ -69,8 +68,6 @@ const mutations: [string, () => any, unknown][] = [
   ['save to lookbook', () => studio.useCloneToLookbook('one'), { name: 'Look' }],
   ['wear today', () => studio.useWearToday('one'), {}],
   ['patch outfit', () => studio.usePatchOutfit(), { id: 'one', payload: { name: 'Look' } }],
-  ['generate pairings', () => useGeneratePairings(), { itemId: 'one', numPairings: 1 }],
-  ['delete pairing', () => useDeletePairing(), 'one'],
   ['update preferences', () => useUpdatePreferences(), {}],
   ['reset preferences', () => useResetPreferences(), 'rev'],
   ['confirm selfie', () => useConfirmSelfie(), { request_id: 'one', item_ids: ['one'], image: new File([], 'a.jpg') }],
