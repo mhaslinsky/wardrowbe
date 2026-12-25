@@ -339,6 +339,14 @@
     "unchecked": "Could not check {names}",
     "changePieces": "Change pieces",
     "otherSmallPieces": "Shown with other small pieces",
+    "hints": {
+      "croppedBottom": "These ride up. Try longer socks.",
+      "boots": "Boots want longer socks.",
+      "dressShoes": "Dress shoes want longer socks.",
+      "lowSneakers": "Low sneakers want shorter socks.",
+      "swapIn": "Swap in {name}",
+      "hide": "Hide hint"
+    },
     "piecesChanged": "The pieces changed. Tap to try again."
   },
   "list": {

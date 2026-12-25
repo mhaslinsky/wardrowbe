@@ -84,6 +84,7 @@ export const queryKeys = {
       [...OUTFITS, 'records', filters, pageSize] as const,
   },
   outfitName: (owner: string, locale: string, itemIds: string) => ['outfit-name', owner, locale, itemIds] as const,
+  outfitHints: (itemIds: string) => ['outfit-hints', itemIds] as const,
   everyOutfit: ['outfit'] as const,
   outfit: (outfitId: string) => ['outfit', outfitId] as const,
   regroupSource: (token: string, outfitId: string) => ['regroup-source', token, outfitId] as const,

@@ -339,6 +339,14 @@
     "unchecked": "Impossibile controllare: {names}",
     "changePieces": "Cambia i capi",
     "otherSmallPieces": "Mostrato con altri piccoli accessori",
+    "hints": {
+      "croppedBottom": "I pantaloni salgono. Prova calzini più lunghi.",
+      "boots": "Con gli stivali servono calzini più lunghi.",
+      "dressShoes": "Con le scarpe eleganti servono calzini più lunghi.",
+      "lowSneakers": "Con le sneakers basse servono calzini più corti.",
+      "swapIn": "Metti {name}",
+      "hide": "Nascondi suggerimento"
+    },
     "piecesChanged": "I capi sono cambiati. Tocca per riprovare."
   },
   "list": {
