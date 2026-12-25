@@ -1,7 +1,7 @@
 """How an outfit is changed to keep a person's rules, without a database or an AI."""
 
 import random
-from itertools import combinations
+from itertools import combinations, product
 
 import pytest
 
@@ -12,7 +12,13 @@ from app.utils.clothing import (
     repair_top_layers,
     worn_parts,
 )
-from app.utils.piece_rules import joined_pairs, mentions_piece, swap_socks
+from app.utils.piece_rules import (
+    broken_rules,
+    joined_pairs,
+    mentions_piece,
+    place,
+    swap_socks,
+)
 from app.utils.rule_repair import follow_rules
 from tests.test_piece_rules import CROPPED, piece, rule, socks
 
@@ -198,11 +204,74 @@ def test_another_clash_can_make_room_for_the_first():
     assert follow([*BASE, HAT], [CHINOS, TEE2], never) == ids(TEE, CHINOS, SHOES)
 
 
+def test_a_top_and_a_bottom_that_go_together_are_found_below_the_best_ones():
+    tees, shirt = [piece("t-shirt") for _ in range(40)], piece("shirt")
+    never = [rule(BOOTS, "never", DRESS), rule(JEANS, "never", "t-shirt")]
+    for spares in ([*tees[:5], shirt, JEANS], [*tees, JEANS, shirt], [JEANS, *tees, shirt]):
+        assert follow([DRESS, BOOTS], spares, never, [BOOTS]) == ids(shirt, JEANS, BOOTS)
+    # A layer needs a top that goes under it.
+    polos = [piece("polo") for _ in range(40)]
+    layered = [DRESS, BOOTS, piece("cardigan")]
+    found = follow(layered, [*polos, TEE, JEANS], never[:1], [BOOTS, layered[2]])
+    assert found == ids(TEE, JEANS, *layered[1:])
+
+
+def test_separates_are_missed_only_when_no_two_go_together():
+    chance = random.Random(208)
+    none = 0
+    for _ in range(400):
+        tops = [piece(chance.choice(["t-shirt", "shirt"])) for _ in range(chance.randint(1, 16))]
+        bottoms = [piece(chance.choice(["jeans", "chinos"])) for _ in range(chance.randint(1, 16))]
+        apart = [
+            {one.id, other.id}
+            for one, other in [*product(tops, bottoms), *((BOOTS, one) for one in tops + bottoms)]
+            if chance.random() < (0.3 if one is BOOTS else 0.97)
+        ]
+        spares = chance.sample([*tops, *bottoms], len(tops) + len(bottoms))
+        known = {entry.id: entry for entry in spares} | {BOOTS.id: BOOTS}
+        never = [rule(known[min(pair)], "never", known[max(pair)]) for pair in apart]
+        fitting = [
+            (top, bottom)
+            for top, bottom in product(tops, bottoms)
+            if not any(pair <= ids(top, bottom, BOOTS) for pair in apart)
+        ]
+        found = follow([DRESS, BOOTS], spares, [rule(BOOTS, "never", DRESS), *never], [BOOTS])
+        none += found is None
+        assert found in ([ids(*pair, BOOTS) for pair in fitting] or [None])
+    assert 50 < none < 350
+
+
+def test_a_refused_outfit_gives_way_without_losing_a_with():
+    wanted = [rule(TEE, "with", HAT), rule(TEE, "with", HAT2)]
+    first, second = ids(*BASE, HAT), ids(*BASE, HAT2)
+    assert follow(BASE, [HAT, HAT2], wanted, refused=[first]) == second
+    assert follow(BASE, [HAT, HAT2], wanted, refused=[first, second]) is None
+    assert follow(BASE, [HAT], wanted, refused=[first]) is None
+    never, others = [rule(TEE, "never", JEANS)], [CHINOS, piece("pants"), piece("skirt")]
+    outfits = [ids(TEE, bottom, SHOES) for bottom in others]
+    for count in range(3):
+        assert follow(BASE, others, never, refused=outfits[:count]) == outfits[count]
+    # The hat stays while the bottom is tried again.
+    both = [rule(TEE, "with", HAT), rule(TEE, "never", JEANS)]
+    other, first = piece("pants"), ids(TEE, CHINOS, SHOES, HAT)
+    again = follow(BASE, [HAT, CHINOS, other], both, refused=[first])
+    assert again == ids(TEE, other, SHOES, HAT)
+
+
+def missing(outfit, closet, rules):
+    """The "with" rules this outfit does not keep."""
+    return {
+        (broken.asked_by, place(broken.wanted[0].target_type))
+        for broken in broken_rules([closet[item_id] for item_id in outfit], None, rules)
+        if broken.wanted
+    }
+
+
 def test_random_closets_always_end_with_their_rules_kept():
     chance = random.Random(331)
     kinds = "t-shirt shirt sweater jeans chinos dress suit coat hoodie sneakers boots hat belt"
     kinds = [*kinds.split(), "socks", "underwear", "underwear", "underwear"]
-    changed = dropped = 0
+    changed = dropped = retried = 0
     for _ in range(1500):
         closet = {entry.id: entry for entry in map(piece, chance.choices(kinds, k=10))}
         types = {item_id: entry.type for item_id, entry in closet.items()}
@@ -224,25 +293,34 @@ def test_random_closets_always_end_with_their_rules_kept():
         start = repair_top_layers(start, every, types, {}, asked)
         start = keep_one_underwear(start, types, asked, joined)
         asked &= set(start)
-        result = follow_rules(start, every, closet, rules, asked)
-        if result is None:
-            dropped += 1
-            continue
-        changed += set(result) != set(start)
-        assert asked <= set(result) and len(result) == len(set(result))
-        assert worn_parts(start, types, {}) <= worn_parts(result, types, {})
-        for one, other in combinations(result, 2):
-            broken = any(
-                held.asked_by == holder and held.covers(across, types[across])
-                for held in never
-                for holder, across in ((one, other), (other, one))
-            )
-            assert not broken or {one, other} <= asked
-        for pair in joined:
-            if pair <= set(start):
-                for left in (pair & set(result)) - asked:
-                    assert any(frozenset((left, other)) in joined for other in result)
-    assert changed > 300 and dropped > 20
+
+        first, refused = None, []
+        while (result := follow_rules(start, every, closet, rules, asked, refused=refused)) and (
+            len(refused) < 4
+        ):
+            first = first or result
+            assert frozenset(result) not in refused
+            refused.append(frozenset(result))
+            assert asked <= set(result) and len(result) == len(set(result))
+            assert worn_parts(start, types, {}) <= worn_parts(result, types, {})
+            for one, other in combinations(result, 2):
+                broken = any(
+                    held.asked_by == holder and held.covers(across, types[across])
+                    for held in never
+                    for holder, across in ((one, other), (other, one))
+                )
+                assert not broken or {one, other} <= asked
+            for pair in joined:
+                if pair <= set(start):
+                    for left in (pair & set(result)) - asked:
+                        assert any(frozenset((left, other)) in joined for other in result)
+            # A "with" that the first outfit kept is never lost by a later one.
+            lost = missing(result, closet, rules) - missing(first, closet, rules)
+            assert not {key for key in lost if key[0] in first}
+        changed += first is not None and set(first) != set(start)
+        dropped += first is None
+        retried += len(refused) > 1
+    assert changed > 300 and dropped > 20 and retried > 100
 
 
 @pytest.mark.parametrize(

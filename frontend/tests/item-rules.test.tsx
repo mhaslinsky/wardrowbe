@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -128,7 +128,7 @@ describe('the rules of a piece', () => {
 
   it.each([
     [refusal(409, 'RULE_EXISTS'), 'You already have this rule.'],
-    [refusal(409, 'RULE_CONFLICT'), 'Another rule says the opposite.'],
+    [refusal(409, 'RULE_CONFLICT'), 'Remove the opposite rule first.'],
     [refusal(422, 'RULE_TARGET_NOT_OWNED'), 'Choose a piece you own.'],
     [refusal(422, 'RULE_PIECE_NOT_OWNED'), 'Choose a piece you own.'],
     [new ApiError('down', 500, {}), 'Could not save. Try again.'],
@@ -150,7 +150,7 @@ describe('the rules of a piece', () => {
   ])('removes a rule where it is held, and puts the same one back', async (target, again) => {
     rules = [rule('held', 'never', 'belt', { item_id: 'belt', theirs: true, ...target })];
     show();
-    fireEvent.click(await screen.findByRole('button', { name: 'Remove rule: Black belt' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Remove rule: Black belt, Set on that piece/ }));
     const undo = await screen.findByRole('button', { name: 'Undo' });
     expect(api.delete).toHaveBeenCalledWith('/items/belt/rules/held');
     expect(screen.queryByRole('list')).toBeNull();
@@ -172,8 +172,81 @@ describe('the rules of a piece', () => {
     fireEvent.click(remove);
     vi.mocked(api.post).mockRejectedValueOnce(refusal(409, 'RULE_CONFLICT'));
     fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Another rule says the opposite.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Remove the opposite rule first.');
     expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+  });
+
+  it('keeps Undo until the next rule is off, also while a rule is added', async () => {
+    rules = [rule('one', 'with', 'tie'), rule('two', 'with', 'belt')];
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove rule: Navy tie' }));
+    await screen.findByText('Removed: Navy tie');
+    vi.mocked(api.delete).mockRejectedValueOnce(new ApiError('down', 500, {}));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove rule: Black belt' }));
+    await screen.findByRole('alert');
+    expect(screen.getByText('Removed: Navy tie')).toBeInTheDocument();
+    const dialog = await openPicker('Add a rule');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    const next = await screen.findByRole('button', { name: 'Remove rule: Black belt' });
+    expect(screen.getByText('Removed: Navy tie')).toBeInTheDocument();
+    fireEvent.click(next);
+    await screen.findByText('Removed: Black belt');
+    expect(screen.queryByText('Removed: Navy tie')).toBeNull();
+  });
+
+  it('tells two rules with the same piece apart by name', async () => {
+    rules = [
+      rule('one', 'never', 'belt'),
+      rule('two', 'never', 'belt', { item_id: 'belt', theirs: true, target_type: 'suit' }),
+    ];
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove rule: Black belt, Set on that piece for Suit (any)' }));
+    await waitFor(() => expect(api.delete).toHaveBeenCalledWith('/items/belt/rules/two'));
+    await screen.findByRole('button', { name: 'Remove rule: Black belt' });
+  });
+
+  describe('a save that ends after its picker was closed', () => {
+    let answer: { resolve: () => void; reject: (error: Error) => void };
+    const closeWhileSaving = async () => {
+      vi.mocked(api.post).mockImplementation(() => new Promise((resolve, reject) => { answer = { resolve: () => resolve({}), reject }; }));
+      show();
+      const dialog = await openPicker();
+      fireEvent.click(within(dialog).getByRole('button', { name: /Black belt/ }));
+      await waitFor(() => expect(api.post).toHaveBeenCalled());
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    };
+
+    it('says why it was refused in the section', async () => {
+      await closeWhileSaving();
+      await act(async () => answer.reject(refusal(409, 'RULE_CONFLICT')));
+      expect(await screen.findByRole('alert')).toHaveTextContent('Remove the opposite rule first.');
+    });
+
+    it('leaves a picker opened since alone', async () => {
+      await closeWhileSaving();
+      const next = await openPicker();
+      rules = [rule('new', 'with', 'belt')];
+      await act(async () => answer.resolve());
+      // The list behind it is fresh, so the save has ended.
+      await screen.findByRole('button', { name: 'Remove rule: Black belt', hidden: true });
+      expect(next).toBeInTheDocument();
+    });
+  });
+
+  it('shows no old list when the refresh after a change fails, and keeps Undo', async () => {
+    rules = [rule('one', 'with', 'tie'), rule('two', 'with', 'belt')];
+    const answer = vi.mocked(api.get).getMockImplementation()!;
+    show();
+    const remove = await screen.findByRole('button', { name: 'Remove rule: Navy tie' });
+    vi.mocked(api.get).mockImplementation((async () => { throw new ApiError('no', 403, {}); }) as typeof api.get);
+    fireEvent.click(remove);
+    const again = await screen.findByRole('button', { name: /Could not load the rules/ });
+    expect(screen.queryByRole('list')).toBeNull();
+    expect(await screen.findByRole('button', { name: 'Undo' })).toBeInTheDocument();
+    vi.mocked(api.get).mockImplementation(answer);
+    fireEvent.click(again);
+    expect(rows(await list('Wear with'))).toEqual(['Black belt']);
   });
 
   it('takes a rule that is already gone off the list, with nothing to undo', async () => {
@@ -187,6 +260,20 @@ describe('the rules of a piece', () => {
     await screen.findByRole('button', { name: START });
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('shows nothing for a piece that is not owned', async () => {
+    const answer = vi.mocked(api.get).getMockImplementation()!;
+    let refuse = () => {};
+    vi.mocked(api.get).mockImplementation(((path: string) => (path === '/items/suit/rules'
+      ? new Promise((_resolve, reject) => { refuse = () => reject(refusal(422, 'RULE_PIECE_NOT_OWNED')); })
+      : answer(path))) as typeof api.get);
+    const { container } = show();
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/items/suit/rules'));
+    expect(screen.queryByRole('button')).toBeNull();
+    await act(async () => refuse());
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
+    expect(api.get).toHaveBeenCalledTimes(1);
   });
 
   it('says when the rules could not be loaded instead of showing none', async () => {

@@ -357,7 +357,7 @@
       "loadError": "Impossible de charger les règles.",
       "never": "Jamais avec",
       "refusals": {
-        "conflict": "Une autre règle dit le contraire.",
+        "conflict": "Supprimez d’abord la règle contraire.",
         "exists": "Cette règle existe déjà.",
         "notOwned": "Choisissez une pièce que vous possédez."
       },

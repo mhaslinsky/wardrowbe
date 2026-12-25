@@ -303,6 +303,8 @@ export function useUpdateItem() {
     onSettled: (_data, _error, variables) => {
       invalidateItemCaches(queryClient, variables.id);
       invalidateOutfitViews(queryClient);
+      // Rules show a piece's name, and one for a type follows a change of type.
+      queryClient.invalidateQueries({ queryKey: queryKeys.itemRules.all });
     },
   });
 }

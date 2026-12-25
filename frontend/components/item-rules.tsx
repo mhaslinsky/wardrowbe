@@ -24,19 +24,24 @@ const REFUSALS: Record<string, string> = {
   RULE_PIECE_NOT_OWNED: 'notOwned',
 };
 
+const refusalCode = (error: unknown) => (error instanceof ApiError
+  ? (error.data as { detail?: { error_code?: string } } | null)?.detail?.error_code
+  : undefined);
+
 function useProblem() {
   const t = useTranslations('wardrobe.itemDetail.rules');
   return (error: unknown) => {
-    const data = error instanceof ApiError ? error.data as { detail?: { error_code?: string } } | null : null;
-    const refusal = REFUSALS[data?.detail?.error_code ?? ''];
+    const refusal = REFUSALS[refusalCode(error) ?? ''];
     return refusal ? t(`refusals.${refusal}`) : t('saveError');
   };
 }
 
-function RulePicker({ itemId, rules, onClose, onCloseAutoFocus }: {
+function RulePicker({ itemId, rules, onClose, onLateProblem, onCloseAutoFocus }: {
   itemId: string;
   rules: ItemRule[];
   onClose: () => void;
+  /** Why a save was refused after this picker was closed. */
+  onLateProblem: (problem: string) => void;
   onCloseAutoFocus: (event: Event) => void;
 }) {
   const t = useTranslations('wardrobe.itemDetail.rules');
@@ -45,14 +50,20 @@ function RulePicker({ itemId, rules, onClose, onCloseAutoFocus }: {
   const add = useAddItemRule();
   const [kind, setKind] = useState<RuleKind>('with');
   const [problem, setProblem] = useState<string | null>(null);
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => { here.current = false; };
+  }, []);
   const choose = async (target: NewRule['target']) => {
     if (add.isPending) return;
     setProblem(null);
     try {
       await add.mutateAsync({ itemId, kind, target });
-      onClose();
+      // Another picker may be open by now.
+      if (here.current) onClose();
     } catch (error) {
-      setProblem(problemOf(error));
+      (here.current ? setProblem : onLateProblem)(problemOf(error));
     }
   };
   const own = rules.filter((rule) => !rule.theirs && rule.kind === kind);
@@ -111,7 +122,13 @@ function RuleRow({ rule, onRemove }: { rule: ItemRule; onRemove: () => void }) {
         <span className="line-clamp-2 break-words">{name}</span>
         {notes.length > 0 && <span className="block text-xs text-muted-foreground">{notes.join(' · ')}</span>}
       </span>
-      <button type="button" aria-label={t('remove', { name })} onClick={onRemove} className="flex h-11 w-11 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+      <button
+        type="button"
+        // The notes tell apart two rules that name the same piece.
+        aria-label={t('remove', { name: [name, ...notes].join(', ') })}
+        onClick={onRemove}
+        className="flex h-11 w-11 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      >
         <X aria-hidden className="h-4 w-4" />
       </button>
     </li>
@@ -143,7 +160,7 @@ export function ItemRules({ itemId }: { itemId: string }) {
   const ruleName = useRuleName();
   const problemOf = useProblem();
   const headings = useId();
-  const { data: rules, isError, refetch } = useItemRules(itemId);
+  const { data, error, isError, refetch } = useItemRules(itemId);
   const add = useAddItemRule();
   const remove = useRemoveItemRule();
   const [picking, setPicking] = useState(false);
@@ -156,17 +173,16 @@ export function ItemRules({ itemId }: { itemId: string }) {
     if (removed) undo.current?.focus({ preventScroll: true });
   }, [removed]);
 
-  if (!rules) {
-    return isError
-      ? <div className="border-t pt-2"><button type="button" className="min-h-11 text-left text-sm text-muted-foreground" onClick={() => void refetch()}>{t('loadError')} <span className="underline">{tc('tryAgain')}</span></button></div>
-      : <div aria-hidden className="border-t pt-2"><div className="h-11" /></div>;
-  }
+  // Only a piece you own has rules, and a Wishlist piece can open in the same dialog.
+  if (isError && refusalCode(error) === 'RULE_PIECE_NOT_OWNED') return null;
+  if (!data && !isError) return <div aria-hidden className="border-t pt-2"><div className="h-11" /></div>;
+  // A list that could not be read again may be wrong by now.
+  const rules = isError || !data ? [] : data;
 
   const busy = add.isPending || remove.isPending;
   const takeOff = async (rule: ItemRule) => {
     if (busy) return;
     setProblem(null);
-    setRemoved(null);
     try {
       await remove.mutateAsync(rule);
       setRemoved(rule);
@@ -205,17 +221,19 @@ export function ItemRules({ itemId }: { itemId: string }) {
 
   return (
     <div className="space-y-2 border-t pt-2">
-      <div className="flex items-center justify-between gap-2">
+      {isError ? (
+        <button ref={start} type="button" className="min-h-11 text-left text-sm text-muted-foreground" onClick={() => void refetch()}>{t('loadError')} <span className="underline">{tc('tryAgain')}</span></button>
+      ) : <div className="flex items-center justify-between gap-2">
         {rules.length > 0 && (
           <h3 className="flex items-center gap-2 text-sm font-medium">
             <Link2 aria-hidden className="h-4 w-4 text-muted-foreground" />
             {t('title')}
           </h3>
         )}
-        <Button ref={start} variant="outline" className="h-auto min-h-11 whitespace-normal px-3 text-xs" onClick={() => { setRemoved(null); setProblem(null); setPicking(true); }}>
+        <Button ref={start} variant="outline" className="h-auto min-h-11 whitespace-normal px-3 text-xs" onClick={() => { setProblem(null); setPicking(true); }}>
           {rules.length > 0 ? t('add') : t('start')}
         </Button>
-      </div>
+      </div>}
       {wanted.length > 0 && (
         <div>
           <p id={`${headings}-with`} className={label}>{t('with')}</p>
@@ -248,6 +266,7 @@ export function ItemRules({ itemId }: { itemId: string }) {
           itemId={itemId}
           rules={rules}
           onClose={() => setPicking(false)}
+          onLateProblem={setProblem}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             start.current?.focus({ preventScroll: true });

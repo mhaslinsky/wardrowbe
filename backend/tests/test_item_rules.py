@@ -58,8 +58,8 @@ def listed(client, auth_headers):
     return list_rules
 
 
-async def _shelve(db_session, item):
-    db_session.add(ItemPurchase(item_id=item.id, state="considering"))
+async def _shelve(db_session, item, state="considering"):
+    db_session.add(ItemPurchase(item_id=item.id, state=state))
     await db_session.commit()
 
 
@@ -109,6 +109,25 @@ async def test_a_listed_rule_says_whether_the_piece_at_the_other_end_is_archived
     await db_session.commit()
     # The other end of a rule that another piece holds is that piece.
     assert await archived(jeans) == {str(tee.id): True}
+
+
+async def test_only_an_owned_piece_lists_its_rules(
+    client, db_session, test_user, auth_headers, add, listed
+):
+    tee, wished, passed, bought = await _save(db_session, test_user, TEE, JEANS, JEANS, JEANS)
+    await add(tee, "never", "jeans")
+    for item, state in ((wished, "considering"), (passed, "passed"), (bought, "bought")):
+        await _shelve(db_session, item, state)
+    for item in (wished, passed):
+        response = await client.get(url(item), headers=auth_headers)
+        assert response.status_code == 422, response.text
+        assert response.json()["detail"]["error_code"] == "RULE_PIECE_NOT_OWNED"
+    assert await listed(bought) == {("never", "jeans", str(tee.id), True)}
+    other = await family_viewer(db_session, test_user, name="Other")
+    theirs = await _save(db_session, other, JEANS, JEANS)
+    await _shelve(db_session, theirs[1])
+    for item in theirs:
+        assert (await client.get(url(item), headers=auth_headers)).status_code == 404
 
 
 async def test_a_rule_is_deleted_on_the_piece_that_holds_it(

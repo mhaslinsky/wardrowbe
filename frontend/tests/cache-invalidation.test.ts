@@ -6,6 +6,7 @@ import { queryKeys } from '@/lib/hooks/query-keys'
 import { api } from '@/lib/api'
 import {
   useAddItemImage,
+  useArchiveItem,
   useBulkCancelAnalysis,
   useBulkDeleteItems,
   useDeleteItem,
@@ -14,6 +15,7 @@ import {
   useLogWear,
   useRemoveBackground,
   useReplaceItemImage,
+  useRestoreItem,
   useRestoreOriginal,
   useRotateImage,
   useSetPrimaryImage,
@@ -26,6 +28,7 @@ import {
   useRejectOutfit,
   useSubmitFeedback,
 } from '@/lib/hooks/use-outfits'
+import { useSplitItem } from '@/lib/hooks/use-split'
 import { useDismissDaySuggestion } from '@/lib/hooks/use-day-outfits'
 import {
   useCreateStudioOutfit,
@@ -71,7 +74,7 @@ const VIEWS = [
   queryKeys.daySuggestions.all,
   ['pendingOutfits'],
 ]
-const PHOTO_CHANGE = [...ITEM_ONLY, ...VIEWS, ['familyOutfits'], ['learning'], ['analytics'], ['wear-history']]
+const PHOTO_CHANGE = [...ITEM_ONLY, ...VIEWS, ['familyOutfits'], ['learning'], ['analytics'], ['wear-history'], ['item-rules']]
 
 // A deleted item leaves its outfits, so every view that draws them goes stale.
 const ITEM_DELETED = [['items'], ['item-types'], ...PHOTO_CHANGE.slice(2)]
@@ -94,11 +97,18 @@ describe('mutation cache invalidation', () => {
   })
 
   it.each([
-    ['useUpdateItem', () => invalidatedKeys(useUpdateItem, { id: 'i1', data: {} }), [...ITEM_ONLY, ...VIEWS]],
+    ['useUpdateItem', () => invalidatedKeys(useUpdateItem, { id: 'i1', data: {} }), [...ITEM_ONLY, ...VIEWS, ['item-rules']]],
     [
       'useUpdateItem (name)',
       () => invalidatedKeys(useUpdateItem, { id: 'i1', data: { name: 'Renamed shirt' } }),
-      [...ITEM_ONLY, ...VIEWS],
+      [...ITEM_ONLY, ...VIEWS, ['item-rules']],
+    ],
+    ['useArchiveItem', () => invalidatedKeys(useArchiveItem, { id: 'i1' }), [['item-types'], ...PHOTO_CHANGE]],
+    ['useRestoreItem', () => invalidatedKeys(useRestoreItem, 'i1'), [['item-types'], ...PHOTO_CHANGE]],
+    [
+      'useSplitItem',
+      () => invalidatedKeys(useSplitItem, { itemId: 'i1', boxes: [] }),
+      [...ITEM_ONLY, ...VIEWS, ['tagging-progress'], ['item-rules']],
     ],
     ['useDeleteItem', () => invalidatedKeys(useDeleteItem, 'i1'), ITEM_DELETED],
     [

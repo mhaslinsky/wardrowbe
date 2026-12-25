@@ -357,7 +357,7 @@
       "loadError": "無法載入規則。",
       "never": "不搭配",
       "refusals": {
-        "conflict": "另有相反的規則。",
+        "conflict": "請先移除相反的規則。",
         "exists": "已有此規則。",
         "notOwned": "請選擇你擁有的單品。"
       },

@@ -357,7 +357,7 @@
       "loadError": "Impossibile caricare le regole.",
       "never": "Mai con",
       "refusals": {
-        "conflict": "Un’altra regola dice il contrario.",
+        "conflict": "Rimuovi prima la regola contraria.",
         "exists": "Questa regola esiste già.",
         "notOwned": "Scegli un capo che possiedi."
       },

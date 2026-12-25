@@ -1416,7 +1416,7 @@ class RecommendationService:
         sock_ids: list[UUID] | None = None,
         rules: Sequence[PieceRule] = (),
         spare_ids: Collection[UUID] = (),
-        passed_over: Collection[UUID] = (),
+        refused: Collection[frozenset[UUID]] = (),
         needs_coat: bool = False,
     ) -> Outfit | SuggestedOutfit:
         # Checked before anything is written: every reply that shows these expects text.
@@ -1521,14 +1521,13 @@ class RecommendationService:
         )
         if not valid_ids:
             raise EmptyOutfitError("No wearable items remain after layering repair")
-        brought, repaired = frozenset(), False
+        repaired: frozenset[UUID] | None = None
         usable_ids = {row.id for row in items_result if row.usable}
         if rules:
             spare_ids = [
                 item_id
                 for item_id in spare_ids
                 if item_id in usable_ids
-                and item_id not in passed_over
                 and is_suggestion_type(item_type_map[item_id], include_underwear=include_underwear)
             ]
             if drop_legwear:
@@ -1541,6 +1540,7 @@ class RecommendationService:
                 mandatory_item_ids or set(),
                 needs_coat=needs_coat,
                 clashes=lambda item_ids: has_dressiness_clash(item_ids, pieces),
+                refused=refused,
             )
             if kept is None:
                 raise EmptyOutfitError("No outfit keeps the wearer's rules")
@@ -1549,8 +1549,8 @@ class RecommendationService:
                 outfit_data = _without_text(
                     outfit_data, lambda text: any(mentions_piece(text, piece) for piece in gone)
                 )
-            brought = frozenset(kept) - frozenset(valid_ids)
-            repaired = frozenset(kept) != frozenset(valid_ids)
+            if refused or frozenset(kept) != frozenset(valid_ids):
+                repaired = frozenset(kept)
             valid_ids = kept
         with_socks = swap_socks(
             valid_ids,
@@ -1572,7 +1572,7 @@ class RecommendationService:
             valid_ids = with_socks
         # The AI was told what is open that day, but a repair can end on one of those.
         if (
-            repaired
+            repaired is not None
             and origin in ("on_demand", "scheduled")
             and not allow_three_stars
             and (
@@ -1580,7 +1580,7 @@ class RecommendationService:
                 or await self._is_open(user, scheduled_date or get_user_today(user), valid_ids)
             )
         ):
-            raise OpenOutfitError("These pieces are already suggested", brought)
+            raise OpenOutfitError("These pieces are already suggested", repaired)
         # A reply can name one set of pieces twice, which is still one suggestion.
         if written is not None and (earlier := written.get(frozenset(valid_ids))) is not None:
             return earlier
@@ -1628,9 +1628,9 @@ class RecommendationService:
             resolved = await suggestion_service.find_keyed_outfit(user.id, identity_key)
             if resolved is not None:
                 if not self._outfit_is_eligible(resolved.never_at, resolved.rating):
-                    raise IneligibleOutfitError("Outfit is excluded from suggestions", brought)
+                    raise IneligibleOutfitError("Outfit is excluded from suggestions", repaired)
                 if resolved.rating == 3 and not allow_three_stars:
-                    raise ThreeStarOutfitError("Outfit is available as a fallback")
+                    raise ThreeStarOutfitError("Outfit is available as a fallback", repaired)
         if preview:
             match = await suggestion_service.find_keyed_outfit(user.id, identity_key)
             if match is not None:
@@ -1707,23 +1707,23 @@ class RecommendationService:
         return view
 
     async def _materialize_option(self, outfit_data: dict, **options) -> Outfit | SuggestedOutfit:
-        """Materialize an option, trying other spares when a repair ends on a refused outfit."""
-        passed_over: frozenset[UUID] = frozenset()
+        """Materialize an option, repairing it another way when a repair ends on a refused outfit."""
+        refused: list[frozenset[UUID]] = []
         refusal: RefusedOutfitError | None = None
         for _ in range(REPAIRS_TRIED):
             try:
-                return await self._materialize_outfit(
-                    outfit_data, **options, passed_over=passed_over
-                )
+                return await self._materialize_outfit(outfit_data, **options, refused=refused)
             except EmptyOutfitError:
                 if refusal is None:
                     raise
                 break
             except RefusedOutfitError as error:
-                refusal = error
-                if not error.brought:
+                # A three-star one can still be the fallback, so a later refusal does not hide it.
+                if not isinstance(refusal, ThreeStarOutfitError):
+                    refusal = error
+                if error.repaired is None:
                     break
-                passed_over |= error.brought
+                refused.append(error.repaired)
         raise refusal
 
     async def _is_open(self, user: User, day: date, item_ids: list[UUID]) -> bool:
@@ -2292,10 +2292,10 @@ class EmptyOutfitError(AIRecommendationError):
 
 
 class RefusedOutfitError(AIRecommendationError):
-    def __init__(self, message: str, brought: frozenset[UUID] = frozenset()) -> None:
+    def __init__(self, message: str, repaired: frozenset[UUID] | None = None) -> None:
         super().__init__(message)
-        # What a person's rules brought in; without these another repair is possible.
-        self.brought = brought
+        # The outfit as a person's rules left it, when they changed it: another way may do.
+        self.repaired = repaired
 
 
 class IneligibleOutfitError(RefusedOutfitError):

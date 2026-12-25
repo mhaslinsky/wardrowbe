@@ -357,7 +357,7 @@
       "loadError": "无法加载规则。",
       "never": "不搭配",
       "refusals": {
-        "conflict": "另有相反的规则。",
+        "conflict": "请先移除相反的规则。",
         "exists": "已有此规则。",
         "notOwned": "请选择你拥有的单品。"
       },
