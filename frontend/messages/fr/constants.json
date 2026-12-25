@@ -21,6 +21,17 @@
     "white": "Blanc",
     "yellow": "Jaune"
   },
+  "legLengths": {
+    "short": "Court",
+    "cropped": "Raccourci",
+    "full": "Long"
+  },
+  "sockHeights": {
+    "no-show": "Invisibles",
+    "ankle": "Cheville",
+    "crew": "Mi-mollet",
+    "long": "Hautes"
+  },
   "fits": {
     "cropped": "Court",
     "oversized": "Oversize",

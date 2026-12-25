@@ -21,6 +21,17 @@
     "white": "Bianco",
     "yellow": "Giallo"
   },
+  "legLengths": {
+    "short": "Corta",
+    "cropped": "Accorciata",
+    "full": "Lunga"
+  },
+  "sockHeights": {
+    "no-show": "Fantasmini",
+    "ankle": "Alla caviglia",
+    "crew": "A metà polpaccio",
+    "long": "Lunghi"
+  },
   "fits": {
     "cropped": "Corto",
     "oversized": "Oversize",

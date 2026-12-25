@@ -21,6 +21,17 @@
     "white": "白色",
     "yellow": "黄色"
   },
+  "legLengths": {
+    "short": "短裤",
+    "cropped": "九分裤",
+    "full": "长裤"
+  },
+  "sockHeights": {
+    "no-show": "隐形袜",
+    "ankle": "短筒",
+    "crew": "中筒",
+    "long": "长筒"
+  },
   "fits": {
     "cropped": "短款",
     "oversized": "宽松廓形",

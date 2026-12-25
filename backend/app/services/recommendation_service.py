@@ -38,6 +38,7 @@ from app.services.color_preferences import (
 )
 from app.services.item_scorer import (
     MIN_CANDIDATES_PER_ESSENTIAL_ROLE,
+    TOP_N,
     get_season,
     rain_likely,
     score_items,
@@ -76,6 +77,13 @@ from app.utils.garment_vocabulary import (
     is_suggestion_type,
     render_outfit_prompt,
     suggestion_rejection_message,
+)
+from app.utils.piece_rules import (
+    is_socks,
+    item_length,
+    mentions_socks,
+    swap_socks,
+    wearer_inseam_cm,
 )
 from app.utils.preference_defaults import (
     DEFAULT_LAYERING_PREFERENCE,
@@ -228,6 +236,25 @@ def picked_item_ids(outfit_data: dict, number_map: dict[int, UUID]) -> list[UUID
         elif number_map[num_int] not in picked:
             picked.append(number_map[num_int])
     return picked
+
+
+def without_sock_text(outfit_data: dict, names: list[str | None]) -> dict:
+    """The AI's answer without the text about socks that were swapped out."""
+
+    def about_socks(text: object) -> bool:
+        return isinstance(text, str) and mentions_socks(text, names)
+
+    cleaned = dict(outfit_data)
+    for key in ("headline", "reasoning"):
+        if about_socks(cleaned.get(key)):
+            cleaned[key] = None
+    for key in ("styling_tip", "style_notes"):
+        if about_socks(cleaned.get(key)):
+            sentences = re.split(r"(?<=[.!?;])\s+", cleaned[key])
+            cleaned[key] = " ".join(text for text in sentences if not about_socks(text)) or None
+    if isinstance(cleaned.get("highlights"), list):
+        cleaned["highlights"] = [text for text in cleaned["highlights"] if not about_socks(text)]
+    return cleaned
 
 
 def has_dressiness_clash(item_ids: list[UUID], items_by_id: dict[UUID, ClothingItem]) -> bool:
@@ -852,6 +879,7 @@ class RecommendationService:
         user_today: date,
         weekly_wear_counts: dict[UUID, int] | None = None,
         preferences: UserPreference | None = None,
+        inseam_cm: float | None = None,
     ) -> tuple[str, dict[int, UUID]]:
         lines = []
         number_map: dict[int, UUID] = {}
@@ -903,6 +931,10 @@ class RecommendationService:
             fit = item.tags.get("fit") if item.tags else None
             if fit:
                 parts.append(f"{fit} fit")
+
+            length = item_length(item, inseam_cm)
+            if length is not None:
+                parts.append(length)
 
             if item.name:
                 parts.insert(0, f'"{item.name}"')
@@ -1338,6 +1370,7 @@ class RecommendationService:
         allow_three_stars: bool = False,
         check_eligibility: bool = False,
         written: dict[frozenset[UUID], SuggestedOutfit] | None = None,
+        sock_ids: list[UUID] | None = None,
     ) -> Outfit | SuggestedOutfit:
         # Checked before anything is written: every reply that shows these expects text.
         for value in (
@@ -1384,9 +1417,22 @@ class RecommendationService:
         ranked_ids = [number_map[number] for number in sorted(number_map)]
         items_result = (
             await self.db.execute(
-                select(ClothingItem.id, ClothingItem.type, ClothingItem.subtype).where(
-                    ClothingItem.id.in_(set(valid_ids) | set(ranked_ids))
-                )
+                select(
+                    ClothingItem.id,
+                    ClothingItem.type,
+                    ClothingItem.subtype,
+                    ClothingItem.name,
+                    ClothingItem.notes,
+                    ClothingItem.formality,
+                    ClothingItem.tags,
+                    # Read again here: a pair can be washed or archived while the model runs.
+                    and_(
+                        ClothingItem.status == ItemStatus.ready,
+                        ClothingItem.is_archived.is_(False),
+                        ClothingItem.needs_wash.is_(False),
+                        owned_item(),
+                    ).label("usable"),
+                ).where(ClothingItem.id.in_({*valid_ids, *ranked_ids, *(sock_ids or [])}))
             )
         ).all()
         item_type_map = {row.id: (row.type or "").strip().lower() for row in items_result}
@@ -1418,6 +1464,24 @@ class RecommendationService:
         )
         if not valid_ids:
             raise EmptyOutfitError("No wearable items remain after layering repair")
+        usable_ids = {row.id for row in items_result if row.usable}
+        with_socks = swap_socks(
+            valid_ids,
+            [
+                item_id
+                for item_id in (sock_ids if sock_ids is not None else ranked_ids)
+                if item_id in usable_ids
+            ],
+            {row.id: row for row in items_result},
+            wearer_inseam_cm(getattr(user, "body_measurements", None)),
+            mandatory_item_ids or set(),
+        )
+        if with_socks != valid_ids:
+            outfit_data = without_sock_text(
+                outfit_data,
+                [row.name for row in items_result if row.id in set(valid_ids) - set(with_socks)],
+            )
+            valid_ids = with_socks
         # A reply can name one set of pieces twice, which is still one suggestion.
         if written is not None and (earlier := written.get(frozenset(valid_ids))) is not None:
             return earlier
@@ -1732,7 +1796,7 @@ class RecommendationService:
             written={},
             check_eligibility=check_eligibility,
         )
-        fallbacks: list[tuple[dict, dict[int, UUID]]] = []
+        fallbacks: list[tuple[dict, dict[int, UUID], list[UUID] | None]] = []
         rejected_ineligible = False
         # Check cache for pre-generated suggestions (used when count is 1)
         if use_cache and count == 1:
@@ -1747,6 +1811,16 @@ class RecommendationService:
                     )
                     continue
                 cached_number_map = cached.pop("_number_map", {})
+                cached_sock_ids = cached.pop("_sock_ids", None)
+                sock_ids = (
+                    None
+                    if cached_sock_ids is None
+                    else [
+                        sock_id
+                        for sock_id in map(UUID, cached_sock_ids)
+                        if sock_id in candidate_ids
+                    ]
+                )
                 number_map = {int(k): UUID(v) for k, v in cached_number_map.items()}
 
                 cached_item_ids = set()
@@ -1771,9 +1845,9 @@ class RecommendationService:
 
                 logger.info(f"Using cached suggestion for user {user.id}, occasion: {occasion}")
                 try:
-                    outfit = await materialize(cached, number_map=number_map)
+                    outfit = await materialize(cached, number_map=number_map, sock_ids=sock_ids)
                 except ThreeStarOutfitError:
-                    fallbacks.append((cached, number_map))
+                    fallbacks.append((cached, number_map, sock_ids))
                     continue
                 except IneligibleOutfitError:
                     rejected_ineligible = True
@@ -1797,7 +1871,8 @@ class RecommendationService:
         # Score items (replaces old filter approach)
         lat = float(user.location_lat) if user.location_lat is not None else None
         current_season = get_season(user_today.month, lat)
-        scored = score_items(
+        score = partial(
+            score_items,
             items=candidates,
             weather=weather.for_scoring(),
             occasion=occasion,
@@ -1812,6 +1887,10 @@ class RecommendationService:
             usage_reference_items=usage_reference_items,
             include_underwear=include_underwear,
         )
+        scored = score()
+        # The prompt's list is cut short, but the only pair that fits can rank below the cut.
+        ranked = score(limit=len(candidates)) if len(candidates) > TOP_N else scored
+        sock_ids = [entry.item.id for entry in ranked if is_socks(entry.item)]
 
         # Format enriched prompt
         items_text, number_map = self._format_items_for_prompt(
@@ -1820,6 +1899,7 @@ class RecommendationService:
             user_today,
             weekly_wear_counts=weekly_wear_counts,
             preferences=preferences,
+            inseam_cm=wearer_inseam_cm(getattr(user, "body_measurements", None)),
         )
         mandatory_items_section = self._format_mandatory_items_section(include_items, number_map)
 
@@ -1934,9 +2014,9 @@ class RecommendationService:
                 od["_ai_endpoint"] = result.endpoint
                 od["_ai_call_id"] = call_id
                 try:
-                    outfit = await materialize(od, number_map=number_map)
+                    outfit = await materialize(od, number_map=number_map, sock_ids=sock_ids)
                 except ThreeStarOutfitError:
-                    fallbacks.append((od, number_map))
+                    fallbacks.append((od, number_map, sock_ids))
                     continue
                 except IneligibleOutfitError:
                     rejected_ineligible = True
@@ -1958,10 +2038,13 @@ class RecommendationService:
                     )
                 ):
                     return []
-                for proposal, proposal_numbers in fallbacks:
+                for proposal, proposal_numbers, proposal_sock_ids in fallbacks:
                     try:
                         outfit = await materialize(
-                            proposal, number_map=proposal_numbers, allow_three_stars=True
+                            proposal,
+                            number_map=proposal_numbers,
+                            sock_ids=proposal_sock_ids,
+                            allow_three_stars=True,
                         )
                     except IneligibleOutfitError:
                         rejected_ineligible = True
@@ -1984,6 +2067,7 @@ class RecommendationService:
                 to_cache = []
                 for od in outfit_list[consumed:]:
                     od["_number_map"] = serializable_map
+                    od["_sock_ids"] = [str(sock_id) for sock_id in sock_ids]
                     od["_context"] = context
                     od["_ai_model"] = result.model
                     od["_ai_endpoint"] = result.endpoint

@@ -16,9 +16,10 @@ from pydantic import (
 from app.models.item import ProcessingKind, TaggingStatus
 from app.schemas.color import ColorList, ColorName
 from app.schemas.outfit import Occasion
-from app.utils.garment_vocabulary import SEASONS
+from app.utils.garment_vocabulary import LEG_LENGTHS, SEASONS, SOCK_HEIGHTS
 from app.utils.item_search import GROUPS
 from app.utils.photo_urls import image_url, optional_image_url
+from app.utils.piece_rules import PieceLength, leg_length, sock_height
 from app.utils.washing import wash_interval
 
 
@@ -37,13 +38,24 @@ class ItemTags(BaseModel):
     size: str | None = Field(None, max_length=32)
     care_instructions: str | None = Field(None, max_length=255)
     source_url: str | None = Field(None, max_length=500)
+    # The person's own answer; without one the app guesses (see app/utils/piece_rules.py).
+    leg_length: Literal[LEG_LENGTHS] | None = None
+    sock_height: Literal[SOCK_HEIGHTS] | None = None
     # Tag keys changed by hand, kept so a later "re-analyse and replace" can leave them alone.
     # The server maintains it; whatever a client sends for it is ignored.
     user_edited_keys: list[str] = Field(default_factory=list)
 
 
 USER_TAG_KEYS = frozenset(
-    {"size", "care_instructions", "source_url", "material_detail", "user_edited_keys"}
+    {
+        "size",
+        "care_instructions",
+        "source_url",
+        "material_detail",
+        "user_edited_keys",
+        "leg_length",
+        "sock_height",
+    }
 )
 
 
@@ -93,6 +105,11 @@ class ItemResponse(ItemBase):
         default=None,
         exclude=True,
         validation_alias=AliasChoices("loaded_type_wash_interval", "type_wash_interval"),
+    )
+    owner_inseam_cm: Any = Field(
+        default=None,
+        exclude=True,
+        validation_alias=AliasChoices("loaded_owner_inseam_cm", "owner_inseam_cm"),
     )
 
     @model_validator(mode="before")
@@ -210,6 +227,16 @@ class ItemResponse(ItemBase):
     @property
     def effective_wash_interval(self) -> int:
         return wash_interval(self)
+
+    @computed_field(description="Null for a piece without legs.")
+    @property
+    def leg_length(self) -> PieceLength | None:
+        return leg_length(self, self.owner_inseam_cm)
+
+    @computed_field(description="Null for a piece that is not a pair of socks.")
+    @property
+    def sock_height(self) -> PieceLength | None:
+        return sock_height(self)
 
 
 class ItemUpdateResponse(ItemResponse):
