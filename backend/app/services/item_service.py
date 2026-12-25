@@ -781,9 +781,10 @@ class ItemService:
         outfit_wear_id: UUID | None = None,
     ) -> list[ItemHistory]:
         result = await self.db.execute(
-            select(ClothingItem).where(
-                ClothingItem.id.in_(item_ids), ClothingItem.user_id == user_id, owned_item()
-            )
+            select(ClothingItem)
+            .where(ClothingItem.id.in_(item_ids), ClothingItem.user_id == user_id, owned_item())
+            # Updated below in the order that others lock pieces in, to avoid a deadlock.
+            .order_by(ClothingItem.id)
         )
         items = list(result.scalars().all())
         if not items:
