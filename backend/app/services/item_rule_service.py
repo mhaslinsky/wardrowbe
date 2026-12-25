@@ -31,6 +31,10 @@ def _refused(code: int, error_code: str, message: str) -> HTTPException:
     return HTTPException(code, detail={"error_code": error_code, "message": message})
 
 
+def _not_owned() -> HTTPException:
+    return _refused(422, "RULE_PIECE_NOT_OWNED", "Only a piece you own can have rules")
+
+
 def _not_found(what: str) -> HTTPException:
     return HTTPException(status.HTTP_404_NOT_FOUND, f"{what} not found")
 
@@ -97,13 +101,18 @@ class ItemRuleService:
 
     async def listed(self, owner_id: UUID, item_id: UUID) -> list[ListedRule]:
         """The piece's own rules, then the "never" rules other pieces hold against it."""
-        item_type = await self.db.scalar(
-            select(ClothingItem.type).where(
-                ClothingItem.id == item_id, ClothingItem.user_id == owner_id
+        found = (
+            await self.db.execute(
+                select(ClothingItem.type, owned_item()).where(
+                    ClothingItem.id == item_id, ClothingItem.user_id == owner_id
+                )
             )
-        )
-        if item_type is None:
+        ).one_or_none()
+        if found is None:
             raise _not_found("Item")
+        item_type, owned = found
+        if not owned:
+            raise _not_owned()
         theirs = ItemRule.item_id != item_id
         rows = await self.db.execute(
             select(ItemRule, ClothingItem, Target)
@@ -144,7 +153,7 @@ class ItemRuleService:
         if item_id not in found:
             raise _not_found("Item")
         if not found[item_id][1]:
-            raise _refused(422, "RULE_PIECE_NOT_OWNED", "Only a piece you own can have rules")
+            raise _not_owned()
         if target_id == item_id:
             raise _refused(422, "RULE_ON_ITSELF", "Choose another piece")
         target, owned = found.get(target_id, (None, False))

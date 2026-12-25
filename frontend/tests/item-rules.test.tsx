@@ -150,7 +150,7 @@ describe('the rules of a piece', () => {
   ])('removes a rule where it is held, and puts the same one back', async (target, again) => {
     rules = [rule('held', 'never', 'belt', { item_id: 'belt', theirs: true, ...target })];
     show();
-    fireEvent.click(await screen.findByRole('button', { name: /^Remove rule: Black belt Set on that piece/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Remove rule: Black belt, Set on that piece/ }));
     const undo = await screen.findByRole('button', { name: 'Undo' });
     expect(api.delete).toHaveBeenCalledWith('/items/belt/rules/held');
     expect(screen.queryByRole('list')).toBeNull();
@@ -200,7 +200,7 @@ describe('the rules of a piece', () => {
       rule('two', 'never', 'belt', { item_id: 'belt', theirs: true, target_type: 'suit' }),
     ];
     show();
-    fireEvent.click(await screen.findByRole('button', { name: 'Remove rule: Black belt Set on that piece for Suit (any)' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove rule: Black belt, Set on that piece for Suit (any)' }));
     await waitFor(() => expect(api.delete).toHaveBeenCalledWith('/items/belt/rules/two'));
     await screen.findByRole('button', { name: 'Remove rule: Black belt' });
   });
@@ -260,6 +260,20 @@ describe('the rules of a piece', () => {
     await screen.findByRole('button', { name: START });
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('shows nothing for a piece that is not owned', async () => {
+    const answer = vi.mocked(api.get).getMockImplementation()!;
+    let refuse = () => {};
+    vi.mocked(api.get).mockImplementation(((path: string) => (path === '/items/suit/rules'
+      ? new Promise((_resolve, reject) => { refuse = () => reject(refusal(422, 'RULE_PIECE_NOT_OWNED')); })
+      : answer(path))) as typeof api.get);
+    const { container } = show();
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/items/suit/rules'));
+    expect(screen.queryByRole('button')).toBeNull();
+    await act(async () => refuse());
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
+    expect(api.get).toHaveBeenCalledTimes(1);
   });
 
   it('says when the rules could not be loaded instead of showing none', async () => {

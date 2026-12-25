@@ -24,11 +24,14 @@ const REFUSALS: Record<string, string> = {
   RULE_PIECE_NOT_OWNED: 'notOwned',
 };
 
+const refusalCode = (error: unknown) => (error instanceof ApiError
+  ? (error.data as { detail?: { error_code?: string } } | null)?.detail?.error_code
+  : undefined);
+
 function useProblem() {
   const t = useTranslations('wardrobe.itemDetail.rules');
   return (error: unknown) => {
-    const data = error instanceof ApiError ? error.data as { detail?: { error_code?: string } } | null : null;
-    const refusal = REFUSALS[data?.detail?.error_code ?? ''];
+    const refusal = REFUSALS[refusalCode(error) ?? ''];
     return refusal ? t(`refusals.${refusal}`) : t('saveError');
   };
 }
@@ -100,7 +103,6 @@ function RulePicker({ itemId, rules, onClose, onLateProblem, onCloseAutoFocus }:
 function RuleRow({ rule, onRemove }: { rule: ItemRule; onRemove: () => void }) {
   const t = useTranslations('wardrobe.itemDetail.rules');
   const typeLabel = useTypeLabel();
-  const ids = useId();
   const name = useRuleName()(rule);
   const picture = rule.piece && garmentImageUrl(rule.piece, 'small');
   const notes = [
@@ -118,14 +120,12 @@ function RuleRow({ rule, onRemove }: { rule: ItemRule; onRemove: () => void }) {
       )}
       <span className="min-w-0 flex-1 text-sm">
         <span className="line-clamp-2 break-words">{name}</span>
-        {notes.length > 0 && <span id={`${ids}-notes`} className="block text-xs text-muted-foreground">{notes.join(' · ')}</span>}
+        {notes.length > 0 && <span className="block text-xs text-muted-foreground">{notes.join(' · ')}</span>}
       </span>
       <button
-        id={`${ids}-remove`}
         type="button"
-        aria-label={t('remove', { name })}
         // The notes tell apart two rules that name the same piece.
-        aria-labelledby={notes.length > 0 ? `${ids}-remove ${ids}-notes` : undefined}
+        aria-label={t('remove', { name: [name, ...notes].join(', ') })}
         onClick={onRemove}
         className="flex h-11 w-11 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
@@ -160,7 +160,7 @@ export function ItemRules({ itemId }: { itemId: string }) {
   const ruleName = useRuleName();
   const problemOf = useProblem();
   const headings = useId();
-  const { data, isError, refetch } = useItemRules(itemId);
+  const { data, error, isError, refetch } = useItemRules(itemId);
   const add = useAddItemRule();
   const remove = useRemoveItemRule();
   const [picking, setPicking] = useState(false);
@@ -173,6 +173,8 @@ export function ItemRules({ itemId }: { itemId: string }) {
     if (removed) undo.current?.focus({ preventScroll: true });
   }, [removed]);
 
+  // Only a piece you own has rules, and a Wishlist piece can open in the same dialog.
+  if (isError && refusalCode(error) === 'RULE_PIECE_NOT_OWNED') return null;
   if (!data && !isError) return <div aria-hidden className="border-t pt-2"><div className="h-11" /></div>;
   // A list that could not be read again may be wrong by now.
   const rules = isError || !data ? [] : data;
