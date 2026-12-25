@@ -127,6 +127,14 @@ export function useFitLabel() {
   return useCatalogLabel(useTranslations('constants.fits'));
 }
 
+export function useLegLengthLabel() {
+  return useCatalogLabel(useTranslations('constants.legLengths'));
+}
+
+export function useSockHeightLabel() {
+  return useCatalogLabel(useTranslations('constants.sockHeights'));
+}
+
 export function useSeasonLabel() {
   return useCatalogLabel(useTranslations('constants.seasons'));
 }

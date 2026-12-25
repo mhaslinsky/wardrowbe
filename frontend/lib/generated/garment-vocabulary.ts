@@ -7,6 +7,8 @@ export const PATTERN_VALUES = ['solid', 'striped', 'plaid', 'checkered', 'floral
 export const ITEM_STYLE_VALUES = ['casual', 'classic', 'sporty', 'minimalist', 'bohemian', 'preppy', 'streetwear', 'elegant', 'athletic', 'vintage', 'modern', 'rugged'] as const;
 export const SEASON_VALUES = ['spring', 'summer', 'fall', 'winter', 'all-season'] as const;
 export const FIT_VALUES = ['slim', 'regular', 'relaxed', 'oversized', 'tailored', 'cropped'] as const;
+export const LEG_LENGTH_VALUES = ['short', 'cropped', 'full'] as const;
+export const SOCK_HEIGHT_VALUES = ['no-show', 'ankle', 'crew', 'long'] as const;
 export const OCCASION_VALUES = ['casual', 'office', 'work', 'formal', 'smart-casual', 'business-casual', 'date', 'party', 'sporty', 'sport', 'outdoor', 'travel', 'lounge', 'beach', 'interview', 'wedding', 'dinner', 'brunch', 'gym', 'running', 'hiking', 'weekend'] as const;
 export const ROLE_VALUES = ['full_body', 'base_top', 'mid_layer', 'suit', 'outer_layer', 'bottom', 'legwear', 'footwear', 'socks', 'neckwear', 'accessory', 'underwear'] as const;
 
@@ -61,6 +63,8 @@ export const ITEM_ROLE: Record<string, string> = {
   poncho: 'outer_layer',
   watch: 'accessory',
 };
+
+export const LEG_LENGTH_TYPES: readonly string[] = ['pants', 'jeans', 'chinos', 'trousers', 'joggers', 'sweatpants', 'shorts', 'leggings', 'overalls'] as const;
 
 // Suggestions rather than a closed set: subtype is free text, and the model may answer outside it.
 export const CLOTHING_SUBTYPES: Record<string, readonly string[]> = {

@@ -76,6 +76,10 @@ export function useUpdateUserProfile({ toastsOwnErrors = false } = {}) {
         previous ? { ...previous, ...changed } : saved,
       );
       queryClient.invalidateQueries({ queryKey: queryKeys.userProfile });
+      // Items carry a leg length guessed from the inseam.
+      if ('body_measurements' in submitted) {
+        queryClient.invalidateQueries({ queryKey: queryKeys.items.all });
+      }
     },
   });
 }

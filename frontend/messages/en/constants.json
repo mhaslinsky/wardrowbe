@@ -21,6 +21,17 @@
     "white": "White",
     "yellow": "Yellow"
   },
+  "legLengths": {
+    "short": "Short",
+    "cropped": "Cropped",
+    "full": "Full length"
+  },
+  "sockHeights": {
+    "no-show": "No-show",
+    "ankle": "Ankle",
+    "crew": "Crew",
+    "long": "Long"
+  },
   "fits": {
     "cropped": "Cropped",
     "oversized": "Oversized",
