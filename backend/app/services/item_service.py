@@ -372,7 +372,7 @@ class ItemService:
 
         self.db.add(item)
         await self.db.flush()
-        await self.db.refresh(item, ["additional_images", "type_wash_interval"])
+        await self.db.refresh(item, ["additional_images", "type_wash_interval", "owner_inseam_cm"])
         return item
 
     async def update(self, item: ClothingItem, item_data: ItemUpdate) -> ClothingItem:

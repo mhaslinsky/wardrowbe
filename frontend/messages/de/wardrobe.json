@@ -259,6 +259,10 @@
   },
   "favorites": "Favoriten",
   "itemDetail": {
+    "legLength": "Beinlänge",
+    "sockHeight": "Sockenhöhe",
+    "lengthAutomatic": "Automatisch",
+    "lengthGuess": "Automatisch: {value}",
     "actions": {
       "backgroundRemoveError": "Hintergrund konnte nicht entfernt werden",
       "backgroundRemoved": "Hintergrund entfernt",

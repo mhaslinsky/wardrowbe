@@ -53,7 +53,8 @@ async def another_user(db):
     return user
 
 
-async def suggest(db, user, items, *statuses):
+async def suggest(db, user, items, *statuses, proposed=None):
+    proposed = items if proposed is None else proposed
     outfit = Outfit(
         user_id=user.id,
         occasion="casual",
@@ -72,6 +73,10 @@ async def suggest(db, user, items, *statuses):
                 suggested_for=TODAY,
                 origin="on_demand",
                 status=status,
+                proposed_items=[
+                    {"item_id": str(item.id), "layer_type": None, "position": position}
+                    for position, item in enumerate(proposed)
+                ],
             )
         )
     await db.commit()
@@ -192,7 +197,7 @@ async def test_a_piece_with_a_wear_in_its_history_is_left_out(db_session, test_u
 async def test_only_pieces_the_person_owns_are_offered(db_session, test_user, offered):
     bought, considering, passed = [await piece(db_session, test_user) for _ in range(3)]
     for item, state in ((bought, "bought"), (considering, "considering"), (passed, "passed")):
-        db_session.add(ItemPurchase(item_id=item.id, state=state))
+        db_session.add(ItemPurchase(item_id=item.id, state=state, updated_at=OLD_ENOUGH))
     await db_session.commit()
     await piece(db_session, await another_user(db_session))
 
@@ -233,6 +238,46 @@ async def test_most_turned_down_comes_first_then_oldest_then_id(db_session, test
         (older_ids[0], 0),
         (older_ids[1], 0),
         (str(newer.id), 0),
+    ]
+
+
+async def test_a_turned_down_suggestion_counts_for_its_own_pieces(db_session, test_user, deck):
+    shirt, old_tie, new_tie = [
+        await piece(db_session, test_user, type=kind) for kind in ("shirt", "tie", "tie")
+    ]
+    await suggest(db_session, test_user, [shirt, old_tie], "not_today", proposed=[shirt, new_tie])
+    await suggest(db_session, test_user, [shirt, old_tie], "not_today", proposed=[])
+    await suggest(db_session, test_user, [shirt, old_tie], "not_today")
+    # The last one is stored as a JSON null rather than a list.
+    await db_session.execute(
+        text(
+            "UPDATE outfit_suggestions SET proposed_items = 'null' "
+            "WHERE user_id = :user AND proposed_items @> CAST(:tie AS jsonb)"
+        ),
+        {"user": test_user.id, "tie": f'[{{"item_id": "{old_tie.id}"}}]'},
+    )
+    await db_session.commit()
+
+    counts = {entry["item"]["id"]: entry["turned_down"] for entry in (await deck())["pieces"]}
+    assert counts == {str(shirt.id): 1, str(new_tie.id): 1, str(old_tie.id): 0}
+
+
+async def test_a_wishlist_piece_counts_from_the_day_it_was_bought(db_session, test_user, deck):
+    added = await piece(db_session, test_user, created_at=NOW - timedelta(days=50))
+    long_ago, just_bought = [
+        await piece(db_session, test_user, created_at=NOW - timedelta(days=200)) for _ in range(2)
+    ]
+    for item, bought_at in (
+        (long_ago, OLD_ENOUGH),
+        (just_bought, OLD_ENOUGH + timedelta(seconds=1)),
+    ):
+        db_session.add(ItemPurchase(item_id=item.id, state="bought", updated_at=bought_at))
+    await db_session.commit()
+
+    pieces = (await deck())["pieces"]
+    assert [(entry["item"]["id"], entry["added_on"]) for entry in pieces] == [
+        (str(added.id), (NOW - timedelta(days=50)).date().isoformat()),
+        (str(long_ago.id), OLD_ENOUGH.date().isoformat()),
     ]
 
 

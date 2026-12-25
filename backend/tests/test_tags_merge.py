@@ -609,6 +609,20 @@ class TestReplaceInTheWorker:
         assert item.tags["fit"] == "slim", "an empty key is still filled"
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("replace", [False, True])
+    async def test_keeps_a_chosen_leg_length_and_sock_height(
+        self, db_session, test_user, stub_answer, item_image, replace
+    ):
+        chosen = {"leg_length": "full", "sock_height": "ankle"}
+        item = await _make_guessed_item(db_session, test_user, item_image, tags=chosen)
+        stub_answer()
+
+        await _analyse(db_session, item, item_image, replace=replace)
+
+        assert item.tags["fit"] == "slim"
+        assert {key: item.tags[key] for key in chosen} == chosen
+
+    @pytest.mark.asyncio
     async def test_keeps_what_a_person_edited(self, db_session, test_user, stub_answer, item_image):
         item = await _make_guessed_item(
             db_session,

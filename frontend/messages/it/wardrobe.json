@@ -259,6 +259,10 @@
   },
   "favorites": "Preferiti",
   "itemDetail": {
+    "legLength": "Lunghezza gamba",
+    "sockHeight": "Altezza dei calzini",
+    "lengthAutomatic": "Automatica",
+    "lengthGuess": "Automatica: {value}",
     "actions": {
       "backgroundRemoveError": "Rimozione sfondo fallita",
       "backgroundRemoved": "Sfondo rimosso",

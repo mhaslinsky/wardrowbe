@@ -481,6 +481,7 @@ def score_items(
     wear_counts_30_days: dict[UUID, int] | None = None,
     usage_reference_items: list[ClothingItem] | None = None,
     include_underwear: bool = False,
+    limit: int = TOP_N,
 ) -> list[ScoredItem]:
     items = [
         item for item in items if is_suggestion_type(item.type, include_underwear=include_underwear)
@@ -559,5 +560,5 @@ def score_items(
 
     scored.sort(key=lambda s: s.score, reverse=True)
     scored = _sort_mandatory_first(scored, mandatory_item_ids)
-    scored = _ensure_role_diversity(scored, TOP_N, mandatory_item_ids=mandatory_item_ids)
-    return scored[:TOP_N]
+    scored = _ensure_role_diversity(scored, limit, mandatory_item_ids=mandatory_item_ids)
+    return scored[:limit]

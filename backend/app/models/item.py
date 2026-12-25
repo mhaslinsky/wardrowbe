@@ -2,7 +2,7 @@ import enum
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Any, Optional
 
 from sqlalchemy import (
     Boolean,
@@ -23,10 +23,10 @@ from sqlalchemy.orm import Mapped, column_property, mapped_column, relationship
 
 from app.database import Base
 from app.models.preference import UserPreference
+from app.models.user import User
 
 if TYPE_CHECKING:
     from app.models.outfit import Outfit
-    from app.models.user import User
 
 
 # Columns that mirror the tags JSONB key of the same name, so every writer of one must write both.
@@ -101,6 +101,19 @@ class ClothingItem(Base):
     @property
     def loaded_type_wash_interval(self) -> int | None:
         return self.__dict__.get("type_wash_interval")
+
+    # Read with the item because the leg length guess compares the garment with its owner.
+    owner_inseam_cm: Mapped[Any] = column_property(
+        select(User.body_measurements["inseam"])
+        .where(User.id == user_id)
+        .correlate_except(User)
+        .scalar_subquery(),
+        expire_on_flush=False,
+    )
+
+    @property
+    def loaded_owner_inseam_cm(self) -> Any:
+        return self.__dict__.get("owner_inseam_cm")
 
     subtype: Mapped[str | None] = mapped_column(String(50))
 

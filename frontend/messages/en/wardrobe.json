@@ -259,6 +259,10 @@
   },
   "favorites": "Favorites",
   "itemDetail": {
+    "legLength": "Leg length",
+    "sockHeight": "Sock height",
+    "lengthAutomatic": "Automatic",
+    "lengthGuess": "Automatic: {value}",
     "actions": {
       "backgroundRemoveError": "Failed to remove background",
       "backgroundRemoved": "Background removed",

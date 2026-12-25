@@ -1,4 +1,4 @@
-import { CLOTHING_TYPE_VALUES } from '@/lib/generated/garment-vocabulary';
+import { CLOTHING_TYPE_VALUES, ITEM_ROLE, LEG_LENGTH_TYPES } from '@/lib/generated/garment-vocabulary';
 import { CLOTHING_SUBTYPES, type Item, type ItemTags } from '@/lib/types';
 
 // The tags a person can set by hand. In a change set, null clears a tag and a key that is
@@ -8,6 +8,8 @@ export interface TagChanges {
   material?: string | null;
   formality?: string | null;
   fit?: string | null;
+  leg_length?: string | null;
+  sock_height?: string | null;
   style?: string[];
   season?: string[];
   colors?: string[];
@@ -24,13 +26,24 @@ export interface TagDraft {
   material: string | null;
   formality: string | null;
   fit: string | null;
+  // Null is Automatic: the app guesses.
+  leg_length: string | null;
+  sock_height: string | null;
   style: string[];
   season: string[];
   // Secondary, tertiary and anything after them.
   extraColors: string[];
 }
 
-const SINGLE_VALUE_KEYS = ['pattern', 'material', 'formality', 'fit'] as const;
+const SINGLE_VALUE_KEYS = ['pattern', 'material', 'formality', 'fit', 'leg_length', 'sock_height'] as const;
+
+export type LengthKey = 'leg_length' | 'sock_height';
+
+export function lengthKeyOf(type: string): LengthKey | null {
+  const kind = type.trim().toLowerCase();
+  if (ITEM_ROLE[kind] === 'socks') return 'sock_height';
+  return LEG_LENGTH_TYPES.includes(kind) ? 'leg_length' : null;
+}
 
 export function primaryColorOf(tags: ItemTags): string | undefined {
   return tags.primary_color || tags.colors?.[0] || undefined;
@@ -48,6 +61,8 @@ export function draftFromTags(tags: ItemTags, primary = primaryColorOf(tags)): T
     material: tags.material ?? null,
     formality: tags.formality ?? null,
     fit: tags.fit ?? null,
+    leg_length: tags.leg_length ?? null,
+    sock_height: tags.sock_height ?? null,
     style: [...(tags.style ?? [])],
     season: [...(tags.season ?? [])],
     extraColors: (tags.colors ?? []).filter((color) => color !== primary),
@@ -105,7 +120,12 @@ export function applyItemEdits(item: Item, edits: ItemEdits): Item {
   const tags: Record<string, unknown> = { ...item.tags };
   const columns = next as unknown as Record<string, unknown>;
   for (const [key, value] of Object.entries(tagChanges)) {
-    if (value === null) {
+    if (key === 'leg_length' || key === 'sock_height') {
+      if (value === null) delete tags[key];
+      else tags[key] = value;
+      // Only the server can guess, so Automatic shows no value until it answers.
+      columns[key] = { value, guessed: value === null };
+    } else if (value === null) {
       delete tags[key];
       columns[key] = undefined;
     } else {
