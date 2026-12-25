@@ -4,14 +4,14 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from fastapi import HTTPException, status
-from sqlalchemy import ColumnElement, delete, func, select
+from sqlalchemy import ColumnElement, Text, cast, delete, func, literal_column, select
+from sqlalchemy.dialects.postgresql import JSONPATH
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.models.considering import owned_item
+from app.models.considering import ItemPurchase, owned_item
 from app.models.item import ClothingItem, ItemHistory, ItemStatus
 from app.models.item_review import ASK_AGAIN_DAYS, ItemReview, ReviewOutcome, ReviewReason
-from app.models.outfit import OutfitItem
 from app.models.outfit_record import OutfitSuggestion
 from app.models.user import User
 from app.schemas.clear_out import ClearOutPiece, ClearOutResponse
@@ -28,6 +28,35 @@ LEFT_OUT_ROLES = ("underwear", "socks", "accessory")
 TURNED_DOWN_STATUSES = ("not_today", "skipped", "swapped")
 
 
+# A Wishlist piece is new on the day it was bought. Nothing changes its purchase row after that.
+ADDED_AT = func.coalesce(
+    select(ItemPurchase.updated_at)
+    .where(ItemPurchase.item_id == ClothingItem.id, ItemPurchase.state == "bought")
+    .correlate(ClothingItem)
+    .scalar_subquery(),
+    ClothingItem.created_at,
+)
+
+
+def _turned_down(user: User):
+    """How many turned-down suggestions proposed each piece, by the piece's ID as text."""
+    # The outfit is shared, and can hold a different tie or belt than the suggestion showed.
+    piece = func.jsonb_path_query(
+        OutfitSuggestion.proposed_items, cast("$[*].item_id", JSONPATH)
+    ).column_valued("piece", joins_implicitly=True)
+    piece_id = piece.op("#>>")(literal_column("'{}'"))
+    return (
+        select(piece_id.label("item_id"), func.count(OutfitSuggestion.id.distinct()).label("times"))
+        .select_from(OutfitSuggestion)
+        .where(
+            OutfitSuggestion.user_id == user.id,
+            OutfitSuggestion.status.in_(TURNED_DOWN_STATUSES),
+        )
+        .group_by(piece_id)
+        .subquery()
+    )
+
+
 def _qualifies(user: User, now: datetime) -> list[ColumnElement[bool]]:
     latitude = float(user.location_lat) if user.location_lat is not None else None
     left_out_types = [kind for role in LEFT_OUT_ROLES for kind in types_for_role(role)]
@@ -38,7 +67,7 @@ def _qualifies(user: User, now: datetime) -> list[ColumnElement[bool]]:
         ClothingItem.status == ItemStatus.ready,
         ClothingItem.wear_count == 0,
         ~select(ItemHistory.id).where(ItemHistory.item_id == ClothingItem.id).exists(),
-        ClothingItem.created_at <= now - MIN_AGE,
+        ADDED_AT <= now - MIN_AGE,
         season_clause([get_season(now.month, latitude)]),
         ClothingItem.indoor_only.is_(False),
         ClothingItem.type.notin_(left_out_types),
@@ -53,23 +82,14 @@ class ClearOutService:
         self.db = db
 
     async def deck(self, user: User) -> ClearOutResponse:
-        turned_down = (
-            select(OutfitItem.item_id, func.count().label("times"))
-            .join(OutfitSuggestion, OutfitSuggestion.outfit_id == OutfitItem.outfit_id)
-            .where(
-                OutfitSuggestion.user_id == user.id,
-                OutfitSuggestion.status.in_(TURNED_DOWN_STATUSES),
-            )
-            .group_by(OutfitItem.item_id)
-            .subquery()
-        )
+        turned_down = _turned_down(user)
         times = func.coalesce(turned_down.c.times, 0)
         rows = (
             await self.db.execute(
-                select(ClothingItem, times, func.count().over())
-                .outerjoin(turned_down, turned_down.c.item_id == ClothingItem.id)
+                select(ClothingItem, ADDED_AT, times, func.count().over())
+                .outerjoin(turned_down, turned_down.c.item_id == cast(ClothingItem.id, Text))
                 .where(*_qualifies(user, get_user_now(user)))
-                .order_by(times.desc(), ClothingItem.created_at, ClothingItem.id)
+                .order_by(times.desc(), ADDED_AT, ClothingItem.id)
                 .limit(DECK_SIZE)
                 .options(selectinload(ClothingItem.additional_images))
             )
@@ -86,12 +106,12 @@ class ClearOutService:
             pieces=[
                 ClearOutPiece(
                     item=ItemResponse.model_validate(item),
-                    added_on=item.created_at.astimezone(zone).date(),
+                    added_on=added_at.astimezone(zone).date(),
                     turned_down=count,
                 )
-                for item, count, _ in rows
+                for item, added_at, count, _ in rows
             ],
-            total=rows[0][2] if rows else 0,
+            total=rows[0][3] if rows else 0,
             log_since=log_since,
             days_logged=days_logged,
         )
