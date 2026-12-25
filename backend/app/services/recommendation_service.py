@@ -1425,6 +1425,13 @@ class RecommendationService:
                     ClothingItem.notes,
                     ClothingItem.formality,
                     ClothingItem.tags,
+                    # Read again here: a pair can be washed or archived while the model runs.
+                    and_(
+                        ClothingItem.status == ItemStatus.ready,
+                        ClothingItem.is_archived.is_(False),
+                        ClothingItem.needs_wash.is_(False),
+                        owned_item(),
+                    ).label("usable"),
                 ).where(ClothingItem.id.in_({*valid_ids, *ranked_ids, *(sock_ids or [])}))
             )
         ).all()
@@ -1457,9 +1464,14 @@ class RecommendationService:
         )
         if not valid_ids:
             raise EmptyOutfitError("No wearable items remain after layering repair")
+        usable_ids = {row.id for row in items_result if row.usable}
         with_socks = swap_socks(
             valid_ids,
-            sock_ids if sock_ids is not None else ranked_ids,
+            [
+                item_id
+                for item_id in (sock_ids if sock_ids is not None else ranked_ids)
+                if item_id in usable_ids
+            ],
             {row.id: row for row in items_result},
             wearer_inseam_cm(getattr(user, "body_measurements", None)),
             mandatory_item_ids or set(),

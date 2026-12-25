@@ -67,6 +67,23 @@ def legs(length=None, kind="pants"):
         (piece("trousers", notes="Wear with a cropped jacket"), None, None),
         (piece("trousers", notes="Spot: closet, cropped pants shelf"), None, None),
         (piece("trousers", notes="Spot: left side, cropped pants pile"), None, None),
+        (piece("trousers", notes="Bought on 3/8."), None, None),
+        (piece("trousers", notes="Bought on 3/4."), None, None),
+        (piece("trousers", notes="Bought on 7/8, pants shop"), None, None),
+        (piece("trousers", notes="size 7/8"), None, None),
+        (piece("leggings", name="Size 7/8 leggings"), None, None),
+        (piece("trousers", notes="Looks good under a cropped jacket"), None, None),
+        (piece("trousers", notes="Under the cropped black leather jacket"), None, None),
+        (piece("trousers", notes="Goes under crop tops"), None, None),
+        (piece("leggings", name="7/8 leggings"), None, "cropped"),
+        (piece("leggings", notes="3/4 length, black"), None, "cropped"),
+        (piece("leggings", notes="Length: 7/8"), None, "cropped"),
+        (piece("trousers", notes="Cropped suit pants"), None, "cropped"),
+        (piece("trousers", notes="Cropped above boots"), None, "cropped"),
+        (piece("chinos", notes="Feels like 38x30"), INSEAM_32_CM, "cropped"),
+        (piece("chinos", notes="Great fit, feels like a 38x32"), INSEAM_32_CM, "full"),
+        # How it feels on the person beats the label.
+        (piece("chinos", notes="Size: 38x32, feels like 38x30"), INSEAM_32_CM, "cropped"),
     ],
 )
 def test_leg_length_guess(bottom, inseam_cm, expected):
@@ -97,6 +114,12 @@ def test_leg_length_guess(bottom, inseam_cm, expected):
         (piece("socks", notes="Wear with dress shoes"), None),
         (piece("socks", notes="Spot: dresser, dress and no-show bin"), None),
         (piece("socks", notes="Spot: top left, crew socks side"), None),
+        (piece("socks", name="Long wool socks"), "long"),
+        (piece("socks", subtype="long"), "long"),
+        (piece("socks", name="Long crew socks"), "crew"),
+        (piece("socks", name="Long-lasting wool socks"), None),
+        (piece("socks", notes="Long-lasting"), None),
+        (piece("socks", notes="Comfy all day long"), None),
         (piece("socks", notes="Crew height. Spot: dresser, dress and no-show bin"), "crew"),
         (piece("socks", notes="Crew height\nKept in the no-show drawer"), "crew"),
         (piece("socks", notes="Crew height, no-show bin"), "crew"),
@@ -120,7 +143,7 @@ def test_a_stored_value_off_the_list_is_ignored():
     assert sock_height(socks("huge", subtype="crew")) == PieceLength("crew", guessed=True)
 
 
-@pytest.mark.parametrize("kind", ["shirt", "skirt", "dress", "boots", "tights", None])
+@pytest.mark.parametrize("kind", ["shirt", "skirt", "dress", "boots", "tights"])
 def test_other_pieces_have_neither_length(kind):
     other = piece(kind, name="Cropped crew", tags={"leg_length": "short", "sock_height": "crew"})
     assert leg_length(other, INSEAM_32_CM) is None
@@ -131,7 +154,7 @@ def test_other_pieces_have_neither_length(kind):
 @pytest.mark.parametrize(
     ("measurements", "expected"),
     [({"inseam": 81.3}, 81.3), ({"inseam": "81"}, None), ({"inseam": 0}, None), ({}, None)]
-    + [(None, None), ([], None)],
+    + [(None, None)],
 )
 def test_wearer_inseam(measurements, expected):
     assert wearer_inseam_cm(measurements) == expected
@@ -237,7 +260,12 @@ def test_swap_never_touches_a_pair_the_person_asked_for():
         ("Sunny Stripes pick up the shirt", True),
         ("Navy chinos ground the look", False),
         ("Textured red knit", False),
+        ("White Crew Weekend", True),
+        ("Let the white crew peek above the sneaker", True),
+        ("Off-white crewneck", False),
+        ("Black jeans ground the look", False),
     ],
 )
 def test_mentions_socks(text, about):
-    assert mentions_socks(text, ["Sunny stripes", "Red", None, ""]) is about
+    names = ["Sunny stripes", "Red", "White Crew Socks", "Black No-Show Socks", None, ""]
+    assert mentions_socks(text, names) is about

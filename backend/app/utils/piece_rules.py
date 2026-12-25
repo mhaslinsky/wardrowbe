@@ -45,6 +45,7 @@ class BrokenRule:
 _SIZE = r"\bw?\s?[2-6]\d\s?w?\s*(?:[x×/]\s*l?|\bl)\s?([1-4]\d(?:\.\d)?)(?!\d)"
 _SIZE_PATTERN = re.compile(_SIZE)
 _NOTED_SIZE_PATTERN = re.compile(rf"\bsize\b\W{{0,3}}{_SIZE}")
+_FELT_SIZE_PATTERN = re.compile(rf"\b(?:feels?|fits?|runs?) like\s+(?:an?\s+)?{_SIZE}")
 
 # Where a piece is kept says nothing of its length ("Spot: dresser, dress and no-show bin").
 _CLAUSE_BREAK = re.compile(r"[\n;|]+|[.!?](?=\s|$)")
@@ -59,9 +60,21 @@ _PLACE = re.compile(
 _COMPANIONS = re.compile(r"\bwith\b.*")
 _DENIED = re.compile(r"\b(?:not|isn't|never|than|unlike)\s+(?:an?\s+|the\s+)?(?:no[- ])?[\w/-]+")
 
+_LEG_WORD = r"(?:length|legs?|pants?|jeans?|chinos?|trousers?|leggings?|joggers?|tights?)\b"
+# A bare 3/4 or 7/8 is as likely a date or a size, so it needs a length word beside it.
 _CROPPED = re.compile(
-    r"\b(?:cropped|crops?|capris?|culottes)\b|\b[37]/[48]\b"
-    r"|\bankle[- ](?:length|pants?|jeans?|chinos?|trousers?|leggings?)\b"
+    rf"\b(?:cropped|crops?|capris?|culottes)\b|\bankle[- ]{_LEG_WORD}"
+    rf"|(?<!size )\b(?:3/4|7/8)[- ]{_LEG_WORD}|\b(?:length|legs?)\W{{1,2}}(?:3/4|7/8)(?![\w/])"
+)
+_OTHER_GARMENT = "|".join(
+    re.escape(kind).replace("\\-", "[- ]?")
+    for kind, role in ITEM_ROLE.items()
+    if role in {"base_top", "mid_layer", "suit", "outer_layer", "full_body"}
+)
+# "Under a cropped black jacket" describes the jacket; "cropped suit pants" are the piece.
+_OTHER_CROPPED = re.compile(
+    r"\bcrop(?:ped|s)?\s+(?:(?!(?:above|over|at|to|and|for|on|legs?|length)\b)[\w-]+\s+){0,2}?"
+    rf"(?:tee|{_OTHER_GARMENT})s?\b(?!\s+{_LEG_WORD})"
 )
 _SHORTS = re.compile(r"\bshort(?:s|alls)\b")
 
@@ -73,6 +86,8 @@ _SOCK_WORDS: tuple[tuple[str, re.Pattern], ...] = (
     ("ankle", re.compile(r"\bankles?\b")),
     ("crew", re.compile(r"\bcrews?\b")),
 )
+# Only in a name or subtype: a note uses "long" for many other things ("comfy all day long").
+_LONG_SOCKS = re.compile(r"\blong\b(?![- ]last)")
 _DRESS_SOCKS = re.compile(r"\bdress\b")
 # In a note, "ankle", "crew" and "dress" count alone or beside one of these words: "cushioned at
 # the ankle" is not a height.
@@ -118,7 +133,9 @@ def wearer_inseam_cm(body_measurements: object) -> float | None:
 def _recorded_inseam(piece: Any) -> float | None:
     size = piece.tags.get("size") if isinstance(piece.tags, dict) else None
     match = (
-        _SIZE_PATTERN.search(_text(size))
+        # How a pair feels on the person says more than its label.
+        _FELT_SIZE_PATTERN.search(_text(piece.notes))
+        or _SIZE_PATTERN.search(_text(size))
         or _NOTED_SIZE_PATTERN.search(_text(piece.notes))
         or _SIZE_PATTERN.search(_text(piece.name))
     )
@@ -130,9 +147,8 @@ def _guess_leg_length(piece: Any, inseam_cm: object) -> str | None:
     if _text(piece.type).strip() == "shorts" or _SHORTS.search(named):
         return "short"
     fit = piece.tags.get("fit") if isinstance(piece.tags, dict) else None
-    if fit == "cropped" or _CROPPED.search(
-        f"{_DENIED.sub(' ', named)} ; {_own_words(piece.notes)}"
-    ):
+    noted = _OTHER_CROPPED.sub(" ", _own_words(piece.notes))
+    if fit == "cropped" or _CROPPED.search(f"{_DENIED.sub(' ', named)} ; {noted}"):
         return "cropped"
     recorded = _recorded_inseam(piece)
     if recorded is None or not is_finite_number(inseam_cm) or inseam_cm <= 0:
@@ -161,19 +177,18 @@ def _noted_sock_words(notes: object) -> str:
 
 
 def _guess_sock_height(piece: Any) -> str | None:
-    sources = (
-        _DENIED.sub(" ", _text(piece.name)),
-        _text(piece.subtype),
-        _noted_sock_words(piece.notes),
-    )
-    for source in sources:
-        for height, words in _SOCK_WORDS:
+    noted = _noted_sock_words(piece.notes)
+    named = (_DENIED.sub(" ", _text(piece.name)), _text(piece.subtype))
+    in_names = (*_SOCK_WORDS, ("long", _LONG_SOCKS))
+    for source, heights in ((named[0], in_names), (named[1], in_names), (noted, _SOCK_WORDS)):
+        for height, words in heights:
             if words.search(source):
                 return height
-    return "crew" if any(_DRESS_SOCKS.search(source) for source in sources) else None
+    return "crew" if any(_DRESS_SOCKS.search(source) for source in (*named, noted)) else None
 
 
 def is_socks(piece: Any) -> bool:
+    """Whether the piece's type is worn as socks, which tights are not."""
     return _role(piece) == "socks"
 
 
@@ -279,11 +294,13 @@ def swap_socks(
 def mentions_socks(text: str, names: Iterable[str | None] = ()) -> bool:
     """Whether a text is about socks, or names one of these pairs.
 
-    A one-word name is not looked for: "Red" would match text about any red piece.
+    A name counts without its sock words too ("white crew" for "White Crew Socks"), but never as
+    one word: "Red" would match text about any red piece.
     """
     lowered = text.lower()
+    named = [_HOSIERY.sub(" ", name.lower()).split() for name in names if name]
     return bool(_HOSIERY.search(lowered)) or any(
-        re.search(rf"(?<!\w){re.escape(name.strip().lower())}(?!\w)", lowered)
-        for name in names
-        if name and len(name.split()) > 1
+        re.search(r"(?<!\w)" + r"\s+".join(map(re.escape, words)) + r"(?!\w)", lowered)
+        for words in named
+        if len(words) > 1
     )

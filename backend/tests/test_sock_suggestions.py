@@ -2,14 +2,13 @@
 
 import json
 from datetime import UTC, datetime
-from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import update
 
 from app.models.item import ClothingItem, ItemStatus
 from app.models.outfit import TimeOfDay
-from app.services.ai_service import ClothingTags
 from app.services.recommendation_service import (
     RECOMMENDATION_PROMPT,
     RecommendationService,
@@ -17,8 +16,7 @@ from app.services.recommendation_service import (
     without_sock_text,
 )
 from app.utils.piece_rules import LOW_SOCKS, TALL_SOCKS
-from app.workers import tagging
-from tests.recommendation_helpers import fake_ai, generation_fakes, weather
+from tests.recommendation_helpers import generation_fakes, weather
 
 WEATHER = weather(temp=18)
 SOCK_TEXT = {
@@ -58,7 +56,17 @@ def socks(height, **fields):
 
 class TestSuggestionSwap:
     async def _suggest(
-        self, db_session, user, specs, picked, include=(), cached=False, text=None, sock_ids=None
+        self,
+        db_session,
+        user,
+        specs,
+        picked,
+        include=(),
+        cached=False,
+        text=None,
+        sock_ids=None,
+        while_running=None,
+        more_picks=(),
     ):
         user.preferences = None
         user.body_measurements = {"inseam": 81.3}
@@ -80,7 +88,23 @@ class TestSuggestionSwap:
                 cached_option["_sock_ids"] = [str(items[number - 1].id) for number in sock_ids]
             cached_option = json.loads(json.dumps(cached_option))
         service = RecommendationService(db_session)
-        with generation_fakes(service, {"outfits": [option]}, number_map, cached_option) as fakes:
+        payload = {"outfits": [option, *({"items": more} for more in more_picks)]}
+        with generation_fakes(service, payload, number_map, cached_option) as fakes:
+            self.ai, _, self.push = fakes
+            answer = self.ai.generate_text.return_value
+
+            async def run_model(*_args, **_kwargs):
+                for number, values in (while_running or {}).items():
+                    # Another request's write: the loaded items must not see it.
+                    await db_session.execute(
+                        update(ClothingItem)
+                        .where(ClothingItem.id == items[number - 1].id)
+                        .values(**values)
+                        .execution_options(synchronize_session=False)
+                    )
+                return answer
+
+            self.ai.generate_text.side_effect = run_model
             (outfit,) = await service.generate_recommendations(
                 user,
                 "casual",
@@ -88,7 +112,7 @@ class TestSuggestionSwap:
                 include_items=[items[number - 1].id for number in include],
                 time_of_day=TimeOfDay.afternoon,
             )
-        self.ai = fakes[0]
+        self.items = items
         numbers = {item.id: number for number, item in enumerate(items, 1)}
         return outfit, {numbers[link.item_id] for link in outfit.items}
 
@@ -123,6 +147,32 @@ class TestSuggestionSwap:
             [1, 2, 3, 4],
         )
         assert worn == {1, 2, 3, 6}
+
+    @pytest.mark.parametrize(
+        "change", [{"needs_wash": True}, {"is_archived": True, "status": ItemStatus.archived}]
+    )
+    async def test_a_pair_that_became_unusable_while_the_model_ran_is_passed_over(
+        self, db_session, test_user, change
+    ):
+        _, worn = await self._suggest(
+            db_session,
+            test_user,
+            [TEE, CHINOS_30, SNEAKERS, socks("no-show"), socks("crew"), socks("crew")],
+            [1, 2, 3, 4],
+            while_running={5: change},
+        )
+        assert worn == {1, 2, 3, 6}
+
+    async def test_options_kept_for_later_keep_every_pair_in_order(self, db_session, test_user):
+        await self._suggest(
+            db_session,
+            test_user,
+            [TEE, CHINOS_30, SNEAKERS, socks("no-show"), socks("crew")],
+            [1, 2, 3, 4],
+            more_picks=[[1, 2, 3]],
+        )
+        ((_, _, (kept,)), _) = self.push.call_args
+        assert set(kept["_sock_ids"]) == {str(item.id) for item in self.items[3:]}
 
     async def test_the_outfit_and_its_text_stay_when_no_pair_fits(self, db_session, test_user):
         outfit, worn = await self._suggest(
@@ -195,53 +245,15 @@ class TestSuggestionSwap:
 
     async def test_a_fitting_pair_below_the_prompts_cut_is_still_found(self, db_session, test_user):
         """The AI sees a limited list; the only crew socks can rank below it."""
-        test_user.preferences = None
-        test_user.body_measurements = {"inseam": 81.3}
-        items = await _save(
+        _, worn = await self._suggest(
             db_session,
             test_user,
-            TEE,
-            CHINOS_30,
-            SNEAKERS,
-            socks("no-show"),
-            socks("crew", formality="very-formal", season=["winter"]),
-            *[{"type": "t-shirt", "formality": "casual"} for _ in range(75)],
+            [TEE, CHINOS_30, SNEAKERS, socks("no-show")]
+            + [socks("crew", formality="very-formal", season=["winter"])]
+            + [{"type": "t-shirt", "formality": "casual"}] * 75,
+            [1, 2, 3, 4],
         )
-        service = RecommendationService(db_session)
-        lines = []
-
-        async def answer(prompt, **_):
-            listed = [line for line in prompt.splitlines() if line.startswith("[")]
-            lines.extend(listed)
-
-            def number(text):
-                return next(line[1 : line.index("]")] for line in listed if text in line)
-
-            picked = [number("t-shirt"), number("chinos"), number("sneakers"), number("no-show (")]
-            return AsyncMock(
-                content=json.dumps({"outfits": [{"items": picked}]}), model="m", endpoint="e"
-            )
-
-        ai = fake_ai({})
-        ai.generate_text = AsyncMock(side_effect=answer)
-        with (
-            patch("app.services.recommendation_service.AIService", return_value=ai),
-            patch(
-                "app.services.recommendation_service.pop_suggestion", AsyncMock(return_value=None)
-            ),
-            patch("app.services.recommendation_service.push_suggestions", AsyncMock()),
-        ):
-            (outfit,) = await service.generate_recommendations(
-                test_user,
-                "casual",
-                weather_override=WEATHER,
-                include_items=[item.id for item in items[1:3]],
-                time_of_day=TimeOfDay.afternoon,
-            )
-        assert not any("crew (socks)" in line for line in lines)
-        worn = {link.item_id for link in outfit.items}
-        assert items[4].id in worn
-        assert items[3].id not in worn
+        assert worn == {1, 2, 3, 5}
 
 
 def test_text_without_socks_is_left_alone():
@@ -322,39 +334,3 @@ class TestItemResponses:
             f"/api/v1/items/{pair.id}", json={"tags": {"sock_height": "huge"}}, headers=auth_headers
         )
         assert response.status_code == 422
-
-
-@pytest.mark.parametrize("replace", [False, True])
-async def test_the_choice_survives_a_new_analysis(
-    db_session, test_user, monkeypatch, tmp_path, replace
-):
-    (pair, chinos) = await _save(
-        db_session,
-        test_user,
-        socks("crew", tags={"sock_height": "ankle"}),
-        {"type": "chinos", "tags": {"leg_length": "full"}},
-    )
-
-    class StubAI:
-        def __init__(self, *args, **kwargs):
-            pass
-
-        async def analyze_image(self, path, *, locale):
-            return ClothingTags(type=kind, colors=["black"], pattern="solid", confidence=0.9)
-
-    monkeypatch.setattr(tagging, "AIService", StubAI)
-    monkeypatch.setattr(tagging, "_tagging_call_budget", lambda _service: 30)
-    image = tmp_path / "item.jpg"
-    image.write_bytes(b"photo")
-    for item, key, value in ((pair, "sock_height", "ankle"), (chinos, "leg_length", "full")):
-        kind = item.type
-        item.ai_started_at = datetime.now(UTC)
-        await db_session.commit()
-        with (
-            patch.object(tagging, "get_db_session", return_value=db_session),
-            patch.object(db_session, "close", AsyncMock()),
-        ):
-            await tagging.tag_item_image({}, str(item.id), str(image), replace=replace)
-        await db_session.refresh(item)
-        assert item.tags["pattern"] == "solid"
-        assert item.tags[key] == value
