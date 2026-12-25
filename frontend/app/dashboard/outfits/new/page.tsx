@@ -55,6 +55,9 @@ import { isWornImmutableError } from '@/lib/studio/errors';
 import type { Item } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
+// With less height than this, the line for a hint would leave the matches above a phone's keyboard no room.
+const HINT_HEIGHT = 440;
+
 const isGone = (error: unknown) => error instanceof ApiError && error.status === 404;
 const itemQuery = (id: string) => ({
   queryKey: queryKeys.item(id),
@@ -103,6 +106,7 @@ function StudioEditor({ editId, planFor, owner }: { editId?: string; planFor: st
   const covering = usePhoneWidth() && !!typingShown;
   // A phone turned sideways with its keyboard up.
   const short = covering && !!viewport && viewport.height < 300;
+  const hintFits = !covering || !viewport || viewport.height >= HINT_HEIGHT;
   // Null until the person chooses one or clears it.
   const [chosenDay, setDay] = useState<string | null>(null);
   const [ticked, setTicked] = useState(false);
@@ -539,7 +543,7 @@ function StudioEditor({ editId, planFor, owner }: { editId?: string; planFor: st
             pinnedRows={board.pins}
             pinnedIds={new Set(board.pins.map((row) => board.held[row] ?? ''))}
             start={typing.start}
-            notice={<>{!short && <HintPlace hints={hints} onSwap={handleSwap} />}{notice}</>}
+            notice={<>{hintFits && <HintPlace hints={hints} onSwap={handleSwap} />}{notice}</>}
             paused={saveOpen}
             short={short}
             onAdd={handleAdd}

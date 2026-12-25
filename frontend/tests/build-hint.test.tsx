@@ -7,6 +7,7 @@ import { boardReducer, EMPTY_BOARD } from '@/components/look/build/board';
 import type { BuildPiece } from '@/components/look/build/pieces';
 import { useHint } from '@/components/look/build/use-hint';
 import { ApiError } from '@/lib/api';
+import { queryKeys } from '@/lib/hooks/query-keys';
 import { createQueryClient } from '@/lib/query-client';
 import { sessionMock } from './setup';
 
@@ -21,6 +22,15 @@ const state = vi.hoisted(() => ({
   outfit: {} as Record<string, unknown>,
 }));
 
+// The words with what is filled in, so that two pairs can be told apart.
+vi.mock('next-intl', () => ({
+  useLocale: () => 'en',
+  useFormatter: () => ({ number: String, list: (parts: string[]) => parts.join(', ') }),
+  useTranslations: () => Object.assign(
+    (key: string, values?: Record<string, unknown>) => (values ? `${key} ${Object.values(values).join(' ')}` : key),
+    { has: () => true }
+  ),
+}));
 vi.mock('sonner', () => ({ toast: { error: state.toast, success: vi.fn(), info: vi.fn() } }));
 vi.mock('next/image', () => ({ default: ({ fill, ...props }: any) => <img {...props} /> }));
 vi.mock('next/navigation', () => ({
@@ -53,12 +63,14 @@ const piece = (id: string, type: string): BuildPiece => ({ id, type, name: id, i
 const PANTS = piece('pants', 'pants'), LOW = piece('low', 'socks'), TEE = piece('tee', 't-shirt');
 const CREW = piece('crew', 'socks'), KNEE = piece('knee', 'socks');
 const rideUp = (...socks: BuildPiece[]): Answer => ({ hints: [{ code: 'cropped_bottom', broken_by: 'low', socks }] });
+const pageClient = { current: createQueryClient() };
 const wrapper = ({ children }: { children: React.ReactNode }) => (
-  <QueryClientProvider client={createQueryClient()}>{children}</QueryClientProvider>
+  <QueryClientProvider client={pageClient.current}>{children}</QueryClientProvider>
 );
 
 beforeEach(() => {
   Object.assign(sessionMock, { status: 'authenticated', data: { user: { id: 'me' }, expires: '' } });
+  pageClient.current = createQueryClient();
   state.asked = [];
   state.answer = async () => ({ hints: [] });
   state.patch.mockReset().mockResolvedValue({ id: 'saved' });
@@ -187,7 +199,7 @@ describe('the bubble in Build', () => {
     expect(shown.querySelector('img')).toBeNull();
     fireEvent.click(within(shown).getByRole('button', { name: WORDS }), { detail: 1 });
     expect(Array.from(shown.querySelectorAll('img'), (image) => image.getAttribute('src'))).toEqual(['/crew.png', '/knee.png']);
-    fireEvent.click(within(shown).getAllByRole('button', { name: 'hints.swapIn' })[1], { detail: 1 });
+    fireEvent.click(within(shown).getAllByRole('button', { name: /^hints.swapIn/ })[1], { detail: 1 });
     expect(screen.queryByRole('group', { name: WORDS })).toBeNull();
     expect(screen.getByText('knee')).toBeInTheDocument();
     expect(screen.queryByText('low')).toBeNull();
@@ -200,7 +212,7 @@ describe('the bubble in Build', () => {
     render(<StudioEditorPage />, { wrapper });
     const shown = await bubble();
     fireEvent.click(within(shown).getByRole('button', { name: WORDS }));
-    const first = within(shown).getAllByRole('button', { name: 'hints.swapIn' })[0];
+    const first = within(shown).getAllByRole('button', { name: /^hints.swapIn/ })[0];
     expect(first).toHaveFocus();
     fireEvent.click(first);
     expect(place()).toHaveFocus();
@@ -213,6 +225,45 @@ describe('the bubble in Build', () => {
     expect(within(shown).getByText(WORDS).tagName).toBe('P');
     expect(within(shown).getAllByRole('button')).toHaveLength(1);
     expect(await savedPieces()).toEqual(['tee', 'pants', 'low']);
+  });
+
+  it('goes back to the sentence when the open pictures are no longer on offer', async () => {
+    state.answer = async () => rideUp(CREW);
+    render(<StudioEditorPage />, { wrapper });
+    fireEvent.click(within(await bubble()).getByRole('button', { name: WORDS }), { detail: 1 });
+    state.answer = async () => rideUp();
+    await act(() => pageClient.current.refetchQueries({ queryKey: queryKeys.outfitHints('low,pants,tee') }));
+    expect(within(await bubble()).getByText(WORDS).tagName).toBe('P');
+  });
+
+  it('tells pairs without a name, or with the same one, apart', async () => {
+    const unnamed = (id: string, primary_color: string, subtype: string) => ({ ...piece(id, 'socks'), name: null, primary_color, subtype });
+    state.answer = async () => rideUp(
+      unnamed('one', 'navy', 'crew'), unnamed('two', 'black', 'crew'), unnamed('three', 'black', 'dress'), unnamed('four', 'black', 'dress'),
+      { ...CREW, name: 'Wool' }, { ...KNEE, name: 'Wool' }
+    );
+    render(<StudioEditorPage />, { wrapper });
+    const shown = await bubble();
+    fireEvent.click(within(shown).getByRole('button', { name: WORDS }), { detail: 1 });
+    const names = within(shown).getAllByRole('button', { name: /^hints.swapIn/ }).map((button) => button.getAttribute('aria-label'));
+    expect(names[0]).toContain('navy');
+    expect(names[2]).toContain('dress');
+    expect(names[4]).toBe('hints.swapIn Wool');
+    expect(new Set(names).size).toBe(6);
+  });
+
+  it.each([[300, false], [340, false], [400, false], [440, true]])('keeps a line for it while typing on a phone %i px tall: %s', async (height, kept) => {
+    const matchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ ...matchMedia(query), matches: true })) as typeof matchMedia;
+    vi.stubGlobal('visualViewport', Object.assign(new EventTarget(), { height, offsetTop: 0 }));
+    try {
+      render(<StudioEditorPage />, { wrapper });
+      fireEvent.click(await screen.findByRole('button', { name: 'typeAPiece' }));
+      expect(!!place()).toBe(kept);
+    } finally {
+      window.matchMedia = matchMedia;
+      vi.unstubAllGlobals();
+    }
   });
 
   it('is put away with its close button', async () => {
@@ -242,7 +293,7 @@ describe('the bubble in Build', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'typeAPiece' }));
     const shown = await bubble();
     fireEvent.click(within(shown).getByRole('button', { name: WORDS }), { detail: 1 });
-    const pair = within(shown).getByRole('button', { name: 'hints.swapIn' });
+    const pair = within(shown).getByRole('button', { name: /^hints.swapIn/ });
     // False says that the page kept the browser from moving the focus.
     expect(fireEvent.mouseDown(pair)).toBe(false);
     fireEvent.click(pair, { detail: 1 });
