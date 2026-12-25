@@ -12,6 +12,8 @@ export interface Place {
   feature?: 'family';
 }
 
+export const CLEAR_OUT = '/dashboard/clear-out';
+
 const PLACES: Place[] = [
   { id: 'today', href: '/dashboard', messageKey: 'today', group: 'main', claims: ['/dashboard/suggest', '/dashboard/plan'] },
   { id: 'closet', href: '/dashboard/wardrobe', messageKey: 'closet', group: 'main', claims: ['/dashboard/wardrobe', '/dashboard/considering'] },
@@ -27,6 +29,7 @@ const PLACES: Place[] = [
   { id: 'familyFeed', href: '/dashboard/family/feed', messageKey: 'familyFeed', group: 'more', feature: 'family' },
   { id: 'aiLearning', href: '/dashboard/learning', messageKey: 'aiLearning', group: 'more' },
   { id: 'analytics', href: '/dashboard/analytics', messageKey: 'analytics', group: 'more' },
+  { id: 'clearOut', href: CLEAR_OUT, messageKey: 'clearOut', group: 'more' },
   { id: 'selfie', href: '/dashboard/selfie', messageKey: 'selfie', group: 'more' },
   { id: 'look', href: '/dashboard/settings/look', messageKey: 'look', group: 'settings' },
   { id: 'colors', href: '/dashboard/settings/colors', messageKey: 'colors', group: 'settings' },

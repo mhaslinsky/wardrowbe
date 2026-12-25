@@ -34,6 +34,11 @@ it('reaches every place from the phone bar or More', () => {
   expect(reachable.sort()).toEqual(places().map((place) => place.id).sort());
 });
 
+it('lists Clear out under More, next to Analytics', () => {
+  const listed = morePlaces().map((place) => place.href);
+  expect(listed[listed.indexOf('/dashboard/analytics') + 1]).toBe('/dashboard/clear-out');
+});
+
 it('leaves a switched off feature out of every list', () => {
   for (const list of [places(), phonePlaces(), topPlaces(), morePlaces()]) {
     expect(list.map((place) => place.id).join()).not.toMatch(/family/i);
@@ -58,6 +63,7 @@ describe.each([
   ['/dashboard/settings', 'more', 'more'],
   ['/dashboard/settings/washing', 'more', 'more'],
   ['/dashboard/family/feed', 'more', 'more'],
+  ['/dashboard/clear-out', 'more', 'more'],
   ['/dashboard/wardrobes', 'more', 'more'],
 ])('at %s', (address, phone, top) => {
   it(`marks ${phone} on the phone and ${top} on the computer`, () => {
