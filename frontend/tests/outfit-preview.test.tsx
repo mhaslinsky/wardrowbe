@@ -922,3 +922,19 @@ it('clears comparison provenance after a failed redraw', async () => {
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'redraw' }));
   await waitFor(() => expect(fetch).toHaveBeenLastCalledWith('/api/v1/outfits/one/preview?regenerate=true', expect.objectContaining({ body: JSON.stringify({ note: 'Shorten the hem' }) })));
 });
+
+it('says that a redraw failed while the AI preview section is closed', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const old = { image_url: '/full.jpg', medium_url: '/medium.jpg', stale: false, created_at: 'first', comment: '' };
+    const answers = (drawing: boolean) => vi.mocked(fetch).mockImplementation(async () => ({ ok: true, status: 200, json: async () => ({ ...old, drawing }) }) as Response);
+    answers(true);
+    render(<OutfitPreview outfitId="one" detail cardImageUrl="/medium.jpg" cardImageIsPreview />);
+    await screen.findByRole('button', { name: 'show' });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    answers(false);
+    await vi.advanceTimersByTimeAsync(2001);
+    expect(await screen.findByText('failed')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'show' })).toHaveAttribute('aria-expanded', 'false');
+  } finally { vi.useRealTimers(); }
+});
