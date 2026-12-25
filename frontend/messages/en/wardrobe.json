@@ -357,7 +357,7 @@
       "loadError": "Could not load the rules.",
       "never": "Never with",
       "refusals": {
-        "conflict": "Another rule says the opposite.",
+        "conflict": "Remove the opposite rule first.",
         "exists": "You already have this rule.",
         "notOwned": "Choose a piece you own."
       },

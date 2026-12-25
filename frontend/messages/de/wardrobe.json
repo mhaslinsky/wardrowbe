@@ -357,7 +357,7 @@
       "loadError": "Regeln konnten nicht geladen werden.",
       "never": "Nie mit",
       "refusals": {
-        "conflict": "Eine andere Regel sagt das Gegenteil.",
+        "conflict": "Entferne zuerst die gegenteilige Regel.",
         "exists": "Diese Regel gibt es schon.",
         "notOwned": "Wähle ein Teil, das dir gehört."
       },

@@ -33,13 +33,14 @@ export function invalidateOutfitViews(queryClient: QueryClient) {
 }
 
 // Every payload that embeds an item photo URL goes stale when a photo changes, because
-// a rotate writes new file names.
+// a rotate writes new file names. The rules of a piece show the other piece's photo too.
 export function invalidateItemPhotoViews(queryClient: QueryClient) {
   invalidateOutfitViews(queryClient);
   queryClient.invalidateQueries({ queryKey: queryKeys.familyOutfits.all });
   queryClient.invalidateQueries({ queryKey: queryKeys.learning.all });
   queryClient.invalidateQueries({ queryKey: queryKeys.analytics.all });
   queryClient.invalidateQueries({ queryKey: queryKeys.wearHistory.all });
+  queryClient.invalidateQueries({ queryKey: queryKeys.itemRules.all });
 }
 
 export function invalidatePrimaryImageQueries(queryClient: QueryClient, itemId: string) {

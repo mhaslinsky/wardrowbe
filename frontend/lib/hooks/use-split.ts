@@ -54,6 +54,7 @@ export function useSplitItem() {
     onSuccess: (_, variables) => {
       invalidateItemCaches(queryClient, variables.itemId);
       invalidateOutfitViews(queryClient);
+      queryClient.invalidateQueries({ queryKey: queryKeys.itemRules.all });
       queryClient.invalidateQueries({ queryKey: queryKeys.taggingProgress });
     },
   });
