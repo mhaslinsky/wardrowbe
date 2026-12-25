@@ -200,16 +200,6 @@ it('logs today from Wear today', async () => {
   await waitFor(() => expect(post).toHaveBeenCalledWith('/outfits/o1/wear-today', { scheduled_for: '2026-10-05' }))
 })
 
-it('asks before deleting from the menu', async () => {
-  const ask = vi.spyOn(window, 'confirm').mockReturnValue(true)
-  renderPage()
-  await screen.findByText('Not worn yet')
-  choose('Delete')
-  await waitFor(() => expect(remove).toHaveBeenCalledWith('/outfits/o1'))
-  expect(ask).toHaveBeenCalled()
-  ask.mockRestore()
-})
-
 it('puts small pieces together after the main ones', async () => {
   outfit = { ...base, items: [{ id: 'belt', type: 'belt', name: 'Belt' }, { id: 'jeans', type: 'jeans', name: 'Jeans' }, ...base.items] }
   renderPage()

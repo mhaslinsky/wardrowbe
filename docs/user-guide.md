@@ -277,13 +277,13 @@ An outfit has one rating, shared by all its wears.
 
 The outfit page starts with your photo of the outfit, or the AI preview when there is no photo, with the pieces beside it. Small pieces such as belts and socks share the last row, and a long list scrolls. With neither picture, the page shows the pieces alone. Select a piece to open it. An AI preview is shown in a tall frame, which can hide part of its sides; your own photos are always shown whole. Select the picture, or a photo of the outfit, to see all of it. Close it with **X**, a tap beside it or your phone's back gesture. Below are the name, the day you last wore it, up to three other days, five stars, the notes and the occasion. Tap a star to save the rating. To remove it, choose **Clear rating** under **More actions**, and to write a comment, choose **Add note**.
 
-At the bottom on a phone, or above the name on a computer, **Wear today** is shown on saved outfits. Next to it is **Edit** when there is a picture, or **See it on me** when there is none. **More actions** (**⋯**) holds the rest, such as **Add note**, **Back to Outfits** and **Delete**, and **See it on me** when you have a photo but no AI preview. **History** at the top opens your history.
+At the bottom on a phone, or above the name on a computer, **Wear today** is shown on saved outfits. Next to it is **Edit** when there is a picture, or **See it on me** when there is none. **More actions** (**⋯**) holds the rest, such as **Add note**, **Back to Outfits** and **Delete**, and **See it on me** when you have a photo but no AI preview. **Delete** asks first. If you wore the outfit, **Yes, delete** also undoes its wears, and laundry you logged since is kept. **History** at the top opens your history.
 
 The outfit page also shows:
 
 - the outfit's photos, each photo with **Delete photo**
 - the pieces, with **Rides along** on pieces such as socks that do not make it a different outfit
-- every wear date with the pieces, photos and notes of that day, or **Not worn yet**
+- every wear date with the pieces, photos and notes of that day, or **Not worn yet**. **Undo wear** takes that day back and keeps the outfit; **Undo a wear** under **More actions** brings you to this list
 - **Suggested on**, the dates the outfit was suggested and what happened to each
 - **Similar outfits**, which differ by one counting piece swapped, added or removed. Outfits holding a piece you do not own are left out. Select one to open it.
 

@@ -214,7 +214,12 @@ describe('mutation cache invalidation', () => {
       () => invalidatedKeys(useDismissDaySuggestion, { suggestionId: 's1', action: 'never' as const }),
       [...VIEWS, ['learning'], queryKeys.trips.all],
     ],
-    ['useDeleteOutfit', () => invalidatedKeys(useDeleteOutfit, 'o1'), OUTFIT_LISTS],
+    ['useDeleteOutfit', () => invalidatedKeys(useDeleteOutfit, { outfitId: 'o1', undoWears: false }), OUTFIT_LISTS],
+    [
+      'useDeleteOutfit (undoing its wears)',
+      () => invalidatedKeys(useDeleteOutfit, { outfitId: 'o1', undoWears: true }),
+      [...OUTFIT_LISTS, ['items'], ['item'], ['wear-stats'], ['wear-history'], ['learning']],
+    ],
     [
       'useBulkCancelAnalysis',
       () => invalidatedKeys(useBulkCancelAnalysis, { item_ids: ['i1'] }),

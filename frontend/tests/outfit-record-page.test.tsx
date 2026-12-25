@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import { beforeEach, expect, it, vi } from 'vitest'
+import { ApiError } from '@/lib/api'
 import OutfitDetailPage from '@/app/dashboard/outfits/[id]/page'
 
 const get = vi.hoisted(() => vi.fn())
@@ -247,6 +248,73 @@ it('removes a photo listed under a wear', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Delete photo' }))
   await waitFor(() => expect(screen.queryByRole('img', { name: 'Photo from Oct 1, 2026' })).not.toBeInTheDocument())
   expect(remove).toHaveBeenCalledWith('/outfits/o1/photo?photo_id=p1')
+})
+
+const conflict = (error_code: string, detail = {}) => new ApiError('Refused', 409, { detail: { error_code, ...detail } })
+
+it('undoes one wear from its row after asking about the laundry', async () => {
+  record = { ...emptyRecord, wears: [wear('w2', '2026-10-04'), wear('w1', '2026-10-01')] }
+  post.mockRejectedValueOnce(conflict('WASH_SINCE_WEAR', { items: [{ id: 'shirt', name: 'Blue shirt', washed_at: '2026-10-02' }] }))
+  renderPage()
+  fireEvent.click(await screen.findByRole('button', { name: 'Undo wear on Oct 1, 2026' }))
+  expect(await screen.findByRole('checkbox', { name: 'Blue shirt' })).toBeChecked()
+  post.mockImplementation(async () => {
+    record = { ...emptyRecord, wears: [wear('w2', '2026-10-04')] }
+    return { learning_stale: false }
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+  await waitFor(() => expect(screen.queryByText('Shirt w1')).not.toBeInTheDocument())
+  expect(screen.getByText('Shirt w2')).toBeInTheDocument()
+  expect(post).toHaveBeenLastCalledWith('/wears/w1/undo', { washed_item_ids: ['shirt'] })
+})
+
+it('leads from the menu to the wears, only when there are some', async () => {
+  record = { ...emptyRecord, wears: [wear('w1', '2026-10-01')] }
+  const scroll = vi.fn()
+  Element.prototype.scrollIntoView = scroll
+  renderPage()
+  await screen.findByText('Shirt w1')
+  choose('Undo a wear')
+  expect((scroll.mock.contexts[0] as Element)).toContainElement(screen.getByRole('button', { name: 'Undo wear on Oct 1, 2026' }))
+  record = emptyRecord
+  fireEvent.click(screen.getByRole('button', { name: 'Undo wear on Oct 1, 2026' }))
+  await screen.findByText('Not worn yet')
+  fireEvent.keyDown(screen.getByRole('button', { name: 'More actions' }), { key: 'Enter' })
+  expect(screen.queryByRole('menuitem', { name: 'Undo a wear' })).not.toBeInTheDocument()
+})
+
+it.each([
+  ['worn', [wear('w2', '2026-10-04'), wear('w1', '2026-10-01')], 'You wore it 2 times. Deleting it also undoes its wears.', '/outfits/o1?undo_wears=true'],
+  ['unworn', [], 'This cannot be undone.', '/outfits/o1'],
+])('asks before it deletes a %s outfit', async (_case, wears, words, address) => {
+  record = { ...emptyRecord, wears }
+  renderPage()
+  await screen.findByRole('button', { name: 'Wear today' })
+  await waitFor(() => expect(screen.queryAllByText(/^Shirt/)).toHaveLength(wears.length))
+  choose('Delete')
+  expect(await screen.findByRole('alertdialog')).toHaveTextContent(words)
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+  expect(remove).not.toHaveBeenCalled()
+  choose('Delete')
+  fireEvent.click(await screen.findByRole('button', { name: 'Yes, delete' }))
+  await waitFor(() => expect(route.id).toBe('outfits'))
+  expect(remove).toHaveBeenCalledExactlyOnceWith(address)
+})
+
+it('asks again with the new count when the outfit was worn meanwhile', async () => {
+  renderPage()
+  await screen.findByText('Not worn yet')
+  choose('Delete')
+  remove.mockImplementationOnce(async () => {
+    record = { ...emptyRecord, wears: [wear('w1', '2026-10-05')] }
+    throw conflict('OUTFIT_HAS_WEARS')
+  })
+  fireEvent.click(await screen.findByRole('button', { name: 'Yes, delete' }))
+  await waitFor(() => expect(screen.getByRole('alertdialog')).toHaveTextContent('You wore it 1 time.'))
+  expect(route.id).toBe('o1')
+  fireEvent.click(screen.getByRole('button', { name: 'Yes, delete' }))
+  await waitFor(() => expect(remove).toHaveBeenLastCalledWith('/outfits/o1?undo_wears=true'))
 })
 
 it('marks the swapped ride-along piece of a copy', async () => {

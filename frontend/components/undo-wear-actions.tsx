@@ -79,7 +79,7 @@ function ReplacementPicker({ wornOutfitId, choices, pending, failed, disabled, o
 }
 
 interface WashedProps {
-  items: WashedItem[]; disabled: boolean; pending: boolean; onConfirm: (ids: string[]) => void; onClose: () => void;
+  items: Pick<WashedItem, 'id' | 'name'>[]; disabled: boolean; pending: boolean; onConfirm: (ids: string[]) => void; onClose: () => void;
 }
 
 /** Which of the pieces washed since the wear should lose that wash too. Each opening starts afresh. */

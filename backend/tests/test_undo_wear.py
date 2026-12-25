@@ -709,6 +709,98 @@ async def test_undo_http_wash_list(client, db_session, studio_user, wardrobe_ite
     assert item.last_washed_at == (today if unknown else None)
 
 
+async def test_delete_with_undo_removes_every_wear_and_keeps_laundry(
+    client, db_session, studio_user, wardrobe_items
+):
+    app.dependency_overrides[get_current_user] = lambda: studio_user
+    today = get_user_today(studio_user)
+    shirt, jeans, shoes = wardrobe_items[:3]
+    kept = await logged(db_session, studio_user, [shirt, shoes], today - timedelta(days=3))
+    doomed = await logged(db_session, studio_user, [shirt, jeans], today - timedelta(days=2))
+    again = await WearService(db_session).log_worn(studio_user, doomed, today, caller="test")
+    await db_session.commit()
+    assert again.outfit.id == doomed.id
+    await db_session.refresh(jeans)
+    await ItemService(db_session).log_wash(jeans, today)
+    await db_session.commit()
+
+    refused = await client.delete(f"/api/v1/outfits/{doomed.id}")
+    assert refused.status_code == 409, refused.text
+    assert len(await wears_of(db_session, doomed)) == 2
+
+    with patch("app.api.outfits.clear_suggestions", new_callable=AsyncMock) as cleared:
+        response = await client.delete(f"/api/v1/outfits/{doomed.id}", params={"undo_wears": True})
+
+    assert response.status_code == 204, response.text
+    cleared.assert_awaited_once_with(studio_user.id, "casual")
+    ids = set(await db_session.scalars(select(Outfit.id).where(Outfit.user_id == studio_user.id)))
+    assert kept.id in ids
+    assert doomed.id not in ids
+    assert await wears_of(db_session, doomed) == []
+    assert [wear.local_date for wear in await wears_of(db_session, kept)] == [
+        today - timedelta(days=3)
+    ]
+    (shirt_after, jeans_after, shoes_after) = await state(db_session, [shirt, jeans, shoes])
+    assert shirt_after[:2] == (1, today - timedelta(days=3))
+    assert jeans_after[:3] == (0, None, today)
+    assert shoes_after[0] == 1
+    assert await row_count(db_session, WashHistory, [jeans.id]) == 1
+    assert await row_count(db_session, ItemHistory, [jeans.id]) == 0
+
+
+async def test_delete_with_undo_reopens_the_plan_of_another_outfit(
+    client, db_session, studio_user, wardrobe_items
+):
+    app.dependency_overrides[get_current_user] = lambda: studio_user
+    today = get_user_today(studio_user)
+    doomed, planned = [
+        await source(db_session, studio_user, [item.id], kind="manual")
+        for item in wardrobe_items[:2]
+    ]
+    own, other = [
+        OutfitSuggestion(
+            user_id=studio_user.id, outfit_id=outfit.id, suggested_for=today, origin="manual"
+        )
+        for outfit in (doomed, planned)
+    ]
+    db_session.add_all([own, other])
+    await db_session.flush()
+    result = await WearService(db_session).log_worn(studio_user, doomed, today, caller="test")
+    await db_session.commit()
+    await db_session.refresh(other)
+    assert (result.outfit.id, other.status) == (doomed.id, "skipped")
+
+    response = await client.delete(f"/api/v1/outfits/{doomed.id}", params={"undo_wears": True})
+
+    assert response.status_code == 204, response.text
+    await db_session.refresh(other)
+    assert other.status == "suggested"
+    left = select(OutfitSuggestion.id).where(OutfitSuggestion.user_id == studio_user.id)
+    assert list(await db_session.scalars(left)) == [other.id]
+
+
+async def test_delete_with_undo_changes_nothing_when_a_wear_cannot_be_undone(
+    client, db_session, studio_user, wardrobe_items
+):
+    app.dependency_overrides[get_current_user] = lambda: studio_user
+    today = get_user_today(studio_user)
+    shirt, jeans = wardrobe_items[:2]
+    outfit = await logged(db_session, studio_user, [shirt, jeans], today - timedelta(days=1))
+    await WearService(db_session).log_worn(studio_user, outfit, today, caller="test")
+    shirt.wear_count = 1
+    await db_session.commit()
+    outfit_id, item_ids = outfit.id, [shirt.id, jeans.id]
+
+    response = await client.delete(f"/api/v1/outfits/{outfit_id}", params={"undo_wears": True})
+
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"]["error_code"] == "UNDO_INCONSISTENT"
+    await db_session.rollback()
+    left = await db_session.scalars(select(OutfitWear).where(OutfitWear.outfit_id == outfit_id))
+    assert len(list(left)) == 2
+    assert await row_count(db_session, ItemHistory, item_ids) == 4
+
+
 @pytest.mark.parametrize("wears", [1, 2], ids=["one-wear", "two-wears"])
 async def test_undo_leaves_a_passed_over_suggestion_skipped(
     client, db_session, studio_user, wardrobe_items, wears

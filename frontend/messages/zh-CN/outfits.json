@@ -57,7 +57,10 @@
   "detail": {
     "addedToToday": "已添加到今天",
     "backToOutfits": "返回穿搭列表",
-    "deleteConfirm": "删除这套穿搭？此操作不可撤销。",
+    "deleteTitle": "删除这套穿搭？",
+    "deleteWorn": "你穿过{count, plural, other { # 次}}。删除后，这些穿着记录也会撤销。",
+    "deleteFinal": "此操作不可撤销。",
+    "deleteYes": "是，删除",
     "deleteError": "删除失败",
     "deleted": "穿搭已删除",
     "items": "单品 ({count})",
@@ -263,6 +266,9 @@
     "failed": "照片更新失败"
   },
   "record": {
+    "undoWear": "撤销穿着",
+    "undoWearOn": "撤销穿着：{date}",
+    "undoAWear": "撤销穿着",
     "addNoteFor": "为{date}添加备注",
     "rideAlong": "搭配单品",
     "photos": "照片",

@@ -57,7 +57,10 @@
   "detail": {
     "addedToToday": "今日のコーデに追加しました",
     "backToOutfits": "コーデ一覧に戻る",
-    "deleteConfirm": "このコーデを削除しますか？この操作は取り消せません。",
+    "deleteTitle": "このコーデを削除しますか？",
+    "deleteWorn": "{count, plural, other {#回}}着用しています。削除すると着用記録も取り消されます。",
+    "deleteFinal": "この操作は取り消せません。",
+    "deleteYes": "削除する",
     "deleteError": "削除に失敗しました",
     "deleted": "コーデを削除しました",
     "items": "アイテム（{count}）",
@@ -263,6 +266,9 @@
     "failed": "写真を更新できませんでした"
   },
   "record": {
+    "undoWear": "着用を取り消す",
+    "undoWearOn": "着用を取り消す（{date}）",
+    "undoAWear": "着用を取り消す",
     "addNoteFor": "{date}のメモを追加",
     "rideAlong": "添えアイテム",
     "photos": "写真",
