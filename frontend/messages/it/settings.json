@@ -177,6 +177,8 @@
     "front": "Frontale",
     "quarter": "Tre quarti",
     "side": "Profilo",
+    "dressed": "Con i vestiti",
+    "dressedGuidance": "Figura intera, senza specchio, telefono all’altezza della pancia.",
     "confirmAngle": "Rimuovere la foto?",
     "uploadAngle": "{angle}: Carica foto",
     "replaceAngle": "{angle}: Sostituisci foto",

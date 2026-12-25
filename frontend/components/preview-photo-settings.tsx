@@ -12,13 +12,13 @@ import { Button } from '@/components/ui/button';
 import { PhotoButton } from '@/components/photo-button';
 import { PreviewPoseSelect } from '@/components/preview-pose-select';
 import { cn } from '@/lib/utils';
-import { previewAngles, type PreviewAngle, usePreviewPhoto } from '@/lib/hooks/use-outfit-preview';
+import { previewAngles, type PreviewPhotoKind, usePreviewPhoto } from '@/lib/hooks/use-outfit-preview';
 
 export function PreviewPhotoSettings() {
   const t = useTranslations('settings.previewPhoto');
   const common = useTranslations('common');
   const { photos, loading, pending, error, save } = usePreviewPhoto();
-  const [confirm, setConfirm] = useState<PreviewAngle | null>(null);
+  const [confirm, setConfirm] = useState<PreviewPhotoKind | null>(null);
   const [open, setOpen] = useState(false);
   const [scrollPending, setScrollPending] = useState(false);
   const card = useRef<HTMLDivElement>(null);
@@ -64,12 +64,13 @@ export function PreviewPhotoSettings() {
     <CollapsibleContent>
     <div id="preview-photo-content" className="space-y-4 border-b py-4">
       <p className="text-sm text-muted-foreground">{t('guidance')}</p>
-      <div className="grid gap-6 sm:grid-cols-3">
-        {previewAngles.map((angle) => {
+      <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+        {([...previewAngles, 'dressed'] as const).map((angle) => {
           const photo = photos?.[angle];
           const label = t(photo ? 'replaceAngle' : 'uploadAngle', { angle: t(angle) });
           return <fieldset key={angle} className="min-w-0 space-y-3">
             <legend className="text-text font-semibold">{t(angle)}</legend>
+            {angle === 'dressed' && <p className="text-sm text-muted-foreground">{t('dressedGuidance')}</p>}
             {photo && <PhotoButton src={photo.image_url} alt={t(angle === 'front' ? 'title' : angle)} className="!mt-0 block">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={photo.medium_url || photo.image_url} alt={t(angle === 'front' ? 'title' : angle)} className="max-h-64 rounded-lg object-contain" />

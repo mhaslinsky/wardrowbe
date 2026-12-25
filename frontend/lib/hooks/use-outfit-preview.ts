@@ -9,9 +9,11 @@ import type { PreviewPose } from '@/lib/generated/preview-poses';
 import { queryKeys } from '@/lib/hooks/query-keys';
 import { invalidateOutfitCaches } from '@/lib/hooks/cache-invalidation';
 
-export type PreviewAngle = 'front' | 'quarter' | 'side';
+type PreviewAngle = 'front' | 'quarter' | 'side';
 export const previewAngles: PreviewAngle[] = ['front', 'quarter', 'side'];
-type PreviewPhotos = Partial<Record<PreviewAngle, PreviewPhoto>>;
+/** The photo in clothes is drawn on, so it is not one of the angles. */
+export type PreviewPhotoKind = PreviewAngle | 'dressed';
+type PreviewPhotos = Partial<Record<PreviewPhotoKind, PreviewPhoto>>;
 export interface PreviewPhoto { image_url: string; medium_url: string }
 export interface OutfitPreview extends PreviewPhoto { created_at: string; stale: boolean; stale_reasons?: ('clothes' | 'person' | 'preferences' | 'unknown')[]; comment: string }
 /** The server's answer: the saved picture, and whether it is drawing one now. */
@@ -48,8 +50,8 @@ function checkedPhotos(value: { photos?: PreviewPhotos } & Partial<PreviewPhoto>
   if (value?.photos && typeof value.photos === 'object' && !Array.isArray(value.photos)) {
     const entries = Object.entries(value.photos);
     if (!entries.length) throw new Error('Invalid photos');
-    for (const [angle, photo] of entries) {
-      if (!previewAngles.includes(angle as PreviewAngle)) throw new Error('Invalid angle');
+    for (const [kind, photo] of entries) {
+      if (kind !== 'dressed' && !previewAngles.includes(kind as PreviewAngle)) throw new Error('Invalid photo kind');
       checkedPhoto(photo);
     }
     return value.photos;
@@ -82,7 +84,7 @@ export function usePreviewPhoto() {
   };
   const upload = useMutation({
     meta: { toastsOwnErrors: true },
-    mutationFn: async ({ file, angle }: { file: File; angle: PreviewAngle }) => {
+    mutationFn: async ({ file, angle }: { file: File; angle: PreviewPhotoKind }) => {
       const body = new FormData();
       body.append('image', file);
       const token = session?.accessToken || getAccessToken();
@@ -97,12 +99,12 @@ export function usePreviewPhoto() {
   });
   const remove = useMutation({
     meta: { toastsOwnErrors: true },
-    mutationFn: async (angle: PreviewAngle) => { await api.delete(`/users/me/preview-photo${angle === 'front' ? '' : `?angle=${angle}`}`); },
+    mutationFn: async (angle: PreviewPhotoKind) => { await api.delete(`/users/me/preview-photo${angle === 'front' ? '' : `?angle=${angle}`}`); },
     onSuccess: refresh,
   });
   return { photo: query.data?.front, photos: query.data, loading: query.isPending, pending: upload.isPending || remove.isPending,
     error: query.isError || upload.isError || remove.isError,
-    save: async (file?: File, angle: PreviewAngle = 'front') => {
+    save: async (file?: File, angle: PreviewPhotoKind = 'front') => {
       upload.reset(); remove.reset();
       try { if (file) await upload.mutateAsync({ file, angle }); else await remove.mutateAsync(angle); return true; }
       catch { return false; }

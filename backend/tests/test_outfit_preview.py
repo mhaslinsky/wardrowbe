@@ -890,7 +890,7 @@ async def test_jpeg_threads_and_prompt_fence(
     assert provider.call_args.kwargs == {
         "mime_type": "image/jpeg",
         "model": "gemini-nano-banana-3",
-        "image_config": {"imageSize": "2K", "aspectRatio": "3:4"},
+        "image_config": {"imageSize": "2K", "aspectRatio": "2:3"},
     }
     garments = json.loads(prompt.split("<garment_data>\n", 1)[1].split("\n</garment_data>", 1)[0])
     assert all(

@@ -140,11 +140,11 @@ async def test_angles_front_delete_clears_previews(client, auth_headers, preview
 
 
 async def test_angles_user_cleanup(client, auth_headers, preview_setup, provider, db_session):
-    for angle in ["front", "quarter", "side"]:
+    for angle in ["front", "quarter", "side", "dressed"]:
         await upload_angle(client, auth_headers, angle, "blue")
     assert (await client.post(preview_setup["url"], headers=auth_headers)).status_code == 200
     files = list(preview_setup["folder"].glob("*.jpg"))
-    assert len(files) == 8
+    assert len(files) == 10
     await db_session.delete(await db_session.get(User, preview_setup["user"]))
     await db_session.commit()
     assert all(not path.exists() for path in files)

@@ -371,21 +371,25 @@ Sources: [notifications page](../frontend/app/dashboard/notifications/page.tsx),
 
 Open **Settings > Preview photo** and choose **Show photos**. Start with **Front**, which is required for previews. You can also add **Quarter turn** and **Side**, for up to three full-length views in even light. Face the camera for the front view.
 
-Wear fitted clothes that show your shape clearly. A swimsuit or underwear is also an option if you are comfortable using those photos. Loose clothes hide your proportions and give the image generator less information. The generator uses the build and proportions visible in your photos, plus your height, inseam, and usual shirt, pants, and shoe sizes.
+**In clothes** is an optional extra photo: you in an outfit, with your whole body in the picture. Have someone else or a timer take it, not a mirror, with the phone at belly height. With this photo, Twill changes the clothes and the background of your real picture, then your stance, so your build stays yours. The angles then no longer go into the drawing, except your face from **Front**. **Front** is still required. Adding, replacing or removing **In clothes** marks saved pictures out of date; nothing is redrawn until you choose **Redraw**.
 
-Replacing or removing the front photo deletes saved outfit previews. Replacing it happens as soon as you choose a file, with no confirmation. Removal asks for confirmation before proceeding. Use photos you are comfortable sending to the image-generation provider configured by the operator.
+For the three angles, wear fitted clothes that show your shape clearly. A swimsuit or underwear is also an option if you are comfortable using those photos. Loose clothes hide your proportions and give the image generator less information. The generator uses the build and proportions visible in your photos, plus your height, inseam, and usual shirt, pants, and shoe sizes.
+
+Replacing or removing the front photo deletes saved outfit previews and keeps your other photos. Replacing it happens as soon as you choose a file, with no confirmation. Removal asks for confirmation before proceeding. Use photos you are comfortable sending to the image-generation provider configured by the operator.
 
 ### Generate and improve a preview
 
-Open an outfit and select **See it on me**. Preview generation requires reference photos and an image model with an API key configured by the operator. The preview uses your reference photos for your build, along with your height, inseam, and shirt, pants, and shoe sizes. Other measurements help with fit checks and suggestions. Use **Redraw** to adjust the build to better match your photos. A generated picture is an illustration of a look; it cannot establish how an actual garment will fit.
+Open an outfit and select **See it on me**. Preview generation requires reference photos and an image model with an API key configured by the operator. The preview uses your reference photos for your build, along with your height, inseam, and shirt, pants, and shoe sizes. Other measurements help with fit checks and suggestions. Use **Redraw** to adjust the build to better match your photos. With an **In clothes** photo, a request for a wider build is not followed. A generated picture is an illustration of a look; it cannot establish how an actual garment will fit.
 
-Pictures are drawn tall, with your eyes on the camera and a hint of a smile unless your preferences or redraw note ask otherwise.
+Pictures are drawn tall, two wide to three high, with your eyes on the camera and a calm, friendly expression unless your preferences or redraw note ask otherwise.
 
 Under **Settings > Preview photo**, **Pose** sets how you stand: **Casual**, **Hands in pockets**, **Arms relaxed**, **Walking**, **Power stance** or **Adjusting a cuff** (the collar when there is no cuff). **Surprise me**, the default, picks one at random and never the pose of the outfit's current picture. Choose **Save preview preferences** to keep your choice. It applies to the next drawing and does not mark saved pictures out of date. To change one picture only, choose a **Pose** in the **Redraw** dialog; the saved setting stays unchanged.
 
-Layered outfits are drawn in stages: the base outfit first, then up to two outer layers from the inside out. Each layer edit requires another image-generation call. A drawing takes about a minute, and **Drawing your picture** shows in the picture's place meanwhile. You can leave the page: the drawing goes on, and it shows again when you come back. If the connection times out, the preview keeps checking for the finished image.
+You can also type a pose under **What should change?**, such as “put me in a superhero pose” or “arms crossed, looking away.” It wins over the **Pose** choice, for that picture only. Your clothes, face and build stay the same. A prop or costume appears only if you ask for it.
 
-When configured, layered outfits use a try-on step for fit before the image model refines each garment's details.
+With an **In clothes** photo, every drawing takes two image-generation calls: the clothes, then the stance. Without one, layered outfits are drawn in stages: the base outfit first, then up to two outer layers from the inside out. Each layer edit requires another image-generation call. A drawing takes about a minute, and **Drawing your picture** shows in the picture's place meanwhile. You can leave the page: the drawing goes on, and it shows again when you come back. If the connection times out, the preview keeps checking for the finished image.
+
+When configured, layered outfits drawn without an **In clothes** photo use a try-on step for fit before the image model refines each garment's details.
 
 When the outfit has a real photo and an AI preview, select **Compare with my photo** and confirm the paid call. The visible differences fill **What should change?**. Edit the note, then select **Redraw**. Comparison never runs automatically. The photo-informed flag belongs to each feedback entry; a later comment on the same AI call does not carry it.
 
@@ -399,7 +403,7 @@ A line you delete stays gone unless you type it again or a later note asks for i
 
 The list shows **1 line added from your note**, or **Updated from your note** when the last note only reworded or dropped lines. If the last note could not be used, it shows **Could not learn from your last note**. If a note changed the list while you were editing it, choosing **Save preview preferences** adds its changes to your draft and shows **List changed. Check it and save again.** If the note reworded a line you had deleted, the new wording appears; delete it again to drop it. Past the limit, **Use up to 10 lines, 120 characters each** appears instead and nothing is saved.
 
-Sources: [photo and preference settings](../frontend/components/preview-photo-settings.tsx), [outfit preview](../frontend/components/outfit-preview.tsx), [preview service](../backend/app/services/preview_service.py), [learning from notes](../backend/app/services/preview_learning_service.py), [image instructions](../backend/app/prompts/outfit_preview.txt).
+Sources: [photo and preference settings](../frontend/components/preview-photo-settings.tsx), [outfit preview](../frontend/components/outfit-preview.tsx), [preview service](../backend/app/services/preview_service.py), [learning from notes](../backend/app/services/preview_learning_service.py), [drawing from a photo in clothes](../backend/app/services/preview_dressed.py), [image instructions](../backend/app/prompts/outfit_preview.txt).
 
 ## Try before buying
 

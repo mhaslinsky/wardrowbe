@@ -177,6 +177,8 @@
     "front": "정면",
     "quarter": "45도 측면",
     "side": "측면",
+    "dressed": "옷 입은 모습",
+    "dressedGuidance": "전신, 거울 없이, 휴대폰은 배 높이로.",
     "confirmAngle": "사진을 삭제할까요?",
     "uploadAngle": "{angle}: 사진 업로드",
     "replaceAngle": "{angle}: 사진 교체",
