@@ -29,6 +29,7 @@ export const queryKeys = {
     list: (email: string | null | undefined) => ['trips', email] as const,
   },
   inspiration: ['inspiration'] as const,
+  clearOut: ['clear-out'] as const,
   authConfig: ['auth-config'] as const,
   authUser: ['auth-user'] as const,
   userProfile: ['user-profile'] as const,

@@ -19,7 +19,7 @@ Sources: [sign-in page](../frontend/app/login/page.tsx), [onboarding page](../fr
 
 On a phone, the bar at the bottom has **Today**, **Closet**, **Build**, **History** and **More**. On a computer, the bar at the top has **Today**, **Closet**, **Wishlist**, **Build**, **History**, **Inspiration**, **More** and **Search**. The current place is marked; the page of one outfit marks **History**. **Search** opens **Closet** with the cursor in the search box.
 
-**More** has two parts. **Places** lists every other page: **Suggest Outfit**, **Outfits**, **Trips**, **AI Learning**, **Analytics** and **Outfit selfie**. It also lists **Wishlist** and **Inspiration**, on a computer too. **Settings** has a page each for **Look**, **Colors**, **Fit**, **Washing**, **Suggestions**, **Preview photo**, **Account** and **Notifications**. This guide writes them as **Settings > Colors** and so on. The arrow beside the title of a settings page, **Trips**, **AI Learning**, **Analytics** or **Outfit selfie** goes back to **More**; on a phone, **Inspiration** has it too. At the bottom, use **Language** to change the language and **Sign out** to leave.
+**More** has two parts. **Places** lists every other page: **Suggest Outfit**, **Outfits**, **Trips**, **AI Learning**, **Analytics**, **Clear out** and **Outfit selfie**. It also lists **Wishlist** and **Inspiration**, on a computer too. **Settings** has a page each for **Look**, **Colors**, **Fit**, **Washing**, **Suggestions**, **Preview photo**, **Account** and **Notifications**. This guide writes them as **Settings > Colors** and so on. The arrow beside the title of a settings page, **Trips**, **AI Learning**, **Analytics**, **Clear out** or **Outfit selfie** goes back to **More**; on a phone, **Inspiration** has it too. At the bottom, use **Language** to change the language and **Sign out** to leave.
 
 ## Choose how the app looks
 
@@ -50,7 +50,7 @@ On a phone, **Filter** opens over the lower part of the screen; the pieces above
 
 **Clear** removes the search, the group and every filter, and keeps the sort order, which the device remembers. **Back** from a piece or another page brings the filters back, and a copied address carries them. **Select all matching** uses the same filters.
 
-A line under a piece says when it needs washing, is a favorite or archived, how many copies are clean, or that it is queued or being analyzed (with **Cancel**) or failed (with **Retry** and **Dismiss**; a failed rotation shows only **Dismiss**).
+A line under a piece says when it needs washing, is a favorite or archived (**Sell** or **Donate** when [Clear out](#clear-out-pieces-you-do-not-wear) archived it that way), how many copies are clean, or that it is queued or being analyzed (with **Cancel**) or failed (with **Retry** and **Dismiss**; a failed rotation shows only **Dismiss**).
 
 To act on several pieces, open the **⋯** menu and choose **Select**. Tap photos or their checkboxes, then use the toolbar to select all, re-analyze, rotate, redraw, remove backgrounds, export or delete. A piece's name still opens it. After **select all matching**, if the number of matching pieces changes before **Delete** reaches the server, nothing more is deleted and you are asked again with the new number. If nothing matches any more, or the view changed meanwhile, a line says nothing was deleted. A large delete runs in batches; if a later batch is refused, the line says how many were deleted. If no clear answer comes back (a lost connection or a server error), the line says how many are known to be deleted and that the rest is not known, and the list is read again. The selection cannot be changed while a delete runs. Choosing **Closet** in the bar ends selecting. The **×** in the toolbar ends selecting.
 
@@ -121,6 +121,20 @@ If one photo shows several garments, open the item and choose **More actions** (
 You can draw up to 8 boxes, capped at the server's bulk upload limit. When AI analysis is off, no boxes are drawn automatically, but you can still add them by hand. Archived items have no **Split photo** action, and it is disabled while background removal or rotation is running. Items you're only considering can't be split. Finding garments uses one AI call, and each new item is analyzed like any other upload.
 
 Sources: [split dialog](../frontend/components/split-photo-dialog.tsx), [split endpoints](../backend/app/api/split.py), [item dialog](../frontend/components/item-detail-dialog.tsx), [English wardrobe labels](../frontend/messages/en/wardrobe.json).
+
+### Clear out pieces you do not wear
+
+**More > Clear out** asks about up to five pieces a visit that have no wear logged. Each card shows the piece and the date since when nothing is logged: the day you added it (or bought it, if it came from your Wishlist) or the start of your log, whichever is later.
+
+1. Choose **Keep**, or flick the picture right, to keep the piece. Choose **Wear it more** to open **Suggest Outfit** with it.
+2. Choose **No**, or flick the picture left, to say why: **I wear it**, **Saving it**, **Doesn't fit** or **Not my style**.
+3. After **Doesn't fit** or **Not my style**, choose **Sell**, **Donate** or **Keep**. **Back** returns to the question before.
+
+With a keyboard, the left and right arrows on the picture do the same as the flicks.
+
+**Sell** and **Donate** only archive the piece; Twill does not list it for sale. To bring one back later, open **Archived** in the closet and choose **Restore**. **Undo** takes back the last answer and shows its card again. If an answer cannot be saved, the card stays and **Could not save** appears. A piece deleted or archived elsewhere is skipped, with **No longer in your closet**. Twill asks about a piece you did not archive again after 90 days, after 30 for **Wear it more** and after 180 for **Saving it**.
+
+Sources: [clear out screen](../frontend/components/look/clear-out.tsx), [clear out service](../backend/app/services/clear_out_service.py).
 
 ### Export your wardrobe
 
@@ -212,7 +226,7 @@ Sources: [suggest page](../frontend/components/look/day/day-screen.tsx), [inspir
 5. Choose **Type a piece** to build by typing instead. The outfit is on top, and the next missing kind is marked; tap another empty kind, or **Extras**, to choose from it. Type words such as "blue t-shirt", then tap a match or press Enter to take the first one. A piece of a kind you already have, such as a second t-shirt, replaces it: choose **Undo** to put the old one back. A pinned piece is not replaced. Tap a piece on top to take it out. **Swipe instead** goes back to the rows with the same outfit and pins.
 6. Choose **Save**, then pick an occasion. **Name** fills in by itself with a short name made from the pieces (from their colors and types if AI is off or slow); change it if you like. You can also **Plan for a day** up to a year ahead, which then shows in the strip on **Today**, or select **I wore this** to log it as worn, for today or a past day. With an occasion and at least one piece other than underwear, **Let AI finish this** can suggest additions.
 
-When the socks you picked don't go with the rest, a small bubble says so above the socks: longer ones for cropped bottoms, boots and dress shoes, shorter ones for shorts with low sneakers. Tap it to see up to six clean pairs you own that fit, then tap a pair to swap it in. Without such a pair, only the sentence shows. The close button hides it until you change a piece. While you type on a phone, it shows only when there is room for it above the keyboard. It is only advice: you can save at any time. If a length is wrong, [correct it on the item](#find-and-correct-an-item).
+When the socks you picked don't go with the rest, a small bubble says so above the socks: longer ones for cropped bottoms, boots and dress shoes, shorter ones for shorts with low sneakers. Tap it to see up to six clean pairs you own that fit, then tap a pair to swap it in. Without such a pair, only the sentence shows. A "wear with" rule for the socks you picked also keeps this bubble away. The close button hides it until you change a piece. While you type on a phone, it shows only when there is room for it above the keyboard. It is only advice: you can save at any time. If a length is wrong, [correct it on the item](#find-and-correct-an-item).
 
 The same bubble tells you about the [rules you set on your pieces](#find-and-correct-an-item), before anything about socks. It names the piece that has the rule first. For **Never with**, the other name is the piece that doesn't belong; tap the bubble to swap it for one of up to six alternatives. For **Wear with**, the other name is the missing piece, or you get up to six to choose from; a tap adds one in place of what you wear there, and **Undo** takes that back. A pinned piece is not replaced until you unpin it. Rules never stop you from saving.
 
@@ -498,7 +512,7 @@ Each color you avoid is listed under the chart with where it counts. Tap it to s
 - **Style Profile**: describe the styles you want.
 - **Temperature & Comfort**: choose temperature units, sensitivity, layering, and your hot and cold thresholds.
 - **Active hours**: choose **Start** and **End** in local time. The end must be at least two hours after the start. Changes save automatically. Outfit suggestions use the hourly weather within these hours (including the end hour) for scheduled outfits, a chosen date, and inspiration. Today uses only the remaining hours; the weather card shows the current reading. Trips use your hours when set; otherwise, they default to 10 AM to 6 PM. If the hourly forecast is unavailable, future dates use the whole-day forecast. **Reset preferences** restores the server defaults.
-- **Recommendation Settings**: choose a default occasion, outfit options per day, variety, repeat avoidance, and whether to prefer underused items. Turn on **Suggest underwear** to let daily outfit suggestions include one underwear piece, or two when a **Wear with** rule joins them, such as a bra and panties; it is off by default.
+- **Recommendation Settings**: choose a default occasion, outfit options per day, variety, repeat avoidance, and whether to prefer underused items. Turn on **Suggest underwear** to let daily outfit suggestions include one underwear piece, or two when a **Wear with** rule joins them, such as a bra and panties; it is off by default. See [what suggestions do with rules](#suggest-an-outfit).
 - **Standing rules**: add one instruction per line, up to 20 rules of 300 characters each.
 
 **Settings > Washing** sets the laundry mode, wear interval and **Outfit** switch by clothing type. See [laundry](#keep-laundry-up-to-date).
@@ -580,7 +594,7 @@ Sources: [family leave and feed endpoints](../backend/app/api/families.py), [fam
 
 ## Read your wardrobe statistics
 
-**Analytics** shows item totals, outfits generated, acceptance rate, and total wears. Each outfit counts once toward the outfit total and average rating, even if you've worn it several times. **Total Wears** counts each logged outfit wear. **Acceptance Rate Trend** shows how many suggestions each week had, then the share you wore out of those you wore or dismissed. Color and clothing-type charts describe your wardrobe's mix. **Most Worn**, **Least Worn**, and **Never Worn** help you find favorites and overlooked pieces. Select a piece to open it.
+**Analytics** shows item totals, outfits generated, acceptance rate, and total wears. Each outfit counts once toward the outfit total and average rating, even if you've worn it several times. **Total Wears** counts each logged outfit wear. **Acceptance Rate Trend** shows how many suggestions each week had, then the share you wore out of those you wore or dismissed. Color and clothing-type charts describe your wardrobe's mix. **Most Worn**, **Least Worn**, and **Never Worn** help you find favorites and overlooked pieces. Select a piece to open it. Under **Insights**, the line about items you've never worn opens **Clear out**.
 
 Wear statistics depend on logging wears, and acceptance statistics depend on responding to suggestions. Empty charts are expected before you have that activity. Use the figures to see which items get regular use.
 

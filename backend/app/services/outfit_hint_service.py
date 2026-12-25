@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.considering import owned_item
@@ -13,7 +13,13 @@ from app.models.preference import UserPreference
 from app.models.user import User
 from app.services.item_rule_service import rules_in_force
 from app.services.outfit_name_service import own_pieces
-from app.utils.garment_vocabulary import DEFAULT_FORMALITY, FORMALITY, TYPES
+from app.utils.garment_vocabulary import (
+    DEFAULT_FORMALITY,
+    FORMALITY,
+    ITEM_ROLE,
+    NEEDS_BASE_TOP_TYPES,
+    TYPES,
+)
 from app.utils.piece_rules import (
     BrokenRule,
     PieceRule,
@@ -24,6 +30,8 @@ from app.utils.piece_rules import (
 )
 
 MAX_FIXES = 6
+# Build has no row for these, so it adds one beside those worn instead of swapping it.
+WORN_BESIDE = ("accessory", "neckwear", "underwear")
 
 
 @dataclass(frozen=True)
@@ -43,9 +51,10 @@ async def outfit_hints(db: AsyncSession, owner: User, item_ids: list[UUID]) -> l
         return []
     by_id = {piece.id: piece for piece in pieces}
     places = {rule: _places_to_fill(rule, by_id) for rule in broken}
+    named = {option.target_id for rule in broken for option in rule.wanted if option.target_id}
     wearable = [
         piece
-        for piece in await _wearable(db, owner.id, set().union(*places.values()))
+        for piece in await _wearable(db, owner.id, set().union(*places.values()), named)
         if piece.id not in by_id
     ]
     return [
@@ -80,12 +89,21 @@ def _mends(
         return False
     if rule.wanted and not any(option.covers(piece.id, piece.type) for option in rule.wanted):
         return False
+    # Both are tops, but a tee is not as warm as a sweater, and a sweater wants a tee under it.
+    breaking = next((worn for worn in pieces if worn.id == rule.broken_by), None)
+    if (
+        breaking is not None
+        and place(piece.type) == "base_top"
+        and (piece.type in NEEDS_BASE_TOP_TYPES) != (breaking.type in NEEDS_BASE_TOP_TYPES)
+    ):
+        return False
     # It takes the place of what breaks the rule, or of what is worn there now.
+    swaps = rule.wanted and ITEM_ROLE.get(piece.type, "accessory") not in WORN_BESIDE
     kept = [
         worn
         for worn in pieces
         if worn.id != rule.broken_by
-        and (not rule.wanted or worn.id == rule.asked_by or place(worn.type) != place(piece.type))
+        and (not swaps or worn.id == rule.asked_by or place(worn.type) != place(piece.type))
     ]
     return not any(
         piece.id in (clash.asked_by, clash.broken_by)
@@ -94,7 +112,10 @@ def _mends(
     )
 
 
-async def _wearable(db: AsyncSession, owner_id: UUID, places: set[str]) -> list[ClothingItem]:
+async def _wearable(
+    db: AsyncSession, owner_id: UUID, places: set[str], named: set[UUID]
+) -> list[ClothingItem]:
+    """The pieces for these places, and the named ones even when their type is not known."""
     excluded = await db.scalar(
         select(UserPreference.excluded_item_ids).where(UserPreference.user_id == owner_id)
     )
@@ -102,7 +123,10 @@ async def _wearable(db: AsyncSession, owner_id: UUID, places: set[str]) -> list[
         await db.scalars(
             select(ClothingItem).where(
                 ClothingItem.user_id == owner_id,
-                ClothingItem.type.in_([kind for kind in TYPES if place(kind) in places]),
+                or_(
+                    ClothingItem.type.in_([kind for kind in TYPES if place(kind) in places]),
+                    ClothingItem.id.in_(named),
+                ),
                 ClothingItem.status == ItemStatus.ready,
                 ClothingItem.is_archived.is_(False),
                 ClothingItem.needs_wash.is_(False),

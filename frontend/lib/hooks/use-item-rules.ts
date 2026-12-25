@@ -1,10 +1,10 @@
-import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSession } from 'next-auth/react';
 
 import { api } from '@/lib/api';
 import { queryKeys } from '@/lib/hooks/query-keys';
 import { useSetTokenIfAvailable } from '@/lib/hooks/use-session-token';
-import type { Item, OutfitItem } from '@/lib/types';
+import type { OutfitItem } from '@/lib/types';
 
 export type RuleKind = 'with' | 'never';
 
@@ -16,6 +16,7 @@ export interface ItemRule {
   target_type: string | null;
   /** The piece at the other end; null when a rule on this piece names a type. */
   piece: OutfitItem | null;
+  piece_archived: boolean;
   /** Another piece holds this rule against this one. */
   theirs: boolean;
 }
@@ -34,21 +35,6 @@ export function useItemRules(itemId: string) {
     queryFn: () => api.get<ItemRule[]>(`/items/${itemId}/rules`),
     enabled: status !== 'loading',
     meta: { toastsOwnErrors: true },
-  });
-}
-
-/** Which of these pieces are archived. Asked one by one, since a rule does not say so. */
-export function useArchivedPieces(ids: string[]): ReadonlySet<string> {
-  const { status } = useSession();
-  return useQueries({
-    queries: Array.from(new Set(ids), (id) => ({
-      queryKey: queryKeys.item(id),
-      queryFn: () => api.get<Item>(`/items/${id}`),
-      enabled: status !== 'loading',
-      retry: false,
-      meta: { toastsOwnErrors: true },
-    })),
-    combine: (results) => new Set(results.flatMap(({ data }) => (data?.is_archived ? [data.id] : []))),
   });
 }
 

@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ApiError } from '@/lib/api';
 import { garmentImageUrl } from '@/lib/garment-image';
-import { useAddItemRule, useArchivedPieces, useItemRules, useRemoveItemRule, type ItemRule, type NewRule, type RuleKind } from '@/lib/hooks/use-item-rules';
+import { useAddItemRule, useItemRules, useRemoveItemRule, type ItemRule, type NewRule, type RuleKind } from '@/lib/hooks/use-item-rules';
 import { useTypeLabel } from '@/lib/hooks/use-translated-constants';
 import { placeOf } from '@/lib/studio/canonical-order';
 import { cn } from '@/lib/utils';
@@ -21,6 +21,7 @@ const REFUSALS: Record<string, string> = {
   RULE_EXISTS: 'exists',
   RULE_CONFLICT: 'conflict',
   RULE_TARGET_NOT_OWNED: 'notOwned',
+  RULE_PIECE_NOT_OWNED: 'notOwned',
 };
 
 function useProblem() {
@@ -88,13 +89,13 @@ function RulePicker({ itemId, rules, onClose, onCloseAutoFocus }: {
   );
 }
 
-function RuleRow({ rule, archived, onRemove }: { rule: ItemRule; archived: boolean; onRemove: () => void }) {
+function RuleRow({ rule, onRemove }: { rule: ItemRule; onRemove: () => void }) {
   const t = useTranslations('wardrobe.itemDetail.rules');
   const typeLabel = useTypeLabel();
   const name = useRuleName()(rule);
   const picture = rule.piece && garmentImageUrl(rule.piece, 'small');
   const notes = [
-    archived && t('archived'),
+    rule.piece_archived && t('archived'),
     rule.theirs && (rule.target_type
       ? t('theirsForType', { type: t('anyType', { type: typeLabel(rule.target_type) }) })
       : t('theirs')),
@@ -102,7 +103,7 @@ function RuleRow({ rule, archived, onRemove }: { rule: ItemRule; archived: boole
   return (
     <li className="flex min-h-11 items-center gap-3">
       {rule.piece && (
-        <span className={cn('relative block h-11 w-11 shrink-0 bg-plate', archived && 'opacity-60')}>
+        <span className={cn('relative block h-11 w-11 shrink-0 bg-plate', rule.piece_archived && 'opacity-60')}>
           {picture && <Image src={picture} alt="" fill sizes="44px" className={cn(clothesClass(picture), 'object-contain p-0.5')} />}
         </span>
       )}
@@ -143,7 +144,6 @@ export function ItemRules({ itemId }: { itemId: string }) {
   const problemOf = useProblem();
   const headings = useId();
   const { data: rules, isError, refetch } = useItemRules(itemId);
-  const archived = useArchivedPieces((rules ?? []).flatMap((rule) => rule.piece?.id ?? []));
   const add = useAddItemRule();
   const remove = useRemoveItemRule();
   const [picking, setPicking] = useState(false);
@@ -194,7 +194,7 @@ export function ItemRules({ itemId }: { itemId: string }) {
   const listOf = (listed: ItemRule[], heading: string) => (
     <ul aria-labelledby={heading}>
       {listed.map((rule) => (
-        <RuleRow key={rule.id} rule={rule} archived={!!rule.piece && archived.has(rule.piece.id)} onRemove={() => void takeOff(rule)} />
+        <RuleRow key={rule.id} rule={rule} onRemove={() => void takeOff(rule)} />
       ))}
     </ul>
   );

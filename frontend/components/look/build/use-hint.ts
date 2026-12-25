@@ -68,7 +68,7 @@ export function useHint(items: readonly BuildPiece[]) {
     text: HINT_TEXT[found.code],
     askedBy: found.asked_by,
     brokenBy: found.broken_by,
-    // The server treats a sweater and a t-shirt as the same place, while Build has a row for each.
+    // A swap stays in its own row.
     fitting: found.fixes.map(toPiece).filter((piece) => !broken || rowOfType(piece.type) === rowOfType(broken.type)),
   } : null;
 

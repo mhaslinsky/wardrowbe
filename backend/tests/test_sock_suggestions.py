@@ -69,6 +69,7 @@ class TestSuggestionSwap:
         while_running=None,
         more_picks=(),
         rules=(),
+        offered=None,
     ):
         user.preferences = None
         user.body_measurements = {"inseam": 81.3}
@@ -81,7 +82,7 @@ class TestSuggestionSwap:
             )
             db_session.add(ItemRule(item_id=items[holder - 1].id, kind=kind, **named))
         await db_session.commit()
-        number_map = {number: item.id for number, item in enumerate(items, 1)}
+        number_map = {number: item.id for number, item in enumerate(items[:offered], 1)}
         option = {"items": picked, **(text or {})}
         cached_option = None
         if cached:

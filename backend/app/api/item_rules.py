@@ -23,6 +23,7 @@ class ItemRuleResponse(BaseModel):
     target_type: str | None
     # The piece at the other end; None when the rule on this piece names a type.
     piece: OutfitItemResponse | None
+    piece_archived: bool
     # Another piece holds this rule against this one.
     theirs: bool
 
@@ -34,6 +35,7 @@ def _response(listed: ListedRule) -> ItemRuleResponse:
         item_id=listed.rule.item_id,
         target_type=listed.rule.target_type,
         piece=outfit_item_response(listed.piece, None, 0) if listed.piece else None,
+        piece_archived=listed.piece is not None and listed.piece.is_archived,
         theirs=listed.theirs,
     )
 
