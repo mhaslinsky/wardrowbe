@@ -4,8 +4,9 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
 from app.utils.garment_vocabulary import TYPES
+from app.utils.piece_rules import NEVER, WITH
 
-RuleKind = Literal["with", "never"]
+RuleKind = Literal[WITH, NEVER]
 
 
 class ItemRuleCreate(BaseModel):
