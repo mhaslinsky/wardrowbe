@@ -2,7 +2,7 @@ from datetime import UTC, date, datetime
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import and_, or_, select, update
+from sqlalchemy import and_, delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -75,10 +75,29 @@ class UndoWearService:
         await self.undo_wear(user, chosen.id, washed_item_ids)
         return await self._reload(outfit_id)
 
+    async def undo_before_delete(self, user: User, outfit_id: UUID) -> None:
+        """Undo every wear of an outfit that is about to be deleted; the caller commits."""
+        # Gone first, so that an undo reopens the day's other plans and not one of this outfit.
+        await self.db.execute(
+            delete(OutfitSuggestion).where(
+                OutfitSuggestion.user_id == user.id, OutfitSuggestion.outfit_id == outfit_id
+            )
+        )
+        for wear in await wears_for_outfit(self.db, user.id, outfit_id):
+            await self.undo_wear(user, wear.id, None, keep_washes=True)
+
     async def undo_wear(
-        self, user: User, wear_id: UUID, washed_item_ids: list[UUID] | None
+        self,
+        user: User,
+        wear_id: UUID,
+        washed_item_ids: list[UUID] | None,
+        *,
+        keep_washes: bool = False,
     ) -> Outfit:
-        """Remove one wear and the item history linked to it."""
+        """Remove one wear and the item history linked to it.
+
+        With `keep_washes`, every later wash is taken as real instead of asking.
+        """
         wear_service = WearService(self.db)
         await wear_service.begin(user)
         wear = await self.db.scalar(
@@ -139,6 +158,8 @@ class UndoWearService:
             for item in items
         }
         washed_ids = {item_id for item_id, rows in later_washes.items() if rows}
+        if keep_washes:
+            washed_item_ids = list(washed_ids)
         if washed_item_ids is None and washed_ids:
             raise undo_conflict(
                 "WASH_SINCE_WEAR",

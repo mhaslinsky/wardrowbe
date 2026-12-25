@@ -57,7 +57,10 @@
   "detail": {
     "addedToToday": "已加入今天",
     "backToOutfits": "返回穿搭列表",
-    "deleteConfirm": "刪除這套穿搭？此操作無法復原。",
+    "deleteTitle": "刪除這套穿搭？",
+    "deleteWorn": "你穿過{count, plural, other { # 次}}。刪除後，這些穿著記錄也會復原。",
+    "deleteFinal": "此操作無法復原。",
+    "deleteYes": "是，刪除",
     "deleteError": "刪除失敗",
     "deleted": "穿搭已刪除",
     "items": "單品（{count}）",
@@ -263,6 +266,9 @@
     "failed": "照片更新失敗"
   },
   "record": {
+    "undoWear": "復原穿著",
+    "undoWearOn": "復原穿著：{date}",
+    "undoAWear": "復原穿著",
     "addNoteFor": "為{date}新增備註",
     "rideAlong": "搭配單品",
     "photos": "照片",

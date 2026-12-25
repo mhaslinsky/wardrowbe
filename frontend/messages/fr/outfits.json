@@ -57,7 +57,10 @@
   "detail": {
     "addedToToday": "Ajoutée à aujourd'hui",
     "backToOutfits": "Retour aux tenues",
-    "deleteConfirm": "Supprimer cette tenue ? Cette action est irréversible.",
+    "deleteTitle": "Supprimer cette tenue ?",
+    "deleteWorn": "Vous l’avez portée {count, plural, one {# fois} other {# fois}}. La supprimer annule aussi ses ports.",
+    "deleteFinal": "Cette action est irréversible.",
+    "deleteYes": "Oui, supprimer",
     "deleteError": "Échec de la suppression",
     "deleted": "Tenue supprimée",
     "items": "Articles ({count})",
@@ -263,6 +266,9 @@
     "failed": "Échec de la mise à jour"
   },
   "record": {
+    "undoWear": "Annuler le port",
+    "undoWearOn": "Annuler le port du {date}",
+    "undoAWear": "Annuler un port",
     "addNoteFor": "Ajouter une note pour le {date}",
     "rideAlong": "Pièce d'appoint",
     "photos": "Photos",

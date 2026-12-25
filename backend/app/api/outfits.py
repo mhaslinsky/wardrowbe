@@ -1278,6 +1278,9 @@ async def delete_outfit(
     outfit_id: UUID,
     db: DbSession,
     current_user: Annotated[User, Depends(get_current_user)],
+    undo_wears: Annotated[
+        bool, Query(description="Undo the outfit's wears too, instead of refusing")
+    ] = False,
 ) -> None:
     await WearService(db).begin(current_user)
     query = (
@@ -1296,11 +1299,18 @@ async def delete_outfit(
             detail={"message": "Outfit not found", "error_code": "OUTFIT_NOT_FOUND"},
         )
 
-    user_id = current_user.id
+    user_id, occasion = current_user.id, outfit.occasion
     pairs = await LearningService(db).pairs_touched(user_id, {outfit.id})
+    if undo_wears:
+        await UndoWearService(db).undo_before_delete(current_user, outfit.id)
     await SuggestionService(db).delete_outfit(outfit)
     await db.commit()
-    await _relearn_safely(db, user_id, pairs)
+    if not undo_wears:
+        await _relearn_safely(db, user_id, pairs)
+        return
+    # An undo also changes what the day's other outfits taught.
+    await _recompute_learning(db, user_id, outfit_id)
+    await _clear_suggestions_safely(user_id, occasion, outfit_id)
 
 
 @router.post("/{outfit_id}/feedback", response_model=FeedbackResponse)
@@ -1792,21 +1802,29 @@ async def undo_outfit_wear(
     return await finish_undo(db, current_user, outfit)
 
 
-async def finish_undo(db: AsyncSession, user: User, outfit: Outfit) -> UndoWearResponse:
-    """Commit an undo, then rebuild what it changed on a best-effort basis."""
-    user_id, outfit_id, occasion = user.id, outfit.id, outfit.occasion
-    await db.commit()
-    learning_stale = False
+async def _recompute_learning(db: AsyncSession, user_id: UUID, outfit_id: UUID) -> bool:
     try:
         await LearningService(db).recompute_learning_profile(user_id)
     except Exception:
-        learning_stale = True
         await db.rollback()
         logger.exception("Learning rebuild failed after undo for outfit %s", outfit_id)
+        return False
+    return True
+
+
+async def _clear_suggestions_safely(user_id: UUID, occasion: str, outfit_id: UUID) -> None:
     try:
         await clear_suggestions(user_id, occasion)
     except Exception:
         logger.exception("Suggestion clearing failed after undo for outfit %s", outfit_id)
+
+
+async def finish_undo(db: AsyncSession, user: User, outfit: Outfit) -> UndoWearResponse:
+    """Commit an undo, then rebuild what it changed on a best-effort basis."""
+    user_id, outfit_id, occasion = user.id, outfit.id, outfit.occasion
+    await db.commit()
+    learning_stale = not await _recompute_learning(db, user_id, outfit_id)
+    await _clear_suggestions_safely(user_id, occasion, outfit_id)
     full = await StudioService(db).get_full_outfit(outfit_id)
     return UndoWearResponse(
         **(await outfit_response(db, full, viewer_id=user_id)).model_dump(),

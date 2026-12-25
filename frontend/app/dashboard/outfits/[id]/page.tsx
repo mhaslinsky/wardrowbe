@@ -8,9 +8,10 @@ import { OutfitPicture } from '@/components/look/outfit/picture';
 import { FramedPicture } from '@/components/look/outfit/picture-frame';
 import { OutfitPieces } from '@/components/look/outfit/pieces';
 import { OutfitStars } from '@/components/look/outfit/rating';
+import { DeleteOutfitDialog } from '@/components/look/outfit/delete-dialog';
 import { useLatestRating } from '@/lib/hooks/use-latest-rating';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
@@ -32,11 +33,11 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
 import { FeedbackDialog } from '@/components/feedback-dialog';
-import { OutfitRecordSections } from '@/components/outfit-record-sections';
+import { OutfitRecordSections, WEARS_ID } from '@/components/outfit-record-sections';
 import { useOutfitRecord } from '@/lib/hooks/use-outfit-record';
 import { LineageCard } from '@/components/shared/lineage-card';
 import { CloneToLookbookDialog } from '@/components/shared/clone-to-lookbook-dialog';
-import { useDeleteOutfit, useOutfit } from '@/lib/hooks/use-outfits';
+import { useOutfit } from '@/lib/hooks/use-outfits';
 import { useLoggedWear } from '@/lib/hooks/use-logged-wear';
 import { useWearToday } from '@/lib/hooks/use-studio';
 import { useOutfitPreview } from '@/lib/hooks/use-outfit-preview';
@@ -62,7 +63,6 @@ export default function OutfitDetailPage() {
   // An old link answers with the outfit it merged into, and only that ID takes actions.
   const outfitId = outfit?.id;
   const { data: record, isError: recordFailed } = useOutfitRecord(outfitId);
-  const deleteMutation = useDeleteOutfit();
   const wearTodayMutation = useWearToday(outfitId ?? '');
   const getUserToday = useUserToday();
   const { wear, logged } = useLoggedWear(`/dashboard/outfits/${addressId}`);
@@ -81,6 +81,8 @@ export default function OutfitDetailPage() {
   }, [outfitId, addressId, router]);
 
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const toWears = useRef(false);
   const [cloneDialogOpen, setCloneDialogOpen] = useState(false);
 
   const isTemplate =
@@ -105,17 +107,6 @@ export default function OutfitDetailPage() {
       router.push(`/dashboard/outfits/${result.id}`);
     } catch (error) {
       toast.error(getErrorMessage(error, t('detail.wearDateError')));
-    }
-  };
-
-  const handleDelete = async () => {
-    if (!confirm(t('detail.deleteConfirm'))) return;
-    try {
-      await deleteMutation.mutateAsync(outfit.id);
-      toast.success(t('detail.deleted'));
-      router.push('/dashboard/outfits');
-    } catch (error) {
-      toast.error(getErrorMessage(error, t('detail.deleteError')));
     }
   };
 
@@ -159,7 +150,18 @@ export default function OutfitDetailPage() {
               <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto [&>*]:min-h-11">
+          <DropdownMenuContent
+            align="end"
+            onCloseAutoFocus={(event) => {
+              if (!toWears.current) return;
+              toWears.current = false;
+              // Focus would go back to the menu button and scroll the list away again.
+              event.preventDefault();
+              const list = document.getElementById(WEARS_ID);
+              list?.focus({ preventScroll: true });
+              list?.scrollIntoView();
+            }}
+            className="max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto [&>*]:min-h-11">
             {canWear && (
               <DropdownMenuItem disabled={unbought || wearTodayMutation.isPending} onSelect={openWearOn}>{t('detail.wearOn')}</DropdownMenuItem>
             )}
@@ -174,8 +176,11 @@ export default function OutfitDetailPage() {
             {!outfit.saved_at && (
               <DropdownMenuItem disabled={unbought} onSelect={() => setCloneDialogOpen(true)}>{t('detail.saveToLookbook')}</DropdownMenuItem>
             )}
+            {!!lastWorn && (
+              <DropdownMenuItem onSelect={() => { toWears.current = true; }}>{t('record.undoAWear')}</DropdownMenuItem>
+            )}
             <DropdownMenuItem asChild><Link href="/dashboard/outfits">{t('detail.backToOutfits')}</Link></DropdownMenuItem>
-            <DropdownMenuItem className="text-destructive" disabled={deleteMutation.isPending} onSelect={handleDelete}>{tc('delete')}</DropdownMenuItem>
+            <DropdownMenuItem className="text-destructive" onSelect={() => setDeleteOpen(true)}>{tc('delete')}</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
@@ -291,6 +296,14 @@ export default function OutfitDetailPage() {
       </Dialog>
       {/* This note joins the outfit's notes, so its field starts empty. */}
       {feedbackOpen && <FeedbackDialog outfit={{ id: outfit.id, items: outfit.items, feedback: null }} open noteOnly onClose={() => setFeedbackOpen(false)} />}
+
+      <DeleteOutfitDialog
+        outfitId={outfit.id}
+        wears={record?.wears.length ?? 0}
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        onDeleted={() => router.push('/dashboard/outfits')}
+      />
 
       {!outfit.saved_at && (
         <CloneToLookbookDialog

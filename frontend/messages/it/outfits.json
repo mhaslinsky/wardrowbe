@@ -57,7 +57,10 @@
   "detail": {
     "addedToToday": "Aggiunto a oggi",
     "backToOutfits": "Torna agli outfit",
-    "deleteConfirm": "Eliminare questo outfit? Questa azione non può essere annullata.",
+    "deleteTitle": "Eliminare questo outfit?",
+    "deleteWorn": "L’hai indossato {count, plural, one {# volta} other {# volte}}. Eliminandolo si annullano anche i suoi utilizzi.",
+    "deleteFinal": "Questa azione non può essere annullata.",
+    "deleteYes": "Sì, elimina",
     "deleteError": "Eliminazione fallita",
     "deleted": "Outfit eliminato",
     "items": "Capi ({count})",
@@ -263,6 +266,9 @@
     "failed": "Aggiornamento foto non riuscito"
   },
   "record": {
+    "undoWear": "Annulla utilizzo",
+    "undoWearOn": "Annulla utilizzo del {date}",
+    "undoAWear": "Annulla un utilizzo",
     "addNoteFor": "Aggiungi una nota per il {date}",
     "rideAlong": "Accessorio di contorno",
     "photos": "Foto",

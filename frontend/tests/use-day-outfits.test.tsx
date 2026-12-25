@@ -71,7 +71,7 @@ it.each(['generate', 'preview', 'deletePreview', 'wearToday', 'delete'] as const
     } else if (operation === 'wearToday') {
       await result.current.wearToday.mutateAsync({})
     } else {
-      await result.current.delete.mutateAsync('source')
+      await result.current.delete.mutateAsync({ outfitId: 'source', undoWears: false })
     }
   })
   expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toContainEqual(['outfits'])

@@ -57,7 +57,10 @@
   "detail": {
     "addedToToday": "Zu heute hinzugefügt",
     "backToOutfits": "Zurück zu den Outfits",
-    "deleteConfirm": "Dieses Outfit löschen? Das kann nicht rückgängig gemacht werden.",
+    "deleteTitle": "Dieses Outfit löschen?",
+    "deleteWorn": "Du hast es {count, plural, one {# Mal} other {# Mal}} getragen. Beim Löschen wird auch das Tragen rückgängig gemacht.",
+    "deleteFinal": "Das kann nicht rückgängig gemacht werden.",
+    "deleteYes": "Ja, löschen",
     "deleteError": "Löschen fehlgeschlagen",
     "deleted": "Outfit gelöscht",
     "items": "Stücke ({count})",
@@ -263,6 +266,9 @@
     "failed": "Foto konnte nicht aktualisiert werden"
   },
   "record": {
+    "undoWear": "Tragen rückgängig machen",
+    "undoWearOn": "Tragen rückgängig machen: {date}",
+    "undoAWear": "Tragen rückgängig machen",
     "addNoteFor": "Notiz für {date} hinzufügen",
     "rideAlong": "Zählt nicht mit",
     "photos": "Fotos",

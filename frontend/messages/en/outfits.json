@@ -57,7 +57,10 @@
   "detail": {
     "addedToToday": "Added to today",
     "backToOutfits": "Back to Outfits",
-    "deleteConfirm": "Delete this outfit? This cannot be undone.",
+    "deleteTitle": "Delete this outfit?",
+    "deleteWorn": "You wore it {count, plural, one {# time} other {# times}}. Deleting it also undoes its wears.",
+    "deleteFinal": "This cannot be undone.",
+    "deleteYes": "Yes, delete",
     "deleteError": "Failed to delete",
     "deleted": "Outfit deleted",
     "items": "Items ({count})",
@@ -263,6 +266,9 @@
     "failed": "Photo update failed"
   },
   "record": {
+    "undoWear": "Undo wear",
+    "undoWearOn": "Undo wear on {date}",
+    "undoAWear": "Undo a wear",
     "addNoteFor": "Add note for {date}",
     "rideAlong": "Rides along",
     "photos": "Photos",

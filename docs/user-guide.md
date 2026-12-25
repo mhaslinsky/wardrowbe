@@ -277,13 +277,13 @@ An outfit has one rating, shared by all its wears.
 
 The outfit page starts with your photo of the outfit, or the AI preview when there is no photo, with the pieces beside it. Small pieces such as belts and socks share the last row, and a long list scrolls. With neither picture, the page shows the pieces alone. Select a piece to open it. An AI preview is shown in a tall frame, which can hide part of its sides; your own photos are always shown whole. Select the picture, or a photo of the outfit, to see all of it. Close it with **X**, a tap beside it or your phone's back gesture. Below are the name, the day you last wore it, up to three other days, five stars, the notes and the occasion. Tap a star to save the rating. To remove it, choose **Clear rating** under **More actions**, and to write a comment, choose **Add note**.
 
-At the bottom on a phone, or above the name on a computer, **Wear today** is shown on saved outfits. Next to it is **Edit** when there is a picture, or **See it on me** when there is none. **More actions** (**⋯**) holds the rest, such as **Add note**, **Back to Outfits** and **Delete**, and **See it on me** when you have a photo but no AI preview. **History** at the top opens your history.
+At the bottom on a phone, or above the name on a computer, **Wear today** is shown on saved outfits. Next to it is **Edit** when there is a picture, or **See it on me** when there is none. **More actions** (**⋯**) holds the rest, such as **Add note**, **Back to Outfits** and **Delete**, and **See it on me** when you have a photo but no AI preview. **Delete** asks first. If you wore the outfit, **Yes, delete** also undoes its wears, and laundry you logged since is kept. **History** at the top opens your history.
 
 The outfit page also shows:
 
 - the outfit's photos, each photo with **Delete photo**
 - the pieces, with **Rides along** on pieces such as socks that do not make it a different outfit
-- every wear date with the pieces, photos and notes of that day, or **Not worn yet**
+- every wear date with the pieces, photos and notes of that day, or **Not worn yet**. **Undo wear** takes that day back and keeps the outfit, and may ask **Washed since?** first, as in **History**; **Undo a wear** under **More actions** brings you to this list
 - **Suggested on**, the dates the outfit was suggested and what happened to each
 - **Similar outfits**, which differ by one counting piece swapped, added or removed. Outfits holding a piece you do not own are left out. Select one to open it.
 
@@ -317,7 +317,7 @@ Use **Show on card** to choose the picture shown in **Outfits** and on outfit ca
 - **My photo** uses the attached outfit photo.
 - **AI preview** uses the saved generated preview.
 
-If the selected picture is unavailable, the card shows garment thumbnails. **Delete photo** removes the attached photo while keeping the outfit and its AI preview. The card then shows the outfit's newest remaining photo, unless you chose to show the AI preview. Deleting the outfit also deletes its attached photo. Deleting an unworn copy keeps a photo its outfit still shows. An outfit with a wear can't be deleted: undo its wears first. When you delete several outfits at once, the unworn ones are deleted and the worn ones stay. Deleting an outfit also removes the dates it was suggested. Family outfit cards show garment thumbnails; they do not show your attached photo or AI preview.
+If the selected picture is unavailable, the card shows garment thumbnails. **Delete photo** removes the attached photo while keeping the outfit and its AI preview. The card then shows the outfit's newest remaining photo, unless you chose to show the AI preview. Deleting the outfit also deletes its attached photo. Deleting an unworn copy keeps a photo its outfit still shows. Deleting an outfit you wore from its own page also undoes its wears. When you delete several outfits at once, the unworn ones are deleted and the worn ones stay. Deleting an outfit also removes the dates it was suggested. Family outfit cards show garment thumbnails; they do not show your attached photo or AI preview.
 
 Sources: [outfit builder](../frontend/app/dashboard/outfits/new/page.tsx), [outfits page](../frontend/components/look/outfits/outfits-screen.tsx), [outfit detail](../frontend/app/dashboard/outfits/[id]/page.tsx), [daily view](../frontend/components/day-outfits.tsx), [wear corrections](../frontend/components/undo-wear-actions.tsx), [history](../frontend/app/dashboard/history/page.tsx), [selfie page](../frontend/app/dashboard/selfie/page.tsx), [outfit photo controls](../frontend/components/outfit-photo.tsx), [outfit photo storage](../backend/app/services/outfit_photo_service.py), [feedback dialog](../frontend/components/feedback-dialog.tsx), [History rating action](../frontend/components/outfit-history-card.tsx), [card rating](../frontend/components/outfits/outfit-card-rating.tsx).
 

@@ -12,6 +12,7 @@ import type { FamilyRating, Outfit as BaseOutfit, OutfitStatus } from '@/lib/typ
 import { DEFAULT_PAGE_SIZE } from '@/lib/pagination';
 import { queryKeys } from '@/lib/hooks/query-keys';
 import { invalidateEveryItemWearCache, invalidateOutfitCaches, invalidateOutfitViews } from '@/lib/hooks/cache-invalidation';
+import { isHasWearsError } from '@/lib/studio/errors';
 
 export type {
   FeedbackSummary,
@@ -261,9 +262,19 @@ export function useDeleteOutfit() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (outfitId: string) => api.delete<void>(`/outfits/${outfitId}`),
-    onSuccess: () => {
+    meta: { toastsOwnErrors: true },
+    mutationFn: ({ outfitId, undoWears }: { outfitId: string; undoWears: boolean }) =>
+      api.delete<void>(`/outfits/${outfitId}${undoWears ? '?undo_wears=true' : ''}`),
+    onSuccess: (_, { undoWears }) => {
       invalidateOutfitCaches(queryClient);
+      if (!undoWears) return;
+      invalidateEveryItemWearCache(queryClient);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.learning.all });
+      // The page of the deleted outfit is still open, and must not ask for it again.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.everyOutfit, refetchType: 'none' });
+    },
+    onError: (error, { outfitId }) => {
+      if (isHasWearsError(error)) void queryClient.invalidateQueries({ queryKey: queryKeys.outfitRecord(outfitId) });
     },
   });
 }
