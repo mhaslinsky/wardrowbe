@@ -28,6 +28,8 @@ import { boardReducer, blockedByPin, EMPTY_BOARD, pinnedTwin, rowPiece, extrasOf
 import { ADD_BELOW, coversBottom, isBelowKind, toPiece, type BuildPiece, type Row } from '@/components/look/build/pieces';
 import { cameFromPlan, planDay, planPath } from '@/components/look/plan/plan-day';
 import { usePlanProblem } from '@/components/look/plan/use-plan-problem';
+import { HintPlace } from '@/components/look/build/hint-place';
+import { useHint } from '@/components/look/build/use-hint';
 import { SaveSheet } from '@/components/look/build/save-sheet';
 import { SwipeRow } from '@/components/look/build/swipe-row';
 import { TryLines, TryPicture } from '@/components/look/build/try-view';
@@ -52,6 +54,9 @@ import { computeEditLoadPhase } from '@/lib/studio/edit-load';
 import { isWornImmutableError } from '@/lib/studio/errors';
 import type { Item } from '@/lib/types';
 import { cn } from '@/lib/utils';
+
+// With less height than this, the line for a hint would leave the matches above a phone's keyboard no room.
+const HINT_HEIGHT = 440;
 
 const isGone = (error: unknown) => error instanceof ApiError && error.status === 404;
 const itemQuery = (id: string) => ({
@@ -95,11 +100,13 @@ function StudioEditor({ editId, planFor, owner }: { editId?: string; planFor: st
   const viewport = useVisualViewport();
   const screen = useRef<HTMLDivElement>(null);
   const tryOn = useTryOn(items.map((item) => item.id), occasion);
+  const hints = useHint(items);
   // The picture stands in for the rows or the typing box until it is closed.
   const typingShown = tryOn.shown ? null : typing;
   const covering = usePhoneWidth() && !!typingShown;
   // A phone turned sideways with its keyboard up.
   const short = covering && !!viewport && viewport.height < 300;
+  const hintFits = !covering || !viewport || viewport.height >= HINT_HEIGHT;
   // Null until the person chooses one or clears it.
   const [chosenDay, setDay] = useState<string | null>(null);
   const [ticked, setTicked] = useState(false);
@@ -299,6 +306,11 @@ function StudioEditor({ editId, planFor, owner }: { editId?: string; planFor: st
       setTyping(null);
     }
     return true;
+  };
+  const handleSwap = (out: string, piece: BuildPiece) => {
+    setReplaced(null);
+    setRefused(null);
+    dispatch({ type: 'SWAP', out, piece });
   };
   const openTyping = (start: Kind | null) => {
     setReplaced(null);
@@ -531,7 +543,7 @@ function StudioEditor({ editId, planFor, owner }: { editId?: string; planFor: st
             pinnedRows={board.pins}
             pinnedIds={new Set(board.pins.map((row) => board.held[row] ?? ''))}
             start={typing.start}
-            notice={notice}
+            notice={<>{hintFits && <HintPlace hints={hints} onSwap={handleSwap} />}{notice}</>}
             paused={saveOpen}
             short={short}
             onAdd={handleAdd}
@@ -569,6 +581,8 @@ function StudioEditor({ editId, planFor, owner }: { editId?: string; planFor: st
 
       <TryLines tryOn={tryOn} className="bg-plate text-plate-foreground" />
       {wished && <p role="status" className="shrink-0 bg-plate px-4 text-center text-label text-plate-foreground">{to('cards.unbought')}</p>}
+
+      <HintPlace hints={hints} onSwap={handleSwap} className="bg-plate text-plate-foreground" />
 
       <div className="flex min-h-12 shrink-0 flex-wrap items-center justify-center gap-1 bg-plate px-2 text-label uppercase text-plate-foreground">
         {extras.map((item) => {

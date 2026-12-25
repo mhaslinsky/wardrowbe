@@ -339,6 +339,14 @@
     "unchecked": "확인할 수 없음: {names}",
     "changePieces": "아이템 바꾸기",
     "otherSmallPieces": "다른 소품과 함께 표시됨",
+    "hints": {
+      "croppedBottom": "바지가 올라가요. 더 긴 양말을 신어 보세요.",
+      "boots": "부츠에는 더 긴 양말이 어울려요.",
+      "dressShoes": "구두에는 더 긴 양말이 어울려요.",
+      "lowSneakers": "로우탑 스니커즈에는 더 짧은 양말이 어울려요.",
+      "swapIn": "{name}(으)로 바꾸기",
+      "hide": "힌트 숨기기"
+    },
     "piecesChanged": "아이템이 바뀌었습니다. 탭하여 다시 시도하세요."
   },
   "list": {

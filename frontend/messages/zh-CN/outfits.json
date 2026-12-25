@@ -339,6 +339,14 @@
     "unchecked": "无法核对：{names}",
     "changePieces": "更换单品",
     "otherSmallPieces": "图中的小配件有所不同",
+    "hints": {
+      "croppedBottom": "裤脚会上移，试试长一点的袜子。",
+      "boots": "靴子适合配长一点的袜子。",
+      "dressShoes": "正装鞋适合配长一点的袜子。",
+      "lowSneakers": "低帮运动鞋适合配短一点的袜子。",
+      "swapIn": "换成{name}",
+      "hide": "隐藏提示"
+    },
     "piecesChanged": "单品已变化。请点按重试。"
   },
   "list": {

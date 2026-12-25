@@ -339,6 +339,14 @@
     "unchecked": "確認できませんでした: {names}",
     "changePieces": "アイテムを変更",
     "otherSmallPieces": "別の小物で表示しています",
+    "hints": {
+      "croppedBottom": "裾が上がります。長めの靴下がおすすめです。",
+      "boots": "ブーツには長めの靴下が合います。",
+      "dressShoes": "革靴には長めの靴下が合います。",
+      "lowSneakers": "ローカットのスニーカーには短めの靴下が合います。",
+      "swapIn": "{name}に替える",
+      "hide": "ヒントを隠す"
+    },
     "piecesChanged": "アイテムが変わりました。タップしてもう一度お試しください。"
   },
   "list": {

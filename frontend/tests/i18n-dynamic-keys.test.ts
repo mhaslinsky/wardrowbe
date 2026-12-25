@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { HINT_TEXT } from '@/components/look/build/hint-text';
 import { LEG_LENGTH_VALUES, OCCASION_VALUES, SOCK_HEIGHT_VALUES } from '@/lib/generated/garment-vocabulary';
 import { CLOTHING_COLORS, CLOTHING_SUBTYPES, CLOTHING_TYPES, OUTFIT_STATUSES } from '@/lib/types';
 import { SUPPORTED_LOCALES } from '@/lib/i18n/locales';
@@ -64,6 +65,7 @@ const DYNAMIC_KEYS: Array<[string, readonly string[]]> = [
   ['constants.weatherConditions', WEATHER_CONDITIONS],
   ['history.status', OUTFIT_STATUSES],
   ['outfits.record.status', SUGGESTION_STATUSES],
+  ['outfits.build.hints', Object.values(HINT_TEXT)],
   ['notifications.days', NOTIFICATION_DAYS],
   ['wardrobe.sort', WARDROBE_SORTS],
   ['settings.autosave', AUTOSAVE_STATUSES],

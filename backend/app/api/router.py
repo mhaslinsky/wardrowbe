@@ -16,6 +16,7 @@ from app.api.inspiration import router as inspiration_router
 from app.api.items import router as items_router
 from app.api.learning import router as learning_router
 from app.api.notifications import router as notifications_router
+from app.api.outfit_hints import router as outfit_hints_router
 from app.api.outfit_records import router as outfit_records_router
 from app.api.outfits import router as outfits_router
 from app.api.preferences import router as preferences_router
@@ -46,6 +47,7 @@ api_router.include_router(families_router)
 api_router.include_router(weather_router)
 api_router.include_router(outfits_router)
 api_router.include_router(outfit_records_router)
+api_router.include_router(outfit_hints_router)
 api_router.include_router(wears_router)
 api_router.include_router(suggestions_router)
 api_router.include_router(notifications_router, prefix="/notifications", tags=["notifications"])
