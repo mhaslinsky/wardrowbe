@@ -9,20 +9,25 @@ import {
   FIT_VALUES,
   FORMALITY_VALUES,
   ITEM_STYLE_VALUES,
+  LEG_LENGTH_VALUES,
   MATERIAL_VALUES,
   PATTERN_VALUES,
   SEASON_VALUES,
+  SOCK_HEIGHT_VALUES,
 } from '@/lib/generated/garment-vocabulary';
 import {
   useClothingColors,
   useFitLabel,
   useFormalityLabel,
+  useLegLengthLabel,
   useMaterialLabel,
   usePatternLabel,
   useSeasonLabel,
+  useSockHeightLabel,
   useStyleLabel,
 } from '@/lib/hooks/use-translated-constants';
-import type { TagDraft } from '@/lib/tag-edits';
+import type { LengthKey, TagDraft } from '@/lib/tag-edits';
+import type { PieceLength } from '@/lib/types';
 
 // Radix Select cannot have an empty item value, so "no value" is this placeholder.
 const NONE = '__none__';
@@ -41,9 +46,10 @@ interface TagSelectProps {
   onChange: (value: string | null) => void;
   describe?: (value: string) => string;
   disabled?: boolean;
+  triggerClassName?: string;
 }
 
-function TagSelect({ label, noneLabel, value, options, onChange, describe, disabled }: TagSelectProps) {
+function TagSelect({ label, noneLabel, value, options, onChange, describe, disabled, triggerClassName }: TagSelectProps) {
   const id = useId();
   // A value the list does not offer (an older row, or a colour name from an API client) stays visible.
   const shown =
@@ -59,7 +65,7 @@ function TagSelect({ label, noneLabel, value, options, onChange, describe, disab
         onValueChange={(next) => onChange(next === NONE ? null : next)}
         disabled={disabled}
       >
-        <SelectTrigger id={id}>
+        <SelectTrigger id={id} className={triggerClassName}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -114,6 +120,36 @@ function ChipGroup({ label, values, selected, labelFor, onChange }: ChipGroupPro
         })}
       </div>
     </div>
+  );
+}
+
+interface PieceLengthSelectProps {
+  lengthKey: LengthKey;
+  value: string | null;
+  // What the server says is in use for the item; null after a type change, which it has not seen.
+  current: PieceLength | null | undefined;
+  onChange: (value: string | null) => void;
+}
+
+export function PieceLengthSelect({ lengthKey, value, current, onChange }: PieceLengthSelectProps) {
+  const t = useTranslations('wardrobe.itemDetail');
+  const legLengthLabel = useLegLengthLabel();
+  const sockHeightLabel = useSockHeightLabel();
+  const isSocks = lengthKey === 'sock_height';
+  const values: readonly string[] = isSocks ? SOCK_HEIGHT_VALUES : LEG_LENGTH_VALUES;
+  const labelFor = isSocks ? sockHeightLabel : legLengthLabel;
+  const guess = current?.guessed ? current.value : null;
+
+  return (
+    <TagSelect
+      label={t(isSocks ? 'sockHeight' : 'legLength')}
+      noneLabel={guess ? t('lengthGuess', { value: labelFor(guess) }) : t('lengthAutomatic')}
+      value={value}
+      options={values.map((option) => ({ value: option, label: labelFor(option) }))}
+      describe={labelFor}
+      onChange={onChange}
+      triggerClassName="h-11"
+    />
   );
 }
 

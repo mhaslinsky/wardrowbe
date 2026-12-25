@@ -85,6 +85,8 @@ import {
   useClothingColors,
   useColorLabel,
   useFitLabel,
+  useLegLengthLabel,
+  useSockHeightLabel,
   useFormalityLabel,
   useMaterialLabel,
   useOccasionLabel,
@@ -100,11 +102,12 @@ import { GeneratePairingsDialog } from '@/components/generate-pairings-dialog';
 import { PAIRINGS_ENABLED } from '@/lib/feature-switches';
 import { ItemUsage } from '@/components/item-usage';
 import { PhotoRedrawControls } from '@/components/photo-redraw-controls';
-import { ItemTagsEditor } from '@/components/item-tags-editor';
+import { ItemTagsEditor, PieceLengthSelect } from '@/components/item-tags-editor';
 import { ReplaceAnalysisDialog } from '@/components/replace-analysis-dialog';
 import {
   diffTags,
   draftFromTags,
+  lengthKeyOf,
   primaryColorOfItem,
   subtypeAfterTypeChange,
   type ItemEdits,
@@ -193,6 +196,8 @@ export function ItemDetailDialog({ item, open, onOpenChange, onItemLeft }: ItemD
   const styleLabel = useStyleLabel();
   const seasonLabel = useSeasonLabel();
   const fitLabel = useFitLabel();
+  const legLengthLabel = useLegLengthLabel();
+  const sockHeightLabel = useSockHeightLabel();
   const [isEditing, setIsEditing] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showReplaceConfirm, setShowReplaceConfirm] = useState(false);
@@ -295,6 +300,12 @@ export function ItemDetailDialog({ item, open, onOpenChange, onItemLeft }: ItemD
   const normalizedEditType = editForm.type.trim().toLowerCase();
   const isGlasses = normalizedItemType === 'glasses';
   const editIsGlasses = normalizedEditType === 'glasses';
+  const lengthKey = lengthKeyOf(item.type ?? '');
+  const length = lengthKey ? item[lengthKey] : null;
+  const lengthLabel = length?.value
+    ? (lengthKey === 'sock_height' ? sockHeightLabel : legLengthLabel)(length.value)
+    : null;
+  const editLengthKey = lengthKeyOf(editForm.type);
   const manualLaundry = preferences?.laundry_modes?.[item.type] === 'manual';
   const editManualLaundry = preferences?.laundry_modes?.[editForm.type] === 'manual';
   const manualWashHint = t('view.manualWashHint');
@@ -992,6 +1003,14 @@ export function ItemDetailDialog({ item, open, onOpenChange, onItemLeft }: ItemD
                       onCheckedChange={(checked) => setEditForm({ ...editForm, indoor_only: checked })}
                     />
                   </div>
+                  {editLengthKey && (
+                    <PieceLengthSelect
+                      lengthKey={editLengthKey}
+                      value={tagDraft[editLengthKey]}
+                      current={item[editLengthKey]}
+                      onChange={(value) => setTagDraft({ ...tagDraft, [editLengthKey]: value })}
+                    />
+                  )}
                   <ItemTagsEditor
                     draft={tagDraft}
                     onChange={setTagDraft}
@@ -1068,6 +1087,18 @@ export function ItemDetailDialog({ item, open, onOpenChange, onItemLeft }: ItemD
                       </div>
                     )}
                   </div>
+
+                  {lengthKey && (
+                    <div className="flex items-center justify-between gap-2 text-sm">
+                      <span className="text-muted-foreground">
+                        {t(lengthKey === 'sock_height' ? 'sockHeight' : 'legLength')}
+                      </span>
+                      <span>
+                        {!lengthLabel && t('lengthAutomatic')}
+                        {lengthLabel && (length?.guessed ? t('lengthGuess', { value: lengthLabel }) : lengthLabel)}
+                      </span>
+                    </div>
+                  )}
 
                   {/* Wash Status */}
                   {!isGlasses && <div className="space-y-2 pt-2 border-t">

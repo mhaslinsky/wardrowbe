@@ -66,6 +66,7 @@ def legs(length=None, kind="pants"):
         (piece("trousers", notes="Not cropped"), None, None),
         (piece("trousers", notes="Wear with a cropped jacket"), None, None),
         (piece("trousers", notes="Spot: closet, cropped pants shelf"), None, None),
+        (piece("trousers", notes="Spot: left side, cropped pants pile"), None, None),
     ],
 )
 def test_leg_length_guess(bottom, inseam_cm, expected):
@@ -95,6 +96,7 @@ def test_leg_length_guess(bottom, inseam_cm, expected):
         (piece("socks", notes="Cushioned at the ankle"), None),
         (piece("socks", notes="Wear with dress shoes"), None),
         (piece("socks", notes="Spot: dresser, dress and no-show bin"), None),
+        (piece("socks", notes="Spot: top left, crew socks side"), None),
         (piece("socks", notes="Crew height. Spot: dresser, dress and no-show bin"), "crew"),
         (piece("socks", notes="Crew height\nKept in the no-show drawer"), "crew"),
         (piece("socks", notes="Crew height, no-show bin"), "crew"),

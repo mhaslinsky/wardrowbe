@@ -21,6 +21,17 @@
     "white": "Weiß",
     "yellow": "Gelb"
   },
+  "legLengths": {
+    "short": "Kurz",
+    "cropped": "Verkürzt",
+    "full": "Lang"
+  },
+  "sockHeights": {
+    "no-show": "Unsichtbar",
+    "ankle": "Knöchelhoch",
+    "crew": "Wadenhoch",
+    "long": "Kniehoch"
+  },
   "fits": {
     "cropped": "Cropped",
     "oversized": "Oversized",

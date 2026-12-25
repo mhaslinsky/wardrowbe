@@ -21,6 +21,17 @@
     "white": "화이트",
     "yellow": "옐로"
   },
+  "legLengths": {
+    "short": "반바지",
+    "cropped": "크롭",
+    "full": "긴바지"
+  },
+  "sockHeights": {
+    "no-show": "페이크 삭스",
+    "ankle": "발목",
+    "crew": "크루",
+    "long": "롱"
+  },
   "fits": {
     "cropped": "크롭",
     "oversized": "오버사이즈",

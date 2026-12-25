@@ -13,7 +13,7 @@
     {"value": "shorts", "role": "bottom", "wash_interval": 3},
     {"value": "dress", "role": "full_body", "wash_interval": 2, "near_face": true, "subtypes": ["sundress", "slip-dress", "maxi", "midi", "wrap", "shirt-dress", "a-line"]},
     {"value": "jumpsuit", "role": "full_body", "wash_interval": 2, "near_face": true},
-    {"value": "skirt", "role": "bottom", "wash_interval": 3, "subtypes": ["mini", "midi", "maxi", "pleated", "wrap", "pencil"]},
+    {"value": "skirt", "role": "bottom", "no_legs": true, "wash_interval": 3, "subtypes": ["mini", "midi", "maxi", "pleated", "wrap", "pencil"]},
     {"value": "jacket", "role": "outer_layer", "wash_interval": 8, "near_face": true, "subtypes": ["denim-jacket", "bomber", "parka", "windbreaker", "trucker", "anorak", "puffer"]},
     {"value": "robe", "role": "outer_layer", "wash_interval": 3, "near_face": true},
     {"value": "coat", "role": "outer_layer", "wash_interval": 10, "near_face": true, "subtypes": ["puffer"]},

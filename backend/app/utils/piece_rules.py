@@ -10,7 +10,12 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
-from app.utils.garment_vocabulary import ITEM_ROLE, LEG_LENGTHS, SOCK_HEIGHTS
+from app.utils.garment_vocabulary import (
+    ITEM_ROLE,
+    LEG_LENGTH_TYPES,
+    LEG_LENGTHS,
+    SOCK_HEIGHTS,
+)
 from app.utils.numbers import is_finite_number
 
 CM_PER_INCH = 2.54
@@ -139,7 +144,7 @@ def _guess_leg_length(piece: Any, inseam_cm: object) -> str | None:
 
 def leg_length(piece: Any, inseam_cm: object) -> PieceLength | None:
     """The leg length in use, or None for a piece without legs."""
-    if _role(piece) != "bottom" or _text(piece.type).strip() == "skirt":
+    if _text(piece.type).strip() not in LEG_LENGTH_TYPES:
         return None
     return _own_answer(piece, "leg_length", LEG_LENGTHS) or PieceLength(
         _guess_leg_length(piece, inseam_cm), guessed=True

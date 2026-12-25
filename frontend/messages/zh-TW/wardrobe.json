@@ -241,6 +241,10 @@
   },
   "favorites": "收藏",
   "itemDetail": {
+    "legLength": "褲長",
+    "sockHeight": "襪子高度",
+    "lengthAutomatic": "自動",
+    "lengthGuess": "自動：{value}",
     "actions": {
       "backgroundRemoveError": "移除背景失敗",
       "backgroundRemoved": "背景已移除",

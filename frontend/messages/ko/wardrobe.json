@@ -241,6 +241,10 @@
   },
   "favorites": "즐겨찾기",
   "itemDetail": {
+    "legLength": "바지 길이",
+    "sockHeight": "양말 길이",
+    "lengthAutomatic": "자동",
+    "lengthGuess": "자동: {value}",
     "actions": {
       "backgroundRemoveError": "배경 제거 실패",
       "backgroundRemoved": "배경이 제거되었어요",

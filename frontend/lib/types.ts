@@ -17,6 +17,8 @@ export interface ItemTags {
   size?: string;
   care_instructions?: string;
   source_url?: string;
+  leg_length?: string;
+  sock_height?: string;
   // Tag keys changed by hand. Maintained by the server; "re-analyse and replace" leaves these alone.
   user_edited_keys?: string[];
 }
@@ -28,6 +30,12 @@ export interface PhotoRedraw {
   paid?: boolean;
   provider_calls?: number;
   started_at?: string;
+}
+
+// The length in use: the person's own answer, or the app's guess (null when it cannot tell).
+export interface PieceLength {
+  value: string | null;
+  guessed: boolean;
 }
 
 export interface Item {
@@ -53,6 +61,8 @@ export interface Item {
   thumbnail_url?: string;
   medium_url?: string;
   tags: ItemTags;
+  leg_length?: PieceLength | null;
+  sock_height?: PieceLength | null;
   colors: string[];
   primary_color?: string;
   status: 'processing' | 'ready' | 'error' | 'archived';

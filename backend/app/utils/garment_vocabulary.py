@@ -59,6 +59,11 @@ PATTERNS: tuple[str, ...] = tuple(_DATA["patterns"])
 STYLES: tuple[str, ...] = tuple(_DATA["styles"])
 SEASONS: tuple[str, ...] = tuple(_DATA["seasons"])
 FITS: tuple[str, ...] = tuple(_DATA["fits"])
+LEG_LENGTH_TYPES: frozenset[str] = frozenset(
+    entry["value"]
+    for entry in _DATA["types"]
+    if entry["role"] == "bottom" and not entry.get("no_legs")
+)
 LEG_LENGTHS: tuple[str, ...] = tuple(_DATA["leg_lengths"])
 SOCK_HEIGHTS: tuple[str, ...] = tuple(_DATA["sock_heights"])
 OCCASIONS: tuple[str, ...] = tuple(entry["value"] for entry in _DATA["occasions"])

@@ -21,6 +21,17 @@
     "white": "白",
     "yellow": "イエロー"
   },
+  "legLengths": {
+    "short": "ショート",
+    "cropped": "クロップド",
+    "full": "フルレングス"
+  },
+  "sockHeights": {
+    "no-show": "フットカバー",
+    "ankle": "くるぶし丈",
+    "crew": "クルー丈",
+    "long": "ロング丈"
+  },
   "fits": {
     "cropped": "クロップド",
     "oversized": "オーバーサイズ",

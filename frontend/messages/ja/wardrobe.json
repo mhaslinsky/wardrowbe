@@ -241,6 +241,10 @@
   },
   "favorites": "お気に入り",
   "itemDetail": {
+    "legLength": "パンツ丈",
+    "sockHeight": "靴下の丈",
+    "lengthAutomatic": "自動",
+    "lengthGuess": "自動：{value}",
     "actions": {
       "backgroundRemoveError": "背景の削除に失敗しました",
       "backgroundRemoved": "背景を削除しました",

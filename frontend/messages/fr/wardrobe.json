@@ -241,6 +241,10 @@
   },
   "favorites": "Favoris",
   "itemDetail": {
+    "legLength": "Longueur de jambe",
+    "sockHeight": "Hauteur des chaussettes",
+    "lengthAutomatic": "Automatique",
+    "lengthGuess": "Automatique : {value}",
     "actions": {
       "backgroundRemoveError": "Échec de la suppression de l'arrière-plan",
       "backgroundRemoved": "Arrière-plan supprimé",
