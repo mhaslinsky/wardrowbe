@@ -59,6 +59,8 @@ PATTERNS: tuple[str, ...] = tuple(_DATA["patterns"])
 STYLES: tuple[str, ...] = tuple(_DATA["styles"])
 SEASONS: tuple[str, ...] = tuple(_DATA["seasons"])
 FITS: tuple[str, ...] = tuple(_DATA["fits"])
+LEG_LENGTHS: tuple[str, ...] = tuple(_DATA["leg_lengths"])
+SOCK_HEIGHTS: tuple[str, ...] = tuple(_DATA["sock_heights"])
 OCCASIONS: tuple[str, ...] = tuple(entry["value"] for entry in _DATA["occasions"])
 OCCASION_FORMALITY: dict[str, tuple[str, ...]] = {
     entry["value"]: tuple(entry["formality"]) for entry in _DATA["occasions"]

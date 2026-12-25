@@ -1,0 +1,284 @@
+"""How long a piece is, and which pieces of an outfit do not go together because of it.
+
+The only owner of these rules. It knows nothing of the AI or the database: a piece is any object
+with ``type``, ``subtype``, ``name``, ``notes`` and ``tags`` (``id`` and ``formality`` for rules).
+"""
+
+import re
+from collections.abc import Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any
+from uuid import UUID
+
+from app.utils.garment_vocabulary import ITEM_ROLE, LEG_LENGTHS, SOCK_HEIGHTS
+from app.utils.numbers import is_finite_number
+
+CM_PER_INCH = 2.54
+# How much shorter than the wearer's inseam a garment's must be to show the ankle.
+CROPPED_BY_INCHES = 1
+
+LOW_SOCKS = ("no-show", "ankle")
+TALL_SOCKS = ("crew", "long")
+
+
+@dataclass(frozen=True)
+class PieceLength:
+    value: str | None
+    guessed: bool
+
+
+@dataclass(frozen=True)
+class BrokenRule:
+    code: str
+    asked_by: UUID
+    # None when the rule is broken by something missing rather than by a piece.
+    broken_by: UUID | None
+    allowed: tuple[str, ...]
+
+
+# "38x30", "W38 L30" and "38/30": the second number is the inseam in inches.
+_SIZE = r"\bw?\s?[2-6]\d\s?w?\s*(?:[x×/]\s*l?|\bl)\s?([1-4]\d(?:\.\d)?)(?!\d)"
+_SIZE_PATTERN = re.compile(_SIZE)
+_NOTED_SIZE_PATTERN = re.compile(rf"\bsize\b\W{{0,3}}{_SIZE}")
+
+# Where a piece is kept says nothing of its length ("Spot: dresser, dress and no-show bin").
+_CLAUSE_BREAK = re.compile(r"[\n;|]+|[.!?](?=\s|$)")
+_PLACE_LABEL = re.compile(
+    r"\b(?:spot|location|place|storage|stored|kept|keep|lives|put away|where)\b.*"
+)
+_PLACE = re.compile(
+    r"\b(?:bins?|drawers?|dressers?|shel(?:f|ves)|closets?|wardrobes?|hangers?|hooks?|racks?|"
+    r"box(?:es)?|baskets?|cub(?:by|bies)|organi[sz]ers?|suitcases?|bags?)\b"
+)
+# "Not cropped" and "taller than ankle socks" name a length the piece does not have.
+_COMPANIONS = re.compile(r"\bwith\b.*")
+_DENIED = re.compile(r"\b(?:not|isn't|never|than|unlike)\s+(?:an?\s+|the\s+)?(?:no[- ])?[\w/-]+")
+
+_CROPPED = re.compile(
+    r"\b(?:cropped|crops?|capris?|culottes)\b|\b[37]/[48]\b"
+    r"|\bankle[- ](?:length|pants?|jeans?|chinos?|trousers?|leggings?)\b"
+)
+_SHORTS = re.compile(r"\bshort(?:s|alls)\b")
+
+# First match wins, so the exact heights come before the words that only hint at one.
+_SOCK_WORDS: tuple[tuple[str, re.Pattern], ...] = (
+    ("no-show", re.compile(r"\bno[- ]?shows?\b|\binvisible\b")),
+    ("ankle", re.compile(r"\blow[- ]?cuts?\b")),
+    ("long", re.compile(r"\bknee|\bover[- ]the[- ]calf\b|\botc\b")),
+    ("ankle", re.compile(r"\bankles?\b")),
+    ("crew", re.compile(r"\bcrews?\b")),
+)
+_DRESS_SOCKS = re.compile(r"\bdress\b")
+# In a note, "ankle", "crew" and "dress" count alone or beside one of these words: "cushioned at
+# the ankle" is not a height.
+_HEIGHT_NOUN = re.compile(r"\b(?:socks?|length|height|high|cut|style)\b")
+_LOOSE_WORD = re.compile(r"\b(?:ankles?|crews?|dress)\b")
+
+_DRESS_SHOES = re.compile(r"\b(?:oxfords?|derb(?:y|ies|ys)|brogues?|wing ?tips?|dress|monk)\b")
+_DRESS_FORMALITY = ("formal", "very-formal")
+_NOT_LOW = re.compile(r"\bhi(?:gh)?\b|\bhigh[- ]?tops?\b|\bmids?\b")
+
+_HOSIERY = re.compile(r"\b(?:socks?|hosiery|no[- ]?shows?)\b")
+
+
+def _text(value: object) -> str:
+    text = value.lower() if isinstance(value, str) else ""
+    return re.sub(r"\bj\.?\s?crew\b", " ", text).replace("_", " ")
+
+
+def _role(piece: Any) -> str | None:
+    return ITEM_ROLE.get(_text(piece.type).strip())
+
+
+def _own_words(notes: object) -> str:
+    """The notes without where the piece is kept, what it is worn with and what it is not."""
+    kept = []
+    for clause in _CLAUSE_BREAK.split(_text(notes)):
+        clause = _PLACE_LABEL.sub("", clause)
+        kept += [_COMPANIONS.sub("", part) for part in clause.split(",") if not _PLACE.search(part)]
+    return _DENIED.sub(" ", " ; ".join(kept))
+
+
+def _own_answer(piece: Any, key: str, allowed: tuple[str, ...]) -> PieceLength | None:
+    value = piece.tags.get(key) if isinstance(piece.tags, dict) else None
+    return PieceLength(value, guessed=False) if value in allowed else None
+
+
+def wearer_inseam_cm(body_measurements: object) -> float | None:
+    """The saved inseam. The app stores lengths in centimeters whatever unit the person sees."""
+    inseam = body_measurements.get("inseam") if isinstance(body_measurements, dict) else None
+    return inseam if is_finite_number(inseam) and inseam > 0 else None
+
+
+def _recorded_inseam(piece: Any) -> float | None:
+    size = piece.tags.get("size") if isinstance(piece.tags, dict) else None
+    match = (
+        _SIZE_PATTERN.search(_text(size))
+        or _NOTED_SIZE_PATTERN.search(_text(piece.notes))
+        or _SIZE_PATTERN.search(_text(piece.name))
+    )
+    return float(match.group(1)) if match else None
+
+
+def _guess_leg_length(piece: Any, inseam_cm: object) -> str | None:
+    named = f"{_text(piece.name)} ; {_text(piece.subtype)}"
+    if _text(piece.type).strip() == "shorts" or _SHORTS.search(named):
+        return "short"
+    fit = piece.tags.get("fit") if isinstance(piece.tags, dict) else None
+    if fit == "cropped" or _CROPPED.search(
+        f"{_DENIED.sub(' ', named)} ; {_own_words(piece.notes)}"
+    ):
+        return "cropped"
+    recorded = _recorded_inseam(piece)
+    if recorded is None or not is_finite_number(inseam_cm) or inseam_cm <= 0:
+        return None
+    # One decimal, as the settings page shows it: 31 in is stored as 78.7 cm, a little under 31.
+    wearer = round(inseam_cm / CM_PER_INCH, 1)
+    return "cropped" if wearer - recorded >= CROPPED_BY_INCHES else "full"
+
+
+def leg_length(piece: Any, inseam_cm: object) -> PieceLength | None:
+    """The leg length in use, or None for a piece without legs."""
+    if _role(piece) != "bottom" or _text(piece.type).strip() == "skirt":
+        return None
+    return _own_answer(piece, "leg_length", LEG_LENGTHS) or PieceLength(
+        _guess_leg_length(piece, inseam_cm), guessed=True
+    )
+
+
+def _noted_sock_words(notes: object) -> str:
+    return " ; ".join(
+        clause
+        if _HEIGHT_NOUN.search(clause) or _LOOSE_WORD.fullmatch(clause.strip())
+        else _LOOSE_WORD.sub(" ", clause)
+        for clause in _own_words(notes).split(";")
+    )
+
+
+def _guess_sock_height(piece: Any) -> str | None:
+    sources = (
+        _DENIED.sub(" ", _text(piece.name)),
+        _text(piece.subtype),
+        _noted_sock_words(piece.notes),
+    )
+    for source in sources:
+        for height, words in _SOCK_WORDS:
+            if words.search(source):
+                return height
+    return "crew" if any(_DRESS_SOCKS.search(source) for source in sources) else None
+
+
+def is_socks(piece: Any) -> bool:
+    return _role(piece) == "socks"
+
+
+def sock_height(piece: Any) -> PieceLength | None:
+    """The sock height in use, or None for a piece that is not socks."""
+    if not is_socks(piece):
+        return None
+    return _own_answer(piece, "sock_height", SOCK_HEIGHTS) or PieceLength(
+        _guess_sock_height(piece), guessed=True
+    )
+
+
+def item_length(piece: Any, inseam_cm: object) -> str | None:
+    """A piece's length in words, such as "cropped legs" or "crew height"."""
+    if (legs := leg_length(piece, inseam_cm)) and legs.value:
+        return f"{legs.value} legs"
+    if (socks := sock_height(piece)) and socks.value:
+        return f"{socks.value} height"
+    return None
+
+
+def _is_dress_shoe(piece: Any) -> bool:
+    return _text(piece.type).strip() == "shoes" and bool(
+        piece.formality in _DRESS_FORMALITY
+        or _DRESS_SHOES.search(f"{_text(piece.name)} ; {_text(piece.subtype)}")
+    )
+
+
+def _is_low_sneaker(piece: Any) -> bool:
+    return _text(piece.type).strip() == "sneakers" and not _NOT_LOW.search(
+        f"{_text(piece.name)} ; {_text(piece.subtype)}"
+    )
+
+
+def _sock_demands(pieces: Sequence[Any], inseam_cm: object) -> list[tuple[str, Any, tuple]]:
+    """What the outfit's other pieces ask of its socks, strongest first."""
+    legs = [(piece, leg_length(piece, inseam_cm)) for piece in pieces]
+    demands = [
+        ("cropped_bottom", piece, TALL_SOCKS)
+        for piece, length in legs
+        if length and length.value == "cropped"
+    ]
+    for piece in pieces:
+        if _text(piece.type).strip() == "boots":
+            demands.append(("boots", piece, TALL_SOCKS))
+        elif _is_dress_shoe(piece):
+            demands.append(("dress_shoes", piece, TALL_SOCKS))
+    # Shorts give way to all of the above, so two rules never ask for opposite socks.
+    if not demands and any(_is_low_sneaker(piece) for piece in pieces):
+        demands = [
+            ("shorts_low_sneakers", piece, LOW_SOCKS)
+            for piece, length in legs
+            if length and length.value == "short"
+        ]
+    return demands
+
+
+def broken_rules(pieces: Iterable[Any], inseam_cm: object) -> list[BrokenRule]:
+    """Every rule the outfit breaks. A length nobody knows, or no socks at all, breaks none."""
+    pieces = list(pieces)
+    demands = _sock_demands(pieces, inseam_cm)
+    return [
+        BrokenRule(code, asked_by=asking.id, broken_by=socks.id, allowed=allowed)
+        for socks in pieces
+        if (height := sock_height(socks)) and height.value
+        for code, asking, allowed in demands
+        if height.value not in allowed
+    ]
+
+
+def swap_socks(
+    item_ids: list[UUID],
+    ranked_ids: Sequence[UUID],
+    pieces: Mapping[UUID, Any],
+    inseam_cm: object,
+    asked_for: Collection[UUID],
+) -> list[UUID]:
+    """Replace socks that break a rule with the best ranked pair that fits, when there is one."""
+    outfit = [pieces[item_id] for item_id in item_ids if item_id in pieces]
+    allowed: dict[UUID, tuple[str, ...]] = {
+        rule.broken_by: rule.allowed
+        for rule in broken_rules(outfit, inseam_cm)
+        if rule.broken_by is not None and rule.broken_by not in asked_for
+    }
+    fixed = list(item_ids)
+    for worn, heights in allowed.items():
+        fitting = next(
+            (
+                ranked
+                for ranked in ranked_ids
+                if ranked in pieces
+                and ranked not in fixed
+                and (height := sock_height(pieces[ranked]))
+                and height.value in heights
+            ),
+            None,
+        )
+        if fitting is not None:
+            fixed[fixed.index(worn)] = fitting
+    return fixed
+
+
+def mentions_socks(text: str, names: Iterable[str | None] = ()) -> bool:
+    """Whether a text is about socks, or names one of these pairs.
+
+    A one-word name is not looked for: "Red" would match text about any red piece.
+    """
+    lowered = text.lower()
+    return bool(_HOSIERY.search(lowered)) or any(
+        re.search(rf"(?<!\w){re.escape(name.strip().lower())}(?!\w)", lowered)
+        for name in names
+        if name and len(name.split()) > 1
+    )

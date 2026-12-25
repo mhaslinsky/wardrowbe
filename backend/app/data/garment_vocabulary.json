@@ -57,6 +57,8 @@
   "styles": ["casual", "classic", "sporty", "minimalist", "bohemian", "preppy", "streetwear", "elegant", "athletic", "vintage", "modern", "rugged"],
   "seasons": ["spring", "summer", "fall", "winter", "all-season"],
   "fits": ["slim", "regular", "relaxed", "oversized", "tailored", "cropped"],
+  "leg_lengths": ["short", "cropped", "full"],
+  "sock_heights": ["no-show", "ankle", "crew", "long"],
   "occasions": [
     {"value": "casual", "formality": ["very-casual", "casual", "smart-casual"]},
     {"value": "office", "formality": ["smart-casual", "business-casual", "formal"]},
