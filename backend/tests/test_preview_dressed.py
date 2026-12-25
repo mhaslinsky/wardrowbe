@@ -86,7 +86,9 @@ async def test_two_calls_and_the_images_each_gets(
     clothes, stance = await draw()
     face = [b"face"] if with_face else []
     outfit = await PreviewService(db_session).outfit(preview_setup["outfit"], preview_setup["user"])
-    _, garment_images, records = snapshot(outfit)
+    pairs = list(zip(*snapshot(outfit)[1:], strict=True))
+    pairs.sort(key=lambda pair: pair[1]["type"] == "jacket")
+    garment_images, records = [image for image, _ in pairs], [record for _, record in pairs]
     paths = (await PreviewService(db_session).reference(preview_setup["user"])).paths
     assert clothes[0] == [padded_photo(paths["dressed"]["image_path"]), *face, *garment_images]
     assert stance[0] == [layer_jpeg(fal_http.outputs[0]), *face]
@@ -114,6 +116,48 @@ async def test_two_calls_and_the_images_each_gets(
     }
 
 
+@pytest.mark.parametrize(
+    "reverse", [False, True], ids=["positions-follow-ids", "positions-against-ids"]
+)
+@pytest.mark.parametrize(
+    "kinds,others",
+    [(["jacket", "hoodie"], ["t-shirt", "boots"]), (["overshirt"] * 3, ["pants", "boots"])],
+    ids=["two-kinds", "one-kind-without-a-base-top"],
+)
+async def test_layers_are_sent_in_wearing_order(
+    kinds, others, reverse, client, auth_headers, preview_setup, db_session, layer_transport
+):
+    pieces = [(kind, "outer") for kind in kinds] + [(kind, "base") for kind in others]
+    outfit = await configure_layers(db_session, preview_setup, pieces)
+    layers = sorted(
+        (link for link in outfit.items if link.layer_type == "outer"),
+        key=lambda link: str(link.item_id),
+    )
+    worn = layers[::-1] if reverse else layers
+    for link, kind in zip(layers, kinds, strict=True):
+        link.item.type = kind
+    for position, link in enumerate(worn):
+        link.position = position
+    for link in outfit.items:
+        link.item.primary_color = str(link.item_id)
+    await db_session.commit()
+    _, images, records = snapshot(outfit)
+    image_of = {record["id"]: image for image, record in zip(images, records, strict=True)}
+    assert len(set(image_of.values())) == len(pieces)
+    # A hoodie goes under a jacket whatever their positions are.
+    if "hoodie" in kinds:
+        worn = sorted(layers, key=lambda link: link.item.type == "jacket")
+
+    await upload(client, auth_headers)
+    await upload_angle(client, auth_headers, "dressed", "green")
+    await PreviewService(db_session).generate(outfit.id, preview_setup["user"], False)
+    clothes = layer_transport.requests[0]
+    sent = [record["primary_color"] for record in block(request_prompt(clothes), "garment_data")]
+    assert sent[-len(kinds) :] == [str(link.item_id) for link in worn]
+    assert request_images(clothes)[-len(pieces) :] == [image_of[item_id] for item_id in sent]
+    assert "each later layer over the earlier ones" in request_prompt(clothes)
+
+
 @pytest.mark.parametrize("note,tucked", [("Longer hem", False), ("Tuck the tee in", True)])
 async def test_clothes_rules_go_to_the_first_step(note, tucked, draw, db_session, preview_setup):
     def change(items):
@@ -139,6 +183,8 @@ async def test_clothes_rules_go_to_the_first_step(note, tucked, draw, db_session
     assert ("Tuck a top worn with pants into the pants" in clothes) is tucked
     assert ("a tucked top stays tucked" in stance) is tucked
     assert ("tops stay untucked" in stance) is not tucked
+    assert "The pants keep the length and hem they have in the first image" in stance
+    assert "straight to the shoe" not in stance
     assert "Wear the outer layer open if it opens at the front, unless" in clothes
     assert "A watch goes on the person's left wrist." in clothes
     assert "without shoes or socks in the list, the feet are bare" in clothes

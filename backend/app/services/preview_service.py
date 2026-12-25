@@ -239,15 +239,14 @@ def layer_jpeg(data):
     return service.encode_variant(ImageOps.exif_transpose(image), ImageVariant("", "", 1600, 85))
 
 
-def split_preview_layers(images, records, positions):
+def layers_in_order(images, records, positions):
+    """The base garments, then every layer from the inside out, as (image, record) pairs."""
     layers, base = [], []
     for image, garment in zip(images, records, strict=True):
         if is_layer(garment):
             layers.append((image, garment))
         else:
             base.append((image, garment))
-    if not any(ITEM_ROLE.get(garment["type"]) in {"base_top", "full_body"} for _, garment in base):
-        return images, records, []
 
     def layer_order(pair):
         garment = pair[1]
@@ -262,6 +261,13 @@ def split_preview_layers(images, records, positions):
         )
 
     layers.sort(key=layer_order)
+    return base, layers
+
+
+def split_preview_layers(images, records, positions):
+    base, layers = layers_in_order(images, records, positions)
+    if not any(ITEM_ROLE.get(garment["type"]) in {"base_top", "full_body"} for _, garment in base):
+        return images, records, []
     layers = layers[-2:]
     edited_ids = {garment["id"] for _, garment in layers}
     base = [
@@ -816,9 +822,13 @@ class PreviewService:
                 raise HTTPException(422, "Outfit photos required")
             await rate_limit_by_user(user_id, "outfit_preview", max_requests=5, window_seconds=60)
             layer_items = {str(link.item_id): link.item for link in outfit.items}
+            positions = {str(link.item_id): link.position for link in outfit.items}
             dressed = reference.paths.get(DRESSED)
             if dressed:
                 photo = await asyncio.to_thread(padded_photo, dressed["image_path"])
+                base, worn_over = layers_in_order(images, records, positions)
+                images = [image for image, _ in base + worn_over]
+                records = [garment for _, garment in base + worn_over]
                 layers = []
             else:
                 reference_images = [
@@ -828,9 +838,7 @@ class PreviewService:
                 ]
                 if face is not None:
                     reference_images.insert(1, face)
-                images, records, layers = split_preview_layers(
-                    images, records, {str(link.item_id): link.position for link in outfit.items}
-                )
+                images, records, layers = split_preview_layers(images, records, positions)
             pose = pose_to_draw(
                 pose or stored_pose(preferences.get("pose")),
                 record.usage.get("_pose") if record and record.usage else None,

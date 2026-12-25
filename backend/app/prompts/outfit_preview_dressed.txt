@@ -8,7 +8,7 @@ The clothes already in the photo show how much room this person's clothes have. 
 Full-length pants hang straight to the shoe, or to the foot when there are no shoes, never cuffed or rolled, and the hem rests on the shoe, unless their recorded fit, <style_notes>, <change_request> or a standing wish asks otherwise. Never shorten pants to show socks or shoes.
 {accessories}
 Do not add anything that is not in the records. <present_slots> lists the garment types they wear. Every other part of the body stays bare, whatever the photo shows: without shoes or socks in the list, the feet are bare.
-Garments may naturally hide one another. Inner garments go under outer ones. Keep each garment's recorded colors, cut, texture and details.
+Garments may naturally hide one another. The records list the garments from the inside out: the base garments first, then the layers, each later layer over the earlier ones. The order says nothing else: pants, shoes and accessories are worn in their usual place. Keep each garment's recorded colors, cut, texture and details.
 Replace the room, any plain gray bars at the edges and all objects with a plain light studio background with a soft shadow at the feet. Light the person with soft, neutral studio light, and correct any color cast so skin and clothes have their true colors. The result is one sharp, realistic full-length photograph, head to feet.
 {wishes}
 {note}

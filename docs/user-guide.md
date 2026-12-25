@@ -379,7 +379,7 @@ Replacing or removing the front photo deletes saved outfit previews and keeps yo
 
 ### Generate and improve a preview
 
-Open an outfit and select **See it on me**. Preview generation requires reference photos and an image model with an API key configured by the operator. The preview uses your reference photos for your build, along with your height, inseam, and shirt, pants, and shoe sizes. Other measurements help with fit checks and suggestions. Use **Redraw** to adjust the build to better match your photos. A generated picture is an illustration of a look; it cannot establish how an actual garment will fit.
+Open an outfit and select **See it on me**. Preview generation requires reference photos and an image model with an API key configured by the operator. The preview uses your reference photos for your build, along with your height, inseam, and shirt, pants, and shoe sizes. Other measurements help with fit checks and suggestions. Use **Redraw** to adjust the build to better match your photos. With an **In clothes** photo, a request for a wider build is not followed. A generated picture is an illustration of a look; it cannot establish how an actual garment will fit.
 
 Pictures are drawn tall, two wide to three high, with your eyes on the camera and a calm, friendly expression unless your preferences or redraw note ask otherwise.
 
