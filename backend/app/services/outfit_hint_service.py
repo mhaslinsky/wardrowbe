@@ -13,7 +13,13 @@ from app.models.preference import UserPreference
 from app.models.user import User
 from app.services.item_rule_service import rules_in_force
 from app.services.outfit_name_service import own_pieces
-from app.utils.garment_vocabulary import DEFAULT_FORMALITY, FORMALITY, ITEM_ROLE, TYPES
+from app.utils.garment_vocabulary import (
+    DEFAULT_FORMALITY,
+    FORMALITY,
+    ITEM_ROLE,
+    NEEDS_BASE_TOP_TYPES,
+    TYPES,
+)
 from app.utils.piece_rules import (
     BrokenRule,
     PieceRule,
@@ -82,6 +88,14 @@ def _mends(
     if rule.allowed and not socks_fit(piece, rule.allowed):
         return False
     if rule.wanted and not any(option.covers(piece.id, piece.type) for option in rule.wanted):
+        return False
+    # Both are tops, but a tee is not as warm as a sweater, and a sweater wants a tee under it.
+    breaking = next((worn for worn in pieces if worn.id == rule.broken_by), None)
+    if (
+        breaking is not None
+        and place(piece.type) == "base_top"
+        and (piece.type in NEEDS_BASE_TOP_TYPES) != (breaking.type in NEEDS_BASE_TOP_TYPES)
+    ):
         return False
     # It takes the place of what breaks the rule, or of what is worn there now.
     swaps = rule.wanted and ITEM_ROLE.get(piece.type, "accessory") not in WORN_BESIDE
