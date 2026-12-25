@@ -73,11 +73,6 @@ Twill began as a fork of [Wardrowbe](https://github.com/Anyesh/wardrowbe).
 |------------------|-----------|
 | ![History](screenshots/history.png) | ![Analytics](screenshots/analytics.png) |
 
-### Pairings
-| Pairing View | Pairing Modal |
-|--------------|---------------|
-| ![Pairing](screenshots/pairings.png) | ![Pairing Modal](screenshots/pairings-modal.png) |
-
 ## Quick Start
 
 You need Docker with Docker Compose, about 4GB of RAM (with local Ollama models), and an AI service: [Ollama](#using-ollama-recommended-for-self-hosting) for free local AI, or an OpenAI API key. The published images are multi-arch (`linux/amd64` and `linux/arm64`), so it runs on a Raspberry Pi 5 too.
@@ -164,10 +159,10 @@ Other Ollama text models that work: `llama3:latest` (good all-around), `qwen2.5:
 
 Internal AI is optional. Set `AI_INTERNAL_ENABLED=false` to run the backend with
 no internal AI provider at all: it boots and serves without `AI_BASE_URL`,
-`AI_API_KEY`, or model names configured, and defers tagging/suggestions/pairings
+`AI_API_KEY`, or model names configured, and defers tagging/suggestions
 to an external agent. You can also disable a single capability with
 `AI_VISION_ENABLED=false` (auto-tagging) or `AI_TEXT_ENABLED=false`
-(suggestions/pairings); unset switches inherit the master. The effective state is
+(suggestions); unset switches inherit the master. The effective state is
 reported at `GET /api/v1/capabilities`. Defaults keep internal AI **on**, so
 existing deployments are unaffected.
 
