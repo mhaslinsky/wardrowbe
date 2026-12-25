@@ -130,18 +130,14 @@ async def test_other_answers_cannot_be_undone(client, db_session, test_user, aut
     assert await state(db_session, suggestion) == before
 
 
-@pytest.mark.parametrize("gone", ["pieces", "pairing"])
 async def test_a_dismissal_with_nothing_to_reopen_is_refused(
-    client, db_session, test_user, auth_headers, gone
+    client, db_session, test_user, auth_headers
 ):
     items = await closet(db_session, test_user)
     suggestion = await suggest(db_session, test_user, items, SOCKED)
     await dismiss(client, auth_headers, suggestion)
     row = await reload(db_session, OutfitSuggestion, suggestion.id)
-    if gone == "pieces":
-        row.proposed_items = []
-    else:
-        row.origin, row.occasion = "manual", "pairing"
+    row.proposed_items = []
     await db_session.commit()
 
     assert_closed(await client.post(undo_url(suggestion), headers=auth_headers))

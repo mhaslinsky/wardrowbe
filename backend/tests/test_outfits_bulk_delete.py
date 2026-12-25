@@ -348,7 +348,7 @@ async def test_select_all_matches_ready_to_wear_list(
         ("all", {"group": True}, None),
         ("my-looks", {"is_lookbook": True}, {2}),
         ("worn", {"is_lookbook": False, "status": "accepted"}, {0}),
-        ("pairings", {"has_source_item": True}, {3}),
+        ("source-item", {"has_source_item": True}, {3}),
         ("replacements", {"is_replacement": True}, {4}),
         ("ai", {"source": "scheduled,on_demand"}, {0, 1}),
         ("status-by-name", {"status_filter": "accepted"}, {0}),

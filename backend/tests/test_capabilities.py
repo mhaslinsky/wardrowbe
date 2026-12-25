@@ -101,7 +101,6 @@ async def test_capabilities_default_on(client: AsyncClient):
     assert data["features"] == {
         "external_tagging": True,
         "external_suggestions": True,
-        "external_pairings": True,
     }
     assert data["version"] == "1.0.0"
 
@@ -301,25 +300,6 @@ async def test_suggest_returns_503_when_text_disabled(client, auth_headers, monk
     assert "external agent" in resp.json()["detail"]
 
 
-@pytest.mark.asyncio
-async def test_pairings_returns_503_when_text_disabled(client, auth_headers, monkeypatch):
-    async def _raise(self, *args, **kwargs):
-        raise AIDisabledError("text disabled")
-
-    monkeypatch.setattr(
-        "app.services.pairing_service.PairingService.generate_pairings",
-        _raise,
-    )
-    item_id = "22222222-2222-2222-2222-222222222222"
-    resp = await client.post(
-        f"/api/v1/pairings/generate/{item_id}",
-        json={"num_pairings": 3},
-        headers=auth_headers,
-    )
-    assert resp.status_code == 503
-    assert "external agent" in resp.json()["detail"]
-
-
 # --- Service guards run first: deferred contract is unconditional ------------
 # These exercise the REAL guard placement (the 503 tests above stub the service
 # methods). They lock in fail-fast ordering: with text disabled the guard must
@@ -345,20 +325,3 @@ async def test_generate_recommendation_defers_before_location_check(
     # ValueError("User location not set") before reaching the AI guard.
     with pytest.raises(AIDisabledError):
         await service.generate_recommendation(user=test_user, occasion="casual")
-
-
-@pytest.mark.asyncio
-async def test_generate_pairings_defers_before_item_lookup(db_session, test_user, monkeypatch):
-    from uuid import uuid4
-
-    from app.services.pairing_service import PairingService
-
-    monkeypatch.setattr(
-        "app.services.ai_service.get_settings",
-        lambda: Settings(ai_text_enabled=False),
-    )
-    service = PairingService(db_session)
-    # Nonexistent source item; a misordered guard would raise
-    # ValueError("Source item not found") before reaching the AI guard.
-    with pytest.raises(AIDisabledError):
-        await service.generate_pairings(user=test_user, source_item_id=uuid4())

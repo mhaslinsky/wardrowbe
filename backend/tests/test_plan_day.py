@@ -433,22 +433,6 @@ async def test_replanning_an_edited_outfit_takes_its_pieces(api, db_session, tes
     assert [row["id"] for row in await listed(api, day)] == [new["id"]]
 
 
-async def test_a_pairing_outfit_plan_is_not_read_as_a_deleted_pairing(
-    api, db_session, test_user, closet
-):
-    day = get_user_today(test_user) + timedelta(days=1)
-    outfit = await make_outfit(
-        db_session, test_user, closet, ["shirt", "jeans"], occasion="pairing"
-    )
-    body = await planned(api, outfit, day)
-    assert body["occasion"] is None
-
-    assert (await api.post(f"{SUGGESTIONS}/{body['id']}/not-today")).status_code == 200
-    undone = await api.post(f"{SUGGESTIONS}/{body['id']}/not-today/undo")
-
-    assert undone.status_code == 200, undone.text
-
-
 async def test_day_read_lists_plans_first_and_a_planned_outfit_once(
     api, db_session, test_user, closet
 ):
@@ -844,27 +828,6 @@ async def test_a_selfie_confirm_takes_the_day_before_it_stores_the_outfit(
 
     assert blocked
     assert response.status_code == 200, response.text
-
-
-async def test_a_deleted_pairings_leftover_row_is_not_a_plan(api, db_session, test_user, closet):
-    day = get_user_today(test_user) + timedelta(days=1)
-    outfit = await make_outfit(db_session, test_user, closet, ["shirt", "jeans"])
-    other = await make_outfit(db_session, test_user, closet, ["sweater", "jeans"])
-    # Deleting a pairing that a trip or a wear still names leaves this row behind.
-    leftover = await add_row(db_session, outfit, day, origin="manual", occasion="pairing")
-
-    await planned(api, other, day)
-    assert await statuses(db_session, test_user.id, leftover) == ["suggested"]
-
-    body = await planned(api, outfit, day)
-
-    assert body["id"] != str(leftover.id)
-    assert body["occasion"] == "work"
-    assert await statuses(db_session, test_user.id, leftover) == ["suggested"]
-    assert [row["id"] for row in await listed(api, day)] == [body["id"]]
-    assert (await api.post(f"{SUGGESTIONS}/{body['id']}/not-today")).status_code == 200
-    undone = await api.post(f"{SUGGESTIONS}/{body['id']}/not-today/undo")
-    assert undone.status_code == 200, undone.text
 
 
 async def open_plan_ids(db, user_id, day) -> list[str]:

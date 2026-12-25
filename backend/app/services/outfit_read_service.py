@@ -32,7 +32,6 @@ from app.services.outfit_photo_service import photo_fields
 from app.services.outfit_rating_service import OutfitRatingService
 from app.services.outfit_text import outfit_text
 from app.services.outfit_tries import is_only_try
-from app.services.pairing_visibility import holds_shelf_piece
 from app.services.preview_service import urls
 from app.services.suggestion_service import SuggestionService
 from app.utils.timezone import resolve_timezone
@@ -219,16 +218,7 @@ class OutfitReadService:
         if filters.has_source_item:
             records = records.where(
                 Outfit.source_item_id.is_not(None)
-                | Outfit.suggestions.any(
-                    OutfitSuggestion.source_item_id.is_not(None)
-                    | (OutfitSuggestion.origin == "pairing")
-                )
-            )
-        if filters.is_pairing:
-            records = records.where(
-                Outfit.suggestions.any(
-                    (OutfitSuggestion.origin == "pairing") & ~holds_shelf_piece(user_id)
-                )
+                | Outfit.suggestions.any(OutfitSuggestion.source_item_id.is_not(None))
             )
         if filters.is_replacement:
             records = records.where(replacement_record())

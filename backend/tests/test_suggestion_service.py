@@ -110,9 +110,7 @@ async def test_on_demand_batch_reuses_uncommitted_outfit(
         assert (len(outfits), len(suggestions)) == ((0, 0) if rollback else (1, 2))
 
 
-@pytest.mark.parametrize(
-    "origin", ["scheduled", "on_demand", "pairing", "external", "inspiration", "manual"]
-)
+@pytest.mark.parametrize("origin", ["scheduled", "on_demand", "external", "inspiration", "manual"])
 async def test_record_creates_then_reuses_outfit(db_session, test_user, proposal_batch, origin):
     _, weather, items = proposal_batch
     service = SuggestionService(db_session)

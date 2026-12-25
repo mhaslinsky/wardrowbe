@@ -5,14 +5,12 @@ from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from fastapi import HTTPException
 from sqlalchemy import func, select
 
 from app.models import Outfit, OutfitItem
 from app.models.considering import ItemPurchase
 from app.services.inspiration_service import match_slots
 from app.services.item_scorer import score_items
-from app.services.pairing_service import PairingService
 from app.services.preview_service import PreviewService
 from app.services.recommendation_service import RecommendationService
 from app.services.wear_service import WearService
@@ -85,49 +83,23 @@ async def test_excluded_types_never_become_candidates(db_session, test_user, kin
         mandatory_item_ids={excluded.id},
     )
     assert [entry.item.id for entry in scored] == [shirt.id]
-    pairing = PairingService(db_session)
-    if kind == "underwear":
-        assert await pairing.get_source_item(test_user.id, excluded.id) is None
-    else:
-        with pytest.raises(HTTPException) as rejected:
-            await pairing.get_source_item(test_user.id, excluded.id)
-        assert rejected.value.status_code == 422
-        assert rejected.value.detail == REJECTION
-    assert [item.id for item in await pairing.get_available_items(test_user, shirt.id)] == []
     slots, chosen = match_slots(
         analysis([garment(excluded.id, type=kind.strip().lower())], [excluded]), [excluded]
     )
     assert chosen == [] and slots[0].no_match and slots[0].item_id is None
 
 
-@pytest.mark.parametrize(
-    "kind,endpoint",
-    [
-        ("robe", "suggestion"),
-        ("robe", "pairing"),
-        ("robe", "pairing_source"),
-        ("glasses", "suggestion"),
-        ("underwear", "suggestion"),
-        ("underwear", "pairing"),
-    ],
-)
-async def test_authored_endpoints_reject_excluded_types(
-    client, auth_headers, db_session, test_user, kind, endpoint
+@pytest.mark.parametrize("kind", ["robe", "glasses", "underwear"])
+async def test_an_authored_suggestion_rejects_excluded_types(
+    client, auth_headers, db_session, test_user, kind
 ):
     excluded = await typed_item(db_session, test_user, kind)
-    shirt = await _make_item(db_session, test_user)
     outfits = select(func.count()).select_from(Outfit).where(Outfit.user_id == test_user.id)
     before = await db_session.scalar(outfits)
-    route = "/api/v1/outfits/suggestions"
-    item_ids = [str(excluded.id)]
-    if endpoint != "suggestion":
-        route = f"/api/v1/pairings/item/{excluded.id if endpoint == 'pairing_source' else shirt.id}"
-        if endpoint == "pairing_source":
-            item_ids = [str(shirt.id)]
     response = await client.post(
-        route,
+        "/api/v1/outfits/suggestions",
         headers=auth_headers,
-        json={"items": item_ids, **({"occasion": "casual"} if endpoint == "suggestion" else {})},
+        json={"items": [str(excluded.id)], "occasion": "casual"},
     )
     assert response.status_code == 422, response.text
     assert response.json()["detail"] == rejection(kind)

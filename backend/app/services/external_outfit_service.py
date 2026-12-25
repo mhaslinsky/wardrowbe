@@ -1,4 +1,4 @@
-"""Write surface for externally authored suggestions and pairings."""
+"""Write surface for externally authored suggestions."""
 
 from datetime import date
 from uuid import UUID
@@ -6,10 +6,9 @@ from uuid import UUID
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.outfit import PAIRING_OCCASION, Outfit, OutfitItem, OutfitSource, OutfitStatus
-from app.models.outfit_record import OutfitSuggestion, ProposedItem
+from app.models.outfit import Outfit, OutfitItem, OutfitSource, OutfitStatus
+from app.models.outfit_record import ProposedItem
 from app.models.user import User
-from app.services.pairing_service import PairingService
 from app.services.studio_service import load_full_outfit, validate_item_ownership
 from app.services.suggested_outfit import SuggestedOutfit, suggested_outfits
 from app.services.suggestion_service import SuggestionService
@@ -50,7 +49,6 @@ class ExternalOutfitService:
         occasion: str,
         name: str | None = None,
         scheduled_for: date | None,
-        source_item_id: UUID | None = None,
         reasoning: str | None,
         style_notes: str | None,
         season: str | None,
@@ -73,7 +71,6 @@ class ExternalOutfitService:
             source=OutfitSource.external,
             status=OutfitStatus.pending,
             name=name,
-            source_item_id=source_item_id,
             reasoning=reasoning,
             style_notes=style_notes,
             season=season,
@@ -147,51 +144,3 @@ class ExternalOutfitService:
         await self.db.refresh(suggestion)
         (view,) = await suggested_outfits(self.db, user.id, [suggestion])
         return view
-
-    async def create_pairing(
-        self,
-        user: User,
-        *,
-        source_item_id: UUID,
-        item_ids: list[UUID],
-        scheduled_for: date | None = None,
-        reasoning: str | None = None,
-        style_notes: str | None = None,
-        season: str | None = None,
-        formality: str | None = None,
-        palette: list[str] | None = None,
-        notes: str | None = None,
-    ) -> OutfitSuggestion | None:
-        """Suggest an authored pairing; the source item leads when absent from item_ids."""
-        ordered = (
-            list(dict.fromkeys(item_ids))
-            if source_item_id in item_ids
-            else list(dict.fromkeys([source_item_id, *item_ids]))
-        )
-        if len(ordered) < 2:
-            raise ValueError("A pairing needs at least one partner item")
-
-        outfit = await self._prepare_outfit(
-            user,
-            ordered_item_ids=ordered,
-            occasion=PAIRING_OCCASION,
-            scheduled_for=scheduled_for,
-            source_item_id=source_item_id,
-            reasoning=reasoning,
-            style_notes=style_notes,
-            season=season,
-            formality=formality,
-            palette=palette,
-            notes=notes,
-        )
-        # Kept on the suggestion, because a matched outfit's own fields are not overwritten.
-        authored = {
-            "source": "external",
-            "style_notes": style_notes,
-            "season": season,
-            "formality": formality,
-            "palette": palette,
-            "notes": notes,
-        }
-        await self.refuse_never(user, ordered)
-        return await PairingService(self.db).record_pairing(user, outfit, authored)

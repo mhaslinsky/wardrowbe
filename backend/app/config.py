@@ -225,7 +225,7 @@ class Settings(BaseSettings):
 
     @property
     def effective_ai_text_enabled(self) -> bool:
-        """Whether internal text (suggestions/pairings) is active.
+        """Whether internal text (suggestions) is active.
 
         text = ai_internal_enabled AND ai_text_enabled, where ai_text_enabled
         inherits the master switch when unset (None).

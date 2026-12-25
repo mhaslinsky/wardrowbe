@@ -19,7 +19,6 @@ def test_response_surfaces_use_the_photo_route():
 
     from app.api.analytics import WearStats
     from app.api.outfits import OutfitItemResponse, WoreInsteadItem
-    from app.api.pairings import PairingItemResponse, SourceItemResponse
     from app.schemas.item import ItemImageResponse, ItemResponse
 
     values = {
@@ -45,8 +44,6 @@ def test_response_surfaces_use_the_photo_route():
         ItemImageResponse,
         OutfitItemResponse,
         WoreInsteadItem,
-        PairingItemResponse,
-        SourceItemResponse,
         WearStats,
     ):
         response = model.model_validate(values).model_dump()

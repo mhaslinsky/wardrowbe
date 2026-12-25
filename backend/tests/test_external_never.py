@@ -81,21 +81,6 @@ async def test_a_never_outfit_is_refused_and_nothing_is_stored(
     assert await stored(db_session, test_user) == before
 
 
-async def test_a_pairing_of_a_never_outfit_is_refused(
-    client, auth_headers, db_session, test_user, pieces
-):
-    shirt, trousers = pieces[:2]
-    await never_outfit(client, auth_headers, db_session, [shirt, trousers])
-    before = await stored(db_session, test_user)
-
-    response = await client.post(
-        f"/api/v1/pairings/item/{shirt}", headers=auth_headers, json={"items": [trousers]}
-    )
-
-    assert_refused(response)
-    assert await stored(db_session, test_user) == before
-
-
 async def test_a_different_counting_piece_is_accepted(client, auth_headers, db_session, pieces):
     shirt, trousers, other_trousers = pieces[:3]
     await never_outfit(client, auth_headers, db_session, [shirt, trousers])
@@ -195,7 +180,7 @@ async def test_never_closes_every_other_open_suggestion_from_today_on(
     add = add_suggestion
     ids = {
         "pressed": await add(db_session, test_user, mine),
-        "today": await add(db_session, test_user, mine, origin="pairing"),
+        "today": await add(db_session, test_user, mine, origin="external"),
         "tomorrow": await add(db_session, test_user, mine, 1, status="viewed"),
         "next-week": await add(db_session, test_user, mine, 7, origin="manual"),
         "yesterday": await add(db_session, test_user, mine, -1),

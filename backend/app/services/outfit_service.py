@@ -11,7 +11,6 @@ from sqlalchemy.orm import selectinload
 from app.models.considering import owned_item, owned_outfit
 from app.models.item import ClothingItem, ItemHistory
 from app.models.outfit import (
-    PAIRING_SOURCE_CLAUSE,
     FamilyOutfitRating,
     Outfit,
     OutfitItem,
@@ -64,7 +63,6 @@ class OutfitListFilters:
     occasions: list[str] | None = None
     cloned_from_outfit_id: UUID | None = None
     item_id: UUID | None = None
-    is_pairing: bool | None = None
 
 
 def outfit_holds_item(item_id: UUID) -> ColumnElement[bool]:
@@ -72,19 +70,17 @@ def outfit_holds_item(item_id: UUID) -> ColumnElement[bool]:
 
 
 async def outfits_using_item(db: AsyncSession, user_id: UUID, item_id: UUID) -> ColumnElement[bool]:
-    """Match the user's outfits and pairings that include the item, each outfit once.
+    """Match the user's outfits that include the item, each outfit once.
 
     A row without an identity key (a dated suggestion or worn copy, or a lookbook outfit)
     stands for the outfit record whose key its pieces produce, when that record exists and
-    also holds the item. Pairings are never remapped or remapped onto.
+    also holds the item.
     """
     candidates = (
         await db.execute(
-            select(
-                Outfit.id,
-                Outfit.identity_key,
-                PAIRING_SOURCE_CLAUSE.label("is_pairing"),
-            ).where(Outfit.user_id == user_id, outfit_holds_item(item_id))
+            select(Outfit.id, Outfit.identity_key).where(
+                Outfit.user_id == user_id, outfit_holds_item(item_id)
+            )
         )
     ).all()
     # A piece that only rode along is on the wear's history and not on the outfit.
@@ -95,7 +91,7 @@ async def outfits_using_item(db: AsyncSession, user_id: UUID, item_id: UUID) -> 
             .where(OutfitWear.user_id == user_id, ItemHistory.item_id == item_id)
         )
     ).all()
-    matched = {row.id for row in candidates if row.identity_key is not None or row.is_pairing}
+    matched = {row.id for row in candidates if row.identity_key is not None}
     matched.update(outfit_id for (outfit_id,) in wears)
     unkeyed = [row.id for row in candidates if row.id not in matched]
     if not unkeyed:
@@ -124,7 +120,6 @@ async def outfits_using_item(db: AsyncSession, user_id: UUID, item_id: UUID) -> 
             Outfit.user_id == user_id,
             Outfit.identity_key.in_(set(keys.values())),
             outfit_holds_item(item_id),
-            ~PAIRING_SOURCE_CLAUSE,
         )
         .order_by(Outfit.created_at.desc(), Outfit.id.desc())
     ):
@@ -590,7 +585,6 @@ class OutfitService:
             or filters.date_from is not None
             or filters.date_to is not None
             or filters.has_source_item is True
-            or filters.is_pairing is True
         ):
             clauses.append(owned_outfit())
 
@@ -634,8 +628,6 @@ class OutfitService:
                     source_values.append(OutfitSource(s.strip()))
                 except ValueError:
                     continue
-            if OutfitSource.pairing in source_values:
-                clauses.append(owned_outfit())
             if len(source_values) == 1:
                 clauses.append(Outfit.source == source_values[0])
             elif source_values:
@@ -691,11 +683,6 @@ class OutfitService:
                 if one_per_outfit
                 else outfit_holds_item(filters.item_id)
             )
-
-        if filters.is_pairing is True:
-            clauses.append(PAIRING_SOURCE_CLAUSE)
-        elif filters.is_pairing is False:
-            clauses.append(~PAIRING_SOURCE_CLAUSE)
 
         return clauses
 

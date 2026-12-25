@@ -258,7 +258,6 @@ class BulkOutfitFilters(BaseModel):
     occasions: Annotated[list[str] | None, Field(max_length=MAX_SEARCH_OCCASIONS)] = None
     cloned_from_outfit_id: UUID | None = None
     item_id: UUID | None = None
-    is_pairing: bool | None = None
 
 
 class BulkDeleteOutfitsRequest(BaseModel):
@@ -872,9 +871,6 @@ async def list_outfits(
     is_replacement: bool | None = Query(None),
     has_source_item: bool | None = Query(None),
     item_type: str | None = Query(None),
-    source_type: str | None = Query(
-        None, description="Legacy alias for item_type used by /pairings"
-    ),
     group: bool = Query(False),
     worn: bool | None = Query(None),
     ready_to_wear: bool = Query(False),
@@ -887,7 +883,6 @@ async def list_outfits(
         None, description="Filter to wear instances of a specific template"
     ),
     item_id: UUID | None = Query(None, description="Outfits that contain this item"),
-    is_pairing: bool | None = Query(None, description="true for pairings only, false to omit them"),
 ) -> OutfitListResponse:
     service = OutfitService(db)
 
@@ -909,7 +904,7 @@ async def list_outfits(
         is_lookbook=is_lookbook,
         is_replacement=is_replacement,
         has_source_item=has_source_item,
-        item_type=item_type or source_type,
+        item_type=item_type,
         family_member_view=family_member_id is not None,
         search=search,
         occasions=[key.strip() for key in occasions.split(",") if key.strip()]
@@ -917,7 +912,6 @@ async def list_outfits(
         else None,
         cloned_from_outfit_id=cloned_from_outfit_id,
         item_id=item_id,
-        is_pairing=is_pairing,
     )
 
     outfits, total = await service.list_with_filters(filters, pagination.page, pagination.page_size)
@@ -998,7 +992,6 @@ async def bulk_delete_outfits(
             if request.filters
             else None,
             item_id=request.filters.item_id if request.filters else None,
-            is_pairing=request.filters.is_pairing if request.filters else None,
         )
         outfit_ids = await service.get_ids_by_filter(
             list_filters,
@@ -1133,7 +1126,7 @@ async def _own_outfit(db: AsyncSession, user_id: UUID, outfit_id: UUID) -> Outfi
 async def _todays_suggestions(
     db: AsyncSession, user: User, outfit_id: UUID
 ) -> list[OutfitSuggestion]:
-    """The outfit's open day option for today, at most one; pairings are answered elsewhere."""
+    """The outfit's open day option for today, at most one."""
     rows = list(
         await db.scalars(
             select(OutfitSuggestion)
@@ -1142,7 +1135,6 @@ async def _todays_suggestions(
                 OutfitSuggestion.outfit_id == outfit_id,
                 OutfitSuggestion.suggested_for == get_user_today(user),
                 OutfitSuggestion.status.in_(OPEN_STATUSES),
-                OutfitSuggestion.origin != "pairing",
             )
             .order_by(OutfitSuggestion.created_at, OutfitSuggestion.id)
             .with_for_update()
