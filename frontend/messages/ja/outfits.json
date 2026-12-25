@@ -344,6 +344,10 @@
       "boots": "ブーツには長めの靴下が合います。",
       "dressShoes": "革靴には長めの靴下が合います。",
       "lowSneakers": "ローカットのスニーカーには短めの靴下が合います。",
+      "neverWith": "{name}：{other}とは合わせません。",
+      "wearWith": "{name}：{other}と合わせます。",
+      "wearWithAny": "{name}にはこの中の1つを合わせます。",
+      "wearWithNone": "{name}に合わせられるものが今ありません。",
       "swapIn": "{name}に替える",
       "hide": "ヒントを隠す"
     },

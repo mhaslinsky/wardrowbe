@@ -344,6 +344,10 @@
       "boots": "Avec des bottes, prenez des chaussettes plus hautes.",
       "dressShoes": "Avec des souliers, prenez des chaussettes plus hautes.",
       "lowSneakers": "Avec des baskets basses, prenez des chaussettes plus courtes.",
+      "neverWith": "{name} : jamais avec {other}.",
+      "wearWith": "{name} : à porter avec {other}.",
+      "wearWithAny": "{name} : à porter avec une de ces pièces.",
+      "wearWithNone": "Rien de prêt à porter avec {name}.",
       "swapIn": "Mettre {name}",
       "hide": "Masquer le conseil"
     },

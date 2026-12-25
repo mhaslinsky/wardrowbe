@@ -83,6 +83,22 @@ class TestHints:
         (hint,) = await _hints(client, auth_headers, [jeans.id, worn.id])
         assert [piece["id"] for piece in hint["fixes"]] == [str(same.id)]
 
+    @pytest.mark.parametrize(("worn", "wanted"), [("shirt", "sweater"), ("sweater", "shirt")])
+    async def test_a_sweater_must_go_with_the_top_it_is_worn_over(
+        self, client, db_session, test_user, auth_headers, add, worn, wanted
+    ):
+        jeans, kept, same, banned, free = await _save(
+            db_session,
+            test_user,
+            JEANS,
+            *({"type": kind} for kind in (worn, wanted) + (wanted,) * 2),
+        )
+        await add(jeans, "with", wanted)
+        await add(banned, "never", kept)
+        await add(free, "never", same)
+        (hint,) = await _hints(client, auth_headers, [jeans.id, kept.id])
+        assert {piece["id"] for piece in hint["fixes"]} == {str(same.id), str(free.id)}
+
     async def test_a_named_piece_without_a_known_type_is_offered_while_it_is_clean(
         self, client, db_session, test_user, auth_headers, add
     ):

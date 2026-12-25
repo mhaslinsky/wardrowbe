@@ -1,4 +1,4 @@
-import { ITEM_ROLE } from '@/lib/studio/canonical-order';
+import { ITEM_ROLE, placeOf } from '@/lib/studio/canonical-order';
 import { INITIAL_STUDIO_STATE, studioReducer, type StudioEditorState } from '@/lib/studio/editor-state';
 import { ADD_BELOW, coversBottom, isBelowKind, ROWS, rowOfType, type BuildPiece, type Row } from './pieces';
 
@@ -39,8 +39,10 @@ export type BoardAction =
   | { type: 'RETURN' }
   /** A typed match: unlike PICK it never takes a piece off, and it replaces its own kind. */
   | { type: 'ADD'; piece: BuildPiece }
-  /** Puts a piece where a listed one was, such as other socks; the rows stay as they are. */
+  /** Puts a piece where another one was, in its row or below the rows. */
   | { type: 'SWAP'; out: string; piece: BuildPiece }
+  /** Adds what a rule of the piece `askedBy` wants, in place of what is worn there. */
+  | { type: 'WEAR'; piece: BuildPiece; askedBy: string }
   | { type: 'UNDO'; before: Board }
   /** Leaves empty rows empty from here on. */
   | { type: 'SETTLE' }
@@ -145,6 +147,18 @@ function looseTwin(board: Board, piece: BuildPiece): BuildPiece | undefined {
     : isBelowKind(item, below!));
 }
 
+/** Whether a piece without a row takes the place of another, such as one tie of another. */
+function standsIn(piece: BuildPiece, worn: BuildPiece): boolean {
+  // A bra is worn with panties, and "accessories" holds unlike things.
+  if (rowOfType(piece.type) || ['underwear', 'accessories'].includes(piece.type)) return false;
+  return placeOf(piece.type) === placeOf(worn.type);
+}
+
+/** The row whose pin keeps this piece in the outfit. */
+export function pinOf(board: Board, id: string): Row | undefined {
+  return board.pins.find((row) => board.held[row] === id);
+}
+
 export function boardReducer(board: Board, action: BoardAction): Board {
   switch (action.type) {
     case 'LOAD': {
@@ -225,8 +239,22 @@ export function boardReducer(board: Board, action: BoardAction): Board {
     }
     case 'SWAP': {
       const { items } = board.studio;
-      if (!extrasOf(board).some((item) => item.id === action.out) || items.some((item) => item.id === action.piece.id)) return board;
+      if (!items.some((item) => item.id === action.out) || items.some((item) => item.id === action.piece.id)) return board;
+      const row = ROWS.find((candidate) => board.held[candidate] === action.out);
+      if (row) return pinOf(board, action.out) ? board : { ...place(board, row, action.piece), touched: true };
       return { ...withItems(board, items.map((item) => (item.id === action.out ? action.piece : item)), board.held), touched: true };
+    }
+    case 'WEAR': {
+      const { items } = board.studio;
+      const asking = items.find((item) => item.id === action.askedBy);
+      const worn = items.find((item) => item !== asking && standsIn(action.piece, item));
+      const next = boardReducer(board, worn
+        ? { type: 'SWAP', out: worn.id, piece: action.piece }
+        : { type: 'ADD', piece: action.piece });
+      if (!asking || next.studio.items.includes(asking)) return next;
+      // The piece that asks is worn with the new one, never replaced by it.
+      const stash = next.stash === asking ? null : next.stash;
+      return { ...withItems(next, [...next.studio.items, asking], next.held), stash };
     }
     case 'UNDO':
       return {

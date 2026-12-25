@@ -344,6 +344,10 @@
       "boots": "靴子適合配長一點的襪子。",
       "dressShoes": "正裝鞋適合配長一點的襪子。",
       "lowSneakers": "低筒球鞋適合配短一點的襪子。",
+      "neverWith": "{name}：不與{other}搭配。",
+      "wearWith": "{name}：與{other}搭配。",
+      "wearWithAny": "{name}：選一件來搭配。",
+      "wearWithNone": "暫無可與{name}搭配的單品。",
       "swapIn": "換成{name}",
       "hide": "隱藏提示"
     },
