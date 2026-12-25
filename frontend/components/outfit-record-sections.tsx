@@ -22,7 +22,7 @@ export const WEARS_ID = 'wears';
 
 function Section({ title, id, children }: { title: string; id?: string; children: React.ReactNode }) {
   return (
-    <section id={id} className="scroll-mt-20 space-y-3 border-t pt-4">
+    <section id={id} tabIndex={id ? -1 : undefined} className="scroll-mt-20 space-y-3 border-t pt-4 outline-none">
       <h2 className="font-title text-action uppercase text-muted-foreground">{title}</h2>
       {children}
     </section>
@@ -58,18 +58,25 @@ function UndoWear({ wearId, outfitId, date }: { wearId: string; outfitId: string
   const history = useTranslations('history.card');
   const undo = useUndoHistoryWear(wearId, outfitId);
   const [washed, setWashed] = useState<WashItem[]>([]);
+  // The row stays until the wears are read again.
+  const [undone, setUndone] = useState(false);
   const run = async (washedItemIds?: string[]) => {
     try {
       const result = await undo.mutateAsync(washedItemIds);
-      if ('washedItems' in result) setWashed(result.washedItems);
-      else toast.success(text(result.learning_stale ? 'learningStale' : 'undone'));
+      if ('washedItems' in result) {
+        setWashed(result.washedItems);
+        return;
+      }
+      setUndone(true);
+      setWashed([]);
+      toast.success(text(result.learning_stale ? 'learningStale' : 'undone'));
     } catch {
       toast.error(history('undoError'));
     }
   };
   return (
     <>
-      <Button variant="ghost" size="sm" aria-label={t('undoWearOn', { date })} disabled={undo.isPending} onClick={() => void run()}>{t('undoWear')}</Button>
+      <Button variant="ghost" size="sm" aria-label={t('undoWearOn', { date })} disabled={undone || undo.isPending} onClick={() => void run()}>{t('undoWear')}</Button>
       <WashedQuestion items={washed} disabled={undo.isPending} pending={undo.isPending} onConfirm={(ids) => void run(ids)} onClose={() => setWashed([])} />
     </>
   );

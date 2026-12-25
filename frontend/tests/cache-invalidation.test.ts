@@ -218,7 +218,7 @@ describe('mutation cache invalidation', () => {
     [
       'useDeleteOutfit (undoing its wears)',
       () => invalidatedKeys(useDeleteOutfit, { outfitId: 'o1', undoWears: true }),
-      [...OUTFIT_LISTS, ['items'], ['item'], ['wear-stats'], ['wear-history'], ['learning']],
+      [...OUTFIT_LISTS, queryKeys.everyOutfit, ['items'], ['item'], ['wear-stats'], ['wear-history'], ['learning']],
     ],
     [
       'useBulkCancelAnalysis',

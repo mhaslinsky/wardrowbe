@@ -11,7 +11,7 @@ import { OutfitStars } from '@/components/look/outfit/rating';
 import { DeleteOutfitDialog } from '@/components/look/outfit/delete-dialog';
 import { useLatestRating } from '@/lib/hooks/use-latest-rating';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
@@ -82,6 +82,7 @@ export default function OutfitDetailPage() {
 
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const toWears = useRef(false);
   const [cloneDialogOpen, setCloneDialogOpen] = useState(false);
 
   const isTemplate =
@@ -149,7 +150,18 @@ export default function OutfitDetailPage() {
               <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto [&>*]:min-h-11">
+          <DropdownMenuContent
+            align="end"
+            onCloseAutoFocus={(event) => {
+              if (!toWears.current) return;
+              toWears.current = false;
+              // Focus would go back to the menu button and scroll the list away again.
+              event.preventDefault();
+              const list = document.getElementById(WEARS_ID);
+              list?.focus({ preventScroll: true });
+              list?.scrollIntoView();
+            }}
+            className="max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto [&>*]:min-h-11">
             {canWear && (
               <DropdownMenuItem disabled={unbought || wearTodayMutation.isPending} onSelect={openWearOn}>{t('detail.wearOn')}</DropdownMenuItem>
             )}
@@ -165,7 +177,7 @@ export default function OutfitDetailPage() {
               <DropdownMenuItem disabled={unbought} onSelect={() => setCloneDialogOpen(true)}>{t('detail.saveToLookbook')}</DropdownMenuItem>
             )}
             {!!lastWorn && (
-              <DropdownMenuItem onSelect={() => document.getElementById(WEARS_ID)?.scrollIntoView()}>{t('record.undoAWear')}</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => { toWears.current = true; }}>{t('record.undoAWear')}</DropdownMenuItem>
             )}
             <DropdownMenuItem asChild><Link href="/dashboard/outfits">{t('detail.backToOutfits')}</Link></DropdownMenuItem>
             <DropdownMenuItem className="text-destructive" onSelect={() => setDeleteOpen(true)}>{tc('delete')}</DropdownMenuItem>
