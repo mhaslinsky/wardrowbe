@@ -17,11 +17,16 @@ const keepFocus = (event: React.MouseEvent) => event.preventDefault();
 // A keyboard or screen reader click carries no count, and needs somewhere to go on from.
 const byKeyboard = (event: React.MouseEvent) => event.detail === 0;
 
-const LONGEST_NAME = 24;
+// In Latin letters: a sentence with two such names takes two lines on the narrowest phone.
+const LONGEST_NAME = 18;
+// Chinese, Japanese and Korean letters are twice as wide.
+const widthOf = (letter: string) => (/[\u1100-\u11ff\u2e80-\ud7ff\uf900-\ufaff\uff00-\uff60]/.test(letter) ? 2 : 1);
 function cutShort(name: string): string {
+  let room = LONGEST_NAME;
   const letters = Array.from(name);
-  if (letters.length <= LONGEST_NAME) return name;
-  const start = letters.slice(0, LONGEST_NAME).join('');
+  const end = letters.findIndex((letter) => (room -= widthOf(letter)) < 0);
+  if (end < 0) return name;
+  const start = letters.slice(0, end).join('');
   // At the end of a word where there is one; Japanese and Chinese names have no spaces.
   return `${start.replace(/\s+\S*$/, '')}…`;
 }
@@ -48,18 +53,17 @@ function usePieceNames(pieces: BuildPiece[]): string[] {
 function useHintWords(hint: Hint | null, items: readonly BuildPiece[]): { whole: string; short: string } {
   const t = useTranslations('outfits.build');
   const missing = hint?.text === 'wearWith';
-  const named = missing && hint.fitting.length === 1
-    ? hint.fitting[0]
-    : items.find((item) => item.id === (missing ? hint.askedBy : hint?.brokenBy));
-  const [name = ''] = usePieceNames(named ? [named] : []);
-  const say = (called: string) => {
+  const asking = items.find((item) => item.id === hint?.askedBy);
+  const across = missing ? hint.fitting[0] : items.find((item) => item.id === hint?.brokenBy);
+  const names = usePieceNames([asking, across].filter((piece): piece is BuildPiece => !!piece));
+  const say = ([name = '', other = '']: string[]) => {
     if (!hint) return '';
-    if (missing && hint.fitting.length === 0) return t('hints.wearWithNone', { name: called });
-    if (missing && hint.fitting.length > 1) return t('hints.wearWithAny', { name: called });
-    if (missing || hint.text === 'neverWith') return t(`hints.${hint.text}`, { name: called });
+    if (missing && hint.fitting.length === 0) return t('hints.wearWithNone', { name });
+    if (missing && hint.fitting.length > 1) return t('hints.wearWithAny', { name });
+    if (missing || hint.text === 'neverWith') return t(`hints.${hint.text}`, { name, other });
     return t(`hints.${hint.text}`);
   };
-  return { whole: say(name), short: say(cutShort(name)) };
+  return { whole: say(names), short: say(names.map(cutShort)) };
 }
 
 function Bubble({ hint, words, onPick, onHide }: {

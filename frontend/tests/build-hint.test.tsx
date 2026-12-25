@@ -342,7 +342,7 @@ describe("a person's own rules in Build", () => {
     state.outfit = { ...state.outfit, items: [TEE, PANTS] };
     state.answer = async (pieces) => (pieces.includes('pants') ? never('tee', 'pants', chinos) : { hints: [] });
     render(<StudioEditorPage />, { wrapper });
-    await pick('hints.neverWith pants', 'hints.swapIn chinos');
+    await pick('hints.neverWith tee pants', 'hints.swapIn chinos');
     await waitFor(() => expect(state.asked.at(-1)).toBe('chinos,tee'), HANG);
   });
 
@@ -352,18 +352,18 @@ describe("a person's own rules in Build", () => {
     render(<StudioEditorPage />, { wrapper });
     const pin = (await screen.findAllByRole('button', { name: /^pin/ }))[2];
     fireEvent.click(pin);
-    await pick('hints.neverWith pants', 'hints.swapIn chinos');
+    await pick('hints.neverWith tee pants', 'hints.swapIn chinos');
     expect(screen.getByText('pinnedFirst pants')).toBeInTheDocument();
-    expect(screen.queryByRole('group', { name: 'hints.neverWith pants' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'hints.neverWith tee pants' })).toBeNull();
     fireEvent.click(pin);
-    await bubble('hints.neverWith pants');
+    await bubble('hints.neverWith tee pants');
   });
 
   it('adds the piece to wear with it in place of the one worn there, with Undo', async () => {
     state.outfit = { ...state.outfit, items: [TEE, PANTS, piece('red', 'tie')] };
     state.answer = async (pieces) => (pieces.includes('red') ? wearWith('tee', TIE) : { hints: [] });
     render(<StudioEditorPage />, { wrapper });
-    await pick('hints.wearWith tie', 'addPiece tie');
+    await pick('hints.wearWith tee tie', 'addPiece tie');
     expect(names()).toEqual(['tie']);
     expect(screen.getByText('replaced red')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'undo' }));
@@ -382,12 +382,15 @@ describe("a person's own rules in Build", () => {
     expect(within(shown).getAllByRole('button')).toHaveLength(1);
   });
 
-  it('cuts a long name short on screen and says it whole to a screen reader', async () => {
-    const long = 'Grandfather’s hand-stitched navy silk tie from Como';
-    state.answer = async () => wearWith('tee', { ...TIE, name: long });
+  it.each([
+    ['Grandfather’s hand-stitched navy silk tie from Como', 'Grandfather’s…'],
+    ['日本製の手縫いシルクネクタイ', '日本製の手縫いシル…'],
+  ])('cuts long names short on screen and says them whole to a screen reader', async (long, cut) => {
+    state.outfit = { ...state.outfit, items: [{ ...TEE, name: long }, PANTS] };
+    state.answer = async () => wearWith('tee', { ...TIE, name: `${long} 2` });
     render(<StudioEditorPage />, { wrapper });
-    const shown = await bubble(`hints.wearWith ${long}`);
-    expect(within(shown).getByRole('button', { name: `hints.wearWith ${long}` })).toHaveTextContent('hints.wearWith Grandfather’s…');
+    const shown = await bubble(`hints.wearWith ${long} ${long} 2`);
+    expect(within(shown).getByRole('button', { name: `hints.wearWith ${long} ${long} 2` })).toHaveTextContent(`hints.wearWith ${cut} ${cut}`);
   });
 });
 
