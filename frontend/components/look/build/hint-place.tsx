@@ -63,7 +63,8 @@ function useHintWords(hint: Hint | null, items: readonly BuildPiece[]): { whole:
     if (missing || hint.text === 'neverWith') return t(`hints.${hint.text}`, { name, other });
     return t(`hints.${hint.text}`);
   };
-  return { whole: say(names), short: say(names.map(cutShort)) };
+  // The dots of a cut name also end the sentence.
+  return { whole: say(names), short: say(names.map(cutShort)).replace(/…[.。]$/, '…') };
 }
 
 function Bubble({ hint, words, onPick, onHide }: {

@@ -541,7 +541,7 @@ function StudioEditor({ editId, planFor, owner }: { editId?: string; planFor: st
     >
       {!short && (
         <ScreenTitle
-          className="h-14 shrink-0 px-4"
+          className="min-h-14 shrink-0 px-4"
           titles={isEditMode
             ? [{ label: tb('editTitle') }, { label: tc('cancel'), href: `/dashboard/outfits/${editId}` }]
             : [{ label: tb('title') }, { label: tb('outfits'), href: '/dashboard/outfits' }]}
