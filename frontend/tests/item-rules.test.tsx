@@ -187,7 +187,9 @@ describe('the rules of a piece', () => {
     expect(screen.getByText('Removed: Navy tie')).toBeInTheDocument();
     const dialog = await openPicker('Add a rule');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Remove rule: Black belt' }));
+    const next = await screen.findByRole('button', { name: 'Remove rule: Black belt' });
+    expect(screen.getByText('Removed: Navy tie')).toBeInTheDocument();
+    fireEvent.click(next);
     await screen.findByText('Removed: Black belt');
     expect(screen.queryByText('Removed: Navy tie')).toBeNull();
   });
