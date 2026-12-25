@@ -8,8 +8,8 @@ vi.mock('@/components/look/photo-tone', async (original) => ({
   ...(await original<typeof import('@/components/look/photo-tone')>()),
   measureWords: measure,
 }))
-const drawn = vi.hoisted(() => ({ current: null as { image_url: string } | null, drawing: false }))
-vi.mock('@/lib/hooks/use-outfit-preview', () => ({ useOutfitPreview: () => ({ preview: drawn.current, drawing: drawn.drawing }) }))
+const drawn = vi.hoisted(() => ({ current: null as { image_url: string } | null, drawing: false, failed: false, unread: false }))
+vi.mock('@/lib/hooks/use-outfit-preview', () => ({ useOutfitPreview: () => ({ preview: drawn.current, drawing: drawn.drawing, drawingFailed: drawn.failed, error: drawn.failed || drawn.unread }) }))
 
 const stage = (picture: string) => (
   <OutfitStage current={{ label: 'label', outfit: { id: 'a', name: 'Look', occasion: 'casual', items: [], card_image_url: picture } as unknown as Outfit }} />
@@ -19,6 +19,8 @@ afterEach(() => vi.restoreAllMocks())
 beforeEach(() => {
   drawn.current = null
   drawn.drawing = false
+  drawn.failed = false
+  drawn.unread = false
   measure.mockReset().mockReturnValue({ tl: 'light', tr: 'light', bl: 'dark', br: 'dark', top: 0.5, bottom: 0, topHeight: 113, bottomHeight: 0 })
   // jsdom computes no colors from classes.
   const style = window.getComputedStyle
@@ -104,4 +106,33 @@ it('shows a photo from another day before an AI picture, and the day’s picture
   expect(screen.getByRole('img')).toHaveAttribute('src', '/today.webp')
   rerender(pictured({}))
   expect(screen.getByRole('img')).toHaveAttribute('src', '/drawn.webp')
+})
+
+it.each([
+  ['a drawn card picture', { card_image_url: '/ai.webp', card_image_choice: 'preview' }, true],
+  ['the own photo', { card_image_url: '/own.webp', card_image_choice: 'automatic' }, false],
+] as const)('says over %s that a drawing failed, with a way to its page: %s', (_name, picture, said) => {
+  drawn.failed = true
+  render(pictured(picture))
+  expect(screen.queryAllByRole('alert')).toHaveLength(said ? 1 : 0)
+  if (said) expect(screen.getByRole('link', { name: 'failed' })).toHaveAttribute('href', '/dashboard/outfits/a')
+})
+
+it('does not call an unread picture a failed drawing', () => {
+  drawn.unread = true
+  render(pictured({ card_image_url: '/ai.webp', card_image_choice: 'preview' }))
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})
+
+it('shows the whole picture in a box of its shape, and gives pieces all the room', () => {
+  const { rerender } = render(pictured({ card_image_url: '/square.webp' }))
+  const section = screen.getByRole('region')
+  const picture = screen.getByRole('img')
+  expect(picture).toHaveClass('object-contain')
+  expect(Number(section.style.getPropertyValue('--picture'))).toBeCloseTo(2 / 3)
+  Object.defineProperties(picture, { naturalWidth: { value: 900 }, naturalHeight: { value: 900 } })
+  fireEvent.load(picture)
+  expect(section.style.getPropertyValue('--picture')).toBe('1')
+  rerender(pictured({}))
+  expect(section.style.getPropertyValue('--picture')).toBe('')
 })

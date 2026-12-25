@@ -117,6 +117,16 @@ it('follows a redraw started elsewhere when asked for the picture', async () => 
   expect(posts()).toBe(0);
 });
 
+it('says that a drawing it followed ended without a picture', async () => {
+  answer = () => response({ ...saved, drawing: true });
+  const { result } = screenOf();
+  await wait();
+  expect(result.current).toMatchObject({ drawing: true, drawingFailed: false });
+  answer = () => response(saved);
+  await wait(2001);
+  expect(result.current).toMatchObject({ drawing: false, drawingFailed: true, error: true });
+});
+
 it.each([
   ['the outfit is gone', 404, 'Outfit not found', false],
   ['the outfit holds other pieces', 409, 'PREVIEW_PIECES_CHANGED', true],

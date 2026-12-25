@@ -11,6 +11,9 @@ import type { WearEntry } from '@/lib/hooks/use-wears';
 import { cn } from '@/lib/utils';
 import silhouettes from './silhouettes.json';
 
+// A narrow phone drops the oldest days, so that every day stays 44 px wide.
+const ROOM: Record<number, string> = { [-6]: 'max-[395px]:hidden', [-5]: 'max-[351px]:hidden' };
+
 export function shiftDay(date: string, offset: number) {
   const parsed = new Date(`${date}T12:00:00Z`);
   parsed.setUTCDate(parsed.getUTCDate() + offset);
@@ -30,9 +33,9 @@ function Silhouette({ className }: { className: string }) {
 function pictureOf(outfit: Outfit) {
   if (outfit.card_image_url) {
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={outfit.card_image_url} alt="" className="h-[67px] w-9 object-cover" />;
+    return <img src={outfit.card_image_url} alt="" className="h-[60px] w-10 object-contain" />;
   }
-  return picturePieces(outfit).length ? <DayPicture outfit={outfit} piecesOnly most={4} className="h-[67px] w-9 p-0.5" /> : null;
+  return picturePieces(outfit).length ? <DayPicture outfit={outfit} piecesOnly most={4} className="h-[60px] w-10 p-0.5" /> : null;
 }
 
 export function WeekStrip({ today, wears, ahead }: {
@@ -48,7 +51,7 @@ export function WeekStrip({ today, wears, ahead }: {
 
   return (
     <nav aria-label={t('week')}>
-      <ol className="grid grid-cols-9 pt-2.5">
+      <ol className="grid auto-cols-fr grid-flow-col pt-2.5">
         {[-6, -5, -4, -3, -2, -1, 0, 1, 2].map((offset) => {
           const date = shiftDay(today, offset);
           const noon = new Date(`${date}T12:00:00Z`);
@@ -63,7 +66,7 @@ export function WeekStrip({ today, wears, ahead }: {
             <>
               <span className="text-label uppercase">{weekday.format(noon)}</span>
               <span className={cn('text-label', offset === 0 && 'font-bold')}>{noon.getUTCDate()}</span>
-              <span className="relative mt-1 grid h-[67px] w-9 place-items-center">
+              <span className="relative mt-1 grid h-[60px] w-10 place-items-center">
                 {picture || (offset < 0 ? (
                   <Plus aria-hidden="true" className="h-3.5 w-3.5 text-muted-foreground" />
                 ) : (
@@ -77,7 +80,7 @@ export function WeekStrip({ today, wears, ahead }: {
           );
           const style = cn('flex w-full flex-col items-center border-b-2 border-transparent pb-0.5', offset === 0 && 'border-highlight text-highlight');
           return (
-            <li key={date} data-date={date} aria-current={offset === 0 ? 'date' : undefined}>
+            <li key={date} className={ROOM[offset]} data-date={date} aria-current={offset === 0 ? 'date' : undefined}>
               {href ? (
                 <Link href={href} aria-label={label} className={style}>{content}</Link>
               ) : (

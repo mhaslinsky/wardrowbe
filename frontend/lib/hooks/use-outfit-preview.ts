@@ -283,6 +283,8 @@ export function useOutfitPreview(outfitId: string, itemIds?: string[]) {
   };
   const drawing = useIsMutating({ mutationKey: drawKey }) > 0 || (!!query.data?.drawing && !isFinal(query.error));
   return { preview: query.data?.preview, drawing, pending: drawing || mutation.isPending || removal.isPending || feedback.isPending || comparison.isPending, comparisonPending: comparison.isPending, comparisonError: comparison.isError, error: !drawing && (query.isError || !!query.data?.failed || mutation.isError || removal.isError || (feedback.isError && !(feedback.error instanceof ApiError && feedback.error.status === 409))) && !['NO_PREVIEW_PHOTO', 'PREVIEW_IN_PROGRESS'].includes(previewErrorCode(mutation.error) ?? ''),
+    /** A drawing that this screen followed ended without a picture. */
+    drawingFailed: !drawing && !!query.data?.failed,
     conflict: mutation.isError && previewErrorCode(mutation.error) === 'PREVIEW_IN_PROGRESS',
     commentConflict: feedback.isError && previewErrorCode(feedback.error) === 'PREVIEW_CHANGED',
     missingPhoto: previewErrorCode(mutation.error) === 'NO_PREVIEW_PHOTO',
