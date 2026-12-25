@@ -1,4 +1,4 @@
-"""What still points at an outfit or a suggestion, for the code that removes them."""
+"""What still points at an outfit, for the code that removes one."""
 
 from uuid import UUID
 
@@ -33,13 +33,6 @@ OUTFIT_EXEMPT = (
     OutfitItem.outfit_id,
     OutfitPerformance.outfit_id,
 )
-SUGGESTION_REFERENCES = (
-    OutfitWear.suggestion_id,
-    OutfitWear.swapped_suggestion_id,
-    OutfitSuggestion.replaces_suggestion_id,
-)
-# A notification about a suggestion is no reason to keep it.
-SUGGESTION_EXEMPT = (Notification.suggestion_id,)
 
 
 def trip_day_ids(days: list, *fields: str) -> set[UUID]:

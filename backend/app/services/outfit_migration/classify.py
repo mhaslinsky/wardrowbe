@@ -6,18 +6,23 @@ from datetime import date, datetime
 from enum import StrEnum
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.considering import ItemPurchase
 from app.models.item import ClothingItem
 from app.models.outfit import (
-    PAIRING_SOURCE_CLAUSE,
     Outfit,
     OutfitItem,
     OutfitSource,
     OutfitStatus,
     UserFeedback,
+)
+
+# An outside agent's pairing kept the external source and carried this occasion.
+PAIRING_SOURCE_CLAUSE = or_(
+    Outfit.source == OutfitSource.pairing,
+    and_(Outfit.source == OutfitSource.external, Outfit.occasion == "pairing"),
 )
 
 

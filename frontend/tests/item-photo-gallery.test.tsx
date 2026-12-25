@@ -12,9 +12,7 @@ vi.mock('@/lib/hooks/use-preferences', () => ({
   usePreferences: () => ({ data: preferenceState.data }),
 }));
 vi.mock('next/image', () => ({ default: ({ fill, ...props }: any) => <img {...props} /> }));
-vi.mock('@/components/generate-pairings-dialog', () => ({ GeneratePairingsDialog: () => null }));
 vi.mock('@/components/item-usage', () => ({ ItemUsage: () => null }));
-vi.mock('@/lib/feature-switches', () => ({ PAIRINGS_ENABLED: true }));
 vi.mock('@/lib/hooks/use-features', () => ({ useFeatures: () => ({ data: {} }) }));
 vi.mock('@/lib/hooks/use-items', async (importOriginal) => {
   const original = await importOriginal<typeof import('@/lib/hooks/use-items')>();
@@ -210,9 +208,7 @@ it('hides outfit generation for underwear and restores actions for other types',
   for (const type of ['underwear', 'shirt', 'socks', 'underwear']) {
     rerender(view(type));
     openItemMenu();
-    for (const title of ['titles.suggestOutfit', 'titles.findMatchingOutfits']) {
-      if (type === 'underwear') expect(screen.queryByRole('menuitem', { name: title })).not.toBeInTheDocument();
-      else expect(screen.getByRole('menuitem', { name: title })).toBeInTheDocument();
-    }
+    const offered = screen.queryAllByRole('menuitem', { name: 'titles.suggestOutfit' });
+    expect(offered).toHaveLength(type === 'underwear' ? 0 : 1);
   }
 });

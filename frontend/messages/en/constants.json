@@ -93,7 +93,6 @@
     "external": "External",
     "manual": "Manual",
     "onDemand": "On Demand",
-    "pairing": "Pairing",
     "scheduled": "Scheduled"
   },
   "patterns": {

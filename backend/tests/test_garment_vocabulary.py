@@ -4,7 +4,6 @@ from pathlib import Path
 
 import pytest
 
-from app.models.outfit import PAIRING_OCCASION
 from app.services.ai_service import (
     TAGGING_PROMPT,
     VALID_COLORS,
@@ -176,17 +175,13 @@ def test_types_for_role_is_derived_from_the_vocabulary():
 
 
 def test_outfit_prompt_template_tokens_are_all_rendered():
-    for name in ("recommendation", "item_pairing"):
-        assert "<<" not in render_outfit_prompt(load_prompt(name))
+    assert "<<" not in render_outfit_prompt(load_prompt("recommendation"))
 
 
-@pytest.mark.parametrize("prompt_name", ["recommendation", "item_pairing"])
-def test_outfit_prompts_list_the_vocabulary_for_each_silhouette_role(prompt_name):
-    prompt = render_outfit_prompt(load_prompt(prompt_name))
+def test_the_outfit_prompt_lists_the_vocabulary_for_each_silhouette_role():
+    prompt = render_outfit_prompt(load_prompt("recommendation"))
     for role in ("base_top", "bottom", "full_body", "suit", "footwear", "legwear"):
-        assert f"({', '.join(types_for_role(role))})" in prompt, (
-            f"{role} missing from {prompt_name}"
-        )
+        assert f"({', '.join(types_for_role(role))})" in prompt, role
 
 
 @pytest.mark.parametrize(
@@ -233,10 +228,6 @@ PRE_VOCABULARY_OCCASIONS = {
 
 def test_occasions_are_the_union_every_validator_accepted():
     assert set(OCCASIONS) == PRE_VOCABULARY_OCCASIONS
-
-
-def test_server_set_pairing_occasion_cannot_be_authored():
-    assert PAIRING_OCCASION not in OCCASIONS
 
 
 # Without a range the scorer treats an occasion as casual, which ranked jeans first for interviews.

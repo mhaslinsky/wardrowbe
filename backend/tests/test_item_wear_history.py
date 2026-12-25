@@ -44,7 +44,7 @@ async def item_history(client, headers, item):
 async def item_outfits(client, headers, item):
     response = await client.get(
         "/api/v1/outfits",
-        params={"item_id": str(item.id), "is_pairing": "false", "owned_only": "true"},
+        params={"item_id": str(item.id), "owned_only": "true"},
         headers=headers,
     )
     assert response.status_code == 200, response.text
@@ -151,11 +151,6 @@ async def test_item_in_no_outfit_shows_empty_lists(client, db_session, test_user
     listed = await item_outfits(client, auth_headers, items["t-shirt"])
     assert listed["outfits"] == []
     assert listed["total"] == 0
-    pairings = await client.get(
-        "/api/v1/pairings", params={"item_id": str(items["t-shirt"].id)}, headers=auth_headers
-    )
-    assert pairings.status_code == 200, pairings.text
-    assert pairings.json()["total"] == 0
 
 
 async def test_item_worn_on_its_own_shows_a_wear_without_an_outfit(
@@ -205,22 +200,3 @@ async def test_row_with_a_ride_along_piece_its_record_lacks_is_listed_as_itself(
     listed = await item_outfits(client, auth_headers, items["socks"])
     assert [outfit["id"] for outfit in listed["outfits"]] == [str(with_socks.id)]
     assert str(suggestion.outfit_id) not in {outfit["id"] for outfit in listed["outfits"]}
-
-
-async def test_row_sharing_a_worn_pairings_pieces_stays_in_the_outfits_list(
-    client, db_session, test_user, auth_headers
-):
-    items = await wardrobe(db_session, test_user.id, "t-shirt", "jeans")
-    pieces = list(items.values())
-    today = get_user_today(test_user)
-    pairing = await source(
-        db_session, test_user, [item.id for item in pieces], day=today, kind="pairing"
-    )
-    await db_session.commit()
-    await wore(client, auth_headers, pairing.id, today, pieces)
-    await db_session.refresh(pairing)
-    assert pairing.identity_key is not None
-    row = await dated_row(db_session, test_user, pieces, today - timedelta(days=1))
-
-    listed = await item_outfits(client, auth_headers, items["t-shirt"])
-    assert [outfit["id"] for outfit in listed["outfits"]] == [str(row.id)]

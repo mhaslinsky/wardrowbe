@@ -36,7 +36,6 @@ async def capabilities() -> dict[str, Any]:
         "features": {
             "external_tagging": True,
             "external_suggestions": True,
-            "external_pairings": True,
         },
         "version": "1.0.0",
     }

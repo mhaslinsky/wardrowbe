@@ -49,9 +49,8 @@ const NARROW_NAMES = {
   ready: 'filters.readyToWear',
   replacements: 'filters.replacements',
   ai: 'list.fromAi',
-  pairings: 'filters.pairings',
 } as const;
-const NARROW_EMPTY = { replacements: 'empty.replacements', ai: 'empty.ai', pairings: 'empty.pairings' } as const;
+const NARROW_EMPTY = { replacements: 'empty.replacements', ai: 'empty.ai' } as const;
 
 export function OutfitsScreen() {
   const t = useTranslations('outfits');

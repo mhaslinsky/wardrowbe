@@ -3,7 +3,7 @@
 Text comes from one source and is never put together field by field, because an
 outfit's own copy is the oldest one and suggestions differ from each other.
 
-- An outfit (pages, lists, records, pairings): the newest suggestion holding a tip,
+- An outfit (pages, lists, records): the newest suggestion holding a tip,
   highlights or reasoning, with its weather. Else the outfit's own values. With no text
   anywhere, the newest forecast may still show.
 - A wear: the suggestion it names. Else the outfit rule's text, with only the named

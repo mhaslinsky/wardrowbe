@@ -388,7 +388,7 @@ export const OUTFIT_STATUSES = [
 
 export type OutfitStatus = (typeof OUTFIT_STATUSES)[number];
 
-export type OutfitSource = 'scheduled' | 'on_demand' | 'manual' | 'pairing' | 'external';
+export type OutfitSource = 'scheduled' | 'on_demand' | 'manual' | 'external';
 
 export interface OutfitPhotoFields {
   selfie_photo?: { image_url: string; medium_url?: string } | null;
@@ -441,64 +441,3 @@ export interface SuggestRequest {
   include_items?: string[];
 }
 
-// Pairing types
-export interface SourceItem {
-  id: string;
-  type: string;
-  subtype: string | null;
-  name: string | null;
-  primary_color: string | null;
-  image_path: string;
-  thumbnail_path: string | null;
-  image_url: string;
-  thumbnail_url: string | null;
-}
-
-export interface PairingItem extends OutfitItem {
-  image_path: string;
-  image_url: string;
-}
-
-export interface Pairing
-  extends Pick<
-    Outfit,
-    | 'id'
-    | 'occasion'
-    | 'status'
-    | 'source'
-    | 'reasoning'
-    | 'style_notes'
-    | 'season'
-    | 'formality'
-    | 'palette'
-    | 'notes'
-    | 'highlights'
-    | 'family_ratings'
-    | 'family_rating_average'
-    | 'family_rating_count'
-    | 'created_at'
-  > {
-  // The matched outfit; `id` is the pairing's own and only delete uses it.
-  outfit_id: string;
-  scheduled_for: string;
-  source_item: SourceItem | null;
-  items: PairingItem[];
-  feedback: Pick<FeedbackSummary, 'rating' | 'worn_at'> | null;
-}
-
-export interface PairingListResponse {
-  pairings: Pairing[];
-  total: number;
-  page: number;
-  page_size: number;
-  has_more: boolean;
-}
-
-export interface GeneratePairingsRequest {
-  num_pairings: number;
-}
-
-export interface GeneratePairingsResponse {
-  generated: number;
-  pairings: Pairing[];
-}

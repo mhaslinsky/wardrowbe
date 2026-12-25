@@ -642,7 +642,7 @@ async def test_export_all_users_permissions_and_exclusive_create(
     suggestion = OutfitSuggestion(
         outfit_id=outfit.id,
         user_id=test_user.id,
-        origin="pairing",
+        origin="on_demand",
         status="worn",
         suggested_for=date(2026, 1, 1),
         ai_call_id=own.id,

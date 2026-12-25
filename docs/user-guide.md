@@ -88,7 +88,7 @@ If you own several identical copies of a piece, such as three pairs of the same 
 
 Turn on **Indoor only** in **Edit item** for pieces you only wear at home, such as sweatpants or loungewear. Wherever Twill picks clothes for you, it uses them only for the **Lounge** occasion: outfit suggestions, scheduled outfits, trip plans, **What would I wear it with?** and inspiration matches. One exception: a piece you pick under **Build around a piece** is always used. On the web, an occasion picker shows **Lounge** only when it's already your saved default, **Trips** never offers it, and Inspiration always plans for a casual occasion.
 
-The item dialog's **Used in** section lists the outfits and pairings that include the item, with the date each was last worn or planned (or **Saved** for a saved outfit with neither). Under outfits, each outfit appears once, even if it was suggested or worn on several days. An outfit that a pairing matched also appears under pairings, once for each pairing. Outfits also list one you once wore the item with, such as socks. Outfits and pairings that include a piece still on your **Wishlist** are left out. Select one to open it, and use **Load More** when a list is long.
+The item dialog's **Used in** section lists the outfits that include the item, with the date each was last worn or planned (or **Saved** for a saved outfit with neither). Each outfit appears once, even if it was suggested or worn on several days. The list also has any outfit you once wore the item with, such as socks. Outfits that include a piece still on your **Wishlist** are left out. Select one to open it, and use **Load More** when the list is long.
 
 Beside the item's name are **Toggle favorite**, **Edit item** and **More actions** (the three dots). **More actions** creates an outfit with the item, rotates or replaces its photo, removes a background, splits the photo and retries AI analysis. You can also choose a primary image in **Edit item**, and delete the item at the bottom of the dialog. Deletion asks for confirmation and cannot be undone. If another change to your outfits is running, nothing is deleted: try again. A bulk delete counts such an item as failed. An item you have worn, or that is in an outfit you have worn or rated, cannot be deleted: it can only be archived, so your history and ratings stay complete. Twill says why and offers **Archive**; nothing is archived until you choose it. When you delete several items and some can only be archived, a summary shows how many were deleted, how many can only be archived and how many failed. Choose **Archive all** to archive the ones that cannot be deleted. To find archived items, open **Filter** on a phone, or use the column on a computer, then open **More** and choose **Archived**, then choose **Restore** on an item to bring it back. The **Archived** view has no export, and its bulk actions are limited to deleting. An item you archive, restore or delete leaves your selection. If **Archive all** cannot archive some items, they stay selected so you can try again. **Delete** leaves alone any selected item that no longer matches the view you are in, and says how many. Deleting any other item takes it out of the outfits that held it and drops their AI previews. An outfit left with the same main pieces as another is combined with it, and the combined outfit is marked **Never** only if that was chosen after its last wear and after a 4 or 5 rating. Any other outfit that loses a main piece loses its **Never** mark, and an outfit left with no pieces is deleted.
 
@@ -108,7 +108,7 @@ Long bottoms have their own types: **Chinos**, **Trousers** (slacks and dress pa
 
 **Camisole**, **Bodysuit**, and **Sweatshirt** are tops, and an outfit gets only one of them or another top. **Heels** and **Flats** are footwear, **Poncho** is an outer layer for rain, and **Watch** is an accessory. Items you already own keep their type: a watch band saved as **Accessories** stays that way unless you change it in **Edit item** or run **Re-analyze and replace AI tags**.
 
-Choose **Robe** for loungewear. Robes stay out of outfit suggestions, pairings, and buying-check outfit ideas. You can add them to a manual outfit and its preview. The default wash interval is three wears, adjustable in **Settings > Washing**.
+Choose **Robe** for loungewear. Robes stay out of outfit suggestions and buying-check outfit ideas. You can add them to a manual outfit and its preview. The default wash interval is three wears, adjustable in **Settings > Washing**.
 
 Sources: [upload form](../frontend/components/add-item-dialog.tsx), [accepted image types](../frontend/lib/image-types.ts), [closet screen](../frontend/components/look/closet/closet-screen.tsx), [item dialog](../frontend/components/item-detail-dialog.tsx), [outfit preview dialog](../frontend/components/outfit-preview-dialog.tsx), [English wardrobe labels](../frontend/messages/en/wardrobe.json), [redraw controls](../frontend/components/photo-redraw-controls.tsx), [redraw service](../backend/app/services/photo_redraw_service.py).
 
@@ -142,12 +142,12 @@ For the skill and JSON formats, clear **Include my style preferences and sizes**
 - **Swap one** or **Swap a piece** replaces a garment and logs the outfit with it. **Rate** rates the outfit.
 - **Never**, at the bottom on a phone and beside **Swap a piece** and **Rate** on a computer, asks once and cannot be undone. See what it does under **Suggest an outfit**.
 - The large picture is your own photo of the outfit where there is one, even a photo from another day, unless you chose the AI picture under **Show on card**. The strip on top never shows a photo from another day.
-- An outfit without a picture shows its pieces and **See it on me**. A picture is drawn only when you choose it, because each drawing uses your AI service. **Drawing your picture** stands over the outfit until it is ready. **See clothes on yourself** explains the reference photos it needs.
+- An outfit without a picture shows its pieces and **See it on me**. A picture is drawn only when you choose it, because each drawing uses your AI service. **Drawing your picture** stands over the outfit until it is ready. If a drawing fails, **Preview failed** stands there instead; over a drawn picture, select it to open the outfit and redraw. **See clothes on yourself** explains the reference photos it needs.
 - With no open suggestion, choose **Get options**.
 - Once you have logged an outfit, **Today** shows what you are wearing, with **Undo** on the picture. Right after **Wear this**, **Undo** is with the answer buttons instead. Any other outfit logged that day is named above the picture with its own **Undo**.
 - **Get another idea** opens **Suggest Outfit**, where you can ask for new suggestions, plan tomorrow, build around a piece, pick one of your outfits or a past one, or **Replace** what you logged.
 
-The strip on top shows the past six days, today and two days ahead. Select a past day's picture to open what you wore. Select an empty past day to log it on **Suggest Outfit**. Select a day ahead to plan it; a planned day shows its outfit. An outfit without a picture shows up to four of its main pieces. **Schedules**, notification channels and **Analytics** are under **More**.
+The strip on top shows the past six days, today and two days ahead. A narrow phone leaves out the oldest one or two. Select a past day's picture to open what you wore. Select an empty past day to log it on **Suggest Outfit**. Select a day ahead to plan it; a planned day shows its outfit. An outfit without a picture shows up to four of its main pieces. **Schedules**, notification channels and **Analytics** are under **More**.
 
 ### Plan a day ahead
 
@@ -174,7 +174,7 @@ In **Settings > Suggestions**, under **Outfit options per day**, choose 1 to 5. 
 5. **Not today** passes on the option for that date. **Never** also keeps that outfit out of future suggestions. It withdraws the outfit's other open suggestions for today and later, including scheduled notifications not yet sent, and trip days that held it show **No outfit**. Wearing the outfit or rating it 4 or 5 stars allows it again but does not bring those back. Both ask **What was wrong?** Add an optional note, such as "too dressy for sweatpants", then confirm. Ctrl+Enter or Cmd+Enter also sends it. Later suggestions take the note into account. If you use Home Assistant, a dismissed suggestion also leaves the today view, and its "wore today" action logs today's suggestion with the pieces you still own.
 6. The page lists only suggestions that are still open for the selected date. If a request leaves none open, it shows **No open suggestions**; if it adds none, **Nothing new this time**. If AI is off or down, you can still pick one of your outfits.
 
-Integrations that write their own suggestions use `POST /api/v1/outfits/suggestions` and `POST /api/v1/pairings/item/{id}`. When the pieces that count are an outfit you marked **Never**, even with different socks, both answer 409 with `error_code` `OUTFIT_MARKED_NEVER` and the outfit's name in the message, and store nothing. Wearing that outfit or rating it 4 or 5 stars clears the mark.
+Integrations that write their own suggestions use `POST /api/v1/outfits/suggestions`. When the pieces that count are an outfit you marked **Never**, even with different socks, it answers 409 with `error_code` `OUTFIT_MARKED_NEVER` and the outfit's name in the message, and stores nothing. Wearing that outfit or rating it 4 or 5 stars clears the mark.
 
 An inspiration photo that matches such an outfit is saved and linked to it, with no suggestion.
 
@@ -185,10 +185,6 @@ Pieces marked **Indoor only** are suggested only for the **Lounge** occasion, wh
 Suggestions skip shoes and bottoms worn twice in seven days, except for pieces you include and those needed to keep at least four choices per category.
 
 Suggestions aim for pieces at about the same level of dressiness, and options that mix very casual pieces with dressy ones are listed last.
-
-### Build around a piece with Pairings
-
-Pairings is not available for now.
 
 ### Recreate an inspiration photo
 
@@ -271,7 +267,7 @@ The outfit page also shows:
 
 A link or bookmark to an outfit that was merged into another opens the remaining outfit.
 
-**History** opens on the month. A day you wore something shows its picture: your own photo, else the outfit's AI picture if you chose it for the card, else its main pieces, without small ones such as socks and accessories (an outfit of only small pieces shows those). A day with several outfits shows the first picture and how many there are. A dot marks a day with a scheduled suggestion, another a day with a suggestion you asked for. A suggested pairing marks no day until you wear it.
+**History** opens on the month. A day you wore something shows its picture: your own photo, else the outfit's AI picture if you chose it for the card, else its main pieces, without small ones such as socks and accessories (an outfit of only small pieces shows those). A day with several outfits shows the first picture and how many there are. A dot marks a day with a scheduled suggestion, another a day with a suggestion you asked for.
 
 Tap a day to see its outfits (below the calendar on a phone, beside it on a computer), both worn and suggested, with their stars; tap an outfit to open it, and tap the day again to close it. A planned outfit is shown as its pieces. With no day chosen, the space shows the clothes and shoes you wore twice or more that month (swipe the row if there are more than four); socks, underwear and accessories are not counted. Change months with the buttons at the bottom of a phone screen, or the arrows at the top on a computer.
 
@@ -541,7 +537,7 @@ docker compose exec backend python -m app.cli.export_ai_calls --output /data/war
 
 Choose a new path in an existing directory. The command creates a mode-0600 JSON Lines file, reports an explicit row count, and fails without overwriting an existing file. Each line has `schema_version: 1`. Export includes family ratings with their author's ID; owner API responses exclude feedback authored by other people.
 
-**Bought it** and **Passed** feedback links to the latest successful `pairing` or `considering_preview` call and, independently, the latest successful `buy_check` call for the owned item. Each call must precede the decision's last update. Failed attempts, tagging, redraws, older calls and calls made at or after the decision receive none. Both the owner API and the export include these links.
+**Bought it** and **Passed** feedback links to the latest successful `considering_preview` call (or an older `pairing` call) and, independently, the latest successful `buy_check` call for the owned item. Each call must precede the decision's last update. Failed attempts, tagging, redraws, older calls and calls made at or after the decision receive none. Both the owner API and the export include these links.
 
 Saving or wearing a copy of a suggested outfit adds feedback to the original call, so one call can carry several outfit feedback rows.
 

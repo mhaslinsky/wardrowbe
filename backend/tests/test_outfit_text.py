@@ -7,7 +7,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import event, select, text
 
-from app.models.outfit import Outfit, OutfitItem, OutfitSource
+from app.models.outfit import Outfit, OutfitItem
 from app.models.outfit_record import OutfitSuggestion, OutfitWear
 from app.models.user import User
 from app.services.notification_service import outfit_card
@@ -94,31 +94,6 @@ async def test_a_suggestions_text_is_used_over_the_outfits_own(
     reply = (await client.get(f"/api/v1/outfits/{outfit.id}", headers=auth_headers)).json()
 
     assert shown(reply) == SHOWN
-
-
-async def test_a_pairing_entry_reads_the_suggestion(
-    client, auth_headers, db_session, test_user, items
-):
-    outfit = await bare_outfit(
-        db_session,
-        test_user,
-        items,
-        source=OutfitSource.pairing,
-        source_item_id=items[1].id,
-        scheduled_for=date(2026, 3, 1),
-    )
-    db_session.add(suggestion_for(outfit, origin="pairing"))
-    await db_session.commit()
-
-    listed = await client.get("/api/v1/pairings", headers=auth_headers)
-
-    assert listed.status_code == 200, listed.text
-    (row,) = listed.json()["pairings"]
-    assert (row["reasoning"], row["style_notes"], row["highlights"]) == (
-        "Mild day",
-        "Cuff it",
-        ["Soft"],
-    )
 
 
 async def test_a_stored_tip_that_is_not_text_is_left_out(
@@ -422,20 +397,28 @@ async def test_a_longer_list_asks_for_suggestions_no_more_often(
     assert await count([3]) == one
 
 
-async def test_a_pairing_on_an_outfit_without_a_date_is_listed(
-    client, auth_headers, db_session, test_user, items
+@pytest.mark.parametrize("matched", [False, True])
+async def test_an_agents_notes_never_reach_a_prompt(
+    client, auth_headers, db_session, test_user, items, matched
 ):
-    outfit = await bare_outfit(db_session, test_user, items)
-    db_session.add(suggestion_for(outfit, origin="pairing", source_item_id=items[1].id))
-    await db_session.commit()
-
-    listed = await client.get("/api/v1/pairings", headers=auth_headers)
-
-    assert listed.status_code == 200, listed.text
-    (row,) = listed.json()["pairings"]
-    assert (row["outfit_id"], row["scheduled_for"]) == (str(outfit.id), "2026-03-01")
-    assert (row["reasoning"], row["style_notes"], row["highlights"]) == (
-        "Mild day",
-        "Cuff it",
-        ["Soft"],
+    ids = [str(items[number].id) for number in (1, 2, 3)]
+    if matched:
+        # Notes that already hold the agent's line beside the wearer's, as a folded record does.
+        await bare_outfit(db_session, test_user, items, notes="Mine\nAgent words")
+        await db_session.commit()
+    created = await client.post(
+        "/api/v1/outfits/suggestions",
+        json={"items": ids, "occasion": "casual", "notes": "Agent words"},
+        headers=auth_headers,
     )
+    assert created.status_code == 201, created.text
+    await db_session.refresh(test_user, ["preferences"])
+
+    service = RecommendationService(db_session)
+    numbers = {number: item.id for number, item in items.items()}
+    with generation_fakes(service, {"outfits": [{"items": [1, 2, 3]}]}, numbers) as (ai, _, _):
+        await service.generate_recommendations(test_user, "casual", weather_override=weather())
+
+    notes = await service._get_recent_outfit_notes(test_user)
+    assert [note["comment"] for note in notes] == (["Mine"] if matched else [])
+    assert "Agent words" not in str(ai.generate_text.call_args)

@@ -10,7 +10,6 @@ from app.api.pagination import PaginationParams
 from app.models.item import ClothingItem, ItemStatus
 from app.models.notification import Notification, NotificationStatus
 from app.models.outfit import Outfit, OutfitItem, OutfitSource, OutfitStatus
-from tests.pairing_helpers import suggest_pairing
 
 app = FastAPI()
 
@@ -79,10 +78,6 @@ def _outfits(user_id, source_item: ClothingItem, source: OutfitSource) -> list[O
     return outfits
 
 
-def _pairings(user_id, source_item, source) -> list[Outfit]:
-    return [suggest_pairing(outfit) for outfit in _outfits(user_id, source_item, source)]
-
-
 def _notifications(user_id, _source_item, _source) -> list[Notification]:
     return [
         Notification(
@@ -107,11 +102,9 @@ def _offset_params(page: int) -> dict:
     ("url", "make_rows", "source", "params", "rows_key"),
     [
         ("/api/v1/outfits", _outfits, OutfitSource.manual, _page_params, "outfits"),
-        ("/api/v1/pairings", _pairings, OutfitSource.pairing, _page_params, "pairings"),
-        ("/api/v1/pairings/item/{item}", _pairings, OutfitSource.pairing, _page_params, "pairings"),
         ("/api/v1/notifications/history", _notifications, None, _offset_params, None),
     ],
-    ids=["outfits", "pairings", "item-pairings", "notification-history"],
+    ids=["outfits", "notification-history"],
 )
 async def test_rows_created_together_page_in_one_total_order(
     client, db_session, test_user, auth_headers, url, make_rows, source, params, rows_key
@@ -130,9 +123,7 @@ async def test_rows_created_together_page_in_one_total_order(
 
     seen: list[str] = []
     for page in range(1, BATCH_SIZE // PAGE_SIZE + 2):
-        response = await client.get(
-            url.format(item=item.id), params=params(page), headers=auth_headers
-        )
+        response = await client.get(url, params=params(page), headers=auth_headers)
         assert response.status_code == 200
         body = response.json()
         seen.extend(row["id"] for row in (body[rows_key] if rows_key else body))

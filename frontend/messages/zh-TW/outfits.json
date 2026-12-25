@@ -33,7 +33,6 @@
     "external": "外部",
     "lookbookTemplate": "已儲存的穿搭",
     "outfitFallback": "{occasion} 穿搭",
-    "pairing": "搭配",
     "replacement": "替換",
     "studio": "工作室",
     "woreInsteadFallback": "{occasion}(改穿)",
@@ -108,7 +107,6 @@
     "ai": "還沒有 AI 建議。",
     "all": "還沒有穿搭。快來建立你的第一套造型！",
     "myLooks": "還沒有儲存的穿搭。",
-    "pairings": "還沒有搭配。",
     "replacements": "還沒有替換穿搭。",
     "worn": "還沒有穿著記錄。",
     "ready": "沒有可直接穿的穿搭。"
@@ -118,7 +116,6 @@
     "ai": "AI",
     "all": "全部",
     "lookbook": "已儲存",
-    "pairings": "搭配",
     "replacements": "替換",
     "worn": "已穿過",
     "readyToWear": "可直接穿"

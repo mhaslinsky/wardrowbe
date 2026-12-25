@@ -288,14 +288,6 @@ describe('planning', () => {
     await waitFor(() => expect(state.post).toHaveBeenCalled())
     expect(state.post.mock.calls).toEqual([['/suggestions/plan', { outfit_id: 'Ready look', date: TOMORROW }]])
   })
-  it('takes a row left by a deleted pairing for no plan', async () => {
-    state.rows = [{ ...row('Pair', 'manual', TOMORROW), occasion: 'pairing' }, row('Blue day', 'manual', TOMORROW)]
-    show()
-    expect(await within(await planned()).findByRole('link')).toHaveTextContent('Blue day')
-    fireEvent.click(within(await planned()).getByRole('button', { name: 'remove' }))
-    expect(await within(await planned()).findByText('nothing')).toBeInTheDocument()
-    expect(posted()).toEqual(['/suggestions/s-Blue day/skip'])
-  })
   it('forgets a pressed button once its request has settled on another outfit', async () => {
     state.post.mockImplementationOnce(async (path, body) => answers(path, { ...body, outfit_id: 'Ready look' }))
     const { client } = show()

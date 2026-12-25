@@ -111,13 +111,13 @@ async def test_names_of_one_kind_keep_the_usual_order(
     assert await name_of(db_session, kept) == expected
 
 
-@pytest.mark.parametrize("case", ["pairing suggestion", "another outfits suggestion"])
+@pytest.mark.parametrize("case", ["agent suggestion", "another outfits suggestion"])
 async def test_only_an_outfits_own_suggested_title_gives_way(db_session, test_user, case):
     shirt, pants = await closet(db_session, test_user)
     older = await outfit(db_session, test_user, [shirt, pants], day=0, name="Mine")
     newer = await outfit(db_session, test_user, [shirt, pants], day=1, name=TITLE)
-    if case == "pairing suggestion":
-        await offered(db_session, test_user, newer, origin="pairing")
+    if case == "agent suggestion":
+        await offered(db_session, test_user, newer, origin="external")
     else:
         await offered(db_session, test_user, older)
 

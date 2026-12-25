@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { buildCalendarIndicators } from '@/lib/outfits/calendar-indicators';
 
-const suggested = (suggested_for: string, origin?: string, occasion = 'casual') => ({ suggested_for, origin, occasion });
+const suggested = (suggested_for: string, origin?: string) => ({ suggested_for, origin });
 const day = (flags: Partial<{ scheduled: boolean; onDemand: boolean; worn: boolean }>) => ({
   scheduled: false, onDemand: false, worn: false, ...flags,
 });
@@ -18,11 +18,10 @@ describe('buildCalendarIndicators', () => {
   });
 
   // A range reply captured from GET /suggestions, ids shortened.
-  it('dots the expired and skipped days of a real reply, and not its pairing day', () => {
+  it('dots the expired and skipped days of a real reply', () => {
     const reply = [
       { id: 'one', outfit_id: 'look', suggested_for: '2026-12-19', occasion: 'casual', status: 'expired', origin: 'scheduled', viewed_at: null, proposed_items: [] },
       { id: 'two', outfit_id: 'look', suggested_for: '2026-12-20', occasion: 'casual', status: 'skipped', origin: 'on_demand', viewed_at: null, proposed_items: [] },
-      { id: 'three', outfit_id: 'look', suggested_for: '2026-12-21', occasion: 'pairing', status: 'expired', origin: 'pairing', viewed_at: null, proposed_items: [] },
     ];
     expect(Array.from(buildCalendarIndicators(reply, []))).toEqual([
       ['2026-12-19', day({ scheduled: true })],
@@ -30,15 +29,7 @@ describe('buildCalendarIndicators', () => {
     ]);
   });
 
-  it('marks no day for a suggested pairing, by occasion or origin', () => {
-    const map = buildCalendarIndicators(
-      [suggested('2026-07-30', 'external', 'pairing'), suggested('2026-07-31', 'pairing')],
-      [],
-    );
-    expect(map.size).toBe(0);
-  });
-
-  it('marks a worn day, a worn pairing included, beside any suggestion', () => {
+  it('marks a worn day beside any suggestion', () => {
     const map = buildCalendarIndicators([suggested('2026-07-30', 'scheduled')], ['2026-07-30', '2026-07-31']);
     expect(map.get('2026-07-30')).toEqual(day({ scheduled: true, worn: true }));
     expect(map.get('2026-07-31')).toEqual(day({ worn: true }));

@@ -36,7 +36,6 @@ export const NAMESPACES = [
   'notifications',
   'analytics',
   'learning',
-  'pairings',
   'outfits',
   'constants',
   'errors',

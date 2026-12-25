@@ -25,7 +25,6 @@ import {
   Scissors,
   Undo2,
   ImagePlus,
-  Layers,
   Droplets,
   ChevronDown,
   ChevronLeft,
@@ -98,8 +97,6 @@ import {
 } from '@/lib/hooks/use-translated-constants';
 import { ColorEyedropper } from '@/components/color-eyedropper';
 import { ACCEPTED_IMAGE_INPUT } from '@/lib/image-types';
-import { GeneratePairingsDialog } from '@/components/generate-pairings-dialog';
-import { PAIRINGS_ENABLED } from '@/lib/feature-switches';
 import { ItemUsage } from '@/components/item-usage';
 import { PhotoRedrawControls } from '@/components/photo-redraw-controls';
 import { ItemTagsEditor, PieceLengthSelect } from '@/components/item-tags-editor';
@@ -201,7 +198,6 @@ export function ItemDetailDialog({ item, open, onOpenChange, onItemLeft }: ItemD
   const [isEditing, setIsEditing] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showReplaceConfirm, setShowReplaceConfirm] = useState(false);
-  const [showPairingsDialog, setShowPairingsDialog] = useState(false);
   const [imageKey, setImageKey] = useState(0);
   const [editForm, setEditForm] = useState<EditForm>({
     name: '',
@@ -592,12 +588,6 @@ export function ItemDetailDialog({ item, open, onOpenChange, onItemLeft }: ItemD
                 >
                   {!isGlasses && ITEM_ROLE[normalizedItemType] !== 'underwear' && (
                     <>
-                      {PAIRINGS_ENABLED && (
-                        <DropdownMenuItem className="min-h-11 gap-3" onSelect={() => setShowPairingsDialog(true)} disabled={item.status !== 'ready'}>
-                          <Layers aria-hidden className="h-5 w-5 shrink-0" />
-                          {t('titles.findMatchingOutfits')}
-                        </DropdownMenuItem>
-                      )}
                       <DropdownMenuItem
                         className="min-h-11 gap-3"
                         onSelect={() => {
@@ -1454,13 +1444,6 @@ export function ItemDetailDialog({ item, open, onOpenChange, onItemLeft }: ItemD
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-
-      {/* Generate Pairings Dialog */}
-      <GeneratePairingsDialog
-        item={item}
-        open={showPairingsDialog}
-        onOpenChange={setShowPairingsDialog}
-      />
     </>
   );
 }

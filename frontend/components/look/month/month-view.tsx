@@ -12,7 +12,6 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { cardOutfit } from '@/lib/hooks/use-day-outfits';
 import { useUserToday } from '@/lib/hooks/use-user';
 import { isWornSuggestion, useSuggestionCards, useSuggestionsBetween, useWearsBetween } from '@/lib/hooks/use-wears';
-import { isPairingSuggestion } from '@/lib/outfits/calendar-indicators';
 import { formatDate, formatDateKey, parseDateString } from '@/lib/utils';
 import { DayOutfit, MostWorn, type DayEntry } from './day-panel';
 import { mostWorn } from './month-data';
@@ -51,7 +50,7 @@ export function MonthView() {
   const entries: DayEntry[] = day ? [
     ...dayWears.map((wear) => ({ key: wear.wear_id, outfit: wear.outfit, rating: wear.outfit.feedback?.rating ?? null })),
     ...(cardsQuery.data ?? [])
-      .filter((row) => row.suggested_for === day && !isPairingSuggestion(row) && !isWornSuggestion(row, dayWears))
+      .filter((row) => row.suggested_for === day && !isWornSuggestion(row, dayWears))
       .map((row) => ({
         key: row.id,
         outfit: cardOutfit(row),

@@ -33,7 +33,6 @@
     "external": "外部",
     "lookbookTemplate": "保存したコーデ",
     "outfitFallback": "{occasion}コーデ",
-    "pairing": "ペアリング",
     "replacement": "差し替え",
     "studio": "スタジオ",
     "woreInsteadFallback": "{occasion}(代わりに着用)",
@@ -108,7 +107,6 @@
     "ai": "AIの提案はまだありません。",
     "all": "コーデはまだありません。最初の一着を作りましょう！",
     "myLooks": "保存したコーデはまだありません。",
-    "pairings": "ペアリングはまだありません。",
     "replacements": "差し替えコーデはまだありません。",
     "worn": "着用したコーデはまだありません。",
     "ready": "着用可能なコーデはありません。"
@@ -118,7 +116,6 @@
     "ai": "AI",
     "all": "すべて",
     "lookbook": "保存済み",
-    "pairings": "ペアリング",
     "replacements": "差し替え",
     "worn": "着用済み",
     "readyToWear": "着用可能"

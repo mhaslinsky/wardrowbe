@@ -316,7 +316,6 @@
     "titles": {
       "analysisInProgress": "Analisi in corso...",
       "deleteImage": "Elimina immagine",
-      "findMatchingOutfits": "Trova outfit abbinati",
       "moreActions": "Altre azioni",
       "reanalyzeAndReplace": "Rianalizza e sostituisci i tag IA",
       "reanalyzeWithAI": "Rianalizza con IA",
@@ -333,11 +332,10 @@
     "type": "Tipo",
     "unrecognizedType": "L’IA ha rilevato “{value}”, che non è un tipo supportato. Scegli il tipo più vicino qui sotto; puoi mantenere “{value}” come sottotipo.",
     "usage": {
-      "empty": "Non ancora in nessun outfit o abbinamento.",
+      "empty": "Non ancora in nessun outfit.",
       "loadFailed": "Impossibile caricare tutti i punti in cui è usato questo capo.",
       "lookbook": "Salvati",
       "outfits": "Outfit ({count})",
-      "pairings": "Abbinamenti ({count})",
       "title": "Usato in"
     },
     "view": {

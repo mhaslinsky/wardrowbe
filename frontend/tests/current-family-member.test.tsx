@@ -14,7 +14,7 @@ import {
 import { useUserProfile } from '@/lib/hooks/use-user'
 import type { Family } from '@/lib/types'
 
-vi.mock('@/lib/feature-switches', () => ({ PAIRINGS_ENABLED: false, FAMILY_ENABLED: true }))
+vi.mock('@/lib/feature-switches', () => ({ FAMILY_ENABLED: true }))
 
 vi.mock('@/lib/hooks/use-user', () => ({ useUserProfile: vi.fn() }))
 vi.mock('@/lib/hooks/use-family', async (importOriginal) => ({

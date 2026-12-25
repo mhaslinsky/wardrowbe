@@ -29,7 +29,6 @@ vi.mock('next/image', () => ({ default: ({ fill, priority, ...props }: any) => <
 vi.mock('@/components/add-item-dialog', () => ({ AddItemDialog: () => null }))
 vi.mock('@/components/analysis-queue-panel', () => ({ AnalysisQueuePanel: () => null }))
 vi.mock('@/components/bulk-action-toolbar', () => ({ BulkActionToolbar: () => null }))
-vi.mock('@/components/generate-pairings-dialog', () => ({ GeneratePairingsDialog: () => null }))
 vi.mock('@/lib/hooks/use-features', () => ({ useFeatures: () => ({ data: {} }) }))
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),

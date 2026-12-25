@@ -1,13 +1,8 @@
-import json
 from itertools import combinations
-from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
 
-from app.models.outfit import Outfit, OutfitItem
-from app.services.pairing_service import PairingService
 from app.utils.clothing import (
     ITEM_ROLE,
     WardrobeComposition,
@@ -839,66 +834,3 @@ def test_overshirt_without_any_base_rejects_the_suggestion(mandatory):
         )
         == []
     )
-
-
-def test_pairing_prompt_requires_a_thin_base_under_an_overshirt():
-    prompt = render_outfit_prompt(load_prompt("item_pairing"))
-    assert "middle layer (vest, cardigan, overshirt)" in prompt
-    assert "Wear an overshirt over a tee, henley or thin long-sleeve tee only" in prompt
-
-
-async def _generate_pairing(source, available, selected):
-    numbers = {index: item.id for index, item in enumerate([source, *available], 1)}
-    database = AsyncMock()
-    database.add = MagicMock()
-    database.begin_nested = MagicMock()
-    database.execute.return_value = MagicMock()
-    database.scalar.return_value = None
-    service = PairingService(database)
-    response = SimpleNamespace(content=json.dumps([{"items": selected}]), model="stub")
-    with (
-        patch.object(service, "get_pairing", AsyncMock()),
-        patch.object(service, "get_source_item", AsyncMock(return_value=source)),
-        patch.object(service, "get_available_items", AsyncMock(return_value=available)),
-        patch.object(
-            service, "_format_items_for_prompt", return_value=("source", "items", 1, numbers)
-        ),
-        patch(
-            "app.services.pairing_service.AIService.generate_text", AsyncMock(return_value=response)
-        ),
-    ):
-        result = await service.generate_pairings(
-            SimpleNamespace(id=uuid4(), timezone="UTC", preferences=None), source.id
-        )
-    writes = [call.args[0] for call in database.add.call_args_list]
-    return result, [
-        *writes,
-        *(link for row in writes if isinstance(row, Outfit) for link in row.items),
-    ]
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("thick", [None, "sweater", "hoodie", "cardigan"])
-@pytest.mark.parametrize("legacy", [False, True])
-async def test_pairing_repairs_overshirt_layers_before_persisting(thick, legacy):
-    source = SimpleNamespace(
-        id=uuid4(), type="shirt" if legacy else "overshirt", subtype="shacket" if legacy else None
-    )
-    available = [
-        SimpleNamespace(id=uuid4(), type=kind, subtype=None)
-        for kind in ["pants", "sneakers", "t-shirt", *([thick] if thick else [])]
-    ]
-    _, writes = await _generate_pairing(source, available, [1, 2, 3, *([5] if thick else [])])
-    saved = [row.item_id for row in writes if isinstance(row, OutfitItem)]
-    assert set(saved) == {source.id, *(item.id for item in available[:3])}
-
-
-@pytest.mark.asyncio
-async def test_pairing_rejects_a_mandatory_overshirt_without_a_base():
-    source = SimpleNamespace(id=uuid4(), type="overshirt", subtype=None)
-    available = [
-        SimpleNamespace(id=uuid4(), type=kind, subtype=None) for kind in ["pants", "sneakers"]
-    ]
-    result, writes = await _generate_pairing(source, available, [1, 2, 3])
-    assert result == []
-    assert writes == []

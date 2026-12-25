@@ -13,7 +13,6 @@ from sqlalchemy.orm import selectinload
 from app.models.considering import owned_item
 from app.models.item import ClothingItem
 from app.models.outfit import (
-    PAIRING_SOURCE_CLAUSE,
     Outfit,
     OutfitItem,
     OutfitSource,
@@ -306,8 +305,6 @@ class TripService:
                 .where(
                     OutfitSuggestion.id.in_(suggestion_ids),
                     OutfitSuggestion.user_id == user_id,
-                    # A pairing lives on the Pairings page too, so the trip does not take it.
-                    OutfitSuggestion.origin != "pairing",
                 )
                 .returning(OutfitSuggestion.outfit_id)
             )
@@ -330,7 +327,6 @@ class TripService:
                 Outfit.identity_key.is_(None),
                 Outfit.scheduled_for.in_(remaining_dates),
                 Outfit.source.in_((OutfitSource.scheduled, OutfitSource.on_demand)),
-                ~PAIRING_SOURCE_CLAUSE,
                 Outfit.cloned_from_outfit_id.is_(None),
                 Outfit.replaces_outfit_id.is_(None),
             )

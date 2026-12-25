@@ -316,7 +316,6 @@
     "titles": {
       "analysisInProgress": "分析進行中...",
       "deleteImage": "刪除圖片",
-      "findMatchingOutfits": "尋找搭配穿搭",
       "moreActions": "更多操作",
       "reanalyzeAndReplace": "重新分析並取代 AI 標籤",
       "reanalyzeWithAI": "用 AI 重新分析",
@@ -333,11 +332,10 @@
     "type": "類型",
     "unrecognizedType": "AI 辨識為「{value}」，但這不是支援的類型。請在下方選擇最接近的類型；可以將「{value}」保留為子類型。",
     "usage": {
-      "empty": "尚未出現在任何穿搭或穿搭組合中。",
+      "empty": "尚未出現在任何穿搭中。",
       "loadFailed": "無法完整載入此單品的使用情況。",
       "lookbook": "已儲存",
       "outfits": "穿搭（{count}）",
-      "pairings": "穿搭組合（{count}）",
       "title": "用於"
     },
     "view": {

@@ -95,11 +95,11 @@ it('Not today answers only that suggestion record', async () => {
   expect(posted()).toEqual([['/suggestions/first/not-today']])
 })
 
-it('Not today never answers a pairing with the same date and pieces', async () => {
+it('Not today never answers an inspiration look with the same date and pieces', async () => {
   const fallback = vi.mocked(api.get).getMockImplementation()!
   vi.mocked(api.get).mockImplementation(async (path, options) => {
     if (path !== '/suggestions') return fallback(path, options)
-    return open.length ? [{ ...record('pairing', 'blue'), origin: 'pairing' }, record('first', 'blue')] : []
+    return open.length ? [{ ...record('inspired', 'blue'), origin: 'inspiration' }, record('first', 'blue')] : []
   })
 
   await generate()

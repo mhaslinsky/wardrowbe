@@ -6,7 +6,6 @@ import { garmentImageUrl } from '@/lib/garment-image';
 import {
   BookmarkCheck,
   Bot,
-  Layers,
   RefreshCw,
   Shirt,
   Sparkles,
@@ -82,13 +81,6 @@ function getSourceBadge(outfit: OutfitCardData, t: OutfitCardTranslator): {
     return {
       label: t('studio'),
       icon: <Shirt className="h-3 w-3" />,
-      className: 'bg-muted text-foreground border-border',
-    };
-  }
-  if (outfit.source === 'pairing') {
-    return {
-      label: t('pairing'),
-      icon: <Layers className="h-3 w-3" />,
       className: 'bg-muted text-foreground border-border',
     };
   }

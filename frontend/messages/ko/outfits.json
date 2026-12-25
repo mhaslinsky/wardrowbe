@@ -33,7 +33,6 @@
     "external": "외부",
     "lookbookTemplate": "저장한 코디",
     "outfitFallback": "{occasion} 코디",
-    "pairing": "페어링",
     "replacement": "대체",
     "studio": "스튜디오",
     "woreInsteadFallback": "{occasion} (대신 착용)",
@@ -108,7 +107,6 @@
     "ai": "아직 AI 추천이 없어요.",
     "all": "아직 코디가 없어요. 첫 룩을 만들어 보세요!",
     "myLooks": "아직 저장한 코디가 없어요.",
-    "pairings": "아직 페어링이 없어요.",
     "replacements": "아직 대체 코디가 없어요.",
     "worn": "아직 착용한 코디가 없어요.",
     "ready": "바로 입을 수 있는 코디가 없어요."
@@ -118,7 +116,6 @@
     "ai": "AI",
     "all": "전체",
     "lookbook": "저장됨",
-    "pairings": "페어링",
     "replacements": "대체",
     "worn": "착용함",
     "readyToWear": "바로 입기"

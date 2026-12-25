@@ -316,7 +316,6 @@
     "titles": {
       "analysisInProgress": "分析中...",
       "deleteImage": "画像を削除",
-      "findMatchingOutfits": "マッチするコーデを探す",
       "moreActions": "その他の操作",
       "reanalyzeAndReplace": "AIタグを再分析して置き換える",
       "reanalyzeWithAI": "AIで再分析",
@@ -333,11 +332,10 @@
     "type": "タイプ",
     "unrecognizedType": "AIは「{value}」と判定しましたが、対応していない種類です。下から最も近い種類を選んでください。「{value}」はサブタイプとして残せます。",
     "usage": {
-      "empty": "まだどのコーデや組み合わせにも含まれていません。",
+      "empty": "まだどのコーデにも含まれていません。",
       "loadFailed": "このアイテムの使用先をすべて読み込めませんでした。",
       "lookbook": "保存済み",
       "outfits": "コーデ（{count}）",
-      "pairings": "組み合わせ（{count}）",
       "title": "使用先"
     },
     "view": {

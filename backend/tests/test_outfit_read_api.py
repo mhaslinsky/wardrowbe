@@ -333,14 +333,14 @@ async def _wear_and_list_replacements(client, db_session, test_user, auth_header
     [
         ({"is_lookbook": "true"}, {"saved"}),
         ({"worn": "true"}, {"worn"}),
-        ({"has_source_item": "true"}, {"pairing"}),
+        ({"has_source_item": "true"}, {"source-item"}),
         ({"source": "scheduled,on_demand"}, {"worn"}),
         ({"ready_to_wear": "true"}, {"worn", "saved"}),
         ({"is_lookbook": "true", "search": "%"}, {"saved"}),
-        ({"search": "Casual", "occasions": "casual"}, {"pairing", "worn"}),
+        ({"search": "Casual", "occasions": "casual"}, {"source-item", "worn"}),
         ({"search": "missing"}, set()),
     ],
-    ids=["lookbook", "worn", "pairing", "ai", "ready", "name", "occasion", "empty"],
+    ids=["lookbook", "worn", "source-item", "ai", "ready", "name", "occasion", "empty"],
 )
 async def test_list_filters_use_outfit_records(
     client, db_session, test_user, auth_headers, filters, expected
@@ -350,11 +350,13 @@ async def test_list_filters_use_outfit_records(
     worn = await suggest(db_session, test_user, [items["t-shirt"]], today)
     await wore(client, auth_headers, worn.outfit_id, today, [items["t-shirt"]])
     items["t-shirt"].needs_wash = False
-    pairing = await suggest(db_session, test_user, [items["jeans"]], today, origin="pairing")
-    pairing_outfit = await db_session.get(Outfit, pairing.outfit_id)
-    pairing_outfit.name = "Pairing"
+    sourced = await suggest(db_session, test_user, [items["jeans"]], today, origin="external")
+    sourced.source_item_id = items["jeans"].id
+    sourced_outfit = await db_session.get(Outfit, sourced.outfit_id)
+    sourced_outfit.name = "Built around jeans"
     items["jeans"].needs_wash = True
-    unowned = await suggest(db_session, test_user, [items["boots"]], today, origin="pairing")
+    unowned = await suggest(db_session, test_user, [items["boots"]], today, origin="external")
+    unowned.source_item_id = items["boots"].id
     unowned_outfit = await db_session.get(Outfit, unowned.outfit_id)
     unowned_outfit.occasion = "formal"
     db_session.add(ItemPurchase(item_id=items["boots"].id, state="considering"))
@@ -370,7 +372,7 @@ async def test_list_filters_use_outfit_records(
     await db_session.commit()
 
     records = await list_records(client, auth_headers, view="all", **filters)
-    ids = {"worn": worn.outfit_id, "saved": saved.id, "pairing": pairing.outfit_id}
+    ids = {"worn": worn.outfit_id, "saved": saved.id, "source-item": sourced.outfit_id}
     assert {record["id"] for record in records["outfits"]} == {str(ids[key]) for key in expected}
     assert records["total"] == len(expected)
     assert str(unowned.outfit_id) not in {record["id"] for record in records["outfits"]}
