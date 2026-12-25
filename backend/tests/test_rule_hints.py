@@ -50,6 +50,38 @@ class TestHints:
         assert [piece["id"] for piece in hint["fixes"]] == [str(hats[0].id)]
         assert await self._codes(client, auth_headers, tee, hats[2]) == []
 
+    @pytest.mark.parametrize("kind", ["hat", "tie", "underwear"])
+    async def test_a_piece_worn_beside_others_must_go_with_the_one_of_its_kind(
+        self, client, db_session, test_user, auth_headers, add, kind
+    ):
+        tee, worn, banned, free = await _save(db_session, test_user, TEE, *[{"type": kind}] * 3)
+        for target in (banned, free):
+            await add(tee, "with", target)
+        await add(banned, "never", worn)
+        (hint,) = await _hints(client, auth_headers, [tee.id, worn.id])
+        assert [piece["id"] for piece in hint["fixes"]] == [str(free.id)]
+
+    async def test_a_piece_worn_in_one_place_may_be_swapped_for_one_it_never_goes_with(
+        self, client, db_session, test_user, auth_headers, add
+    ):
+        tee, jeans, chinos = await _save(db_session, test_user, TEE, JEANS, {"type": "chinos"})
+        await add(tee, "with", chinos)
+        await add(chinos, "never", jeans)
+        (hint,) = await _hints(client, auth_headers, [tee.id, jeans.id])
+        assert [piece["id"] for piece in hint["fixes"]] == [str(chinos.id)]
+
+    async def test_a_named_piece_without_a_known_type_is_offered_while_it_is_clean(
+        self, client, db_session, test_user, auth_headers, add
+    ):
+        tee, untyped, _ = await _save(db_session, test_user, TEE, *[{"type": "unknown"}] * 2)
+        await add(tee, "with", untyped)
+        (hint,) = await _hints(client, auth_headers, [tee.id])
+        assert [piece["id"] for piece in hint["fixes"]] == [str(untyped.id)]
+        untyped.needs_wash = True
+        await db_session.commit()
+        (hint,) = await _hints(client, auth_headers, [tee.id])
+        assert hint["fixes"] == []
+
     @pytest.mark.parametrize("gone", ["archived", "wishlist"])
     async def test_a_target_out_of_the_closet_is_not_asked_for(
         self, client, db_session, test_user, auth_headers, add, listed, gone
