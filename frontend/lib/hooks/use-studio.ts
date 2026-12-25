@@ -24,6 +24,8 @@ export function useCreateStudioOutfit() {
   const qc = useQueryClient();
   useSetTokenIfAvailable();
   return useMutation({
+    // Build words its own errors, some unlike the server's.
+    meta: { toastsOwnErrors: true },
     mutationFn: (payload: StudioCreatePayload) =>
       api.post<Outfit & WearReply>('/outfits/studio', payload),
     onSuccess: (_, payload) => {
