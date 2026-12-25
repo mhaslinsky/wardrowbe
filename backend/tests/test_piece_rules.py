@@ -340,3 +340,12 @@ def test_a_persons_with_wins_over_a_sock_rule():
         broken.code for broken in broken_rules([CROPPED, low], None, [rule(CROPPED, "with", crew)])
     ]
     assert codes == ["wear_with", "cropped_bottom"]
+
+
+def test_socks_put_with_the_sneakers_win_over_the_shorts():
+    outfit = [SHORTS, LOW_SNEAKERS, crew := socks("crew")]
+    assert [broken.code for broken in broken_rules(outfit, None)] == ["shorts_low_sneakers"]
+    for target in (LOW_SNEAKERS, "sneakers", SHORTS):
+        assert broken_rules(outfit, None, [rule(crew, "with", target)]) == []
+    (broken,) = broken_rules([*outfit, HAT], None, [rule(crew, "with", HAT)])
+    assert broken.code == "shorts_low_sneakers"

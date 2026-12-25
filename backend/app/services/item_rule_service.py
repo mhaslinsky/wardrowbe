@@ -132,16 +132,19 @@ class ItemRuleService:
     async def add(self, owner_id: UUID, item_id: UUID, data: ItemRuleCreate) -> ListedRule:
         target_id = data.target_item_id
         # Both ends are locked, in id order, so two rules that disagree cannot be added at once.
+        # key_share still lets others write rows that only point at a piece, such as an outfit's.
         rows = await self.db.execute(
             select(ClothingItem, owned_item())
             .where(ClothingItem.id.in_({item_id, target_id}), ClothingItem.user_id == owner_id)
             .order_by(ClothingItem.id)
-            .with_for_update(of=ClothingItem)
+            .with_for_update(of=ClothingItem, key_share=True)
             .execution_options(populate_existing=True)
         )
         found = {piece.id: (piece, owned) for piece, owned in rows}
         if item_id not in found:
             raise _not_found("Item")
+        if not found[item_id][1]:
+            raise _refused(422, "RULE_PIECE_NOT_OWNED", "Only a piece you own can have rules")
         if target_id == item_id:
             raise _refused(422, "RULE_ON_ITSELF", "Choose another piece")
         target, owned = found.get(target_id, (None, False))

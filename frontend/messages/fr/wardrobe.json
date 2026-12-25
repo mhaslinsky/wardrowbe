@@ -1,4 +1,22 @@
 {
+  "clearOut": {
+    "noWear": "Aucun port noté depuis le {date}",
+    "keep": "Garder",
+    "no": "Non",
+    "wearMore": "Porter plus souvent",
+    "why": "Pourquoi pas ?",
+    "iWearIt": "Je le porte",
+    "saving": "Je le réserve",
+    "doesntFit": "Ne me va pas",
+    "notMyStyle": "Pas mon style",
+    "sell": "Vendre",
+    "donate": "Donner",
+    "saved": "Enregistré",
+    "archived": "Archivé",
+    "empty": "Aucune question pour l’instant",
+    "loadFailed": "Impossible de charger les pièces",
+    "left": "{count, plural, =0 {C’est tout pour l’instant} one {Encore # pour une autre fois} other {Encore # pour une autre fois}}"
+  },
   "archive": {
     "skipped": "{count, plural, one {# article n'est plus dans cette vue} other {# articles ne sont plus dans cette vue}}",
     "restoreNamed": "Restaurer {name}",

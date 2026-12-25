@@ -257,23 +257,28 @@ def _is_low_sneaker(piece: Any) -> bool:
     )
 
 
-def _sock_demands(pieces: Sequence[Any], inseam_cm: object) -> list[tuple[str, Any, tuple]]:
-    """What the outfit's other pieces ask of its socks, strongest first."""
+def _sock_demands(
+    pieces: Sequence[Any], inseam_cm: object
+) -> list[tuple[str, tuple[Any, ...], tuple[str, ...]]]:
+    """What the outfit's other pieces ask of its socks, strongest first.
+
+    Each has the pieces it is about, and the first of them is the one that asks.
+    """
     legs = [(piece, leg_length(piece, inseam_cm)) for piece in pieces]
     demands = [
-        ("cropped_bottom", piece, TALL_SOCKS)
+        ("cropped_bottom", (piece,), TALL_SOCKS)
         for piece, length in legs
         if length and length.value == "cropped"
     ]
     for piece in pieces:
         if _text(piece.type).strip() == "boots":
-            demands.append(("boots", piece, TALL_SOCKS))
+            demands.append(("boots", (piece,), TALL_SOCKS))
         elif _is_dress_shoe(piece):
-            demands.append(("dress_shoes", piece, TALL_SOCKS))
+            demands.append(("dress_shoes", (piece,), TALL_SOCKS))
     # Shorts give way to all of the above, so two rules never ask for opposite socks.
-    if not demands and any(_is_low_sneaker(piece) for piece in pieces):
+    if not demands and (sneakers := [piece for piece in pieces if _is_low_sneaker(piece)]):
         demands = [
-            ("shorts_low_sneakers", piece, LOW_SOCKS)
+            ("shorts_low_sneakers", (piece, *sneakers), LOW_SOCKS)
             for piece, length in legs
             if length and length.value == "short"
         ]
@@ -323,13 +328,16 @@ def _broken_person_rules(pieces: Sequence[Any], rules: Sequence[PieceRule]) -> l
     ]
 
 
-def _person_chose(socks: Any, asking: Any, rules: Sequence[PieceRule]) -> bool:
-    """Whether a person's "with" asks for exactly these socks, or puts them with this piece."""
+def _person_chose(socks: Any, about: Sequence[Any], rules: Sequence[PieceRule]) -> bool:
+    """Whether a "with" asks for exactly these socks, or puts them with a piece the rule is about."""
     return any(
         rule.kind == WITH
         and (
             rule.target_id == socks.id
-            or (rule.asked_by == socks.id and rule.covers(asking.id, asking.type))
+            or (
+                rule.asked_by == socks.id
+                and any(rule.covers(piece.id, piece.type) for piece in about)
+            )
         )
         for rule in rules
     )
@@ -347,11 +355,11 @@ def broken_rules(
     held = [rule for rule in rules if rule.asked_by in worn]
     demands = _sock_demands(pieces, inseam_cm)
     return _broken_person_rules(pieces, held) + [
-        BrokenRule(code, asked_by=asking.id, broken_by=socks.id, allowed=allowed)
+        BrokenRule(code, asked_by=about[0].id, broken_by=socks.id, allowed=allowed)
         for socks in pieces
         if (height := sock_height(socks)) and height.value
-        for code, asking, allowed in demands
-        if height.value not in allowed and not _person_chose(socks, asking, held)
+        for code, about, allowed in demands
+        if height.value not in allowed and not _person_chose(socks, about, held)
     ]
 
 
