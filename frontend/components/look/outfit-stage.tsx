@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { DrawingState, PICTURE_RATIO } from '@/components/look/outfit/picture-frame';
 import { clothesClass } from '@/components/look/tile';
 import { measureWords, PHOTO_TEXT, SHADE_AT_WORDS_END, SHADE_WORDS_END, type Edge, type Measured, type Measurement } from '@/components/look/photo-tone';
-import { useFlick, type Side } from '@/components/look/use-flick';
+import { flickKey, useFlick, type Side } from '@/components/look/use-flick';
 import { useOutfitPreview } from '@/lib/hooks/use-outfit-preview';
 import { useOutfitTitle } from '@/lib/hooks/use-outfit-title';
 import { useTypeLabel } from '@/lib/hooks/use-translated-constants';
@@ -102,7 +102,7 @@ function Picture({ outfit, front, onImage }: { outfit: Outfit; front: boolean; o
 const SETTLES = 'motion-safe:transition-[transform,opacity] motion-safe:duration-200 motion-safe:ease-out';
 const AWAY: Record<Side, string> = { no: 'translateX(-140%) rotate(-16deg)', yes: 'translateY(-40%) scale(0.1)' };
 
-function cardProps(away: Side | undefined, moved: number | null) {
+export function cardProps(away: Side | undefined, moved: number | null) {
   return {
     className: cn(
       'absolute inset-0 origin-[50%_90%]',
@@ -115,15 +115,13 @@ function cardProps(away: Side | undefined, moved: number | null) {
 }
 
 /** The word of where the picture is heading. */
-function Heading({ lean }: { lean: Side | null }) {
-  const day = useTranslations('outfits.day');
-  const t = useTranslations('dashboard.today');
+export function Heading({ lean, no, yes }: { lean: Side | null; no: string; yes: string }) {
   const word = 'absolute top-[45%] max-w-[60%] font-title text-display uppercase text-foreground';
   return (
     <div aria-hidden="true" className={cn('pointer-events-none absolute inset-0', !lean && 'hidden')}>
       <div className="absolute inset-0 bg-background/60" />
-      <span data-word="no" className={cn(word, 'right-4 text-right', lean !== 'no' && 'hidden')}>{day('notToday')}</span>
-      <span data-word="yes" className={cn(word, 'left-4', lean !== 'yes' && 'hidden')}>{t('wear')}</span>
+      <span data-word="no" className={cn(word, 'right-4 text-right', lean !== 'no' && 'hidden')}>{no}</span>
+      <span data-word="yes" className={cn(word, 'left-4', lean !== 'yes' && 'hidden')}>{yes}</span>
     </div>
   );
 }
@@ -146,6 +144,8 @@ export function OutfitStage({ current, next, weather, undo, onSwap, disabled, cl
   className?: string;
 }) {
   const t = useTranslations('dashboard.today');
+  const day = useTranslations('outfits.day');
+  const words = { no: day('notToday'), yes: t('wear') };
   const titleOf = useOutfitTitle();
   const { outfit, label } = current;
   // Once the current picture has left, the next one is in front and can be flicked.
@@ -194,12 +194,9 @@ export function OutfitStage({ current, next, weather, undo, onSwap, disabled, cl
       {...handlers}
       onDragStart={(event) => event.preventDefault()}
       onKeyDown={(event) => {
-        if (event.target !== event.currentTarget || !onFlick || disabled || !current.id) return;
-        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-        // With a modifier the arrow is the browser's, such as Back.
-        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-        event.preventDefault();
-        if (!event.repeat) onFlick(event.key === 'ArrowLeft' ? 'no' : 'yes', current.id);
+        if (!onFlick || disabled || !current.id) return;
+        const side = flickKey(event);
+        if (side) onFlick(side, current.id);
       }}
       data-picture
       // Stays focusable once worn, so that the answer does not throw the focus away.
@@ -217,7 +214,7 @@ export function OutfitStage({ current, next, weather, undo, onSwap, disabled, cl
       {next && (
         <div key={`next:${next.outfit.id}`} data-stage="next" aria-hidden="true" {...cardProps(queued, away ? moved : null)} {...(moved === null && !away && { className: 'invisible absolute inset-0' })}>
           <Picture outfit={next.outfit} front={false} />
-          <Heading lean={away ? lean : null} />
+          <Heading lean={away ? lean : null} {...words} />
         </div>
       )}
       <div key={`current:${outfit.id}`} data-stage="current" {...cardProps(away, away ? null : moved)}>
@@ -243,7 +240,7 @@ export function OutfitStage({ current, next, weather, undo, onSwap, disabled, cl
             )}
           </div>
         </div>
-        <Heading lean={away ? null : lean} />
+        <Heading lean={away ? null : lean} {...words} />
       </div>
     </section>
   );

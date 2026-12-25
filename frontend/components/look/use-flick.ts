@@ -8,6 +8,15 @@ const SHOWS = 30;
 // Less than this is a tap that wobbled.
 const STARTS = 8;
 
+/** The side an arrow key maps to on a focused picture. With a modifier the arrow is the browser's, such as Back. */
+export function flickKey(event: React.KeyboardEvent): Side | null {
+  if (event.target !== event.currentTarget || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return null;
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return null;
+  event.preventDefault();
+  if (event.repeat) return null;
+  return event.key === 'ArrowLeft' ? 'no' : 'yes';
+}
+
 /** A sideways drag. Up and down stay with the browser, which cancels the pointer when it scrolls. */
 export function useFlick({ target, enabled, onFlick, onLean }: {
   /** The outfit in front. A drag belongs to the one it began on. */

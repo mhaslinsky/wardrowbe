@@ -1031,6 +1031,15 @@ describe('the state of a piece', () => {
     expect(screen.queryByText('Analysis Failed')).not.toBeInTheDocument()
   })
 
+  it.each([['sell', 'Sell'], ['donate', 'Donate'], ['split', 'Archived'], [undefined, 'Archived']])('marks a piece archived with the reason %s', async (reason, label) => {
+    at('archived=true')
+    stored = [item('i1', { is_archived: true, archive_reason: reason })]
+    open()
+    const tile = (await screen.findByText('Shirt i1')).closest('li') as HTMLElement
+
+    expect(within(tile).getByText(label)).toBeInTheDocument()
+  })
+
   it('marks an archived piece and restores from its caption', async () => {
     at('archived=true')
     stored = [item('i1', { is_archived: true })]

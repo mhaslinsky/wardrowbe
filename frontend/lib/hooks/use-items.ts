@@ -488,7 +488,7 @@ export function useArchiveItems() {
   });
 }
 
-function invalidateArchiveViews(queryClient: QueryClient, ids: string[]) {
+export function invalidateArchiveViews(queryClient: QueryClient, ids: string[]) {
   ids.forEach((id) => queryClient.invalidateQueries({ queryKey: queryKeys.item(id) }));
   queryClient.invalidateQueries({ queryKey: queryKeys.items.all });
   queryClient.invalidateQueries({ queryKey: queryKeys.itemTypes });

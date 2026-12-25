@@ -1,4 +1,22 @@
 {
+  "clearOut": {
+    "noWear": "Kein Tragen erfasst seit {date}",
+    "keep": "Behalten",
+    "no": "Nein",
+    "wearMore": "Öfter tragen",
+    "why": "Warum nicht?",
+    "iWearIt": "Ich trage es",
+    "saving": "Hebe ich auf",
+    "doesntFit": "Passt nicht",
+    "notMyStyle": "Nicht mein Stil",
+    "sell": "Verkaufen",
+    "donate": "Spenden",
+    "saved": "Gespeichert",
+    "archived": "Archiviert",
+    "empty": "Nichts zu fragen",
+    "loadFailed": "Teile konnten nicht geladen werden",
+    "left": "{count, plural, =0 {Das ist alles fürs Erste} one {Noch # für ein andermal} other {Noch # für ein andermal}}"
+  },
   "archive": {
     "skipped": "{count, plural, one {# Teil ist nicht mehr in dieser Ansicht} other {# Teile sind nicht mehr in dieser Ansicht}}",
     "restoreNamed": "{name} wiederherstellen",
