@@ -1,6 +1,6 @@
 """Suggestions keep a person's "wear with" and "never with" rules."""
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
@@ -9,6 +9,7 @@ from sqlalchemy import event
 
 from app.models.item import ItemHistory
 from app.models.item_rule import ItemRule
+from app.models.outfit import Outfit
 from app.services.recommendation_service import (
     AIRecommendationError,
     RecommendationService,
@@ -65,6 +66,53 @@ async def test_no_suggestion_is_made_when_every_option_breaks_a_never(suggest):
 async def test_a_piece_the_person_asked_for_stays(suggest):
     _, worn = await suggest([*OUTFIT, PANTS, TEE], [1, 2, 3], [NEVER], include=[2])
     assert worn == {5, 2, 3}
+
+
+async def test_a_repaired_option_is_not_one_that_is_already_open(suggest, db_session, test_user):
+    specs = [*OUTFIT, PANTS, PANTS]
+    outfit, worn = await suggest(specs, [1, 2, 3], [NEVER], more_picks=[[1, 2, 3]])
+    first = {link.item_id for link in outfit.items}
+    items = suggest.harness.items
+    assert worn < {1, 3, 4, 5}
+    _, second = await _run(db_session, test_user, items[:3])
+    assert second != first and second < {item.id for item in items}
+    # Nothing else is left to try, and the day already has its options.
+    with pytest.raises(AssertionError, match="no option"):
+        await _run(db_session, test_user, items[:3])
+
+
+async def test_a_repaired_option_marked_never_gives_way_to_the_next(suggest, db_session, test_user):
+    specs = [*OUTFIT, PANTS, PANTS]
+    outfit, _ = await suggest(specs, [1, 2, 3], [NEVER])
+    stored = await db_session.get(Outfit, outfit.id)
+    stored.never_at = datetime.now(UTC)
+    await db_session.commit()
+    _, second = await _run(db_session, test_user, suggest.harness.items[:3])
+    assert second != {link.item_id for link in outfit.items}
+    assert not {suggest.harness.items[1].id} & second
+
+
+async def test_options_kept_for_later_keep_the_order_of_the_spares(suggest):
+    first, second = uuid4(), uuid4()
+    specs = [*OUTFIT, {**PANTS, "id": first}, {**PANTS, "id": second}]
+    await suggest(specs, [1, 2, 3], [NEVER], more_picks=[[2, 3]])
+    ((_, _, (kept,)), _) = suggest.harness.push.call_args
+    assert {str(first), str(second)} <= set(kept["_spare_ids"])
+    # Both are left out of the prompt's list, so only the saved order can tell them apart.
+    for best, other in ((3, 4), (4, 3)):
+        specs = [*OUTFIT, *({**PANTS, "id": uuid4()} for _ in range(2))]
+        ids = [str(specs[place]["id"]) for place in (best, other)]
+        _, worn = await suggest(
+            specs, [1, 2, 3], [NEVER], cached=True, text={"_spare_ids": ids}, offered=3
+        )
+        assert best + 1 in worn
+
+
+async def test_a_coat_stays_when_it_is_cold(suggest):
+    coat = {"type": "coat"}
+    with patch("app.services.recommendation_service.needs_outerwear", return_value=True):
+        with pytest.raises(AIRecommendationError):
+            await suggest([*OUTFIT, coat], [1, 2, 3, 4], [(4, "never", 1)])
 
 
 @pytest.mark.parametrize("change", [{"needs_wash": True}, {"is_archived": True}])
@@ -148,9 +196,11 @@ async def _run(db_session, user, picked=None, **options):
             service, "_get_recently_suggested_outfit_combinations", AsyncMock(return_value=set())
         ),
     ):
-        (outfit,) = await service.generate_recommendations(
+        outfits = await service.generate_recommendations(
             user, "casual", weather_override=weather(temp=18), **options
         )
+        assert outfits, "no option"
+        (outfit,) = outfits
     return ai.generate_text.call_args.args[0], {link.item_id for link in outfit.items}
 
 

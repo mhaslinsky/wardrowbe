@@ -94,6 +94,13 @@ describe('analytics numbers', () => {
     expect(busy).toHaveTextContent('Dec 1412 · percent');
   });
 
+  it('leads from the line about pieces without a wear to Clear out, and from no other', () => {
+    state.analytics = { data: { ...analytics, insight_items: [{ key: 'insightNeverWorn', params: { count: 3 } }, { key: 'insightStartAdding', params: {} }] }, isLoading: false, isError: false };
+    render(<AnalyticsPage />);
+    expect(part('insights.title').getAllByRole('link')).toEqual([part('insights.title').getByRole('link', { name: 'insightNeverWorn' })]);
+    expect(part('insights.title').getByRole('link')).toHaveAttribute('href', '/dashboard/clear-out');
+  });
+
   it('says what is missing when the closet is empty', () => {
     state.analytics = { data: { ...analytics, color_distribution: [], type_distribution: [], most_worn: [], least_worn: [], never_worn: [], acceptance_trend: [], insights: [] }, isLoading: false, isError: false };
     render(<AnalyticsPage />);

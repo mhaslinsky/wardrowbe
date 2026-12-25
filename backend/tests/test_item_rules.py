@@ -10,13 +10,16 @@ from sqlalchemy.exc import IntegrityError
 
 from app.models.considering import ItemPurchase
 from app.models.item_rule import ItemRule
+from app.models.outfit import Outfit, OutfitItem
 from app.schemas.item_rule import ItemRuleCreate
 from app.services.item_rule_service import ItemRuleService
+from app.services.item_service import ItemService
+from app.utils.timezone import get_user_today
 from tests.migration_helpers import migration_downgrade
+from tests.test_day_options import TEST_HANG_CEILING_SECONDS
 from tests.test_family_feed import family_viewer
 from tests.test_sock_suggestions import TEE, _save
 
-HANG_CEILING_SECONDS = 30
 JEANS, HAT = {"type": "jeans"}, {"type": "hat"}
 
 
@@ -88,6 +91,26 @@ async def test_a_never_is_listed_on_both_pieces_and_a_with_on_its_own_only(
     assert await listed(hat) == {("never", "jeans", None, False)}
 
 
+async def test_a_listed_rule_says_whether_the_piece_at_the_other_end_is_archived(
+    client, db_session, test_user, auth_headers, add
+):
+    tee, jeans, hat = await _save(db_session, test_user, TEE, JEANS, {**HAT, "is_archived": True})
+    await add(tee, "never", jeans)
+    await add(tee, "with", "belt")
+    created = await add(tee, "with", hat)
+    assert created["piece_archived"] is True
+
+    async def archived(item):
+        rules = (await client.get(url(item), headers=auth_headers)).json()
+        return {(rule["piece"] or {}).get("id"): rule["piece_archived"] for rule in rules}
+
+    assert await archived(tee) == {str(jeans.id): False, None: False, str(hat.id): True}
+    tee.is_archived = True
+    await db_session.commit()
+    # The other end of a rule that another piece holds is that piece.
+    assert await archived(jeans) == {str(tee.id): True}
+
+
 async def test_a_rule_is_deleted_on_the_piece_that_holds_it(
     client, db_session, test_user, auth_headers, add, listed
 ):
@@ -110,6 +133,8 @@ async def test_only_owned_pieces_can_be_named(db_session, test_user, add):
         await add(tee, "with", target, refused=(422, "RULE_TARGET_NOT_OWNED"))
     await add(tee, "never", tee, refused=(422, "RULE_ON_ITSELF"))
     await add(tee, "with", archived)
+    for target in ("hat", tee):
+        await add(wished, "never", target, refused=(422, "RULE_PIECE_NOT_OWNED"))
 
 
 @pytest.mark.parametrize(
@@ -190,7 +215,7 @@ async def test_a_rule_waits_for_one_being_added_that_it_disagrees_with(
             await session.scalar(text("SELECT pg_backend_pid()")) for session in (holding, rival)
         ]
         second = asyncio.create_task(ItemRuleService(rival).add(test_user.id, jeans.id, banned))
-        async with asyncio.timeout(HANG_CEILING_SECONDS):
+        async with asyncio.timeout(TEST_HANG_CEILING_SECONDS):
             while not second.done() and not await db_session.scalar(
                 text("SELECT CAST(:holder AS integer) = ANY(pg_blocking_pids(:waiter))"),
                 {"holder": holder, "waiter": waiter},
@@ -200,6 +225,39 @@ async def test_a_rule_waits_for_one_being_added_that_it_disagrees_with(
         with pytest.raises(HTTPException) as refusal:
             await second
     assert refusal.value.detail["error_code"] == "RULE_CONFLICT"
+
+
+async def test_a_rule_does_not_wait_for_an_outfit_being_saved_with_its_pieces(
+    db_session, session_maker, test_user
+):
+    tee, jeans = await _save(db_session, test_user, TEE, JEANS)
+    owner_id = test_user.id
+    outfit = Outfit(user_id=owner_id, occasion="casual")
+    db_session.add(outfit)
+    await db_session.commit()
+    never = ItemRuleCreate(kind="never", target_item_id=jeans.id)
+    async with session_maker() as saving, session_maker() as ruling:
+        # Each holds what the other needs next, which would be a deadlock.
+        saving.add(OutfitItem(outfit_id=outfit.id, item_id=tee.id, position=0))
+        await saving.flush()
+        async with asyncio.timeout(TEST_HANG_CEILING_SECONDS):
+            await ItemRuleService(ruling).add(owner_id, tee.id, never)
+            saving.add(OutfitItem(outfit_id=outfit.id, item_id=jeans.id, position=1))
+            await saving.flush()
+        await saving.commit()
+        await ruling.commit()
+    assert await _holders(db_session, tee) == [tee.id]
+    worn = select(OutfitItem.item_id).where(OutfitItem.outfit_id == outfit.id)
+    assert set(await db_session.scalars(worn)) == {tee.id, jeans.id}
+
+
+async def test_wears_touch_their_pieces_in_the_order_a_rule_locks_them(db_session, test_user):
+    ids = sorted((uuid4() for _ in range(4)), reverse=True)
+    await _save(db_session, test_user, *({**TEE, "id": item_id} for item_id in ids))
+    histories = await ItemService(db_session).record_wears(
+        test_user.id, ids, get_user_today(test_user)
+    )
+    assert [history.item_id for history in histories] == ids[::-1]
 
 
 async def test_never_with_one_piece_of_a_wanted_type_is_allowed(db_session, test_user, add):

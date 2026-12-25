@@ -1,4 +1,22 @@
 {
+  "clearOut": {
+    "noWear": "No wear logged since {date}",
+    "keep": "Keep",
+    "no": "No",
+    "wearMore": "Wear it more",
+    "why": "Why not?",
+    "iWearIt": "I wear it",
+    "saving": "Saving it",
+    "doesntFit": "Doesn't fit",
+    "notMyStyle": "Not my style",
+    "sell": "Sell",
+    "donate": "Donate",
+    "saved": "Saved",
+    "archived": "Archived",
+    "empty": "Nothing to ask about",
+    "loadFailed": "Could not load pieces",
+    "left": "{count, plural, =0 {That is all for now} one {# left for another time} other {# left for another time}}"
+  },
   "archive": {
     "skipped": "{count, plural, one {# item is no longer in this view} other {# items are no longer in this view}}",
     "restoreNamed": "Restore {name}",

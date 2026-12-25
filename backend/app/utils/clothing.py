@@ -417,7 +417,7 @@ def keep_one_underwear(
 ) -> list[UUID]:
     """Keep the first underwear piece, or the first mandatory one, and drop the rest.
 
-    One more stays when a person's "with" joins the two, such as a bra and panties.
+    Two that a person's "with" joins, such as a bra and panties, stay together and go first.
 
     Underwear has no body slot, so slot deduplication cannot catch a second piece.
     """
@@ -428,8 +428,14 @@ def keep_one_underwear(
     ]
     if len(underwear) < 2:
         return list(item_ids)
-    keep = next((item_id for item_id in underwear if item_id in mandatory), underwear[0])
-    partners = [item_id for item_id in underwear if frozenset((keep, item_id)) in joined]
+
+    def partners_of(piece: UUID) -> list[UUID]:
+        return [item_id for item_id in underwear if frozenset((piece, item_id)) in joined]
+
+    keep = next((item_id for item_id in underwear if item_id in mandatory), None) or next(
+        filter(partners_of, underwear), underwear[0]
+    )
+    partners = partners_of(keep)
     partner = next((item_id for item_id in partners if item_id in mandatory), None)
     kept = {keep, partner or next(iter(partners), None)}
     return [item_id for item_id in item_ids if item_id in kept or item_id not in underwear]

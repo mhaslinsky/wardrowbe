@@ -30,10 +30,10 @@ const messages = Object.fromEntries(readdirSync(english).map((file) => [
 const closet = [
   ['suit', 'suit', 'Navy suit'], ['tie', 'tie', 'Navy tie'], ['red', 'tie', 'Red tie'], ['belt', 'belt', 'Black belt'],
   ['bra', 'underwear', 'Lace bra'], ['hat', 'hat', 'Straw hat'],
-].map(([id, type, name]) => ({ id, type, name, image_url: `/${id}.png`, is_archived: id === 'red', needs_wash: id === 'bra' }));
+].map(([id, type, name]) => ({ id, type, name, image_url: `/${id}.png`, needs_wash: id === 'bra' }));
 const pieceOf = (id: string) => closet.find((piece) => piece.id === id)! as unknown as ItemRule['piece'];
 const rule = (id: string, kind: ItemRule['kind'], target: string | null, extra: Partial<ItemRule> = {}): ItemRule => ({
-  id, kind, item_id: 'suit', target_type: null, piece: target ? pieceOf(target) : null, theirs: false, ...extra,
+  id, kind, item_id: 'suit', target_type: null, piece: target ? pieceOf(target) : null, piece_archived: target === 'red', theirs: false, ...extra,
 });
 
 let rules: ItemRule[] = [];
@@ -88,7 +88,8 @@ describe('the rules of a piece', () => {
     ];
     show();
     const alternatives = await screen.findByRole('list', { name: 'Any one of these' });
-    await waitFor(() => expect(rows(alternatives)).toEqual(['Navy tie', 'Red tieArchived']));
+    expect(rows(alternatives)).toEqual(['Navy tie', 'Red tieArchived']);
+    expect(vi.mocked(api.get).mock.calls.map(([path]) => path)).toEqual(['/items/suit/rules']);
     expect(rows(await list('Wear with'))).toEqual(['Black belt']);
     expect(rows(await list('Never with'))).toEqual([
       'Hat (any)', 'Black beltSet on that piece', 'Lace braSet on that piece for Suit (any)',
@@ -129,6 +130,7 @@ describe('the rules of a piece', () => {
     [refusal(409, 'RULE_EXISTS'), 'You already have this rule.'],
     [refusal(409, 'RULE_CONFLICT'), 'Another rule says the opposite.'],
     [refusal(422, 'RULE_TARGET_NOT_OWNED'), 'Choose a piece you own.'],
+    [refusal(422, 'RULE_PIECE_NOT_OWNED'), 'Choose a piece you own.'],
     [new ApiError('down', 500, {}), 'Could not save. Try again.'],
   ])('says why a rule was refused and keeps the choices', async (error, words) => {
     vi.mocked(api.post).mockRejectedValue(error);
