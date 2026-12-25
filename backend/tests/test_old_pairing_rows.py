@@ -1,5 +1,6 @@
 """Pairings are gone, and rows from before still load: old databases and backups hold them."""
 
+from datetime import timedelta
 from uuid import UUID
 
 import pytest
@@ -75,6 +76,23 @@ async def test_an_old_pairing_can_be_worn_and_undone(client, auth_headers, old_p
     ):
         response = await client.post(f"/api/v1{path}", json={}, headers=auth_headers)
         assert response.status_code == 200, f"{path}: {response.text}"
+
+
+async def test_an_old_pairing_can_be_planned_and_deleted(
+    client, auth_headers, test_user, old_pairing
+):
+    tomorrow = get_user_today(test_user) + timedelta(days=1)
+    planned = await client.post(
+        "/api/v1/suggestions/plan",
+        json={"outfit_id": old_pairing["outfit"], "date": tomorrow.isoformat()},
+        headers=auth_headers,
+    )
+    assert planned.status_code == 201, planned.text
+
+    url = f"/api/v1/outfits/{old_pairing['outfit']}"
+    deleted = await client.delete(url, headers=auth_headers)
+    assert deleted.status_code == 204, deleted.text
+    assert (await client.get(url, headers=auth_headers)).status_code == 404
 
 
 @pytest.mark.parametrize(
