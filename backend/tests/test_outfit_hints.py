@@ -18,9 +18,9 @@ BOOTS = {"type": "boots"}
 OXFORDS = {"type": "shoes", "name": "Oxford"}
 
 
-async def _hints(client, headers, ids, **params):
+async def _hints(client, headers, ids):
     response = await client.get(
-        URL, params={"items": [str(item_id) for item_id in ids], **params}, headers=headers
+        URL, params={"items": [str(item_id) for item_id in ids]}, headers=headers
     )
     assert response.status_code == 200, response.text
     return response.json()["hints"]
@@ -63,11 +63,12 @@ async def test_no_socks_or_socks_that_fit_give_no_hint(client, db_session, test_
     assert await _hints(client, auth_headers, [boots.id, crew.id]) == []
 
 
+@pytest.mark.parametrize("own_family", [False, True], ids=["family-member", "stranger"])
 async def test_ids_that_are_unknown_or_somebody_elses_are_left_out(
-    client, db_session, test_user, auth_headers
+    client, db_session, test_user, auth_headers, own_family
 ):
-    stranger = await family_viewer(db_session, test_user, name="Stranger", own_family=True)
-    foreign_boots, _ = await _save(db_session, stranger, BOOTS, socks("crew"))
+    other = await family_viewer(db_session, test_user, name="Other", own_family=own_family)
+    foreign_boots, _ = await _save(db_session, other, BOOTS, socks("crew"))
     boots, low = await _save(db_session, test_user, BOOTS, socks("ankle"))
     assert await _hints(client, auth_headers, [foreign_boots.id, uuid4(), low.id]) == []
     (hint,) = await _hints(client, auth_headers, [foreign_boots.id, uuid4(), low.id, boots.id])
@@ -75,33 +76,17 @@ async def test_ids_that_are_unknown_or_somebody_elses_are_left_out(
     assert _pairs(hint) == []
 
 
-async def test_a_family_members_closet_is_read_with_their_own_inseam(
-    client, db_session, test_user, auth_headers
-):
+async def test_the_persons_own_inseam_decides(client, db_session, test_user, auth_headers):
     test_user.body_measurements = {"inseam": 76.2}
-    member = await family_viewer(db_session, test_user, name="Member")
-    member.body_measurements = {"inseam": 81.3}
-    await _save(db_session, test_user, socks("crew"))
-    chinos, low, crew = await _save(db_session, member, CHINOS_30, socks("ankle"), socks("crew"))
-    picked = [chinos.id, low.id]
-    assert await _hints(client, auth_headers, picked) == []
-    (hint,) = await _hints(client, auth_headers, picked, family_member_id=str(member.id))
-    assert hint["code"] == "cropped_bottom"
-    assert _pairs(hint) == [str(crew.id)]
-
-    member.body_measurements = {"inseam": 76.2}
+    chinos, low = await _save(db_session, test_user, CHINOS_30, socks("ankle"))
+    assert await _hints(client, auth_headers, [chinos.id, low.id]) == []
+    test_user.body_measurements = {"inseam": 81.3}
     await db_session.commit()
-    assert await _hints(client, auth_headers, picked, family_member_id=str(member.id)) == []
+    (hint,) = await _hints(client, auth_headers, [chinos.id, low.id])
+    assert hint["code"] == "cropped_bottom"
 
 
-async def test_a_closet_outside_the_family_is_refused(client, db_session, test_user, auth_headers):
-    stranger = await family_viewer(db_session, test_user, name="Stranger", own_family=True)
-    response = await client.get(
-        URL,
-        params={"items": str(uuid4()), "family_member_id": str(stranger.id)},
-        headers=auth_headers,
-    )
-    assert response.status_code == 403
+async def test_it_needs_a_signed_in_person(client):
     assert (await client.get(URL, params={"items": str(uuid4())})).status_code == 401
 
 
