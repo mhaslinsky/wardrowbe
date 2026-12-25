@@ -79,6 +79,7 @@
     "addNote": "メモを追加",
     "history": "履歴",
     "more": "その他の操作",
+    "newFromThis": "これをもとに新しいコーデ",
     "alsoWorn": "ほかの着用日: {dates}",
     "yourRating": "あなたの評価",
     "band": "バンド"
@@ -167,6 +168,7 @@
       "notFoundDesc": "このコーデはすでに存在しません。別のタブやデバイスから削除された可能性があります。"
     },
     "outfitUpdated": "コーデを更新しました",
+    "savedSeparately": "別のコーデとして保存しました。元のコーデも残っています。",
     "saveChanges": "変更を保存",
     "saveError": "コーデの保存に失敗しました",
     "saveToLookbook": "コーデに保存",
@@ -293,6 +295,7 @@
     "outfits": "コーデ",
     "save": "保存",
     "saveTitle": "コーデを保存",
+    "separates": "別のコーデとして保存されます。このコーデは残ります。",
     "typeAPiece": "アイテムを入力",
     "seeOnMe": "着た姿を見る",
     "day": "日付を予定する",

@@ -21,6 +21,10 @@ const state = vi.hoisted(() => ({
   saving: false,
   answered: [] as string[],
   edit: null as string | null,
+  /** The outfit a new one starts from. */
+  from: null as string | null,
+  patch: vi.fn(),
+  outfitRecord: null as unknown,
   /** The day in the address, and where the page went. */
   day: null as string | null,
   went: vi.fn(),
@@ -46,7 +50,7 @@ vi.mock('sonner', () => ({ toast: { error: state.toast, success: state.told, inf
 vi.mock('next/image', () => ({ default: ({ fill, ...props }: any) => <img {...props} /> }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: (to: string) => state.went('push', to), replace: (to: string) => state.went('replace', to), back: () => state.went('back') }),
-  useSearchParams: () => new URLSearchParams(state.edit ? `edit=${state.edit}` : state.day ? `day=${state.day}` : ''),
+  useSearchParams: () => new URLSearchParams(state.edit ? `edit=${state.edit}` : state.from ? `from=${state.from}` : state.day ? `day=${state.day}` : ''),
 }));
 vi.mock('@/lib/api', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/lib/api')>(),
@@ -97,11 +101,14 @@ vi.mock('@/lib/api', async (importOriginal) => ({
   },
 }));
 vi.mock('@/lib/hooks/use-outfits', () => ({
-  useOutfit: () => ({ data: state.edit ? state.outfit : undefined, isLoading: false, isError: false, error: null, refetch: vi.fn() }),
+  useOutfit: () => ({ data: state.edit || state.from ? state.outfit : undefined, isLoading: false, isError: false, error: null, refetch: vi.fn() }),
 }));
 vi.mock('@/lib/hooks/use-studio', () => ({
   useCreateStudioOutfit: () => ({ mutateAsync: state.create, isPending: state.saving }),
-  usePatchOutfit: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  usePatchOutfit: () => ({ mutateAsync: state.patch, isPending: false }),
+}));
+vi.mock('@/lib/hooks/use-outfit-record', () => ({
+  useOutfitRecord: (id?: string) => ({ data: id ? state.outfitRecord : undefined }),
 }));
 vi.mock('@/lib/hooks/use-user', () => ({ useUserToday: () => () => '2026-12-23' }));
 vi.mock('@/lib/hooks/use-translated-constants', () => ({
@@ -133,6 +140,9 @@ beforeEach(() => {
   state.create.mockReset().mockResolvedValue({ id: 'saved' });
   state.single = {};
   state.edit = null;
+  state.from = null;
+  state.outfitRecord = null;
+  state.patch.mockReset().mockResolvedValue({ id: 'saved' });
   state.day = null;
   state.went.mockReset();
   state.plan.mockReset().mockResolvedValue({ id: 's-saved' });
@@ -550,6 +560,52 @@ it('keeps row pages under the item list key, so item changes refresh them', asyn
   state.wardrobe.shoes = [{ id: 'loafers', type: 'shoes', name: 'Loafers' }, ...state.wardrobe.shoes];
   await act(() => client.invalidateQueries({ queryKey: queryKeys.items.all }));
   await waitFor(() => expect(lane('shoes').textContent).toContain('Loafers'));
+});
+
+it('starts a new outfit from another one and leaves the stored draft alone', async () => {
+  draftOf(['jeans'], { name: 'My draft' });
+  const before = window.localStorage.getItem('studio_draft_v2:me');
+  state.from = 'worn';
+  state.wardrobe.shoes.push({ id: 'runners', type: 'sneakers', name: 'Runners' });
+  state.outfit = { id: 'worn', name: 'Christmas look', occasion: 'casual', items: [state.wardrobe.tops[0], state.wardrobe.bottoms[0], state.wardrobe.shoes[0]] };
+  open();
+  await waitFor(() => expect(shown('shoes')).toBe('Boots'));
+  expect(shown('top')).toBe('Tee');
+  await waitFor(() => expect(lane('shoes').textContent).toContain('Runners'));
+  swipeTo('shoes', 'Runners');
+  await waitFor(() => expect(shown('shoes')).toBe('Runners'));
+  const { sheet, box } = await openSheet();
+  expect(box).not.toHaveValue('Christmas look');
+  fireEvent.change(box, { target: { value: 'With runners' } });
+  saveFrom(sheet);
+  const sent = await saved();
+  expect(sent).toMatchObject({ name: 'With runners', occasion: 'casual' });
+  expect([...sent.items].sort()).toEqual(['jeans', 'runners', 'tee']);
+  expect(state.patch).not.toHaveBeenCalled();
+  expect(window.localStorage.getItem('studio_draft_v2:me')).toBe(before);
+});
+
+it.each([
+  ['worn', { rating: null, wears: [{ id: 'w1' }] }, 'other', 'savedSeparately'],
+  ['neither worn nor rated', { rating: null, wears: [] }, 'saved', 'outfitUpdated'],
+])('says where an edit of an outfit that is %s ends up', async (_case, history, id, words) => {
+  state.edit = 'saved';
+  state.wardrobe.shoes.push({ id: 'runners', type: 'sneakers', name: 'Runners' });
+  state.outfit = { id: 'saved', name: 'Look', occasion: 'casual', items: [state.wardrobe.tops[0], state.wardrobe.shoes[0]] };
+  state.outfitRecord = { ...history, pieces: [{ id: 'tee', counts: true }, { id: 'boots', counts: true }] };
+  state.patch.mockResolvedValue({ id });
+  open();
+  await waitFor(() => expect(lane('shoes').textContent).toContain('Runners'));
+  const first = await openSheet();
+  expect(within(first.sheet).queryByText('separates')).toBeNull();
+  fireEvent.keyDown(first.box, { key: 'Escape' });
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  swipeTo('shoes', 'Runners');
+  await waitFor(() => expect(shown('shoes')).toBe('Runners'));
+  const { sheet } = await openSheet();
+  expect(within(sheet).queryAllByText('separates')).toHaveLength(words === 'savedSeparately' ? 1 : 0);
+  fireEvent.click(within(sheet).getByRole('button', { name: 'saveChanges' }));
+  await waitFor(() => expect(state.told).toHaveBeenCalledWith(words));
 });
 
 it('starts fresh after a restored draft', async () => {

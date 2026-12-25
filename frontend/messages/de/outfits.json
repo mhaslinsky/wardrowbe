@@ -79,6 +79,7 @@
     "addNote": "Notiz hinzufügen",
     "history": "Verlauf",
     "more": "Weitere Aktionen",
+    "newFromThis": "Neues Outfit daraus",
     "alsoWorn": "Auch getragen: {dates}",
     "yourRating": "Deine Bewertung",
     "band": "Armband"
@@ -167,6 +168,7 @@
       "notFoundDesc": "Dieses Outfit existiert nicht mehr. Möglicherweise wurde es in einem anderen Tab oder auf einem anderen Gerät gelöscht."
     },
     "outfitUpdated": "Outfit aktualisiert",
+    "savedSeparately": "Als weiteres Outfit gespeichert. Das erste ist noch da.",
     "saveChanges": "Änderungen speichern",
     "saveError": "Outfit konnte nicht gespeichert werden",
     "saveToLookbook": "In Outfits speichern",
@@ -293,6 +295,7 @@
     "outfits": "Outfits",
     "save": "Speichern",
     "saveTitle": "Outfit speichern",
+    "separates": "Wird als weiteres Outfit gespeichert. Dieses bleibt.",
     "typeAPiece": "Teil eingeben",
     "seeOnMe": "An mir ansehen",
     "day": "Für einen Tag planen",

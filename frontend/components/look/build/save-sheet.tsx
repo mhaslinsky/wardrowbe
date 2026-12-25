@@ -26,6 +26,8 @@ interface SaveSheetProps {
   worn: boolean;
   today: string;
   pending: boolean;
+  /** The edit is saved as another outfit. */
+  separates: boolean;
   /** The line about pieces that have left the closet. */
   lost: string | null;
   unchecked: string | null;
@@ -83,6 +85,7 @@ export function SaveSheet(props: SaveSheetProps) {
             )}
           </div>
         )}
+        {props.separates && <p role="status" className="text-center text-label">{t('separates')}</p>}
         <Button className="min-h-11 w-full" disabled={!!missing || pending || props.checking} onClick={props.onSave}>
           {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : editing ? tn('saveChanges') : t('save')}
         </Button>

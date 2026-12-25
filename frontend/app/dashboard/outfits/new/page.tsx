@@ -45,6 +45,7 @@ import { usePlanOutfit } from '@/lib/hooks/use-day-outfits';
 import { useLoggedWear } from '@/lib/hooks/use-logged-wear';
 import { useOutfit } from '@/lib/hooks/use-outfits';
 import { useOutfitName } from '@/lib/hooks/use-outfit-name';
+import { useOutfitRecord } from '@/lib/hooks/use-outfit-record';
 import { useSetTokenIfAvailable } from '@/lib/hooks/use-session-token';
 import { useCreateStudioOutfit, usePatchOutfit } from '@/lib/hooks/use-studio';
 import { useTypeLabel } from '@/lib/hooks/use-translated-constants';
@@ -74,15 +75,16 @@ function Words({ whole, short }: LineWords) {
 export default function StudioEditorPage() {
   const params = useSearchParams();
   const editId = params.get('edit') || undefined;
+  const fromId = editId ? undefined : params.get('from') || undefined;
   const id = useSession().data?.user?.id;
   // A session that is gone for a moment keeps the last account, and with it the edits.
   const [account, setAccount] = useState({ id, changes: 0 });
   if (id && id !== account.id) setAccount({ id, changes: account.changes + (account.id ? 1 : 0) });
   // Keyed so that nothing started for one outfit or account, such as a draft, lands on another.
-  return <StudioEditor key={`${account.changes}:${editId ?? 'new'}`} editId={editId} planFor={params.get('day')} owner={id ?? account.id} />;
+  return <StudioEditor key={`${account.changes}:${editId ?? `new:${fromId ?? ''}`}`} editId={editId} fromId={fromId} planFor={params.get('day')} owner={id ?? account.id} />;
 }
 
-function StudioEditor({ editId, planFor, owner }: { editId?: string; planFor: string | null; owner?: string }) {
+function StudioEditor({ editId, fromId, planFor, owner }: { editId?: string; fromId?: string; planFor: string | null; owner?: string }) {
   const t = useTranslations('outfits.new');
   const to = useTranslations('outfits');
   const tb = useTranslations('outfits.build');
@@ -91,6 +93,8 @@ function StudioEditor({ editId, planFor, owner }: { editId?: string; planFor: st
   const typeLabel = useTypeLabel();
   const router = useRouter();
   const isEditMode = !!editId;
+  // The outfit whose pieces fill the rows. A stored draft is then neither read nor written.
+  const sourceId = editId ?? fromId;
 
   const [board, dispatch] = useReducer(boardReducer, EMPTY_BOARD);
   const { items, name, occasion } = board.studio;
@@ -142,30 +146,32 @@ function StudioEditor({ editId, planFor, owner }: { editId?: string; planFor: st
     isError: editIsError,
     error: editError,
     refetch: refetchEdit,
-  } = useOutfit(editId);
+  } = useOutfit(sourceId);
+  const { data: record } = useOutfitRecord(isEditMode ? editOutfit?.id : undefined);
   const editErrorStatus = editError instanceof ApiError ? editError.status : null;
 
   useEffect(() => {
-    if (!isEditMode || editLoaded || !editOutfit) return;
+    if (!sourceId || editLoaded || !editOutfit) return;
     dispatch({
       type: 'LOAD',
       items: editOutfit.items.map(toPiece),
-      name: editOutfit.name ?? '',
+      // A new outfit gets a name of its own.
+      name: isEditMode ? editOutfit.name ?? '' : '',
       occasion: editOutfit.occasion ?? null,
     });
     setEditLoaded(true);
-  }, [editOutfit, editLoaded, isEditMode]);
+  }, [editOutfit, editLoaded, isEditMode, sourceId]);
 
   // Once: reading storage again would cover the screen while the person is building.
   const restored = useRef(false);
   useEffect(() => {
-    if (isEditMode || status === 'loading' || restored.current) return;
+    if (sourceId || status === 'loading' || restored.current) return;
     restored.current = !!owner;
     // Built while the account was still unknown: that stays, and is saved over the stored draft.
     if (board.touched) return;
     const stored = owner ? loadDraft(owner) : null;
     setDraft(stored && (stored.items.length > 0 || stored.pins?.length) ? stored : null);
-  }, [isEditMode, owner, status, board.touched]);
+  }, [sourceId, owner, status, board.touched]);
 
   // One request per piece, so that a drafted piece is found however far down the wardrobe it is.
   const drafted = useQueries({
@@ -195,13 +201,13 @@ function StudioEditor({ editId, planFor, owner }: { editId?: string; planFor: st
   }, [draft, draftReady, drafted]);
 
   useEffect(() => {
-    if (isEditMode || !board.touched || !owner) return;
+    if (sourceId || !board.touched || !owner) return;
     const ids = items.map((item) => item.id);
     // A bottom still owed to the outfit is kept, so that a reload brings it back.
     const owed = owedBottom(board);
     if (owed) ids.push(owed.id);
     saveDraft(owner, { items: ids, name, occasion, held: board.held, pins: board.pins });
-  }, [isEditMode, owner, board, items, name, occasion]);
+  }, [sourceId, owner, board, items, name, occasion]);
 
   // Asked for piece by piece: a list page that lacks one may only be behind.
   const owned = useQueries({
@@ -378,7 +384,7 @@ function StudioEditor({ editId, planFor, owner }: { editId?: string; planFor: st
   };
 
   const handleStartOver = () => {
-    if (owner) clearDraft(owner);
+    if (owner && !sourceId) clearDraft(owner);
     dispatch({ type: 'RESET' });
     setRound((previous) => previous + 1);
     setGone({});
@@ -400,7 +406,7 @@ function StudioEditor({ editId, planFor, owner }: { editId?: string; planFor: st
           id: editOutfit?.id ?? editId,
           payload: { name: name.trim() || undefined, items: itemIds },
         });
-        toast.success(t('outfitUpdated'));
+        toast.success(t(saved.id === (editOutfit?.id ?? editId) ? 'outfitUpdated' : 'savedSeparately'));
         router.push(`/dashboard/outfits/${saved.id}`);
       } catch (error) {
         if (isWornImmutableError(error)) {
@@ -424,7 +430,7 @@ function StudioEditor({ editId, planFor, owner }: { editId?: string; planFor: st
         scheduled_for: planned ? null : day || (worn ? getUserToday() : null),
         mark_worn: worn,
       });
-      if (owner) clearDraft(owner);
+      if (owner && !sourceId) clearDraft(owner);
       if (worn) logged(saved, day || getUserToday(), '/dashboard/outfits');
       toast.success(worn ? t('savedAndMarkedWorn') : t('savedToLookbook'));
       if (planned) {
@@ -445,7 +451,7 @@ function StudioEditor({ editId, planFor, owner }: { editId?: string; planFor: st
   const lostLine = namesOf('gone') ? tb('gone', { names: namesOf('gone') }) : null;
   const uncheckedLine = namesOf('unchecked') ? tb('unchecked', { names: namesOf('unchecked') }) : null;
   const pending = isEditMode ? patchMutation.isPending : createMutation.isPending || planMutation.isPending;
-  const editPhase = isEditMode
+  const editPhase = sourceId
     ? computeEditLoadPhase({
         isLoading: editLoading,
         isError: editIsError,
@@ -454,9 +460,12 @@ function StudioEditor({ editId, planFor, owner }: { editId?: string; planFor: st
         editLoaded,
       })
     : 'ready';
-  const restoring = !isEditMode && draft !== null;
+  const restoring = !sourceId && draft !== null;
+  // Worn or rated pieces are kept as they were, so the save lands on another outfit.
+  const separates = !!record && (record.wears.length > 0 || record.rating !== null)
+    && record.pieces.some((piece) => piece.counts && !items.some((item) => item.id === piece.id));
 
-  if (isEditMode && editPhase === 'missing') {
+  if (editPhase === 'missing') {
     return (
       <div className="flex flex-col items-center justify-center h-[60vh] px-4 text-center">
         <AlertCircle className="h-10 w-10 text-muted-foreground mb-3" />
@@ -469,7 +478,7 @@ function StudioEditor({ editId, planFor, owner }: { editId?: string; planFor: st
     );
   }
 
-  if (isEditMode && editPhase === 'error') {
+  if (editPhase === 'error') {
     const isAuthError = editErrorStatus === 401 || editErrorStatus === 403;
     return (
       <div className="flex flex-col items-center justify-center h-[60vh] px-4 text-center">
@@ -544,7 +553,7 @@ function StudioEditor({ editId, planFor, owner }: { editId?: string; planFor: st
           className="min-h-14 shrink-0 px-4"
           titles={isEditMode
             ? [{ label: tb('editTitle') }, { label: tc('cancel'), href: `/dashboard/outfits/${editId}` }]
-            : [{ label: tb('title') }, { label: tb('outfits'), href: '/dashboard/outfits' }]}
+            : [{ label: tb('title') }, fromId ? { label: tc('cancel'), href: `/dashboard/outfits/${fromId}` } : { label: tb('outfits'), href: '/dashboard/outfits' }]}
           action={saveButton}
         />
       )}
@@ -655,6 +664,7 @@ function StudioEditor({ editId, planFor, owner }: { editId?: string; planFor: st
         worn={worn}
         today={getUserToday()}
         pending={pending}
+        separates={separates}
         lost={lostLine}
         unchecked={uncheckedLine}
         checking={Array.from(known.values()).some((entry) => entry.state === 'checking')}

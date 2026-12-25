@@ -79,6 +79,7 @@
     "addNote": "Aggiungi nota",
     "history": "Cronologia",
     "more": "Altre azioni",
+    "newFromThis": "Nuovo outfit da questo",
     "alsoWorn": "Indossato anche: {dates}",
     "yourRating": "La tua valutazione",
     "band": "Cinturino"
@@ -167,6 +168,7 @@
       "notFoundDesc": "Questo outfit non esiste più. Potrebbe essere stato eliminato da un'altra scheda o dispositivo."
     },
     "outfitUpdated": "Outfit aggiornato",
+    "savedSeparately": "Salvato come un altro outfit. Il primo c’è ancora.",
     "saveChanges": "Salva modifiche",
     "saveError": "Salvataggio dell'outfit non riuscito",
     "saveToLookbook": "Salva negli outfit",
@@ -293,6 +295,7 @@
     "outfits": "Outfit",
     "save": "Salva",
     "saveTitle": "Salva outfit",
+    "separates": "Verrà salvato come un altro outfit. Questo resta.",
     "typeAPiece": "Scrivi un capo",
     "seeOnMe": "Vedilo su di me",
     "day": "Pianifica per un giorno",

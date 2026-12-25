@@ -157,6 +157,9 @@ export default function OutfitDetailPage() {
               <DropdownMenuItem disabled={pending} onSelect={() => void draw()}>{tp('see')}</DropdownMenuItem>
             )}
             {!picture && <DropdownMenuItem asChild><Link href={edit}>{tc('edit')}</Link></DropdownMenuItem>}
+            <DropdownMenuItem asChild={!unbought} disabled={unbought}>
+              {unbought ? t('detail.newFromThis') : <Link href={`/dashboard/outfits/new?from=${outfit.id}`}>{t('detail.newFromThis')}</Link>}
+            </DropdownMenuItem>
             {rating !== null && (
               <DropdownMenuItem onSelect={() => void saveRating(null)}>{t('cards.clearRating')}</DropdownMenuItem>
             )}

@@ -79,6 +79,7 @@
     "addNote": "添加备注",
     "history": "历史",
     "more": "更多操作",
+    "newFromThis": "以此新建穿搭",
     "alsoWorn": "还穿过：{dates}",
     "yourRating": "你的评分",
     "band": "表带"
@@ -167,6 +168,7 @@
       "notFoundDesc": "这套穿搭已不存在。它可能已在其他标签页或设备上被删除。"
     },
     "outfitUpdated": "穿搭已更新",
+    "savedSeparately": "已另存为一套穿搭，原来那套还在。",
     "saveChanges": "保存更改",
     "saveError": "保存穿搭失败",
     "saveToLookbook": "保存到穿搭",
@@ -293,6 +295,7 @@
     "outfits": "穿搭",
     "save": "保存",
     "saveTitle": "保存穿搭",
+    "separates": "将另存为一套穿搭，这套会保留。",
     "typeAPiece": "输入单品",
     "seeOnMe": "看我上身",
     "day": "计划到某一天",

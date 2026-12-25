@@ -52,6 +52,7 @@ vi.mock('@/lib/api', async (importOriginal) => ({
 vi.mock('@/lib/hooks/use-outfits', () => ({
   useOutfit: () => ({ data: state.outfit, isLoading: false, isError: false, error: null, refetch: vi.fn() }),
 }));
+vi.mock('@/lib/hooks/use-outfit-record', () => ({ useOutfitRecord: () => ({ data: undefined }) }));
 vi.mock('@/lib/hooks/use-studio', () => ({
   useCreateStudioOutfit: () => ({ mutateAsync: vi.fn(), isPending: false }),
   usePatchOutfit: () => ({ mutateAsync: state.patch, isPending: false }),

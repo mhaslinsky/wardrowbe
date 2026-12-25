@@ -79,6 +79,7 @@
     "addNote": "메모 추가",
     "history": "기록",
     "more": "추가 작업",
+    "newFromThis": "이 코디로 새 코디 만들기",
     "alsoWorn": "다른 착용일: {dates}",
     "yourRating": "내 평점",
     "band": "밴드"
@@ -167,6 +168,7 @@
       "notFoundDesc": "이 코디는 더 이상 존재하지 않아요. 다른 탭이나 기기에서 삭제되었을 수 있어요."
     },
     "outfitUpdated": "코디가 수정되었어요",
+    "savedSeparately": "다른 코디로 저장했어요. 처음 코디도 그대로 있어요.",
     "saveChanges": "변경사항 저장",
     "saveError": "코디 저장 실패",
     "saveToLookbook": "코디에 저장",
@@ -293,6 +295,7 @@
     "outfits": "코디",
     "save": "저장",
     "saveTitle": "코디 저장",
+    "separates": "다른 코디로 저장돼요. 이 코디는 그대로 남아요.",
     "typeAPiece": "옷 입력",
     "seeOnMe": "내게 입혀 보기",
     "day": "날짜에 계획",
