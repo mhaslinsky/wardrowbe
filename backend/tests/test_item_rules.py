@@ -91,6 +91,26 @@ async def test_a_never_is_listed_on_both_pieces_and_a_with_on_its_own_only(
     assert await listed(hat) == {("never", "jeans", None, False)}
 
 
+async def test_a_listed_rule_says_whether_the_piece_at_the_other_end_is_archived(
+    client, db_session, test_user, auth_headers, add
+):
+    tee, jeans, hat = await _save(db_session, test_user, TEE, JEANS, {**HAT, "is_archived": True})
+    await add(tee, "never", jeans)
+    await add(tee, "with", "belt")
+    created = await add(tee, "with", hat)
+    assert created["piece_archived"] is True
+
+    async def archived(item):
+        rules = (await client.get(url(item), headers=auth_headers)).json()
+        return {(rule["piece"] or {}).get("id"): rule["piece_archived"] for rule in rules}
+
+    assert await archived(tee) == {str(jeans.id): False, None: False, str(hat.id): True}
+    tee.is_archived = True
+    await db_session.commit()
+    # The other end of a rule that another piece holds is that piece.
+    assert await archived(jeans) == {str(tee.id): True}
+
+
 async def test_a_rule_is_deleted_on_the_piece_that_holds_it(
     client, db_session, test_user, auth_headers, add, listed
 ):
