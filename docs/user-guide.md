@@ -130,7 +130,7 @@ Sources: [split dialog](../frontend/components/split-photo-dialog.tsx), [split e
 
 With a keyboard, the left and right arrows on the picture do the same as the flicks.
 
-**Sell** and **Donate** only archive the piece; Twill does not list it for sale. To bring one back later, open **Archived** in the closet and choose **Restore**. **Undo** takes back the last answer and shows its card again. If an answer cannot be saved, the card stays and **Could not save** appears. Twill asks about a piece you did not archive again after 90 days, after 30 for **Wear it more** and after 180 for **Saving it**.
+**Sell** and **Donate** only archive the piece; Twill does not list it for sale. To bring one back later, open **Archived** in the closet and choose **Restore**. **Undo** takes back the last answer and shows its card again. If an answer cannot be saved, the card stays and **Could not save** appears. A piece deleted or archived elsewhere is skipped, with **No longer in your closet**. Twill asks about a piece you did not archive again after 90 days, after 30 for **Wear it more** and after 180 for **Saving it**.
 
 Sources: [clear out screen](../frontend/components/look/clear-out.tsx), [clear out service](../backend/app/services/clear_out_service.py).
 

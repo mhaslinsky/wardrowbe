@@ -10,6 +10,7 @@ import { GridProblem } from '@/components/look/list-grid';
 import { cardProps, Heading } from '@/components/look/outfit-stage';
 import { clothesClass } from '@/components/look/tile';
 import { flickKey, useFlick, type Side } from '@/components/look/use-flick';
+import { useTapGuard } from '@/components/look/use-tap-guard';
 import { SettingsScreen } from '@/components/settings/settings-screen';
 import { Button } from '@/components/ui/button';
 import { ApiError } from '@/lib/api';
@@ -24,7 +25,6 @@ import { cn, formatDate } from '@/lib/utils';
 type Step = 'card' | 'why' | ClearOutReason;
 
 const REASON_WORDS = { doesnt_fit: 'doesntFit', not_my_style: 'notMyStyle' } as const;
-const DOUBLE_CLICK = 700;
 const DATE: Intl.DateTimeFormatOptions = { year: 'numeric', month: 'short', day: 'numeric' };
 
 function Picture({ item }: { item: Item }) {
@@ -58,7 +58,6 @@ function Deck({ deck }: { deck: ClearOutDeck }) {
   // Set immediately, before the request reports that it is running.
   const [sending, setSending] = useState<{ side?: Side } | null>(null);
   const [lean, setLean] = useState<Side | null>(null);
-  const chosenAt = useRef(-Infinity);
   const focusDue = useRef(false);
   const focusPlace = useRef<HTMLElement | null>(null);
   const nameId = useId();
@@ -68,6 +67,8 @@ function Deck({ deck }: { deck: ClearOutDeck }) {
   const busy = !!sending;
   const away = sending?.side;
   const shown = away && next ? next : current;
+  const onCard = !!current && step === 'card';
+  const tapGuard = useTapGuard(`${current?.item.id}:${step}`);
   const nameOf = (item: Item) => item.name || typeLabel(item.type);
   const last = answered[answered.length - 1];
 
@@ -95,6 +96,11 @@ function Deck({ deck }: { deck: ClearOutDeck }) {
     setNotice(message);
   };
 
+  const leave = (id: string) => {
+    setGone((ids) => [...ids, id]);
+    settle(build('gone', { names: deck.pieces.filter(({ item }) => item.id === id).map(({ item }) => nameOf(item)).join() }));
+  };
+
   const answer = (choice: ClearOutAnswer, side?: Side) => {
     if (busy || !current) return;
     const { item } = current;
@@ -110,9 +116,8 @@ function Deck({ deck }: { deck: ClearOutDeck }) {
       onError: (error) => {
         // Deleted or archived elsewhere: no answer can be saved, so the card would stay for good.
         if (!(error instanceof ApiError && [404, 409].includes(error.status))) return settle(day('failed'));
-        setGone((ids) => [...ids, item.id]);
         setStep('card');
-        settle(build('gone', { names: nameOf(item) }));
+        leave(item.id);
       },
     });
   };
@@ -125,17 +130,21 @@ function Deck({ deck }: { deck: ClearOutDeck }) {
         setAnswered((ids) => ids.filter((id) => id !== last));
         settle(day('undone'));
       },
-      onError: () => settle(day('failed')),
+      onError: (error) => {
+        if (!(error instanceof ApiError && error.status === 404)) return settle(day('failed'));
+        setAnswered((ids) => ids.filter((id) => id !== last));
+        leave(last);
+      },
     });
   };
 
-  const flick = (side: Side) => {
-    if (busy) return;
+  // `id` is the card the person saw: a drag can end after another input has answered it.
+  const flick = (side: Side, id: string) => {
+    if (busy || !onCard || id !== current.item.id) return;
     if (side === 'no') go('why');
     else answer({ outcome: 'keep' }, 'yes');
   };
 
-  const onCard = !!current && step === 'card';
   const { moved, handlers } = useFlick({ target: current?.item.id, enabled: onCard && !busy, onFlick: flick, onLean: setLean });
 
   const choices: { label: string; choose: () => void }[] = step === 'why' ? [
@@ -147,17 +156,10 @@ function Deck({ deck }: { deck: ClearOutDeck }) {
     label: t(outcome), choose: () => answer({ outcome, reason: step }),
   }));
 
-  // The second click of a double click must not answer the question that replaced the first.
-  const press = (event: React.MouseEvent, choose: () => void) => {
-    if (event.detail > 1 && event.timeStamp - chosenAt.current < DOUBLE_CLICK) return;
-    chosenAt.current = event.timeStamp;
-    choose();
-  };
-
   const since = shown && [shown.added_on, deck.log_since ?? ''].sort()[1];
 
   return (
-    <div className="flex h-[calc(100dvh-var(--dock)-6.75rem-env(safe-area-inset-top))] min-h-[24rem] flex-col gap-2 lg:h-[calc(100dvh-14.5rem)]">
+    <div {...tapGuard} className="flex h-[calc(100dvh-var(--dock)-6.75rem-env(safe-area-inset-top))] min-h-[24rem] flex-col gap-2 lg:h-[calc(100dvh-14.5rem)]">
       <p role="status" className="min-h-6 shrink-0 text-text">{notice}</p>
       <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row lg:gap-10">
         {current && (
@@ -171,7 +173,7 @@ function Deck({ deck }: { deck: ClearOutDeck }) {
             onDragStart={(event) => event.preventDefault()}
             onKeyDown={(event) => {
               const side = onCard && !busy && flickKey(event);
-              if (side) flick(side);
+              if (side) flick(side, current.item.id);
             }}
             className={cn('relative min-h-0 flex-1 overflow-hidden bg-plate', onCard && 'touch-pan-y touch-pinch-zoom select-none')}
           >
@@ -206,7 +208,7 @@ function Deck({ deck }: { deck: ClearOutDeck }) {
               <p id={questionId} className="text-text text-muted-foreground">{step === 'why' ? t('why') : t(REASON_WORDS[step])}</p>
               <div className="grid grid-cols-2 gap-2">
                 {choices.map(({ label, choose }) => (
-                  <Button key={label} variant="outline" className="h-auto min-h-14 whitespace-normal odd:last:col-span-2" disabled={busy} onClick={(event) => press(event, choose)}>{label}</Button>
+                  <Button key={label} variant="outline" className="h-auto min-h-14 whitespace-normal odd:last:col-span-2" disabled={busy} onClick={choose}>{label}</Button>
                 ))}
               </div>
             </div>
@@ -217,11 +219,11 @@ function Deck({ deck }: { deck: ClearOutDeck }) {
               className="lg:static lg:border-b"
               first={step !== 'card'
                 ? { label: common('back'), of: `${current?.item.id}:${step}`, onClick: () => go(step === 'why' ? 'card' : 'why'), disabled: busy }
-                : current && { label: t('no'), of: current.item.id, onClick: () => flick('no'), disabled: busy, main: lean === 'no' }}
+                : current && { label: t('no'), of: current.item.id, onClick: () => flick('no', current.item.id), disabled: busy, main: lean === 'no' }}
               middle={step === 'card' && last ? {
                 label: <><Undo2 aria-hidden="true" className="h-4 w-4" />{day('undo')}</>, of: last, onClick: takeBack, disabled: busy, accent: true,
               } : undefined}
-              second={onCard ? { label: t('keep'), of: current.item.id, onClick: () => flick('yes'), disabled: busy, main: lean !== 'no' } : undefined}
+              second={onCard ? { label: t('keep'), of: current.item.id, onClick: () => flick('yes', current.item.id), disabled: busy, main: lean !== 'no' } : undefined}
             />
           ) : null}
         </div>

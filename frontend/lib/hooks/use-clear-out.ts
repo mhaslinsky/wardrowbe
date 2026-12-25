@@ -37,10 +37,12 @@ export function useClearOut() {
   });
 }
 
+// `always`: offline, an answer fails at once. Held back, it would be sent after the page and its Undo are gone.
 export function useAnswerClearOut() {
   const queryClient = useQueryClient();
   const { data: session } = useSession();
   return useMutation({
+    networkMode: 'always',
     meta: { toastsOwnErrors: true },
     mutationFn: ({ id, answer }: { id: string; answer: ClearOutAnswer }) => {
       applySessionToken(session);
@@ -54,6 +56,7 @@ export function useUndoClearOut() {
   const queryClient = useQueryClient();
   const { data: session } = useSession();
   return useMutation({
+    networkMode: 'always',
     meta: { toastsOwnErrors: true },
     mutationFn: (id: string) => {
       applySessionToken(session);

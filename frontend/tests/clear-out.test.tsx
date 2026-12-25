@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ClearOutPage from '@/app/dashboard/clear-out/page'
 import { queryKeys } from '@/lib/hooks/query-keys'
 
@@ -27,6 +27,10 @@ const server = {
 const saved = () => server.requests.filter(([method]) => method !== 'GET')
 const reads = (path: string) => server.requests.filter(([method, address]) => method === 'GET' && address === path).length
 
+afterEach(() => {
+  vi.restoreAllMocks()
+  onlineManager.setOnline(true)
+})
 beforeEach(() => {
   push.mockReset()
   Object.assign(server, { deck: { pieces: [piece('a'), piece('b')], total: 2, log_since: '2026-01-10', days_logged: 40 }, refuse: [], hold: null, requests: [] })
@@ -145,21 +149,152 @@ it('steps back from each question', async () => {
   expect(buttons()).toEqual(['Wear it more', 'No', 'Keep'])
   expect(saved()).toEqual([])
 })
-it('does not take the second click of a double click for Sell', async () => {
+describe.each(['touch', 'mouse'])('a second tap by %s', (pointerType) => {
+  let clock = 0
+  beforeEach(() => {
+    clock = 10_000
+    vi.spyOn(performance, 'now').mockImplementation(() => clock)
+  })
+  const down = (name: string) => fireEvent.pointerDown(screen.getByRole('button', { name }), { pointerType, isPrimary: true, button: 0 })
+  const up = (name: string) => {
+    const button = screen.getByRole('button', { name })
+    fireEvent.pointerUp(button, { pointerType, isPrimary: true, button: 0 })
+    // The browser sends the click to what is there after the lift.
+    const target = button.isConnected ? button : screen.queryByRole('button', { name })
+    if (target) fireEvent.click(target, { detail: 1 })
+  }
+  const tap = (name: string) => { down(name); up(name) }
+  const start = async () => {
+    Object.assign(server.deck, { pieces: ['a', 'b', 'c'].map((id) => piece(id)), total: 3 })
+    show()
+    await card('a')
+    clock += 1000
+  }
+
+  it.each([
+    ['Keep on the card', ['Keep'], 'Keep'],
+    ['Keep on the last question', ['No', "Doesn't fit", 'Keep'], 'Wear it more'],
+  ])('answers no unseen piece after %s, when the save returns between the two', async (_name, path, under) => {
+    await start()
+    for (const name of path) {
+      clock += 1000
+      tap(name)
+    }
+    await card('b')
+    await waitFor(() => expect(screen.getByRole('button', { name: under })).toBeEnabled())
+    clock += 200
+    tap(under)
+    expect(screen.getByRole('button', { name: under })).toBeEnabled()
+    expect(saved()).toHaveLength(1)
+    expect(push).not.toHaveBeenCalled()
+  })
+  it('counts from when the next card appears, however long the save took', async () => {
+    let release = () => {}
+    server.hold = new Promise((done) => { release = done })
+    await start()
+    tap('Keep')
+    clock += 2000
+    release()
+    await screen.findByRole('button', { name: 'Undo' })
+    clock += 100
+    tap('Keep')
+    expect(screen.getByRole('button', { name: 'Keep' })).toBeEnabled()
+    clock += 250
+    tap('Keep')
+    await card('c')
+    expect(saved().map(([, path]) => path)).toEqual(['/clear-out/a', '/clear-out/b'])
+  })
+  it('drops a press that began before the next card appeared', async () => {
+    let release = () => {}
+    server.hold = new Promise((done) => { release = done })
+    await start()
+    tap('Keep')
+    clock += 600
+    down('Wear it more')
+    clock += 50
+    release()
+    await screen.findByRole('button', { name: 'Undo' })
+    clock += 50
+    up('Wear it more')
+    expect(saved()).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'Wear it more' })).toBeEnabled()
+  })
+  it.each([['No', 'Saving it'], ["Doesn't fit", 'Sell']])('does not answer the question that %s has just brought', async (first, under) => {
+    await start()
+    if (first !== 'No') tap('No')
+    clock += 1000
+    tap(first)
+    clock += 200
+    tap(under)
+    expect(saved()).toEqual([])
+    expect(screen.getByRole('button', { name: under })).toBeEnabled()
+    clock += 150
+    tap(under)
+    await card('b')
+    expect(saved()).toHaveLength(1)
+  })
+})
+it('takes keyboard answers one right after the other', async () => {
   show()
   await card('a')
-  press('No')
-  press("Doesn't fit")
-  fireEvent.click(screen.getByRole('button', { name: 'Sell' }), { detail: 2 })
-  expect(saved()).toEqual([])
-  expect(screen.getByRole('button', { name: 'Sell' })).toBeEnabled()
+  press('Keep')
+  fireEvent.keyDown(await card('b'), { key: 'ArrowRight' })
+  await waitFor(() => expect(saved()).toHaveLength(2))
 })
-it('takes a second click whose first one chose nothing, as after a flick', async () => {
+it.each([['ArrowRight', 'b'], ['ArrowLeft', 'a']])('ignores the end of a drag whose card %s has answered', async (key, front) => {
   show()
-  drag(await card('a'), -120)
-  fireEvent.click(screen.getByRole('button', { name: 'Saving it' }), { detail: 2 })
+  const picture = await card('a')
+  const at = (clientX: number) => ({ pointerId: 1, isPrimary: true, button: 0, clientX })
+  fireEvent.pointerDown(picture, at(100))
+  fireEvent.pointerMove(picture, at(250))
+  fireEvent.keyDown(picture, { key })
+  const now = await card(front)
+  if (key === 'ArrowRight') await screen.findByRole('button', { name: 'Undo' })
+  const before = saved().length
+  fireEvent.pointerUp(now, at(250))
+  await waitFor(() => expect(screen.getAllByRole('button').every((button) => !(button as HTMLButtonElement).disabled)).toBe(true))
+  expect(saved()).toHaveLength(before)
+})
+describe('offline', () => {
+  const goOffline = () => {
+    onlineManager.setOnline(false)
+    vi.mocked(fetch).mockRejectedValue(new TypeError('Failed to fetch'))
+  }
+  it('fails an answer at once and keeps the card', async () => {
+    const { client } = show()
+    await card('a')
+    goOffline()
+    press('No')
+    press("Doesn't fit")
+    press('Sell')
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Could not save'))
+    expect(screen.getByRole('button', { name: 'Sell' })).toBeEnabled()
+    expect(client.isMutating()).toBe(0)
+  })
+  it('fails Undo at once and keeps it', async () => {
+    show()
+    await card('a')
+    press('Keep')
+    await card('b')
+    goOffline()
+    press('Undo')
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Could not save'))
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeEnabled()
+  })
+})
+it('passes over a deleted piece on Undo and reaches the one before', async () => {
+  show()
+  await card('a')
+  press('Keep')
   await card('b')
-  expect(saved()).toEqual([['PUT', '/clear-out/a', { outcome: 'saving' }]])
+  press('Keep')
+  await screen.findByText('That is all for now')
+  server.refuse = [404]
+  press('Undo')
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('No longer in your closet: Piece b'))
+  press('Undo')
+  await card('a')
+  expect(saved().slice(2)).toEqual([['DELETE', '/clear-out/b'], ['DELETE', '/clear-out/a']])
 })
 it('takes one answer while a save runs', async () => {
   let release = () => {}
