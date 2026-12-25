@@ -1,4 +1,22 @@
 {
+  "clearOut": {
+    "noWear": "{date}以降の着用記録なし",
+    "keep": "残す",
+    "no": "いいえ",
+    "wearMore": "もっと着る",
+    "why": "その理由は？",
+    "iWearIt": "着ている",
+    "saving": "取っておく",
+    "doesntFit": "サイズが合わない",
+    "notMyStyle": "好みではない",
+    "sell": "売る",
+    "donate": "寄付する",
+    "saved": "保存しました",
+    "archived": "アーカイブしました",
+    "empty": "確認するものはありません",
+    "loadFailed": "アイテムを読み込めませんでした",
+    "left": "{count, plural, =0 {今回はここまでです} one {残り#点はまた今度} other {残り#点はまた今度}}"
+  },
   "archive": {
     "skipped": "{count, plural, one {#件はこの表示にありません} other {#件はこの表示にありません}}",
     "restoreNamed": "{name}を復元",

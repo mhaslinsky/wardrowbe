@@ -89,6 +89,8 @@ function PieceStates({ item: piece, errorDismissed: dismissed, actions: act }: {
 }) {
   const t = useTranslations('wardrobe');
   const tc = useTranslations('common');
+  const reason = piece.archive_reason;
+  const archived = reason === 'sell' || reason === 'donate' ? t(`clearOut.${reason}`) : t('archive.filter');
   const kind = piece.processing_kind;
   const several = piece.quantity > 1 && (piece.type ?? '').trim().toLowerCase() !== 'glasses';
   return (
@@ -105,7 +107,7 @@ function PieceStates({ item: piece, errorDismissed: dismissed, actions: act }: {
           {t('needsWash')}
         </p>
       )}
-      {piece.is_archived && <p>{t('archive.filter')}</p>}
+      {piece.is_archived && <p>{archived}</p>}
       {several && <p>{t('cleanCount', { clean: piece.clean_count, total: piece.quantity })}</p>}
       {piece.status === 'processing' && (
         <div className="flex flex-wrap items-center gap-x-2">

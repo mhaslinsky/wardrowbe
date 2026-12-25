@@ -1,4 +1,22 @@
 {
+  "clearOut": {
+    "noWear": "Nessun utilizzo registrato dal {date}",
+    "keep": "Tieni",
+    "no": "No",
+    "wearMore": "Indossa di più",
+    "why": "Perché no?",
+    "iWearIt": "Lo indosso",
+    "saving": "Lo tengo da parte",
+    "doesntFit": "Non mi sta",
+    "notMyStyle": "Non è il mio stile",
+    "sell": "Vendi",
+    "donate": "Dona",
+    "saved": "Salvato",
+    "archived": "Archiviato",
+    "empty": "Niente da chiedere",
+    "loadFailed": "Impossibile caricare i capi",
+    "left": "{count, plural, =0 {Per ora è tutto} one {Ancora # per un’altra volta} other {Ancora # per un’altra volta}}"
+  },
   "archive": {
     "skipped": "{count, plural, one {# capo non è più in questa vista} other {# capi non sono più in questa vista}}",
     "restoreNamed": "Ripristina {name}",

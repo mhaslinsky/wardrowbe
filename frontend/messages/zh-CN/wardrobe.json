@@ -1,4 +1,22 @@
 {
+  "clearOut": {
+    "noWear": "自 {date} 起没有穿着记录",
+    "keep": "保留",
+    "no": "不留",
+    "wearMore": "多穿穿",
+    "why": "为什么？",
+    "iWearIt": "我有在穿",
+    "saving": "先留着",
+    "doesntFit": "不合身",
+    "notMyStyle": "不是我的风格",
+    "sell": "出售",
+    "donate": "捐赠",
+    "saved": "已保存",
+    "archived": "已归档",
+    "empty": "没有要问的单品",
+    "loadFailed": "无法加载单品",
+    "left": "{count, plural, =0 {这次就到这里} one {还有 # 件，下次再看} other {还有 # 件，下次再看}}"
+  },
   "archive": {
     "skipped": "{count, plural, one {# 件已不在此视图中} other {# 件已不在此视图中}}",
     "restoreNamed": "恢复{name}",

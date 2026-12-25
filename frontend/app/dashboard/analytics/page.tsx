@@ -10,9 +10,9 @@ import { clothesClass, CUT_OUT, PiecePlate, Tile } from '@/components/look/tile'
 import { SettingsPart } from '@/components/settings/rows';
 import { SettingsScreen } from '@/components/settings/settings-screen';
 import { useAnalytics, type AnalyticsData, type WearStats } from '@/lib/hooks/use-analytics';
-import { useAnalyticsInsightLines } from '@/lib/hooks/use-insight-text';
+import { useAnalyticsInsightLines, useAnalyticsInsightText } from '@/lib/hooks/use-insight-text';
 import { useColorLabel, useTypeLabel } from '@/lib/hooks/use-translated-constants';
-import { MORE } from '@/lib/places';
+import { CLEAR_OUT, MORE } from '@/lib/places';
 import { cn } from '@/lib/utils';
 
 const EMPTY = 'pt-3 text-sm text-muted-foreground';
@@ -60,6 +60,9 @@ function Numbers({ data }: { data: AnalyticsData }) {
   const typeLabel = useTypeLabel();
   const colorLabel = useColorLabel();
   const insights = useAnalyticsInsightLines(data);
+  const insightText = useAnalyticsInsightText();
+  const neverWorn = data.insight_items?.find(({ key }) => key === 'insightNeverWorn');
+  const neverWornLine = neverWorn && insightText(neverWorn);
   const { wardrobe, color_distribution: colors, type_distribution: types, acceptance_trend: trend } = data;
   const { acceptance_rate: acceptance, average_rating: rating } = wardrobe;
   const colorMax = largest(colors);
@@ -85,7 +88,11 @@ function Numbers({ data }: { data: AnalyticsData }) {
         {insights.length > 0 && (
           <SettingsPart title={t('insights.title')}>
             <ul>
-              {insights.map((insight, index) => <li key={index} className="border-b py-3 text-text">{insight}</li>)}
+              {insights.map((insight, index) => (
+                <li key={index} className="border-b py-3 text-text">
+                  {insight === neverWornLine ? <Link href={CLEAR_OUT} className="flex min-h-11 items-center underline underline-offset-4">{insight}</Link> : insight}
+                </li>
+              ))}
             </ul>
           </SettingsPart>
         )}

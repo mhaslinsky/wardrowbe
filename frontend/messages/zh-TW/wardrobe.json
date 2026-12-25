@@ -1,4 +1,22 @@
 {
+  "clearOut": {
+    "noWear": "自 {date} 起沒有穿著記錄",
+    "keep": "保留",
+    "no": "不留",
+    "wearMore": "多穿穿",
+    "why": "為什麼？",
+    "iWearIt": "我有在穿",
+    "saving": "先留著",
+    "doesntFit": "不合身",
+    "notMyStyle": "不是我的風格",
+    "sell": "出售",
+    "donate": "捐贈",
+    "saved": "已儲存",
+    "archived": "已封存",
+    "empty": "沒有要問的單品",
+    "loadFailed": "無法載入單品",
+    "left": "{count, plural, =0 {這次就到這裡} one {還有 # 件，下次再看} other {還有 # 件，下次再看}}"
+  },
   "archive": {
     "skipped": "{count, plural, one {# 件已不在此檢視中} other {# 件已不在此檢視中}}",
     "restoreNamed": "還原{name}",

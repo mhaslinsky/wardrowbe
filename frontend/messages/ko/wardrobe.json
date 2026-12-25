@@ -1,4 +1,22 @@
 {
+  "clearOut": {
+    "noWear": "{date} 이후 착용 기록 없음",
+    "keep": "간직하기",
+    "no": "아니요",
+    "wearMore": "더 자주 입기",
+    "why": "이유가 뭔가요?",
+    "iWearIt": "입고 있어요",
+    "saving": "아껴 두는 옷",
+    "doesntFit": "안 맞아요",
+    "notMyStyle": "내 취향 아님",
+    "sell": "판매",
+    "donate": "기부",
+    "saved": "저장됨",
+    "archived": "보관됨",
+    "empty": "물어볼 옷이 없어요",
+    "loadFailed": "아이템을 불러오지 못했어요",
+    "left": "{count, plural, =0 {지금은 여기까지예요} one {남은 #개는 다음에} other {남은 #개는 다음에}}"
+  },
   "archive": {
     "skipped": "{count, plural, one {#개는 이 보기에 더 이상 없어요} other {#개는 이 보기에 더 이상 없어요}}",
     "restoreNamed": "{name} 복원",
