@@ -16,8 +16,9 @@ from app.services.recommendation_service import (
 )
 from app.utils.piece_rules import PieceRule
 from app.utils.timezone import get_user_today
+from tests import test_sock_suggestions
 from tests.recommendation_helpers import fake_ai, weather
-from tests.test_sock_suggestions import CHINOS_30, SNEAKERS, TEE, TestSuggestionSwap, _save, socks
+from tests.test_sock_suggestions import CHINOS_30, SNEAKERS, TEE, _save, socks
 
 JEANS, HAT = {"type": "jeans"}, {"type": "hat"}
 PANTS = {"type": "pants", "tags": {"leg_length": "full"}}
@@ -27,7 +28,7 @@ NEVER = (1, "never", 2)
 
 @pytest.fixture
 def suggest(db_session, test_user):
-    harness = TestSuggestionSwap()
+    harness = test_sock_suggestions.TestSuggestionSwap()
 
     async def run(specs, picked, rules, **options):
         outfit, worn = await harness._suggest(
